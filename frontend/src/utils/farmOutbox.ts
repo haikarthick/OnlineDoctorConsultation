@@ -13,7 +13,8 @@
  */
 export interface OutboxItem {
   id: string
-  kind: 'record' | 'event'
+  /** record / event: a farm entry; treatment: "I treated an animal myself"; correction: "stopped early" on a course. */
+  kind: 'record' | 'event' | 'treatment' | 'correction'
   payload: Record<string, unknown>
   /** What the farmer sees: "Lakshmi - Milk". */
   label: string
@@ -72,6 +73,11 @@ export function discard(userId: string, id: string): void {
 /** Lets a refused entry be tried again (the farmer chose to). */
 export function clearError(userId: string, id: string): void {
   write(userId, getOutbox(userId).map(i => (i.id === id ? { ...i, error: undefined } : i)))
+}
+
+/** The farmer read why an entry was refused and chose to send it again: a withdrawal warning counts as confirmed. */
+export function retryConfirmed(userId: string, id: string): void {
+  write(userId, getOutbox(userId).map(i => (i.id === id ? { ...i, error: undefined, payload: { ...i.payload, confirmWithdrawal: true } } : i)))
 }
 
 let flushing = false

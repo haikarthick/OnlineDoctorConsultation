@@ -18,6 +18,8 @@ const livestockFields = {
   // listingTier / isHotDeal are admin-granted promotion flags - sellers cannot
   // set them, so they are intentionally absent (stripUnknown drops them)
   linkedAnimalId: Joi.string().uuid().optional().allow('', null),
+  // Sent again after the seller confirmed the meat-withdrawal warning for the linked animal.
+  confirmWithdrawal: Joi.boolean().optional(),
   auctionEndTime: Joi.string().optional().allow('', null),
   reservePrice: Joi.number().min(0).optional().allow(null),
   contactPhone: Joi.string().max(20).optional().allow('', null),
@@ -80,10 +82,6 @@ export const createMarketplaceOrderSchema = Joi.object({
   quantity: Joi.number().integer().min(1).optional(),
   shippingAddress: Joi.object().optional(),
   notes: shortText(500).optional().allow('', null),
-});
-
-export const updateOrderStatusSchema = Joi.object({
-  status: Joi.string().valid('pending', 'confirmed', 'shipped', 'delivered', 'cancelled', 'refunded').required(),
 });
 
 // Deal handshake (free classifieds - money settles off-platform between the parties)
@@ -177,19 +175,11 @@ export const updateMarketplacePlanSchema = Joi.object({
   sortOrder: Joi.number().integer().min(0).optional(),
 }).min(1);
 
-export const boostListingSchema = Joi.object({
-  boostType: Joi.string().valid('standard', 'premium', 'spotlight').optional(),
-});
-
 export const createInquirySchema = Joi.object({
   message: longText(2000).optional().allow('', null),
 });
 
 export const respondInquirySchema = Joi.object({
   revealContact: Joi.boolean().optional(),
-});
-
-export const createSubscriptionSchema = Joi.object({
-  planId: requiredUuid,
 });
 

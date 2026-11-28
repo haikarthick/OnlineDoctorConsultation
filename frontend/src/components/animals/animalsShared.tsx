@@ -7,7 +7,7 @@ export interface AnimalData {
   id: string; uniqueId?: string; name: string; species: string; breed?: string;
   dateOfBirth?: string; gender?: string; weight?: number; color?: string;
   microchipId?: string; earTagId?: string; registrationNumber?: string;
-  isNeutered?: boolean; insuranceProvider?: string; insurancePolicyNumber?: string;
+  isNeutered?: boolean | null; insuranceProvider?: string; insurancePolicyNumber?: string;
   insuranceExpiry?: string; medicalNotes?: string; ownerName?: string;
   enterpriseId?: string; groupId?: string; enterpriseName?: string; groupName?: string; groupColor?: string;
   animalClass?: string; sireId?: string; damId?: string; sireName?: string; damName?: string;
@@ -15,6 +15,8 @@ export interface AnimalData {
   // Production facts (migration 044). DECIMAL columns arrive as strings.
   avgDailyMilkLitres?: number | string | null; parity?: number | null; lastBirthDate?: string | null;
   dryOffDate?: string | null; birthWeight?: number | string | null;
+  // Owned by the animal profile, also asked by nutrition when missing (migration 056).
+  activityLevel?: string | null; housing?: string | null;
 }
 
 export interface EnterpriseOption { id: string; name: string }
@@ -23,21 +25,23 @@ export interface GroupOption { id: string; name: string }
 export interface AnimalFormData {
   name: string; species: string; breed: string; customBreed: string; gender: string;
   weight: string; color: string; dateOfBirth: string; microchipId: string; earTagId: string;
-  registrationNumber: string; isNeutered: boolean; insuranceProvider: string;
+  registrationNumber: string; isNeutered: boolean | null; insuranceProvider: string;
   insurancePolicyNumber: string; insuranceExpiry: string; medicalNotes: string;
   enterpriseId: string; groupId: string; animalClass: string; sireId: string; damId: string;
   breedingStatus: string; lastBreedingDate: string; expectedDueDate: string;
   avgDailyMilkLitres: string; parity: string; lastBirthDate: string; dryOffDate: string; birthWeight: string;
+  activityLevel: string; housing: string;
 }
 
 export const emptyAnimalFormData: AnimalFormData = {
   name: '', species: '', breed: '', customBreed: '', gender: '', weight: '', color: '',
   dateOfBirth: '', microchipId: '', earTagId: '', registrationNumber: '',
-  isNeutered: false, insuranceProvider: '', insurancePolicyNumber: '', insuranceExpiry: '',
+  isNeutered: null, insuranceProvider: '', insurancePolicyNumber: '', insuranceExpiry: '',
   medicalNotes: '', enterpriseId: '', groupId: '',
   animalClass: '', sireId: '', damId: '',
   breedingStatus: '', lastBreedingDate: '', expectedDueDate: '',
-  avgDailyMilkLitres: '', parity: '', lastBirthDate: '', dryOffDate: '', birthWeight: ''
+  avgDailyMilkLitres: '', parity: '', lastBirthDate: '', dryOffDate: '', birthWeight: '',
+  activityLevel: '', housing: '',
 }
 
 const datePart = (value?: string | null): string => (value ? value.split('T')[0] : '')
@@ -53,7 +57,8 @@ export function animalToFormData(a: AnimalData, breedList: string[]): AnimalForm
     dateOfBirth: datePart(a.dateOfBirth),
     microchipId: a.microchipId || '', earTagId: a.earTagId || '',
     registrationNumber: a.registrationNumber || '',
-    isNeutered: a.isNeutered || false,
+    // unanswered stays unanswered (null) - it is not the same as "no"
+    isNeutered: a.isNeutered ?? null,
     insuranceProvider: a.insuranceProvider || '', insurancePolicyNumber: a.insurancePolicyNumber || '',
     insuranceExpiry: datePart(a.insuranceExpiry),
     medicalNotes: a.medicalNotes || '',
@@ -66,6 +71,7 @@ export function animalToFormData(a: AnimalData, breedList: string[]): AnimalForm
     avgDailyMilkLitres: textOf(a.avgDailyMilkLitres), parity: textOf(a.parity),
     lastBirthDate: datePart(a.lastBirthDate), dryOffDate: datePart(a.dryOffDate),
     birthWeight: textOf(a.birthWeight),
+    activityLevel: a.activityLevel || '', housing: a.housing || '',
   }
 }
 
@@ -107,6 +113,8 @@ export function buildAnimalPayload(
     animalClass: form.animalClass || undefined,
     sireId: form.sireId || undefined,
     damId: form.damId || undefined,
+    activityLevel: text(form.activityLevel),
+    housing: text(form.housing),
   }
   if (shown('earTag')) payload.earTagId = form.earTagId || undefined
   if (shown('birthWeight')) payload.birthWeight = num(form.birthWeight)

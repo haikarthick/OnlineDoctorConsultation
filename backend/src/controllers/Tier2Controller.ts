@@ -7,8 +7,9 @@ import financialService from '../services/FinancialService';
 import alertService from '../services/AlertService';
 import enterpriseService from '../services/EnterpriseService';
 import FarmAccessService from '../services/FarmAccessService';
-import { ForbiddenError } from '../utils/errors';
+import { ForbiddenError, NotFoundError } from '../utils/errors';
 import logger from '../utils/logger';
+import database from '../utils/database';
 
 // Helper to check enterprise access
 async function ensureAccess(req: Request, res: Response, enterpriseId: string): Promise<boolean> {
@@ -23,6 +24,49 @@ async function ensureAccess(req: Request, res: Response, enterpriseId: string): 
     }
     throw err;
   }
+}
+
+const FEED_NOT_AVAILABLE_MESSAGE = "We could not find this feed item in your farm's stock. It may have been removed, or it may belong to another farm. Open Feed Inventory to see the feeds you can use.";
+
+/** A feed id that does not exist and one that belongs to a farm the person cannot reach get the SAME answer, so the screen never confirms another farm's stock exists. */
+async function ensureFeedAccess(req: Request, res: Response, feedId: string): Promise<boolean> {
+  let enterpriseId: string | null = null;
+  try { enterpriseId = await feedInventoryService.enterpriseOf(feedId); } catch (err: any) { if (!(err instanceof NotFoundError)) throw err; }
+  let canSee = false;
+  if (enterpriseId) {
+    try {
+      await FarmAccessService.assert(enterpriseId, { userId: (req as any).userId, role: (req as any).userRole }, 'read');
+      canSee = true;
+    } catch (err: any) {
+      if (!(err instanceof ForbiddenError)) throw err;
+    }
+  }
+  if (!canSee || !enterpriseId) { res.status(404).json({ success: false, message: FEED_NOT_AVAILABLE_MESSAGE, error: { message: FEED_NOT_AVAILABLE_MESSAGE } }); return false; }
+  // The person can see this farm: now the normal rule (a viewer only looks) answers in its own words.
+  return ensureAccess(req, res, enterpriseId);
+}
+
+/** Feed bought for the farm is recorded ONCE, in Feed Inventory (restock with a price), which writes the expense itself. */
+export const FEED_EXPENSE_IN_INVENTORY_MESSAGE = 'Feed you buy is recorded in Feed Inventory: open the feed, tap Restock and enter the price. That adds the expense here for you, so it is not counted twice. Choose another category for other costs.';
+
+/** Tables whose rows belong to a farm and are addressed by their own id (names are fixed here, never taken from the request). */
+const FARM_RECORD_TABLES = { financial_records: 'finance entry', compliance_documents: 'document' } as const;
+
+/** One record addressed by its own id: the farm that owns it decides. Unknown and another farm's record get the same plain answer. */
+async function ensureFarmRecordAccess(req: Request, res: Response, table: keyof typeof FARM_RECORD_TABLES, id: string): Promise<boolean> {
+  const found = /^[0-9a-f-]{36}$/i.test(id) ? await database.query(`SELECT enterprise_id FROM ${table} WHERE id = $1`, [id]) : { rows: [] as any[] };
+  const enterpriseId: string | null = found.rows[0]?.enterprise_id || null;
+  let canSee = false;
+  if (enterpriseId) {
+    try { await FarmAccessService.assert(enterpriseId, { userId: (req as any).userId, role: (req as any).userRole }, 'read'); canSee = true; }
+    catch (err: any) { if (!(err instanceof ForbiddenError)) throw err; }
+  }
+  if (!canSee || !enterpriseId) {
+    const message = `We could not find this ${FARM_RECORD_TABLES[table]} on your farm. It may have been removed, or it may belong to another farm.`;
+    res.status(404).json({ success: false, message, error: { message } });
+    return false;
+  }
+  return ensureAccess(req, res, enterpriseId);
 }
 
 class Tier2Controller {
@@ -47,19 +91,41 @@ class Tier2Controller {
     } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
   }
 
+  /** The farm is the one in the address and the person must be on its team; the animal or herd named must belong to it. */
   async createObservation(req: Request, res: Response) {
-    try {
-      const userId = (req as any).userId;
-      const data = await healthAnalyticsService.createObservation({ ...req.body, observerId: userId });
-      res.status(201).json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    const userId = (req as any).userId;
+    const { enterpriseId } = req.params;
+    if (!await ensureAccess(req, res, enterpriseId)) return;
+    const { animalId, groupId } = req.body;
+    const belongs = (await Promise.all([
+      animalId ? database.query(`SELECT 1 FROM animals WHERE id = $1 AND enterprise_id = $2`, [animalId, enterpriseId]) : null,
+      groupId ? database.query(`SELECT 1 FROM animal_groups WHERE id = $1 AND enterprise_id = $2`, [groupId, enterpriseId]) : null,
+    ])).every(r => r === null || r.rows.length > 0);
+    if (!belongs) {
+      const message = "That animal or herd is not part of this farm, so a health note cannot be added for it. Choose one of this farm's animals.";
+      res.status(400).json({ success: false, message, error: { message } });
+      return;
+    }
+    res.status(201).json({ data: await healthAnalyticsService.createObservation({ ...req.body, enterpriseId, observerId: userId }) });
   }
 
   async resolveObservation(req: Request, res: Response) {
-    try {
-      await healthAnalyticsService.resolveObservation(req.params.id);
-      res.json({ data: { success: true } });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    const farm = await database.query(`SELECT enterprise_id FROM health_observations WHERE id = $1`, [req.params.id]);
+    // Unknown note and a note of a farm the person cannot reach get the same answer.
+    const enterpriseId: string | null = farm.rows[0]?.enterprise_id || null;
+    let canSee = false;
+    if (enterpriseId) {
+      try { await FarmAccessService.assert(enterpriseId, { userId: (req as any).userId, role: (req as any).userRole }, 'read'); canSee = true; }
+      catch (err: any) { if (!(err instanceof ForbiddenError)) throw err; }
+    }
+    if (!canSee || !enterpriseId) {
+      const message = 'We could not find this health note on your farm. It may have been removed, or it may belong to another farm.';
+      res.status(404).json({ success: false, message, error: { message } });
+      return;
+    }
+    if (!await ensureAccess(req, res, enterpriseId)) return;
+    await healthAnalyticsService.resolveObservation(req.params.id);
+    res.json({ data: { success: true } });
   }
 
   // ═══════════════════════ Breeding ═══════════════════════
@@ -116,69 +182,49 @@ class Tier2Controller {
   }
 
   // ═══════════════════════ Feed Inventory ═══════════════════════
+  // Stock and price only (migration 063). Every write checks the farm that OWNS the item - never an id from the body -
+  // and failures go to the shared error handler, which shows the person a plain message, never err.message.
 
   async listFeeds(req: Request, res: Response) {
-    try {
-      const { enterpriseId } = req.params;
-      if (!await ensureAccess(req, res, enterpriseId)) return;
-      const data = await feedInventoryService.listFeeds(enterpriseId);
-      res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    const { enterpriseId } = req.params;
+    if (!await ensureAccess(req, res, enterpriseId)) return;
+    res.json({ data: await feedInventoryService.listFeeds(enterpriseId) });
+  }
+
+  async feedLibrary(req: Request, res: Response) {
+    const { enterpriseId } = req.params;
+    if (!await ensureAccess(req, res, enterpriseId)) return;
+    res.json({ data: await feedInventoryService.library() });
   }
 
   async createFeed(req: Request, res: Response) {
-    try {
-      const data = await feedInventoryService.createFeed(req.body);
-      res.status(201).json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    const { enterpriseId } = req.params;
+    if (!await ensureAccess(req, res, enterpriseId)) return;
+    res.status(201).json({ data: await feedInventoryService.createFeed(enterpriseId, req.body) });
   }
 
   async updateFeed(req: Request, res: Response) {
-    try {
-      const data = await feedInventoryService.updateFeed(req.params.id, req.body);
-      res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    if (!await ensureFeedAccess(req, res, req.params.id)) return;
+    res.json({ data: await feedInventoryService.updateFeed(req.params.id, req.body) });
   }
 
   async restockFeed(req: Request, res: Response) {
-    try {
-      const data = await feedInventoryService.restock(req.params.id, req.body.quantity);
-      res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    if (!await ensureFeedAccess(req, res, req.params.id)) return;
+    res.json({ data: await feedInventoryService.restock(req.params.id, req.body, (req as any).userId) });
   }
 
   async deleteFeed(req: Request, res: Response) {
-    try {
-      await feedInventoryService.deleteFeed(req.params.id);
-      res.json({ data: { success: true } });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
-  }
-
-  async logFeedConsumption(req: Request, res: Response) {
-    try {
-      const userId = (req as any).userId;
-      const data = await feedInventoryService.logConsumption({ ...req.body, recordedBy: userId });
-      res.status(201).json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
-  }
-
-  async listConsumptionLogs(req: Request, res: Response) {
-    try {
-      const { enterpriseId } = req.params;
-      if (!await ensureAccess(req, res, enterpriseId)) return;
-      const data = await feedInventoryService.listConsumptionLogs(enterpriseId, req.query);
-      res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    if (!await ensureFeedAccess(req, res, req.params.id)) return;
+    await feedInventoryService.deleteFeed(req.params.id);
+    res.json({ data: { success: true } });
   }
 
   async getFeedAnalytics(req: Request, res: Response) {
-    try {
-      const { enterpriseId } = req.params;
-      if (!await ensureAccess(req, res, enterpriseId)) return;
-      const data = await feedInventoryService.getFeedAnalytics(enterpriseId);
-      res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    const { enterpriseId } = req.params;
+    if (!await ensureAccess(req, res, enterpriseId)) return;
+    res.json({ data: await feedInventoryService.getFeedAnalytics(enterpriseId) });
   }
+
 
   // ═══════════════════════ Compliance ═══════════════════════
 
@@ -191,33 +237,27 @@ class Tier2Controller {
     } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
   }
 
+  // The farm is the one in the address; a document is changed only by someone on that farm's team.
   async createComplianceDoc(req: Request, res: Response) {
-    try {
-      const data = await complianceService.create(req.body);
-      res.status(201).json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    const { enterpriseId } = req.params;
+    if (!await ensureAccess(req, res, enterpriseId)) return;
+    res.status(201).json({ data: await complianceService.create({ ...req.body, enterpriseId }) });
   }
 
   async updateComplianceDoc(req: Request, res: Response) {
-    try {
-      const data = await complianceService.update(req.params.id, req.body);
-      res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    if (!await ensureFarmRecordAccess(req, res, 'compliance_documents', req.params.id)) return;
+    res.json({ data: await complianceService.update(req.params.id, req.body) });
   }
 
   async verifyComplianceDoc(req: Request, res: Response) {
-    try {
-      const userId = (req as any).userId;
-      const data = await complianceService.verify(req.params.id, userId);
-      res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    if (!await ensureFarmRecordAccess(req, res, 'compliance_documents', req.params.id)) return;
+    res.json({ data: await complianceService.verify(req.params.id, (req as any).userId) });
   }
 
   async deleteComplianceDoc(req: Request, res: Response) {
-    try {
-      await complianceService.delete(req.params.id);
-      res.json({ data: { success: true } });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    if (!await ensureFarmRecordAccess(req, res, 'compliance_documents', req.params.id)) return;
+    await complianceService.delete(req.params.id);
+    res.json({ data: { success: true } });
   }
 
   async getComplianceSummary(req: Request, res: Response) {
@@ -241,25 +281,28 @@ class Tier2Controller {
   }
 
   async createFinancialRecord(req: Request, res: Response) {
-    try {
-      const userId = (req as any).userId;
-      const data = await financialService.create({ ...req.body, recordedBy: userId });
-      res.status(201).json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    const { enterpriseId } = req.params;
+    if (!await ensureAccess(req, res, enterpriseId)) return;
+    if (req.body?.recordType === 'expense' && req.body?.category === 'feed') {
+      res.status(400).json({ success: false, message: FEED_EXPENSE_IN_INVENTORY_MESSAGE, error: { message: FEED_EXPENSE_IN_INVENTORY_MESSAGE, code: 'FEED_EXPENSE_IN_INVENTORY' } });
+      return;
+    }
+    res.status(201).json({ data: await financialService.create({ ...req.body, enterpriseId, recordedBy: (req as any).userId }) });
   }
 
   async updateFinancialRecord(req: Request, res: Response) {
-    try {
-      const data = await financialService.update(req.params.id, req.body);
-      res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    if (!await ensureFarmRecordAccess(req, res, 'financial_records', req.params.id)) return;
+    if (req.body?.category === 'feed') {
+      res.status(400).json({ success: false, message: FEED_EXPENSE_IN_INVENTORY_MESSAGE, error: { message: FEED_EXPENSE_IN_INVENTORY_MESSAGE, code: 'FEED_EXPENSE_IN_INVENTORY' } });
+      return;
+    }
+    res.json({ data: await financialService.update(req.params.id, req.body) });
   }
 
   async deleteFinancialRecord(req: Request, res: Response) {
-    try {
-      await financialService.delete(req.params.id);
-      res.json({ data: { success: true } });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    if (!await ensureFarmRecordAccess(req, res, 'financial_records', req.params.id)) return;
+    await financialService.delete(req.params.id);
+    res.json({ data: { success: true } });
   }
 
   async getFinancialDashboard(req: Request, res: Response) {

@@ -130,7 +130,7 @@ CREATE TABLE IF NOT EXISTS animals (
   microchip_id VARCHAR(100),
   ear_tag_id VARCHAR(100),
   registration_number VARCHAR(100),
-  is_neutered BOOLEAN DEFAULT false,
+  is_neutered BOOLEAN,
   insurance_provider VARCHAR(200),
   insurance_policy_number VARCHAR(100),
   insurance_expiry DATE,
@@ -2917,21 +2917,7 @@ CREATE TABLE IF NOT EXISTS feed_inventory (
 );
 
 -- ─── 47.4 Feed Consumption Logs (006) ──────────────────────────
-CREATE TABLE IF NOT EXISTS feed_consumption_logs (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  enterprise_id UUID NOT NULL REFERENCES enterprises(id),
-  feed_id UUID NOT NULL REFERENCES feed_inventory(id),
-  group_id UUID REFERENCES animal_groups(id),
-  location_id UUID REFERENCES locations(id),
-  animal_id UUID REFERENCES animals(id),
-  quantity DECIMAL(10,2) NOT NULL,
-  unit VARCHAR(20) NOT NULL DEFAULT 'kg',
-  consumption_date DATE NOT NULL DEFAULT CURRENT_DATE,
-  recorded_by UUID NOT NULL REFERENCES users(id),
-  cost DECIMAL(10,2) DEFAULT 0,
-  notes TEXT,
-  created_at TIMESTAMP DEFAULT NOW()
-);
+-- feed_consumption_logs: removed by migration 063 - feed given is recorded only in farm_daily_records.
 
 -- ─── 47.5 Compliance Documents (006) ───────────────────────────
 CREATE TABLE IF NOT EXISTS compliance_documents (
@@ -3037,8 +3023,8 @@ CREATE INDEX IF NOT EXISTS idx_breeding_enterprise ON breeding_records(enterpris
 CREATE INDEX IF NOT EXISTS idx_breeding_dam ON breeding_records(dam_id);
 CREATE INDEX IF NOT EXISTS idx_breeding_status ON breeding_records(status);
 CREATE INDEX IF NOT EXISTS idx_feed_inv_enterprise ON feed_inventory(enterprise_id);
-CREATE INDEX IF NOT EXISTS idx_feed_log_enterprise ON feed_consumption_logs(enterprise_id);
-CREATE INDEX IF NOT EXISTS idx_feed_log_date ON feed_consumption_logs(consumption_date);
+-- CREATE INDEX IF NOT EXISTS idx_feed_log_enterprise ON feed_consumption_logs(enterprise_id); (table removed by migration 063)
+-- CREATE INDEX IF NOT EXISTS idx_feed_log_date ON feed_consumption_logs(consumption_date); (table removed by migration 063)
 CREATE INDEX IF NOT EXISTS idx_compliance_enterprise ON compliance_documents(enterprise_id);
 CREATE INDEX IF NOT EXISTS idx_compliance_type ON compliance_documents(document_type);
 CREATE INDEX IF NOT EXISTS idx_financial_enterprise ON financial_records(enterprise_id);
@@ -4944,26 +4930,6 @@ CREATE INDEX IF NOT EXISTS idx_medical_records_group ON medical_records(group_id
 CREATE INDEX IF NOT EXISTS idx_vaccination_records_group ON vaccination_records(group_id) WHERE group_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_lab_results_group ON lab_results(group_id) WHERE group_id IS NOT NULL;
 
--- ─────────────────────────────────────────────────────────────────────────────
--- 6. WITHDRAWAL PERIODS (food safety - milk and meat)
--- ─────────────────────────────────────────────────────────────────────────────
-
-ALTER TABLE pharmacy_medications ADD COLUMN IF NOT EXISTS withdrawal_days_milk INTEGER;
-ALTER TABLE pharmacy_medications ADD COLUMN IF NOT EXISTS withdrawal_days_meat INTEGER;
-
--- Computed on save as treatment_date + withdrawal_days and stored, so the obligation survives
--- the medication master later being edited.
-ALTER TABLE medical_records ADD COLUMN IF NOT EXISTS withdrawal_until_milk DATE;
-ALTER TABLE medical_records ADD COLUMN IF NOT EXISTS withdrawal_until_meat DATE;
-
--- Answers "is this subject under withdrawal right now" without scanning every record.
-CREATE INDEX IF NOT EXISTS idx_medical_records_withdrawal_group
-  ON medical_records(group_id, withdrawal_until_meat, withdrawal_until_milk)
-  WHERE group_id IS NOT NULL AND (withdrawal_until_meat IS NOT NULL OR withdrawal_until_milk IS NOT NULL);
-
-CREATE INDEX IF NOT EXISTS idx_medical_records_withdrawal_animal
-  ON medical_records(animal_id, withdrawal_until_meat, withdrawal_until_milk)
-  WHERE animal_id IS NOT NULL AND (withdrawal_until_meat IS NOT NULL OR withdrawal_until_milk IS NOT NULL);
 
 
 
@@ -5914,3 +5880,1403 @@ CREATE TABLE IF NOT EXISTS system_error_log (
   emailed_at TIMESTAMPTZ
 );
 CREATE INDEX IF NOT EXISTS idx_system_error_log_last_seen ON system_error_log (last_seen DESC);
+
+-- ============================================================
+-- ANIMAL NUTRITION MODULE (mirrors backend/migrations/056_nutrition_foundation.sql - keep in sync)
+-- ============================================================
+-- Migration 056: animal nutrition module - foundation (docs/NUTRITION_PLAN.md, Phase 1)
+--
+-- One schema for EVERY species, so later phases add calculators, not tables:
+--   * master_species / master_animal_classes get `nutrition_model` - which pattern a species is fed by
+--     (companion_energy, ruminant_dm, monogastric_spec, aqua_biomass, equine_dm, guidance_only). Code
+--     branches on the model, never on a species name. Unknown / admin-added species stay guidance_only.
+--   * weight_history becomes the ONE body-measurement history (owner decision 2026-11-22): weight,
+--     body condition score and muscle condition, from any screen (medical records, farm health
+--     observations, nutrition). weight is now optional because a condition score can be taken alone.
+--   * animals get two owned facts nutrition needs and the animal profile shows: activity_level, housing.
+--   * reference data (energy factors, requirement sets, foods, unsafe foods) carries source, licence and
+--     a validation status: everything starts 'unvalidated' until the owner's vet signs it off.
+--   * plans, plan items, pet feeding logs, risk flags and usage events.
+--   * dark-launched behind system setting nutrition.enabled (default false).
+--
+-- Idempotent, and never hardcodes a schema name. Mirrored at the end of docker/init.sql.
+
+-- ─── 1. Which nutrition model a species / class uses ─────────────────────────
+ALTER TABLE master_species ADD COLUMN IF NOT EXISTS nutrition_model VARCHAR(30) NOT NULL DEFAULT 'guidance_only'
+  CHECK (nutrition_model IN ('companion_energy', 'ruminant_dm', 'monogastric_spec', 'aqua_biomass', 'equine_dm', 'guidance_only'));
+-- Optional per-class override (NULL = use the species model).
+ALTER TABLE master_animal_classes ADD COLUMN IF NOT EXISTS nutrition_model VARCHAR(30)
+  CHECK (nutrition_model IS NULL OR nutrition_model IN ('companion_energy', 'ruminant_dm', 'monogastric_spec', 'aqua_biomass', 'equine_dm', 'guidance_only'));
+
+-- Only rows still on the default are mapped, so an admin's later choice is never overwritten.
+UPDATE master_species SET nutrition_model = 'companion_energy'
+ WHERE nutrition_model = 'guidance_only' AND code IN ('Dog', 'Cat');
+UPDATE master_species SET nutrition_model = 'ruminant_dm'
+ WHERE nutrition_model = 'guidance_only' AND code IN ('Cattle', 'Buffalo', 'Goat', 'Sheep', 'Camel', 'Yak', 'Deer', 'Llama', 'Alpaca');
+UPDATE master_species SET nutrition_model = 'monogastric_spec'
+ WHERE nutrition_model = 'guidance_only' AND code IN ('Chicken', 'Duck', 'Turkey', 'Quail', 'Emu', 'Ostrich', 'Pig');
+UPDATE master_species SET nutrition_model = 'equine_dm'
+ WHERE nutrition_model = 'guidance_only' AND code IN ('Horse', 'Donkey');
+UPDATE master_species SET nutrition_model = 'aqua_biomass'
+ WHERE nutrition_model = 'guidance_only' AND category = 'Aquaculture';
+
+-- ─── 2. weight_history = the one body-measurement history ────────────────────
+ALTER TABLE weight_history ALTER COLUMN weight DROP NOT NULL;
+ALTER TABLE weight_history ADD COLUMN IF NOT EXISTS body_condition_score NUMERIC(3,1)
+  CHECK (body_condition_score IS NULL OR (body_condition_score >= 1 AND body_condition_score <= 9));
+ALTER TABLE weight_history ADD COLUMN IF NOT EXISTS bcs_scale SMALLINT
+  CHECK (bcs_scale IS NULL OR bcs_scale IN (5, 9));
+ALTER TABLE weight_history ADD COLUMN IF NOT EXISTS muscle_condition VARCHAR(10)
+  CHECK (muscle_condition IS NULL OR muscle_condition IN ('normal', 'mild', 'moderate', 'marked'));
+ALTER TABLE weight_history ADD COLUMN IF NOT EXISTS source VARCHAR(30) NOT NULL DEFAULT 'medical_record'
+  CHECK (source IN ('medical_record', 'health_observation', 'nutrition', 'farm_event', 'import'));
+ALTER TABLE weight_history ADD COLUMN IF NOT EXISTS source_id UUID;
+DO $$ BEGIN
+  ALTER TABLE weight_history ADD CONSTRAINT weight_history_has_measure_ck
+    CHECK (weight IS NOT NULL OR body_condition_score IS NOT NULL OR muscle_condition IS NOT NULL);
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+CREATE INDEX IF NOT EXISTS idx_weight_history_animal_time ON weight_history(animal_id, recorded_at DESC);
+
+-- ─── 3. Facts the animal profile owns (shown there and asked by nutrition) ────
+ALTER TABLE animals ADD COLUMN IF NOT EXISTS activity_level VARCHAR(20)
+  CHECK (activity_level IS NULL OR activity_level IN ('low', 'moderate', 'high', 'working'));
+ALTER TABLE animals ADD COLUMN IF NOT EXISTS housing VARCHAR(20)
+  CHECK (housing IS NULL OR housing IN ('indoor', 'outdoor', 'indoor_outdoor', 'stall_fed', 'grazing', 'semi_grazing'));
+
+-- ─── 4. Energy factors (multiples of resting energy) ─────────────────────────
+CREATE TABLE IF NOT EXISTS nutrition_energy_factors (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  species_code VARCHAR(50) NOT NULL,
+  factor_key VARCHAR(40) NOT NULL,
+  factor NUMERIC(5,2) NOT NULL CHECK (factor > 0 AND factor <= 10),
+  source TEXT NOT NULL,
+  licence VARCHAR(80),
+  status VARCHAR(20) NOT NULL DEFAULT 'unvalidated' CHECK (status IN ('unvalidated', 'vet_validated', 'retired')),
+  validated_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  validated_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW(),
+  CONSTRAINT nutrition_energy_factors_uq UNIQUE (species_code, factor_key)
+);
+
+-- MSD Veterinary Manual, "Daily maintenance energy requirements for dogs and cats" (multiples of RER),
+-- and AAHA 2021 Nutrition & Weight Management Guidelines (weight-loss factor). See docs/NUTRITION_PLAN.md §2.1.
+INSERT INTO nutrition_energy_factors (species_code, factor_key, factor, source, licence) VALUES
+  ('Dog', 'adult_intact',        1.8, 'MSD Veterinary Manual - daily maintenance energy requirements table', 'cited reference'),
+  ('Dog', 'adult_neutered',      1.6, 'MSD Veterinary Manual - daily maintenance energy requirements table', 'cited reference'),
+  ('Dog', 'obesity_prone',       1.4, 'MSD Veterinary Manual - daily maintenance energy requirements table', 'cited reference'),
+  ('Dog', 'growth_under_4m',     3.0, 'MSD Veterinary Manual - daily maintenance energy requirements table', 'cited reference'),
+  ('Dog', 'growth_4m_to_adult',  2.0, 'MSD Veterinary Manual - daily maintenance energy requirements table', 'cited reference'),
+  ('Dog', 'weight_loss',         1.0, 'AAHA 2021 Nutrition and Weight Management Guidelines (factor x RER of ideal weight)', 'cited reference'),
+  ('Cat', 'adult_intact',        1.4, 'MSD Veterinary Manual - daily maintenance energy requirements table', 'cited reference'),
+  ('Cat', 'adult_neutered',      1.2, 'MSD Veterinary Manual - daily maintenance energy requirements table', 'cited reference'),
+  ('Cat', 'obesity_prone',       1.0, 'MSD Veterinary Manual - daily maintenance energy requirements table', 'cited reference'),
+  ('Cat', 'growth_under_4m',     2.5, 'MSD Veterinary Manual - daily maintenance energy requirements table (kitten)', 'cited reference'),
+  ('Cat', 'growth_4m_to_adult',  2.5, 'MSD Veterinary Manual - daily maintenance energy requirements table (kitten)', 'cited reference'),
+  ('Cat', 'weight_loss',         0.8, 'AAHA 2021 Nutrition and Weight Management Guidelines (factor x RER of ideal weight)', 'cited reference')
+ON CONFLICT (species_code, factor_key) DO NOTHING;
+
+-- ─── 5. Requirement sets (nutrient minimums / maximums) ──────────────────────
+-- Phase 1 ships the structure and the admin screen; the values are loaded per source once the owner
+-- holds the right to use them (FEDIAF / AAFCO / NRC / NASEM / ICAR - docs/NUTRITION_PLAN.md §12.1 row 4).
+CREATE TABLE IF NOT EXISTS nutrition_requirement_sets (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  code VARCHAR(60) NOT NULL UNIQUE,
+  nutrition_model VARCHAR(30) NOT NULL,
+  species_code VARCHAR(50),
+  life_stage VARCHAR(40),
+  title VARCHAR(200) NOT NULL,
+  source TEXT NOT NULL,
+  source_url TEXT,
+  licence VARCHAR(80),
+  version INTEGER NOT NULL DEFAULT 1,
+  status VARCHAR(20) NOT NULL DEFAULT 'unvalidated' CHECK (status IN ('unvalidated', 'vet_validated', 'retired')),
+  validated_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  validated_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE TABLE IF NOT EXISTS nutrition_requirements (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  set_id UUID NOT NULL REFERENCES nutrition_requirement_sets(id) ON DELETE CASCADE,
+  nutrient VARCHAR(40) NOT NULL,
+  basis VARCHAR(20) NOT NULL CHECK (basis IN ('per_1000kcal', 'per_kg_dm', 'percent_dm', 'per_day', 'per_kg_bw075')),
+  min_value NUMERIC(12,4),
+  max_value NUMERIC(12,4),
+  unit VARCHAR(20) NOT NULL,
+  notes TEXT,
+  CONSTRAINT nutrition_requirements_uq UNIQUE (set_id, nutrient, basis),
+  CONSTRAINT nutrition_requirements_range_ck CHECK (min_value IS NOT NULL OR max_value IS NOT NULL)
+);
+
+-- ─── 6. Foods / feeds library ────────────────────────────────────────────────
+-- Shared rows (owner_id and enterprise_id NULL) are master data an admin manages. A pet owner's own
+-- food (owner_id) and a farm's own feed (enterprise_id) are private to them.
+CREATE TABLE IF NOT EXISTS nutrition_ingredients (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  code VARCHAR(60) UNIQUE,
+  label VARCHAR(200) NOT NULL,
+  label_key VARCHAR(150),
+  label_hi VARCHAR(200),
+  label_kn VARCHAR(200),
+  label_ml VARCHAR(200),
+  label_ta VARCHAR(200),
+  label_te VARCHAR(200),
+  kind VARCHAR(30) NOT NULL CHECK (kind IN ('commercial_food', 'home_food', 'treat', 'forage', 'concentrate',
+                                            'mineral', 'supplement', 'compound_feed', 'aqua_feed')),
+  models TEXT[] NOT NULL DEFAULT '{}',
+  energy_kcal_per_100g NUMERIC(8,2) CHECK (energy_kcal_per_100g IS NULL OR (energy_kcal_per_100g >= 0 AND energy_kcal_per_100g <= 1000)),
+  dry_matter_pct NUMERIC(5,2) CHECK (dry_matter_pct IS NULL OR (dry_matter_pct > 0 AND dry_matter_pct <= 100)),
+  composition JSONB NOT NULL DEFAULT '{}',
+  owner_id UUID REFERENCES users(id) ON DELETE CASCADE,
+  enterprise_id UUID REFERENCES enterprises(id) ON DELETE CASCADE,
+  source TEXT,
+  licence VARCHAR(80),
+  status VARCHAR(20) NOT NULL DEFAULT 'unvalidated' CHECK (status IN ('unvalidated', 'vet_validated', 'retired')),
+  is_active BOOLEAN NOT NULL DEFAULT true,
+  created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_nutrition_ingredients_owner ON nutrition_ingredients(owner_id) WHERE owner_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_nutrition_ingredients_farm ON nutrition_ingredients(enterprise_id) WHERE enterprise_id IS NOT NULL;
+-- A farm feed in stock can name the library row it is (Phase 2 least-cost ration reads composition from it).
+ALTER TABLE feed_inventory ADD COLUMN IF NOT EXISTS ingredient_id UUID REFERENCES nutrition_ingredients(id) ON DELETE SET NULL;
+
+-- Common home foods (energy as cooked / as eaten). Approximate values from USDA FoodData Central; unvalidated
+-- until the owner's vet signs them off. A packaged food's own label is always preferred over these.
+INSERT INTO nutrition_ingredients (code, label, label_key, kind, models, energy_kcal_per_100g, source, licence) VALUES
+  ('home_rice_cooked',     'Rice, cooked',              'nutrition.foods.home_rice_cooked',     'home_food', '{companion_energy}', 130, 'USDA FoodData Central (approximate)', 'public domain'),
+  ('home_chicken_boiled',  'Chicken, boiled, no bones', 'nutrition.foods.home_chicken_boiled',  'home_food', '{companion_energy}', 165, 'USDA FoodData Central (approximate)', 'public domain'),
+  ('home_egg_boiled',      'Egg, boiled',               'nutrition.foods.home_egg_boiled',      'home_food', '{companion_energy}', 155, 'USDA FoodData Central (approximate)', 'public domain'),
+  ('home_curd',            'Curd (plain yoghurt)',      'nutrition.foods.home_curd',            'home_food', '{companion_energy}',  61, 'USDA FoodData Central (approximate)', 'public domain'),
+  ('home_chapati',         'Chapati (plain)',           'nutrition.foods.home_chapati',         'home_food', '{companion_energy}', 297, 'USDA FoodData Central (approximate)', 'public domain'),
+  ('home_fish_boiled',     'Fish, boiled, no bones',    'nutrition.foods.home_fish_boiled',     'home_food', '{companion_energy}', 128, 'USDA FoodData Central (approximate)', 'public domain'),
+  ('home_pumpkin_boiled',  'Pumpkin, boiled',           'nutrition.foods.home_pumpkin_boiled',  'home_food', '{companion_energy}',  20, 'USDA FoodData Central (approximate)', 'public domain'),
+  ('home_paneer',          'Paneer',                    'nutrition.foods.home_paneer',          'home_food', '{companion_energy}', 296, 'USDA FoodData Central (approximate)', 'public domain')
+ON CONFLICT (code) DO NOTHING;
+
+-- ─── 7. Foods that are unsafe for a species ──────────────────────────────────
+CREATE TABLE IF NOT EXISTS nutrition_unsafe_foods (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  code VARCHAR(60) NOT NULL,
+  species_code VARCHAR(50) NOT NULL,
+  label VARCHAR(200) NOT NULL,
+  label_key VARCHAR(150),
+  label_hi VARCHAR(200),
+  label_kn VARCHAR(200),
+  label_ml VARCHAR(200),
+  label_ta VARCHAR(200),
+  label_te VARCHAR(200),
+  match_terms TEXT[] NOT NULL DEFAULT '{}',
+  severity VARCHAR(10) NOT NULL DEFAULT 'danger' CHECK (severity IN ('caution', 'danger')),
+  source TEXT NOT NULL,
+  status VARCHAR(20) NOT NULL DEFAULT 'unvalidated' CHECK (status IN ('unvalidated', 'vet_validated', 'retired')),
+  is_active BOOLEAN NOT NULL DEFAULT true,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW(),
+  CONSTRAINT nutrition_unsafe_foods_uq UNIQUE (species_code, code)
+);
+
+INSERT INTO nutrition_unsafe_foods (code, species_code, label, label_key, match_terms, severity, source) VALUES
+  ('chocolate',  'Dog', 'Chocolate and cocoa',     'nutrition.unsafe.chocolate',  '{chocolate,cocoa}',                 'danger',  'ASPCA Animal Poison Control - people foods to avoid'),
+  ('xylitol',    'Dog', 'Xylitol (sugar-free sweets, gum)', 'nutrition.unsafe.xylitol', '{xylitol,sugar-free,sugar free}', 'danger', 'ASPCA Animal Poison Control - people foods to avoid'),
+  ('grapes',     'Dog', 'Grapes and raisins',      'nutrition.unsafe.grapes',     '{grape,raisin,kishmish}',           'danger',  'ASPCA Animal Poison Control - people foods to avoid'),
+  ('onion',      'Dog', 'Onion and garlic',        'nutrition.unsafe.onion',      '{onion,garlic,pyaz,lahsun}',        'danger',  'ASPCA Animal Poison Control - people foods to avoid'),
+  ('macadamia',  'Dog', 'Macadamia nuts',          'nutrition.unsafe.macadamia',  '{macadamia}',                       'danger',  'ASPCA Animal Poison Control - people foods to avoid'),
+  ('alcohol',    'Dog', 'Alcohol',                 'nutrition.unsafe.alcohol',    '{alcohol,beer,wine,whisky,rum}',    'danger',  'ASPCA Animal Poison Control - people foods to avoid'),
+  ('caffeine',   'Dog', 'Coffee, tea and caffeine','nutrition.unsafe.caffeine',   '{coffee,caffeine,tea}',             'danger',  'ASPCA Animal Poison Control - people foods to avoid'),
+  ('cooked_bones','Dog','Cooked bones',            'nutrition.unsafe.cooked_bones','{cooked bone,cooked bones}',        'caution', 'ASPCA Animal Poison Control - people foods to avoid'),
+  ('chocolate',  'Cat', 'Chocolate and cocoa',     'nutrition.unsafe.chocolate',  '{chocolate,cocoa}',                 'danger',  'ASPCA Animal Poison Control - people foods to avoid'),
+  ('onion',      'Cat', 'Onion and garlic',        'nutrition.unsafe.onion',      '{onion,garlic,pyaz,lahsun}',        'danger',  'ASPCA Animal Poison Control - people foods to avoid'),
+  ('grapes',     'Cat', 'Grapes and raisins',      'nutrition.unsafe.grapes',     '{grape,raisin,kishmish}',           'danger',  'ASPCA Animal Poison Control - people foods to avoid'),
+  ('alcohol',    'Cat', 'Alcohol',                 'nutrition.unsafe.alcohol',    '{alcohol,beer,wine,whisky,rum}',    'danger',  'ASPCA Animal Poison Control - people foods to avoid'),
+  ('caffeine',   'Cat', 'Coffee, tea and caffeine','nutrition.unsafe.caffeine',   '{coffee,caffeine,tea}',             'danger',  'ASPCA Animal Poison Control - people foods to avoid'),
+  ('chocolate',  'Parrot', 'Chocolate and cocoa',  'nutrition.unsafe.chocolate',  '{chocolate,cocoa}',                 'danger',  'ASPCA Animal Poison Control - people foods to avoid'),
+  ('avocado',    'Parrot', 'Avocado',              'nutrition.unsafe.avocado',    '{avocado,butter fruit}',            'danger',  'ASPCA Animal Poison Control - people foods to avoid'),
+  ('caffeine',   'Parrot', 'Coffee, tea and caffeine','nutrition.unsafe.caffeine','{coffee,caffeine,tea}',             'danger',  'ASPCA Animal Poison Control - people foods to avoid'),
+  ('salt',       'Parrot', 'Salty snacks',         'nutrition.unsafe.salt',       '{salt,chips,namkeen}',              'caution', 'ASPCA Animal Poison Control - people foods to avoid'),
+  ('chocolate',  'Rabbit', 'Chocolate and cocoa',  'nutrition.unsafe.chocolate',  '{chocolate,cocoa}',                 'danger',  'ASPCA Animal Poison Control - people foods to avoid'),
+  ('avocado',    'Rabbit', 'Avocado',              'nutrition.unsafe.avocado',    '{avocado,butter fruit}',            'danger',  'ASPCA Animal Poison Control - people foods to avoid'),
+  ('onion',      'Rabbit', 'Onion and garlic',     'nutrition.unsafe.onion',      '{onion,garlic,pyaz,lahsun}',        'danger',  'ASPCA Animal Poison Control - people foods to avoid')
+ON CONFLICT (species_code, code) DO NOTHING;
+
+-- ─── 8. Plans ────────────────────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS nutrition_plans (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  animal_id UUID REFERENCES animals(id) ON DELETE CASCADE,
+  group_id UUID REFERENCES animal_groups(id) ON DELETE CASCADE,
+  enterprise_id UUID REFERENCES enterprises(id) ON DELETE CASCADE,
+  nutrition_model VARCHAR(30) NOT NULL,
+  status VARCHAR(20) NOT NULL DEFAULT 'active' CHECK (status IN ('draft', 'active', 'superseded', 'archived')),
+  validation VARCHAR(20) NOT NULL DEFAULT 'suggested' CHECK (validation IN ('suggested', 'vet_reviewed')),
+  goal VARCHAR(20) NOT NULL DEFAULT 'maintain'
+    CHECK (goal IN ('maintain', 'lose', 'gain', 'growth', 'gestation', 'lactation', 'production')),
+  target_weight_kg NUMERIC(8,2) CHECK (target_weight_kg IS NULL OR target_weight_kg > 0),
+  daily_energy_kcal NUMERIC(9,1) CHECK (daily_energy_kcal IS NULL OR daily_energy_kcal >= 0),
+  daily_dm_kg NUMERIC(8,3) CHECK (daily_dm_kg IS NULL OR daily_dm_kg >= 0),
+  meals_per_day SMALLINT NOT NULL DEFAULT 2 CHECK (meals_per_day BETWEEN 1 AND 12),
+  energy_factor_key VARCHAR(40),
+  requirement_set_id UUID REFERENCES nutrition_requirement_sets(id) ON DELETE SET NULL,
+  engine_version VARCHAR(20) NOT NULL,
+  inputs JSONB NOT NULL DEFAULT '{}',
+  result JSONB NOT NULL DEFAULT '{}',
+  vet_override_kcal NUMERIC(9,1),
+  review_note TEXT,
+  created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  reviewed_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  reviewed_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW(),
+  CONSTRAINT nutrition_plans_subject_ck CHECK ((animal_id IS NOT NULL) <> (group_id IS NOT NULL))
+);
+-- At most one active plan per animal / group.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_nutrition_plans_active
+  ON nutrition_plans ((COALESCE(animal_id, group_id))) WHERE status = 'active';
+CREATE INDEX IF NOT EXISTS idx_nutrition_plans_animal ON nutrition_plans(animal_id, created_at DESC) WHERE animal_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_nutrition_plans_group ON nutrition_plans(group_id, created_at DESC) WHERE group_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_nutrition_plans_farm ON nutrition_plans(enterprise_id) WHERE enterprise_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS nutrition_plan_items (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  plan_id UUID NOT NULL REFERENCES nutrition_plans(id) ON DELETE CASCADE,
+  ingredient_id UUID REFERENCES nutrition_ingredients(id) ON DELETE SET NULL,
+  label VARCHAR(200) NOT NULL,
+  share_pct NUMERIC(5,2) CHECK (share_pct IS NULL OR (share_pct > 0 AND share_pct <= 100)),
+  amount_per_day NUMERIC(10,3) CHECK (amount_per_day IS NULL OR amount_per_day >= 0),
+  unit VARCHAR(10) NOT NULL DEFAULT 'g' CHECK (unit IN ('g', 'kg')),
+  energy_kcal_per_100g NUMERIC(8,2),
+  kcal_per_day NUMERIC(9,1),
+  cost_per_day NUMERIC(10,2),
+  sort_order SMALLINT NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_nutrition_plan_items_plan ON nutrition_plan_items(plan_id);
+
+-- ─── 9. What a pet actually ate (farm feed stays in farm_daily_records) ─────
+CREATE TABLE IF NOT EXISTS nutrition_feeding_logs (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  animal_id UUID NOT NULL REFERENCES animals(id) ON DELETE CASCADE,
+  plan_id UUID REFERENCES nutrition_plans(id) ON DELETE SET NULL,
+  plan_item_id UUID REFERENCES nutrition_plan_items(id) ON DELETE SET NULL,
+  ingredient_id UUID REFERENCES nutrition_ingredients(id) ON DELETE SET NULL,
+  label VARCHAR(200) NOT NULL,
+  kind VARCHAR(10) NOT NULL DEFAULT 'meal' CHECK (kind IN ('meal', 'treat')),
+  amount_g NUMERIC(10,2) CHECK (amount_g IS NULL OR amount_g >= 0),
+  kcal NUMERIC(9,1) CHECK (kcal IS NULL OR kcal >= 0),
+  fed_on DATE NOT NULL DEFAULT CURRENT_DATE,
+  fed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  recorded_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_nutrition_feeding_logs_animal_day ON nutrition_feeding_logs(animal_id, fed_on DESC);
+
+-- ─── 10. Risk flags (rules now, models later - every flag is auditable) ───────
+CREATE TABLE IF NOT EXISTS nutrition_risk_flags (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  animal_id UUID REFERENCES animals(id) ON DELETE CASCADE,
+  group_id UUID REFERENCES animal_groups(id) ON DELETE CASCADE,
+  flag_type VARCHAR(40) NOT NULL,
+  severity VARCHAR(10) NOT NULL DEFAULT 'watch' CHECK (severity IN ('info', 'watch', 'act')),
+  params JSONB NOT NULL DEFAULT '{}',
+  rule_version VARCHAR(20) NOT NULL,
+  status VARCHAR(20) NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'reviewed', 'dismissed', 'resolved')),
+  reviewed_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  reviewed_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW(),
+  CONSTRAINT nutrition_risk_flags_subject_ck CHECK ((animal_id IS NOT NULL) <> (group_id IS NOT NULL))
+);
+-- One open flag of a kind per subject; re-evaluating refreshes it instead of piling up duplicates.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_nutrition_risk_flags_open
+  ON nutrition_risk_flags ((COALESCE(animal_id, group_id)), flag_type) WHERE status = 'open';
+
+-- ─── 11. Usage (so the later pricing decision rests on real use) ─────────────
+CREATE TABLE IF NOT EXISTS nutrition_usage_events (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+  user_role VARCHAR(30),
+  event VARCHAR(40) NOT NULL,
+  nutrition_model VARCHAR(30),
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_nutrition_usage_events_time ON nutrition_usage_events(created_at DESC);
+
+-- ─── 12. Switch ──────────────────────────────────────────────────────────────
+INSERT INTO system_settings (key, value, category, description)
+VALUES ('nutrition.enabled', 'false', 'nutrition',
+        'Master switch for the animal nutrition module (plans, feeding, condition scores). Dark-launch flag, default off.')
+ON CONFLICT (key) DO NOTHING;
+
+-- ============================================================
+-- ANIMAL NUTRITION - FARM RATIONS (mirrors backend/migrations/057_nutrition_farm_rations.sql - keep in sync)
+-- ============================================================
+-- Migration 057: animal nutrition - farm rations (docs/NUTRITION_PLAN.md, Phase 2)
+--
+-- Least-cost rations for ruminants (cattle, buffalo, goats, sheep, camels) on the SAME tables as Phase 1:
+--   * nutrition_requirements gains two bases the ruminant method needs: percent_bw (eating capacity as % of body
+--     weight), fraction (e.g. the late-pregnancy energy allowance).
+--   * starting requirement sets for lactating / dry animals - every value 'unvalidated' with its source, for the
+--     owner's vet to confirm or change in Admin -> Nutrition data (owner decision 2026-11-22).
+--   * a starter library of common Indian feeds with typical composition (dry matter, energy, protein, minerals,
+--     fibre), also 'unvalidated'. A farm's own lab report or the bag label always wins: a farm can add its own feed.
+--
+-- Idempotent, never hardcodes a schema name. Mirrored at the end of docker/init.sql.
+
+ALTER TABLE nutrition_requirements DROP CONSTRAINT IF EXISTS nutrition_requirements_basis_check;
+DO $$ BEGIN
+  ALTER TABLE nutrition_requirements ADD CONSTRAINT nutrition_requirements_basis_check
+    CHECK (basis IN ('per_1000kcal', 'per_kg_dm', 'percent_dm', 'per_day', 'per_kg_bw075', 'percent_bw', 'fraction', 'percent_milk', 'per_kg_bw', 'per_kg_gain', 'age_months'));
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+-- ─── Requirement sets (starting values; method in engine/ruminantRation.ts) ───────────────────────────────
+-- Energy: NEL maintenance 0.08 Mcal per kg^0.75 and the milk energy equation are NRC (2001) Nutrient Requirements
+-- of Dairy Cattle. Protein / mineral / fibre / intake figures are common field targets for Indian dairy animals.
+-- All of it awaits the owner's vet; it is data, so changing it needs no code.
+INSERT INTO nutrition_requirement_sets (code, nutrition_model, species_code, life_stage, title, source, licence) VALUES
+  ('ruminant_cattle_lactating', 'ruminant_dm', 'Cattle',  'lactating', 'Cattle - in milk (starting values)',  'NRC 2001 energy equations; common field targets for protein, minerals, fibre and intake', 'cited reference'),
+  ('ruminant_cattle_dry',       'ruminant_dm', 'Cattle',  'dry',       'Cattle - dry / not in milk (starting values)', 'NRC 2001 energy equations; common field targets for protein, minerals, fibre and intake', 'cited reference'),
+  ('ruminant_buffalo_lactating','ruminant_dm', 'Buffalo', 'lactating', 'Buffalo - in milk (starting values)', 'NRC 2001 energy equations applied with buffalo milk composition; common field targets', 'cited reference'),
+  ('ruminant_buffalo_dry',      'ruminant_dm', 'Buffalo', 'dry',       'Buffalo - dry / not in milk (starting values)', 'NRC 2001 energy equations; common field targets', 'cited reference'),
+  ('ruminant_small_lactating',  'ruminant_dm', NULL,      'lactating', 'Goats, sheep - in milk (starting values)', 'Common field targets for small ruminants', 'cited reference'),
+  ('ruminant_small_dry',        'ruminant_dm', NULL,      'dry',       'Goats, sheep, camels - maintenance (starting values)', 'Common field targets for small ruminants', 'cited reference')
+ON CONFLICT (code) DO NOTHING;
+
+-- One row per parameter. nutrient names are the engine's RuminantRequirements keys.
+INSERT INTO nutrition_requirements (set_id, nutrient, basis, min_value, max_value, unit, notes)
+SELECT s.id, v.nutrient, v.basis, v.min_value, v.max_value, v.unit, v.notes
+  FROM nutrition_requirement_sets s
+  JOIN (VALUES
+    -- code, nutrient, basis, min, max, unit, notes
+    ('ruminant_cattle_lactating', 'nel_maintenance', 'per_kg_bw075', 0.08, NULL, 'Mcal', 'NRC 2001'),
+    ('ruminant_cattle_lactating', 'late_pregnancy',  'fraction',     0.25, NULL, 'x maintenance', 'last 2 months'),
+    ('ruminant_cattle_lactating', 'dmi',             'percent_bw',   2.0,  3.5,  '%', NULL),
+    ('ruminant_cattle_lactating', 'cp',              'percent_dm',   14,   NULL, '%', NULL),
+    ('ruminant_cattle_lactating', 'ca',              'percent_dm',   0.6,  NULL, '%', NULL),
+    ('ruminant_cattle_lactating', 'p',               'percent_dm',   0.38, NULL, '%', NULL),
+    ('ruminant_cattle_lactating', 'ndf',             'percent_dm',   28,   NULL, '%', 'rumen health'),
+    ('ruminant_cattle_lactating', 'forage',          'percent_dm',   40,   NULL, '%', 'rumen health'),
+    ('ruminant_cattle_lactating', 'milk_fat',        'percent_milk',   4.0,  NULL, '%', 'default milk fat when not recorded'),
+    ('ruminant_cattle_lactating', 'milk_protein',    'percent_milk',   3.2,  NULL, '%', 'default'),
+    ('ruminant_cattle_lactating', 'milk_lactose',    'percent_milk',   4.8,  NULL, '%', 'default'),
+    ('ruminant_cattle_dry',       'nel_maintenance', 'per_kg_bw075', 0.08, NULL, 'Mcal', 'NRC 2001'),
+    ('ruminant_cattle_dry',       'late_pregnancy',  'fraction',     0.25, NULL, 'x maintenance', 'last 2 months'),
+    ('ruminant_cattle_dry',       'dmi',             'percent_bw',   1.8,  2.5,  '%', NULL),
+    ('ruminant_cattle_dry',       'cp',              'percent_dm',   11,   NULL, '%', NULL),
+    ('ruminant_cattle_dry',       'ca',              'percent_dm',   0.45, NULL, '%', NULL),
+    ('ruminant_cattle_dry',       'p',               'percent_dm',   0.25, NULL, '%', NULL),
+    ('ruminant_cattle_dry',       'ndf',             'percent_dm',   33,   NULL, '%', NULL),
+    ('ruminant_cattle_dry',       'forage',          'percent_dm',   60,   NULL, '%', NULL),
+    ('ruminant_buffalo_lactating','nel_maintenance', 'per_kg_bw075', 0.08, NULL, 'Mcal', 'NRC 2001'),
+    ('ruminant_buffalo_lactating','late_pregnancy',  'fraction',     0.25, NULL, 'x maintenance', 'last 2 months'),
+    ('ruminant_buffalo_lactating','dmi',             'percent_bw',   2.0,  3.2,  '%', NULL),
+    ('ruminant_buffalo_lactating','cp',              'percent_dm',   14,   NULL, '%', NULL),
+    ('ruminant_buffalo_lactating','ca',              'percent_dm',   0.6,  NULL, '%', NULL),
+    ('ruminant_buffalo_lactating','p',               'percent_dm',   0.38, NULL, '%', NULL),
+    ('ruminant_buffalo_lactating','ndf',             'percent_dm',   30,   NULL, '%', NULL),
+    ('ruminant_buffalo_lactating','forage',          'percent_dm',   45,   NULL, '%', NULL),
+    ('ruminant_buffalo_lactating','milk_fat',        'percent_milk',   7.0,  NULL, '%', 'default buffalo milk fat'),
+    ('ruminant_buffalo_lactating','milk_protein',    'percent_milk',   4.2,  NULL, '%', 'default'),
+    ('ruminant_buffalo_lactating','milk_lactose',    'percent_milk',   4.9,  NULL, '%', 'default'),
+    ('ruminant_buffalo_dry',      'nel_maintenance', 'per_kg_bw075', 0.08, NULL, 'Mcal', 'NRC 2001'),
+    ('ruminant_buffalo_dry',      'late_pregnancy',  'fraction',     0.25, NULL, 'x maintenance', 'last 2 months'),
+    ('ruminant_buffalo_dry',      'dmi',             'percent_bw',   1.8,  2.5,  '%', NULL),
+    ('ruminant_buffalo_dry',      'cp',              'percent_dm',   11,   NULL, '%', NULL),
+    ('ruminant_buffalo_dry',      'ca',              'percent_dm',   0.45, NULL, '%', NULL),
+    ('ruminant_buffalo_dry',      'p',               'percent_dm',   0.25, NULL, '%', NULL),
+    ('ruminant_buffalo_dry',      'ndf',             'percent_dm',   33,   NULL, '%', NULL),
+    ('ruminant_buffalo_dry',      'forage',          'percent_dm',   60,   NULL, '%', NULL),
+    ('ruminant_small_lactating',  'nel_maintenance', 'per_kg_bw075', 0.10, NULL, 'Mcal', NULL),
+    ('ruminant_small_lactating',  'late_pregnancy',  'fraction',     0.30, NULL, 'x maintenance', 'last 2 months'),
+    ('ruminant_small_lactating',  'dmi',             'percent_bw',   3.0,  5.0,  '%', NULL),
+    ('ruminant_small_lactating',  'cp',              'percent_dm',   14,   NULL, '%', NULL),
+    ('ruminant_small_lactating',  'ca',              'percent_dm',   0.6,  NULL, '%', NULL),
+    ('ruminant_small_lactating',  'p',               'percent_dm',   0.35, NULL, '%', NULL),
+    ('ruminant_small_lactating',  'ndf',             'percent_dm',   30,   NULL, '%', NULL),
+    ('ruminant_small_lactating',  'forage',          'percent_dm',   50,   NULL, '%', NULL),
+    ('ruminant_small_lactating',  'milk_fat',        'percent_milk',   4.5,  NULL, '%', 'default goat milk fat'),
+    ('ruminant_small_lactating',  'milk_protein',    'percent_milk',   3.4,  NULL, '%', 'default'),
+    ('ruminant_small_lactating',  'milk_lactose',    'percent_milk',   4.4,  NULL, '%', 'default'),
+    ('ruminant_small_dry',        'nel_maintenance', 'per_kg_bw075', 0.10, NULL, 'Mcal', NULL),
+    ('ruminant_small_dry',        'late_pregnancy',  'fraction',     0.30, NULL, 'x maintenance', 'last 2 months'),
+    ('ruminant_small_dry',        'dmi',             'percent_bw',   2.5,  4.0,  '%', NULL),
+    ('ruminant_small_dry',        'cp',              'percent_dm',   10,   NULL, '%', NULL),
+    ('ruminant_small_dry',        'ca',              'percent_dm',   0.4,  NULL, '%', NULL),
+    ('ruminant_small_dry',        'p',               'percent_dm',   0.25, NULL, '%', NULL),
+    ('ruminant_small_dry',        'ndf',             'percent_dm',   35,   NULL, '%', NULL),
+    ('ruminant_small_dry',        'forage',          'percent_dm',   60,   NULL, '%', NULL)
+  ) AS v(code, nutrient, basis, min_value, max_value, unit, notes) ON v.code = s.code
+ON CONFLICT (set_id, nutrient, basis) DO NOTHING;
+
+-- ─── Common Indian feeds (typical composition, per kg DRY MATTER; dm_pct as fed) ─────────────────────────────
+-- composition keys: dm_pct, nel_mcal_kg_dm, cp_pct_dm, ca_pct_dm, p_pct_dm, ndf_pct_dm, is_forage (1/0)
+INSERT INTO nutrition_ingredients (code, label, label_key, kind, models, dry_matter_pct, composition, source, licence) VALUES
+  ('feed_green_maize',    'Green maize fodder',        'nutrition.foods.feed_green_maize',    'forage',      '{ruminant_dm}', 20, '{"dm_pct":20,"nel_mcal_kg_dm":1.30,"cp_pct_dm":8,"ca_pct_dm":0.35,"p_pct_dm":0.20,"ndf_pct_dm":55,"is_forage":1}', 'Typical values, Indian feed composition literature', 'typical values'),
+  ('feed_berseem',        'Berseem (green)',           'nutrition.foods.feed_berseem',        'forage',      '{ruminant_dm}', 18, '{"dm_pct":18,"nel_mcal_kg_dm":1.35,"cp_pct_dm":18,"ca_pct_dm":1.5,"p_pct_dm":0.30,"ndf_pct_dm":42,"is_forage":1}', 'Typical values, Indian feed composition literature', 'typical values'),
+  ('feed_napier',         'Napier / hybrid napier (green)', 'nutrition.foods.feed_napier',    'forage',      '{ruminant_dm}', 18, '{"dm_pct":18,"nel_mcal_kg_dm":1.15,"cp_pct_dm":9,"ca_pct_dm":0.40,"p_pct_dm":0.25,"ndf_pct_dm":65,"is_forage":1}', 'Typical values, Indian feed composition literature', 'typical values'),
+  ('feed_sorghum_green',  'Green sorghum (jowar) fodder', 'nutrition.foods.feed_sorghum_green', 'forage',   '{ruminant_dm}', 25, '{"dm_pct":25,"nel_mcal_kg_dm":1.20,"cp_pct_dm":7,"ca_pct_dm":0.35,"p_pct_dm":0.20,"ndf_pct_dm":60,"is_forage":1}', 'Typical values, Indian feed composition literature', 'typical values'),
+  ('feed_wheat_straw',    'Wheat straw (bhusa)',       'nutrition.foods.feed_wheat_straw',    'forage',      '{ruminant_dm}', 90, '{"dm_pct":90,"nel_mcal_kg_dm":0.90,"cp_pct_dm":3.5,"ca_pct_dm":0.20,"p_pct_dm":0.08,"ndf_pct_dm":75,"is_forage":1}', 'Typical values, Indian feed composition literature', 'typical values'),
+  ('feed_paddy_straw',    'Paddy straw',               'nutrition.foods.feed_paddy_straw',    'forage',      '{ruminant_dm}', 90, '{"dm_pct":90,"nel_mcal_kg_dm":0.85,"cp_pct_dm":3.5,"ca_pct_dm":0.25,"p_pct_dm":0.08,"ndf_pct_dm":72,"is_forage":1}', 'Typical values, Indian feed composition literature', 'typical values'),
+  ('feed_maize_grain',    'Maize grain (crushed)',     'nutrition.foods.feed_maize_grain',    'concentrate', '{ruminant_dm}', 89, '{"dm_pct":89,"nel_mcal_kg_dm":1.95,"cp_pct_dm":9,"ca_pct_dm":0.03,"p_pct_dm":0.30,"ndf_pct_dm":10,"is_forage":0}', 'Typical values, Indian feed composition literature', 'typical values'),
+  ('feed_wheat_bran',     'Wheat bran (chokar)',       'nutrition.foods.feed_wheat_bran',     'concentrate', '{ruminant_dm}', 89, '{"dm_pct":89,"nel_mcal_kg_dm":1.55,"cp_pct_dm":16,"ca_pct_dm":0.13,"p_pct_dm":1.10,"ndf_pct_dm":45,"is_forage":0}', 'Typical values, Indian feed composition literature', 'typical values'),
+  ('feed_cottonseed_cake','Cottonseed cake (binola khal)', 'nutrition.foods.feed_cottonseed_cake', 'concentrate', '{ruminant_dm}', 92, '{"dm_pct":92,"nel_mcal_kg_dm":1.65,"cp_pct_dm":24,"ca_pct_dm":0.20,"p_pct_dm":0.70,"ndf_pct_dm":35,"is_forage":0}', 'Typical values, Indian feed composition literature', 'typical values'),
+  ('feed_groundnut_cake', 'Groundnut cake',            'nutrition.foods.feed_groundnut_cake', 'concentrate', '{ruminant_dm}', 92, '{"dm_pct":92,"nel_mcal_kg_dm":1.75,"cp_pct_dm":45,"ca_pct_dm":0.20,"p_pct_dm":0.60,"ndf_pct_dm":15,"is_forage":0}', 'Typical values, Indian feed composition literature', 'typical values'),
+  ('feed_mustard_cake',   'Mustard cake',              'nutrition.foods.feed_mustard_cake',   'concentrate', '{ruminant_dm}', 92, '{"dm_pct":92,"nel_mcal_kg_dm":1.65,"cp_pct_dm":36,"ca_pct_dm":0.60,"p_pct_dm":1.00,"ndf_pct_dm":25,"is_forage":0}', 'Typical values, Indian feed composition literature', 'typical values'),
+  ('feed_cattle_feed',    'Compound cattle feed (BIS type II)', 'nutrition.foods.feed_cattle_feed', 'compound_feed', '{ruminant_dm}', 90, '{"dm_pct":90,"nel_mcal_kg_dm":1.60,"cp_pct_dm":22,"ca_pct_dm":0.80,"p_pct_dm":0.55,"ndf_pct_dm":28,"is_forage":0}', 'Typical values; IS 2052 sets minimums - use the bag label when you have it', 'typical values'),
+  ('feed_mineral_mixture','Mineral mixture',           'nutrition.foods.feed_mineral_mixture','mineral',     '{ruminant_dm}', 98, '{"dm_pct":98,"nel_mcal_kg_dm":0,"cp_pct_dm":0,"ca_pct_dm":20,"p_pct_dm":10,"ndf_pct_dm":0,"is_forage":0}', 'Typical values; use the bag label when you have it', 'typical values')
+ON CONFLICT (code) DO NOTHING;
+
+-- ============================================================
+-- NUTRITION OWNER-APPROVED STATUS (mirrors backend/migrations/058_nutrition_owner_approved.sql - keep in sync)
+-- ============================================================
+-- Migration 058: nutrition reference data - "approved by the platform owner, vet review pending"
+--
+-- Owner decision 2026-11-22: approve every nutrition reference record for use now; the vet review follows later.
+-- A separate status keeps that honest: 'owner_approved' means approved for use, NOT checked by a vet. Screens stop
+-- warning end users, and the vet can still find each row and move it to 'vet_validated'.
+-- Applies to energy factors, requirement sets, foods/feeds and unsafe foods. Plan reviews (nutrition_plans.validation)
+-- are per-animal vet decisions and are NOT changed here.
+--
+-- Idempotent, never hardcodes a schema name. Mirrored at the end of docker/init.sql.
+
+ALTER TABLE nutrition_energy_factors DROP CONSTRAINT IF EXISTS nutrition_energy_factors_status_check;
+ALTER TABLE nutrition_requirement_sets DROP CONSTRAINT IF EXISTS nutrition_requirement_sets_status_check;
+ALTER TABLE nutrition_ingredients DROP CONSTRAINT IF EXISTS nutrition_ingredients_status_check;
+ALTER TABLE nutrition_unsafe_foods DROP CONSTRAINT IF EXISTS nutrition_unsafe_foods_status_check;
+
+DO $$ BEGIN
+  ALTER TABLE nutrition_energy_factors ADD CONSTRAINT nutrition_energy_factors_status_check
+    CHECK (status IN ('unvalidated', 'owner_approved', 'vet_validated', 'retired'));
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN
+  ALTER TABLE nutrition_requirement_sets ADD CONSTRAINT nutrition_requirement_sets_status_check
+    CHECK (status IN ('unvalidated', 'owner_approved', 'vet_validated', 'retired'));
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN
+  ALTER TABLE nutrition_ingredients ADD CONSTRAINT nutrition_ingredients_status_check
+    CHECK (status IN ('unvalidated', 'owner_approved', 'vet_validated', 'retired'));
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN
+  ALTER TABLE nutrition_unsafe_foods ADD CONSTRAINT nutrition_unsafe_foods_status_check
+    CHECK (status IN ('unvalidated', 'owner_approved', 'vet_validated', 'retired'));
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+-- Every shared reference row still awaiting review -> approved by the owner (vet review pending).
+-- Private foods a pet owner or farm typed from their own label are theirs and are left alone.
+UPDATE nutrition_energy_factors   SET status = 'owner_approved', updated_at = NOW() WHERE status = 'unvalidated';
+UPDATE nutrition_requirement_sets SET status = 'owner_approved', updated_at = NOW() WHERE status = 'unvalidated';
+UPDATE nutrition_unsafe_foods     SET status = 'owner_approved', updated_at = NOW() WHERE status = 'unvalidated';
+UPDATE nutrition_ingredients      SET status = 'owner_approved', updated_at = NOW()
+ WHERE status = 'unvalidated' AND owner_id IS NULL AND enterprise_id IS NULL;
+
+-- ============================================================
+-- NUTRITION GROUP FEEDING (mirrors backend/migrations/059_nutrition_group_feeding.sql - keep in sync)
+-- ============================================================
+-- Migration 059: animal nutrition - group feeding for flocks, pig batches and ponds (docs/NUTRITION_PLAN.md, Phase 2)
+--
+-- Feeding curves are master data: per head per day by age (poultry, pigs) or % of biomass per day by average
+-- body weight (fish, shrimp), plus a water-temperature factor for ponds. The method is engine/groupFeeding.ts.
+-- Rows match a group by species and, optionally, its group type (broilers vs layers). Seeded values are TYPICAL
+-- figures from breed management guides and common aquaculture feeding tables - 'unvalidated' until the owner
+-- approves them (Admin -> Nutrition data, "Approve all pending") and the vet reviews them. A farm's own feed bag
+-- table always wins: an admin can edit any row.
+--
+-- Idempotent, never hardcodes a schema name. Mirrored at the end of docker/init.sql.
+
+CREATE TABLE IF NOT EXISTS nutrition_feeding_curves (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  curve_key VARCHAR(60) NOT NULL,
+  title VARCHAR(200) NOT NULL,
+  nutrition_model VARCHAR(30) NOT NULL CHECK (nutrition_model IN ('monogastric_spec', 'aqua_biomass')),
+  species_codes TEXT[] NOT NULL DEFAULT '{}',
+  group_types TEXT[] NOT NULL DEFAULT '{}',
+  basis VARCHAR(20) NOT NULL CHECK (basis IN ('per_head', 'percent_biomass')),
+  product VARCHAR(10) NOT NULL DEFAULT 'meat' CHECK (product IN ('meat', 'eggs')),
+  egg_mass_g NUMERIC(6,2),
+  age_from_days INTEGER,
+  age_to_days INTEGER,
+  weight_from_g NUMERIC(10,2),
+  weight_to_g NUMERIC(10,2),
+  grams_per_head_day NUMERIC(10,2) CHECK (grams_per_head_day IS NULL OR grams_per_head_day >= 0),
+  rate_pct_biomass NUMERIC(6,3) CHECK (rate_pct_biomass IS NULL OR (rate_pct_biomass >= 0 AND rate_pct_biomass <= 30)),
+  feeds_per_day SMALLINT,
+  feed_type VARCHAR(40),
+  source TEXT NOT NULL,
+  status VARCHAR(20) NOT NULL DEFAULT 'unvalidated' CHECK (status IN ('unvalidated', 'owner_approved', 'vet_validated', 'retired')),
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW(),
+  CONSTRAINT nutrition_feeding_curves_band_ck CHECK (
+    (basis = 'per_head' AND grams_per_head_day IS NOT NULL) OR (basis = 'percent_biomass' AND rate_pct_biomass IS NOT NULL))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_nutrition_feeding_curves_band
+  ON nutrition_feeding_curves (curve_key, COALESCE(age_from_days, -1), COALESCE(weight_from_g, -1));
+
+CREATE TABLE IF NOT EXISTS nutrition_temperature_factors (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  curve_key VARCHAR(60) NOT NULL,
+  from_c NUMERIC(5,2) NOT NULL,
+  to_c NUMERIC(5,2) NOT NULL,
+  factor NUMERIC(4,2) NOT NULL CHECK (factor >= 0 AND factor <= 2),
+  source TEXT NOT NULL,
+  status VARCHAR(20) NOT NULL DEFAULT 'unvalidated' CHECK (status IN ('unvalidated', 'owner_approved', 'vet_validated', 'retired')),
+  CONSTRAINT nutrition_temperature_factors_uq UNIQUE (curve_key, from_c)
+);
+
+-- ─── Seeds (typical values) ───────────────────────────────────────────────
+INSERT INTO nutrition_feeding_curves
+  (curve_key, title, nutrition_model, species_codes, group_types, basis, product, egg_mass_g, age_from_days, age_to_days, grams_per_head_day, feeds_per_day, feed_type, source)
+VALUES
+  ('chicken_broiler', 'Broiler chicken', 'monogastric_spec', '{Chicken}', '{broilers,chicks_brooding,growers}', 'per_head', 'meat', NULL, 0,   7,  20, 6, 'starter',  'Typical broiler management-guide intake'),
+  ('chicken_broiler', 'Broiler chicken', 'monogastric_spec', '{Chicken}', '{broilers,chicks_brooding,growers}', 'per_head', 'meat', NULL, 8,   14, 45, 4, 'starter',  'Typical broiler management-guide intake'),
+  ('chicken_broiler', 'Broiler chicken', 'monogastric_spec', '{Chicken}', '{broilers,chicks_brooding,growers}', 'per_head', 'meat', NULL, 15,  21, 85, 3, 'grower',   'Typical broiler management-guide intake'),
+  ('chicken_broiler', 'Broiler chicken', 'monogastric_spec', '{Chicken}', '{broilers,chicks_brooding,growers}', 'per_head', 'meat', NULL, 22,  28, 125, 3, 'grower',  'Typical broiler management-guide intake'),
+  ('chicken_broiler', 'Broiler chicken', 'monogastric_spec', '{Chicken}', '{broilers,chicks_brooding,growers}', 'per_head', 'meat', NULL, 29,  35, 160, 3, 'finisher', 'Typical broiler management-guide intake'),
+  ('chicken_broiler', 'Broiler chicken', 'monogastric_spec', '{Chicken}', '{broilers,chicks_brooding,growers}', 'per_head', 'meat', NULL, 36,  60, 185, 3, 'finisher', 'Typical broiler management-guide intake'),
+  ('chicken_layer',   'Laying hens',     'monogastric_spec', '{Chicken}', '{layers,breeders,backyard_flock}', 'per_head', 'eggs', 60, 0,   42, 30, 4, 'chick',    'Typical layer management-guide intake'),
+  ('chicken_layer',   'Laying hens',     'monogastric_spec', '{Chicken}', '{layers,breeders,backyard_flock}', 'per_head', 'eggs', 60, 43,  126, 70, 2, 'grower',  'Typical layer management-guide intake'),
+  ('chicken_layer',   'Laying hens',     'monogastric_spec', '{Chicken}', '{layers,breeders,backyard_flock}', 'per_head', 'eggs', 60, 127, 900, 115, 2, 'layer',  'Typical layer management-guide intake'),
+  ('quail_layer',     'Japanese quail',  'monogastric_spec', '{Quail}',   '{}', 'per_head', 'eggs', 11, 0,   35, 15, 3, 'starter',  'Typical quail feeding guide'),
+  ('quail_layer',     'Japanese quail',  'monogastric_spec', '{Quail}',   '{}', 'per_head', 'eggs', 11, 36,  900, 25, 2, 'layer',   'Typical quail feeding guide'),
+  ('duck_general',    'Ducks',           'monogastric_spec', '{Duck}',    '{}', 'per_head', 'meat', NULL, 0,  21, 60, 4, 'starter',  'Typical duck feeding guide'),
+  ('duck_general',    'Ducks',           'monogastric_spec', '{Duck}',    '{}', 'per_head', 'meat', NULL, 22, 900, 160, 2, 'grower', 'Typical duck feeding guide'),
+  ('pig_general',     'Pigs',            'monogastric_spec', '{Pig}',     '{}', 'per_head', 'meat', NULL, 0,   60, 400, 4, 'creep / weaner', 'Typical pig feeding guide'),
+  ('pig_general',     'Pigs',            'monogastric_spec', '{Pig}',     '{}', 'per_head', 'meat', NULL, 61,  120, 1500, 2, 'grower', 'Typical pig feeding guide'),
+  ('pig_general',     'Pigs',            'monogastric_spec', '{Pig}',     '{}', 'per_head', 'meat', NULL, 121, 220, 2500, 2, 'finisher', 'Typical pig feeding guide'),
+  ('pig_general',     'Pigs',            'monogastric_spec', '{Pig}',     '{}', 'per_head', 'meat', NULL, 221, 9000, 2800, 2, 'adult / sow', 'Typical pig feeding guide')
+ON CONFLICT DO NOTHING;
+
+INSERT INTO nutrition_feeding_curves
+  (curve_key, title, nutrition_model, species_codes, group_types, basis, product, weight_from_g, weight_to_g, rate_pct_biomass, feeds_per_day, feed_type, source)
+VALUES
+  ('shrimp_general', 'Shrimp (vannamei, tiger, Indian white)', 'aqua_biomass', '{Vannamei Shrimp,Black Tiger Shrimp,Indian White Shrimp,Freshwater Prawn}', '{}', 'percent_biomass', 'meat', 0,  1,   10,  4, 'starter crumble', 'Typical shrimp feeding table'),
+  ('shrimp_general', 'Shrimp (vannamei, tiger, Indian white)', 'aqua_biomass', '{Vannamei Shrimp,Black Tiger Shrimp,Indian White Shrimp,Freshwater Prawn}', '{}', 'percent_biomass', 'meat', 1,  5,   6,   4, 'starter',  'Typical shrimp feeding table'),
+  ('shrimp_general', 'Shrimp (vannamei, tiger, Indian white)', 'aqua_biomass', '{Vannamei Shrimp,Black Tiger Shrimp,Indian White Shrimp,Freshwater Prawn}', '{}', 'percent_biomass', 'meat', 5,  10,  4,   4, 'grower',   'Typical shrimp feeding table'),
+  ('shrimp_general', 'Shrimp (vannamei, tiger, Indian white)', 'aqua_biomass', '{Vannamei Shrimp,Black Tiger Shrimp,Indian White Shrimp,Freshwater Prawn}', '{}', 'percent_biomass', 'meat', 10, 15,  3.2, 4, 'grower',   'Typical shrimp feeding table'),
+  ('shrimp_general', 'Shrimp (vannamei, tiger, Indian white)', 'aqua_biomass', '{Vannamei Shrimp,Black Tiger Shrimp,Indian White Shrimp,Freshwater Prawn}', '{}', 'percent_biomass', 'meat', 15, 20,  2.8, 4, 'finisher', 'Typical shrimp feeding table'),
+  ('shrimp_general', 'Shrimp (vannamei, tiger, Indian white)', 'aqua_biomass', '{Vannamei Shrimp,Black Tiger Shrimp,Indian White Shrimp,Freshwater Prawn}', '{}', 'percent_biomass', 'meat', 20, 100, 2.4, 4, 'finisher', 'Typical shrimp feeding table'),
+  ('fish_general', 'Fish (carps, tilapia, catfish, others)', 'aqua_biomass',
+   '{Catla,Rohu,Mrigal,Bata,Calbasu,Silver Carp,Grass Carp,Common Carp,Tilapia,Magur,Singhi,Murrel,Climbing Perch,Pangasius,Giant Gourami,Asian Seabass,Milkfish,Grey Mullet,Pearlspot,Long Whiskers Catfish,Red Snapper}', '{}',
+   'percent_biomass', 'meat', 0, 10, 5, 3, 'nursery', 'Typical fish feeding table'),
+  ('fish_general', 'Fish (carps, tilapia, catfish, others)', 'aqua_biomass',
+   '{Catla,Rohu,Mrigal,Bata,Calbasu,Silver Carp,Grass Carp,Common Carp,Tilapia,Magur,Singhi,Murrel,Climbing Perch,Pangasius,Giant Gourami,Asian Seabass,Milkfish,Grey Mullet,Pearlspot,Long Whiskers Catfish,Red Snapper}', '{}',
+   'percent_biomass', 'meat', 10, 50, 3.5, 2, 'grower', 'Typical fish feeding table'),
+  ('fish_general', 'Fish (carps, tilapia, catfish, others)', 'aqua_biomass',
+   '{Catla,Rohu,Mrigal,Bata,Calbasu,Silver Carp,Grass Carp,Common Carp,Tilapia,Magur,Singhi,Murrel,Climbing Perch,Pangasius,Giant Gourami,Asian Seabass,Milkfish,Grey Mullet,Pearlspot,Long Whiskers Catfish,Red Snapper}', '{}',
+   'percent_biomass', 'meat', 50, 200, 2.5, 2, 'grower', 'Typical fish feeding table'),
+  ('fish_general', 'Fish (carps, tilapia, catfish, others)', 'aqua_biomass',
+   '{Catla,Rohu,Mrigal,Bata,Calbasu,Silver Carp,Grass Carp,Common Carp,Tilapia,Magur,Singhi,Murrel,Climbing Perch,Pangasius,Giant Gourami,Asian Seabass,Milkfish,Grey Mullet,Pearlspot,Long Whiskers Catfish,Red Snapper}', '{}',
+   'percent_biomass', 'meat', 200, 500, 2, 2, 'finisher', 'Typical fish feeding table'),
+  ('fish_general', 'Fish (carps, tilapia, catfish, others)', 'aqua_biomass',
+   '{Catla,Rohu,Mrigal,Bata,Calbasu,Silver Carp,Grass Carp,Common Carp,Tilapia,Magur,Singhi,Murrel,Climbing Perch,Pangasius,Giant Gourami,Asian Seabass,Milkfish,Grey Mullet,Pearlspot,Long Whiskers Catfish,Red Snapper}', '{}',
+   'percent_biomass', 'meat', 500, 100000, 1.5, 2, 'finisher', 'Typical fish feeding table')
+ON CONFLICT DO NOTHING;
+
+INSERT INTO nutrition_temperature_factors (curve_key, from_c, to_c, factor, source) VALUES
+  ('shrimp_general', 0,  22, 0.5, 'Typical aquaculture practice: feed less in cold water'),
+  ('shrimp_general', 22, 26, 0.8, 'Typical aquaculture practice'),
+  ('shrimp_general', 26, 32, 1.0, 'Typical aquaculture practice'),
+  ('shrimp_general', 32, 45, 0.7, 'Typical aquaculture practice: feed less in hot water'),
+  ('fish_general',   0,  18, 0.4, 'Typical aquaculture practice: feed less in cold water'),
+  ('fish_general',   18, 24, 0.8, 'Typical aquaculture practice'),
+  ('fish_general',   24, 32, 1.0, 'Typical aquaculture practice'),
+  ('fish_general',   32, 45, 0.7, 'Typical aquaculture practice: feed less in hot water')
+ON CONFLICT DO NOTHING;
+
+-- Migration 060: animal nutrition - horses, ponies, donkeys, mules (docs/NUTRITION_PLAN.md, Phase 2, model equine_dm)
+--
+-- Same tables as every other model (no new table):
+--   * nutrition_requirements gains basis 'per_kg_bw' (horse energy and minerals scale with body weight, not BW^0.75).
+--   * starting requirement sets: horse (also used for ponies and mules) and donkey (donkeys need about three
+--     quarters of a horse's energy for their weight and eat less). Method: engine/equineRation.ts.
+--   * equine feeds: grass hay, green grass, lucerne hay, oats, horse gram (kulthi), Bengal gram (chana); and the
+--     existing berseem, wheat bran, maize grain and mineral mixture gain horse energy (DE) values.
+--   * unsafe for horses / donkeys: cattle or poultry feed with ionophores (monensin, lasalocid) and urea.
+-- Every row starts 'owner_approved' (owner decision 2026-11-22: approved for use now, the vet confirms later).
+--
+-- Idempotent, never hardcodes a schema name. Mirrored at the end of docker/init.sql.
+
+ALTER TABLE nutrition_requirements DROP CONSTRAINT IF EXISTS nutrition_requirements_basis_check;
+DO $$ BEGIN
+  ALTER TABLE nutrition_requirements ADD CONSTRAINT nutrition_requirements_basis_check
+    CHECK (basis IN ('per_1000kcal', 'per_kg_dm', 'percent_dm', 'per_day', 'per_kg_bw075', 'percent_bw', 'fraction', 'percent_milk', 'per_kg_bw', 'per_kg_gain', 'age_months'));
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+-- Mules and ponies (when an admin adds them as species) follow the horse; donkeys are mapped by 056.
+UPDATE master_species SET nutrition_model = 'equine_dm'
+ WHERE nutrition_model = 'guidance_only' AND code IN ('Horse', 'Donkey', 'Mule', 'Pony');
+
+INSERT INTO nutrition_requirement_sets (code, nutrition_model, species_code, life_stage, title, source, licence, status) VALUES
+  ('equine_horse_maintenance',  'equine_dm', NULL,     'maintenance', 'Horses, ponies, mules (starting values)',
+   'NRC 2007 Nutrient Requirements of Horses - method (DE per kg body weight, work as a multiple of maintenance); common field targets', 'cited reference', 'owner_approved'),
+  ('equine_donkey_maintenance', 'equine_dm', 'Donkey', 'maintenance', 'Donkeys (starting values)',
+   'Donkey energy about 75% of a horse of the same weight (The Donkey Sanctuary feeding guidance); common field targets', 'cited reference', 'owner_approved')
+ON CONFLICT (code) DO NOTHING;
+
+INSERT INTO nutrition_requirements (set_id, nutrient, basis, min_value, max_value, unit, notes)
+SELECT s.id, v.nutrient, v.basis, v.min_value, v.max_value, v.unit, v.notes
+  FROM nutrition_requirement_sets s
+  JOIN (VALUES
+    ('equine_horse_maintenance',  'de_maintenance', 'per_kg_bw',    0.0333, NULL, 'Mcal', 'NRC 2007 average maintenance'),
+    ('equine_horse_maintenance',  'work_low',       'fraction',     1.0,    NULL, 'x maintenance', 'light use / resting'),
+    ('equine_horse_maintenance',  'work_moderate',  'fraction',     1.2,    NULL, 'x maintenance', 'light work'),
+    ('equine_horse_maintenance',  'work_high',      'fraction',     1.4,    NULL, 'x maintenance', 'moderate work'),
+    ('equine_horse_maintenance',  'work_working',   'fraction',     1.6,    NULL, 'x maintenance', 'heavy work (cart, plough, long rides)'),
+    ('equine_horse_maintenance',  'cp',             'per_1000kcal', 38,     NULL, 'g', 'g crude protein per Mcal DE'),
+    ('equine_horse_maintenance',  'ca',             'per_kg_bw',    0.04,   NULL, 'g', NULL),
+    ('equine_horse_maintenance',  'p',              'per_kg_bw',    0.028,  NULL, 'g', NULL),
+    ('equine_horse_maintenance',  'dmi',            'percent_bw',   1.5,    2.5,  '%', NULL),
+    ('equine_horse_maintenance',  'forage',         'percent_bw',   1.0,    NULL, '%', 'gut health - forage first'),
+    ('equine_horse_maintenance',  'concentrate',    'percent_dm',   NULL,   50,   '%', 'colic / laminitis limit'),
+    ('equine_donkey_maintenance', 'de_maintenance', 'per_kg_bw',    0.025,  NULL, 'Mcal', 'about 75% of a horse'),
+    ('equine_donkey_maintenance', 'work_low',       'fraction',     1.0,    NULL, 'x maintenance', NULL),
+    ('equine_donkey_maintenance', 'work_moderate',  'fraction',     1.2,    NULL, 'x maintenance', NULL),
+    ('equine_donkey_maintenance', 'work_high',      'fraction',     1.4,    NULL, 'x maintenance', NULL),
+    ('equine_donkey_maintenance', 'work_working',   'fraction',     1.6,    NULL, 'x maintenance', 'pack / cart work'),
+    ('equine_donkey_maintenance', 'cp',             'per_1000kcal', 38,     NULL, 'g', 'g crude protein per Mcal DE'),
+    ('equine_donkey_maintenance', 'ca',             'per_kg_bw',    0.04,   NULL, 'g', NULL),
+    ('equine_donkey_maintenance', 'p',              'per_kg_bw',    0.028,  NULL, 'g', NULL),
+    ('equine_donkey_maintenance', 'dmi',            'percent_bw',   1.3,    1.8,  '%', 'donkeys eat less than horses'),
+    ('equine_donkey_maintenance', 'forage',         'percent_bw',   1.0,    NULL, '%', 'mostly straw / hay'),
+    ('equine_donkey_maintenance', 'concentrate',    'percent_dm',   NULL,   25,   '%', 'donkeys rarely need grain')
+  ) AS v(code, nutrient, basis, min_value, max_value, unit, notes) ON v.code = s.code
+ON CONFLICT (set_id, nutrient, basis) DO NOTHING;
+
+-- composition keys used by the horse ration: dm_pct, de_mcal_kg_dm, cp_pct_dm, ca_pct_dm, p_pct_dm, is_forage
+INSERT INTO nutrition_ingredients (code, label, label_key, kind, models, dry_matter_pct, composition, source, licence, status) VALUES
+  ('feed_grass_hay',   'Grass hay (dry grass)',    'nutrition.foods.feed_grass_hay',   'forage',      '{equine_dm,ruminant_dm}', 88, '{"dm_pct":88,"de_mcal_kg_dm":2.0,"nel_mcal_kg_dm":1.05,"cp_pct_dm":8,"ca_pct_dm":0.45,"p_pct_dm":0.22,"ndf_pct_dm":65,"is_forage":1}', 'Typical values, feed composition literature', 'typical values', 'owner_approved'),
+  ('feed_green_grass', 'Green grass (doob / hariyali)', 'nutrition.foods.feed_green_grass', 'forage', '{equine_dm,ruminant_dm}', 25, '{"dm_pct":25,"de_mcal_kg_dm":2.2,"nel_mcal_kg_dm":1.20,"cp_pct_dm":10,"ca_pct_dm":0.50,"p_pct_dm":0.28,"ndf_pct_dm":60,"is_forage":1}', 'Typical values, feed composition literature', 'typical values', 'owner_approved'),
+  ('feed_lucerne_hay', 'Lucerne (alfalfa) hay',    'nutrition.foods.feed_lucerne_hay', 'forage',      '{equine_dm,ruminant_dm}', 90, '{"dm_pct":90,"de_mcal_kg_dm":2.3,"nel_mcal_kg_dm":1.30,"cp_pct_dm":18,"ca_pct_dm":1.40,"p_pct_dm":0.25,"ndf_pct_dm":45,"is_forage":1}', 'Typical values, feed composition literature', 'typical values', 'owner_approved'),
+  ('feed_oats',        'Oats (whole or crushed)',  'nutrition.foods.feed_oats',        'concentrate', '{equine_dm,ruminant_dm}', 89, '{"dm_pct":89,"de_mcal_kg_dm":3.2,"nel_mcal_kg_dm":1.75,"cp_pct_dm":12.5,"ca_pct_dm":0.09,"p_pct_dm":0.38,"ndf_pct_dm":30,"is_forage":0}', 'Typical values, feed composition literature', 'typical values', 'owner_approved'),
+  ('feed_horse_gram',  'Horse gram (kulthi), soaked or boiled', 'nutrition.foods.feed_horse_gram', 'concentrate', '{equine_dm}', 90, '{"dm_pct":90,"de_mcal_kg_dm":3.3,"cp_pct_dm":24,"ca_pct_dm":0.30,"p_pct_dm":0.40,"is_forage":0}', 'Typical values, Indian feed composition literature', 'typical values', 'owner_approved'),
+  ('feed_bengal_gram', 'Bengal gram (chana), crushed', 'nutrition.foods.feed_bengal_gram', 'concentrate', '{equine_dm}', 90, '{"dm_pct":90,"de_mcal_kg_dm":3.5,"cp_pct_dm":21,"ca_pct_dm":0.20,"p_pct_dm":0.35,"is_forage":0}', 'Typical values, Indian feed composition literature', 'typical values', 'owner_approved')
+ON CONFLICT (code) DO NOTHING;
+
+-- Feeds a horse can share with cattle: add the horse energy value and list them for horses too.
+UPDATE nutrition_ingredients i
+   SET composition = i.composition || jsonb_build_object('de_mcal_kg_dm', v.de),
+       models = CASE WHEN 'equine_dm' = ANY(i.models) THEN i.models ELSE i.models || ARRAY['equine_dm'] END,
+       updated_at = NOW()
+  FROM (VALUES ('feed_berseem', 2.4), ('feed_wheat_bran', 3.0), ('feed_maize_grain', 3.85), ('feed_mineral_mixture', 0.0))
+       AS v(code, de)
+ WHERE i.code = v.code AND NOT (i.composition ? 'de_mcal_kg_dm');
+
+INSERT INTO nutrition_unsafe_foods (code, species_code, label, label_key, match_terms, severity, source, status) VALUES
+  ('ionophore', 'Horse',  'Cattle or poultry feed with monensin / lasalocid', 'nutrition.unsafe.ionophore', '{monensin,lasalocid,salinomycin,ionophore,rumensin,poultry feed,cattle feed}', 'danger', 'Merck Veterinary Manual - ionophore toxicosis in horses', 'owner_approved'),
+  ('urea',      'Horse',  'Urea or feed with urea',  'nutrition.unsafe.urea',      '{urea,umms,urea molasses}', 'danger', 'Merck Veterinary Manual - non-protein nitrogen', 'owner_approved'),
+  ('ionophore', 'Donkey', 'Cattle or poultry feed with monensin / lasalocid', 'nutrition.unsafe.ionophore', '{monensin,lasalocid,salinomycin,ionophore,rumensin,poultry feed,cattle feed}', 'danger', 'Merck Veterinary Manual - ionophore toxicosis in horses', 'owner_approved'),
+  ('urea',      'Donkey', 'Urea or feed with urea',  'nutrition.unsafe.urea',      '{urea,umms,urea molasses}', 'danger', 'Merck Veterinary Manual - non-protein nitrogen', 'owner_approved')
+ON CONFLICT (species_code, code) DO NOTHING;
+
+-- Migration 061: animal nutrition - vet workflow (docs/NUTRITION_PLAN.md, Phase 3)
+--
+--   * A vet can turn a food plan or ration into a PRESCRIPTION (a therapeutic / prescribed diet). The prescription is
+--     an ordinary row in `prescriptions` - the owner, the vet, print and (for network prescriptions) the pharmacy see
+--     it where they already see prescriptions. The plan remembers which prescription it became, so it is not
+--     prescribed twice and the panel can say "prescribed".
+--
+-- Idempotent, never hardcodes a schema name. Mirrored at the end of docker/init.sql.
+
+ALTER TABLE nutrition_plans ADD COLUMN IF NOT EXISTS prescription_id UUID REFERENCES prescriptions(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS idx_nutrition_plans_prescription ON nutrition_plans(prescription_id) WHERE prescription_id IS NOT NULL;
+-- The vet's review queue reads "active plans still suggested"; keep it an index scan for large farms.
+CREATE INDEX IF NOT EXISTS idx_nutrition_plans_to_review ON nutrition_plans(animal_id) WHERE status = 'active' AND validation = 'suggested';
+
+-- Migration 062: animal nutrition - alert outcomes (Phase 4) and the AI explanation switch
+--
+--   * nutrition_outcomes: what happened to every alert - the owner / vet said it was right ("seen"), said it was
+--     NOT right (false alarm), or the rules closed it because the cause went away. These are the labels a later
+--     prediction model would be trained and checked on (docs/NUTRITION_PLAN.md §5.2, "collected from day one"), and
+--     today they give the admin each rule's hit rate. One row per alert closure; the alert's own params and the rule
+--     version are copied so a row stays explainable after the alert changes.
+--   * nutrition.ai_assist.enabled: plain-language "explain this plan" through the platform's AI provider (owner
+--     decision 2026-11-22: allowed, animal facts only, numbers never from AI). Default on; it does nothing until an
+--     AI key is configured, and an admin can switch it off.
+--
+-- Idempotent, never hardcodes a schema name. Mirrored at the end of docker/init.sql.
+
+CREATE TABLE IF NOT EXISTS nutrition_outcomes (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  flag_id UUID REFERENCES nutrition_risk_flags(id) ON DELETE SET NULL,
+  animal_id UUID REFERENCES animals(id) ON DELETE CASCADE,
+  group_id UUID REFERENCES animal_groups(id) ON DELETE CASCADE,
+  flag_type VARCHAR(40) NOT NULL,
+  severity VARCHAR(10),
+  rule_version VARCHAR(20),
+  outcome VARCHAR(20) NOT NULL CHECK (outcome IN ('confirmed', 'false_alarm', 'resolved')),
+  features JSONB NOT NULL DEFAULT '{}',
+  labelled_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  labelled_role VARCHAR(30),
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_nutrition_outcomes_type ON nutrition_outcomes(flag_type, outcome);
+CREATE INDEX IF NOT EXISTS idx_nutrition_outcomes_time ON nutrition_outcomes(created_at DESC);
+
+INSERT INTO system_settings (key, value, category, description)
+VALUES ('nutrition.ai_assist.enabled', 'true', 'nutrition',
+        'Plain-language "explain this plan" in the user''s language through the AI provider (animal facts only; numbers come from the engine, never from AI). Needs GROQ_API_KEY or OPENAI_API_KEY.')
+ON CONFLICT (key) DO NOTHING;
+
+-- Migration 063: farm feed - ONE place to record it (owner rule 2026-11-23: no duplicate screens or double entry)
+--
+-- Before: feed given was recorded in Daily records (farm_daily_records, kg only, no stock or cost) AND in Feed
+-- Inventory's "Log use" (feed_consumption_logs, stock and cost). Two screens, two tables, different numbers.
+-- After:
+--   * Daily records is the only place feed given is recorded. A feed entry names WHICH feed (the farm's stock item,
+--     or none for home-grown fodder), is for one animal, one group or ALL the farm's animals, and on save takes the
+--     feed out of stock and stores its cost at that day's price (FarmRecordService).
+--   * Feed Inventory keeps what is in store and its price; "how many kg is one bag / bale / litre" lets a farmer
+--     record in kg while stock is kept in bags.
+--   * Every feed_consumption_logs row is MOVED into farm_daily_records (converted to kg where the unit allows, stock
+--     not deducted again - those logs already deducted it), the counts are checked, and the old table is removed.
+--   * The low-stock alert, feed reports, group FCR and rations all read the one table.
+--
+-- Idempotent, never hardcodes a schema name. Mirrored at the end of docker/init.sql.
+
+-- ─── 1. The feed entry names its feed, its cost, and whether stock was taken out ───
+ALTER TABLE farm_daily_records ADD COLUMN IF NOT EXISTS feed_id UUID REFERENCES feed_inventory(id) ON DELETE SET NULL;
+ALTER TABLE farm_daily_records ADD COLUMN IF NOT EXISTS cost NUMERIC(12,2) CHECK (cost IS NULL OR cost >= 0);
+-- Stock units taken out by this entry (in the feed's own unit), so an edit or delete puts back exactly that.
+ALTER TABLE farm_daily_records ADD COLUMN IF NOT EXISTS stock_deducted NUMERIC(14,4) CHECK (stock_deducted IS NULL OR stock_deducted >= 0);
+CREATE INDEX IF NOT EXISTS idx_farm_daily_records_feed ON farm_daily_records(feed_id, record_date DESC) WHERE feed_id IS NOT NULL;
+
+-- ─── 2. "All my animals": a feed entry may be for the whole farm (no animal, no group) ───
+ALTER TABLE farm_daily_records DROP CONSTRAINT IF EXISTS farm_daily_records_subject_ck;
+DO $$ BEGIN
+  ALTER TABLE farm_daily_records ADD CONSTRAINT farm_daily_records_subject_ck CHECK (
+    ((animal_id IS NOT NULL) <> (group_id IS NOT NULL))
+    OR (animal_id IS NULL AND group_id IS NULL AND record_type = 'feed'));
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+-- One entry per subject / type / day / session - and, for feed, per feed (green fodder AND concentrate the same day).
+DROP INDEX IF EXISTS uq_farm_daily_records_slot;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_farm_daily_records_slot
+  ON farm_daily_records ((COALESCE(animal_id, group_id, enterprise_id)), record_type, record_date, session,
+                         (COALESCE(feed_id, '00000000-0000-0000-0000-000000000000'::uuid)));
+
+-- ─── 3. Stock kept in bags / bales / litres: how many kg one of them is ───
+ALTER TABLE feed_inventory ADD COLUMN IF NOT EXISTS kg_per_unit NUMERIC(10,3) CHECK (kg_per_unit IS NULL OR kg_per_unit > 0);
+UPDATE feed_inventory SET kg_per_unit = CASE lower(unit) WHEN 'kg' THEN 1 WHEN 'g' THEN 0.001 WHEN 'ton' THEN 1000 WHEN 'lb' THEN 0.45359237 END
+ WHERE kg_per_unit IS NULL AND lower(unit) IN ('kg', 'g', 'ton', 'lb');
+
+-- ─── 4. Move every "Log use" row into Daily records, then remove the second table ───
+DO $$
+DECLARE
+  moved_qty NUMERIC; source_qty NUMERIC;
+BEGIN
+  IF to_regclass('feed_consumption_logs') IS NULL THEN RETURN; END IF;
+
+  -- Same subject / day / feed logged twice -> one entry with the sum (the one-entry-per-slot rule).
+  INSERT INTO farm_daily_records (enterprise_id, animal_id, group_id, record_type, record_date, session, quantity, unit,
+                                  feed_id, cost, stock_deducted, detail, notes, recorded_by, updated_by, created_at)
+  SELECT l.enterprise_id,
+         -- a log naming both an animal and a group belongs to the animal
+         l.animal_id,
+         CASE WHEN l.animal_id IS NULL THEN l.group_id END,
+         'feed', l.consumption_date, 'day',
+         SUM(CASE lower(COALESCE(l.unit, 'kg')) WHEN 'g' THEN l.quantity * 0.001 WHEN 'ton' THEN l.quantity * 1000
+                  WHEN 'lb' THEN l.quantity * 0.45359237 WHEN 'kg' THEN l.quantity
+                  ELSE l.quantity * COALESCE(fi.kg_per_unit, 1) END),
+         CASE WHEN lower(COALESCE(MIN(l.unit), 'kg')) IN ('kg', 'g', 'ton', 'lb') OR MIN(fi.kg_per_unit) IS NOT NULL THEN 'kg' ELSE MIN(l.unit) END,
+         l.feed_id, SUM(COALESCE(l.cost, 0)), SUM(l.quantity),
+         jsonb_build_object('migratedFrom', 'feed_consumption_logs', 'logIds', jsonb_agg(l.id)),
+         NULLIF(string_agg(NULLIF(l.notes, ''), ' / '), ''),
+         MIN(l.recorded_by::text)::uuid, MIN(l.recorded_by::text)::uuid, MIN(l.created_at)
+    FROM feed_consumption_logs l
+    LEFT JOIN feed_inventory fi ON fi.id = l.feed_id
+   GROUP BY l.enterprise_id, l.animal_id, CASE WHEN l.animal_id IS NULL THEN l.group_id END, l.consumption_date, l.feed_id
+  ON CONFLICT ((COALESCE(animal_id, group_id, enterprise_id)), record_type, record_date, session,
+               (COALESCE(feed_id, '00000000-0000-0000-0000-000000000000'::uuid)))
+  DO UPDATE SET quantity = COALESCE(farm_daily_records.quantity, 0) + EXCLUDED.quantity,
+                cost = COALESCE(farm_daily_records.cost, 0) + EXCLUDED.cost,
+                stock_deducted = COALESCE(farm_daily_records.stock_deducted, 0) + EXCLUDED.stock_deducted,
+                detail = farm_daily_records.detail || EXCLUDED.detail,
+                updated_at = NOW();
+
+  -- Nothing may be lost: the stock units moved must equal the stock units logged.
+  SELECT COALESCE(SUM(quantity), 0) INTO source_qty FROM feed_consumption_logs;
+  SELECT COALESCE(SUM(stock_deducted), 0) INTO moved_qty FROM farm_daily_records WHERE detail ? 'logIds';
+  IF moved_qty < source_qty THEN
+    RAISE EXCEPTION 'feed_consumption_logs move incomplete: % of % stock units moved', moved_qty, source_qty;
+  END IF;
+
+  DROP TABLE feed_consumption_logs;
+END $$;
+
+-- ─── 5. The feed record asks WHICH feed: a "stock" field (the farm's stock items), instead of the unused picker ───
+UPDATE master_record_types
+   SET fields = '[{"key":"quantity","type":"number","required":true},{"key":"feedId","type":"stock"}]'::jsonb
+ WHERE code = 'feed' AND fields::text NOT LIKE '%"stock"%';
+
+-- Migration 064: animal nutrition - safety corrections from the domain review (docs/modules/nutrition-ledger.md SAFETY rows)
+--
+-- Owner decision 2026-11-23: do not wait for the vet - load corrected starting values now as 'owner_approved'; the vet
+-- confirms later in Admin -> Nutrition data. Every value below is data with its source; the engine holds the method.
+--   NUT-190  goat / sheep energy was an ME figure used as NEL (~50-60% too high) -> NEL; own goat, sheep, camel, yak sets;
+--            deer, llama, alpaca have no checked data -> guidance only.
+--   NUT-057  growing young stock get a GROWING set (maintenance + gain allowance, higher protein); the age a ration may
+--            start (weaning) and adult age are data; first lactation needs +20% maintenance.
+--   NUT-198  mineral mixture gets a fixed daily allowance.
+--   NUT-191  sheep: cattle mineral mixture / cattle feed carry copper -> unsafe; a low-copper mineral for sheep & goats.
+--   NUT-202  unsafe-food lists for farm species and every pet bird; local-language match words.
+--   NUT-201  groundnut cake: aflatoxin caution.
+--   NUT-192  shrimp rates corrected, freshwater prawn (scampi) its own table, expected survival per size band.
+--   NUT-193  a batch's age at placement (pullets at 18 weeks are not day-old chicks).
+--   NUT-204  horses: lactating mare and late-pregnancy allowances; rations start at 24 months.
+--
+-- Idempotent, never hardcodes a schema name. Mirrored at the end of docker/init.sql.
+
+-- ─── Bases the new rows need (057 and 060 re-add this CHECK with the same full list: a fresh install runs init.sql
+--     and then every migration) ───
+ALTER TABLE nutrition_requirements DROP CONSTRAINT IF EXISTS nutrition_requirements_basis_check;
+DO $$ BEGIN
+  ALTER TABLE nutrition_requirements ADD CONSTRAINT nutrition_requirements_basis_check
+    CHECK (basis IN ('per_1000kcal', 'per_kg_dm', 'percent_dm', 'per_day', 'per_kg_bw075', 'percent_bw', 'fraction', 'percent_milk', 'per_kg_bw',
+                     'per_kg_gain', 'age_months'));
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+-- ─── NUT-190: NEL, not ME, for the general small-ruminant sets ───
+UPDATE nutrition_requirements q SET min_value = 0.063, notes = 'NEL (NRC 2007 small ruminants: ME ~0.101 x 0.62); was an ME figure'
+  FROM nutrition_requirement_sets s
+ WHERE q.set_id = s.id AND s.code IN ('ruminant_small_lactating', 'ruminant_small_dry') AND q.nutrient = 'nel_maintenance' AND q.min_value = 0.10;
+
+-- Exotic ruminants with no checked data: safe foods, weight and condition only (until a vet loads data for them).
+UPDATE master_species SET nutrition_model = 'guidance_only' WHERE code IN ('Deer', 'Llama', 'Alpaca') AND nutrition_model = 'ruminant_dm';
+
+INSERT INTO nutrition_requirement_sets (code, nutrition_model, species_code, life_stage, title, source, licence, status) VALUES
+  ('ruminant_goat_lactating',   'ruminant_dm', 'Goat',    'lactating', 'Goats - in milk (starting values)',    'NRC 2007 small ruminants (energy as NEL); common field targets', 'cited reference', 'owner_approved'),
+  ('ruminant_goat_dry',         'ruminant_dm', 'Goat',    'dry',       'Goats - dry / not in milk (starting values)', 'NRC 2007 small ruminants (energy as NEL); common field targets', 'cited reference', 'owner_approved'),
+  ('ruminant_goat_growing',     'ruminant_dm', 'Goat',    'growing',   'Goats - growing kids (starting values)', 'NRC 2007 small ruminants; growth allowance per kg gain', 'cited reference', 'owner_approved'),
+  ('ruminant_sheep_lactating',  'ruminant_dm', 'Sheep',   'lactating', 'Sheep - in milk (starting values)',   'NRC 2007 small ruminants (energy as NEL); sheep milk composition', 'cited reference', 'owner_approved'),
+  ('ruminant_sheep_dry',        'ruminant_dm', 'Sheep',   'dry',       'Sheep - dry / not in milk (starting values)', 'NRC 2007 small ruminants (energy as NEL)', 'cited reference', 'owner_approved'),
+  ('ruminant_sheep_growing',    'ruminant_dm', 'Sheep',   'growing',   'Sheep - growing lambs (starting values)', 'NRC 2007 small ruminants; growth allowance per kg gain', 'cited reference', 'owner_approved'),
+  ('ruminant_camel_lactating',  'ruminant_dm', 'Camel',   'lactating', 'Camels - in milk (starting values)',  'Camel feeding literature (NRCC Bikaner field targets); energy as NEL', 'cited reference', 'owner_approved'),
+  ('ruminant_camel_dry',        'ruminant_dm', 'Camel',   'dry',       'Camels - dry / working (starting values)', 'Camel feeding literature (NRCC Bikaner field targets); energy as NEL', 'cited reference', 'owner_approved'),
+  ('ruminant_camel_growing',    'ruminant_dm', 'Camel',   'growing',   'Camels - growing calves (starting values)', 'Camel feeding literature; growth allowance per kg gain', 'cited reference', 'owner_approved'),
+  ('ruminant_cattle_growing',   'ruminant_dm', 'Cattle',  'growing',   'Cattle - growing calves and heifers (starting values)', 'NRC 2001 heifer targets; growth allowance per kg gain', 'cited reference', 'owner_approved'),
+  ('ruminant_buffalo_growing',  'ruminant_dm', 'Buffalo', 'growing',   'Buffalo - growing calves and heifers (starting values)', 'NRC 2001 heifer targets applied to buffalo; growth allowance per kg gain', 'cited reference', 'owner_approved'),
+  ('ruminant_small_growing',    'ruminant_dm', NULL,      'growing',   'Small ruminants - growing (starting values)', 'NRC 2007 small ruminants; growth allowance per kg gain', 'cited reference', 'owner_approved'),
+  ('ruminant_yak_lactating',    'ruminant_dm', 'Yak',     'lactating', 'Yak - in milk (cattle starting values)', 'Cattle values (NRC 2001) applied to yak until yak data are loaded', 'cited reference', 'owner_approved'),
+  ('ruminant_yak_dry',          'ruminant_dm', 'Yak',     'dry',       'Yak - dry (cattle starting values)', 'Cattle values (NRC 2001) applied to yak until yak data are loaded', 'cited reference', 'owner_approved'),
+  ('ruminant_yak_growing',      'ruminant_dm', 'Yak',     'growing',   'Yak - growing (cattle starting values)', 'Cattle values applied to yak until yak data are loaded', 'cited reference', 'owner_approved')
+ON CONFLICT (code) DO NOTHING;
+
+INSERT INTO nutrition_requirements (set_id, nutrient, basis, min_value, max_value, unit, notes)
+SELECT s.id, v.nutrient, v.basis, v.min_value, v.max_value, v.unit, v.notes
+  FROM nutrition_requirement_sets s
+  JOIN (VALUES
+    -- goats
+    ('ruminant_goat_lactating', 'nel_maintenance', 'per_kg_bw075', 0.063, NULL, 'Mcal', 'NEL'),
+    ('ruminant_goat_lactating', 'late_pregnancy',  'fraction',     0.30, NULL, 'x maintenance', NULL),
+    ('ruminant_goat_lactating', 'dmi',             'percent_bw',   3.0,  5.0,  '%', NULL),
+    ('ruminant_goat_lactating', 'cp',              'percent_dm',   14,   NULL, '%', NULL),
+    ('ruminant_goat_lactating', 'ca',              'percent_dm',   0.6,  NULL, '%', NULL),
+    ('ruminant_goat_lactating', 'p',               'percent_dm',   0.35, NULL, '%', NULL),
+    ('ruminant_goat_lactating', 'ndf',             'percent_dm',   30,   NULL, '%', NULL),
+    ('ruminant_goat_lactating', 'forage',          'percent_dm',   50,   NULL, '%', NULL),
+    ('ruminant_goat_lactating', 'milk_fat',        'percent_milk', 4.5,  NULL, '%', NULL),
+    ('ruminant_goat_lactating', 'milk_protein',    'percent_milk', 3.4,  NULL, '%', NULL),
+    ('ruminant_goat_lactating', 'milk_lactose',    'percent_milk', 4.4,  NULL, '%', NULL),
+    ('ruminant_goat_dry',       'nel_maintenance', 'per_kg_bw075', 0.063, NULL, 'Mcal', 'NEL'),
+    ('ruminant_goat_dry',       'late_pregnancy',  'fraction',     0.30, NULL, 'x maintenance', NULL),
+    ('ruminant_goat_dry',       'dmi',             'percent_bw',   2.5,  3.5,  '%', NULL),
+    ('ruminant_goat_dry',       'cp',              'percent_dm',   10,   NULL, '%', NULL),
+    ('ruminant_goat_dry',       'ca',              'percent_dm',   0.4,  NULL, '%', NULL),
+    ('ruminant_goat_dry',       'p',               'percent_dm',   0.25, NULL, '%', NULL),
+    ('ruminant_goat_dry',       'ndf',             'percent_dm',   35,   NULL, '%', NULL),
+    ('ruminant_goat_dry',       'forage',          'percent_dm',   60,   NULL, '%', NULL),
+    ('ruminant_goat_growing',   'nel_maintenance', 'per_kg_bw075', 0.063, NULL, 'Mcal', 'NEL'),
+    ('ruminant_goat_growing',   'dmi',             'percent_bw',   3.0,  4.5,  '%', NULL),
+    ('ruminant_goat_growing',   'cp',              'percent_dm',   15,   NULL, '%', NULL),
+    ('ruminant_goat_growing',   'ca',              'percent_dm',   0.6,  NULL, '%', NULL),
+    ('ruminant_goat_growing',   'p',               'percent_dm',   0.35, NULL, '%', NULL),
+    ('ruminant_goat_growing',   'ndf',             'percent_dm',   30,   NULL, '%', NULL),
+    ('ruminant_goat_growing',   'forage',          'percent_dm',   50,   NULL, '%', NULL),
+    ('ruminant_goat_growing',   'target_adg',      'per_day',      0.08, NULL, 'kg', 'target daily gain'),
+    ('ruminant_goat_growing',   'nel_per_kg_gain', 'per_kg_gain',  2.5,  NULL, 'Mcal', 'energy per kg gained'),
+    ('ruminant_goat_growing',   'wean_months',     'age_months',   3,    NULL, 'months', 'no ration before weaning'),
+    ('ruminant_goat_growing',   'adult_months',    'age_months',   12,   NULL, 'months', 'growing until this age'),
+    -- sheep
+    ('ruminant_sheep_lactating','nel_maintenance', 'per_kg_bw075', 0.056, NULL, 'Mcal', 'NEL'),
+    ('ruminant_sheep_lactating','late_pregnancy',  'fraction',     0.30, NULL, 'x maintenance', NULL),
+    ('ruminant_sheep_lactating','dmi',             'percent_bw',   2.5,  4.0,  '%', NULL),
+    ('ruminant_sheep_lactating','cp',              'percent_dm',   14,   NULL, '%', NULL),
+    ('ruminant_sheep_lactating','ca',              'percent_dm',   0.5,  NULL, '%', NULL),
+    ('ruminant_sheep_lactating','p',               'percent_dm',   0.3,  NULL, '%', NULL),
+    ('ruminant_sheep_lactating','ndf',             'percent_dm',   30,   NULL, '%', NULL),
+    ('ruminant_sheep_lactating','forage',          'percent_dm',   50,   NULL, '%', NULL),
+    ('ruminant_sheep_lactating','milk_fat',        'percent_milk', 6.5,  NULL, '%', 'sheep milk'),
+    ('ruminant_sheep_lactating','milk_protein',    'percent_milk', 5.5,  NULL, '%', NULL),
+    ('ruminant_sheep_lactating','milk_lactose',    'percent_milk', 4.8,  NULL, '%', NULL),
+    ('ruminant_sheep_dry',      'nel_maintenance', 'per_kg_bw075', 0.056, NULL, 'Mcal', 'NEL'),
+    ('ruminant_sheep_dry',      'late_pregnancy',  'fraction',     0.30, NULL, 'x maintenance', NULL),
+    ('ruminant_sheep_dry',      'dmi',             'percent_bw',   1.8,  3.0,  '%', NULL),
+    ('ruminant_sheep_dry',      'cp',              'percent_dm',   9,    NULL, '%', NULL),
+    ('ruminant_sheep_dry',      'ca',              'percent_dm',   0.35, NULL, '%', NULL),
+    ('ruminant_sheep_dry',      'p',               'percent_dm',   0.22, NULL, '%', NULL),
+    ('ruminant_sheep_dry',      'ndf',             'percent_dm',   35,   NULL, '%', NULL),
+    ('ruminant_sheep_dry',      'forage',          'percent_dm',   60,   NULL, '%', NULL),
+    ('ruminant_sheep_growing',  'nel_maintenance', 'per_kg_bw075', 0.056, NULL, 'Mcal', 'NEL'),
+    ('ruminant_sheep_growing',  'dmi',             'percent_bw',   3.0,  4.5,  '%', NULL),
+    ('ruminant_sheep_growing',  'cp',              'percent_dm',   15,   NULL, '%', NULL),
+    ('ruminant_sheep_growing',  'ca',              'percent_dm',   0.5,  NULL, '%', NULL),
+    ('ruminant_sheep_growing',  'p',               'percent_dm',   0.3,  NULL, '%', NULL),
+    ('ruminant_sheep_growing',  'ndf',             'percent_dm',   30,   NULL, '%', NULL),
+    ('ruminant_sheep_growing',  'forage',          'percent_dm',   50,   NULL, '%', NULL),
+    ('ruminant_sheep_growing',  'target_adg',      'per_day',      0.10, NULL, 'kg', 'target daily gain'),
+    ('ruminant_sheep_growing',  'nel_per_kg_gain', 'per_kg_gain',  2.5,  NULL, 'Mcal', NULL),
+    ('ruminant_sheep_growing',  'wean_months',     'age_months',   3,    NULL, 'months', NULL),
+    ('ruminant_sheep_growing',  'adult_months',    'age_months',   12,   NULL, 'months', NULL),
+    -- camels
+    ('ruminant_camel_lactating','nel_maintenance', 'per_kg_bw075', 0.047, NULL, 'Mcal', 'NEL'),
+    ('ruminant_camel_lactating','late_pregnancy',  'fraction',     0.25, NULL, 'x maintenance', NULL),
+    ('ruminant_camel_lactating','dmi',             'percent_bw',   1.8,  2.8,  '%', 'camels eat less per kg than cattle'),
+    ('ruminant_camel_lactating','cp',              'percent_dm',   12,   NULL, '%', NULL),
+    ('ruminant_camel_lactating','ca',              'percent_dm',   0.5,  NULL, '%', NULL),
+    ('ruminant_camel_lactating','p',               'percent_dm',   0.3,  NULL, '%', NULL),
+    ('ruminant_camel_lactating','ndf',             'percent_dm',   35,   NULL, '%', NULL),
+    ('ruminant_camel_lactating','forage',          'percent_dm',   60,   NULL, '%', NULL),
+    ('ruminant_camel_lactating','milk_fat',        'percent_milk', 3.5,  NULL, '%', 'camel milk'),
+    ('ruminant_camel_lactating','milk_protein',    'percent_milk', 3.0,  NULL, '%', NULL),
+    ('ruminant_camel_lactating','milk_lactose',    'percent_milk', 4.5,  NULL, '%', NULL),
+    ('ruminant_camel_dry',      'nel_maintenance', 'per_kg_bw075', 0.047, NULL, 'Mcal', 'NEL'),
+    ('ruminant_camel_dry',      'late_pregnancy',  'fraction',     0.25, NULL, 'x maintenance', NULL),
+    ('ruminant_camel_dry',      'dmi',             'percent_bw',   1.5,  2.5,  '%', NULL),
+    ('ruminant_camel_dry',      'cp',              'percent_dm',   9,    NULL, '%', NULL),
+    ('ruminant_camel_dry',      'ca',              'percent_dm',   0.35, NULL, '%', NULL),
+    ('ruminant_camel_dry',      'p',               'percent_dm',   0.22, NULL, '%', NULL),
+    ('ruminant_camel_dry',      'ndf',             'percent_dm',   40,   NULL, '%', NULL),
+    ('ruminant_camel_dry',      'forage',          'percent_dm',   70,   NULL, '%', NULL),
+    ('ruminant_camel_growing',  'nel_maintenance', 'per_kg_bw075', 0.047, NULL, 'Mcal', 'NEL'),
+    ('ruminant_camel_growing',  'dmi',             'percent_bw',   1.8,  2.8,  '%', NULL),
+    ('ruminant_camel_growing',  'cp',              'percent_dm',   13,   NULL, '%', NULL),
+    ('ruminant_camel_growing',  'ca',              'percent_dm',   0.5,  NULL, '%', NULL),
+    ('ruminant_camel_growing',  'p',               'percent_dm',   0.3,  NULL, '%', NULL),
+    ('ruminant_camel_growing',  'ndf',             'percent_dm',   35,   NULL, '%', NULL),
+    ('ruminant_camel_growing',  'forage',          'percent_dm',   60,   NULL, '%', NULL),
+    ('ruminant_camel_growing',  'target_adg',      'per_day',      0.3,  NULL, 'kg', NULL),
+    ('ruminant_camel_growing',  'nel_per_kg_gain', 'per_kg_gain',  3.0,  NULL, 'Mcal', NULL),
+    ('ruminant_camel_growing',  'wean_months',     'age_months',   9,    NULL, 'months', NULL),
+    ('ruminant_camel_growing',  'adult_months',    'age_months',   48,   NULL, 'months', NULL),
+    -- cattle, buffalo, general small - growing
+    ('ruminant_cattle_growing', 'nel_maintenance', 'per_kg_bw075', 0.08, NULL, 'Mcal', 'NRC 2001'),
+    ('ruminant_cattle_growing', 'dmi',             'percent_bw',   2.2,  2.8,  '%', NULL),
+    ('ruminant_cattle_growing', 'cp',              'percent_dm',   15,   NULL, '%', NULL),
+    ('ruminant_cattle_growing', 'ca',              'percent_dm',   0.55, NULL, '%', NULL),
+    ('ruminant_cattle_growing', 'p',               'percent_dm',   0.35, NULL, '%', NULL),
+    ('ruminant_cattle_growing', 'ndf',             'percent_dm',   30,   NULL, '%', NULL),
+    ('ruminant_cattle_growing', 'forage',          'percent_dm',   50,   NULL, '%', NULL),
+    ('ruminant_cattle_growing', 'target_adg',      'per_day',      0.6,  NULL, 'kg', 'heifer target'),
+    ('ruminant_cattle_growing', 'nel_per_kg_gain', 'per_kg_gain',  3.0,  NULL, 'Mcal', NULL),
+    ('ruminant_cattle_growing', 'wean_months',     'age_months',   3,    NULL, 'months', 'calves on milk + starter before this'),
+    ('ruminant_cattle_growing', 'adult_months',    'age_months',   24,   NULL, 'months', 'first calving age'),
+    ('ruminant_buffalo_growing','nel_maintenance', 'per_kg_bw075', 0.08, NULL, 'Mcal', 'NRC 2001'),
+    ('ruminant_buffalo_growing','dmi',             'percent_bw',   2.2,  2.8,  '%', NULL),
+    ('ruminant_buffalo_growing','cp',              'percent_dm',   15,   NULL, '%', NULL),
+    ('ruminant_buffalo_growing','ca',              'percent_dm',   0.55, NULL, '%', NULL),
+    ('ruminant_buffalo_growing','p',               'percent_dm',   0.35, NULL, '%', NULL),
+    ('ruminant_buffalo_growing','ndf',             'percent_dm',   30,   NULL, '%', NULL),
+    ('ruminant_buffalo_growing','forage',          'percent_dm',   50,   NULL, '%', NULL),
+    ('ruminant_buffalo_growing','target_adg',      'per_day',      0.5,  NULL, 'kg', NULL),
+    ('ruminant_buffalo_growing','nel_per_kg_gain', 'per_kg_gain',  3.0,  NULL, 'Mcal', NULL),
+    ('ruminant_buffalo_growing','wean_months',     'age_months',   3,    NULL, 'months', NULL),
+    ('ruminant_buffalo_growing','adult_months',    'age_months',   30,   NULL, 'months', NULL),
+    ('ruminant_small_growing',  'nel_maintenance', 'per_kg_bw075', 0.063, NULL, 'Mcal', 'NEL'),
+    ('ruminant_small_growing',  'dmi',             'percent_bw',   3.0,  4.5,  '%', NULL),
+    ('ruminant_small_growing',  'cp',              'percent_dm',   15,   NULL, '%', NULL),
+    ('ruminant_small_growing',  'ca',              'percent_dm',   0.55, NULL, '%', NULL),
+    ('ruminant_small_growing',  'p',               'percent_dm',   0.32, NULL, '%', NULL),
+    ('ruminant_small_growing',  'ndf',             'percent_dm',   30,   NULL, '%', NULL),
+    ('ruminant_small_growing',  'forage',          'percent_dm',   50,   NULL, '%', NULL),
+    ('ruminant_small_growing',  'target_adg',      'per_day',      0.08, NULL, 'kg', NULL),
+    ('ruminant_small_growing',  'nel_per_kg_gain', 'per_kg_gain',  2.5,  NULL, 'Mcal', NULL),
+    ('ruminant_small_growing',  'wean_months',     'age_months',   3,    NULL, 'months', NULL),
+    ('ruminant_small_growing',  'adult_months',    'age_months',   12,   NULL, 'months', NULL)
+  ) AS v(code, nutrient, basis, min_value, max_value, unit, notes) ON v.code = s.code
+ON CONFLICT (set_id, nutrient, basis) DO NOTHING;
+
+-- Yak: the cattle rows, per stage (copied, so the vet can change yak alone later).
+INSERT INTO nutrition_requirements (set_id, nutrient, basis, min_value, max_value, unit, notes)
+SELECT y.id, q.nutrient, q.basis, q.min_value, q.max_value, q.unit, 'copied from cattle'
+  FROM nutrition_requirement_sets y
+  JOIN nutrition_requirement_sets c ON c.code = replace(y.code, 'ruminant_yak_', 'ruminant_cattle_')
+  JOIN nutrition_requirements q ON q.set_id = c.id
+ WHERE y.code IN ('ruminant_yak_lactating', 'ruminant_yak_dry', 'ruminant_yak_growing')
+ON CONFLICT (set_id, nutrient, basis) DO NOTHING;
+
+-- Every ruminant set: mineral mixture fixed allowance (g/day); every in-milk set: first lactation +20% maintenance.
+INSERT INTO nutrition_requirements (set_id, nutrient, basis, min_value, max_value, unit, notes)
+SELECT s.id, 'mineral_allowance', 'per_day',
+       CASE WHEN s.species_code IN ('Cattle', 'Buffalo', 'Yak', 'Camel') THEN 50 ELSE 10 END, NULL, 'g', 'mineral mixture fed every day'
+  FROM nutrition_requirement_sets s WHERE s.nutrition_model = 'ruminant_dm'
+ON CONFLICT (set_id, nutrient, basis) DO NOTHING;
+INSERT INTO nutrition_requirements (set_id, nutrient, basis, min_value, max_value, unit, notes)
+SELECT s.id, 'first_lactation', 'fraction', 0.20, NULL, 'x maintenance', 'still growing in the first lactation'
+  FROM nutrition_requirement_sets s WHERE s.nutrition_model = 'ruminant_dm' AND s.life_stage = 'lactating'
+ON CONFLICT (set_id, nutrient, basis) DO NOTHING;
+
+-- ─── NUT-204: horses - mares in milk, late pregnancy; no adult ration before 24 months ───
+INSERT INTO nutrition_requirements (set_id, nutrient, basis, min_value, max_value, unit, notes)
+SELECT s.id, v.nutrient, v.basis, v.min_value, NULL, v.unit, v.notes
+  FROM nutrition_requirement_sets s
+  JOIN (VALUES
+    ('work_lactating', 'fraction',   1.8, 'x maintenance', 'NRC 2007: mare in early lactation'),
+    ('late_pregnancy', 'fraction',   0.25, 'x maintenance', 'last 3 months of pregnancy'),
+    ('adult_months',   'age_months', 24,  'months', 'growing horses need a vet-made ration')
+  ) AS v(nutrient, basis, min_value, unit, notes) ON true
+ WHERE s.nutrition_model = 'equine_dm'
+ON CONFLICT (set_id, nutrient, basis) DO NOTHING;
+
+-- ─── NUT-191 / NUT-198: mineral for sheep and goats (low copper); the cattle mineral says so in its name ───
+UPDATE nutrition_ingredients SET label = 'Mineral mixture (cattle, buffalo)', updated_at = NOW()
+ WHERE code = 'feed_mineral_mixture' AND label = 'Mineral mixture';
+INSERT INTO nutrition_ingredients (code, label, label_key, kind, models, dry_matter_pct, composition, source, licence, status) VALUES
+  ('feed_mineral_mixture_small', 'Mineral mixture (sheep and goats, low copper)', 'nutrition.foods.feed_mineral_mixture_small', 'mineral', '{ruminant_dm}', 98,
+   '{"dm_pct":98,"nel_mcal_kg_dm":0,"cp_pct_dm":0,"ca_pct_dm":18,"p_pct_dm":9,"ndf_pct_dm":0,"is_forage":0}', 'Typical values; sheep need a copper-free or low-copper mixture - use the bag label', 'typical values', 'owner_approved')
+ON CONFLICT (code) DO NOTHING;
+
+-- ─── NUT-191 / NUT-201 / NUT-202: what must not be fed, per species ───
+INSERT INTO nutrition_unsafe_foods (code, species_code, label, label_key, match_terms, severity, source, status)
+SELECT v.code, ms.code, v.label, 'nutrition.unsafe.' || regexp_replace(v.code, '_(bird|cat)$', ''), v.terms::text[], v.severity, v.source, 'owner_approved'
+  FROM master_species ms
+  JOIN (VALUES
+    -- sheep: copper
+    ('copper_cattle_mix', '{Sheep}', 'Cattle mineral mixture or cattle feed (copper)', '{cattle,"copper sulphate","poultry litter","buffalo mineral"}', 'danger', 'Merck Veterinary Manual - chronic copper poisoning in sheep'),
+    -- grazing ruminants
+    ('lantana',      '{Cattle,Buffalo,Goat,Sheep,Camel,Yak}', 'Lantana leaves', '{lantana,"raimuniya","ghaneri"}', 'danger', 'Plant toxicity - lantana hepatotoxicity in ruminants'),
+    ('parthenium',   '{Cattle,Buffalo,Goat,Sheep,Yak}', 'Parthenium (congress grass)', '{parthenium,"congress grass","gajar ghas"}', 'danger', 'Plant toxicity - parthenium'),
+    ('young_sorghum','{Cattle,Buffalo,Goat,Sheep,Yak}', 'Young or drought-stressed sorghum shoots (cyanide)', '{"young sorghum","sorghum shoots","jowar shoots","immature jowar"}', 'danger', 'Merck Veterinary Manual - cyanide poisoning'),
+    ('plastic',      '{Cattle,Buffalo,Goat,Sheep,Camel,Yak}', 'Plastic bags, waste', '{plastic,polythene,"garbage"}', 'danger', 'Foreign-body disease in cattle'),
+    ('mouldy_feed',  '{Cattle,Buffalo,Goat,Sheep,Camel,Yak,Horse,Donkey,Pig,Chicken,Duck,Turkey,Quail}', 'Mouldy or spoiled feed (aflatoxin)', '{mouldy,moldy,fungus,spoiled,rotten}', 'danger', 'Aflatoxicosis - mouldy feed'),
+    ('groundnut_aflatoxin', '{Cattle,Buffalo,Goat,Sheep,Camel,Yak,Pig,Chicken,Duck,Turkey,Quail}', 'Groundnut cake - check it is dry and not mouldy (aflatoxin)', '{"groundnut cake","peanut cake","moongphali khal"}', 'caution', 'Aflatoxin risk in stored groundnut cake'),
+    ('urea_free',    '{Cattle,Buffalo,Goat,Sheep}', 'Urea fed loose or in excess', '{urea}', 'caution', 'Non-protein nitrogen - urea toxicity'),
+    -- pigs
+    ('salt_pig',     '{Pig}', 'Salty food waste (salt poisoning without water)', '{salt,namkeen,"salted"}', 'danger', 'Merck Veterinary Manual - salt poisoning in pigs'),
+    ('swill_raw',    '{Pig}', 'Uncooked kitchen or meat waste (swill)', '{swill,"raw meat","meat waste","hotel waste"}', 'danger', 'African swine fever / FMD spread through uncooked swill'),
+    -- poultry
+    ('avocado_bird', '{Chicken,Duck,Turkey,Quail,Parrot,Budgerigar,Cockatiel,Lovebird,Finch,Canary,Mynah,Pigeon,Bird}', 'Avocado', '{avocado,"butter fruit"}', 'danger', 'ASPCA - avocado (persin) toxicity in birds'),
+    ('chocolate_bird','{Budgerigar,Cockatiel,Lovebird,Finch,Canary,Mynah,Pigeon,Bird}', 'Chocolate and cocoa', '{chocolate,cocoa}', 'danger', 'ASPCA Animal Poison Control'),
+    ('caffeine_bird','{Budgerigar,Cockatiel,Lovebird,Finch,Canary,Mynah,Pigeon,Bird}', 'Coffee, tea and caffeine', '{coffee,caffeine,tea}', 'danger', 'ASPCA Animal Poison Control'),
+    ('alcohol_bird', '{Parrot,Budgerigar,Cockatiel,Lovebird,Finch,Canary,Mynah,Pigeon,Bird}', 'Alcohol', '{alcohol,beer,wine,whisky,rum}', 'danger', 'ASPCA Animal Poison Control'),
+    ('onion_bird',   '{Parrot,Budgerigar,Cockatiel,Lovebird,Finch,Canary,Mynah,Pigeon,Bird}', 'Onion and garlic', '{onion,garlic,pyaz,lahsun}', 'danger', 'ASPCA Animal Poison Control'),
+    ('salt_bird',    '{Budgerigar,Cockatiel,Lovebird,Finch,Canary,Mynah,Pigeon,Bird}', 'Salty snacks', '{salt,chips,namkeen}', 'caution', 'ASPCA Animal Poison Control'),
+    -- cats
+    ('cooked_bones_cat', '{Cat}', 'Cooked bones', '{"cooked bone","cooked bones"}', 'caution', 'ASPCA Animal Poison Control - people foods to avoid')
+  ) AS v(code, species, label, terms, severity, source) ON ms.code = ANY(v.species::text[])
+ON CONFLICT (species_code, code) DO NOTHING;
+
+-- Local-language words for the commonest dangers, so a food typed in Hindi / Kannada / Malayalam / Tamil / Telugu is caught.
+UPDATE nutrition_unsafe_foods SET match_terms = match_terms || v.extra::text[], updated_at = NOW()
+  FROM (VALUES
+    ('chocolate', '{चॉकलेट,ಚಾಕೊಲೇಟ್,ചോക്ലേറ്റ്,சாக்லேட்,చాక్లెట్}'),
+    ('onion',     '{प्याज,लहसुन,ಈರುಳ್ಳಿ,ಬೆಳ್ಳುಳ್ಳಿ,ഉള്ളി,വെളുത്തുള്ളി,வெங்காயம்,பூண்டு,ఉల్లిపాయ,వెల్లుల్లి}'),
+    ('grapes',    '{अंगूर,किशमिश,ದ್ರಾಕ್ಷಿ,മുന്തിരി,திராட்சை,ద్రాక్ష}')
+  ) AS v(code, extra)
+ WHERE nutrition_unsafe_foods.code = v.code AND NOT (nutrition_unsafe_foods.match_terms && v.extra::text[]);
+
+-- ─── NUT-192: shrimp rates, scampi its own table, expected survival per size band ───
+ALTER TABLE nutrition_feeding_curves ADD COLUMN IF NOT EXISTS survival_pct NUMERIC(5,2)
+  CHECK (survival_pct IS NULL OR (survival_pct > 0 AND survival_pct <= 100));
+UPDATE nutrition_feeding_curves SET rate_pct_biomass = v.rate, survival_pct = v.surv, updated_at = NOW()
+  FROM (VALUES (0, 10.0, 95), (1, 5.0, 90), (5, 3.5, 85), (10, 2.8, 80), (15, 2.4, 75), (20, 2.0, 70)) AS v(wfrom, rate, surv)
+ WHERE curve_key = 'shrimp_general' AND weight_from_g = v.wfrom;
+UPDATE nutrition_feeding_curves SET species_codes = array_remove(species_codes, 'Freshwater Prawn'), updated_at = NOW()
+ WHERE curve_key = 'shrimp_general';
+UPDATE nutrition_feeding_curves SET survival_pct = v.surv, updated_at = NOW()
+  FROM (VALUES (0, 90), (10, 85), (50, 85), (200, 80), (500, 80)) AS v(wfrom, surv)
+ WHERE curve_key = 'fish_general' AND weight_from_g = v.wfrom AND survival_pct IS NULL;
+INSERT INTO nutrition_feeding_curves
+  (curve_key, title, nutrition_model, species_codes, group_types, basis, product, weight_from_g, weight_to_g, rate_pct_biomass, survival_pct, feeds_per_day, feed_type, source, status)
+VALUES
+  ('prawn_freshwater', 'Freshwater prawn (scampi)', 'aqua_biomass', '{Freshwater Prawn}', '{}', 'percent_biomass', 'meat', 0,  5,   6.0, 85, 3, 'starter',  'Typical Macrobrachium feeding table', 'owner_approved'),
+  ('prawn_freshwater', 'Freshwater prawn (scampi)', 'aqua_biomass', '{Freshwater Prawn}', '{}', 'percent_biomass', 'meat', 5,  15,  4.0, 75, 2, 'grower',   'Typical Macrobrachium feeding table', 'owner_approved'),
+  ('prawn_freshwater', 'Freshwater prawn (scampi)', 'aqua_biomass', '{Freshwater Prawn}', '{}', 'percent_biomass', 'meat', 15, 30,  3.0, 65, 2, 'grower',   'Typical Macrobrachium feeding table', 'owner_approved'),
+  ('prawn_freshwater', 'Freshwater prawn (scampi)', 'aqua_biomass', '{Freshwater Prawn}', '{}', 'percent_biomass', 'meat', 30, 200, 2.5, 60, 2, 'finisher', 'Typical Macrobrachium feeding table', 'owner_approved')
+ON CONFLICT DO NOTHING;
+INSERT INTO nutrition_temperature_factors (curve_key, from_c, to_c, factor, source, status) VALUES
+  ('prawn_freshwater', 0,  24, 0.6, 'Typical aquaculture practice: feed less in cold water', 'owner_approved'),
+  ('prawn_freshwater', 24, 32, 1.0, 'Typical aquaculture practice', 'owner_approved'),
+  ('prawn_freshwater', 32, 45, 0.7, 'Typical aquaculture practice: feed less in hot water', 'owner_approved')
+ON CONFLICT DO NOTHING;
+
+-- ─── NUT-193: a batch can arrive older than day 0 ───
+ALTER TABLE group_cycles ADD COLUMN IF NOT EXISTS age_at_placement_days INTEGER
+  CHECK (age_at_placement_days IS NULL OR (age_at_placement_days >= 0 AND age_at_placement_days <= 3650));
+UPDATE master_record_types
+   SET fields = '[{"key":"quantity","type":"number","required":true},{"key":"ageAtPlacementDays","type":"number"},{"key":"source","type":"text"}]'::jsonb
+ WHERE code = 'placement' AND fields::text NOT LIKE '%ageAtPlacementDays%';
+
+-- ─── NUT-195: a bitch or queen feeding a litter, or carrying one, is not fed maintenance ───
+INSERT INTO nutrition_energy_factors (species_code, factor_key, factor, source, licence, status) VALUES
+  ('Dog', 'gestation', 2.0, 'MSD Veterinary Manual / NRC: late pregnancy about 2x resting energy', 'cited reference', 'owner_approved'),
+  ('Dog', 'lactation', 4.0, 'MSD Veterinary Manual / NRC: lactation 3-6x resting energy by litter size (typical litter)', 'cited reference', 'owner_approved'),
+  ('Cat', 'gestation', 1.6, 'MSD Veterinary Manual / NRC: queen in pregnancy about 1.6x resting energy', 'cited reference', 'owner_approved'),
+  ('Cat', 'lactation', 3.0, 'MSD Veterinary Manual / NRC: queen in lactation 2-6x resting energy (typical litter)', 'cited reference', 'owner_approved')
+ON CONFLICT DO NOTHING;
+
+-- ─── NUT-194: the sample weight is in GRAMS - the unit travels with the field so the entry shows it (kg typed as g is 1000x off) ───
+UPDATE master_record_types
+   SET fields = '[{"key":"sampleCount","type":"number"},{"key":"averageWeight","type":"number","required":true,"unit":"g"}]'::jsonb
+ WHERE code = 'sample_weight' AND fields::text NOT LIKE '%"unit"%';
+
+-- Migration 065: "neutered" can be UNANSWERED (docs/modules/nutrition-ledger.md NUT-195)
+--
+-- animals.is_neutered defaulted to false, so a pet whose owner never answered looked exactly like one that is NOT neutered,
+-- and a dog's food was worked out as if intact (+12.5% energy) with nobody ever asked. NULL now means "not answered":
+--   * the column has no default; the animal form asks yes / no and leaves it empty until answered;
+--   * existing pets (dogs, cats and other companion species) with "no" are set back to unanswered ONCE, so the Nutrition
+--     panel asks the owner a single question the next time it is opened. Their answer is then kept.
+-- Farm animals keep what they have: nothing about their feeding depends on it.
+--
+-- Idempotent, never hardcodes a schema name. Mirrored at the end of docker/init.sql.
+
+ALTER TABLE animals ALTER COLUMN is_neutered DROP DEFAULT;
+UPDATE animals a SET is_neutered = NULL, updated_at = NOW()
+  FROM master_species ms
+ WHERE ms.code = a.species AND ms.nutrition_model IN ('companion_energy', 'guidance_only') AND a.is_neutered = false;
+
+-- 066: the "whole farm" subject rule no longer names a record type (ledger NUT-220).
+--
+-- Migration 063 allowed an entry with no animal and no group ("All my animals") only when record_type = 'feed'. Which
+-- record types may be for the whole farm is a master-data fact (a type with a `stock` field), decided by
+-- FarmRecordService from master_record_types - the database only has to refuse the one thing that is always wrong:
+-- an entry for BOTH an animal and a group.
+--
+-- Idempotent, never hardcodes a schema name. Mirrored at the end of docker/init.sql.
+
+ALTER TABLE farm_daily_records DROP CONSTRAINT IF EXISTS farm_daily_records_subject_ck;
+DO $$ BEGIN
+  ALTER TABLE farm_daily_records ADD CONSTRAINT farm_daily_records_subject_ck CHECK (
+    ((animal_id IS NOT NULL) <> (group_id IS NOT NULL))
+    OR (animal_id IS NULL AND group_id IS NULL));
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+-- 067: treatment and withdrawal - the prescription is the one place a treatment is written (ledger WDR-*).
+--
+-- The platform is a NEUTRAL tool: it owns and recommends no medicine and ships no medicine list. A vet types the label's
+-- treatment days and milk / meat withdrawal days on each prescription line (stored in prescriptions.medications, JSON);
+-- the platform only does the date arithmetic. "Under withdrawal" is COMPUTED from prescriptions (and the farmer's own
+-- treatments below) - never copied into a second table. The old medical_records.withdrawal_until_* columns had no writer
+-- and are left alone, unread.
+--
+--   * prescriptions.last_dose_on     - the farmer's correction ("stopped early" / "last dose on"); NULL = as prescribed.
+--   * self_treatments                - a farmer who treated without a vet: same facts, entered once, same history.
+--   * pharmacy_medications           - product kind (medicine / diet / supplement) and OPTIONAL label withdrawal days, for the
+--                                      pharmacy's OWN stock items.
+--   * pharmacy_line_matches          - a pharmacist links a prescription line's name to their own stock item once; the link
+--                                      is remembered for that pharmacy.
+--
+-- Idempotent, never hardcodes a schema name. Mirrored at the end of docker/init.sql.
+
+ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS last_dose_on DATE;
+ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS course_corrected_by UUID REFERENCES users(id) ON DELETE SET NULL;
+
+CREATE TABLE IF NOT EXISTS self_treatments (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  enterprise_id UUID NOT NULL REFERENCES enterprises(id) ON DELETE CASCADE,
+  animal_id UUID REFERENCES animals(id) ON DELETE CASCADE,
+  group_id UUID REFERENCES animal_groups(id) ON DELETE CASCADE,
+  medicine_name VARCHAR(255) NOT NULL,
+  treatment_days INT NOT NULL DEFAULT 1 CHECK (treatment_days >= 1 AND treatment_days <= 365),
+  withdrawal_milk_days INT NOT NULL DEFAULT 0 CHECK (withdrawal_milk_days >= 0 AND withdrawal_milk_days <= 365),
+  withdrawal_meat_days INT NOT NULL DEFAULT 0 CHECK (withdrawal_meat_days >= 0 AND withdrawal_meat_days <= 365),
+  started_on DATE NOT NULL DEFAULT CURRENT_DATE,
+  last_dose_on DATE,
+  note TEXT,
+  entered_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  is_active BOOLEAN NOT NULL DEFAULT true,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW(),
+  CONSTRAINT self_treatments_subject_ck CHECK ((animal_id IS NOT NULL) <> (group_id IS NOT NULL))
+);
+CREATE INDEX IF NOT EXISTS idx_self_treatments_farm ON self_treatments(enterprise_id, started_on DESC);
+CREATE INDEX IF NOT EXISTS idx_self_treatments_animal ON self_treatments(animal_id) WHERE animal_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_self_treatments_group ON self_treatments(group_id) WHERE group_id IS NOT NULL;
+
+ALTER TABLE pharmacy_medications ADD COLUMN IF NOT EXISTS product_kind VARCHAR(20) NOT NULL DEFAULT 'medicine';
+ALTER TABLE pharmacy_medications ADD COLUMN IF NOT EXISTS withdrawal_milk_days INT;
+ALTER TABLE pharmacy_medications ADD COLUMN IF NOT EXISTS withdrawal_meat_days INT;
+DO $$ BEGIN
+  ALTER TABLE pharmacy_medications ADD CONSTRAINT pharmacy_medications_kind_ck CHECK (product_kind IN ('medicine', 'diet', 'supplement'));
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+DO $$ BEGIN
+  ALTER TABLE pharmacy_medications ADD CONSTRAINT pharmacy_medications_withdrawal_ck CHECK (
+    (withdrawal_milk_days IS NULL OR (withdrawal_milk_days >= 0 AND withdrawal_milk_days <= 365))
+    AND (withdrawal_meat_days IS NULL OR (withdrawal_meat_days >= 0 AND withdrawal_meat_days <= 365)));
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+CREATE TABLE IF NOT EXISTS pharmacy_line_matches (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  pharmacy_id UUID NOT NULL REFERENCES hospital_pharmacies(id) ON DELETE CASCADE,
+  line_key VARCHAR(255) NOT NULL,
+  med_id UUID NOT NULL REFERENCES pharmacy_medications(id) ON DELETE CASCADE,
+  created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW(),
+  UNIQUE (pharmacy_id, line_key)
+);
+CREATE INDEX IF NOT EXISTS idx_pharmacy_line_matches_med ON pharmacy_line_matches(med_id);
+
+-- 068: withdrawal follow-ups (ledger WDR-*): the vet's course start, a log of every "record anyway", and the dead columns removed.
+--
+--   * prescriptions.course_start_on  - the day the course starts when the vet says so ("start tomorrow", "started yesterday");
+--                                      NULL = the prescription date, as before.
+--   * withdrawal_overrides           - one row each time a person confirms a withdrawal warning ("record anyway"): who, when,
+--                                      what was withheld, until when, because of which medicine, and what they were doing.
+--                                      Kept when the animal or person is later removed (the links go NULL, the facts stay).
+--   * DROPPED, nothing read or wrote them: medical_records.withdrawal_until_milk / _meat (+ their two indexes, migration 041)
+--     and pharmacy_medications.withdrawal_days_milk / _meat (migration 041; migration 067 added the one pair in use,
+--     withdrawal_milk_days / withdrawal_meat_days - two pairs for one fact is exactly the duplicate this removes).
+--
+-- Idempotent, never hardcodes a schema name. Mirrored at the end of docker/init.sql.
+
+ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS course_start_on DATE;
+
+CREATE TABLE IF NOT EXISTS withdrawal_overrides (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+  enterprise_id UUID REFERENCES enterprises(id) ON DELETE SET NULL,
+  animal_id UUID REFERENCES animals(id) ON DELETE SET NULL,
+  group_id UUID REFERENCES animal_groups(id) ON DELETE SET NULL,
+  action VARCHAR(30) NOT NULL,
+  withheld VARCHAR(10) NOT NULL CHECK (withheld IN ('milk', 'meat')),
+  until_date DATE NOT NULL,
+  medicine VARCHAR(255),
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_withdrawal_overrides_animal ON withdrawal_overrides(animal_id, created_at DESC) WHERE animal_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_withdrawal_overrides_group ON withdrawal_overrides(group_id, created_at DESC) WHERE group_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_withdrawal_overrides_farm ON withdrawal_overrides(enterprise_id, created_at DESC) WHERE enterprise_id IS NOT NULL;
+
+DROP INDEX IF EXISTS idx_medical_records_withdrawal_group;
+DROP INDEX IF EXISTS idx_medical_records_withdrawal_animal;
+ALTER TABLE medical_records DROP COLUMN IF EXISTS withdrawal_until_milk;
+ALTER TABLE medical_records DROP COLUMN IF EXISTS withdrawal_until_meat;
+ALTER TABLE pharmacy_medications DROP COLUMN IF EXISTS withdrawal_days_milk;
+ALTER TABLE pharmacy_medications DROP COLUMN IF EXISTS withdrawal_days_meat;
+-- A third copy, added only by a seed script: the catalogue form showed it but no route ever saved it.
+ALTER TABLE pharmacy_medications DROP COLUMN IF EXISTS withdrawal_period_days;
+
+-- 069: a feeding-guide band can carry a caution (animal nutrition).
+--
+-- The pig guide's last band ("adult / sow", one flat figure for every pig over 220 days) is a maintenance figure for a dry adult.
+-- A sow in pregnancy or nursing piglets, and a breeding boar, need much more and a different diet - shown as the normal table
+-- value it would underfeed them. The band now carries a caution key the feed card shows in the farmer's language ("ask your vet
+-- for a breeding-pig plan"). Data-driven: any other band can carry a caution the same way; no species is named in code.
+--
+-- Idempotent, never hardcodes a schema name. Mirrored at the end of docker/init.sql.
+
+ALTER TABLE nutrition_feeding_curves ADD COLUMN IF NOT EXISTS caution_key VARCHAR(40);
+UPDATE nutrition_feeding_curves SET caution_key = 'breeders_need_vet'
+ WHERE curve_key = 'pig_general' AND feed_type = 'adult / sow' AND caution_key IS NULL;
+
+-- 070: more feeding dangers in the safe-food guide (animal nutrition, domain review 2026-11-25).
+--
+-- Gaps found by the domain review: poultry had no chocolate or onion, pigs and poultry no urea (a non-ruminant cannot use it), horses
+-- and ruminants no oleander (kaner), horses no lawn clippings, ruminants no cottonseed / mustard cake caution, dogs no raw dough and
+-- dogs and cats no wild mushrooms. These rows are added as 'unvalidated' on purpose: they come from standard references (ASPCA, Merck
+-- Veterinary Manual) but are NOT yet signed off by a vet, and the guide says so on screen (it already shows "unvalidated").
+--
+-- Idempotent (ON CONFLICT DO NOTHING), never hardcodes a schema name. Mirrored at the end of docker/init.sql.
+
+INSERT INTO nutrition_unsafe_foods (code, species_code, label, label_key, match_terms, severity, source, status)
+SELECT v.code, ms.code, v.label, 'nutrition.unsafe.' || regexp_replace(v.code, '_(bird|cat)$', ''), v.terms::text[], v.severity, v.source, 'unvalidated'
+  FROM master_species ms
+  JOIN (VALUES
+    ('chocolate_bird', '{Chicken,Duck,Turkey,Quail}', 'Chocolate and cocoa', '{chocolate,cocoa}', 'danger', 'Merck Veterinary Manual - methylxanthine (theobromine) toxicosis in birds'),
+    ('onion_bird', '{Chicken,Duck,Turkey,Quail}', 'Onion and garlic in large amounts', '{onion,garlic,pyaz,lahsun}', 'caution', 'Merck Veterinary Manual - Allium (onion) toxicosis'),
+    ('urea_nonruminant', '{Pig,Chicken,Duck,Turkey,Quail}', 'Urea (pigs and poultry cannot use it)', '{urea}', 'danger', 'Non-protein nitrogen is not used by non-ruminants - urea toxicity'),
+    ('oleander', '{Horse,Donkey,Cattle,Buffalo,Goat,Sheep,Camel}', 'Oleander (kaner) leaves or clippings', '{oleander,kaner,nerium}', 'danger', 'Merck Veterinary Manual - cardiac glycoside plant poisoning'),
+    ('lawn_clippings', '{Horse,Donkey}', 'Lawn clippings and garden waste', '{"lawn clippings","grass clippings","garden waste"}', 'caution', 'Fermented clippings are linked to colic and laminitis in horses'),
+    ('cottonseed_cake', '{Cattle,Buffalo,Goat,Sheep}', 'Cottonseed cake - not for young calves or breeding bulls (gossypol)', '{cottonseed,"cotton seed","kapas khal",binola}', 'caution', 'Merck Veterinary Manual - gossypol toxicity'),
+    ('mustard_cake', '{Cattle,Buffalo,Goat,Sheep}', 'Mustard cake in large amounts (glucosinolates)', '{"mustard cake","sarson khal","mustard oil cake"}', 'caution', 'Glucosinolate-rich meals - limit the share in the ration'),
+    ('dough_raw', '{Dog}', 'Raw bread or yeast dough', '{"raw dough","bread dough","yeast dough"}', 'danger', 'ASPCA Animal Poison Control - yeast dough expands in the stomach'),
+    ('mushrooms_wild', '{Dog,Cat}', 'Wild mushrooms', '{"wild mushroom","wild mushrooms",toadstool}', 'danger', 'ASPCA Animal Poison Control - wild mushrooms')
+  ) AS v(code, species, label, terms, severity, source) ON ms.code = ANY(v.species::text[])
+ON CONFLICT (species_code, code) DO NOTHING;
+
+-- 071: breeding-pig feeding figures, and every nutrition seed row set to go live (animal nutrition).
+--
+-- 1. Sows and boars. The pig guide had one flat figure for every pig over 220 days (2.8 kg), which under-feeds a nursing sow.
+--    A group of group type 'sows' or 'boars' now picks its own curve (the feed query prefers a curve that names the group type).
+--    Figures (kg of a corn-soybean diet at 3,300 kcal ME/kg, per head per day):
+--      gestating sow  2.3 kg - NRC Nutrient Requirements of Swine (2012): 2.1-2.2 kg for the first 90 days of gestation, 2.5-2.6 kg
+--                     for the last 25 days (MSD/Merck Veterinary Manual, "Feeding levels and practices in pigs"; PMC3113826 tables)
+--      boar           2.7 kg - extension guidance: a mature boar on the sow gestation feed, about 6 lb/day
+--    A nursing sow eats far more (NRC: 6.0-6.6 kg for a sow nursing 11-11.5 piglets over 21 days, more with a bigger litter), so the
+--    sow band carries the caution 'sow_nursing_more' and the screen says so in the farmer's language. Editable by admin
+--    (Nutrition data), like every other row.
+--
+-- 2. The owner decided (2026-11-25) that all seed data is approved to go live and is maintained from the Admin console.
+--    Every row still 'unvalidated' becomes 'owner_approved' (NOT 'vet_validated'; the screens still say a vet has not signed it).
+--    Doing it here, for every nutrition table with a status column, also stops migration 058 flipping later rows when migrations are replayed.
+--
+-- Idempotent, never hardcodes a schema name. Mirrored at the end of docker/init.sql.
+
+INSERT INTO nutrition_feeding_curves
+  (curve_key, title, nutrition_model, species_codes, group_types, basis, product, age_from_days, age_to_days, grams_per_head_day, feeds_per_day, feed_type, source, status, caution_key)
+VALUES
+  ('pig_sow', 'Sows', 'monogastric_spec', '{Pig}', '{sows}', 'per_head', 'meat', 0, 9000, 2300, 2, 'gestating sow',
+   'NRC Nutrient Requirements of Swine 2012 (via MSD Veterinary Manual): gestating sow 2.1-2.6 kg/day', 'owner_approved', 'sow_nursing_more'),
+  ('pig_boar', 'Boars', 'monogastric_spec', '{Pig}', '{boars}', 'per_head', 'meat', 0, 9000, 2700, 2, 'boar',
+   'Extension guidance: mature boar fed the sow gestation diet, about 6 lb (2.7 kg) per day', 'owner_approved', NULL)
+ON CONFLICT DO NOTHING;
+
+DO $$
+DECLARE t text;
+BEGIN
+  FOR t IN
+    SELECT c.table_name FROM information_schema.columns c
+     WHERE c.table_schema = current_schema() AND c.column_name = 'status' AND c.table_name LIKE 'nutrition\_%'
+  LOOP
+    EXECUTE format('UPDATE %I SET status = ''owner_approved'' WHERE status = ''unvalidated''', t);
+  END LOOP;
+END $$;
+
+-- 072: review_reactions (one helpful / report per person per review)
+-- The reason a person gives when reporting is kept for the admin moderating the review.
+-- Idempotent, never hardcodes a schema name. Mirrored at the end of docker/init.sql.
+CREATE TABLE IF NOT EXISTS review_reactions (
+  review_id UUID NOT NULL REFERENCES reviews(id) ON DELETE CASCADE,
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind VARCHAR(10) NOT NULL CHECK (kind IN ('helpful', 'report')),
+  reason VARCHAR(40),
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  PRIMARY KEY (review_id, user_id, kind)
+);
+CREATE INDEX IF NOT EXISTS idx_review_reactions_user ON review_reactions(user_id);
+
+-- 075: a saved medical record is never silently edited (owner decision, delegated 2026-11-25; ledger ORPH-049..052).
+--
+--   * medical_record_addenda   - a correction is a NEW dated note attached to the record: who wrote it, their role, when.
+--                                The record itself is never overwritten; everyone who can see the record sees its notes.
+--   * vaccination_records / allergy_records .entered_by_mistake_* - an entry that was wrong is marked "entered by mistake"
+--                                (reason required; who and when kept). It stays in the history but is left out of the passport,
+--                                compliance counts, due reminders and certificates. Never hard-deleted.
+--
+-- Idempotent, never hardcodes a schema name. Mirrored at the end of docker/init.sql.
+
+CREATE TABLE IF NOT EXISTS medical_record_addenda (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  record_id UUID NOT NULL REFERENCES medical_records(id) ON DELETE CASCADE,
+  note TEXT NOT NULL,
+  author_id UUID REFERENCES users(id) ON DELETE SET NULL,
+  author_name VARCHAR(255),
+  author_role VARCHAR(40),
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_medical_record_addenda_record ON medical_record_addenda(record_id, created_at);
+
+ALTER TABLE vaccination_records ADD COLUMN IF NOT EXISTS entered_by_mistake_at TIMESTAMPTZ;
+ALTER TABLE vaccination_records ADD COLUMN IF NOT EXISTS entered_by_mistake_by UUID REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE vaccination_records ADD COLUMN IF NOT EXISTS entered_by_mistake_by_name VARCHAR(255);
+ALTER TABLE vaccination_records ADD COLUMN IF NOT EXISTS entered_by_mistake_reason TEXT;
+
+ALTER TABLE allergy_records ADD COLUMN IF NOT EXISTS entered_by_mistake_at TIMESTAMPTZ;
+ALTER TABLE allergy_records ADD COLUMN IF NOT EXISTS entered_by_mistake_by UUID REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE allergy_records ADD COLUMN IF NOT EXISTS entered_by_mistake_by_name VARCHAR(255);
+ALTER TABLE allergy_records ADD COLUMN IF NOT EXISTS entered_by_mistake_reason TEXT;
+
+-- 073: users.sessions_revoked_at (admin 'sign out everywhere')
+ALTER TABLE users ADD COLUMN IF NOT EXISTS sessions_revoked_at TIMESTAMPTZ;
+
+-- Mirrors backend/migrations/076: the default must be a value the column's own CHECK accepts.
+ALTER TABLE inpatient_admissions ALTER COLUMN admission_type SET DEFAULT 'overnight_observation';

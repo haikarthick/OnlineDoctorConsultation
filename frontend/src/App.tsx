@@ -1,3 +1,4 @@
+import WithdrawalConfirmHost from './components/treatments/WithdrawalConfirmHost'
 import React, { Suspense, lazy, useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation, useParams } from 'react-router-dom'
@@ -7,6 +8,9 @@ import { MasterDataProvider } from './context/MasterDataContext'
 import { PermissionProvider } from './context/PermissionContext'
 import { PageLoader, ProtectedRoute, RoleRoute, PublicOnlyRoute } from './components/routing/RouteGuards'
 import { PendingFarmInvitations } from './components/enterprise/PendingFarmInvitations'
+import { PendingWalkInInvites } from './components/hospitalNetwork/PendingWalkInInvites'
+import { NotificationBell } from './components/notifications/NotificationBell'
+import { OfflineBanner } from './components/OfflineBanner'
 import { SocketProvider } from './context/SocketContext'
 import { Layout } from './components/Layout'
 import FloatingChatWidget from './components/FloatingChatWidget'
@@ -16,7 +20,6 @@ import ErrorAutoScroll from './components/ErrorAutoScroll'
 // Eagerly loaded public pages (needed at first paint)
 import Home from './pages/Home'
 import Login from './pages/Login'
-import Register from './pages/Register'
 import ForgotPassword from './pages/ForgotPassword'
 import ResetPassword from './pages/ResetPassword'
 import './App.css'
@@ -24,6 +27,8 @@ import './styles/modules.css'
 import './styles/extracted-inline-styles.css'
 
 // ── Lazy-loaded protected pages ─────────────────────────────
+// Registration is a long form, needed only on /register: loaded on demand so the entry chunk stays within its budget.
+const Register = lazy(() => import('./pages/Register'))
 const Dashboard = lazy(() => import('./pages/Dashboard'))
 const Consultations = lazy(() => import('./pages/Consultations'))
 const MedicalRecords = lazy(() => import('./pages/MedicalRecords'))
@@ -61,6 +66,7 @@ const PayablesAdmin = lazy(() => import('./pages/admin/Payables'))
 const FinanceReportsAdmin = lazy(() => import('./pages/admin/FinanceReports'))
 // Payment module
 const PolicyPage = lazy(() => import('./pages/PolicyPage'))
+const NetworkPublicProfile = lazy(() => import('./pages/NetworkPublicProfile'))
 const PaymentsHistory = lazy(() => import('./pages/PaymentsHistory'))
 const Referrals = lazy(() => import('./pages/Referrals'))
 const PendingPolicyModal = lazy(() => import('./components/PendingPolicyModal'))
@@ -70,6 +76,9 @@ const AnimalGroups = lazy(() => import('./pages/AnimalGroups'))
 const FarmRecords = lazy(() => import('./pages/FarmRecords'))
 const JoinFarm = lazy(() => import('./pages/JoinFarm'))
 const SmsSettings = lazy(() => import('./pages/admin/SmsSettings'))
+// Animal nutrition (docs/NUTRITION_PLAN.md)
+const Nutrition = lazy(() => import('./pages/nutrition/Nutrition'))
+const NutritionAdmin = lazy(() => import('./pages/admin/NutritionAdmin'))
 const NotFound = lazy(() => import('./pages/NotFound'))
 
 /** An address the app has no page for: say so (inside the app shell when signed in), never redirect silently. */
@@ -130,6 +139,7 @@ const PatientConsent = React.lazy(() => import('./pages/petowner/PatientConsent'
 const NetworkSubscriptions = React.lazy(() => import('./pages/admin/NetworkSubscriptions'))
 const DisputeManagement = React.lazy(() => import('./pages/admin/DisputeManagement'))
 const AcceptHospitalInvite = React.lazy(() => import('./pages/AcceptHospitalInvite'))
+const AcceptWalkInInvite = React.lazy(() => import('./pages/AcceptWalkInInvite'))
 const NetworkMemberships = React.lazy(() => import('./pages/petowner/NetworkMemberships'))
 // Pharmacy
 const PharmacyDashboard = React.lazy(() => import('./pages/pharmacy/PharmacyDashboard'))
@@ -146,6 +156,7 @@ const GroomingSchedule = React.lazy(() => import('./pages/grooming/GroomingSched
 const GroomingOrderDetail = React.lazy(() => import('./pages/grooming/GroomingOrderDetail'))
 const GroomingEarnings = React.lazy(() => import('./pages/grooming/GroomingEarnings'))
 const GroomingPassport = React.lazy(() => import('./pages/grooming/GroomingPassport'))
+const Notifications = React.lazy(() => import('./pages/Notifications'))
 
 /** Layout wrapper that injects react-router navigation */
 function AppLayout({ children }: { children: React.ReactNode }) {
@@ -159,11 +170,15 @@ function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <Layout currentPath={location.pathname} onNavigate={handleNavigate}>
       <ErrorAutoScroll />
+      <WithdrawalConfirmHost />
       <Suspense fallback={null}>
         <PendingPolicyModal />
       </Suspense>
       <div className="layout-content">
+        <div className="notification-bar"><NotificationBell /></div>
+        <OfflineBanner />
         <PendingFarmInvitations />
+        <PendingWalkInInvites />
         {children}
       </div>
     </Layout>
@@ -268,6 +283,7 @@ function AppRoutes() {
       <Route path="/join-farm" element={<JoinFarm />} />
       <Route path="/browse-marketplace" element={<PublicMarketplace />} />
       <Route path="/policies/:docType" element={<PolicyPage />} />
+      <Route path="/network/:id" element={<NetworkPublicProfile />} />
 
       {/* Protected pages (inside AppLayout) */}
       <Route path="/dashboard" element={<ProtectedRoute><AppLayout><Dashboard /></AppLayout></ProtectedRoute>} />
@@ -275,6 +291,7 @@ function AppRoutes() {
       <Route path="/medical-records" element={<RoleRoute path="/medical-records"><AppLayout><MedicalRecords /></AppLayout></RoleRoute>} />
       <Route path="/animals" element={<RoleRoute path="/animals"><AppLayout><Animals /></AppLayout></RoleRoute>} />
       <Route path="/animal-timeline" element={<RoleRoute path="/animal-timeline"><AppLayout><AnimalTimeline /></AppLayout></RoleRoute>} />
+      <Route path="/nutrition" element={<RoleRoute path="/nutrition"><AppLayout><Nutrition /></AppLayout></RoleRoute>} />
       <Route path="/vaccination-passport" element={<RoleRoute path="/vaccination-passport"><AppLayout><RoutedPage Component={VaccinationPassport} /></AppLayout></RoleRoute>} />
       <Route path="/vet-certificates" element={<RoleRoute path="/vet-certificates"><AppLayout><RoutedPage Component={VetCertificates} /></AppLayout></RoleRoute>} />
       <Route path="/doctor/certificates/new" element={<RoleRoute path="/doctor/certificates/new"><AppLayout><RoutedPage Component={CertificateWriter} /></AppLayout></RoleRoute>} />
@@ -285,6 +302,7 @@ function AppRoutes() {
       <Route path="/find-doctor" element={<RoleRoute path="/find-doctor"><AppLayout><RoutedPage Component={FindDoctor} /></AppLayout></RoleRoute>} />
       <Route path="/book-consultation" element={<RoleRoute path="/book-consultation"><AppLayout><RoutedPage Component={BookConsultation} /></AppLayout></RoleRoute>} />
       <Route path="/my-bookings" element={<Navigate to="/consultations" replace />} />
+      <Route path="/notifications" element={<ProtectedRoute><AppLayout><Notifications /></AppLayout></ProtectedRoute>} />
       <Route path="/payments" element={<ProtectedRoute><AppLayout><PaymentsHistory /></AppLayout></ProtectedRoute>} />
       <Route path="/referrals" element={<ProtectedRoute><AppLayout><RoutedPage Component={Referrals} /></AppLayout></ProtectedRoute>} />
       <Route path="/video-consultation/:consultationId" element={<ProtectedRoute><AppLayout><RoutedPage Component={VideoConsultation} paramKey="consultationId" /></AppLayout></ProtectedRoute>} />
@@ -367,6 +385,7 @@ function AppRoutes() {
       <Route path="/admin/finance-reports" element={<RoleRoute path="/admin/finance-reports"><AppLayout><RoutedPage Component={FinanceReportsAdmin} /></AppLayout></RoleRoute>} />
       <Route path="/admin/vaccine-protocols" element={<RoleRoute path="/admin/vaccine-protocols"><AppLayout><RoutedPage Component={VaccineProtocolAdmin} /></AppLayout></RoleRoute>} />
       <Route path="/admin/master-data" element={<RoleRoute path="/admin/master-data"><AppLayout><RoutedPage Component={MasterDataManagement} /></AppLayout></RoleRoute>} />
+      <Route path="/admin/nutrition" element={<RoleRoute path="/admin/nutrition"><AppLayout><NutritionAdmin /></AppLayout></RoleRoute>} />
       <Route path="/admin/certificate-settings" element={<RoleRoute path="/admin/certificate-settings"><AppLayout><RoutedPage Component={CertificateSettings} /></AppLayout></RoleRoute>} />
 
       {/* ── Hospital Workflow Module ── */}
@@ -380,6 +399,7 @@ function AppRoutes() {
       <Route path="/accept-hospital-invite" element={<AcceptHospitalInvite />} />
       {/* Alias: staff-invites endpoint sends this URL - must match /accept-hospital-invite behaviour */}
       <Route path="/accept-staff-invite" element={<AcceptHospitalInvite />} />
+      <Route path="/accept-walkin-invite" element={<AcceptWalkInInvite />} />
 
       {/* ── Patient Consent Module ── */}
       <Route path="/patient-consent" element={<RoleRoute path="/patient-consent"><AppLayout><PatientConsent /></AppLayout></RoleRoute>} />

@@ -5,6 +5,7 @@
  * Compliant with PCA Act 1960, Dog Breeding Rules 2017, Pet Shop Rules 2018.
  * Enhanced with livestock-specific fields, admin controls, and market intelligence.
  */
+import WithdrawalService from './withdrawal/WithdrawalService';
 import pool from '../utils/database';
 import { v4 as uuidv4 } from 'uuid';
 import NotificationService from './NotificationService';
@@ -302,6 +303,8 @@ class MarketplaceService {
     if (data.linkedAnimalId) {
       const owned = await pool.query('SELECT 1 FROM animals WHERE id = $1 AND owner_id = $2', [data.linkedAnimalId, data.sellerId]);
       if (!owned.rows[0]) throw new Error('Linked animal not found in your animals');
+      // Offering an animal for sale while it is under a meat withdrawal: say so, and list it only when the seller confirms.
+      await WithdrawalService.guard({ animalId: data.linkedAnimalId }, 'meat', (data as any).confirmWithdrawal, { userId: data.sellerId, action: 'listing' });
     }
 
     // Animal-category listings require admin review before going public
@@ -692,19 +695,6 @@ class MarketplaceService {
       await notifySafe(o.seller_id, 'marketplace_deal_expired', 'Reservation expired', 'A reservation on your listing expired - it is active again.', { orderId: o.id });
     }
     return expired.rows.length;
-  }
-
-  async updateOrderStatus(id: string, status: string, userId?: string, isAdmin = false) {
-    // Participant guard: only the buyer, the seller, or an admin may touch an order
-    const existing = await pool.query('SELECT buyer_id, seller_id, status FROM marketplace_orders WHERE id = $1', [id]);
-    if (!existing.rows[0]) throw new Error('Order not found');
-    const o = existing.rows[0];
-    if (!isAdmin && o.buyer_id !== userId && o.seller_id !== userId) throw new Error('You are not part of this order');
-    if (['completed', 'cancelled'].includes(o.status) && !isAdmin) throw new Error(`Order is already ${o.status}`);
-    const completedAt = ['delivered', 'completed'].includes(status) ? 'NOW()' : 'completed_at';
-    await pool.query(`UPDATE marketplace_orders SET status = $1, completed_at = ${completedAt}, updated_at = NOW() WHERE id = $2`, [status, id]);
-    const result = await pool.query('SELECT * FROM marketplace_orders WHERE id = $1', [id]);
-    return result.rows[0];
   }
 
   // ── Dashboard ──

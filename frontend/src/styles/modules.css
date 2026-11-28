@@ -182,8 +182,11 @@
   cursor: pointer;
   transition: all 0.15s;
   text-decoration: none;
-  line-height: 1;
-  white-space: nowrap;
+  line-height: 1.25;
+  /* a long label in Malayalam, Tamil or Kannada wraps inside the button instead of being cut off */
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
 }
 
 .btn:disabled {
@@ -615,6 +618,8 @@
 .search-input {
   flex: 1;
   min-width: 250px;
+  max-width: 100%; /* a select with a long option (Tamil, Malayalam) must not grow past the screen */
+  min-height: var(--tap-min, 44px);
   padding: 10px 14px 10px 36px;
   border: 1px solid var(--gray-300);
   border-radius: var(--radius);
@@ -3240,7 +3245,8 @@ textarea.module-input {
   flex: none;
 }
 .bottom-sheet-close:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
-.bottom-sheet-body { overflow-y: auto; overscroll-behavior: contain; }
+/* min-height: 0 lets the body shrink inside the sheet's max-height and scroll, instead of pushing the sheet (and its Save button) off the screen. */
+.bottom-sheet-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 
 /* On wide screens the same sheet is a centred dialog. */
 @media (min-width: 769px) {
@@ -3288,6 +3294,7 @@ textarea.module-input {
   box-sizing: border-box;
   cursor: pointer;
   min-height: var(--tap-min);
+  min-width: var(--tap-min);
   padding: 0 16px;
   border-radius: var(--chip-radius);
   border: 1px solid var(--gray-300);
@@ -3348,6 +3355,7 @@ textarea.module-input {
   box-sizing: border-box;
 }
 .num-stepper-input:focus { outline: none; border-bottom-color: var(--brand-strong); }
+.num-stepper-input:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
 .num-stepper-unit { font-size: 20px; font-weight: 600; color: var(--gray-600); }
 .num-stepper-hint { margin: 0; font-size: 14px; color: var(--gray-600); text-align: center; }
 .num-stepper-quick { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
@@ -3553,12 +3561,15 @@ textarea.module-input {
 .record-card.is-batch { --kind: #d97706; --kind-soft: #fffbeb; }
 .record-card.is-herd { --kind: #059669; --kind-soft: #ecfdf5; }
 .record-card.is-single { --kind: #4f46e5; --kind-soft: #eef2ff; }
-.record-card.is-batch, .record-card.is-herd, .record-card.is-single { border-top: 4px solid var(--kind); }
-.record-card.is-batch .record-card-icon, .record-card.is-herd .record-card-icon, .record-card.is-single .record-card-icon { display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; border-radius: 50%; background: var(--kind-soft); font-size: 26px; }
+.record-card.is-farm { --kind: #b45309; --kind-soft: #fffbeb; margin-bottom: 16px; }
+.record-card.is-batch, .record-card.is-herd, .record-card.is-single, .record-card.is-farm { border-top: 4px solid var(--kind); }
+.record-card.is-batch .record-card-icon, .record-card.is-herd .record-card-icon, .record-card.is-single .record-card-icon, .record-card.is-farm .record-card-icon { display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; border-radius: 50%; background: var(--kind-soft); font-size: 26px; }
 .record-card.is-done { background: linear-gradient(var(--kind-soft), #fff 60%); }
 @media (max-width: 480px) { .record-kind-hint { display: none; } }
 .record-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .record-chip { background: var(--success-light); color: #065f46; border-radius: var(--chip-radius); padding: 6px 12px; font-size: 14px; }
+/* A chip that opens "delete this entry" is a button: thumb-sized on a phone. */
+.record-chip[role="button"] { display: inline-flex; align-items: center; gap: 4px; min-height: var(--tap-min, 44px); cursor: pointer; }
 .record-chip.is-empty { background: var(--gray-100); color: var(--gray-600); }
 .record-card-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .record-quick { min-height: var(--tap-min); flex: 1 1 auto; }
@@ -3573,7 +3584,8 @@ button.record-due-row { cursor: pointer; }
 .record-due-when.is-overdue { color: var(--danger); }
 .record-due-text { min-width: 0; overflow-wrap: anywhere; }
 .record-sheet { display: flex; flex-direction: column; gap: 16px; }
-.record-sheet-actions { display: flex; gap: 12px; }
+/* Pinned to the bottom of the scrolling sheet body so the main button is always in reach, whatever the form's length. */
+.record-sheet-actions { display: flex; gap: 12px; position: sticky; bottom: 0; padding-top: 10px; background: #fff; }
 .record-sheet-actions .btn { flex: 1; min-height: var(--tap-min); }
 .record-note { margin: 0; padding: 10px 12px; border-radius: var(--radius-lg); background: var(--gray-100); color: var(--gray-700); font-size: 15px; }
 .record-note.is-update { background: var(--warning-light); color: #92400e; }
@@ -3698,6 +3710,10 @@ button.record-due-row { cursor: pointer; }
 .feed-card-actions .btn { min-height: var(--tap-min); }
 .feed-field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
 .feed-field label { font-weight: 600; }
+.feed-hint { color: var(--gray-600); font-size: 13px; }
+.feed-hint.is-warning { color: #92400e; background: var(--warning-light); padding: 6px 8px; border-radius: var(--radius); }
+/* "Feed given is recorded in Daily records" - one place per task (migration 063). */
+.feed-given-note { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .feed-sheet-action { width: 100%; min-height: var(--tap-min); margin-top: 12px; }
 .feed-usage-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; padding: 6px 0; border-bottom: 1px solid var(--gray-200); font-size: 14px; }
 /* Trend bar heights, 5% steps (feed-bar-0 .. feed-bar-20) */
@@ -3875,3 +3891,166 @@ button.record-due-row { cursor: pointer; }
 .shared-groups-add { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
 
 .rx-subject-hint { margin: 0 0 8px; font-size: 13px; color: var(--gray-600); }
+
+
+/* ═══════════════════════════════════════════════════════════════════
+   NUTRITION  (components/nutrition/*, pages/nutrition, pages/admin/NutritionAdmin)
+   One panel for every role (docs/NUTRITION_PLAN.md §5.6). Class names are nutri-* so the
+   CSS scoping gate never sees a clash. Tokens only; the progress bar width is a datum
+   passed as --fill (DESIGN_SYSTEM.md §3).
+   ═══════════════════════════════════════════════════════════════════ */
+.nutri-panel { display: flex; flex-direction: column; gap: 12px; margin: 12px 0; padding: 14px; border: 1px solid var(--gray-200); border-radius: var(--radius-lg); background: #fff; min-width: 0; }
+.nutri-panel.is-compact { gap: 8px; background: var(--brand-soft); border-color: transparent; }
+.nutri-panel-title { margin: 0; font-size: 18px; overflow-wrap: anywhere; }
+.nutri-card { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--gray-200); border-radius: var(--radius-lg); background: #fff; min-width: 0; }
+.nutri-card.is-needed { border-color: var(--warning); background: var(--warning-light); }
+.nutri-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.nutri-card-title { margin: 0; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.nutri-tab { display: flex; flex-direction: column; gap: 12px; }
+.nutri-form { display: flex; flex-direction: column; gap: 14px; }
+.nutri-field { display: flex; flex-direction: column; gap: 6px; }
+.nutri-field-label { font-size: 14px; font-weight: 600; color: var(--gray-700); }
+.nutri-fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.nutri-hint { margin: 0; font-size: 13px; color: var(--gray-600); overflow-wrap: anywhere; }
+.nutri-empty { margin: 0; color: var(--gray-500); }
+.nutri-big { margin: 0; font-size: 20px; font-weight: 700; overflow-wrap: anywhere; }
+.nutri-quote { margin: 0; padding-left: 10px; border-left: 3px solid var(--gray-200); color: var(--gray-700); overflow-wrap: anywhere; }
+.nutri-note { margin: 0; padding: 8px 12px; border-radius: var(--radius); font-size: 14px; background: var(--info-light); color: var(--gray-800); }
+.nutri-note.is-warning { background: var(--warning-light); }
+.nutri-note.is-danger { background: var(--danger-light); color: var(--danger); font-weight: 600; }
+.nutri-wide-btn { width: 100%; min-height: var(--tap-min); }
+/* Plan actions (explain / share / review / prescribe): wrap onto a second line on a phone instead of overflowing. */
+.nutri-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.nutri-actions .btn { flex: 1 1 140px; min-height: var(--tap-min); overflow-wrap: anywhere; }
+.nutri-check { display: flex; align-items: center; gap: 10px; min-height: var(--tap-min); }
+.nutri-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 14px; }
+.nutri-summary-item { white-space: nowrap; }
+.nutri-pill { display: inline-flex; align-items: center; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--gray-100); color: var(--gray-700); white-space: nowrap; }
+.nutri-pill.band-ideal, .nutri-pill.is-reviewed, .nutri-pill.status-vet_validated { background: var(--success-light); color: var(--success); }
+.nutri-pill.band-overweight, .nutri-pill.band-thin, .nutri-pill.is-suggested, .nutri-pill.is-watch, .nutri-pill.status-unvalidated { background: var(--warning-light); color: var(--warning); }
+.nutri-pill.band-obese, .nutri-pill.band-very_thin, .nutri-pill.is-act { background: var(--danger-light); color: var(--danger); }
+.nutri-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.nutri-list-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 8px 0; border-bottom: 1px solid var(--gray-100); }
+.nutri-list-row:last-child { border-bottom: 0; }
+.nutri-list-main { flex: 1 1 160px; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; overflow-wrap: anywhere; }
+.nutri-list-meta { font-size: 13px; color: var(--gray-600); overflow-wrap: anywhere; }
+.nutri-bullets { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+.nutri-flag { display: flex; align-items: flex-start; gap: 10px; padding: 10px; border-radius: var(--radius); background: var(--info-light); }
+.nutri-flag.is-act { background: var(--danger-light); }
+.nutri-flag.is-watch { background: var(--warning-light); }
+.nutri-flag-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.nutri-flag-actions { flex-shrink: 0; display: flex; flex-direction: column; gap: 6px; }
+.nutri-progress { height: 12px; border-radius: 999px; background: var(--gray-100); overflow: hidden; }
+.nutri-progress-fill { display: block; height: 100%; width: var(--fill, 0%); background: var(--success); border-radius: 999px; transition: width 0.3s ease; }
+.nutri-progress-fill.is-over { background: var(--warning); }
+@media (prefers-reduced-motion: reduce) { .nutri-progress-fill { transition: none; } }
+.nutri-quick { display: flex; flex-direction: column; gap: 8px; }
+.nutri-quick-btn { min-height: var(--tap-min); text-align: left; white-space: normal; }
+.nutri-subsection { display: flex; flex-direction: column; gap: 10px; padding-top: 4px; border-top: 1px solid var(--gray-100); }
+.nutri-sub-title { margin: 6px 0 0; font-size: 15px; }
+.nutri-food-row { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--gray-200); border-radius: var(--radius-lg); }
+.nutri-food-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.nutri-food-name { min-width: 0; overflow-wrap: anywhere; }
+.nutri-portion { margin: 0; font-weight: 600; color: var(--success); }
+.nutri-picker { display: flex; flex-direction: column; gap: 8px; }
+.nutri-picker-list { list-style: none; margin: 0; padding: 0; max-height: 240px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+.nutri-picker-item { width: 100%; min-height: var(--tap-min); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 10px; padding: 8px 10px; border: 1px solid var(--gray-200); border-radius: var(--radius); background: #fff; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.nutri-picker-item:hover, .nutri-picker-item:focus-visible { border-color: var(--primary); background: var(--primary-light); }
+.nutri-new-food { display: flex; flex-direction: column; gap: 10px; padding: 10px; border-radius: var(--radius-lg); background: var(--gray-50); }
+.nutri-preview { display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: var(--radius-lg); background: var(--brand-soft); }
+.nutri-preview-kcal { margin: 0; font-size: 18px; font-weight: 700; }
+.nutri-details { border: 1px solid var(--gray-200); border-radius: var(--radius); padding: 8px 12px; }
+.nutri-details summary { cursor: pointer; min-height: var(--tap-min); display: flex; align-items: center; font-weight: 600; }
+.nutri-select { width: auto; max-width: 100%; }
+.nutri-req-row { display: grid; grid-template-columns: 2fr 2fr 1fr 1fr 1fr auto; gap: 6px; align-items: center; }
+@media (max-width: 768px) { .nutri-req-row { grid-template-columns: 1fr 1fr; } }
+
+/* The Nutrition page: list + chosen animal, side by side on wide screens, one at a time on a phone. */
+.nutri-layout { display: grid; grid-template-columns: minmax(260px, 360px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.nutri-list-pane { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.nutri-detail-pane { min-width: 0; }
+.nutri-back { display: none; }
+.nutri-animal-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.nutri-animal { width: 100%; min-height: var(--tap-min); display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--gray-200); border-radius: var(--radius-lg); background: #fff; text-align: left; cursor: pointer; }
+.nutri-animal:hover, .nutri-animal:focus-visible { border-color: var(--primary); }
+.nutri-animal.is-selected { border-color: var(--primary); background: var(--primary-light); }
+.nutri-animal-icon { font-size: 24px; flex-shrink: 0; }
+.nutri-animal-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.nutri-animal-name { overflow-wrap: anywhere; }
+@media (max-width: 900px) {
+  .nutri-layout { grid-template-columns: minmax(0, 1fr); }
+  .nutri-layout.has-selection .nutri-list-pane { display: none; }
+  .nutri-layout:not(.has-selection) .nutri-detail-pane { display: none; }
+  .nutri-back { display: inline-flex; margin-bottom: 4px; }
+}
+/* ── Treatments and withdrawal (prescription line form, withdrawal banner, "Medicines and withdrawal" card) ── */
+.wd-banner { margin: 0 0 12px; }
+.wd-banner p { margin: 4px 0 0; }
+.wd-hint { color: var(--text-secondary, #6b7280); font-size: 0.85rem; margin: 2px 0; }
+.wd-error { color: var(--danger, #b91c1c); font-size: 0.9rem; margin: 6px 0; }
+.wd-confirm p { margin: 0 0 10px; }
+.wd-card { background: var(--card-bg, #fff); border: 1px solid var(--border-color, #e5e7eb); border-radius: 12px; padding: 14px; margin: 0 0 14px; }
+.wd-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.wd-card-title { font-size: 1.05rem; margin: 0; }
+.wd-sub { font-size: 0.95rem; margin: 12px 0 6px; }
+.wd-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.wd-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 8px 0; border-top: 1px solid var(--border-color, #e5e7eb); }
+.wd-row p { margin: 2px 0 0; overflow-wrap: anywhere; }
+.wd-line-form { display: grid; gap: 10px; }
+.wd-recent { display: grid; gap: 6px; }
+.wd-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.wd-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.wd-field { display: grid; gap: 4px; font-size: 0.9rem; }
+.wd-label-box { border: 1px solid var(--border-color, #e5e7eb); border-radius: 10px; padding: 10px; margin: 0; }
+.wd-label-box legend { font-weight: 600; padding: 0 6px; }
+.wd-none { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 0.9rem; }
+@media (max-width: 480px) { .wd-two { grid-template-columns: 1fr; } }
+
+/* Pharmacy review (what the pharmacist said), shown to the vet who wrote the prescription. */
+.rx-review-panel { margin-top: 6px; }
+.rx-review-body { margin-top: 8px; display: flex; flex-direction: column; gap: 8px; }
+.rx-review-item { border-left: 4px solid #9ca3af; padding: 8px 10px; border-radius: 6px; background: #f9fafb; }
+.rx-review-item p { margin: 4px 0 0; }
+.rx-review-approved { border-left-color: #2e7d32; }
+.rx-review-rejected { border-left-color: #c62828; }
+.rx-review-needs_clarification { border-left-color: #f57f17; }
+.rx-review-hint { font-size: 0.85rem; opacity: 0.85; }
+.rx-review-error { color: #b91c1c; font-size: 0.9rem; }
+
+/* My network plan (corporate admin): seats used. */
+.hn-plan-bar { width: 100%; height: 10px; margin: 6px 0 10px; accent-color: #2e7d32; }
+
+/* Long words in Malayalam, Tamil and Kannada have no spaces to break at: every module page and card wraps them instead of pushing
+   past the edge of a 360px phone (found by the nutrition browser pass). */
+:where(.module-page) { min-width: 0; overflow-wrap: anywhere; }
+:where(.module-page) :where(h1, h2, h3, p, span, label, button, td, th) { overflow-wrap: anywhere; }
+:where(.group-card, .group-card-grid > *) { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+
+
+/* ── Row actions + record sheets (components/mobile/RowActions.tsx): edit / delete on a list row, the same everywhere ── */
+:where(.row-actions) { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+:where(.row-action-btn) {
+  min-height: var(--tap-min); min-width: var(--tap-min); padding: 0 16px; border-radius: 10px; cursor: pointer;
+  border: 1.5px solid var(--brand-strong); background: #fff; color: var(--brand-strong); font-size: 15px; font-weight: 600;
+}
+:where(.row-action-btn.is-danger) { border-color: var(--danger); color: var(--danger); }
+:where(.row-action-btn):focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; }
+:where(.record-sheet) { display: flex; flex-direction: column; gap: 14px; }
+:where(.record-sheet-text) { margin: 0; font-size: 16px; line-height: 1.45; color: var(--gray-800); }
+:where(.record-sheet-warn) { font-weight: 600; }
+:where(.record-sheet-field) { display: flex; flex-direction: column; gap: 6px; }
+:where(.record-sheet-field) label { font-size: 14px; font-weight: 600; color: #374151; }
+:where(.record-sheet-field) :where(input, select, textarea) {
+  width: 100%; box-sizing: border-box; min-height: var(--tap-min); padding: 10px 12px; font-size: var(--mobile-font);
+  border: 1.5px solid #d1d5db; border-radius: 10px; background: #fff;
+}
+:where(.record-sheet-check) { display: flex; align-items: center; gap: 12px; min-height: var(--tap-min); font-size: 16px; }
+:where(.record-sheet-check) input { width: 24px; height: 24px; }
+:where(.record-sheet-hint) { color: var(--gray-600, #4b5563); font-size: 13px; }
+:where(.record-sheet-error) { padding: 12px 14px; border-radius: 10px; background: var(--danger-light); color: #991b1b; font-size: 15px; line-height: 1.4; }
+:where(.record-sheet-buttons) { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
+:where(.record-sheet-buttons) > button { min-height: var(--tap-min); padding: 0 20px; border-radius: 10px; font-size: 16px; font-weight: 600; cursor: pointer; flex: 1 1 140px; }
+:where(.record-sheet-buttons) > .btn-secondary { background: #fff; border: 1.5px solid #d1d5db; color: var(--gray-800); }
+:where(.trace-list) { margin: 0; padding: 0 0 0 20px; display: flex; flex-direction: column; gap: 12px; }
+:where(.trace-step) { display: flex; flex-direction: column; gap: 2px; font-size: 16px; }
+:where(.trace-meta) { font-size: 14px; color: var(--gray-600, #4b5563); }

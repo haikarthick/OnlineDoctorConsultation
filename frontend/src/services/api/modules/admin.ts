@@ -17,9 +17,9 @@ export const adminApi = {
     return response.data
   },
 
-  async adminToggleUserStatus(userId: string, isActive: boolean) {
-    const response = await sharedClient.put(`/admin/users/${userId}/status`, { isActive })
-    return response.data
+  /** Which policy documents (and versions) a person accepted, and when. */
+  async adminGetUserAcceptances(userId: string) {
+    return (await sharedClient.get(`/admin/legal-documents/user/${userId}`)).data
   },
 
   async adminChangeUserRole(
@@ -198,8 +198,8 @@ export const adminApi = {
     return response.data
   },
 
-  async revokeUserSessions(userId: string) {
-    const response = await sharedClient.post(`/admin/compliance/revoke-sessions/${userId}`)
+  async revokeUserSessions(userId: string, reason: string) {
+    const response = await sharedClient.post(`/admin/compliance/revoke-sessions/${userId}`, { reason })
     return response.data
   },
 
@@ -230,12 +230,6 @@ export const adminApi = {
 
   async adminUpdateRazorpayCredentials(environment: 'test' | 'live', data: { keyId: string; keySecret?: string; webhookSecret?: string }) {
     const response = await sharedClient.put(`/admin/razorpay-credentials/${environment}`, data)
-    return response.data
-  },
-
-  // ─── Feature Flags ─────────────────────────────────────────
-  async getFeatureFlags() {
-    const response = await sharedClient.get('/features')
     return response.data
   },
 
@@ -302,12 +296,6 @@ export const adminApi = {
 
   async deleteNetworkCustomRole(networkId: string, roleKey: string) {
     const response = await sharedClient.delete(`/hospital-networks/${networkId}/roles/${roleKey}`)
-    return response.data
-  },
-
-  // ─── Health check ──────────────────────────────────────────
-  async healthCheck() {
-    const response = await sharedClient.get('/health')
     return response.data
   }
 

@@ -2,6 +2,7 @@ import { v4 as uuidv4 } from 'uuid';
 import database from '../utils/database';
 import { DatabaseError, NotFoundError, ValidationError } from '../utils/errors';
 import FarmProfileService from './FarmProfileService';
+import BodyMeasurementService from './BodyMeasurementService';
 import { ANIMAL_BREEDING_STATUSES } from '../utils/breedingStatus';
 import logger from '../utils/logger';
 
@@ -19,7 +20,7 @@ export interface Animal {
   microchipId?: string;
   earTagId?: string;
   registrationNumber?: string;
-  isNeutered?: boolean;
+  isNeutered?: boolean | null;
   insuranceProvider?: string;
   insurancePolicyNumber?: string;
   insuranceExpiry?: string;
@@ -38,6 +39,9 @@ export interface Animal {
   lastBirthDate?: string | null;
   dryOffDate?: string | null;
   birthWeight?: number | null;
+  /** Owned facts the nutrition module asks for when missing (migration 056). */
+  activityLevel?: string | null;
+  housing?: string | null;
   isActive: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -54,7 +58,7 @@ export interface AnimalCreateDTO {
   microchipId?: string;
   earTagId?: string;
   registrationNumber?: string;
-  isNeutered?: boolean;
+  isNeutered?: boolean | null;
   insuranceProvider?: string;
   insurancePolicyNumber?: string;
   insuranceExpiry?: string;
@@ -72,6 +76,8 @@ export interface AnimalCreateDTO {
   lastBirthDate?: string | null;
   dryOffDate?: string | null;
   birthWeight?: number | null;
+  activityLevel?: string | null;
+  housing?: string | null;
 }
 
 /**
@@ -218,9 +224,10 @@ export class AnimalService {
                              medical_notes, enterprise_id, group_id, animal_class, sire_id, dam_id,
                              breeding_status, last_breeding_date, expected_due_date,
                              avg_daily_milk_litres, parity, last_birth_date, dry_off_date, birth_weight,
+                             activity_level, housing,
                              is_active, created_at, updated_at)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26,
-                $27, $28, $29, $30, $31, true, NOW(), NOW())
+                $27, $28, $29, $30, $31, $32, $33, true, NOW(), NOW())
         RETURNING id, owner_id as "ownerId", unique_id as "uniqueId", name, species, breed, date_of_birth as "dateOfBirth",
                   gender, weight, color, microchip_id as "microchipId", ear_tag_id as "earTagId",
                   registration_number as "registrationNumber", is_neutered as "isNeutered",
@@ -231,13 +238,14 @@ export class AnimalService {
                   breeding_status as "breedingStatus", last_breeding_date as "lastBreedingDate", expected_due_date as "expectedDueDate",
                   avg_daily_milk_litres as "avgDailyMilkLitres", parity, last_birth_date as "lastBirthDate",
                   dry_off_date as "dryOffDate", birth_weight as "birthWeight",
+                  activity_level as "activityLevel", housing,
                   is_active as "isActive", created_at as "createdAt", updated_at as "updatedAt"
       `;
       const result = await database.query(query, [
         id, ownerId, uniqueId, data.name, data.species, data.breed || null,
         data.dateOfBirth || null, data.gender || null, data.weight || null,
         data.color || null, data.microchipId || null, data.earTagId || null, data.registrationNumber || null,
-        data.isNeutered || false, data.insuranceProvider || null, data.insurancePolicyNumber || null,
+        data.isNeutered ?? null, data.insuranceProvider || null, data.insurancePolicyNumber || null,
         data.insuranceExpiry || null, data.medicalNotes || null,
         data.enterpriseId || null, data.groupId || null,
         data.animalClass || null, data.sireId || null, data.damId || null,
@@ -245,9 +253,16 @@ export class AnimalService {
         isBlank(data.avgDailyMilkLitres) ? null : data.avgDailyMilkLitres,
         isBlank(data.parity) ? null : data.parity,
         data.lastBirthDate || null, data.dryOffDate || null,
-        isBlank(data.birthWeight) ? null : data.birthWeight
+        isBlank(data.birthWeight) ? null : data.birthWeight,
+        data.activityLevel || null, data.housing || null,
       ]);
       logger.info('Animal created', { id, ownerId, uniqueId });
+      // The first weight enters the ONE weight history (nutrition, wellness and the vet's chart read it), not only the cached column.
+      const first = Number(data.weight);
+      if (Number.isFinite(first) && first > 0) {
+        await BodyMeasurementService.record({ animalId: id, weight: first, unit: 'kg', source: 'medical_record', recordedBy: ownerId })
+          .catch((e: any) => logger.warn('Could not record the first weight of a new animal', { id, error: e?.message }));
+      }
       return result.rows[0];
     } catch (error) {
       if (error instanceof ValidationError) throw error;
@@ -292,6 +307,7 @@ export class AnimalService {
                a.expected_due_date as "expectedDueDate",
                a.avg_daily_milk_litres as "avgDailyMilkLitres", a.parity, a.last_birth_date as "lastBirthDate",
                a.dry_off_date as "dryOffDate", a.birth_weight as "birthWeight",
+               a.activity_level as "activityLevel", a.housing,
                a.animal_class as "animalClass", a.sire_id as "sireId", a.dam_id as "damId",
                sire.name as "sireName", dam.name as "damName",
                a.enterprise_id as "enterpriseId", a.group_id as "groupId",
@@ -328,6 +344,7 @@ export class AnimalService {
                a.expected_due_date as "expectedDueDate",
                a.avg_daily_milk_litres as "avgDailyMilkLitres", a.parity, a.last_birth_date as "lastBirthDate",
                a.dry_off_date as "dryOffDate", a.birth_weight as "birthWeight",
+               a.activity_level as "activityLevel", a.housing,
                a.animal_class as "animalClass", a.sire_id as "sireId", a.dam_id as "damId",
                a.is_active as "isActive", a.created_at as "createdAt", a.updated_at as "updatedAt",
                (SELECT acc.network_id FROM animal_care_contexts acc
@@ -375,6 +392,7 @@ export class AnimalService {
                a.expected_due_date as "expectedDueDate",
                a.avg_daily_milk_litres as "avgDailyMilkLitres", a.parity, a.last_birth_date as "lastBirthDate",
                a.dry_off_date as "dryOffDate", a.birth_weight as "birthWeight",
+               a.activity_level as "activityLevel", a.housing,
                a.animal_class as "animalClass", a.sire_id as "sireId", a.dam_id as "damId",
                a.is_active as "isActive", a.created_at as "createdAt", a.updated_at as "updatedAt",
                COALESCE(u.first_name || ' ' || u.last_name, '') as "ownerName"
@@ -420,6 +438,7 @@ export class AnimalService {
                a.expected_due_date as "expectedDueDate",
                a.avg_daily_milk_litres as "avgDailyMilkLitres", a.parity, a.last_birth_date as "lastBirthDate",
                a.dry_off_date as "dryOffDate", a.birth_weight as "birthWeight",
+               a.activity_level as "activityLevel", a.housing,
                a.animal_class as "animalClass", a.sire_id as "sireId", a.dam_id as "damId",
                a.is_active as "isActive", a.created_at as "createdAt", a.updated_at as "updatedAt",
                COALESCE(u.first_name || ' ' || u.last_name, '') as "ownerName"
@@ -511,19 +530,32 @@ export class AnimalService {
         avgDailyMilkLitres: 'avg_daily_milk_litres', parity: 'parity', lastBirthDate: 'last_birth_date',
         dryOffDate: 'dry_off_date', birthWeight: 'birth_weight',
         enterpriseId: 'enterprise_id', groupId: 'group_id',
+        activityLevel: 'activity_level', housing: 'housing',
       };
       // Only these keys may name a column; anything else in the payload is ignored rather than
       // being spliced into the SQL.
+      // A weight typed on the edit form is a WEIGHING: it goes through the one weight writer (history + cached current weight),
+      // never straight into animals.weight, so every module reads the same number. A cleared weight is left alone.
+      const typedWeight = updates.weight === undefined || updates.weight === null || (updates.weight as unknown) === '' ? null : Number(updates.weight);
       const entries = Object.entries(updates)
-        .filter(([key, v]) => v !== undefined && key in fieldMap)
+        .filter(([key, v]) => v !== undefined && key in fieldMap && key !== 'weight')
         // A cleared field arrives as '' - store NULL (a DATE or number column rejects '').
         .map(([key, v]) => [key, v === '' ? null : v] as [string, unknown]);
-      if (entries.length === 0) return this.getAnimal(animalId);
+      if (typedWeight !== null && (!Number.isFinite(typedWeight) || typedWeight <= 0 || typedWeight > 20000)) {
+        throw new ValidationError('Weight must be a number above zero.');
+      }
 
       // Validate against what the animal is NOW merged with what is being changed.
-      const current = await database.query('SELECT species, animal_class as "animalClass", gender FROM animals WHERE id = $1', [animalId]);
+      const current = await database.query('SELECT species, animal_class as "animalClass", gender, weight, weight_unit FROM animals WHERE id = $1', [animalId]);
       if (current.rows.length === 0) throw new NotFoundError('Animal', animalId);
       await this.assertFarmFieldsAllowed(updates, current.rows[0]);
+
+      // Same number as now = not a new weighing (saving the form again must not stack identical history rows).
+      const isNewWeighing = typedWeight !== null && Number(current.rows[0].weight) !== typedWeight;
+      if (entries.length === 0) {
+        if (isNewWeighing) await BodyMeasurementService.record({ animalId, weight: typedWeight, unit: current.rows[0].weight_unit || 'kg', source: 'medical_record' });
+        return this.getAnimal(animalId);
+      }
 
       const sets = entries.map(([key], i) => `${fieldMap[key] || key} = $${i + 2}`);
       const values = entries.map(([_, v]) => v);
@@ -540,10 +572,15 @@ export class AnimalService {
                   breeding_status as "breedingStatus", last_breeding_date as "lastBreedingDate", expected_due_date as "expectedDueDate",
                   avg_daily_milk_litres as "avgDailyMilkLitres", parity, last_birth_date as "lastBirthDate",
                   dry_off_date as "dryOffDate", birth_weight as "birthWeight",
+                  activity_level as "activityLevel", housing,
                   is_active as "isActive", created_at as "createdAt", updated_at as "updatedAt"
       `;
       const result = await database.query(query, [animalId, ...values]);
       if (result.rows.length === 0) throw new NotFoundError('Animal', animalId);
+      if (isNewWeighing) {
+        await BodyMeasurementService.record({ animalId, weight: typedWeight, unit: current.rows[0].weight_unit || 'kg', source: 'medical_record' });
+        return this.getAnimal(animalId);
+      }
       return result.rows[0];
     } catch (error) {
       if (error instanceof NotFoundError || error instanceof ValidationError) throw error;

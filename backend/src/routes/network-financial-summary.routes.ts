@@ -1,3 +1,4 @@
+import { CodedError } from '../utils/errors';
 import { Router, Request, Response } from 'express';
 import { authMiddleware, roleMiddleware, AuthRequest } from '../middleware/auth';
 import { resolveNetworkAccess } from '../middleware/networkAccess';
@@ -84,7 +85,7 @@ router.post('/hospital-networks/:id/patient-transfers', authMiddleware, asyncHan
   const { fromHospitalId, toHospitalId, animalId, reason, transferReason, clinicalNotes } = req.body;
 
   if (!fromHospitalId || !toHospitalId || !animalId || !reason) {
-    return res.status(400).json({ success: false, error: 'fromHospitalId, toHospitalId, animalId, and reason are required' });
+    throw new CodedError(400, 'HN_TRANSFER_FIELDS', 'Choose the patient, the hospital they move from, the hospital they move to, and give the reason for the move.');
   }
 
   const result = await HospitalNetworkService.createPatientTransfer({
@@ -104,8 +105,11 @@ router.post('/hospital-networks/:id/patient-transfers/:transferId/complete', aut
 router.get('/hospital-networks/:id/patient-transfers', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   const networkId = req.params.id;
   const userId = (req as any).userId;
-  const member = await HospitalNetworkService.getNetworkMember(networkId, userId);
-  if (!member) return res.status(403).json({ success: false, error: 'Not a member' });
+  // Platform admins read every network (as on every other network route); anyone else must belong to it.
+  if ((req as any).userRole !== 'admin') {
+    const member = await HospitalNetworkService.getNetworkMember(networkId, userId);
+    if (!member) throw new CodedError(403, 'HN_NOT_MEMBER', 'You are not a member of this network, so you cannot see its transfers. Ask the network admin to add you.');
+  }
 
   const result = await database.query(
     `SELECT nr.*,
@@ -218,40 +222,6 @@ router.post('/animals/bulk-import', authMiddleware, roleMiddleware(['admin', 'fa
     }
   }
   res.json({ success: true, data: results });
-}));
-
-// ─── Compliance Report ───────────────────────────────────────
-router.get('/compliance/report', authMiddleware, roleMiddleware(['admin', 'farmer']), asyncHandler(async (req: Request, res: Response) => {
-  const authReq = req as AuthRequest;
-  const isAdmin = authReq.userRole === 'admin';
-  const userId = isAdmin ? ((req.query.userId as string) || authReq.userId!) : authReq.userId!;
-  try {
-    const animals = await database.query(
-      `SELECT a.id, a.name, a.species, a.breed, a.gender, a.date_of_birth as "dateOfBirth", a.microchip_id as "microchipId",
-              COUNT(DISTINCT v.id)::text as "vaccinationCount",
-              COUNT(DISTINCT mr.id)::text as "medicalRecordCount",
-              MAX(v.administered_date) as "lastVaccination"
-       FROM animals a
-       LEFT JOIN vaccination_records v ON v.animal_id = a.id AND v.status = 'completed'
-       LEFT JOIN medical_records mr ON mr.animal_id = a.id
-       WHERE a.owner_id = $1
-       GROUP BY a.id, a.name, a.species, a.breed, a.gender, a.date_of_birth, a.microchip_id
-       ORDER BY a.name`,
-      [userId]
-    );
-    const summary = {
-      totalAnimals: animals.rows.length,
-      speciesBreakdown: animals.rows.reduce((acc: any, a: any) => {
-        acc[a.species] = (acc[a.species] || 0) + 1;
-        return acc;
-      }, {}),
-      vaccinationCoverage: animals.rows.filter((a: any) => parseInt(a.vaccinationCount) > 0).length,
-      generatedAt: new Date().toISOString()
-    };
-    res.json({ success: true, data: { animals: animals.rows, summary } });
-  } catch (err: any) {
-    res.status(500).json({ success: false, error: err.message });
-  }
 }));
 
 // ─── Dispute Resolution ──────────────────────────────────────

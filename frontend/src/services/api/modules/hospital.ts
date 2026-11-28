@@ -154,10 +154,6 @@ export const hospitalApi = {
     const response = await sharedClient.post('/hospital-networks', data)
     return response.data
   },
-  async getHospitalNetwork(id: string) {
-    const response = await sharedClient.get(`/hospital-networks/${id}`)
-    return response.data
-  },
   async updateHospitalNetwork(id: string, data: Record<string, any>) {
     const response = await sharedClient.put(`/hospital-networks/${id}`, data)
     return response.data
@@ -184,17 +180,17 @@ export const hospitalApi = {
     const response = await sharedClient.get(`/hospital-networks/${networkId}/security-audit`, { params })
     return response.data
   },
-  /** Per-pharmacy revenue and dispensing volume across a network. */
-  async getNetworkPharmacyReports(networkId: string, days = 30) {
-    const response = await sharedClient.get(`/networks/${networkId}/pharmacy-reports`, { params: { days } })
-    return response.data
-  },
   async getNetworkDashboard(networkId: string) {
     const response = await sharedClient.get(`/hospital-networks/${networkId}/dashboard`)
     return response.data
   },
   async listNetworkHospitals(networkId: string) {
     const response = await sharedClient.get(`/hospital-networks/${networkId}/hospitals`)
+    return response.data
+  },
+  /** The public-safe profile of an approved network (no sign-in needed). */
+  async getNetworkPublicProfile(networkId: string) {
+    const response = await sharedClient.get(`/hospital-networks/${networkId}/public`)
     return response.data
   },
   async assignHospitalToNetwork(networkId: string, hospitalId: string) {
@@ -234,12 +230,27 @@ export const hospitalApi = {
     const response = await sharedClient.post(`/hospital-networks/${networkId}/invite-walkin`, data)
     return response.data
   },
+  /** Walk-in invitations waiting for the signed-in person (found by their own email). */
+  async myWalkInInvites() {
+    const response = await sharedClient.get('/hospital-networks/walkin-invites/mine')
+    return response.data
+  },
+  /** The invitation behind a link, for the page that asks "accept?". */
+  async walkInInvitePreview(token: string) {
+    const response = await sharedClient.get(`/hospital-networks/walkin-invites/by-token/${encodeURIComponent(token)}`)
+    return response.data
+  },
+  /** Accepting links the person to the hospital's invitation; it shares no animal data. */
+  async acceptWalkInInvite(token: string) {
+    const response = await sharedClient.post('/hospital-networks/walkin-invites/accept', { token })
+    return response.data
+  },
   async registerWalkInPatientDirect(networkId: string, data: {
     hospitalId: string; patientName: string; patientPhone?: string; patientEmail?: string; patientAddress?: string;
     animalName: string; animalSpecies: string; animalBreed?: string;
     animalGender?: string; animalClass?: string; animalDob?: string; animalWeight?: number;
     animalColor?: string; animalMicrochipId?: string; animalRegistrationNumber?: string;
-    animalIsNeutered?: boolean; animalMedicalNotes?: string; animalAvatarUrl?: string;
+    animalIsNeutered?: boolean | null; animalMedicalNotes?: string; animalAvatarUrl?: string;
     animalInsuranceProvider?: string; animalInsurancePolicyNumber?: string; animalInsuranceExpiry?: string;
     animalEarTagId?: string;
     reasonForVisit?: string;
@@ -254,7 +265,7 @@ export const hospitalApi = {
     animalName: string; animalSpecies: string; animalBreed?: string;
     animalGender?: string; animalClass?: string; animalDob?: string; animalWeight?: number;
     animalColor?: string; animalMicrochipId?: string; animalRegistrationNumber?: string;
-    animalIsNeutered?: boolean; animalMedicalNotes?: string; animalAvatarUrl?: string;
+    animalIsNeutered?: boolean | null; animalMedicalNotes?: string; animalAvatarUrl?: string;
     animalInsuranceProvider?: string; animalInsurancePolicyNumber?: string; animalInsuranceExpiry?: string;
     animalEarTagId?: string;
   }) {

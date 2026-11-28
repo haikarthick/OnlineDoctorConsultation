@@ -14,6 +14,7 @@ import { CertHistoryTab } from '../components/vaccinationPassport/CertHistoryTab
 import { PrintPreviewModal } from '../components/vaccinationPassport/PrintPreviewModal'
 
 import { userMessage } from '../utils/userMessage'
+import { appLocale } from '../utils/appLocale'
 interface VaccinationPassportProps {
   onNavigate: (path: string) => void
 }
@@ -32,6 +33,8 @@ const VaccinationPassport: React.FC<VaccinationPassportProps> = ({ onNavigate: _
   // Passport data - keyed by animalId
   const [passports, setPassports] = useState<PassportAnimal[]>([])
   const [expandedAnimal, setExpandedAnimal] = useState<string | null>(null)
+  const [shownCount, setShownCount] = useState(20)
+  const [animalTotal, setAnimalTotal] = useState(0)
   const [expandedProtocol, setExpandedProtocol] = useState<string | null>(null)
 
   // Compliance summary (vet / farmer / admin view)
@@ -69,26 +72,25 @@ const VaccinationPassport: React.FC<VaccinationPassportProps> = ({ onNavigate: _
     setError('')
     try {
       // For all roles: load animals first, then fetch passport for each
-      const animalsResp = await (apiService as any).client.get('/animals', { params: { limit: 100 } })
+      const animalsResp = await (apiService as any).client.get('/animals', { params: { limit: 500 } })
       const rawData = animalsResp.data?.data
       // Backend always returns { data: { animals: [], total: n } } - extract the animals array
       const animals: { id: string }[] = Array.isArray(rawData?.animals)
         ? rawData.animals
         : Array.isArray(rawData?.items) ? rawData.items  // legacy fallback
         : Array.isArray(rawData) ? rawData : []
+      setAnimalTotal(animals.length)
       if (animals.length === 0) {
         setPassports([])
         setLoading(false)
         return
       }
       const passportResults = await Promise.allSettled(
-        animals.slice(0, 20).map((a) =>
-          (apiService as any).client.get(`/vaccination-passport/animal/${a.id}`)
-        )
+        animals.slice(0, shownCount).map((a) => apiService.getVaccinationPassport(a.id))
       )
       const loaded: PassportAnimal[] = passportResults
         .filter((r) => r.status === 'fulfilled')
-        .map((r) => (r as PromiseFulfilledResult<any>).value.data?.data)
+        .map((r) => (r as PromiseFulfilledResult<any>).value?.data)
         .filter(Boolean)
       setPassports(loaded)
       if (loaded.length > 0) {
@@ -101,14 +103,14 @@ const VaccinationPassport: React.FC<VaccinationPassportProps> = ({ onNavigate: _
     } finally {
       setLoading(false)
     }
-  }, [t])
+  }, [t, shownCount])
 
   // ── Load compliance summary ─────────────────────────────────
   const loadComplianceSummary = useCallback(async () => {
     setSummaryLoading(true)
     try {
-      const resp = await (apiService as any).client.get('/vaccination-passport/compliance-summary')
-      setComplianceSummary(resp.data?.data || [])
+      const resp = await apiService.getVaccinationComplianceSummary()
+      setComplianceSummary(resp?.data || [])
     } catch {
       // non-critical
     } finally {
@@ -121,8 +123,8 @@ const VaccinationPassport: React.FC<VaccinationPassportProps> = ({ onNavigate: _
     if (!animalId) return
     setCertLoading(true)
     try {
-      const resp = await (apiService as any).client.get(`/vaccine-certificate-log/animal/${animalId}`)
-      setCertLogs(resp.data?.data || [])
+      const resp = await apiService.getAnimalCertificateLogs(animalId)
+      setCertLogs(resp?.data || [])
     } catch {
       setCertLogs([])
     } finally {
@@ -195,8 +197,8 @@ const VaccinationPassport: React.FC<VaccinationPassportProps> = ({ onNavigate: _
         <tr>
           <td>${p.protocolName}</td>
           <td>${p.disease}</td>
-          <td>${p.lastAdministeredAt ? new Date(p.lastAdministeredAt).toLocaleDateString() : '-'}</td>
-          <td>${p.nextDueDate ? new Date(p.nextDueDate).toLocaleDateString() : '-'}</td>
+          <td>${p.lastAdministeredAt ? new Date(p.lastAdministeredAt).toLocaleDateString(appLocale()) : '-'}</td>
+          <td>${p.nextDueDate ? new Date(p.nextDueDate).toLocaleDateString(appLocale()) : '-'}</td>
           <td>${p.compliancePercent}%</td>
           <td>${p.waived ? 'Waived' : (p.overdueCount > 0 ? 'Overdue' : 'Current')}</td>
         </tr>`
@@ -231,21 +233,21 @@ const VaccinationPassport: React.FC<VaccinationPassportProps> = ({ onNavigate: _
     <span><strong>Species:</strong> ${animal.species}</span>
     <span><strong>Breed:</strong> ${animal.breed || '-'}</span>
     <span><strong>Gender:</strong> ${animal.gender || '-'}</span>
-    <span><strong>Date of Birth:</strong> ${animal.dateOfBirth ? new Date(animal.dateOfBirth).toLocaleDateString() : '-'}</span>
+    <span><strong>Date of Birth:</strong> ${animal.dateOfBirth ? new Date(animal.dateOfBirth).toLocaleDateString(appLocale()) : '-'}</span>
     <span><strong>Overall Compliance:</strong> ${animal.overallCompliancePercent}%</span>
   </div>
   <table>
     <thead><tr><th>Vaccine</th><th>Disease</th><th>Last Administered</th><th>Next Due</th><th>Compliance</th><th>Status</th></tr></thead>
     <tbody>${protocolRows}</tbody>
   </table>
-  <div class="footer">Generated on ${new Date().toLocaleString()} &middot; Generated by: ${generatedByName} &middot; waytovet Platform</div>
+  <div class="footer">Generated on ${new Date().toLocaleString(appLocale())} &middot; Generated by: ${generatedByName} &middot; waytovet Platform</div>
 </body>
 </html>`
 
       setPrintHtml(html)
 
       // Log certificate download
-      await (apiService as any).client.post('/vaccine-certificate-log', {
+      await apiService.logVaccineCertificateDownload({
         animalId: animal.animalId,
         certificateType: 'passport',
         fileName,
@@ -410,8 +412,12 @@ const VaccinationPassport: React.FC<VaccinationPassportProps> = ({ onNavigate: _
                   speciesLabel={speciesLabel}
                   formatDate={formatDate}
                   t={t}
+                  onChanged={loadPassports}
                 />
               ))
+            )}
+            {animalTotal > shownCount && (
+              <button type="button" className="module-btn" onClick={() => setShownCount(n => n + 20)}>{t('accountTools.showMoreAnimals', { count: animalTotal - shownCount })}</button>
             )}
           </div>
         )}

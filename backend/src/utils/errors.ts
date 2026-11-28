@@ -3,7 +3,9 @@ export class AppError extends Error {
     public statusCode: number,
     public message: string,
     public errorCode: string = 'INTERNAL_ERROR',
-    public details?: Record<string, any>
+    public details?: Record<string, any>,
+    /** Plain values (names, dates) a screen can put into its own translated sentence. Always sent; never internals. */
+    public params?: Record<string, string | number | boolean | null>
   ) {
     super(message);
     Object.setPrototypeOf(this, AppError.prototype);
@@ -24,6 +26,34 @@ export class ValidationError extends AppError {
   constructor(message: string, details?: Record<string, any>) {
     super(400, message, 'VALIDATION_ERROR', details);
     Object.setPrototypeOf(this, ValidationError.prototype);
+  }
+}
+
+/**
+ * A refusal with a stable code: the server's sentence (English) is a fallback, the app looks the code up in `serverMessages`
+ * and says it in the person's own language, with the values in `params` (a medicine name, a date).
+ */
+export class CodedError extends AppError {
+  constructor(statusCode: number, code: string, message: string, params?: Record<string, string | number | boolean | null>) {
+    super(statusCode, message, code, undefined, params);
+    Object.setPrototypeOf(this, CodedError.prototype);
+  }
+}
+
+/** A refusal whose next step is a vet (a young animal that needs a feeding plan made by one); the screen offers to find one. */
+export class NeedsVetError extends AppError {
+  /** `params.reason` names the sentence the app says in the person's language (serverMessages.NEEDS_VET_*); the code stays NEEDS_VET so the "find a vet" button still shows. */
+  constructor(message: string, params?: Record<string, string | number | boolean | null>) {
+    super(400, message, 'NEEDS_VET', undefined, params);
+    Object.setPrototypeOf(this, NeedsVetError.prototype);
+  }
+}
+
+/** Withdrawal warning: the action is allowed once the person confirms (the request is sent again with confirmWithdrawal: true). */
+export class WithdrawalConfirmError extends AppError {
+  constructor(message: string, params?: Record<string, string | number | boolean | null>) {
+    super(409, message, 'WITHDRAWAL_CONFIRM', undefined, params);
+    Object.setPrototypeOf(this, WithdrawalConfirmError.prototype);
   }
 }
 

@@ -48,9 +48,32 @@ interface ErrorLike {
   code?: string
 }
 
+/** The server's short error code (e.g. NEEDS_VET), for a screen that offers a next step; never shown to people. */
+export function serverErrorCode(err: unknown): string | null {
+  const code = (err as any)?.response?.data?.error?.code
+  return typeof code === 'string' ? code : null
+}
+
+/** The plain values (names, dates) the server sent so the screen can say the same thing in the person's language. */
+export function serverErrorParams(err: unknown): Record<string, string | number | boolean | null> | null {
+  const p = (err as any)?.response?.data?.error?.params
+  return p && typeof p === 'object' ? p : null
+}
+
 export function userMessage(err: unknown, fallbackKey?: string, defaultText?: string): string {
   const e = (err || {}) as ErrorLike
   const data = e.response?.data
+  // A refusal that carries a code we have a translation for is said in the person's own language (values like a medicine name
+  // come from the server's params); the server's English sentence below is only the fallback.
+  const code = data?.error?.code
+  const params: Record<string, string | number | boolean | null> = { ...(serverErrorParams(err) || {}) }
+  // "Needs a vet" keeps its code (the screen offers to find a vet); params.reason names the sentence. A list of missing facts arrives as
+  // codes joined by '|' and is said word by word in the person's language.
+  const key = code === 'NEEDS_VET' && typeof params.reason === 'string' ? params.reason : code
+  if (typeof params.facts === 'string') {
+    params.facts = params.facts.split('|').map(f => (i18n.exists(`serverMessages.${f}`) ? i18n.t(`serverMessages.${f}`) : f)).join(', ')
+  }
+  if (typeof key === 'string' && i18n.exists(`serverMessages.${key}`)) return i18n.t(`serverMessages.${key}`, params)
   const server = [data?.error?.message, typeof data?.error === 'string' ? data.error : undefined, data?.message]
     .find(isReadableMessage)
   if (server) return server

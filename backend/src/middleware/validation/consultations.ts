@@ -104,6 +104,13 @@ const medicationSchema = Joi.object({
   frequency: Joi.string().max(255).required(),
   duration: Joi.string().max(255).optional().allow('', null),
   instructions: shortText(500).optional().allow('', null),
+  // What kind of line this is, and (for a medicine or medicated feed given to a food-producing animal) the product label's
+  // treatment days and milk / egg and meat withdrawal days, typed by the vet. The platform stores them and does the date sums.
+  kind: Joi.string().valid('medicine', 'medicated_feed', 'diet', 'supplement').optional(),
+  treatmentDays: Joi.number().integer().min(1).max(365).optional(),
+  withdrawalMilkDays: Joi.number().integer().min(0).max(365).optional(),
+  withdrawalMeatDays: Joi.number().integer().min(0).max(365).optional(),
+  withdrawalNone: Joi.boolean().optional(),
 });
 
 export const createPrescriptionSchema = Joi.object({
@@ -119,9 +126,12 @@ export const createPrescriptionSchema = Joi.object({
   medications: Joi.array().items(medicationSchema).min(1).required(),
   instructions: Joi.string().max(5000).optional().allow('', null),
   validUntil: Joi.string().optional().allow('', null),
+  courseStartOn: Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/).optional().allow('', null),
   diagnosis: longText().optional().allow('', null),
   followUpDate: Joi.string().optional().allow('', null),
-  // At most one: a prescription written from a consultation names neither - the server takes the subject from the
-  // consultation - and the service says in words when there is still none.
-}).oxor('animalId', 'groupId').messages({ 'object.oxor': 'A prescription is for one animal or for one group, not both.' });
+  // The hospital network whose pharmacy should receive it (the vet must be an active member: checked in the service).
+  networkId: uuid.optional().allow('', null),
+  // One subject at most: a prescription written from a consultation names neither - the server takes the subject from the
+  // consultation. "Both" and "none" are refused by the service with a coded, translated sentence (RX_ONE_SUBJECT / RX_SUBJECT_REQUIRED).
+});
 

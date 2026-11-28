@@ -2,6 +2,7 @@
  * Controller: Next-Generation Innovative Modules
  * AI Vet Copilot, Digital Twin, Marketplace, Sustainability, Wellness, Geospatial
  */
+import { WithdrawalConfirmError } from '../utils/errors';
 import { Request, Response } from 'express';
 import aiCopilotService from '../services/AiCopilotService';
 import digitalTwinService from '../services/DigitalTwinService';
@@ -239,7 +240,11 @@ class Tier4Controller {
       const userId = (req as any).userId;
       const data = await marketplaceService.createListing({ ...req.body, sellerId: userId });
       res.status(201).json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) {
+      // A withdrawal warning is answered in words (the screen asks the seller to confirm), not as a server error.
+      if (err instanceof WithdrawalConfirmError) { res.status(409).json({ success: false, message: err.message, error: { message: err.message, code: err.errorCode, params: err.params } }); return; }
+      res.status(500).json({ error: { message: err.message } });
+    }
   }
 
   async updateMarketplaceListing(req: Request, res: Response) {
@@ -296,18 +301,6 @@ class Tier4Controller {
       const data = await marketplaceService.createOrder({ ...req.body, buyerId: userId });
       res.status(201).json({ data });
     } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
-  }
-
-  async updateOrderStatus(req: Request, res: Response) {
-    try {
-      const userId = (req as any).userId;
-      const isAdmin = (req as any).userRole === 'admin';
-      const data = await marketplaceService.updateOrderStatus(req.params.id, req.body.status, userId, isAdmin);
-      res.json({ data });
-    } catch (err: any) {
-      const code = /not part of this order/i.test(err.message) ? 403 : err.message.includes('not found') ? 404 : 400;
-      res.status(code).json({ error: { message: err.message } });
-    }
   }
 
   // ── Deal handshake (free classifieds - settlement happens off-platform) ──
@@ -666,20 +659,6 @@ class Tier4Controller {
     } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
   }
 
-  async updateWellnessScorecard(req: Request, res: Response) {
-    try {
-      const data = await wellnessService.updateScorecard(req.params.id, req.body);
-      res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
-  }
-
-  async deleteWellnessScorecard(req: Request, res: Response) {
-    try {
-      await wellnessService.deleteScorecard(req.params.id);
-      res.json({ data: { success: true } });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
-  }
-
   async listWellnessReminders(req: Request, res: Response) {
     try {
       const userId = (req as any).userId;
@@ -845,48 +824,6 @@ class Tier4Controller {
     } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
   }
 
-  async getUserSubscription(req: Request, res: Response) {
-    try {
-      const userId = (req as any).userId;
-      const data = await monetizationService.getUserSubscription(userId);
-      res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
-  }
-
-  async createUserSubscription(req: Request, res: Response) {
-    try {
-      // Marketplace is free for end users - paid plans stay dark unless the
-      // platform admin explicitly enables them
-      const enabled = await monetizationService.isFeatureEnabled('subscription_plans');
-      if (!enabled) return res.status(403).json({ error: { message: 'Subscription plans are not available - the marketplace is free to use.' } });
-      const userId = (req as any).userId;
-      const data = await monetizationService.createSubscription(userId, req.body.planId);
-      res.status(201).json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
-  }
-
-  async cancelUserSubscription(req: Request, res: Response) {
-    try {
-      const userId = (req as any).userId;
-      const data = await monetizationService.cancelSubscription(userId);
-      res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
-  }
-
-  async boostMarketplaceListing(req: Request, res: Response) {
-    try {
-      // Boosts stay dark while the marketplace is free for end users
-      const enabled = await monetizationService.isFeatureEnabled('listing_boost');
-      if (!enabled) return res.status(403).json({ error: { message: 'Listing boosts are not available - the marketplace is free to use.' } });
-      const userId = (req as any).userId;
-      // Ownership guard: you can only boost your own listing
-      const listing = await marketplaceService.getListing(req.params.id, userId);
-      if (!listing || listing.seller_id !== userId) return res.status(403).json({ error: { message: 'You can only boost your own listings' } });
-      const data = await monetizationService.boostListing(req.params.id, userId, req.body.boostType || 'standard');
-      res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
-  }
-
   async createMarketplaceInquiry(req: Request, res: Response) {
     try {
       const userId = (req as any).userId;
@@ -908,6 +845,8 @@ class Tier4Controller {
     try {
       const userId = (req as any).userId;
       const data = await monetizationService.respondToInquiry(req.params.id, userId, req.body.revealContact ?? false);
+      // Someone else's inquiry and a made-up id are refused the same way: the person is told what to do, not whether it exists.
+      if (!data) return res.status(403).json({ success: false, error: { code: 'MP_INQUIRY_NOT_YOURS', message: 'This inquiry is not on one of your listings, so it cannot be answered from your account.' } });
       res.json({ data });
     } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
   }
@@ -915,14 +854,6 @@ class Tier4Controller {
   async getMonetizationDashboard(req: Request, res: Response) {
     try {
       const data = await monetizationService.getRevenueDashboard();
-      res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
-  }
-
-  async getUserMonetizationStatus(req: Request, res: Response) {
-    try {
-      const userId = (req as any).userId;
-      const data = await monetizationService.getUserMonetizationStatus(userId);
       res.json({ data });
     } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
   }

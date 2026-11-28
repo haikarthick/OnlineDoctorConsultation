@@ -8,6 +8,10 @@ import { useMasterData } from '../context/MasterDataContext'
 import SearchSelect, { SearchSelectOption } from '../components/SearchSelect'
 
 import { userMessage } from '../utils/userMessage'
+import { appLocale } from '../utils/appLocale'
+import { RowActions, ConfirmDeleteSheet, EditFieldsSheet, textOrEmpty, numOrUndefined, type SheetField } from '../components/mobile/RowActions'
+import { useMyFarmRole } from '../hooks/useMyFarmRole'
+import { fieldText, mayChangeFarmRecords } from '../utils/recordForm'
 const ZONE_TYPES = ['pasture', 'barn', 'medical', 'quarantine', 'feeding', 'water', 'boundary', 'custom']
 const ZONE_COLORS: Record<string, string> = { pasture: '#22c55e', barn: '#a78bfa', medical: '#ef4444', quarantine: '#f97316', feeding: '#eab308', water: '#3b82f6', boundary: '#64748b', custom: '#ec4899' }
 const EVENT_TYPES = ['location_update', 'zone_entry', 'zone_exit', 'zone_breach', 'sos_alert']
@@ -26,6 +30,21 @@ const GeospatialAnalytics: React.FC = () => {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [successMsg, setSuccessMsg] = useState('')
+  const [editingZone, setEditingZone] = useState<GeofenceZone | null>(null)
+  const [deletingZone, setDeletingZone] = useState<GeofenceZone | null>(null)
+  const farmRole = useMyFarmRole(enterprises.find((en: any) => en.id === enterpriseId))
+  const mayChange = mayChangeFarmRecords(farmRole)
+  const zoneFields: SheetField[] = [
+    { key: 'name', label: t('geospatialAnalytics.zoneName'), type: 'text', required: true },
+    { key: 'zoneType', label: t('common.type'), type: 'select', options: ZONE_TYPES.map(z => ({ value: z, label: z })) },
+    { key: 'centerLat', label: t('geospatialAnalytics.centerLatitude'), type: 'number', step: '0.0001' },
+    { key: 'centerLng', label: t('geospatialAnalytics.centerLongitude'), type: 'number', step: '0.0001' },
+    { key: 'radiusMeters', label: t('geospatialAnalytics.radiusMeters'), type: 'number' },
+    { key: 'alertOnEntry', label: t('geospatialAnalytics.alertOnEntry'), type: 'checkbox' },
+    { key: 'alertOnExit', label: t('geospatialAnalytics.alertOnExit'), type: 'checkbox' },
+    { key: 'isRestricted', label: t('geospatialAnalytics.restrictedZone'), type: 'checkbox' },
+    { key: 'active', label: t('recordActions.geofence.zoneActive'), type: 'checkbox' },
+  ]
   const [showZoneForm, setShowZoneForm] = useState(false)
   const [showEventForm, setShowEventForm] = useState(false)
   const [trailAnimalId, setTrailAnimalId] = useState('')
@@ -180,7 +199,7 @@ const GeospatialAnalytics: React.FC = () => {
                     <strong>{ev.animal_name}</strong><br />
                     <span className={`module-badge ${ev.event_type === 'zone_breach' ? 'error' : ''} si-6af9d82f`}>{ev.event_type}</span><br />
                     {ev.zone_name && <span className="si-756a9f21">Zone: {ev.zone_name}</span>}<br />
-                    <span className="si-dd67611c">{ev.recorded_at ? new Date(ev.recorded_at).toLocaleString() : ''}</span>
+                    <span className="si-dd67611c">{ev.recorded_at ? new Date(ev.recorded_at).toLocaleString(appLocale()) : ''}</span>
                   </div>
                 ),
               }))}
@@ -192,7 +211,7 @@ const GeospatialAnalytics: React.FC = () => {
               <h3>{t('geospatialAnalytics.recentEvents')}</h3>
               <table className="module-table"><thead><tr><th>{t('iotSensors.time')}</th><th>{t('genomicLineage.animal')}</th><th>{t('common.type')}</th><th>{t('geospatialAnalytics.zone')}</th><th>{t('geospatialAnalytics.location')}</th></tr></thead>
                 <tbody>{dashboard.recentEvents.map((ev: any) => (
-                  <tr key={ev.id}><td>{ev.recorded_at ? new Date(ev.recorded_at).toLocaleString() : '-'}</td><td>{ev.animal_name}</td>
+                  <tr key={ev.id}><td>{ev.recorded_at ? new Date(ev.recorded_at).toLocaleString(appLocale()) : '-'}</td><td>{ev.animal_name}</td>
                     <td><span className={`module-badge ${ev.event_type === 'zone_breach' ? 'error' : ''}`}>{ev.event_type}</span></td>
                     <td>{ev.zone_name || '-'}</td><td>{(+ev.latitude).toFixed(4)}, {(+ev.longitude).toFixed(4)}</td></tr>
                 ))}</tbody></table>
@@ -297,6 +316,7 @@ const GeospatialAnalytics: React.FC = () => {
                   {z.alertOnEntry && <span>🔔 Entry Alerts</span>}
                   {z.alertOnExit && <span>🔕 Exit Alerts</span>}
                 </div>
+                {mayChange && <RowActions name={z.name} onEdit={() => setEditingZone(z)} onDelete={() => setDeletingZone(z)} />}
               </div>
             ))}
             {zones.length === 0 && <p className="si-40d2db53">{t('geospatialAnalytics.noZones')}</p>}
@@ -377,7 +397,7 @@ const GeospatialAnalytics: React.FC = () => {
                        >{ev.eventType?.replace(/_/g, ' ')}</span><br />
                       {ev.zoneName && <span className="si-756a9f21">Zone: {ev.zoneName}</span>}
                       {ev.zoneName && <br />}
-                      <span className="si-dd67611c">{ev.createdAt ? new Date(ev.createdAt).toLocaleString() : ''}</span>
+                      <span className="si-dd67611c">{ev.createdAt ? new Date(ev.createdAt).toLocaleString(appLocale()) : ''}</span>
                       {ev.metadata && <div className="si-7e00f8e2">{JSON.stringify(ev.metadata).slice(0, 80)}</div>}
                     </div>
                   ),
@@ -424,7 +444,7 @@ const GeospatialAnalytics: React.FC = () => {
               <tbody>
                 {events.map(ev => (
                   <tr key={ev.id}>
-                    <td>{ev.createdAt ? new Date(ev.createdAt).toLocaleString() : '-'}</td>
+                    <td>{ev.createdAt ? new Date(ev.createdAt).toLocaleString(appLocale()) : '-'}</td>
                     <td>{ev.animalName || ev.animalId}</td>
                     <td><span className={`module-badge ${ev.eventType === 'boundary_breach' ? 'error' : ev.eventType === 'speed_alert' ? 'error' : ''}`}>{ev.eventType?.replace(/_/g, ' ')}</span></td>
                     <td>{ev.zoneName || '-'}</td>
@@ -526,7 +546,7 @@ const GeospatialAnalytics: React.FC = () => {
                           popup: (
                             <div>
                               <strong>Start</strong><br />
-                              <span className="si-756a9f21">{trailData.trail[0].recorded_at ? new Date(trailData.trail[0].recorded_at).toLocaleString() : '-'}</span>
+                              <span className="si-756a9f21">{trailData.trail[0].recorded_at ? new Date(trailData.trail[0].recorded_at).toLocaleString(appLocale()) : '-'}</span>
                             </div>
                           ),
                         }] : []),
@@ -539,7 +559,7 @@ const GeospatialAnalytics: React.FC = () => {
                           popup: (
                             <div>
                               <strong>Latest Position</strong><br />
-                              <span className="si-756a9f21">{trailData.trail[trailData.trail.length - 1].recorded_at ? new Date(trailData.trail[trailData.trail.length - 1].recorded_at).toLocaleString() : '-'}</span>
+                              <span className="si-756a9f21">{trailData.trail[trailData.trail.length - 1].recorded_at ? new Date(trailData.trail[trailData.trail.length - 1].recorded_at).toLocaleString(appLocale()) : '-'}</span>
                             </div>
                           ),
                         }] : []),
@@ -557,7 +577,7 @@ const GeospatialAnalytics: React.FC = () => {
                         <thead><tr><th>#</th><th>{t('iotSensors.time')}</th><th>{t('geospatialAnalytics.lat')}</th><th>{t('geospatialAnalytics.lng')}</th><th>{t('common.type')}</th></tr></thead>
                         <tbody>
                           {trailData.trail.slice(0, 50).map((p: any, i: number) => (
-                            <tr key={i}><td>{i + 1}</td><td>{p.recorded_at ? new Date(p.recorded_at).toLocaleString() : '-'}</td>
+                            <tr key={i}><td>{i + 1}</td><td>{p.recorded_at ? new Date(p.recorded_at).toLocaleString(appLocale()) : '-'}</td>
                               <td>{(+p.latitude).toFixed(5)}</td><td>{(+p.longitude).toFixed(5)}</td><td>{p.event_type}</td></tr>
                           ))}
                         </tbody>
@@ -570,6 +590,35 @@ const GeospatialAnalytics: React.FC = () => {
           </div>
         </div>
       )}
+
+      <EditFieldsSheet
+        open={!!editingZone}
+        title={t('recordActions.geofence.editZone')}
+        fields={zoneFields}
+        initial={{
+          name: fieldText(editingZone?.name), zoneType: fieldText(editingZone?.zoneType) || 'pasture',
+          centerLat: fieldText(editingZone?.centerLat), centerLng: fieldText(editingZone?.centerLng), radiusMeters: fieldText(editingZone?.radiusMeters),
+          alertOnEntry: String(!!editingZone?.alertOnEntry), alertOnExit: String(!!editingZone?.alertOnExit),
+          isRestricted: String(!!editingZone?.isRestricted), active: String(editingZone?.status !== 'inactive'),
+        }}
+        onSave={values => apiService.updateGeofenceZone(editingZone!.id, {
+          name: textOrEmpty(values.name), zoneType: values.zoneType,
+          centerLat: numOrUndefined(values.centerLat, true), centerLng: numOrUndefined(values.centerLng, true),
+          radiusMeters: numOrUndefined(values.radiusMeters),
+          alertOnEntry: values.alertOnEntry === 'true', alertOnExit: values.alertOnExit === 'true',
+          isRestricted: values.isRestricted === 'true', status: values.active === 'true' ? 'active' : 'inactive',
+        })}
+        onClose={() => setEditingZone(null)}
+        onDone={() => { setSuccessMsg(t('recordActions.saved')); fetchAll() }}
+      />
+      <ConfirmDeleteSheet
+        open={!!deletingZone}
+        name={deletingZone?.name || ''}
+        what={t('recordActions.geofence.zoneWhat')}
+        onConfirm={() => apiService.deleteGeofenceZone(deletingZone!.id)}
+        onClose={() => setDeletingZone(null)}
+        onDone={() => { setSuccessMsg(t('recordActions.deleted')); fetchAll() }}
+      />
     </div>
   )
 }

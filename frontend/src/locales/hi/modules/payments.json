@@ -62,12 +62,12 @@
     "date": "तारीख",
     "actions": "कार्रवाई",
     "refund": "वापसी",
-    "walletOverview": "Wallet Overview",
-    "totalPlatformBalance": "Total Platform Balance",
-    "usersWithBalance": "Users with Balance",
-    "topBalances": "Top Wallet Balances",
-    "avgBalance": "Average Balance",
-    "reasonPlaceholder": "Enter reason..."
+    "walletOverview": "वॉलेट का अवलोकन",
+    "totalPlatformBalance": "प्लेटफ़ॉर्म की कुल शेष राशि",
+    "usersWithBalance": "शेष राशि वाले उपयोगकर्ता",
+    "topBalances": "सबसे अधिक वॉलेट शेष राशि",
+    "avgBalance": "औसत शेष राशि",
+    "reasonPlaceholder": "कारण दर्ज करें..."
   },
   "paymentsPage": {
     "title": "भुगतान और रसीदें",
@@ -171,21 +171,21 @@
     }
   },
   "wallet": {
-    "pageTitle": "💰 My Wallet",
-    "subtitle": "Manage your balance, refunds, and bonus credits",
-    "myConsultations": "← My Consultations",
-    "totalBalance": "Total Balance",
-    "refundBalance": "Refund Balance",
-    "bonusCredits": "Bonus Credits",
-    "bonusTip": "From doctor cancellation goodwill",
-    "paymentMode": "Payment Mode",
-    "simulated": "Simulated payments",
-    "sandbox": "Sandbox mode",
-    "realPayments": "Real payments",
-    "transactionHistory": "📋 Transaction History",
-    "noTransactions": "No transactions yet",
-    "refundsAppearHere": "Your refunds and bonus credits will appear here.",
-    "loadMore": "Load More"
+    "pageTitle": "💰 मेरा वॉलेट",
+    "subtitle": "अपनी शेष राशि, वापसी और बोनस क्रेडिट देखें और प्रबंधित करें",
+    "myConsultations": "← मेरे परामर्श",
+    "totalBalance": "कुल शेष राशि",
+    "refundBalance": "वापसी की राशि",
+    "bonusCredits": "बोनस क्रेडिट",
+    "bonusTip": "डॉक्टर द्वारा रद्द करने पर सद्भावना के रूप में",
+    "paymentMode": "भुगतान का तरीका",
+    "simulated": "नकली (परीक्षण) भुगतान",
+    "sandbox": "सैंडबॉक्स मोड",
+    "realPayments": "असली भुगतान",
+    "transactionHistory": "📋 लेन-देन का इतिहास",
+    "noTransactions": "अभी तक कोई लेन-देन नहीं",
+    "refundsAppearHere": "आपकी वापसी और बोनस क्रेडिट यहाँ दिखाई देंगे।",
+    "loadMore": "और दिखाएँ"
   },
   "commissionAdmin": {
     "title": "कमीशन नियम",
@@ -342,6 +342,31 @@
       "doctor_agreement": "डॉक्टर अनुबंध",
       "grievance_policy": "शिकायत निवारण नीति",
       "disclaimer": "सेवा अस्वीकरण"
+    }
+  },
+  "walletWithdrawalsAdmin": {
+    "title": "ग्राहकों की वॉलेट निकासी",
+    "subtitle": "पालतू पशु मालिक और किसान अपना वॉलेट बैलेंस बैंक या UPI में भेजने को कह रहे हैं। माँगते समय रकम उनके वॉलेट से घट गई थी; अस्वीकार करने पर वह लौट जाती है।",
+    "filterLabel": "स्थिति के अनुसार छाँटें",
+    "empty": "ग्राहकों के निकासी अनुरोध नहीं हैं।",
+    "payUpi": "UPI पर भुगतान: {{upi}}",
+    "payBank": "बैंक में भुगतान: {{name}} · {{number}} · {{ifsc}}",
+    "reference": "संदर्भ: {{ref}}",
+    "reason": "कारण: {{reason}}",
+    "approvedDone": "अनुरोध स्वीकृत। ग्राहक को बता दिया गया है।",
+    "settledDone": "भुगतान दर्ज हुआ। ग्राहक को बता दिया गया है।",
+    "rejectedDone": "अनुरोध अस्वीकृत। रकम ग्राहक के वॉलेट में लौट गई है और उन्हें कारण बता दिया गया है।",
+    "rejectTitle": "निकासी अस्वीकार करें",
+    "rejectHint": "सरल शब्दों में कारण बताएँ। ग्राहक इसे पढ़ेगा और पूरी रकम उसके वॉलेट में लौट जाएगी।",
+    "reasonLabel": "ग्राहक को दिखने वाला कारण",
+    "loadFailed": "हम ग्राहकों की निकासी लोड नहीं कर सके। अपना इंटरनेट जाँचें और फिर कोशिश करें।",
+    "actionFailed": "यह पूरा नहीं हुआ, इसलिए कुछ नहीं बदला। कृपया फिर कोशिश करें।",
+    "statuses": {
+      "requested": "अनुरोधित",
+      "approved": "स्वीकृत",
+      "settled": "भुगतान हुआ",
+      "rejected": "अस्वीकृत",
+      "cancelled": "रद्द"
     }
   }
 }

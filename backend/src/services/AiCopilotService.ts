@@ -17,6 +17,8 @@ import pool from '../utils/database';
 import logger from '../utils/logger';
 import { v4 as uuidv4 } from 'uuid';
 import OpenAI from 'openai';
+import NutritionService from './nutrition/NutritionService';
+import { isNutritionEnabled } from './nutrition/NutritionConfig';
 import { matchKnowledgeTopic, AI_UNAVAILABLE_MESSAGE, AI_BUSY_MESSAGE } from './aiCopilot/offlineAnswers';
 
 interface AiClient {
@@ -73,6 +75,8 @@ Always:
 - Recommend consulting a licensed veterinarian for any diagnosis or treatment decision
 - Mention when symptoms warrant emergency care
 - Cite relevant guidelines (AVMA, AAHA, WSAVA, Merck Veterinary Manual) where appropriate
+
+Feeding amounts, calories and rations: use only the "Feeding Plan and Alerts" section when it is present and quote it as it is; never calculate an amount yourself. When there is no such section, say the Nutrition screen can build a plan for the animal.
 
 Respond in a structured, easy-to-read format. Never give harmful advice or encourage bypassing professional veterinary care.`;
 
@@ -159,7 +163,7 @@ class AiCopilotService {
       const perAnimal = focus.length > 0 ? 12 : 3; // rows kept per animal in each history section
 
       // Run all history queries in parallel for speed
-      const [medRes, vaccRes, rxRes, consultRes, allergyRes, weightRes, labRes, bookingRes] = await Promise.all([
+      const [medRes, vaccRes, rxRes, consultRes, allergyRes, weightRes, labRes, bookingRes, selfRxRes] = await Promise.all([
         // 3. ALL medical records (complete life history)
         pool.query(
           `SELECT mr.title, mr.record_type, mr.content, mr.created_at, a.name AS animal_name
@@ -175,7 +179,7 @@ class AiCopilotService {
                   a.name AS animal_name
            FROM vaccination_records v
            JOIN animals a ON v.animal_id = a.id
-           WHERE v.animal_id = ANY($1)
+           WHERE v.animal_id = ANY($1) AND v.entered_by_mistake_at IS NULL
            ORDER BY v.date_administered DESC LIMIT 300`,
           [historyIds]
         ),
@@ -210,7 +214,7 @@ class AiCopilotService {
                   al.identified_date, a.name AS animal_name
            FROM allergy_records al
            JOIN animals a ON al.animal_id = a.id
-           WHERE al.animal_id = ANY($1)
+           WHERE al.animal_id = ANY($1) AND al.entered_by_mistake_at IS NULL
            ORDER BY al.identified_date DESC NULLS LAST LIMIT 300`,
           [historyIds]
         ),
@@ -219,7 +223,7 @@ class AiCopilotService {
           `SELECT wh.weight, wh.unit, wh.recorded_at, wh.notes, a.name AS animal_name
            FROM weight_history wh
            JOIN animals a ON wh.animal_id = a.id
-           WHERE wh.animal_id = ANY($1)
+           WHERE wh.animal_id = ANY($1) AND wh.weight IS NOT NULL
            ORDER BY wh.recorded_at DESC LIMIT 300`,
           [historyIds]
         ),
@@ -245,6 +249,15 @@ class AiCopilotService {
            WHERE b.pet_owner_id = $1
            ORDER BY b.scheduled_date DESC LIMIT 300`,
           [userId]
+        ),
+        // 11. What the farm gave on its own, without a vet (with the label's withdrawal days)
+        pool.query(
+          `SELECT s.medicine_name, s.treatment_days, s.withdrawal_milk_days, s.withdrawal_meat_days, s.started_on, s.is_active, a.name AS animal_name
+           FROM self_treatments s
+           JOIN animals a ON a.id = s.animal_id
+           WHERE s.animal_id = ANY($1)
+           ORDER BY s.started_on DESC LIMIT 300`,
+          [historyIds]
         ),
       ]);
 
@@ -272,6 +285,14 @@ class AiCopilotService {
         sections.push(`## Complete Prescription History (${rxRes.rows.length} records)\n${grouped}`);
       }
 
+      // 5b. Treatments the farm gave without a vet
+      if (selfRxRes.rows.length > 0) {
+        const grouped = this.groupByAnimal(this.capPerAnimal(selfRxRes.rows, perAnimal), (p: any) =>
+          `[${new Date(p.started_on).toLocaleDateString()}] ${p.medicine_name} for ${p.treatment_days} day(s), given by the farm (label withdrawal: milk ${p.withdrawal_milk_days} d, meat ${p.withdrawal_meat_days} d)`
+        );
+        sections.push(`## Treatments Given By The Farm Without A Vet (${selfRxRes.rows.length} records)\n${grouped}`);
+      }
+
       // 6. Consultations - full history
       if (consultRes.rows.length > 0) {
         const grouped = this.groupByAnimal(this.capPerAnimal(consultRes.rows, perAnimal), (c: any) =>
@@ -286,6 +307,16 @@ class AiCopilotService {
           `- **${al.animal_name}**: ${al.allergen} (${al.severity})${al.reaction ? ` - ${al.reaction}` : ''}${al.is_active === false ? ' [resolved]' : ' [ACTIVE]'}${al.identified_date ? ` since ${new Date(al.identified_date).toLocaleDateString()}` : ''}`
         );
         sections.push(`## Known Allergies (${allergyRes.rows.length})\n${alLines.join('\n')}`);
+      }
+
+      // 7b. Feeding plan from the nutrition engine - for the animal(s) the question names. The assistant quotes it; it never works out amounts.
+      if (focus.length > 0 && await isNutritionEnabled()) {
+        const parts: string[] = [];
+        for (const a of focus.slice(0, 3)) {
+          const text = await NutritionService.copilotContext(a.id).catch(() => null);
+          if (text) parts.push(`**${a.name}**\n${text}`);
+        }
+        if (parts.length > 0) sections.push(`## Feeding Plan and Alerts (from the platform's nutrition engine - quote these numbers; never calculate feeding amounts yourself)\n${parts.join('\n')}`);
       }
 
       // 8. Weight history (show trend per animal)
@@ -332,6 +363,37 @@ class AiCopilotService {
       logger.warn('Failed to build user context for AI', { error: err?.message, userId });
       return '';
     }
+  }
+
+  /** Whether an AI provider key is configured (GROQ_API_KEY or OPENAI_API_KEY). */
+  isConfigured(): boolean {
+    return !!getAI();
+  }
+
+  /**
+   * One short completion through the platform's provider, for other modules (nutrition "explain this plan").
+   * Same provider and model fallback as the copilot. Returns null when there is no provider or the call fails -
+   * the caller always has its own non-AI answer. The caller decides what is sent (no personal data here).
+   */
+  async completeOnce(system: string, user: string, opts: { maxTokens?: number; temperature?: number } = {}): Promise<string | null> {
+    const ai = getAI();
+    if (!ai) return null;
+    for (const model of this.modelChain(ai)) {
+      try {
+        const completion = await ai.client.chat.completions.create({
+          model,
+          messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
+          max_tokens: opts.maxTokens ?? 500,
+          temperature: opts.temperature ?? 0.2,
+        }, { timeout: 20000 });
+        if (model !== ai.model) ai.model = model;
+        return completion.choices[0]?.message?.content?.trim() || null;
+      } catch (e: any) {
+        const gone = e?.status === 404 || e?.code === 'model_not_found' || e?.code === 'model_decommissioned';
+        if (!gone) { logger.warn('AI completion failed', { provider: ai.provider, status: e?.status, error: e?.message }); return null; }
+      }
+    }
+    return null;
   }
 
   // Models to try, best first: the one in use, then GROQ_MODEL (set on Render to switch without a deploy),

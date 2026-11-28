@@ -221,19 +221,6 @@ class AdminService {
     return result.rows[0];
   }
 
-  async toggleUserStatus(userId: string, isActive: boolean): Promise<any> {
-    const newStatus = isActive ? 'active' : 'suspended';
-    const result = await database.query(
-      `UPDATE users SET is_active = $1, account_status = $2, updated_at = NOW() WHERE id = $3
-       RETURNING id, email, first_name as "firstName", last_name as "lastName", role,
-       is_active as "isActive", account_status as "accountStatus", updated_at as "updatedAt"`,
-      [isActive, newStatus, userId]
-    );
-    if (result.rows.length === 0) throw new NotFoundError('User', userId);
-    logger.info('User status toggled', { userId, isActive, newStatus });
-    return result.rows[0];
-  }
-
   async changeUserRole(
     userId: string,
     newRole: string,
@@ -365,8 +352,9 @@ class AdminService {
        veterinarian_id as "veterinarianId", rating, comment,
        response_from_vet as "responseFromVet", is_public as "isPublic",
        status, helpful_count as "helpfulCount", report_count as "reportCount",
+       (SELECT COALESCE(array_agg(DISTINCT x.reason), '{}') FROM review_reactions x WHERE x.review_id = reviews.id AND x.kind = 'report') as "reportReasons",
        created_at as "createdAt", updated_at as "updatedAt"
-       FROM reviews ${whereClause} ORDER BY created_at DESC LIMIT $${queryParams.length + 1} OFFSET $${queryParams.length + 2}`,
+       FROM reviews ${whereClause} ORDER BY (report_count > 0) DESC, created_at DESC LIMIT $${queryParams.length + 1} OFFSET $${queryParams.length + 2}`,
       [...queryParams, limit, offset]
     );
 

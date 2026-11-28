@@ -62,12 +62,12 @@
     "date": "தேதி",
     "actions": "செயல்கள்",
     "refund": "திரும்பப்பெறுதல்",
-    "walletOverview": "Wallet Overview",
-    "totalPlatformBalance": "Total Platform Balance",
-    "usersWithBalance": "Users with Balance",
-    "topBalances": "Top Wallet Balances",
-    "avgBalance": "Average Balance",
-    "reasonPlaceholder": "Enter reason..."
+    "walletOverview": "வாலட் மேலோட்டம்",
+    "totalPlatformBalance": "மொத்த தள இருப்பு",
+    "usersWithBalance": "இருப்பு உள்ள பயனர்கள்",
+    "topBalances": "அதிக வாலட் இருப்புகள்",
+    "avgBalance": "சராசரி இருப்பு",
+    "reasonPlaceholder": "காரணத்தை உள்ளிடவும்..."
   },
   "paymentsPage": {
     "title": "கட்டணங்கள் & ரசீதுகள்",
@@ -171,21 +171,21 @@
     }
   },
   "wallet": {
-    "pageTitle": "💰 My Wallet",
-    "subtitle": "Manage your balance, refunds, and bonus credits",
-    "myConsultations": "← My Consultations",
-    "totalBalance": "Total Balance",
-    "refundBalance": "Refund Balance",
-    "bonusCredits": "Bonus Credits",
-    "bonusTip": "From doctor cancellation goodwill",
-    "paymentMode": "Payment Mode",
-    "simulated": "Simulated payments",
-    "sandbox": "Sandbox mode",
-    "realPayments": "Real payments",
-    "transactionHistory": "📋 Transaction History",
-    "noTransactions": "No transactions yet",
-    "refundsAppearHere": "Your refunds and bonus credits will appear here.",
-    "loadMore": "Load More"
+    "pageTitle": "💰 என் வாலட்",
+    "subtitle": "உங்கள் இருப்பு, திருப்பப்பட்ட தொகைகள் மற்றும் போனஸ் தொகையை நிர்வகியுங்கள்",
+    "myConsultations": "← என் ஆலோசனைகள்",
+    "totalBalance": "மொத்த இருப்பு",
+    "refundBalance": "திருப்பப்பட்ட தொகை இருப்பு",
+    "bonusCredits": "போனஸ் தொகை",
+    "bonusTip": "மருத்துவர் ரத்து செய்ததற்கான நல்லெண்ணத் தொகை",
+    "paymentMode": "கட்டண முறை",
+    "simulated": "மாதிரி கட்டணங்கள்",
+    "sandbox": "சோதனை பயன்முறை",
+    "realPayments": "உண்மையான கட்டணங்கள்",
+    "transactionHistory": "📋 பரிவர்த்தனை வரலாறு",
+    "noTransactions": "இதுவரை பரிவர்த்தனைகள் இல்லை",
+    "refundsAppearHere": "உங்கள் திருப்பப்பட்ட தொகைகளும் போனஸ் தொகையும் இங்கே தெரியும்.",
+    "loadMore": "மேலும் ஏற்று"
   },
   "commissionAdmin": {
     "title": "கமிஷன் விதிகள்",
@@ -342,6 +342,31 @@
       "doctor_agreement": "மருத்துவர் ஒப்பந்தம்",
       "grievance_policy": "குறைதீர்ப்புக் கொள்கை",
       "disclaimer": "சேவை மறுப்பு"
+    }
+  },
+  "walletWithdrawalsAdmin": {
+    "title": "வாடிக்கையாளர் வாலட் திரும்பப்பெறுதல்",
+    "subtitle": "செல்லப்பிராணி உரிமையாளர்களும் விவசாயிகளும் தங்கள் வாலட் இருப்பை வங்கி அல்லது UPI-க்கு அனுப்பக் கேட்கிறார்கள். கேட்டபோதே தொகை வாலட்டிலிருந்து குறைந்தது; நிராகரித்தால் அது திரும்பிவிடும்.",
+    "filterLabel": "நிலையின்படி வடிகட்டு",
+    "empty": "வாடிக்கையாளர் திரும்பப்பெறும் கோரிக்கைகள் இல்லை.",
+    "payUpi": "UPI-க்கு செலுத்த: {{upi}}",
+    "payBank": "வங்கிக்கு செலுத்த: {{name}} · {{number}} · {{ifsc}}",
+    "reference": "குறிப்பு எண்: {{ref}}",
+    "reason": "காரணம்: {{reason}}",
+    "approvedDone": "கோரிக்கை ஏற்கப்பட்டது. வாடிக்கையாளருக்குத் தெரிவிக்கப்பட்டது.",
+    "settledDone": "பணம் செலுத்தியது பதிவானது. வாடிக்கையாளருக்குத் தெரிவிக்கப்பட்டது.",
+    "rejectedDone": "கோரிக்கை நிராகரிக்கப்பட்டது. தொகை வாடிக்கையாளர் வாலட்டுக்குத் திரும்பியது, காரணமும் தெரிவிக்கப்பட்டது.",
+    "rejectTitle": "திரும்பப்பெறுதலை நிராகரி",
+    "rejectHint": "எளிய சொற்களில் காரணம் கூறுங்கள். வாடிக்கையாளர் அதைப் படிப்பார், முழுத் தொகையும் அவர் வாலட்டுக்குத் திரும்பும்.",
+    "reasonLabel": "வாடிக்கையாளருக்குக் காட்டப்படும் காரணம்",
+    "loadFailed": "வாடிக்கையாளர் திரும்பப்பெறுதல்களை ஏற்ற முடியவில்லை. இணைய இணைப்பைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.",
+    "actionFailed": "இது முடியவில்லை, எனவே எதுவும் மாறவில்லை. தயவுசெய்து மீண்டும் முயற்சிக்கவும்.",
+    "statuses": {
+      "requested": "கோரப்பட்டது",
+      "approved": "ஏற்கப்பட்டது",
+      "settled": "செலுத்தப்பட்டது",
+      "rejected": "நிராகரிக்கப்பட்டது",
+      "cancelled": "ரத்து செய்யப்பட்டது"
     }
   }
 }

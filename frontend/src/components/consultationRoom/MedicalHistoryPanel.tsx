@@ -2,7 +2,11 @@ import React from 'react'
 import { useTranslation } from 'react-i18next'
 import { SubjectSummary } from '../shared/SubjectSummary'
 import { RecentFarmRecords } from '../farmRecords/RecentFarmRecords'
+import NutritionPanel from '../nutrition/NutritionPanel'
+import GroupFeedingCard from '../nutrition/GroupFeedingCard'
 import { GroupSummary, type ConsultationGroup } from '../shared/GroupSummary'
+import { appLocale } from '../../utils/appLocale'
+import { CorrectionsToggle } from '../recordCorrections/AddendaPanel'
 
 interface MedicalHistoryPanelProps {
   historyLoading: boolean
@@ -34,6 +38,8 @@ const MedicalHistoryPanel: React.FC<MedicalHistoryPanelProps> = ({
           <GroupSummary group={groupInfo} />
           {/* What the farm team recorded for the group in the last 7 days - only for the vet booked for it */}
           <RecentFarmRecords groupId={groupInfo.groupId} />
+          {/* Today's feed and this cycle's FCR for the flock / pond */}
+          <GroupFeedingCard groupId={groupInfo.groupId} />
           <div className="group-history">
             <h4>{t('consultationRoom.group.yourRecords')} ({medicalRecords.length})</h4>
             {medicalRecords.length === 0 ? (
@@ -63,6 +69,8 @@ const MedicalHistoryPanel: React.FC<MedicalHistoryPanelProps> = ({
           <SubjectSummary animal={animalInfo} emphasis showFarm />
           {/* What the farm team recorded in the last 7 days - only for the vet booked for this animal */}
           <RecentFarmRecords animalId={animalInfo.id} />
+          {/* Food plan and body condition - the vet reviews or sets the plan here, in the same panel the owner uses */}
+          <NutritionPanel animalId={animalInfo.id} compact />
 
           {/* Allergies */}
           <div className="si-bab8e8bc">
@@ -96,7 +104,7 @@ const MedicalHistoryPanel: React.FC<MedicalHistoryPanelProps> = ({
                     <strong>{v.vaccineName || v.vaccine_name || v.name || 'Vaccine'}</strong>
                     {v.dateAdministered || v.date_administered ? (
                       <span className="si-ee2911f8">
-                        {new Date(v.dateAdministered || v.date_administered).toLocaleDateString()}
+                        {new Date(v.dateAdministered || v.date_administered).toLocaleDateString(appLocale())}
                       </span>
                     ) : null}
                     {v.status && <span className={`cr-vaccination-status ${v.status === 'completed' ? 'is-completed' : ''}`}>({v.status})</span>}
@@ -120,9 +128,10 @@ const MedicalHistoryPanel: React.FC<MedicalHistoryPanelProps> = ({
                     <div className="si-b2cfcbec">{r.recordType || r.record_type || r.type || 'Record'}</div>
                     {r.diagnosis && <div className="si-93b487ee">Dx: {r.diagnosis}</div>}
                     {r.treatment && <div className="si-23033f05">Tx: {r.treatment}</div>}
+                    {r.id && <CorrectionsToggle recordId={r.id} fmtDate={d => new Date(d).toLocaleDateString(appLocale())} />}
                     {(r.createdAt || r.created_at || r.date) && (
                       <div className="si-a5de6cea">
-                        {new Date(r.createdAt || r.created_at || r.date).toLocaleDateString()}
+                        {new Date(r.createdAt || r.created_at || r.date).toLocaleDateString(appLocale())}
                       </div>
                     )}
                   </div>

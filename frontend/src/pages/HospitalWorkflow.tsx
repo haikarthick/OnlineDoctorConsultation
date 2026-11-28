@@ -7,6 +7,7 @@ import { useAutoRefresh } from '../hooks/useAutoRefresh'
 import { useMasterData } from '../context/MasterDataContext'
 import { useSpeciesCategories } from '../hooks/useFarmProfile'
 import { TRIAGE_LEVELS } from '../components/hospitalWorkflow/hospitalWorkflowShared'
+import type { WalkInForm } from '../components/hospitalWorkflow/WalkInRegisterForm'
 import QueueStatsTiles from '../components/hospitalWorkflow/QueueStatsTiles'
 import QueueList from '../components/hospitalWorkflow/QueueList'
 import CheckInModal from '../components/hospitalWorkflow/CheckInModal'
@@ -21,6 +22,9 @@ import ReferralsList from '../components/hospitalWorkflow/ReferralsList'
 import NewReferralModal from '../components/hospitalWorkflow/NewReferralModal'
 
 import { userMessage } from '../utils/userMessage'
+import { EditFieldsSheet, textOrEmpty, type SheetField } from '../components/mobile/RowActions'
+import { PRIORITIES } from '../components/hospitalWorkflow/hospitalWorkflowShared'
+import { fieldText } from '../utils/recordForm'
 export default function HospitalWorkflow() {
   const { t } = useTranslation()
   const { formatDateTime } = useSettings()
@@ -45,6 +49,7 @@ export default function HospitalWorkflow() {
   const [dashboard, setDashboard] = useState<any>(null)
   const [stageFilter, setStageFilter] = useState('')
   const [selectedCase, setSelectedCase] = useState<any>(null)
+  const [editingCase, setEditingCase] = useState<any>(null)
   const [showNewCase, setShowNewCase] = useState(false)
   const [caseForm, setCaseForm] = useState({ chiefComplaint: '', priority: 'normal', animalId: '', ownerId: '' })
 
@@ -74,12 +79,12 @@ export default function HospitalWorkflow() {
 
   // Walk-in patient registration (within check-in modal)
   const [checkInMode, setCheckInMode] = useState<'search' | 'register'>('search')
-  const [walkInForm, setWalkInForm] = useState({
+  const [walkInForm, setWalkInForm] = useState<WalkInForm>({
     ownerName: '', ownerPhone: '', ownerEmail: '', ownerAddress: '',
     animalName: '', animalSpecies: '', animalBreed: '',
     animalGender: '', animalClass: '', animalDob: '', animalWeight: '',
     animalColor: '', animalMicrochipId: '', animalRegistrationNumber: '',
-    animalIsNeutered: false, animalMedicalNotes: '',
+    animalIsNeutered: null, animalMedicalNotes: '',
     animalInsuranceProvider: '', animalInsurancePolicyNumber: '', animalInsuranceExpiry: '',
     animalEarTagId: '', animalCustomBreed: '',
   })
@@ -166,7 +171,7 @@ export default function HospitalWorkflow() {
     setCheckInAnimal(null)
     setCheckInError('')
     setCheckInMode('search')
-    setWalkInForm({ ownerName: '', ownerPhone: '', ownerEmail: '', ownerAddress: '', animalName: '', animalSpecies: '', animalBreed: '', animalCustomBreed: '', animalGender: '', animalClass: '', animalDob: '', animalWeight: '', animalColor: '', animalMicrochipId: '', animalRegistrationNumber: '', animalIsNeutered: false, animalMedicalNotes: '', animalInsuranceProvider: '', animalInsurancePolicyNumber: '', animalInsuranceExpiry: '', animalEarTagId: '' })
+    setWalkInForm({ ownerName: '', ownerPhone: '', ownerEmail: '', ownerAddress: '', animalName: '', animalSpecies: '', animalBreed: '', animalCustomBreed: '', animalGender: '', animalClass: '', animalDob: '', animalWeight: '', animalColor: '', animalMicrochipId: '', animalRegistrationNumber: '', animalIsNeutered: null, animalMedicalNotes: '', animalInsuranceProvider: '', animalInsurancePolicyNumber: '', animalInsuranceExpiry: '', animalEarTagId: '' })
     setWalkInPhotoFile(null)
     setWalkInPhotoPreview('')
     setWalkInError('')
@@ -269,7 +274,7 @@ export default function HospitalWorkflow() {
         avatar_url: animalAvatarUrl,
       })
       setCheckInMode('search')
-      setWalkInForm({ ownerName: '', ownerPhone: '', ownerEmail: '', ownerAddress: '', animalName: '', animalSpecies: '', animalBreed: '', animalCustomBreed: '', animalGender: '', animalClass: '', animalDob: '', animalWeight: '', animalColor: '', animalMicrochipId: '', animalRegistrationNumber: '', animalIsNeutered: false, animalMedicalNotes: '', animalInsuranceProvider: '', animalInsurancePolicyNumber: '', animalInsuranceExpiry: '', animalEarTagId: '' })
+      setWalkInForm({ ownerName: '', ownerPhone: '', ownerEmail: '', ownerAddress: '', animalName: '', animalSpecies: '', animalBreed: '', animalCustomBreed: '', animalGender: '', animalClass: '', animalDob: '', animalWeight: '', animalColor: '', animalMicrochipId: '', animalRegistrationNumber: '', animalIsNeutered: null, animalMedicalNotes: '', animalInsuranceProvider: '', animalInsurancePolicyNumber: '', animalInsuranceExpiry: '', animalEarTagId: '' })
       setWalkInPhotoFile(null)
       setWalkInPhotoPreview('')
     } catch (err: any) {
@@ -533,6 +538,7 @@ export default function HospitalWorkflow() {
             t={t}
             formatDateTime={formatDateTime}
             onAdvanceStage={s => { setTransTarget(selectedCase); setTransStage(s) }}
+            onEdit={() => setEditingCase(selectedCase)}
           />
 
           <TransitionModal
@@ -587,6 +593,27 @@ export default function HospitalWorkflow() {
           />
         </div>
       )}
+
+      <EditFieldsSheet
+        open={!!editingCase}
+        title={t('recordActions.hospitalCase.editTitle', { name: editingCase?.animal_name || t('hospitalWorkflow.unknown') })}
+        fields={[
+          { key: 'priority', label: t('hospitalWorkflow.priority'), type: 'select', options: PRIORITIES.map(p => ({ value: p, label: p })) },
+          { key: 'diagnosis', label: t('hospitalWorkflow.diagnosis'), type: 'textarea' },
+          { key: 'treatmentPlan', label: t('hospitalWorkflow.treatmentPlan'), type: 'textarea' },
+          { key: 'dischargeSummary', label: t('recordActions.hospitalCase.dischargeSummary'), type: 'textarea' },
+        ] as SheetField[]}
+        initial={{
+          priority: fieldText(editingCase?.priority) || 'normal', diagnosis: fieldText(editingCase?.diagnosis),
+          treatmentPlan: fieldText(editingCase?.treatment_plan), dischargeSummary: fieldText(editingCase?.discharge_summary),
+        }}
+        onSave={values => apiService.updateWorkflowCase(editingCase.id, {
+          priority: values.priority, diagnosis: textOrEmpty(values.diagnosis),
+          treatmentPlan: textOrEmpty(values.treatmentPlan), dischargeSummary: textOrEmpty(values.dischargeSummary),
+        })}
+        onClose={() => setEditingCase(null)}
+        onDone={() => { if (editingCase?.id) loadCaseDetail(editingCase.id); loadWorkflow() }}
+      />
     </div>
   )
 }

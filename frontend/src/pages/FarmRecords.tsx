@@ -1,3 +1,4 @@
+import TreatmentsCard from '../components/treatments/TreatmentsCard'
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -11,12 +12,15 @@ import { resolveFarmProfile } from '../utils/farmProfile/resolveFarmProfile'
 import { DateQuick, localIsoDate } from '../components/mobile/DateQuick'
 import RecordEntrySheet from '../components/farmRecords/RecordEntrySheet'
 import { FarmOutboxBanner } from '../components/farmRecords/FarmOutboxBanner'
+import { FarmSummaryCard } from '../components/farmRecords/FarmSummaryCard'
+import { DeleteRecordSheet } from '../components/farmRecords/DeleteRecordSheet'
 import { useFarmOutbox } from '../hooks/useFarmOutbox'
 import {
-  recordableTypesFor, formatQuantity, totalsByType, dueTiming, type DueItem, type FarmRecord, type RecordSubject,
+  recordableTypesFor, formatQuantity, totalsByType, dueTiming, farmWideTypes, isRecordOf, type DueItem, type FarmRecord, type RecordSubject,
 } from '../components/farmRecords/recordShared'
 
 import { userMessage } from '../utils/userMessage'
+import { appLocale } from '../utils/appLocale'
 
 /** Three families of subject, each with its own colour: batches/flocks, herds, single animals. */
 type CardKind = 'batch' | 'herd' | 'single'
@@ -48,6 +52,8 @@ const FarmRecords: React.FC = () => {
   const [open, setOpen] = useState<{ subject: RecordSubject; type?: string } | null>(null)
   const [view, setView] = useState<'all' | CardKind>('all')
   const [search, setSearch] = useState('')
+  const [deleting, setDeleting] = useState<FarmRecord | null>(null)
+  const [summaryKey, setSummaryKey] = useState(0)
 
   useEffect(() => {
     apiService.listEnterprises({ limit: 100 })
@@ -88,6 +94,7 @@ const FarmRecords: React.FC = () => {
       setCounts(Object.fromEntries(groups.map(g => [g.id, typeof g.currentCount === 'number' ? g.currentCount : null])))
       setRecords(recordsRes.data?.items || [])
       setDue(dueRes.data?.items || [])
+      setSummaryKey(k => k + 1)
     } catch (err: any) {
       setError(userMessage(err, 'farmRecords.loadFailed'))
     } finally {
@@ -109,7 +116,7 @@ const FarmRecords: React.FC = () => {
       })
       // Colour family comes from how the farm keeps records (master data), never from a species name.
       const kind: CardKind = subject.kind === 'animal' ? 'single' : profile.managementMode === 'batch' ? 'batch' : 'herd'
-      return { subject, kind, types: recordableTypesFor(profile, subject.kind, { emptyGroup: subject.headCount === 0 }) }
+      return { subject, kind, types: recordableTypesFor(profile, subject.kind as 'animal' | 'group', { emptyGroup: subject.headCount === 0 }) }
     })
     .filter(c => c.types.length > 0)
     // Herds and flocks first (one entry covers many animals), then single animals with the most to
@@ -132,12 +139,27 @@ const FarmRecords: React.FC = () => {
   }, [cards, records, search])
   const shownSections = view === 'all' ? sections : sections.filter(s => s.kind === view)
 
-  const recordsOf = (s: RecordSubject) => records.filter(r => (s.kind === 'animal' ? r.animalId === s.id : r.groupId === s.id))
+  const recordsOf = (s: RecordSubject) => records.filter(r => isRecordOf(r, s))
+
+  // "All my animals": feed given from one bag to everything on the farm - a small farm needs no groups to record it.
+  const farmTypes = useMemo(() => farmWideTypes(farmMaster.recordTypes, code => recordTypeEntry(code)?.fields || []), [farmMaster.recordTypes, recordTypeEntry])
+  const wholeFarm: RecordSubject | null = farmId && subjects.length > 0 && farmTypes.length > 0 ? {
+    kind: 'farm', id: farmId, name: t('farmRecords.allAnimals'), enterpriseId: farmId, speciesCode: null, animalClass: null,
+    gender: null, managementMode: null, groupType: null,
+  } : null
   const totals = useMemo(() => totalsByType(records), [records])
   const labelFor = (code: string): string => {
     const e = recordTypeEntry(code)
     return e ? (resolveLabel(e, t) || code) : code
   }
+
+  /** Tapping an entry's chip asks to delete it (one confirm sheet; the server decides who may). */
+  const chipTap = (r: FarmRecord) => ({
+    role: 'button' as const, tabIndex: 0, 'aria-label': `${labelFor(r.recordType)}: ${t('deleteRecord.tapToDelete')}`,
+    onClick: () => setDeleting(r),
+    onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setDeleting(r) } },
+  })
+  const subjectNameOf = (r: FarmRecord) => subjects.find(x => (r.animalId ? x.kind === 'animal' && x.id === r.animalId : r.groupId ? x.kind === 'group' && x.id === r.groupId : false))?.name
 
   const onSaved = (result: any) => {
     setOpen(null)
@@ -150,7 +172,7 @@ const FarmRecords: React.FC = () => {
     } else if (Array.isArray(result?.newborns) && result.newborns.length > 0) {
       setMessage(t('farmRecords.newbornsAdded', { count: result.newborns.length }))
     } else if (result?.expectedDueDate) {
-      setMessage(t('farmRecords.dueAbout', { date: new Date(result.expectedDueDate).toLocaleDateString() }))
+      setMessage(t('farmRecords.dueAbout', { date: new Date(result.expectedDueDate).toLocaleDateString(appLocale()) }))
     } else {
       setMessage(result?.replaced ? t('farmRecords.updated') : t('farmRecords.saved'))
     }
@@ -229,6 +251,8 @@ const FarmRecords: React.FC = () => {
             </section>
           )}
 
+          <TreatmentsCard farmId={farmId} subjects={subjects} onQueued={() => setMessage(t('farmRecords.outbox.queued'))} />
+
           {totals.length > 0 && (
             <div className="record-totals" aria-label={t('farmRecords.totalsLabel')}>
               {totals.map(x => (
@@ -238,6 +262,8 @@ const FarmRecords: React.FC = () => {
               ))}
             </div>
           )}
+
+          <FarmSummaryCard farmId={farmId} refreshKey={summaryKey} />
 
           {loading || !farmMasterLoaded ? (
             <div className="loading-spinner">{t('farmRecords.loading')}</div>
@@ -272,6 +298,35 @@ const FarmRecords: React.FC = () => {
                   placeholder={t('farmRecords.kinds.search')} aria-label={t('farmRecords.kinds.search')} />
               )}
 
+              {wholeFarm && view === 'all' && !search.trim() && (
+                <div className={`card record-card is-farm ${recordsOf(wholeFarm).length > 0 ? 'is-done' : ''}`}>
+                  <div className="record-card-head">
+                    <span className="record-card-icon" aria-hidden="true">🏡</span>
+                    <div className="record-card-title">
+                      <strong>{t('farmRecords.allAnimals')}</strong>
+                      <span className="record-card-sub">{t('farmRecords.allAnimalsHint')}</span>
+                    </div>
+                  </div>
+                  <div className="record-chips">
+                    {recordsOf(wholeFarm).length === 0
+                      ? <span className="record-chip is-empty">{t('farmRecords.nothingYet')}</span>
+                      : recordsOf(wholeFarm).map(r => (
+                        <span key={r.id} className="record-chip" {...chipTap(r)}>
+                          <span aria-hidden="true">{recordTypeEntry(r.recordType)?.icon}</span> {labelFor(r.recordType)}{' '}
+                          <strong>{r.quantity !== null ? `${formatQuantity(r.quantity)}${r.unit ? ` ${r.unit}` : ''}` : '✓'}</strong>
+                        </span>
+                      ))}
+                  </div>
+                  <div className="record-card-actions">
+                    {farmTypes.map(r => (
+                      <button key={r.code} type="button" className="btn btn-secondary record-quick" onClick={() => setOpen({ subject: wholeFarm, type: r.code })}>
+                        <span aria-hidden="true">{recordTypeEntry(r.code)?.icon}</span> {labelFor(r.code)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {shownSections.length === 0 && <p className="record-note">{t('farmRecords.kinds.noMatch')}</p>}
 
               {shownSections.map(section => (
@@ -303,7 +358,7 @@ const FarmRecords: React.FC = () => {
                       {done.length === 0
                         ? <span className="record-chip is-empty">{t('farmRecords.nothingYet')}</span>
                         : done.map(r => (
-                          <span key={r.id} className="record-chip">
+                          <span key={r.id} className="record-chip" {...chipTap(r)}>
                             <span aria-hidden="true">{recordTypeEntry(r.recordType)?.icon}</span> {labelFor(r.recordType)}
                             {r.session !== 'day' ? ` ${t(`farmRecords.options.${r.session}`)}` : ''}{' '}
                             <strong>{r.quantity !== null ? `${formatQuantity(r.quantity)}${r.unit ? ` ${r.unit}` : ''}` : '✓'}</strong>
@@ -331,6 +386,14 @@ const FarmRecords: React.FC = () => {
           )}
         </>
       )}
+
+      <DeleteRecordSheet
+        record={deleting}
+        label={deleting ? labelFor(deleting.recordType) : ''}
+        subjectName={deleting ? (subjectNameOf(deleting) || t('farmRecords.allAnimals')) : undefined}
+        onClose={() => setDeleting(null)}
+        onDeleted={() => { setDeleting(null); setMessage(t('deleteRecord.done')); void load() }}
+      />
 
       {open && (
         <RecordEntrySheet

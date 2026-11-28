@@ -1,3 +1,4 @@
+import { CodedError } from '../utils/errors';
 import { Router, Request, Response } from 'express';
 import { authMiddleware, roleMiddleware, validateBody } from '../middleware/auth';
 import { asyncHandler } from '../utils/errorHandler';
@@ -11,18 +12,6 @@ const router = Router();
 
 // NETWORK SUBSCRIPTION PLANS (platform admin only)
 // ─────────────────────────────────────────────────────────────────────────────
-
-router.get('/network-subscription-plans', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
-  const authReq = req as any;
-  const db = (await import('../utils/database')).default;
-  const isAdmin = authReq.userRole === 'admin';
-  const result = await db.query(
-    isAdmin
-      ? `SELECT * FROM network_subscription_plans ORDER BY sort_order, name`
-      : `SELECT id, name, description, max_seats, max_hospitals, price_monthly, price_annually, currency, features, sort_order FROM network_subscription_plans WHERE is_published = true AND is_active = true ORDER BY sort_order, name`
-  );
-  res.json({ success: true, data: result.rows });
-}));
 
 router.post('/admin/network-subscription-plans', authMiddleware, roleMiddleware(['admin']), validateBody(createNetworkPlanSchema), asyncHandler(async (req: Request, res: Response) => {
   const db = (await import('../utils/database')).default;
@@ -49,7 +38,7 @@ router.put('/admin/network-subscription-plans/:id', authMiddleware, roleMiddlewa
 router.delete('/admin/network-subscription-plans/:id', authMiddleware, roleMiddleware(['admin']), asyncHandler(async (req: Request, res: Response) => {
   const db = (await import('../utils/database')).default;
   const inUse = await db.query(`SELECT COUNT(*) FROM network_subscriptions WHERE plan_id = $1`, [req.params.id]);
-  if (parseInt(inUse.rows[0].count) > 0) return res.status(400).json({ success: false, message: 'Plan is in use by one or more networks' });
+  if (parseInt(inUse.rows[0].count) > 0) throw new CodedError(409, 'HN_PLAN_IN_USE', 'This plan is in use by one or more networks. Move them to another plan first, or hide the plan instead.');
   await db.query(`UPDATE network_subscription_plans SET is_active = false, updated_at = NOW() WHERE id = $1`, [req.params.id]);
   res.json({ success: true });
 }));

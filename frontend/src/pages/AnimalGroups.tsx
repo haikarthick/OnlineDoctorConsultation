@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import apiService from '../services/api'
+import GroupFeedingCard from '../components/nutrition/GroupFeedingCard'
 import './ModulePage.css'
 import { Enterprise, AnimalGroup } from '../types'
 import { useTranslation } from 'react-i18next'
@@ -10,8 +11,10 @@ import { useSaveAction } from '../hooks/useSaveAction'
 import { useCssVar } from '../hooks/useCssVar'
 import GroupFormModal from '../components/animalGroups/GroupFormModal'
 import { ShareGroupSheet } from '../components/animalGroups/ShareGroupSheet'
+import { GroupPrescriptionsSheet } from '../components/animalGroups/GroupPrescriptionsSheet'
+import { GroupCyclesSheet } from '../components/animalGroups/GroupCyclesSheet'
 import { useMyFarmRole } from '../hooks/useMyFarmRole'
-import { emptyGroupForm, groupToFormData, buildGroupPayload, type GroupFormData } from '../components/animalGroups/groupShared'
+import { emptyGroupForm, purposeLabel, groupToFormData, buildGroupPayload, type GroupFormData } from '../components/animalGroups/groupShared'
 
 import { userMessage } from '../utils/userMessage'
 interface SimpleAnimal { id: string; name: string; species: string; breed?: string; uniqueId?: string; groupId?: string; groupName?: string }
@@ -32,6 +35,8 @@ const AnimalGroups: React.FC = () => {
   const [selectedEnterpriseId, setSelectedEnterpriseId] = useState('')
   // Only the farm's owner decides to share a group's records with a hospital network.
   const [shareGroup, setShareGroup] = useState<{ id: string; name: string } | null>(null)
+  const [cyclesGroup, setCyclesGroup] = useState<{ id: string; name: string; enterpriseId?: string; species?: string; breed?: string } | null>(null)
+  const [rxGroup, setRxGroup] = useState<{ id: string; name: string } | null>(null)
   const myFarmRole = useMyFarmRole(enterprises.find(e => e.id === selectedEnterpriseId))
   const [groups, setGroups] = useState<AnimalGroup[]>([])
   const [loading, setLoading] = useState(false)
@@ -290,7 +295,7 @@ const AnimalGroups: React.FC = () => {
                 </div>
               </div>
               {g.species && <p className="si-cf622af4">{t('animalGroups.species')} {speciesLabel(g.species, t)} {g.breed ? `(${g.breed})` : ''}</p>}
-              {g.purpose && <p className="si-cf622af4">{t('animalGroups.purpose')} {g.purpose}</p>}
+              {g.purpose && <p className="si-cf622af4">{t('animalGroups.purpose')} {purposeLabel(t, g.purpose)}</p>}
               <div className="si-bbfa5d5e">
                 {/* "12 of 20 planned": the planned count is a hope, the first number is the real count. */}
                 {g.targetCount > 0
@@ -300,10 +305,14 @@ const AnimalGroups: React.FC = () => {
               {g.description && <p className="si-9cbc3f5c">{g.description}</p>}
               <div className="si-0eca3602">
                 {g.managementMode === 'batch' && (
+                  <button className="btn btn-sm btn-secondary" onClick={() => setCyclesGroup({ id: g.id, name: g.name, enterpriseId: g.enterpriseId, species: g.species, breed: g.breed })}>{t('batchCycles.button')}</button>
+                )}
+                {g.managementMode === 'batch' && (
                   <button className="btn btn-sm btn-secondary" onClick={() => openGroupHealth(g)} title={t('animalGroups.health.view')}>
                     {t('animalGroups.health.view')}
                   </button>
                 )}
+                <button className="btn btn-sm btn-secondary" onClick={() => setRxGroup({ id: g.id, name: g.name })}>{t('groupPrescriptions.button')}</button>
                 <button className="btn btn-sm btn-primary" onClick={() => openManageAnimals(g)} title={t('animalGroups.manageAnimals')}>
                   {t('animalGroups.manageAnimals')}
                 </button>
@@ -520,6 +529,9 @@ const AnimalGroups: React.FC = () => {
               </div>
             )}
 
+            {/* Today's feed and this cycle's FCR (nutrition; hidden while it is switched off) */}
+            <GroupFeedingCard groupId={healthGroup.id} />
+
             <div className="si-64c669e9">
               <button className="btn btn-secondary" onClick={() => setHealthGroup(null)}>{t('common.close')}</button>
             </div>
@@ -543,6 +555,8 @@ const AnimalGroups: React.FC = () => {
         />
       )}
       <ShareGroupSheet group={shareGroup} onClose={() => setShareGroup(null)} />
+      {cyclesGroup && <GroupCyclesSheet open groupId={cyclesGroup.id} groupName={cyclesGroup.name} enterpriseId={cyclesGroup.enterpriseId} species={cyclesGroup.species} breed={cyclesGroup.breed} onClose={() => setCyclesGroup(null)} onChanged={() => fetchGroups()} />}
+      {rxGroup && <GroupPrescriptionsSheet open groupId={rxGroup.id} groupName={rxGroup.name} onClose={() => setRxGroup(null)} />}
     </div>
   )
 }

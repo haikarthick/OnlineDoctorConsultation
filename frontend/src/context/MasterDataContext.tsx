@@ -95,7 +95,7 @@ export interface RecordTypeEntry extends LocaleLabels {
 }
 
 /** One field of a record type's entry form. */
-export interface RecordFieldDef { key: string; type: string; required?: boolean; options?: string[] }
+export interface RecordFieldDef { key: string; type: string; required?: boolean; options?: string[]; /** The unit this field is entered in (e.g. g for a sample weight). */ unit?: string }
 
 const EMPTY_FARM_MASTER: FarmMaster = { species: [], classes: [], groupTypes: [], recordTypes: [] }
 
@@ -391,7 +391,8 @@ export const MasterDataProvider: React.FC<{ children: ReactNode }> = ({ children
     if (!value) return ''
     const entry = groupTypesForSpecies(species).find(g => g.value === value)
     if (entry) return resolveLabel(entry, t) || value
-    return (GROUP_TYPE_LABELS as Record<string, string>)[value] || value
+    // Older group types have no master-data row: say them in the person's language (English is only the last resort).
+    return t(`farmProfile.legacyGroupTypes.${value}`, { defaultValue: (GROUP_TYPE_LABELS as Record<string, string>)[value] || value })
   }, [groupTypesForSpecies, resolveLabel])
 
   const groupTypeIcon = useCallback((species: string | null | undefined, value: string | null | undefined): string | null => {

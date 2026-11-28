@@ -1,5 +1,7 @@
 import type { PassportAnimal } from './vaccinationPassportShared'
 import { StatusBadge, ComplianceMeter } from './VaccinationPassportHelpers'
+import { VaccinePlanPanel } from './VaccinePlanPanel'
+import { MistakeAction } from '../recordCorrections/MistakeAction'
 
 interface PassportCardProps {
   animal: PassportAnimal
@@ -17,6 +19,8 @@ interface PassportCardProps {
   speciesLabel: (species: string, t: any) => string
   formatDate: (d: string) => string
   t: (k: string, opts?: any) => string
+  /** Reload the passport after a plan or a dose was saved. */
+  onChanged: () => void
 }
 
 export function PassportCard({
@@ -35,6 +39,7 @@ export function PassportCard({
   speciesLabel,
   formatDate,
   t,
+  onChanged,
 }: PassportCardProps) {
   const icon = speciesIcon(animal.species)
   return (
@@ -102,6 +107,7 @@ export function PassportCard({
       {/* Expanded protocol list */}
       {isExpanded && (
         <div className="vp-protocol-list">
+          <VaccinePlanPanel animal={animal} onChanged={onChanged} />
           {animal.protocols.length === 0 ? (
             <div className="vp-empty-protocols">{t('vaccinationPassport.noProtocols')}</div>
           ) : (
@@ -150,6 +156,7 @@ export function PassportCard({
                             <th>{t('vaccinationPassport.dueDate')}</th>
                             <th>{t('vaccinationPassport.administeredDate')}</th>
                             <th>{t('vaccinationPassport.doseStatus')}</th>
+                            <th aria-label={t('recordCorrections.mistakeButton')} />
                           </tr>
                         </thead>
                         <tbody>
@@ -159,6 +166,7 @@ export function PassportCard({
                               <td>{formatDate(dose.dueDate)}</td>
                               <td>{dose.administeredAt ? formatDate(dose.administeredAt) : '-'}</td>
                               <td><StatusBadge status={dose.status} t={t} /></td>
+                              <td>{dose.status === 'administered' && dose.vaccinationRecordId && <MistakeAction kind="vaccination" id={dose.vaccinationRecordId} onDone={onChanged} />}</td>
                             </tr>
                           ))}
                         </tbody>

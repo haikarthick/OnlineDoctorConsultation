@@ -647,7 +647,20 @@
       "autoRouted": "Will be sent to",
       "selectNetwork": "Route prescription to which pharmacy network?",
       "noRouting": "No pharmacy routing (standalone)",
-      "routingNote": "Prescription will be automatically sent to this network's pharmacy for review."
+      "routingNote": "Prescription will be automatically sent to this network's pharmacy for review.",
+      "seeReview": "See the pharmacist's note",
+      "hideReview": "Hide the pharmacist's note",
+      "reviewTitle": "Pharmacy review",
+      "noReviewYet": "The pharmacist has not reviewed this yet.",
+      "decisionApproved": "Approved",
+      "decisionRejected": "Rejected",
+      "decisionClarify": "Needs clarification",
+      "reviewedBy": "{{name}}, {{date}}",
+      "reasonLabel": "Reason",
+      "changeLabel": "Change asked for",
+      "notesLabel": "Notes",
+      "nextStep": "You can write a corrected prescription, or call the pharmacy to talk it through.",
+      "reviewLoadFailed": "We could not open the pharmacist's note just now. Check the signal and try again."
     }
   },
   "prescriptionWriter": {
@@ -694,7 +707,9 @@
     "chooseSubjectTitle": "Which animal is this prescription for?",
     "chooseSubjectHint": "This appointment was booked without an animal. Choose one of the owner's animals.",
     "errorAnimalRequired": "Choose the animal this prescription is for first.",
-    "ownerHasNoAnimals": "This owner has no animal on the platform yet. Ask them to add the animal first, then write the prescription."
+    "ownerHasNoAnimals": "This owner has no animal on the platform yet. Ask them to add the animal first, then write the prescription.",
+    "courseStart": "The course starts on",
+    "courseStartHint": "Starts today unless you choose another day. It decides when milk and meat can go again."
   },
   "prescriptionPrint": {
     "previewTitle": "Prescription Preview",

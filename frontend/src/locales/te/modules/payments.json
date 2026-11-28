@@ -62,12 +62,12 @@
     "date": "తేదీ",
     "actions": "చర్యలు",
     "refund": "రిఫండ్",
-    "walletOverview": "Wallet Overview",
-    "totalPlatformBalance": "Total Platform Balance",
-    "usersWithBalance": "Users with Balance",
-    "topBalances": "Top Wallet Balances",
-    "avgBalance": "Average Balance",
-    "reasonPlaceholder": "Enter reason..."
+    "walletOverview": "వాలెట్ అవలోకనం",
+    "totalPlatformBalance": "ప్లాట్‌ఫామ్ మొత్తం బ్యాలెన్స్",
+    "usersWithBalance": "బ్యాలెన్స్ ఉన్న వినియోగదారులు",
+    "topBalances": "అత్యధిక వాలెట్ బ్యాలెన్స్‌లు",
+    "avgBalance": "సగటు బ్యాలెన్స్",
+    "reasonPlaceholder": "కారణం నమోదు చేయండి..."
   },
   "paymentsPage": {
     "title": "చెల్లింపులు & రసీదులు",
@@ -171,21 +171,21 @@
     }
   },
   "wallet": {
-    "pageTitle": "💰 My Wallet",
-    "subtitle": "Manage your balance, refunds, and bonus credits",
-    "myConsultations": "← My Consultations",
-    "totalBalance": "Total Balance",
-    "refundBalance": "Refund Balance",
-    "bonusCredits": "Bonus Credits",
-    "bonusTip": "From doctor cancellation goodwill",
-    "paymentMode": "Payment Mode",
-    "simulated": "Simulated payments",
-    "sandbox": "Sandbox mode",
-    "realPayments": "Real payments",
-    "transactionHistory": "📋 Transaction History",
-    "noTransactions": "No transactions yet",
-    "refundsAppearHere": "Your refunds and bonus credits will appear here.",
-    "loadMore": "Load More"
+    "pageTitle": "💰 నా వాలెట్",
+    "subtitle": "మీ బ్యాలెన్స్, రిఫండ్‌లు, బోనస్ క్రెడిట్‌లను చూసుకోండి",
+    "myConsultations": "← నా కన్సల్టేషన్లు",
+    "totalBalance": "మొత్తం బ్యాలెన్స్",
+    "refundBalance": "రిఫండ్ బ్యాలెన్స్",
+    "bonusCredits": "బోనస్ క్రెడిట్‌లు",
+    "bonusTip": "డాక్టర్ రద్దు చేసినందుకు సద్భావనగా",
+    "paymentMode": "చెల్లింపు విధానం",
+    "simulated": "నమూనా చెల్లింపులు",
+    "sandbox": "శాండ్‌బాక్స్ మోడ్",
+    "realPayments": "నిజమైన చెల్లింపులు",
+    "transactionHistory": "📋 లావాదేవీల చరిత్ర",
+    "noTransactions": "ఇంకా లావాదేవీలు లేవు",
+    "refundsAppearHere": "మీ రిఫండ్‌లు, బోనస్ క్రెడిట్‌లు ఇక్కడ కనిపిస్తాయి.",
+    "loadMore": "మరిన్ని చూపించు"
   },
   "commissionAdmin": {
     "title": "కమిషన్ నియమాలు",
@@ -342,6 +342,31 @@
       "doctor_agreement": "డాక్టర్ ఒప్పందం",
       "grievance_policy": "ఫిర్యాదు పరిష్కార విధానం",
       "disclaimer": "సేవా నిరాకరణ"
+    }
+  },
+  "walletWithdrawalsAdmin": {
+    "title": "కస్టమర్ వాలెట్ ఉపసంహరణలు",
+    "subtitle": "పెంపుడు జంతువుల యజమానులు మరియు రైతులు తమ వాలెట్ బ్యాలెన్స్‌ను బ్యాంకుకు లేదా UPIకి పంపమని అడుగుతున్నారు. అడిగినప్పుడే మొత్తం వాలెట్ నుంచి తగ్గింది; తిరస్కరిస్తే అది తిరిగి వస్తుంది.",
+    "filterLabel": "స్థితి ప్రకారం వడపోయండి",
+    "empty": "కస్టమర్ ఉపసంహరణ అభ్యర్థనలు లేవు.",
+    "payUpi": "UPIకి చెల్లించండి: {{upi}}",
+    "payBank": "బ్యాంకుకు చెల్లించండి: {{name}} · {{number}} · {{ifsc}}",
+    "reference": "రిఫరెన్స్: {{ref}}",
+    "reason": "కారణం: {{reason}}",
+    "approvedDone": "అభ్యర్థన ఆమోదించబడింది. కస్టమర్‌కు తెలియజేశాం.",
+    "settledDone": "చెల్లింపు నమోదైంది. కస్టమర్‌కు తెలియజేశాం.",
+    "rejectedDone": "అభ్యర్థన తిరస్కరించబడింది. మొత్తం కస్టమర్ వాలెట్‌కు తిరిగి వచ్చింది, కారణం కూడా తెలియజేశాం.",
+    "rejectTitle": "ఉపసంహరణను తిరస్కరించండి",
+    "rejectHint": "సులభమైన మాటల్లో కారణం చెప్పండి. కస్టమర్ దాన్ని చదువుతారు, మొత్తం వారి వాలెట్‌కు తిరిగి వస్తుంది.",
+    "reasonLabel": "కస్టమర్‌కు చూపించే కారణం",
+    "loadFailed": "కస్టమర్ ఉపసంహరణలను లోడ్ చేయలేకపోయాము. ఇంటర్నెట్‌ను తనిఖీ చేసి మళ్లీ ప్రయత్నించండి.",
+    "actionFailed": "ఇది పూర్తి కాలేదు, కాబట్టి ఏమీ మారలేదు. దయచేసి మళ్లీ ప్రయత్నించండి.",
+    "statuses": {
+      "requested": "అభ్యర్థించినవి",
+      "approved": "ఆమోదించినవి",
+      "settled": "చెల్లించినవి",
+      "rejected": "తిరస్కరించినవి",
+      "cancelled": "రద్దు చేసినవి"
     }
   }
 }

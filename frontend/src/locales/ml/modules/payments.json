@@ -62,12 +62,12 @@
     "date": "തീയതി",
     "actions": "നടപടികൾ",
     "refund": "റീഫണ്ട്",
-    "walletOverview": "Wallet Overview",
-    "totalPlatformBalance": "Total Platform Balance",
-    "usersWithBalance": "Users with Balance",
-    "topBalances": "Top Wallet Balances",
-    "avgBalance": "Average Balance",
-    "reasonPlaceholder": "Enter reason..."
+    "walletOverview": "വാലറ്റ് അവലോകനം",
+    "totalPlatformBalance": "പ്ലാറ്റ്ഫോമിലെ ആകെ ബാലൻസ്",
+    "usersWithBalance": "ബാലൻസ് ഉള്ള ഉപയോക്താക്കൾ",
+    "topBalances": "ഏറ്റവും ഉയർന്ന വാലറ്റ് ബാലൻസുകൾ",
+    "avgBalance": "ശരാശരി ബാലൻസ്",
+    "reasonPlaceholder": "കാരണം നൽകുക..."
   },
   "paymentsPage": {
     "title": "പേയ്മെന്റുകളും രസീതുകളും",
@@ -171,21 +171,21 @@
     }
   },
   "wallet": {
-    "pageTitle": "💰 My Wallet",
-    "subtitle": "Manage your balance, refunds, and bonus credits",
-    "myConsultations": "← My Consultations",
-    "totalBalance": "Total Balance",
-    "refundBalance": "Refund Balance",
-    "bonusCredits": "Bonus Credits",
-    "bonusTip": "From doctor cancellation goodwill",
-    "paymentMode": "Payment Mode",
-    "simulated": "Simulated payments",
-    "sandbox": "Sandbox mode",
-    "realPayments": "Real payments",
-    "transactionHistory": "📋 Transaction History",
-    "noTransactions": "No transactions yet",
-    "refundsAppearHere": "Your refunds and bonus credits will appear here.",
-    "loadMore": "Load More"
+    "pageTitle": "💰 എന്റെ വാലറ്റ്",
+    "subtitle": "നിങ്ങളുടെ ബാലൻസ്, റീഫണ്ടുകൾ, ബോണസ് ക്രെഡിറ്റുകൾ എന്നിവ കൈകാര്യം ചെയ്യുക",
+    "myConsultations": "← എന്റെ കൺസൾട്ടേഷനുകൾ",
+    "totalBalance": "ആകെ ബാലൻസ്",
+    "refundBalance": "റീഫണ്ട് ബാലൻസ്",
+    "bonusCredits": "ബോണസ് ക്രെഡിറ്റുകൾ",
+    "bonusTip": "ഡോക്ടർ റദ്ദാക്കിയതിനുള്ള ഖേദസൂചകമായി",
+    "paymentMode": "പേയ്മെന്റ് രീതി",
+    "simulated": "സിമുലേറ്റ് ചെയ്ത പേയ്മെന്റുകൾ",
+    "sandbox": "സാൻഡ്ബോക്സ് മോഡ്",
+    "realPayments": "യഥാർത്ഥ പേയ്മെന്റുകൾ",
+    "transactionHistory": "📋 ഇടപാട് ചരിത്രം",
+    "noTransactions": "ഇതുവരെ ഇടപാടുകളൊന്നുമില്ല",
+    "refundsAppearHere": "നിങ്ങളുടെ റീഫണ്ടുകളും ബോണസ് ക്രെഡിറ്റുകളും ഇവിടെ കാണാം.",
+    "loadMore": "കൂടുതൽ കാണുക"
   },
   "commissionAdmin": {
     "title": "കമ്മീഷൻ നിയമങ്ങൾ",
@@ -342,6 +342,31 @@
       "doctor_agreement": "ഡോക്ടർ കരാർ",
       "grievance_policy": "പരാതി പരിഹാര നയം",
       "disclaimer": "സേവന നിരാകരണം"
+    }
+  },
+  "walletWithdrawalsAdmin": {
+    "title": "ഉപഭോക്താക്കളുടെ വാലറ്റ് പിൻവലിക്കൽ",
+    "subtitle": "വളർത്തുമൃഗ ഉടമകളും കർഷകരും വാലറ്റ് ബാലൻസ് ബാങ്കിലേക്കോ UPI-യിലേക്കോ മാറ്റാൻ ആവശ്യപ്പെടുന്നു. ആവശ്യപ്പെട്ടപ്പോൾ തന്നെ തുക വാലറ്റിൽ നിന്ന് കുറഞ്ഞു; നിരസിച്ചാൽ അത് തിരികെ എത്തും.",
+    "filterLabel": "നില അനുസരിച്ച് അരിക്കുക",
+    "empty": "ഉപഭോക്താക്കളുടെ പിൻവലിക്കൽ അഭ്യർത്ഥനകളില്ല.",
+    "payUpi": "UPI-യിലേക്ക് പണമടയ്ക്കുക: {{upi}}",
+    "payBank": "ബാങ്കിലേക്ക് പണമടയ്ക്കുക: {{name}} · {{number}} · {{ifsc}}",
+    "reference": "റഫറൻസ്: {{ref}}",
+    "reason": "കാരണം: {{reason}}",
+    "approvedDone": "അഭ്യർത്ഥന അംഗീകരിച്ചു. ഉപഭോക്താവിനെ അറിയിച്ചിട്ടുണ്ട്.",
+    "settledDone": "പേയ്‌മെന്റ് രേഖപ്പെടുത്തി. ഉപഭോക്താവിനെ അറിയിച്ചിട്ടുണ്ട്.",
+    "rejectedDone": "അഭ്യർത്ഥന നിരസിച്ചു. തുക ഉപഭോക്താവിന്റെ വാലറ്റിൽ തിരിച്ചെത്തി, കാരണവും അറിയിച്ചിട്ടുണ്ട്.",
+    "rejectTitle": "പിൻവലിക്കൽ നിരസിക്കുക",
+    "rejectHint": "ലളിതമായ വാക്കുകളിൽ കാരണം പറയുക. ഉപഭോക്താവ് അത് വായിക്കും, മുഴുവൻ തുകയും അവരുടെ വാലറ്റിലേക്ക് തിരിച്ചെത്തും.",
+    "reasonLabel": "ഉപഭോക്താവിനെ കാണിക്കുന്ന കാരണം",
+    "loadFailed": "ഉപഭോക്താക്കളുടെ പിൻവലിക്കലുകൾ ലോഡ് ചെയ്യാനായില്ല. ഇന്റർനെറ്റ് പരിശോധിച്ച് വീണ്ടും ശ്രമിക്കുക.",
+    "actionFailed": "ഇത് പൂർത്തിയായില്ല, അതിനാൽ ഒന്നും മാറിയിട്ടില്ല. ദയവായി വീണ്ടും ശ്രമിക്കുക.",
+    "statuses": {
+      "requested": "അഭ്യർത്ഥിച്ചത്",
+      "approved": "അംഗീകരിച്ചത്",
+      "settled": "പണമടച്ചു",
+      "rejected": "നിരസിച്ചത്",
+      "cancelled": "റദ്ദാക്കി"
     }
   }
 }

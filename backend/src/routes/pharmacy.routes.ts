@@ -38,6 +38,61 @@ async function guardNetworkPharmacy(req: Request, res: Response, networkId: stri
   return true;
 }
 
+// ── Product kind, label withdrawal days, and the remembered "this prescription line is that stock item" link ──
+// (ledger WDR-051..053). The platform is neutral: the pharmacy types what is printed on ITS OWN product label; nothing here
+// is a medicine list, and the vet's prescription line - not the pharmacy's figure - is what the farmer is held to.
+const PRODUCT_KINDS = ['medicine', 'diet', 'supplement'];
+
+function readLabelFields(body: any): { error?: string; code?: string; kind?: string; milk?: number | null; meat?: number | null; hasMilk: boolean; hasMeat: boolean } {
+  const out: any = { hasMilk: 'withdrawal_milk_days' in (body || {}), hasMeat: 'withdrawal_meat_days' in (body || {}) };
+  if (body?.product_kind !== undefined && body.product_kind !== null) {
+    if (!PRODUCT_KINDS.includes(body.product_kind)) { out.error = 'Choose medicine, diet or supplement as the product kind.'; out.code = 'PH_KIND_INVALID'; return out; }
+    out.kind = body.product_kind;
+  }
+  for (const [key, field] of [['withdrawal_milk_days', 'milk'], ['withdrawal_meat_days', 'meat']] as const) {
+    if (!(key in (body || {}))) continue;
+    const v = body[key];
+    if (v === null || v === '') { out[field] = null; continue; }
+    const n = Number(v);
+    if (!Number.isInteger(n) || n < 0 || n > 365) {
+      out.error = 'Withdrawal days must be a whole number from 0 to 365, as printed on the product label. Leave it empty if you do not know.';
+      out.code = 'PH_DAYS_INVALID';
+      return out;
+    }
+    out[field] = n;
+  }
+  return out;
+}
+
+const lineKey = (name: unknown) => String(name || '').trim().toLowerCase().slice(0, 255);
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Attaches the pharmacy's remembered stock-item match (and whether its label days differ) to each prescription line. */
+async function withLineMatches(pharmacyId: string, rows: any[]): Promise<any[]> {
+  if (!rows.length) return rows;
+  const m = await database.query(
+    `SELECT lm.line_key, pm.id, pm.name, pm.product_kind, pm.withdrawal_milk_days, pm.withdrawal_meat_days
+       FROM pharmacy_line_matches lm JOIN pharmacy_medications pm ON pm.id = lm.med_id
+      WHERE lm.pharmacy_id = $1`, [pharmacyId]);
+  const byKey = new Map<string, any>(m.rows.map((r: any) => [r.line_key, r]));
+  const differ = (a: unknown, b: unknown) => a != null && b != null && Number(a) !== Number(b);
+  return rows.map(r => ({
+    ...r,
+    medications: (Array.isArray(r.medications) ? r.medications : []).map((l: any) => {
+      const hit = byKey.get(lineKey(l?.name));
+      if (!hit) return l;
+      return {
+        ...l,
+        stockMatch: {
+          medId: hit.id, name: hit.name, kind: hit.product_kind,
+          withdrawalMilkDays: hit.withdrawal_milk_days, withdrawalMeatDays: hit.withdrawal_meat_days,
+          differs: differ(hit.withdrawal_milk_days, l?.withdrawalMilkDays) || differ(hit.withdrawal_meat_days, l?.withdrawalMeatDays),
+        },
+      };
+    }),
+  }));
+}
+
 // Auto-discover pharmacies for the current user based on network membership
 router.get('/pharmacy/my-pharmacies', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   const authReq = req as any;
@@ -99,21 +154,6 @@ router.get('/pharmacy/my-pharmacies', authMiddleware, asyncHandler(async (req: R
 // ── Pharmacy Setup ──────────────────────────────────────────
 
 // List pharmacies for a network
-router.get('/networks/:networkId/pharmacies', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
-  const authReq = req as any;
-  const { networkId } = req.params;
-  if (!await guardNetworkPharmacy(req, res, networkId)) return;
-  const result = await database.query(
-    `SELECT hp.*, vh.name AS hospital_name, u.first_name || ' ' || u.last_name AS created_by_name
-     FROM hospital_pharmacies hp
-     LEFT JOIN vet_hospitals vh ON hp.hospital_id = vh.id
-     LEFT JOIN users u ON hp.created_by = u.id
-     WHERE hp.network_id = $1
-     ORDER BY hp.is_primary_pharmacy DESC, hp.pharmacy_name ASC`,
-    [networkId]
-  );
-  res.json(result.rows);
-}));
 
 // Create pharmacy
 router.post('/networks/:networkId/pharmacies', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
@@ -238,10 +278,12 @@ router.post('/networks/:networkId/medications', authMiddleware, asyncHandler(asy
   const authReq = req as any;
   const { name, generic_name, form, strength, unit, supplier_id, unit_cost, selling_price, min_stock_level, max_stock_level, reorder_point, reorder_quantity, manufacturer, registration_number, is_controlled, contraindications, side_effects, common_interactions } = req.body;
   if (!name) return res.status(400).json({ error: 'name is required' });
+  const label = readLabelFields(req.body);
+  if (label.error) return res.status(400).json({ success: false, message: label.error, error: { message: label.error, code: label.code } });
   const result = await database.query(
-    `INSERT INTO pharmacy_medications (network_id, name, generic_name, form, strength, unit, supplier_id, unit_cost, selling_price, min_stock_level, max_stock_level, reorder_point, reorder_quantity, manufacturer, registration_number, is_controlled, contraindications, side_effects, common_interactions, created_by)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) RETURNING *`,
-    [req.params.networkId, name, generic_name || null, form || 'tablet', strength || null, unit || 'unit', supplier_id || null, unit_cost || 0, selling_price || 0, min_stock_level || 10, max_stock_level || 500, reorder_point || 20, reorder_quantity || 100, manufacturer || null, registration_number || null, is_controlled || false, contraindications || [], side_effects || [], common_interactions || [], authReq.userId]
+    `INSERT INTO pharmacy_medications (network_id, name, generic_name, form, strength, unit, supplier_id, unit_cost, selling_price, min_stock_level, max_stock_level, reorder_point, reorder_quantity, manufacturer, registration_number, is_controlled, contraindications, side_effects, common_interactions, created_by, product_kind, withdrawal_milk_days, withdrawal_meat_days)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23) RETURNING *`,
+    [req.params.networkId, name, generic_name || null, form || 'tablet', strength || null, unit || 'unit', supplier_id || null, unit_cost || 0, selling_price || 0, min_stock_level || 10, max_stock_level || 500, reorder_point || 20, reorder_quantity || 100, manufacturer || null, registration_number || null, is_controlled || false, contraindications || [], side_effects || [], common_interactions || [], authReq.userId, label.kind || 'medicine', label.milk ?? null, label.meat ?? null]
   );
   res.status(201).json(result.rows[0]);
 }));
@@ -249,6 +291,8 @@ router.post('/networks/:networkId/medications', authMiddleware, asyncHandler(asy
 router.patch('/networks/:networkId/medications/:medId', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   if (!await guardNetworkPharmacy(req, res, req.params.networkId)) return;
   const { name, generic_name, form, strength, unit, supplier_id, unit_cost, selling_price, min_stock_level, max_stock_level, reorder_point, reorder_quantity, manufacturer, registration_number, is_controlled, is_active } = req.body;
+  const label = readLabelFields(req.body);
+  if (label.error) return res.status(400).json({ success: false, message: label.error, error: { message: label.error, code: label.code } });
   const result = await database.query(
     `UPDATE pharmacy_medications SET
        name = COALESCE($1, name), generic_name = COALESCE($2, generic_name),
@@ -259,9 +303,12 @@ router.patch('/networks/:networkId/medications/:medId', authMiddleware, asyncHan
        reorder_point = COALESCE($11, reorder_point), reorder_quantity = COALESCE($12, reorder_quantity),
        manufacturer = COALESCE($13, manufacturer), registration_number = COALESCE($14, registration_number),
        is_controlled = COALESCE($15, is_controlled), is_active = COALESCE($16, is_active),
+       product_kind = COALESCE($19, product_kind),
+       withdrawal_milk_days = CASE WHEN $20::boolean THEN $21::int ELSE withdrawal_milk_days END,
+       withdrawal_meat_days = CASE WHEN $22::boolean THEN $23::int ELSE withdrawal_meat_days END,
        updated_at = NOW()
      WHERE id = $17 AND network_id = $18 RETURNING *`,
-    [name, generic_name, form, strength, unit, supplier_id, unit_cost, selling_price, min_stock_level, max_stock_level, reorder_point, reorder_quantity, manufacturer, registration_number, is_controlled, is_active, req.params.medId, req.params.networkId]
+    [name, generic_name, form, strength, unit, supplier_id, unit_cost, selling_price, min_stock_level, max_stock_level, reorder_point, reorder_quantity, manufacturer, registration_number, is_controlled, is_active, req.params.medId, req.params.networkId, label.kind ?? null, label.hasMilk, label.milk ?? null, label.hasMeat, label.meat ?? null]
   );
   if (!result.rows[0]) return res.status(404).json({ error: 'Medication not found' });
   res.json(result.rows[0]);
@@ -459,14 +506,16 @@ router.get('/pharmacies/:pharmacyId/pending-prescriptions', authMiddleware, asyn
   const result = await database.query(
     `SELECT p.id, p.created_at, p.valid_until, p.instructions, p.medications, p.review_status,
             p.animal_id, p.veterinarian_id, p.pet_owner_id, p.consultation_id,
-            a.name AS pet_name, a.species AS animal_species, a.breed AS animal_breed,
+            COALESCE(a.name, g.name) AS pet_name, COALESCE(a.species, g.species) AS animal_species, a.breed AS animal_breed,
+            (p.group_id IS NOT NULL) AS is_group, p.head_count_treated,
             u.first_name || ' ' || u.last_name AS vet_name,
             po.first_name || ' ' || po.last_name AS owner_name,
             (SELECT STRING_AGG(med->>'name', ', ')
              FROM jsonb_array_elements(COALESCE(p.medications, '[]'::jsonb)) AS med
             ) AS medication_names
      FROM prescriptions p
-     JOIN animals a ON p.animal_id = a.id
+     LEFT JOIN animals a ON p.animal_id = a.id
+     LEFT JOIN animal_groups g ON p.group_id = g.id
      JOIN users u ON p.veterinarian_id = u.id
      LEFT JOIN users po ON p.pet_owner_id = po.id
      WHERE p.network_id = $1
@@ -475,7 +524,42 @@ router.get('/pharmacies/:pharmacyId/pending-prescriptions', authMiddleware, asyn
      ORDER BY p.created_at ASC`,
     [networkId]
   );
+  res.json(await withLineMatches(req.params.pharmacyId, result.rows));
+}));
+
+// The products a prescription line can be matched to: this pharmacy's network catalogue, active items only.
+router.get('/pharmacies/:pharmacyId/medications', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
+  const networkId = await guardPharmacy(req, res, req.params.pharmacyId);
+  if (!networkId) return;
+  const result = await database.query(
+    `SELECT id, name, strength, form, product_kind, withdrawal_milk_days, withdrawal_meat_days
+       FROM pharmacy_medications WHERE network_id = $1 AND is_active = true ORDER BY name ASC`,
+    [networkId]
+  );
   res.json(result.rows);
+}));
+
+// Remember (or forget) which of the pharmacy's own products a prescription line is. The next prescription of the same
+// medicine name shows that match at once. The pharmacist's own act; the network's catalogue is the only list it can point at.
+router.put('/pharmacies/:pharmacyId/line-matches', authMiddleware, roleMiddleware(['pharmacist', 'admin']), asyncHandler(async (req: Request, res: Response) => {
+  const networkId = await guardPharmacy(req, res, req.params.pharmacyId);
+  if (!networkId) return;
+  const key = lineKey(req.body?.lineName);
+  if (!key) return res.status(400).json({ success: false, message: 'Say which prescription line this is.', error: { message: 'Say which prescription line this is.', code: 'PH_LINE_REQUIRED' } });
+  const medId = req.body?.medId;
+  if (!medId) {
+    await database.query(`DELETE FROM pharmacy_line_matches WHERE pharmacy_id = $1 AND line_key = $2`, [req.params.pharmacyId, key]);
+    return res.json({ success: true, data: { lineKey: key, medId: null } });
+  }
+  if (typeof medId !== 'string' || !UUID_RE.test(medId)) return res.status(400).json({ success: false, message: 'Choose one of the products in your catalogue.', error: { message: 'Choose one of the products in your catalogue.', code: 'PH_PRODUCT_INVALID' } });
+  const med = await database.query(`SELECT 1 FROM pharmacy_medications WHERE id = $1 AND network_id = $2 AND is_active = true`, [medId, networkId]);
+  if (!med.rows[0]) return res.status(404).json({ success: false, message: 'That product is not in your network\'s catalogue. Add it in the Catalogue tab first.', error: { message: 'That product is not in your network\'s catalogue. Add it in the Catalogue tab first.', code: 'PH_PRODUCT_MISSING' } });
+  await database.query(
+    `INSERT INTO pharmacy_line_matches (pharmacy_id, line_key, med_id, created_by) VALUES ($1, $2, $3, $4)
+     ON CONFLICT (pharmacy_id, line_key) DO UPDATE SET med_id = EXCLUDED.med_id, created_by = EXCLUDED.created_by, updated_at = NOW()`,
+    [req.params.pharmacyId, key, medId, (req as any).userId]
+  );
+  res.json({ success: true, data: { lineKey: key, medId } });
 }));
 
 // Submit prescription review - pharmacist or admin only, scoped to their network
@@ -518,7 +602,7 @@ router.post('/prescriptions/:prescriptionId/review', authMiddleware, roleMiddlew
   if (review_status === 'rejected' || review_status === 'needs_clarification') {
     try {
       const rxRow = await database.query(
-        `SELECT p.veterinarian_id, a.name AS animal_name FROM prescriptions p LEFT JOIN animals a ON a.id=p.animal_id WHERE p.id=$1`,
+        `SELECT p.veterinarian_id, COALESCE(a.name, g.name) AS animal_name FROM prescriptions p LEFT JOIN animals a ON a.id=p.animal_id LEFT JOIN animal_groups g ON g.id=p.group_id WHERE p.id=$1`,
         [req.params.prescriptionId]
       );
       if (rxRow.rows[0]) {
@@ -569,7 +653,8 @@ router.get('/pharmacies/:pharmacyId/ready-for-dispensing', authMiddleware, async
   const result = await database.query(
     `SELECT p.id, p.created_at, p.valid_until, p.instructions, p.medications, p.review_status,
             p.animal_id, p.veterinarian_id, p.pet_owner_id, p.consultation_id,
-            a.name AS pet_name, a.species AS animal_species, a.breed AS animal_breed,
+            COALESCE(a.name, g.name) AS pet_name, COALESCE(a.species, g.species) AS animal_species, a.breed AS animal_breed,
+            (p.group_id IS NOT NULL) AS is_group, p.head_count_treated,
             u.first_name || ' ' || u.last_name AS vet_name,
             po.first_name || ' ' || po.last_name AS owner_name,
             dr.id AS dispensing_record_id, dr.dispensing_status,
@@ -577,7 +662,8 @@ router.get('/pharmacies/:pharmacyId/ready-for-dispensing', authMiddleware, async
              FROM jsonb_array_elements(COALESCE(p.medications, '[]'::jsonb)) AS med
             ) AS medication_names
      FROM prescriptions p
-     JOIN animals a ON p.animal_id = a.id
+     LEFT JOIN animals a ON p.animal_id = a.id
+     LEFT JOIN animal_groups g ON p.group_id = g.id
      JOIN users u ON p.veterinarian_id = u.id
      LEFT JOIN users po ON p.pet_owner_id = po.id
      LEFT JOIN dispensing_records dr ON dr.prescription_id = p.id AND dr.pharmacy_id = $1
@@ -588,7 +674,7 @@ router.get('/pharmacies/:pharmacyId/ready-for-dispensing', authMiddleware, async
      ORDER BY p.created_at ASC`,
     [req.params.pharmacyId, networkId]
   );
-  res.json(result.rows);
+  res.json(await withLineMatches(req.params.pharmacyId, result.rows));
 }));
 
 // Create dispensing record
@@ -650,7 +736,7 @@ router.post('/dispensing', authMiddleware, asyncHandler(async (req: Request, res
   // Notify pet owner that medication is ready/dispensed
   try {
     const rxRow = await database.query(
-      `SELECT p.pet_owner_id, a.name AS animal_name FROM prescriptions p LEFT JOIN animals a ON a.id=p.animal_id WHERE p.id=$1`,
+      `SELECT p.pet_owner_id, COALESCE(a.name, g.name) AS animal_name FROM prescriptions p LEFT JOIN animals a ON a.id=p.animal_id LEFT JOIN animal_groups g ON g.id=p.group_id WHERE p.id=$1`,
       [prescription_id]
     );
     if (rxRow.rows[0]?.pet_owner_id) {
@@ -696,7 +782,8 @@ router.get('/pharmacies/:pharmacyId/dispensing-history', authMiddleware, asyncHa
   const limit = Math.min(parseInt(req.query.limit as string) || 50, 200);
   const result = await database.query(
     `SELECT dr.*, p.medications AS prescription_medications,
-            a.name AS animal_name, a.species AS animal_species,
+            COALESCE(a.name, g.name) AS animal_name, COALESCE(a.species, g.species) AS animal_species,
+            (p.group_id IS NOT NULL) AS is_group,
             u.first_name || ' ' || u.last_name AS pharmacist_name,
             po.first_name || ' ' || po.last_name AS owner_name,
             v.first_name || ' ' || v.last_name AS vet_name,
@@ -706,7 +793,8 @@ router.get('/pharmacies/:pharmacyId/dispensing-history', authMiddleware, asyncHa
              WHERE dli.dispensing_record_id = dr.id) AS line_items
      FROM dispensing_records dr
      JOIN prescriptions p ON dr.prescription_id = p.id
-     JOIN animals a ON p.animal_id = a.id
+     LEFT JOIN animals a ON p.animal_id = a.id
+     LEFT JOIN animal_groups g ON p.group_id = g.id
      LEFT JOIN users po ON p.pet_owner_id = po.id
      LEFT JOIN users v ON p.veterinarian_id = v.id
      JOIN users u ON dr.pharmacist_id = u.id

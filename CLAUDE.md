@@ -24,6 +24,15 @@ sends a user-readable `message`; the client shows it, else a translated, specifi
 needs the owner's decision (e.g. whether to reveal that a farm exists to someone with no access) must be
 raised to the owner explicitly, not decided silently.
 
+## Mandatory: no one reaches another person's data (H15)
+Every route that takes an animal id (path, query or body) names its gate ON THE ROUTE: `requireAnimal(...)`
+(the platform rule in `services/AnimalAccessService.ts`: owner, farm team, connected vet, network, consent,
+admin) or, for one record addressed by its own id, `requireRecordAccess(table)` - the record's own animal decides,
+never an id from the request body. A role check is not an ownership check; "any vet" or "any signed-in user"
+is never enough. `backend/tests/unit/routeAccess.guard.test.ts` fails the build on an ungated route (its
+allowlist may only shrink) and runtime-verify PHASE 6f probes every animal endpoint as a stranger and an
+unbooked vet. New resource types follow the same pattern: one service decides, every route names it.
+
 ## Tech stack
 Backend: Node 18 + Express + TypeScript, PostgreSQL (`gen_random_uuid()`), Redis, Socket.IO, JWT.
 Frontend: React 18 + TypeScript + Vite, CSS modules are **global** (no scoping — see
@@ -126,6 +135,11 @@ deferred gap (see `codebase-audit-2026-08-03` in memory), not something to paper
 Adding a new module's translations: add a new module file per locale (don't grow an existing
 one), per the `add-module` skill.
 
+## Project agents (`.claude/agents/`) and requirement ledgers (H16)
+`requirements-analyst` (before code) → `domain-reviewer` → `journey-tester` → `completeness-auditor` (verdict) run
+inside `feature-delivery`; the builder never marks their own work done. Every planned module keeps
+`docs/modules/<module>-ledger.md`; rows never disappear (guard `frontend/src/guards/requirementsLedger.guard.test.ts`).
+
 ## Project skills (`.claude/skills/`)
 Invoke these for the workflows they cover rather than improvising each time:
 - `feature-delivery` — **the default pipeline for any new feature/enhancement/module request**:
@@ -158,6 +172,9 @@ its 40-item case **before** coding it (feature-delivery Phase 2).
   there says which single file to edit for any UI/UX change.
 - `docs/modules/marketplace-ux-plan.md` - marketplace UX overhaul (2026-11-18): decisions, phases done, open items.
 - `docs/modules/routing.md` - route guards, deep links, session expiry, unknown addresses; one place decides access.
+- `docs/modules/nutrition.md` - animal nutrition (plan: `docs/NUTRITION_PLAN.md`): one panel for every role,
+  engine-only numbers, `weight_history` is the one body-measurement history, flag `nutrition.enabled`.
+- `docs/modules/orphans-ledger.md` + `orphans-fix-plan.md` - routes, client methods and columns with no screen or reader (2026-11-24 audit, 193 rows) and the order to fix them; nothing ships without its screen and a reader.
 - `docs/modules/farm-profile.md` — farm profile engine: one resolver decides which fields, records
   and events apply per species/class/group type; never branch on a species name in code.
 - **Active initiative:** `docs/FARM_MANAGEMENT_PLAN.md` — farm management realignment (all farm

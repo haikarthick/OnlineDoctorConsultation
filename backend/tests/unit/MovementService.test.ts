@@ -23,7 +23,7 @@ describe('MovementService', () => {
     it('should create a movement record', async () => {
       const movement = { id: 'mock-uuid', enterprise_id: 'e1', animal_id: 'a1', from_location_id: 'l1', to_location_id: 'l2', movement_type: 'transfer', reason: 'Rotation', recorded_by: 'u1' };
       (database.query as jest.Mock)
-        .mockResolvedValueOnce({ rows: [{ milk: null, meat: null }] }) // withdrawal status check
+        .mockResolvedValueOnce({ rows: [] }) // withdrawal status check (no treatment holds anything back)
         .mockResolvedValueOnce({ rows: [{}] })          // animal is on the farm
         .mockResolvedValueOnce({ rows: [{}] })          // from-place is on the farm
         .mockResolvedValueOnce({ rows: [{}] })          // to-place is on the farm
@@ -38,7 +38,7 @@ describe('MovementService', () => {
   describe('farm boundaries and decisions', () => {
     it('refuses an animal that is not on the farm, in words, and writes nothing', async () => {
       (database.query as jest.Mock)
-        .mockResolvedValueOnce({ rows: [{ milk: null, meat: null }] }) // withdrawal status check
+        .mockResolvedValueOnce({ rows: [] }) // withdrawal status check (no treatment holds anything back)
         .mockResolvedValueOnce({ rows: [] });                           // animal is NOT on the farm
       await expect(movementService.createMovement('u1', { enterpriseId: 'e1', animalId: 'other', toLocationId: 'l2', movementType: 'transfer' }))
         .rejects.toThrow(/not on this farm/);
@@ -75,16 +75,4 @@ describe('MovementService', () => {
     });
   });
 
-  describe('getMovement', () => {
-    it('should return a movement by id', async () => {
-      (database.query as jest.Mock).mockResolvedValueOnce({ rows: [snakeMovement] });
-      const result = await movementService.getMovement('m1');
-      expect(result).toEqual(expect.objectContaining({ id: 'm1', animalId: 'a1', fromLocationId: 'l1', toLocationId: 'l2' }));
-    });
-
-    it('should throw NotFoundError if not found', async () => {
-      (database.query as jest.Mock).mockResolvedValueOnce({ rows: [] });
-      await expect(movementService.getMovement('nonexistent')).rejects.toThrow();
-    });
-  });
 });

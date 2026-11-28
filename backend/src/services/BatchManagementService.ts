@@ -1,6 +1,7 @@
 import database from '../utils/database';
+import WithdrawalService from './withdrawal/WithdrawalService';
 import logger from '../utils/logger';
-import { DatabaseError, ValidationError, NotFoundError } from '../utils/errors';
+import { DatabaseError, ValidationError, NotFoundError, CodedError } from '../utils/errors';
 import { v4 as uuidv4 } from 'uuid';
 
 /**
@@ -16,6 +17,8 @@ import { v4 as uuidv4 } from 'uuid';
  *   3. Lifetime history - an animal promoted out of a batch keeps that history by MEMBERSHIP,
  *      not by copying rows. getAnimalLifetimeHistory() composes it at read time.
  */
+
+export const POPULATION_EVENT_TYPES: string[] = ['placement', 'hatch', 'mortality', 'cull', 'sale', 'transfer_in', 'transfer_out', 'promotion', 'adjustment'];
 
 export type PopulationEventType =
   | 'placement' | 'hatch' | 'mortality' | 'cull' | 'sale'
@@ -36,6 +39,8 @@ export class BatchManagementService {
   async openCycle(data: {
     groupId: string; name?: string; species?: string; breed?: string;
     placedCount: number; startedAt?: string; notes?: string; userId: string;
+    /** How old the animals were on arrival (pullets bought at 18 weeks, weaners at 60 days): feeding counts from birth. */
+    ageAtPlacementDays?: number | null;
   }) {
     if (!Number.isInteger(data.placedCount) || data.placedCount < 0) {
       throw new ValidationError('placedCount must be a non-negative whole number');
@@ -67,10 +72,11 @@ export class BatchManagementService {
       const cycleId = uuidv4();
       await client.query(
         `INSERT INTO group_cycles (id, group_id, cycle_number, name, species, breed,
-                                   placed_count, current_count, started_at, notes, created_by)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$7,COALESCE($8::date, CURRENT_DATE),$9,$10)`,
+                                   placed_count, current_count, started_at, notes, created_by, age_at_placement_days)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$7,COALESCE($8::date, CURRENT_DATE),$9,$10,$11)`,
         [cycleId, data.groupId, nextNumber.rows[0].n, data.name || null, data.species || null,
-         data.breed || null, data.placedCount, data.startedAt || null, data.notes || null, data.userId]
+         data.breed || null, data.placedCount, data.startedAt || null, data.notes || null, data.userId,
+         Number.isFinite(Number(data.ageAtPlacementDays)) && Number(data.ageAtPlacementDays) >= 0 ? Math.round(Number(data.ageAtPlacementDays)) : null]
       );
 
       if (data.placedCount > 0) {
@@ -197,8 +203,15 @@ export class BatchManagementService {
     groupId: string; cycleId?: string | null; eventType: PopulationEventType;
     quantity: number; eventDate?: string; reason?: string; sourceRef?: string; userId: string;
   }) {
+    if (!POPULATION_EVENT_TYPES.includes(data.eventType)) {
+      throw new ValidationError('That kind of head-count change is not recognised.');
+    }
     if (!Number.isInteger(data.quantity) || data.quantity === 0) {
       throw new ValidationError('quantity must be a non-zero whole number');
+    }
+    // A correction changes the count with no animal arriving or leaving, so it must say why (it is what an auditor reads later).
+    if (data.eventType === 'adjustment' && !String(data.reason || '').trim()) {
+      throw new ValidationError('Say why you are correcting the count, for example "recounted the shed".');
     }
     const magnitude = Math.abs(data.quantity);
     const signed = NEGATIVE_EVENTS.includes(data.eventType) ? -magnitude
@@ -213,7 +226,11 @@ export class BatchManagementService {
       if (!grp.rows.length) throw new NotFoundError('Animal group not found');
 
       let cycleId = data.cycleId ?? null;
-      if (!cycleId) {
+      if (cycleId) {
+        // A cycle named by the request must be THIS group's own: its count is changed below.
+        const own = await client.query(`SELECT 1 FROM group_cycles WHERE id = $1 AND group_id = $2`, [cycleId, data.groupId]);
+        if (!own.rows.length) throw new ValidationError('That batch does not belong to this group.');
+      } else {
         const active = await client.query(
           `SELECT id FROM group_cycles WHERE group_id = $1 AND status = 'active' LIMIT 1`, [data.groupId]
         );
@@ -296,37 +313,16 @@ export class BatchManagementService {
    * Consulted before movement and before issuing slaughter/export certificates (Phase 2).
    */
   async getWithdrawalStatus(subject: { animalId?: string; groupId?: string }) {
-    const col = subject.groupId ? 'group_id' : 'animal_id';
-    const id = subject.groupId || subject.animalId;
-    if (!id) throw new ValidationError('An animalId or groupId is required');
-
-    const r = await database.query(
-      `SELECT MAX(withdrawal_until_milk) AS milk, MAX(withdrawal_until_meat) AS meat
-         FROM medical_records
-        WHERE ${col} = $1
-          AND (withdrawal_until_milk >= CURRENT_DATE OR withdrawal_until_meat >= CURRENT_DATE)`,
-      [id]
-    );
-    const milk = r.rows[0]?.milk || null;
-    const meat = r.rows[0]?.meat || null;
-    return {
-      milkUntil: milk, meatUntil: meat,
-      milkActive: !!milk, meatActive: !!meat,
-      active: !!milk || !!meat,
-    };
+    if (!subject.animalId && !subject.groupId) throw new ValidationError('An animalId or groupId is required');
+    // One answer for every screen: WithdrawalService (prescriptions + the farmer's own treatments).
+    return WithdrawalService.status(subject);
   }
 
   /**
-   * Refuse an action that would put treated animals into the food chain before their withdrawal
-   * period has run.
-   *
-   * `kind` picks which withdrawal applies: slaughter and meat export are governed by the MEAT
-   * period, milk collection by the MILK period, and a general movement by either - an animal
-   * still under any withdrawal should not leave the holding unannounced.
-   *
-   * This is the point of Phase 1 recording the dates: without an interlock the obligation is
-   * merely written down, and a batch treatment that never reaches the movement and certificate
-   * paths is a food-safety hole rather than a feature.
+   * Refuse an action that would put treated animals into the food chain before their withdrawal has run (slaughter and meat
+   * export: the MEAT period; milk collection: the MILK period; any other movement: either). A legal interlock on movement and
+   * certificates, so it blocks - the warn-and-confirm rule is for the farmer's own milk entry and sale. Reads the one
+   * withdrawal service.
    */
   async assertNotUnderWithdrawal(
     subject: { animalId?: string; groupId?: string },
@@ -334,30 +330,15 @@ export class BatchManagementService {
   ): Promise<void> {
     if (!subject.animalId && !subject.groupId) return;
     const status = await this.getWithdrawalStatus(subject);
-
     const blockingMeat = (kind === 'meat' || kind === 'any') && status.meatActive;
     const blockingMilk = (kind === 'milk' || kind === 'any') && status.milkActive;
     if (!blockingMeat && !blockingMilk) return;
-
+    const what = blockingMeat ? 'meat' : 'milk or eggs';
     const until = blockingMeat ? status.meatUntil : status.milkUntil;
-    const what = blockingMeat ? 'meat' : 'milk';
-    const on = until ? new Date(until).toISOString().slice(0, 10) : 'an unknown date';
     throw new ValidationError(
-      `Blocked: this ${subject.groupId ? 'group' : 'animal'} is under a ${what} withdrawal period until ${on}. ` +
-      `Treated animals must not enter the food chain before it ends.`
+      `This ${subject.groupId ? 'group' : 'animal'} is under a ${what} withdrawal until ${until}, so this cannot go ahead yet. ` +
+      `Treated animals must not enter the food chain before the withdrawal ends. Try again after that date, or ask your vet.`
     );
-  }
-
-  /** treatment date + withdrawal days, or null when the medication declares none. */
-  computeWithdrawalDates(eventDate: string, milkDays?: number | null, meatDays?: number | null) {
-    const base = new Date(eventDate);
-    const add = (days?: number | null) => {
-      if (days == null || days <= 0) return null;
-      const d = new Date(base);
-      d.setDate(d.getDate() + days);
-      return d.toISOString().slice(0, 10);
-    };
-    return { withdrawalUntilMilk: add(milkDays), withdrawalUntilMeat: add(meatDays) };
   }
 
   // ═══ FLOCK HEALTH METRICS ══════════════════════════════════════════════════
@@ -407,7 +388,7 @@ export class BatchManagementService {
                 COALESCE(SUM(head_count_treated), 0) AS treated
            FROM medical_records WHERE cycle_id = $1`, [cycle.id]
       ),
-      database.query(`SELECT COUNT(*) AS c FROM vaccination_records WHERE cycle_id = $1`, [cycle.id]),
+      database.query(`SELECT COUNT(*) AS c FROM vaccination_records WHERE cycle_id = $1 AND entered_by_mistake_at IS NULL`, [cycle.id]),
     ]);
 
     const mortality = Number(losses.rows[0]?.mortality || 0);
@@ -524,8 +505,23 @@ export class BatchManagementService {
   }) {
     try {
       return await database.transaction(async (client: any) => {
+      // H15: the animal named in the request must be on THIS group's own farm (never another farm's animal), and a bird that was
+      // already kept as an individual cannot be taken out of the count a second time.
+      const subject = await client.query(
+        `SELECT a.enterprise_id, a.origin_group_id, g.enterprise_id AS group_enterprise
+           FROM animals a, animal_groups g WHERE a.id = $1 AND g.id = $2`, [data.animalId, data.groupId]
+      );
+      if (!subject.rows.length || !subject.rows[0].group_enterprise || subject.rows[0].enterprise_id !== subject.rows[0].group_enterprise) {
+        throw new CodedError(403, 'BM_ANIMAL_NOT_ON_FARM', 'That animal is not on this farm, so it cannot be kept from this group.');
+      }
+      if (subject.rows[0].origin_group_id) {
+        throw new CodedError(409, 'BM_ALREADY_KEPT', 'This animal was already kept as an individual.');
+      }
       let cycleId = data.cycleId ?? null;
-      if (!cycleId) {
+      if (cycleId) {
+        const own = await client.query(`SELECT 1 FROM group_cycles WHERE id = $1 AND group_id = $2`, [cycleId, data.groupId]);
+        if (!own.rows.length) throw new ValidationError('That batch does not belong to this group.');
+      } else {
         const active = await client.query(
           `SELECT id FROM group_cycles WHERE group_id = $1 AND status = 'active' LIMIT 1`, [data.groupId]
         );
@@ -583,6 +579,7 @@ export class BatchManagementService {
       return { animalId: data.animalId, groupId: data.groupId, cycleId };
       });
     } catch (err: any) {
+      if (err instanceof ValidationError || err instanceof CodedError) throw err;
       throw new DatabaseError('Error promoting animal from batch', { originalError: err.message });
     }
   }

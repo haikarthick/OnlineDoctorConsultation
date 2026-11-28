@@ -1,3 +1,4 @@
+import { sendWithWithdrawalConfirm } from '../utils/withdrawal'
 import React, { useState, useEffect, useCallback, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -30,6 +31,7 @@ import { PricesTab } from '../components/marketplace/PricesTab'
 import { AdminPanel } from '../components/marketplace/AdminPanel'
 
 import { userMessage } from '../utils/userMessage'
+import { rememberUpload, commitUploads } from '../utils/uploadedFiles'
 // The empty sell form. A new one each call so a published listing never leaks values into the next.
 const blankSellForm = (): Record<string, any> => ({
     title: '', description: '', category: 'animal', listingType: 'fixed_price', price: '', quantity: '1', unit: 'head', condition: 'new', location: '', tags: '',
@@ -400,6 +402,7 @@ const Marketplace: React.FC = () => {
         return
       }
       const res = await apiService.uploadVideoFile(toUpload, 'marketplace')
+      rememberUpload(res)
       const url = res.url || res.fileUrl
       if (url) { sf('videoUrl', url); setSuccessMsg(t('marketplace.sell.videoUploaded')) }
     } catch (err: any) {
@@ -499,10 +502,12 @@ const Marketplace: React.FC = () => {
       // Normalize enum fields to lowercase to match Joi schema
       if (payload.gender) payload.gender = (payload.gender as string).toLowerCase()
       if (payload.species) payload.species = (payload.species as string).toLowerCase()
-      await apiService.createMarketplaceListing(payload)
+      // An animal still under a meat withdrawal: the server warns, the seller confirms or stops.
+      await sendWithWithdrawalConfirm(confirmWithdrawal => apiService.createMarketplaceListing(confirmWithdrawal ? { ...payload, confirmWithdrawal } : payload), t)
       // Animal-category listings go through admin review before appearing publicly
       const needsReview = ['animal', 'semen_embryo'].includes(payload.category)
       setSuccessMsg(needsReview ? t('marketplace.deal.submittedForReview') : t('marketplace.listingCreated'))
+      commitUploads()
       setSellForm(blankSellForm())
       clearSellDraft()
       setSelectedAnimalId('')
@@ -585,6 +590,7 @@ const Marketplace: React.FC = () => {
         const file = await compressImage(original)
         if (file.size > MAX_IMAGE_SIZE_MB * 1024 * 1024) { failed++ } else {
           const res = await apiService.uploadImageFile(file, 'marketplace')
+          rememberUpload(res)
           const url = res.url || res.fileUrl
           if (url) setSellForm((prev: Record<string, any>) => ({ ...prev, images: [...(prev.images || []), url].slice(0, MAX_LISTING_IMAGES) }))
           else failed++
@@ -683,6 +689,15 @@ const Marketplace: React.FC = () => {
       setSuccessMsg(t('marketplace.deal.dealCancelled'))
       fetchOrders(orderRole); fetchListings(); fetchDashboard()
     } catch (e: any) { setError(userMessage(e)) }
+  }
+
+  const [respondingInquiryId, setRespondingInquiryId] = useState<string | null>(null)
+  // The seller answers an inquiry; sharing the phone is their choice, made per answer (the number stays masked until they do).
+  const respondInquiry = async (inquiryId: string, revealContact: boolean) => {
+    if (respondingInquiryId) return
+    setRespondingInquiryId(inquiryId); setError('')
+    try { await apiService.respondToInquiry(inquiryId, revealContact); setSuccessMsg(t('marketplace.orders.inquiryAnswered')); await fetchInquiries('seller') }
+    catch (e: any) { setError(userMessage(e, 'marketplace.errors.generic')) } finally { setRespondingInquiryId(null) }
   }
 
   const fetchInquiries = async (role: 'buyer' | 'seller' = orderRole) => {
@@ -1018,6 +1033,7 @@ const Marketplace: React.FC = () => {
           speciesLabel={speciesLabel} formatCurrency={formatCurrency}
           dealPaymentMethod={dealPaymentMethod} onDealPaymentMethodChange={handleDealPaymentMethodChange}
           onConfirmDeal={confirmDeal} onCancelDeal={cancelDeal} t={t}
+          onRespondInquiry={respondInquiry} respondingInquiryId={respondingInquiryId}
         />
       )}
 
