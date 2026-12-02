@@ -184,6 +184,11 @@ export const hospitalApi = {
     const response = await sharedClient.get(`/hospital-networks/${networkId}/dashboard`)
     return response.data
   },
+  /** What the signed-in person may do in this network (the server's own permission matrix). */
+  async getMyNetworkActions(networkId: string) {
+    const response = await sharedClient.get(`/hospital-networks/${networkId}/my-actions`)
+    return response.data
+  },
   async listNetworkHospitals(networkId: string, limit = 100) {
     const response = await sharedClient.get(`/hospital-networks/${networkId}/hospitals`, { params: { limit } })
     return response.data

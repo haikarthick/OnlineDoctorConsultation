@@ -235,7 +235,19 @@ router.delete('/workforce/shifts/:id', authMiddleware, requireFarmRecord('shift_
 // ─── Staff & Workflow Management ─────────────────────
 // Animal Search & Medical Summary (for workflow integration)
 // Walk-in intake search is for clinical staff only (it used to answer any signed-in user).
-router.get('/workflow/animals/search', authMiddleware, roleMiddleware(['veterinarian', 'hospital_staff', 'corporate_admin', 'admin']), asyncHandler((req: Request, res: Response) => StaffWorkflowController.searchAnimals(req, res)));
+// It finds the chosen hospital's OWN patients only. A hospital is named only by someone who works for it (or its network);
+// with none named, the search covers the hospitals the person works for. Only a platform admin searches everything.
+router.get('/workflow/animals/search', authMiddleware, roleMiddleware(['veterinarian', 'hospital_staff', 'corporate_admin', 'admin']), asyncHandler(async (req: Request, res: Response) => {
+  const hospitalId = req.query.hospitalId;
+  if (hospitalId !== undefined && hospitalId !== '') {
+    if (typeof hospitalId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(hospitalId)) {
+      return res.json({ data: [] });
+    }
+    req.params.hospitalId = hospitalId;
+    if (!await checkInpatientNetworkAccess(req, res)) return;
+  }
+  return StaffWorkflowController.searchAnimals(req, res);
+}));
 // Owner-approved fix 2026-11-22: this had no check at all - any signed-in user could read any animal's summary.
 router.get('/workflow/animals/:animalId/medical-summary', authMiddleware, requireAnimalAccess('params:animalId', 'workflow_summary'), requireAnimal('params:animalId'), asyncHandler((req: Request, res: Response) => StaffWorkflowController.getAnimalMedicalSummary(req, res)));
 // Staff Positions
@@ -330,7 +342,7 @@ async function standaloneHospitalPeople(hospitalId: string, userId: string, res:
     [hospitalId, userId]);
   if (mine.rows.length) return true;
   const message = 'This belongs to a hospital you do not work for, so nothing was shown or changed. Ask the hospital to add you to its team.';
-  res.status(403).json({ success: false, message, error: { message, code: 'RECORD_ACCESS_DENIED' } });
+  res.status(403).json({ success: false, message, error: { message, code: 'HOSPITAL_NOT_YOURS' } });
   return false;
 }
 
@@ -371,7 +383,7 @@ async function checkResourceNetworkAccess(req: Request, res: Response, table: st
     if (r && (r.from_vet_id === userId || r.to_vet_id === userId)) return true; // the two doctors on it
     if (!hospitalId) { // a referral with no hospital (or no such referral) is only theirs
       const message = 'Only the doctors on this referral can change it, so nothing was changed. Open the referrals sent by you or to you.';
-      res.status(403).json({ success: false, message, error: { message, code: 'RECORD_ACCESS_DENIED' } });
+      res.status(403).json({ success: false, message, error: { message, code: 'REFERRAL_NOT_YOURS' } });
       return false;
     }
   }

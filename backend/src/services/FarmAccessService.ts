@@ -56,20 +56,20 @@ export function roleCan(role: FarmRole | null, action: FarmAction): boolean {
 }
 
 /** What a refusal says, in words the person can act on (what, why, next step). */
-function refusalFor(role: FarmRole, action: FarmAction): string {
+function refusalFor(role: FarmRole, action: FarmAction): { message: string; code: string } {
   const who = ROLE_WORDS[role];
   switch (action) {
     case 'record':
     case 'clinical':
-      return `Your role on this farm (${who}) lets you see it but not add or change anything. Ask the farm owner or a manager if you need to.`;
+      return { code: 'FARM_ROLE_RECORD', message: `Your role on this farm (${who}) lets you see it but not add or change anything. Ask the farm owner or a manager if you need to.` };
     case 'manage_farm':
-      return `Your role on this farm (${who}) does not include changing the farm's settings. Ask the farm owner or a manager.`;
+      return { code: 'FARM_ROLE_MANAGE_FARM', message: `Your role on this farm (${who}) does not include changing the farm's settings. Ask the farm owner or a manager.` };
     case 'manage_team':
-      return `Your role on this farm (${who}) does not include adding or removing people. Ask the farm owner or a manager.`;
+      return { code: 'FARM_ROLE_MANAGE_TEAM', message: `Your role on this farm (${who}) does not include adding or removing people. Ask the farm owner or a manager.` };
     case 'change_roles':
-      return 'Only the farm owner can change a person\'s role or make someone a manager.';
+      return { code: 'FARM_ROLE_CHANGE_ROLES', message: 'Only the farm owner can change a person\'s role or make someone a manager.' };
     default:
-      return NO_ACCESS_MESSAGE;
+      return { code: 'FARM_NO_ACCESS', message: NO_ACCESS_MESSAGE };
   }
 }
 
@@ -103,8 +103,11 @@ class FarmAccessService {
   async assert(enterpriseId: string, actor: Actor, action: FarmAction): Promise<FarmRole | null> {
     if (actor.role === 'admin') return null;
     const role = await this.roleOf(enterpriseId, actor.userId);
-    if (!role) throw new ForbiddenError(NO_ACCESS_MESSAGE);
-    if (!roleCan(role, action)) throw new ForbiddenError(refusalFor(role, action));
+    if (!role) throw new ForbiddenError(NO_ACCESS_MESSAGE, 'FARM_NO_ACCESS');
+    if (!roleCan(role, action)) {
+      const refusal = refusalFor(role, action);
+      throw new ForbiddenError(refusal.message, refusal.code, { role });
+    }
     return role;
   }
 
@@ -216,18 +219,18 @@ class FarmAccessService {
       throw new ValidationError('That is not a role on this farm. Choose owner, manager, supervisor, worker, farm vet or viewer.');
     }
     if (change.newRole === 'owner') {
-      throw new ForbiddenError('A farm has one owner. To hand the farm to someone else, transfer ownership instead.');
+      throw new ForbiddenError('A farm has one owner. To hand the farm to someone else, transfer ownership instead.', 'FARM_ONE_OWNER');
     }
     if (change.targetRole === 'owner') {
-      throw new ForbiddenError("The farm owner's place on the team cannot be changed or removed here.");
+      throw new ForbiddenError("The farm owner's place on the team cannot be changed or removed here.", 'FARM_OWNER_SEAT_FIXED');
     }
     if (actor === 'owner') return;
-    if (!roleCan(actor, 'manage_team')) throw new ForbiddenError(refusalFor(actor, 'manage_team'));
-    if (change.kind === 'change_role') throw new ForbiddenError(refusalFor(actor, 'change_roles'));
+    if (!roleCan(actor, 'manage_team')) { const r = refusalFor(actor, 'manage_team'); throw new ForbiddenError(r.message, r.code, { role: actor }); }
+    if (change.kind === 'change_role') { const r = refusalFor(actor, 'change_roles'); throw new ForbiddenError(r.message, r.code, { role: actor }); }
     // A manager adds or removes only the people below them.
     const concerned = change.kind === 'add' ? (change.newRole as FarmRole | null | undefined) : change.targetRole;
     if (!concerned || !MANAGER_MAY_HANDLE.includes(concerned)) {
-      throw new ForbiddenError('Managers can add and remove supervisors, workers, viewers and farm vets. Only the farm owner can add or remove a manager.');
+      throw new ForbiddenError('Managers can add and remove supervisors, workers, viewers and farm vets. Only the farm owner can add or remove a manager.', 'FARM_MANAGER_LIMITS');
     }
   }
 }

@@ -11872,3 +11872,39 @@
 </details>
 
 ---
+
+## 2026-12-02 15:05 · `34a3afb` · OTHER
+
+**Commit:** feat(security): ids in a request must belong together across prescriptions, certificates, records, video, schedules, referrals and hospital networks (ORPH-194 to 237)  
+**Author:** haikarthick  
+**Categories:** MIGRATION · TOOLING · API · SERVICE · UTILS · DB-SCHEMA · UI · i18n · MEMORY  
+**Memory:** ✅ Memory updated
+
+<details>
+<summary>Files changed (167)</summary>
+
+  - backend/migrations/077_uploaded_files.sql
+  - backend/migrations/078_prescription_diagnosis.sql
+  - backend/migrations/079_vet_own_holidays.sql
+  - backend/migrations/080_consultation_created_by.sql
+  - backend/scripts/runtime-verify.js
+  - backend/src/controllers/AnimalController.ts
+  - backend/src/controllers/BookingController.ts
+  - backend/src/controllers/ConsultationController.ts
+  - backend/src/controllers/FileController.ts
+  - backend/src/controllers/HospitalNetworkController.ts
+  - backend/src/controllers/ScheduleController.ts
+  - backend/src/controllers/VetProfileController.ts
+  - backend/src/controllers/VideoSessionController.ts
+  - backend/src/middleware/csrf.ts
+  - backend/src/middleware/farmRefs.ts
+  - backend/src/middleware/hospitalDataIsolation.ts
+  - backend/src/middleware/partyAccess.ts
+  - backend/src/middleware/recordAccess.ts
+  - backend/src/models/types.ts
+  - backend/src/routes/core-clinical.routes.ts
+  - ... and 147 more
+
+</details>
+
+---

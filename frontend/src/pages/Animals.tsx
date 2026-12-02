@@ -19,6 +19,8 @@ import { FindByCardSheet } from '../components/animals/FindByCardSheet'
 import { emptyAnimalFormData, animalToFormData, buildAnimalPayload, type AnimalData, type EnterpriseOption, type GroupOption } from '../components/animals/animalsShared'
 
 import { userMessage } from '../utils/userMessage'
+import { parseCsvRows } from '../utils/parseCsv'
+import type { ImportProblem } from '../components/animals/BulkImportModal'
 import { appLocale } from '../utils/appLocale'
 const Animals: React.FC = () => {
   const { t } = useTranslation()
@@ -48,7 +50,9 @@ const Animals: React.FC = () => {
   // Bulk import state (farmer only)
   const [showBulkImport, setShowBulkImport] = useState(false)
   const [importPreview, setImportPreview] = useState<any[]>([])
-  const [importResults, setImportResults] = useState<{ created: number; failed: number; errors: string[] } | null>(null)
+  const [importResults, setImportResults] = useState<{ created: number; failed: number; errors: string[]; problems?: ImportProblem[] } | null>(null)
+  // The farm the imported animals are added to ('' = the person's own animals, on no farm).
+  const [importEnterpriseId, setImportEnterpriseId] = useState('')
   const [importLoading, setImportLoading] = useState(false)
   const [passportLoading, setPassportLoading] = useState<string | null>(null)
   const [importError, setImportError] = useState('')
@@ -131,13 +135,10 @@ const Animals: React.FC = () => {
     const reader = new FileReader()
     reader.onload = (ev) => {
       const text = ev.target?.result as string
-      const lines = text.split('\n').filter(l => l.trim())
-      if (lines.length < 2) { setImportError('CSV must have a header row and at least one data row'); return }
-      const headers = lines[0].split(',').map(h => h.trim().replace(/^"|"$/g, ''))
-      const rows = lines.slice(1).map(line => {
-        const vals = line.split(',').map(v => v.trim().replace(/^"|"$/g, ''))
-        return headers.reduce((obj: any, h, i) => { obj[h] = vals[i] || ''; return obj }, {})
-      }).filter((r: any) => r.name)
+      const parsed = parseCsvRows(text)
+      if (parsed.headers.length === 0 || parsed.rows.length === 0) { setImportError(t('animals.importNeedsRows')); return }
+      const rows = parsed.rows.filter(r => r.name)
+      if (rows.length === 0) { setImportError(t('animals.importNeedsNames')); return }
       setImportPreview(rows)
       setImportError('')
       setImportResults(null)
@@ -167,7 +168,7 @@ const Animals: React.FC = () => {
     setImportLoading(true)
     setImportError('')
     try {
-      const result: any = await apiService.bulkImportAnimals(importPreview)
+      const result: any = await apiService.bulkImportAnimals(importPreview, importEnterpriseId || undefined)
       setImportResults(result?.data)
       setImportPreview([])
       await fetchAnimals()
@@ -355,7 +356,7 @@ const Animals: React.FC = () => {
               <button className="btn-small si-0a803082" onClick={downloadTemplate}>
                 ⬇️ {t('animals.downloadTemplate')}
               </button>
-              <button className="btn-small si-0a803082" onClick={() => { setShowBulkImport(true); setImportPreview([]); setImportResults(null); setImportError('') }}>
+              <button className="btn-small si-0a803082" onClick={() => { setShowBulkImport(true); setImportPreview([]); setImportResults(null); setImportError(''); setImportEnterpriseId(enterpriseFilter) }}>
                 📥 {t('animals.importCSV')}
               </button>
             </>
@@ -520,6 +521,9 @@ const Animals: React.FC = () => {
           importResults={importResults}
           importLoading={importLoading}
           handleBulkImport={handleBulkImport}
+          enterpriseOptions={enterpriseOptions}
+          importEnterpriseId={importEnterpriseId}
+          setImportEnterpriseId={setImportEnterpriseId}
           speciesLabel={speciesLabel}
         />
       )}

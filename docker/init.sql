@@ -7293,3 +7293,14 @@ CREATE TABLE IF NOT EXISTS uploaded_files (
   created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS idx_uploaded_files_url ON uploaded_files (url);
+
+-- 081: a hospital's own patients (mirrors backend/migrations/081_hospital_patients.sql)
+CREATE TABLE IF NOT EXISTS hospital_patients (
+  hospital_id UUID NOT NULL REFERENCES vet_hospitals(id) ON DELETE CASCADE,
+  animal_id   UUID NOT NULL REFERENCES animals(id) ON DELETE CASCADE,
+  source      VARCHAR(30) NOT NULL DEFAULT 'walk_in',
+  added_by    UUID REFERENCES users(id) ON DELETE SET NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (hospital_id, animal_id)
+);
+CREATE INDEX IF NOT EXISTS idx_hospital_patients_animal ON hospital_patients (animal_id);

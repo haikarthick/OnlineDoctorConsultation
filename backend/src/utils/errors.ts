@@ -73,8 +73,9 @@ export class UnauthorizedError extends AppError {
 }
 
 export class ForbiddenError extends AppError {
-  constructor(message: string = 'Access forbidden') {
-    super(403, message, 'FORBIDDEN');
+  /** `code` lets the app say the refusal in the person's language (serverMessages.<code>); `params` are the values it names. */
+  constructor(message: string = 'Access forbidden', code: string = 'FORBIDDEN', params?: Record<string, string | number | boolean | null>) {
+    super(403, message, code, undefined, params);
     Object.setPrototypeOf(this, ForbiddenError.prototype);
   }
 }

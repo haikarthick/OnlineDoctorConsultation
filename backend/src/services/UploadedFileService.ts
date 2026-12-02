@@ -71,6 +71,35 @@ class UploadedFileService {
   }
 
   /**
+   * Uploads nobody attached: a photo chosen and never saved, a form abandoned. A file is removed only when it is older than
+   * `olderThanDays` (so a form left open for a few days still saves), no saved record shows it (the same REFERENCES list the
+   * delete button uses), and we know who uploaded it (files from before ownership was recorded have no row and are never
+   * touched). A bounded batch per run; returns how many were removed. Never throws.
+   */
+  async sweepUnattached(olderThanDays = 30, batch = 200): Promise<{ checked: number; removed: number }> {
+    let checked = 0;
+    let removed = 0;
+    try {
+      const r = await database.query(
+        `SELECT storage_key FROM uploaded_files WHERE created_at < NOW() - ($1::int * INTERVAL '1 day') ORDER BY created_at ASC LIMIT $2`,
+        [olderThanDays, batch]
+      );
+      for (const row of r.rows) {
+        checked++;
+        try {
+          if (!(await this.isInUse(row.storage_key)) && (await this.destroy(row.storage_key))) removed++;
+        } catch (err: any) {
+          logger.warn('Could not remove an unattached upload', { error: err.message });
+        }
+      }
+      if (removed) logger.info('Unattached uploads removed', { checked, removed });
+    } catch (err: any) {
+      logger.warn('Unattached upload clean-up failed', { error: err.message });
+    }
+    return { checked, removed };
+  }
+
+  /**
    * A record stopped showing these files (a photo replaced or removed, a listing deleted): delete each one that `ownerId`
    * uploaded and nothing else shows. Never throws - clearing up must not fail the save that has already happened.
    */

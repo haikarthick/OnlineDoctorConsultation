@@ -19,12 +19,13 @@ export const AdmitPatientModal: React.FC<{
   admitForm: AdmitForm
   admitError: string
   admitSubmitting: boolean
+  hospitalId?: string
   t: TFunction
   onSelectAnimal: (a: any) => void
   onFormChange: (updater: (f: AdmitForm) => AdmitForm) => void
   onSubmit: () => void
   onClose: () => void
-}> = ({ admitAnimal, admitForm, admitError, admitSubmitting, t, onSelectAnimal, onFormChange, onSubmit, onClose }) => {
+}> = ({ admitAnimal, admitForm, admitError, admitSubmitting, hospitalId, t, onSelectAnimal, onFormChange, onSubmit, onClose }) => {
   return (
     <div onClick={e => { if (e.target === e.currentTarget) onClose() }} className="si-96206cf2">
       <div className="si-0715f1d7">
@@ -46,7 +47,7 @@ export const AdmitPatientModal: React.FC<{
 
           {/* Animal Search - Required */}
           <div>
-            <AnimalSearchPicker selectedAnimal={admitAnimal} onSelect={onSelectAnimal} label={`🔍 ${t('inpatientManagement.searchPatient')} *`} />
+            <AnimalSearchPicker selectedAnimal={admitAnimal} onSelect={onSelectAnimal} hospitalId={hospitalId || undefined} label={`🔍 ${t('inpatientManagement.searchPatient')} *`} />
             {!admitAnimal && (
               <div className="si-ca69dd8f">
                 <span>⚠️</span>

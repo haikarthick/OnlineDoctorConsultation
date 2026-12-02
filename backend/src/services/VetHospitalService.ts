@@ -1,3 +1,4 @@
+import { recordHospitalPatient } from './hospitalPatients';
 import { v4 as uuidv4 } from 'uuid';
 import database from '../utils/database';
 import { DatabaseError, NotFoundError, ForbiddenError, ConflictError, ValidationError } from '../utils/errors';
@@ -1158,6 +1159,8 @@ export class VetHospitalService {
         ]
       );
       const animalId = animalRes.rows[0].id;
+      // The hospital registered this animal itself: it stays this hospital's patient (desk search, check-in, admission).
+      await recordHospitalPatient(data.hospitalId, animalId, data.registeredBy || null, 'walk_in');
 
       logger.info('Walk-in patient registered (standalone)', { animalId, hospitalId: data.hospitalId });
       return { ownerId: ownerId!, animalId };

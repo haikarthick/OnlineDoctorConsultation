@@ -89,6 +89,10 @@ export function startScheduler(): void {
   // Payment module: emergency confirm-window fast-track (every minute; cheap no-op query)
   setInterval(runEmergencyFastTrack, 60 * 1000);
 
+  // Files: remove uploads nobody ever attached to a record (daily; the first run waits an hour after boot)
+  setTimeout(runUnattachedUploadSweep, ONE_HOUR);
+  setInterval(runUnattachedUploadSweep, TWENTY_FOUR_HOURS);
+
   logger.info('Scheduler started - expiry check every 24h, missed bookings every 15min, pharmacy stock alerts every 24h, weekly digest check every 1h, marketplace boost expiry every 1h, listing expiry every 6h, auction close every 5min, payment hold expiry every 5min, grooming hold expiry every 5min');
 }
 
@@ -173,6 +177,15 @@ async function runEarningsMaturity(): Promise<void> {
     await EarningsService.matureClearedEarnings();
   } catch (err: any) {
     logger.error('[Payments] Earnings maturity job failed', { error: err.message });
+  }
+}
+
+async function runUnattachedUploadSweep(): Promise<void> {
+  try {
+    const UploadedFileService = (await import('../services/UploadedFileService')).default;
+    await UploadedFileService.sweepUnattached();
+  } catch (err: any) {
+    logger.error('[Files] Unattached upload sweep failed', { error: err.message });
   }
 }
 

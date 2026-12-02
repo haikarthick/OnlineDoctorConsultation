@@ -193,6 +193,23 @@
       "poultry": "കോഴി, താറാവ് വളർത്തൽ",
       "exoticLarge": "വലിയ വിദേശ മൃഗങ്ങൾ",
       "other": "മറ്റുള്ളവ"
+    },
+    "importNeedsRows": "ഫയലിൽ ഒരു ഹെഡർ വരിയും അതിന് താഴെ കുറഞ്ഞത് ഒരു മൃഗവും വേണം.",
+    "importNeedsNames": "ഒരു വരിയിലും പേരില്ല. ആദ്യ വരിയിൽ 'name' എന്ന കോളം ഉണ്ടോ എന്ന് പരിശോധിക്കുക.",
+    "importInto": "ഈ മൃഗങ്ങളെ ഇവിടെ ചേർക്കുക",
+    "importNoFarm": "എന്റെ സ്വന്തം മൃഗങ്ങൾ (ഫാം ഇല്ല)",
+    "importAndMore": "…കൂടാതെ {{count}} എണ്ണം കൂടി",
+    "importClear": "ഒഴിവാക്കുക",
+    "importing": "ഇറക്കുമതി ചെയ്യുന്നു...",
+    "importCount": "{{count}} മൃഗങ്ങളെ ഇറക്കുമതി ചെയ്യുക",
+    "importDone": "കഴിഞ്ഞു",
+    "importProblem": {
+      "IMPORT_REQUIRED": "{{label}}: പേരും ഇനവും രണ്ടും എഴുതുക.",
+      "IMPORT_NUMBER": "{{label}}: \"{{field}}\" ഒരു സംഖ്യ ആയിരിക്കണം (കണ്ടത്: \"{{value}}\").",
+      "IMPORT_DATE": "{{label}}: \"{{field}}\" കഴിഞ്ഞുപോയ ഒരു യഥാർത്ഥ തീയതി ആയിരിക്കണം, YYYY-MM-DD രൂപത്തിൽ (കണ്ടത്: \"{{value}}\").",
+      "IMPORT_GENDER": "{{label}}: \"gender\" എന്നതിൽ male, female അല്ലെങ്കിൽ unknown മാത്രമേ പാടുള്ളൂ (കണ്ടത്: \"{{value}}\").",
+      "IMPORT_STATUS": "{{label}}: \"breedingStatus\" എന്നതിൽ not_bred, bred, pregnant അല്ലെങ്കിൽ not_pregnant മാത്രമേ പാടുള്ളൂ (കണ്ടത്: \"{{value}}\").",
+      "IMPORT_NOT_SAVED": "{{label}}: സേവ് ചെയ്തില്ല. ഈ വരി പരിശോധിച്ച് വീണ്ടും ഇറക്കുമതി ചെയ്യുക."
     }
   },
   "animalGroups": {

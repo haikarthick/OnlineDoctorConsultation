@@ -186,20 +186,36 @@ router.post('/animals/bulk-import', authMiddleware, roleMiddleware(['admin', 'fa
   // Importing into a farm needs access to that farm (admins excepted), like every other write.
   // A farm viewer only looks: adding animals needs a role that records (the refusal says which role they have).
   if (enterpriseId) await FarmAccessService.assert(enterpriseId, { userId: authReq.userId!, role: authReq.userRole }, 'record');
-  const results = { created: 0, failed: 0, errors: [] as string[] };
+  // `errors` is the sentence per failed row (kept for older screens); `problems` carries the same fact as data - which row,
+  // which field, what was found - so the screen can say it in the person's own language.
+  const results = { created: 0, failed: 0, errors: [] as string[], problems: [] as Array<{ row: number; label: string; code: string; field?: string; value?: string; message?: string }> };
+  const isRealDate = (v: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
+  const GENDERS = ['male', 'female', 'unknown'];
+  const STATUSES = ['not_bred', 'bred', 'pregnant', 'not_pregnant'];
+  const today = new Date().toISOString().slice(0, 10);
   for (const [index, row] of animals.entries()) {
     const label = row?.name ? String(row.name) : `Row ${index + 2}`;
+    const fail = (code: string, sentence: string, extra: { field?: string; value?: string; message?: string } = {}) => {
+      results.failed++;
+      results.errors.push(`${label}: ${sentence}`);
+      results.problems.push({ row: index + 2, label, code, ...extra });
+    };
     try {
-      if (!row || !row.name || !row.species) {
-        results.failed++;
-        results.errors.push(`${label}: name and species are required`);
-        continue;
-      }
+      if (!row || !row.name || !row.species) { fail('IMPORT_REQUIRED', 'name and species are required'); continue; }
       const dto: Record<string, any> = {};
       for (const key of IMPORT_TEXT_FIELDS) {
         const value = row[key];
         if (value !== undefined && value !== null && String(value).trim() !== '') dto[key] = String(value).trim();
       }
+      if (dto.gender) {
+        dto.gender = dto.gender.toLowerCase();
+        if (!GENDERS.includes(dto.gender)) { fail('IMPORT_GENDER', `"gender" must be male, female or unknown (found "${dto.gender}")`, { field: 'gender', value: dto.gender }); continue; }
+      }
+      if (dto.breedingStatus && !STATUSES.includes(dto.breedingStatus)) {
+        fail('IMPORT_STATUS', `"breedingStatus" must be one of ${STATUSES.join(', ')} (found "${dto.breedingStatus}")`, { field: 'breedingStatus', value: dto.breedingStatus }); continue;
+      }
+      const badDate = (['dateOfBirth', 'lastBirthDate'] as const).find((k) => dto[k] && (!isRealDate(dto[k]) || dto[k] > today));
+      if (badDate) { fail('IMPORT_DATE', `"${badDate}" must be a real past date written as YYYY-MM-DD (found "${dto[badDate]}")`, { field: badDate, value: dto[badDate] }); continue; }
       let bad: string | null = null;
       for (const key of IMPORT_NUMBER_FIELDS) {
         const value = row[key];
@@ -208,20 +224,14 @@ router.post('/animals/bulk-import', authMiddleware, roleMiddleware(['admin', 'fa
         if (!Number.isFinite(n) || n < 0) { bad = key; break; }
         dto[key] = n;
       }
-      if (bad) {
-        results.failed++;
-        results.errors.push(`${label}: "${bad}" must be a number`);
-        continue;
-      }
+      if (bad) { fail('IMPORT_NUMBER', `"${bad}" must be a number`, { field: bad, value: String(row[bad]) }); continue; }
       if (enterpriseId) dto.enterpriseId = enterpriseId;
       await animalService.createAnimal(authReq.userId!, dto as any);
       results.created++;
     } catch (err: any) {
-      results.failed++;
       // A refusal the service worded for people is shown as it is; anything else never reaches the screen as raw text.
-      results.errors.push(err instanceof AppError && err.statusCode < 500
-        ? `${label}: ${err.message}`
-        : `${label}: not saved. Check this row - dates must be written as YYYY-MM-DD - and import it again.`);
+      if (err instanceof AppError && err.statusCode < 500) fail('IMPORT_REFUSED', err.message, { message: err.message });
+      else fail('IMPORT_NOT_SAVED', 'not saved. Check this row and import it again.');
     }
   }
   res.json({ success: true, data: results });

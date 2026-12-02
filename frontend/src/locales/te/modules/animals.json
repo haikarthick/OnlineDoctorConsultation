@@ -193,7 +193,24 @@
     "csvHeaders": "తప్పనిసరి: name, species. ఐచ్ఛికం: breed, gender, animalClass, dateOfBirth, weight, color, microchipId, earTagId, breedingStatus (not_bred, bred, pregnant, not_pregnant), parity, lastBirthDate, avgDailyMilkLitres",
     "healthPassport": "ఆరోగ్య పాస్‌పోర్ట్",
     "downloadPassport": "ఆరోగ్య పాస్‌పోర్ట్ డౌన్‌లోడ్",
-    "generatingPassport": "రూపొందిస్తోంది..."
+    "generatingPassport": "రూపొందిస్తోంది...",
+    "importNeedsRows": "ఫైల్‌లో హెడర్ వరుస, దాని కింద కనీసం ఒక జంతువు ఉండాలి.",
+    "importNeedsNames": "ఏ వరుసలోనూ పేరు లేదు. మొదటి వరుసలో 'name' అనే నిలువు వరుస ఉందో చూడండి.",
+    "importInto": "ఈ జంతువులను ఇక్కడ చేర్చండి",
+    "importNoFarm": "నా సొంత జంతువులు (ఫారం లేదు)",
+    "importAndMore": "…ఇంకా {{count}}",
+    "importClear": "తొలగించు",
+    "importing": "దిగుమతి అవుతోంది...",
+    "importCount": "{{count}} జంతువులను దిగుమతి చేయండి",
+    "importDone": "పూర్తయింది",
+    "importProblem": {
+      "IMPORT_REQUIRED": "{{label}}: పేరు, జాతి రెండూ రాయండి.",
+      "IMPORT_NUMBER": "{{label}}: \"{{field}}\" ఒక సంఖ్య అయి ఉండాలి (దొరికింది: \"{{value}}\").",
+      "IMPORT_DATE": "{{label}}: \"{{field}}\" గతంలోని నిజమైన తేదీ అయి, YYYY-MM-DD రూపంలో ఉండాలి (దొరికింది: \"{{value}}\").",
+      "IMPORT_GENDER": "{{label}}: \"gender\" లో male, female లేదా unknown మాత్రమే ఉండాలి (దొరికింది: \"{{value}}\").",
+      "IMPORT_STATUS": "{{label}}: \"breedingStatus\" లో not_bred, bred, pregnant లేదా not_pregnant మాత్రమే ఉండాలి (దొరికింది: \"{{value}}\").",
+      "IMPORT_NOT_SAVED": "{{label}}: సేవ్ కాలేదు. ఈ వరుసను తనిఖీ చేసి మళ్లీ దిగుమతి చేయండి."
+    }
   },
   "animalGroups": {
     "pageTitle": "🐾 జంతు సమూహాలు",

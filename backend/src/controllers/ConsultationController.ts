@@ -60,7 +60,7 @@ export class ConsultationController {
 
       if (animalId && !isAdmin && animalId !== booked?.animal_id) {
         const mine = await AnimalAccessService.check({ userId: req.userId!, role: req.userRole, roles: req.userRoles }, animalId, 'write');
-        if (!mine.allowed) throw new ForbiddenError(ANIMAL_NO_ACCESS_MESSAGE);
+        if (!mine.allowed) throw new ForbiddenError(ANIMAL_NO_ACCESS_MESSAGE, 'ANIMAL_ACCESS_DENIED');
       }
       // Without an appointment, naming a doctor other than yourself hands them the animal.
       if (!booked && animalId && !isAdmin && vetId !== req.userId
@@ -126,8 +126,8 @@ export class ConsultationController {
       } else if (req.body.groupId) {
         const g = await database.query('SELECT enterprise_id FROM animal_groups WHERE id = $1', [req.body.groupId]);
         const role = g.rows[0] ? await FarmAccessService.roleOf(g.rows[0].enterprise_id, patientId) : null;
-        if (!role && !isAdmin) throw new ForbiddenError(NO_ACCESS_MESSAGE);
-        if (!isAdmin && !forClient && !roleCan(role, 'clinical')) throw new ForbiddenError(NO_ACCESS_MESSAGE);
+        if (!role && !isAdmin) throw new ForbiddenError(NO_ACCESS_MESSAGE, 'FARM_NO_ACCESS');
+        if (!isAdmin && !forClient && !roleCan(role, 'clinical')) throw new ForbiddenError(NO_ACCESS_MESSAGE, 'FARM_NO_ACCESS');
         // Being someone's vet for one animal does not open their herds: the vet must already be connected to this group.
         if (forClient && !(await FarmAccessService.vetMayPrescribeForGroup(req.userId!, req.body.groupId))) {
           throw new ForbiddenError(NEEDS_APPOINTMENT_MESSAGE);

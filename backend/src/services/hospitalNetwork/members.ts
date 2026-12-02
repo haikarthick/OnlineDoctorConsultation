@@ -167,7 +167,8 @@ import { assertNetworkHospital } from './networkHospitals';
          ON CONFLICT (network_id, hospital_id) DO UPDATE SET is_active = true`,
         [networkId, hospitalId]
       );
-      // Add hospital owner as hospital_staff member if not already a member; someone already at a branch stays there
+      // Add hospital owner as hospital_staff member if not already a member; someone already at a branch stays there.
+      // A member who was removed (or switched off) stays removed: attaching a hospital never gives the access back.
       await database.query(
         `INSERT INTO hospital_network_members (network_id, user_id, network_role, hospital_id, granted_by)
          SELECT $1, u.id, 'hospital_staff', $2, $3
@@ -175,7 +176,7 @@ import { assertNetworkHospital } from './networkHospitals';
          JOIN users u ON vh.owner_id = u.id
          WHERE vh.id = $2
          ON CONFLICT (network_id, user_id) DO UPDATE
-           SET hospital_id = COALESCE(hospital_network_members.hospital_id, $2), is_active = true`,
+           SET hospital_id = COALESCE(hospital_network_members.hospital_id, $2)`,
         [networkId, hospitalId, assignedBy]
       );
     } catch (error: any) {

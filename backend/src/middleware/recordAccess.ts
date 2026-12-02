@@ -49,7 +49,7 @@ export function requireAnimal(source: 'params:animalId' | 'params:id' | 'query:a
     const a = await AnimalAccessService.check({ userId, role: req.userRole, roles: req.userRoles }, animalId, mode);
     if (a.found && !a.allowed) {
       const message = a.via ? ANIMAL_READ_ONLY_MESSAGE : ANIMAL_NO_ACCESS_MESSAGE;
-      return res.status(403).json({ success: false, message, error: { message, code: 'ANIMAL_ACCESS_DENIED' } });
+      return res.status(403).json({ success: false, message, error: { message, code: a.via ? 'ANIMAL_READ_ONLY' : 'ANIMAL_ACCESS_DENIED' } });
     }
     next();
   };
@@ -87,7 +87,7 @@ export function requireRecordAccess(table: RecordTable, idParam = 'id') {
     }
     if (!allowed) {
       const message = readOnly ? ANIMAL_READ_ONLY_MESSAGE : ANIMAL_NO_ACCESS_MESSAGE;
-      return res.status(403).json({ success: false, message, error: { message, code: 'RECORD_ACCESS_DENIED' } });
+      return res.status(403).json({ success: false, message, error: { message, code: readOnly ? 'ANIMAL_READ_ONLY' : 'RECORD_ACCESS_DENIED' } });
     }
     next();
   };
@@ -141,7 +141,7 @@ export function requireBodyFarm() {
     try {
       await FarmAccessService.assert(named, { userId, role: req.userRole }, FarmAccessService.actionForMethod(req.method));
     } catch (err: any) {
-      if (err instanceof ForbiddenError) return res.status(403).json({ success: false, message: err.message, error: { message: err.message, code: 'FARM_ROLE_READ_ONLY' } });
+      if (err instanceof ForbiddenError) return res.status(403).json({ success: false, message: err.message, error: { message: err.message, code: err.errorCode && err.errorCode !== 'FORBIDDEN' ? err.errorCode : 'FARM_ROLE_READ_ONLY', ...(err.params && { params: err.params }) } });
       throw err;
     }
     if (!(await dataStaysOnFarm(req, named))) return refuseOtherFarm(res);
@@ -205,7 +205,7 @@ export function requireFarm(idParam = 'enterpriseId') {
     try {
       await FarmAccessService.assert(enterpriseId, actor, FarmAccessService.actionForMethod(req.method));
     } catch (err: any) {
-      if (err instanceof ForbiddenError) return res.status(403).json({ success: false, message: err.message, error: { message: err.message, code: 'FARM_ROLE_READ_ONLY' } });
+      if (err instanceof ForbiddenError) return res.status(403).json({ success: false, message: err.message, error: { message: err.message, code: err.errorCode && err.errorCode !== 'FORBIDDEN' ? err.errorCode : 'FARM_ROLE_READ_ONLY', ...(err.params && { params: err.params }) } });
       throw err;
     }
     if (isWrite(req.method) && namesAnotherFarm(req.body, enterpriseId)) return refuseOtherFarm(res);
@@ -234,7 +234,7 @@ export function requireFarmRecord(table: FarmRecordTable, idParam = 'id') {
     try {
       await FarmAccessService.assert(enterpriseId, actor, FarmAccessService.actionForMethod(req.method));
     } catch (err: any) {
-      if (err instanceof ForbiddenError) return res.status(403).json({ success: false, message: err.message, error: { message: err.message, code: 'FARM_ROLE_READ_ONLY' } });
+      if (err instanceof ForbiddenError) return res.status(403).json({ success: false, message: err.message, error: { message: err.message, code: err.errorCode && err.errorCode !== 'FORBIDDEN' ? err.errorCode : 'FARM_ROLE_READ_ONLY', ...(err.params && { params: err.params }) } });
       throw err;
     }
     if (!(await dataStaysOnFarm(req, enterpriseId))) return refuseOtherFarm(res);

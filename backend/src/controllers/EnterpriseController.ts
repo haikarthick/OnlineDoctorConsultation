@@ -258,7 +258,7 @@ class EnterpriseController {
     // The farm role comes from FarmAccessService (the owner is always 'owner'); this screen keeps its own
     // finer per-action list of roles (e.g. a supervisor may create a group, a worker may assign animals).
     const role = await FarmAccessService.roleOf(enterpriseId, userId);
-    if (!role) throw new ForbiddenError(NO_ACCESS_MESSAGE);
+    if (!role) throw new ForbiddenError(NO_ACCESS_MESSAGE, 'FARM_NO_ACCESS');
     if (requiredRoles && !([...requiredRoles, 'owner'] as string[]).includes(role)) {
       throw new ForbiddenError(`Your role on this farm (${role.replace('_', ' ')}) does not include this. Ask the farm owner or a manager.`);
     }

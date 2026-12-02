@@ -20,7 +20,6 @@ import { ForbiddenError } from '../utils/errors';
 import { AuthRequest } from './auth';
 import database from '../utils/database';
 import logger from '../utils/logger';
-import { askedBookingSql } from '../services/vetClientRule';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -78,18 +77,10 @@ export async function checkAnimalAccess(
       return { allowed: true, isPrivate: true, accessType: 'farm', networkId: ctx.network_id };
     }
 
-    // Step 3.5 - Vet with confirmed booking for this animal can access
-    if (userRole === 'veterinarian') {
-      const bookingAccess = await database.query(
-        `SELECT id FROM bookings 
-         WHERE veterinarian_id = $1 AND animal_id = $2 AND status IN ('confirmed', 'pending', 'in_progress', 'completed')
-           AND ${askedBookingSql('bookings')}
-         LIMIT 1`,
-        [userId, animalId]
-      );
-      if (bookingAccess.rows.length > 0) {
-        return { allowed: true, isPrivate: true, accessType: 'consent_user', networkId: ctx.network_id };
-      }
+    // Step 3.5 - A vet connected through an appointment: the same window as every other appointment access (a confirmed
+    // appointment or a live consultation, and 30 days after it was completed; a pending one gives nothing).
+    if (userRole === 'veterinarian' && await FarmAccessService.consultingVetMayRead(userId, { animalId })) {
+      return { allowed: true, isPrivate: true, accessType: 'consent_user', networkId: ctx.network_id };
     }
 
     // Step 4 - Network member check: an active member of a network whose enrolment the owner has ACCEPTED
@@ -288,7 +279,7 @@ export function requireAnimalAccess(
       const access = await AnimalAccessService.check({ userId, role: userRole, roles: req.userRoles }, animalId, mode);
       if (access.found && !access.allowed) {
         const message = access.via ? ANIMAL_READ_ONLY_MESSAGE : ANIMAL_NO_ACCESS_MESSAGE;
-        return res.status(403).json({ success: false, message, error: { message, code: 'ANIMAL_ACCESS_DENIED' } });
+        return res.status(403).json({ success: false, message, error: { message, code: access.via ? 'ANIMAL_READ_ONLY' : 'ANIMAL_ACCESS_DENIED' } });
       }
     }
 
@@ -321,7 +312,7 @@ export function requireEnterpriseAccess() {
     } catch (err: any) {
       if (err instanceof ForbiddenError) {
         logger.warn('Enterprise access denied', { userId: req.userId, enterpriseId, path: req.path });
-        return res.status(403).json({ success: false, message: err.message, error: { message: err.message, code: 'ENTERPRISE_ACCESS_DENIED' } });
+        return res.status(403).json({ success: false, message: err.message, error: { message: err.message, code: err.errorCode && err.errorCode !== 'FORBIDDEN' ? err.errorCode : 'ENTERPRISE_ACCESS_DENIED', ...(err.params && { params: err.params }) } });
       }
       throw err;
     }

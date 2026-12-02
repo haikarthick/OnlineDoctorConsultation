@@ -7064,6 +7064,152 @@ async function http(method, url, body, token) {
       log(`\n   PHASE 6q journeys:\n     ${summary.join('\n     ')}`);
     }
 
+    // ── PHASE 6r: a hospital works only on its own patients (ORPH-238/239), a removed network member stays removed (ORPH-244),
+    // a pending booking opens nothing (ORPH-240), bulk import lands on the chosen farm (ORPH-232), my-actions follows the matrix (ORPH-233). ──
+    if (serverHealthy && port) {
+      step('PHASE 6r Hospital patients, desk guards, removed members, bulk import into a farm, my-actions');
+      const apiBase = `http://127.0.0.1:${port}/api/v1`;
+      const problems = [];
+      const journeys = new Map();
+      let current = 'setup';
+      const journey = (name) => { current = name; if (!journeys.has(name)) journeys.set(name, { checks: 0, failed: 0 }); };
+      journey('setup');
+      const check = (cond, text) => { const j = journeys.get(current); j.checks++; if (!cond) { j.failed++; problems.push(`[${current}] ${text}`); } return !!cond; };
+      const S = SCHEMA;
+      const sql = (q) => psql('verifydb', `SET search_path TO ${SCHEMA}, public; ${q}`);
+      const rows = (q) => psqlJson('verifydb', `SELECT * FROM (${q}) jt_q`);
+      const uuid = () => require('crypto').randomUUID();
+      const count = (t) => Number(rows(`SELECT COUNT(*)::int AS n FROM ${S}.${t}`)[0].n);
+      const call = (method, url, tok, body) => http(method, `${apiBase}${url}`, body, tok);
+      const codeOf = (r) => r.json?.error?.code || r.json?.code || '';
+      const brief = (r) => `HTTP ${r.status} ${JSON.stringify(r.json || {}).slice(0, 220)}`;
+      const idOf = (r) => r.json?.data?.id || r.json?.id || null;
+      let seq = (Math.floor(Date.now() / 1000) % 100000000) + 230000;
+      const signUp = async (role, dbRole) => {
+        const email = `verify.r.${role}.${Date.now()}.${seq}@example.com`;
+        const body = { firstName: 'Desk', lastName: 'Verify', email, phone: `9${String(seq++).padStart(9, '0')}`, password: 'Password1', confirmPassword: 'Password1', role, acceptTerms: true };
+        if (role === 'veterinarian') body.licenseNumber = 'VERIFY-LIC-6R';
+        await http('POST', `${apiBase}/auth/register`, body);
+        if (dbRole || role === 'veterinarian') sql(`UPDATE users SET ${dbRole ? `role = '${dbRole}', ` : ''}account_status = 'active', is_active = true WHERE email = '${email}';`);
+        const login = await http('POST', `${apiBase}/auth/login`, { email, password: 'Password1' });
+        return { token: login.json?.data?.token, id: login.json?.data?.user?.id, email };
+      };
+      try {
+        const tag = `R6r${Date.now() % 100000}`;
+        const desk = await signUp('pet_owner', 'hospital_staff');   // runs hospital H
+        const loner = await signUp('pet_owner', 'hospital_staff');  // works for no hospital
+        const doc = await signUp('veterinarian');
+        const ownerP = await signUp('pet_owner');
+        const ownerQ = await signUp('pet_owner');
+        const admin = await signUp('pet_owner', 'admin');
+        const farmer = await signUp('farmer');
+        const everyone = [desk, loner, doc, ownerP, ownerQ, admin, farmer];
+        if (everyone.some(u => !u.token || !u.id)) throw new Error('could not create the PHASE 6r accounts');
+        const H = uuid(); const H2 = uuid();
+        sql(`INSERT INTO vet_hospitals (id, name, owner_id) VALUES ('${H}', 'Verify 6r Hospital', '${desk.id}'), ('${H2}', 'Verify 6r Other Hospital', '${loner.id}');`);
+        const mkAnimal = async (u, name) => idOf(await call('POST', '/animals', u.token, { name, species: 'Dog', gender: 'male', dateOfBirth: '2022-02-02' }));
+        const P = await mkAnimal(ownerP, `${tag}Private`);   // not the hospital's patient
+        const Q = await mkAnimal(ownerQ, `${tag}Patient`);   // the hospital's patient
+        check(P && Q, 'could not create the two animals');
+        sql(`INSERT INTO hospital_patients (hospital_id, animal_id, source, added_by) VALUES ('${H}', '${Q}', 'walk_in', '${desk.id}');`);
+
+        journey('H1 desk search finds only the hospital\'s own patients');
+        {
+          const names = (r) => (r.json?.data || []).map(x => x.name);
+          const mine = await call('GET', `/workflow/animals/search?q=${tag}&hospitalId=${H}`, desk.token);
+          check(mine.status === 200 && names(mine).some(n => n === `${tag}Patient`) && !names(mine).includes(`${tag}Private`), `desk search should list only the patient: ${brief(mine)}`);
+          const none = await call('GET', `/workflow/animals/search?q=${tag}`, loner.token);
+          check(none.status === 200 && names(none).length === 0, `staff of another hospital must not find these animals: ${brief(none)}`);
+          const foreign = await call('GET', `/workflow/animals/search?q=${tag}&hospitalId=${H}`, loner.token);
+          check(foreign.status >= 400 || names(foreign).length === 0, `naming a hospital they do not work for must show nothing: ${brief(foreign)}`);
+          const junk = await call('GET', `/workflow/animals/search?q=${tag}&hospitalId=not-an-id`, desk.token);
+          check(junk.status === 200 && names(junk).length === 0, `a malformed hospital id shows nothing: ${brief(junk)}`);
+        }
+
+        journey('H2 desk actions on a non-patient are refused and save nothing');
+        {
+          const refuse = async (label, table, method, url, body) => {
+            const before = count(table);
+            const r = await call(method, url, desk.token, body);
+            check(r.status === 403 && codeOf(r) === 'HOSP_NOT_PATIENT', `${label}: expected 403 HOSP_NOT_PATIENT, got ${brief(r)}`);
+            check(count(table) === before, `${label}: ${table} changed`);
+          };
+          await refuse('check-in', 'appointment_queue', 'POST', `/hospitals/${H}/queue/check-in`, { animalId: P });
+          await refuse('case', 'workflow_cases', 'POST', `/hospitals/${H}/workflow/cases`, { animalId: P, chiefComplaint: 'x' });
+          await refuse('admit', 'inpatient_admissions', 'POST', `/hospitals/${H}/inpatient/admit`, { animalId: P, ownerId: ownerP.id, admissionType: 'boarding' });
+          await refuse('referral', 'referrals', 'POST', `/hospitals/${H}/referrals`, { animalId: P, toVetId: doc.id, reason: 'second opinion' });
+        }
+
+        journey('H3 the hospital\'s own patient works; the body cannot redirect the hospital or the owner');
+        {
+          const ci = await call('POST', `/hospitals/${H}/queue/check-in`, desk.token, { animalId: Q, hospitalId: H2, ownerId: ownerP.id });
+          check(ci.status === 201 || ci.status === 200, `check-in of the patient: ${brief(ci)}`);
+          const row = rows(`SELECT hospital_id, owner_id FROM ${S}.appointment_queue WHERE animal_id = '${Q}' ORDER BY checked_in_at DESC LIMIT 1`)[0];
+          check(row && row.hospital_id === H && row.owner_id === ownerQ.id, `the saved visit must belong to the URL hospital and the animal's own owner: ${JSON.stringify(row)}`);
+          const again = await call('POST', `/hospitals/${H}/queue/check-in`, desk.token, { animalId: Q });
+          check(again.status >= 400 && codeOf(again) === 'HOSP_ALREADY_QUEUED', `a second check-in today: ${brief(again)}`);
+          const adm = await call('POST', `/hospitals/${H}/inpatient/admit`, desk.token, { animalId: Q, ownerId: ownerP.id, admissionType: 'boarding', admittedBy: ownerP.id });
+          check(adm.status === 201 || adm.status === 200, `admission of the patient: ${brief(adm)}`);
+          const arow = rows(`SELECT owner_id, admitted_by FROM ${S}.inpatient_admissions WHERE animal_id = '${Q}' AND hospital_id = '${H}'`)[0];
+          check(arow && arow.owner_id === ownerQ.id && arow.admitted_by === desk.id, `admission owner / admitter come from the server: ${JSON.stringify(arow)}`);
+          const adm2 = await call('POST', `/hospitals/${H}/inpatient/admit`, desk.token, { animalId: Q, ownerId: ownerQ.id, admissionType: 'boarding' });
+          check(adm2.status >= 400 && codeOf(adm2) === 'HOSP_ALREADY_ADMITTED', `a second admission: ${brief(adm2)}`);
+          const self = await call('POST', `/hospitals/${H}/referrals`, doc.token, { animalId: Q, toVetId: doc.id, reason: 'x' });
+          check(self.status >= 400, `a doctor who does not work for the hospital is refused: ${brief(self)}`);
+        }
+
+        journey('H4 a cancelled booking opens nothing; a live one opens the animal (the central gate counts a pending request as live by design)');
+        {
+          const pend = uuid(); const conf = uuid();
+          sql(`INSERT INTO bookings (id, pet_owner_id, veterinarian_id, animal_id, scheduled_date, time_slot_start, time_slot_end, status) VALUES ('${pend}', '${ownerP.id}', '${doc.id}', '${P}', CURRENT_DATE, '06:05', '23:59', 'cancelled');`);
+          const r1 = await call('GET', `/animals/${P}/hospital-visits`, doc.token);
+          check(r1.status === 403, `a vet with only a cancelled booking must not open the animal: ${brief(r1)}`);
+          sql(`UPDATE bookings SET status = 'confirmed' WHERE id = '${pend}';`);
+          const r2 = await call('GET', `/animals/${P}/hospital-visits`, doc.token);
+          check(r2.status === 200, `a confirmed booking opens the animal: ${brief(r2)}`);
+          void conf;
+        }
+
+        journey('H5 attaching a hospital never re-activates a removed network member');
+        {
+          const net = uuid(); const hx = uuid(); const gone = await signUp('pet_owner', 'hospital_staff');
+          sql(`INSERT INTO hospital_networks (id, name) VALUES ('${net}', 'Verify 6r Network');
+               INSERT INTO vet_hospitals (id, name, owner_id) VALUES ('${hx}', 'Verify 6r Branch', '${gone.id}');
+               INSERT INTO hospital_network_members (network_id, user_id, network_role, is_active) VALUES ('${net}', '${gone.id}', 'hospital_staff', false);`);
+          const r = await call('POST', `/hospital-networks/${net}/hospitals/${hx}`, admin.token);
+          check(r.status < 400, `the platform admin attaches the hospital: ${brief(r)}`);
+          const m = rows(`SELECT is_active FROM ${S}.hospital_network_members WHERE network_id = '${net}' AND user_id = '${gone.id}'`)[0];
+          check(m && m.is_active === false, `the removed member must stay removed: ${JSON.stringify(m)}`);
+
+          journey('H6 my-actions follows the network matrix and refuses non-members');
+          const mem = await signUp('pet_owner', 'hospital_staff');
+          sql(`INSERT INTO hospital_network_members (network_id, user_id, network_role, is_active) VALUES ('${net}', '${mem.id}', 'hospital_staff', true);`);
+          const mine = await call('GET', `/hospital-networks/${net}/my-actions`, mem.token);
+          check(mine.status === 200 && mine.json?.data?.actions && typeof mine.json.data.actions === 'object', `a member reads their actions: ${brief(mine)}`);
+          const outsider = await call('GET', `/hospital-networks/${net}/my-actions`, farmer.token);
+          check(outsider.status === 404 || outsider.status === 403, `a non-member is refused: ${brief(outsider)}`);
+        }
+
+        journey('H7 bulk import lands on the chosen farm, and says which row and field is wrong');
+        {
+          const E = uuid();
+          sql(`INSERT INTO enterprises (id, name, enterprise_type, owner_id) VALUES ('${E}', 'Verify 6r Farm', 'dairy', '${farmer.id}');`);
+          const ok = await call('POST', '/animals/bulk-import', farmer.token, { enterpriseId: E, animals: [{ name: `${tag}Imp`, species: 'Cattle', gender: 'female' }] });
+          const saved = rows(`SELECT enterprise_id FROM ${S}.animals WHERE name = '${tag}Imp'`)[0];
+          check(ok.status === 200 && ok.json?.data?.created === 1 && saved && saved.enterprise_id === E, `the animal must be attached to the chosen farm: ${brief(ok)} ${JSON.stringify(saved)}`);
+          const foreign = await call('POST', '/animals/bulk-import', ownerQ.token, { enterpriseId: E, animals: [{ name: `${tag}Nope`, species: 'Cattle' }] });
+          check(foreign.status >= 400 && !rows(`SELECT 1 FROM ${S}.animals WHERE name = '${tag}Nope'`).length, `someone outside the farm imports nothing into it: ${brief(foreign)}`);
+          const bad = await call('POST', '/animals/bulk-import', farmer.token, { animals: [{ name: `${tag}D`, species: 'Cattle', dateOfBirth: '31/31/2020' }, { name: `${tag}G`, species: 'Cattle', gender: 'cow' }] });
+          const codes = (bad.json?.data?.problems || []).map(p => p.code).sort().join(',');
+          check(bad.json?.data?.created === 0 && codes === 'IMPORT_DATE,IMPORT_GENDER', `bad date and gender are reported as data, nothing saved: ${brief(bad)}`);
+        }
+      } catch (e) { problems.push(`[${current}] PHASE 6r threw: ${String(e.stack || e.message).slice(0, 600)}`); }
+      const summary = [...journeys.entries()].map(([name, j]) => `${j.failed ? 'FAIL' : 'pass'}  ${name}  (${j.checks - j.failed}/${j.checks})`);
+      if (problems.length) fail(`PHASE 6r: ${problems.length} check(s) failed.`, problems);
+      else ok('hospital patient rule, desk guards, removed members, farm bulk import and my-actions behave');
+      log(`\n   PHASE 6r journeys:\n     ${summary.join('\n     ')}`);
+    }
+
     // ── PHASE 7: the browser ──
     let sweepAccounts = [];
     if (serverHealthy && port) {

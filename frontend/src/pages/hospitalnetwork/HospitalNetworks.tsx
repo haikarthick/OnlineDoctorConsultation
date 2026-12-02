@@ -80,6 +80,8 @@ const HospitalNetworks: React.FC = () => {
   const [detailLoading, setDetailLoading] = useState(false)
   const [networkHospitals, setNetworkHospitals] = useState<NetworkHospital[]>([])
   const [networkMembers, setNetworkMembers] = useState<NetworkMember[]>([])
+  // What this person may do in the open network (null until it is known).
+  const [myActions, setMyActions] = useState<Record<string, boolean> | null>(null)
   const [showCreateBranch, setShowCreateBranch] = useState(false)
   const [showAttach, setShowAttach] = useState(false)
   const [editingBranch, setEditingBranch] = useState<NetworkHospital | null>(null)
@@ -205,6 +207,9 @@ const HospitalNetworks: React.FC = () => {
       const rawHospitals = hospRes?.data?.hospitals ?? hospRes?.hospitals ?? hospRes?.data ?? hospRes ?? []
       setNetworkHospitals(Array.isArray(rawHospitals) ? rawHospitals : [])
       setNetworkMembers(memRes.data ?? memRes ?? [])
+      apiService.getMyNetworkActions(network.id).then((res: any) => {
+        setMyActions((res.data ?? res)?.actions ?? null)
+      }).catch(() => setMyActions(null))
       // Load pending invites and custom roles (non-fatal)
       apiService.listStaffInvites(network.id).then((res: any) => {
         setPendingInvites(res.data ?? res ?? [])
@@ -984,6 +989,7 @@ const HospitalNetworks: React.FC = () => {
           setShowBrandingPanel={setShowBrandingPanel}
           userNetworkRole={userNetworkRole}
           userBranchHospitalId={myMembership?.hospitalId}
+          myActions={myActions}
           userRole={user?.role}
           formatDate={formatDate}
           onEditNetwork={() => selectedNetwork && setEditingNetwork(selectedNetwork)}

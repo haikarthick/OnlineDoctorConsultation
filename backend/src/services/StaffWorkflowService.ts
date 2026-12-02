@@ -1,6 +1,8 @@
 import { v4 as uuidv4 } from 'uuid';
 import database from '../utils/database';
 import logger from '../utils/logger';
+import { CodedError } from '../utils/errors';
+import { hospitalPatientSql, hospitalIdsOfPerson, assertHospitalSubject } from './hospitalPatients';
 
 const WORKFLOW_STAGES = ['triage', 'examination', 'treatment', 'observation', 'discharge'] as const;
 
@@ -8,81 +10,33 @@ class StaffWorkflowService {
 
   // ═══════════════════ ANIMAL SEARCH (for workflow integration) ═══════════════════
 
-  async searchAnimals(query: string, hospitalId?: string, limit = 15) {
-    // ── Network isolation rule ────────────────────────────────────────────────
-    // Network hospital patient data is CORPORATE PRIVATE and must not be visible
-    // outside the network. When a hospitalId is provided and that hospital belongs
-    // to a network, search is scoped to animals enrolled in that network/hospital
-    // via animal_care_contexts. Standalone (non-network) hospitals fall back to a
-    // broader search since they have no formal network isolation requirement.
-    // ─────────────────────────────────────────────────────────────────────────
-    if (hospitalId) {
-      // Determine the hospital's network context
-      const networkResult = await database.query(
-        `SELECT COALESCE(h.branch_network_id, hnh.network_id) AS network_id
-         FROM vet_hospitals h
-         LEFT JOIN hospital_network_hospitals hnh ON hnh.hospital_id = h.id AND hnh.is_active = true
-         WHERE h.id = $1
-         LIMIT 1`,
-        [hospitalId]
-      );
-      const networkId: string | null = networkResult.rows[0]?.network_id || null;
-
-      if (networkId) {
-        // NETWORK hospital: return ONLY animals enrolled in this network/hospital
-        const result = await database.query(
-          `SELECT DISTINCT a.id, a.name, a.species, a.breed, a.weight, a.date_of_birth,
-             a.gender, a.microchip_id, a.color,
-             u.id AS owner_id, u.first_name AS owner_first_name, u.last_name AS owner_last_name,
-             u.phone AS owner_phone, u.email AS owner_email
-           FROM animals a
-           JOIN users u ON u.id = a.owner_id
-           JOIN animal_care_contexts acc ON acc.animal_id = a.id
-             AND acc.enrollment_status = 'active'
-             AND (acc.network_id = $2 OR acc.hospital_id = $3)
-           WHERE (a.name ILIKE $1 OR u.first_name ILIKE $1 OR u.last_name ILIKE $1
-             OR a.microchip_id ILIKE $1 OR a.species ILIKE $1)
-           ORDER BY a.name ASC
-           LIMIT $4`,
-          [`%${query}%`, networkId, hospitalId, limit]
-        );
-        return result.rows;
-      }
-
-      // STANDALONE hospital (no network): scope to animals in their queue or recent cases
+  /**
+   * The desk search finds a hospital's OWN patients only (see hospitalPatients.ts) - it never lists the platform's animals
+   * with their owners' names, phones and emails. `actor.hospitalId` was already checked against the person's membership by
+   * the route; with no hospital chosen, the search covers the hospitals the person works for. Only a platform admin
+   * searches everything.
+   */
+  async searchAnimals(query: string, actor: { userId: string; role?: string; hospitalId?: string }, limit = 15) {
+    const columns = `a.id, a.name, a.species, a.breed, a.weight, a.date_of_birth, a.gender, a.microchip_id, a.color,
+        u.id AS owner_id, u.first_name AS owner_first_name, u.last_name AS owner_last_name,
+        u.phone AS owner_phone, u.email AS owner_email`;
+    const match = `(a.name ILIKE $1 OR u.first_name ILIKE $1 OR u.last_name ILIKE $1 OR a.microchip_id ILIKE $1 OR a.species ILIKE $1)`;
+    const like = `%${query}%`;
+    if (!actor.hospitalId && actor.role === 'admin') {
       const result = await database.query(
-        `SELECT DISTINCT a.id, a.name, a.species, a.breed, a.weight, a.date_of_birth,
-           a.gender, a.microchip_id, a.color,
-           u.id AS owner_id, u.first_name AS owner_first_name, u.last_name AS owner_last_name,
-           u.phone AS owner_phone, u.email AS owner_email
-         FROM animals a
-         JOIN users u ON u.id = a.owner_id
-         WHERE (a.name ILIKE $1 OR u.first_name ILIKE $1 OR u.last_name ILIKE $1
-           OR a.microchip_id ILIKE $1 OR a.species ILIKE $1)
-           AND (
-             EXISTS (SELECT 1 FROM appointment_queue aq WHERE aq.animal_id = a.id AND aq.hospital_id = $2)
-             OR EXISTS (SELECT 1 FROM workflow_cases wc WHERE wc.animal_id = a.id AND wc.hospital_id = $2)
-           )
-         ORDER BY a.name ASC
-         LIMIT $3`,
-        [`%${query}%`, hospitalId, limit]
-      );
+        `SELECT ${columns} FROM animals a JOIN users u ON u.id = a.owner_id WHERE ${match} ORDER BY a.name ASC LIMIT $2`, [like, limit]);
       return result.rows;
     }
-
-    // No hospital context - global fallback (admin / vet without assigned hospital)
-    const result = await database.query(`
-      SELECT a.id, a.name, a.species, a.breed, a.weight, a.date_of_birth,
-        a.gender, a.microchip_id, a.color,
-        u.id AS owner_id, u.first_name AS owner_first_name, u.last_name AS owner_last_name,
-        u.phone AS owner_phone, u.email AS owner_email
-      FROM animals a
-      JOIN users u ON u.id = a.owner_id
-      WHERE (a.name ILIKE $1 OR u.first_name ILIKE $1 OR u.last_name ILIKE $1
-        OR a.microchip_id ILIKE $1 OR a.species ILIKE $1)
-      ORDER BY a.name ASC
-      LIMIT $2
-    `, [`%${query}%`, limit]);
+    const hospitalIds = actor.hospitalId ? [actor.hospitalId] : await hospitalIdsOfPerson(actor.userId);
+    if (!hospitalIds.length) return [];
+    const result = await database.query(
+      `SELECT DISTINCT ${columns}
+         FROM animals a JOIN users u ON u.id = a.owner_id
+        WHERE ${match}
+          AND EXISTS (SELECT 1 FROM unnest($2::uuid[]) AS hid(id) WHERE ${hospitalPatientSql('hid.id', 'a.id')})
+        ORDER BY a.name ASC LIMIT $3`,
+      [like, hospitalIds, limit]
+    );
     return result.rows;
   }
 
@@ -259,6 +213,9 @@ class StaffWorkflowService {
     hospitalId: string; animalId?: string; ownerId?: string; bookingId?: string;
     assignedVetId?: string; priority?: string; reason?: string;
   }) {
+    // Everything named must belong with THIS hospital; the owner is the animal's own owner, never the one in the request.
+    const subject = await assertHospitalSubject(data.hospitalId, { animalId: data.animalId, ownerId: data.ownerId, bookingId: data.bookingId });
+    data = { ...data, ownerId: subject.ownerId || undefined };
     // Prevent duplicate active check-ins for the same animal today
     if (data.animalId) {
       const dupCheck = await database.query(
@@ -271,7 +228,7 @@ class StaffWorkflowService {
       );
       if (dupCheck.rows.length > 0) {
         const existing = dupCheck.rows[0];
-        throw new Error(`DUPLICATE_CHECKIN:${existing.queue_number}:${existing.status}`);
+        throw new CodedError(409, 'HOSP_ALREADY_QUEUED', `This patient is already in the queue as #${existing.queue_number} (${String(existing.status).replace(/_/g, ' ')}). Discharge the visit or mark it no-show before checking in again.`, { number: existing.queue_number, status: String(existing.status) });
       }
     }
 
@@ -409,6 +366,8 @@ class StaffWorkflowService {
     assignedStaffId?: string; priority?: string; chiefComplaint?: string;
     createdBy: string;
   }) {
+    const subject = await assertHospitalSubject(data.hospitalId, { animalId: data.animalId, ownerId: data.ownerId, bookingId: data.bookingId, queueEntryId: data.queueEntryId });
+    data = { ...data, ownerId: subject.ownerId || undefined };
     const id = uuidv4();
     const result = await database.query(`
       INSERT INTO workflow_cases (id, queue_entry_id, hospital_id, booking_id, animal_id, owner_id,
@@ -607,17 +566,18 @@ class StaffWorkflowService {
   }) {
     // Validation
     if (data.fromVetId === data.toVetId) {
-      throw new Error('Cannot create a referral to yourself');
+      throw new CodedError(400, 'HOSP_REFERRAL_SELF', 'You cannot refer a patient to yourself. Choose another doctor.');
     }
     if (!data.reason?.trim()) {
-      throw new Error('Reason for referral is required');
+      throw new CodedError(400, 'HOSP_REFERRAL_REASON', 'Write the reason for the referral so the other doctor knows why.');
     }
+    await assertHospitalSubject(data.hospitalId, { animalId: data.animalId, caseId: data.caseId });
     const vetCheck = await database.query(
       `SELECT id FROM users WHERE id = $1 AND role = 'veterinarian' AND is_active = true`,
       [data.toVetId]
     );
     if (vetCheck.rows.length === 0) {
-      throw new Error('Selected veterinarian not found or is inactive');
+      throw new CodedError(400, 'HOSP_REFERRAL_VET', 'We could not find that doctor, or the doctor is no longer active. Choose another doctor.');
     }
     const id = uuidv4();
     const result = await database.query(`
@@ -680,6 +640,8 @@ class StaffWorkflowService {
     careInstructions?: string; medications?: unknown[]; specialNeeds?: string;
     estimatedDischarge?: string; dailyRate?: number;
   }) {
+    const subject = await assertHospitalSubject(data.hospitalId, { animalId: data.animalId, ownerId: data.ownerId, caseId: data.caseId });
+    data = { ...data, ownerId: subject.ownerId || data.ownerId };
     // Prevent duplicate active admission for same animal at same hospital
     const existing = await database.query(
       `SELECT id, status FROM inpatient_admissions
@@ -690,7 +652,7 @@ class StaffWorkflowService {
     );
     if (existing.rows[0]) {
       const existingStatus = existing.rows[0].status;
-      throw Object.assign(new Error(`DUPLICATE_ADMIT:${existingStatus}`), { code: 'DUPLICATE_ADMIT' });
+      throw new CodedError(409, 'HOSP_ALREADY_ADMITTED', `This patient already has an active admission (${String(existingStatus).replace(/_/g, ' ')}). Discharge the current admission first, then admit again.`, { status: String(existingStatus) });
     }
     const id = uuidv4();
     const result = await database.query(`

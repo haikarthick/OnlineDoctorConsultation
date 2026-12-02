@@ -191,7 +191,7 @@ class Tier3Controller {
       const own = await database.query(`SELECT 1 FROM iot_sensors WHERE id::text = $1 AND enterprise_id::text = $2`, [String(req.body?.sensorId || ''), req.params.enterpriseId]);
       if (!own.rows.length) {
         const message = 'That sensor is not on this farm, so the reading was not saved. Open the farm the sensor belongs to and try again.';
-        return res.status(403).json({ success: false, message, error: { message, code: 'RECORD_ACCESS_DENIED' } });
+        return res.status(403).json({ success: false, message, error: { message, code: 'SENSOR_NOT_ON_FARM' } });
       }
       const data = await iotSensorService.recordReading(req.body);
       res.status(201).json({ data });

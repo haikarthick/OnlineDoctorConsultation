@@ -31,7 +31,7 @@ export default function AnimalSearchPicker({ onSelect, selectedAnimal, label, on
       setResults(res.data || [])
     } catch { setResults([]) }
     setSearching(false)
-  }, [])
+  }, [hospitalId])
 
   const handleInput = (val: string) => {
     setQuery(val)

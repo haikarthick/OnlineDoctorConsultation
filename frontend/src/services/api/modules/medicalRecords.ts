@@ -135,8 +135,8 @@ export const medicalRecordsApi = {
     return response.data
   },
 
-  async bulkImportAnimals(animals: Record<string, unknown>[]) {
-    const response = await sharedClient.post('/animals/bulk-import', { animals })
+  async bulkImportAnimals(animals: Record<string, unknown>[], enterpriseId?: string) {
+    const response = await sharedClient.post('/animals/bulk-import', { animals, ...(enterpriseId ? { enterpriseId } : {}) })
     return response.data
   },
 

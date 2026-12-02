@@ -2869,6 +2869,9 @@ textarea.module-input {
 .an-import-stat-box.has-failures { background: #ffebee; }
 .an-import-stat-value { font-size: 28px; font-weight: 700; color: #9e9e9e; }
 .an-import-stat-value.has-failures { color: #c62828; }
+.an-import-farm { display: flex; flex-direction: column; gap: 6px; margin: 12px 0; }
+.an-import-farm label { font-weight: 600; font-size: 13px; }
+.an-import-farm select { padding: 10px 12px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px; max-width: 100%; }
 
 /* ── BookConsultation ────────────────────────────────────── */
 .bc-step-circle {

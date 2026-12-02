@@ -1,3 +1,4 @@
+import { AppError } from '../utils/errors';
 import { Router, Request, Response, NextFunction } from 'express';
 import { authMiddleware, roleMiddleware, validateBody, AuthRequest } from '../middleware/auth';
 import { requireNetworkAccess, NetworkAccessRequest, resolveNetworkAccess } from '../middleware/networkAccess';
@@ -12,7 +13,7 @@ import { emitDataRefresh, emitRoleRefresh } from '../utils/socketIO';
 import HospitalNetworkController from '../controllers/HospitalNetworkController';
 import HospitalNetworkService, { updateBranchHospital, deleteBranchHospital, addApprovalEvent, getApprovalHistory, updateNetworkBranding, getNotificationPreferences, updateNotificationPreferences } from '../services/HospitalNetworkService';
 import VetHospitalService from '../services/VetHospitalService';
-import NetworkRolePermissionService, { BRANCH_SCOPED_ROLES } from '../services/NetworkRolePermissionService';
+import NetworkRolePermissionService, { BRANCH_SCOPED_ROLES, NETWORK_ACTIONS } from '../services/NetworkRolePermissionService';
 import {
   createHospitalNetworkSchema, addNetworkMemberSchema, createPatientConsentSchema,
   createNetworkReferralSchema, createBranchHospitalSchema,
@@ -21,6 +22,8 @@ import {
 import { assertNetworkHospital } from '../services/hospitalNetwork/networkHospitals';
 
 const router = Router();
+const WALKIN_FAILED_MESSAGE = 'We could not register this patient just now, so nothing was saved. Check the details and try again.';
+const ENROLMENT_FAILED_MESSAGE = 'We could not save your answer just now, so nothing was changed. Please try again in a moment.';
 
 /** A branch role (director, staff) changes only its own branch. Runs after requireNetworkAccess. */
 function requireOwnBranch(req: Request, res: Response, next: NextFunction) {
@@ -43,6 +46,17 @@ function requireNetworkAdmin(req: Request, res: Response, next: NextFunction) {
 router.post('/hospital-networks', authMiddleware, roleMiddleware(['admin', 'corporate_admin']), validateBody(createHospitalNetworkSchema), asyncHandler((req: Request, res: Response) => HospitalNetworkController.createNetwork(req, res)));
 router.get('/hospital-networks', authMiddleware, asyncHandler((req: Request, res: Response) => HospitalNetworkController.listNetworks(req, res)));
 router.get('/hospital-networks/:id', authMiddleware, asyncHandler((req: Request, res: Response) => HospitalNetworkController.getNetwork(req, res)));
+// What the signed-in person may do in this network, read from the same permission matrix the routes enforce, so a screen shows
+// a button only when the server would accept it. A person who is not a member gets the same "not found" as any other route.
+router.get('/hospital-networks/:id/my-actions', authMiddleware, requireNetworkAccess(), asyncHandler(async (req: Request, res: Response) => {
+  const r = req as NetworkAccessRequest;
+  const networkRole = r.networkRole || '';
+  const actions: Record<string, boolean> = {};
+  for (const action of NETWORK_ACTIONS) {
+    actions[action] = networkRole === 'admin' ? true : await NetworkRolePermissionService.checkAccess(req.params.id, networkRole, action);
+  }
+  res.json({ success: true, data: { networkRole, branchHospitalId: r.branchScopeHospitalId ?? null, actions } });
+}));
 router.put('/hospital-networks/:id', authMiddleware, asyncHandler((req: Request, res: Response) => HospitalNetworkController.updateNetwork(req, res)));
 router.post('/hospital-networks/:id/approve', authMiddleware, roleMiddleware(['admin']), asyncHandler(async (req: Request, res: Response) => {
   await HospitalNetworkController.approveNetwork(req, res);
@@ -677,9 +691,9 @@ router.post('/hospital-networks/:id/register-walkin', authMiddleware, requireNet
     });
     res.json({ success: true, data: result });
   } catch (err: any) {
+    if (err instanceof AppError) throw err;
     logger.error('Route error', { path: req.path, error: err.message });
-    const status = err.message?.includes('permission') || err.message?.includes('Forbidden') ? 403 : 500;
-    res.status(status).json({ success: false, message: err.message });
+    res.status(500).json({ success: false, message: WALKIN_FAILED_MESSAGE });
   }
 }));
 
@@ -710,8 +724,9 @@ router.post('/hospitals/:hospitalId/register-walkin', authMiddleware, asyncHandl
     });
     res.json({ success: true, data: result });
   } catch (err: any) {
+    if (err instanceof AppError) throw err;
     logger.error('Route error', { path: req.path, error: err.message });
-    res.status(500).json({ success: false, message: err.message });
+    res.status(500).json({ success: false, message: WALKIN_FAILED_MESSAGE });
   }
 }));
 
@@ -722,7 +737,9 @@ router.post('/hospital-networks/enrollments/:contextId/accept', authMiddleware, 
     await HospitalNetworkService.acceptEnrollment(req.params.contextId, (req as any).userId, consentScope);
     res.json({ success: true });
   } catch (err: any) {
-    res.status(400).json({ success: false, message: err.message });
+    if (err instanceof AppError) throw err;
+    logger.error('Route error', { path: req.path, error: err.message });
+    res.status(500).json({ success: false, message: ENROLMENT_FAILED_MESSAGE });
   }
 }));
 
@@ -747,7 +764,9 @@ router.post('/hospital-networks/enrollments/:contextId/decline', authMiddleware,
     await HospitalNetworkService.declineEnrollment(req.params.contextId, (req as any).userId);
     res.json({ success: true });
   } catch (err: any) {
-    res.status(400).json({ success: false, message: err.message });
+    if (err instanceof AppError) throw err;
+    logger.error('Route error', { path: req.path, error: err.message });
+    res.status(500).json({ success: false, message: ENROLMENT_FAILED_MESSAGE });
   }
 }));
 
