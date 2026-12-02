@@ -167,8 +167,8 @@ const Animals: React.FC = () => {
     setImportLoading(true)
     setImportError('')
     try {
-      const result = await (apiService as any).post('/animals/bulk-import', { animals: importPreview })
-      setImportResults(result?.data?.data || result?.data)
+      const result: any = await apiService.bulkImportAnimals(importPreview)
+      setImportResults(result?.data)
       setImportPreview([])
       await fetchAnimals()
     } catch (err: any) {
@@ -253,8 +253,8 @@ const Animals: React.FC = () => {
       let vaccFailed = false
       let medFailed = false
       const [vaccRes, medRes] = await Promise.all([
-        (apiService as any).get(`/vaccinations/animal/${animal.id}`).catch(() => { vaccFailed = true; return null }),
-        (apiService as any).get(`/medical-records?animalId=${animal.id}&limit=100`).catch(() => { medFailed = true; return null })
+        apiService.get(`/vaccinations/animal/${animal.id}`).catch(() => { vaccFailed = true; return null }),
+        apiService.get(`/medical-records?animalId=${animal.id}&limit=100`).catch(() => { medFailed = true; return null })
       ])
       const vaccinations: any[] = (vaccRes?.data?.data?.records || vaccRes?.data?.records || vaccRes?.data?.data?.vaccinations || (Array.isArray(vaccRes?.data?.data) ? vaccRes.data.data : []) || [])
         .filter((v: any) => !(v?.enteredByMistakeAt || v?.entered_by_mistake_at))

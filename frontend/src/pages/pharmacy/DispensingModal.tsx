@@ -5,6 +5,7 @@ import { useSettings } from '../../context/SettingsContext'
 import { useMasterData } from '../../context/MasterDataContext'
 import DispensingReceiptView, { DispensingReceiptData } from '../../components/pharmacy/DispensingReceiptView'
 import MedicationLabelPrint, { LabelItem } from '../../components/pharmacy/MedicationLabelPrint'
+import PharmacyReviewPanel from '../../components/prescription/PharmacyReviewPanel'
 
 import { userMessage } from '../../utils/userMessage'
 import { appLocale } from '../../utils/appLocale'
@@ -262,6 +263,8 @@ export default function DispensingModal({ prescription, pharmacyId, onClose, onD
           {' · '}<span className="si-c477d325">👤 {prescription.owner_name}</span>
           {prescription.vet_name && <span className="si-c477d325"> · 👨‍⚕️ {prescription.vet_name}</span>}
         </div>
+
+        <PharmacyReviewPanel prescriptionId={prescription.id} forPharmacy />
 
         {error && <div className="pharm-error">⚠️ {error} <button type="button" onClick={() => setError('')} className="si-540cb98a">✕</button></div>}
 

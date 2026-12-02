@@ -40,9 +40,12 @@ class VideoSessionController {
       return res.status(200).json({ success: true, data: existing });
     }
 
+    const c = (await database.query('SELECT user_id, veterinarian_id FROM consultations WHERE id = $1', [consultationId])).rows[0];
+    const other: string = !c ? participantUserId : c.user_id === authReq.userId ? c.veterinarian_id : c.user_id;
+
     const session = await VideoSessionService.createSession(authReq.userId!, {
       consultationId,
-      participantUserId
+      participantUserId: other
     });
     res.status(201).json({ success: true, data: session });
   }
@@ -117,8 +120,7 @@ class VideoSessionController {
   }
 
   async getMessages(req: Request, res: Response) {
-    // No strict auth on messages - if you have the session ID, you can read messages
-    // The session ID is not guessable (UUID) and only shared with participants
+    // The route names requireSessionParty: only the consultation's two people reach a session.
     const messages = await VideoSessionService.getChatMessages(req.params.id);
     res.json({ success: true, data: messages });
   }

@@ -356,7 +356,7 @@ export class BatchManagementService {
    */
   async getGroupHealthMetrics(groupId: string, cycleId?: string) {
     const cycle = cycleId
-      ? (await database.query(`SELECT * FROM group_cycles WHERE id = $1`, [cycleId])).rows[0]
+      ? (await database.query(`SELECT * FROM group_cycles WHERE id = $1 AND group_id = $2`, [cycleId, groupId])).rows[0]
       : (await database.query(
           `SELECT * FROM group_cycles WHERE group_id = $1 ORDER BY cycle_number DESC LIMIT 1`,
           [groupId]

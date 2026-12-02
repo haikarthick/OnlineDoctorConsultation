@@ -1,4 +1,4 @@
-import { Router, Request, Response } from 'express';
+import { Router, Request, Response, NextFunction } from 'express';
 import { authMiddleware, roleMiddleware, validateBody, AuthRequest } from '../middleware/auth';
 import { requireNetworkAccess, NetworkAccessRequest, resolveNetworkAccess } from '../middleware/networkAccess';
 import { requireAnimalAccess } from '../middleware/hospitalDataIsolation';
@@ -12,13 +12,32 @@ import { emitDataRefresh, emitRoleRefresh } from '../utils/socketIO';
 import HospitalNetworkController from '../controllers/HospitalNetworkController';
 import HospitalNetworkService, { updateBranchHospital, deleteBranchHospital, addApprovalEvent, getApprovalHistory, updateNetworkBranding, getNotificationPreferences, updateNotificationPreferences } from '../services/HospitalNetworkService';
 import VetHospitalService from '../services/VetHospitalService';
-import NetworkRolePermissionService from '../services/NetworkRolePermissionService';
+import NetworkRolePermissionService, { BRANCH_SCOPED_ROLES } from '../services/NetworkRolePermissionService';
 import {
   createHospitalNetworkSchema, addNetworkMemberSchema, createPatientConsentSchema,
   createNetworkReferralSchema, createBranchHospitalSchema,
 } from '../middleware/validation';
 
+import { assertNetworkHospital } from '../services/hospitalNetwork/networkHospitals';
+
 const router = Router();
+
+/** A branch role (director, staff) changes only its own branch. Runs after requireNetworkAccess. */
+function requireOwnBranch(req: Request, res: Response, next: NextFunction) {
+  const r = req as NetworkAccessRequest;
+  if (BRANCH_SCOPED_ROLES.includes(r.networkRole || '') && r.branchScopeHospitalId !== req.params.hospitalId) {
+    return res.status(403).json({ success: false, message: 'You can change only your own branch hospital, so nothing was saved. Ask the network admin to change another branch.' });
+  }
+  return next();
+}
+
+/** Removing a branch is the network admin's decision. Runs after requireNetworkAccess. */
+function requireNetworkAdmin(req: Request, res: Response, next: NextFunction) {
+  if (!['admin', 'corporate_admin'].includes((req as NetworkAccessRequest).networkRole || '')) {
+    return res.status(403).json({ success: false, message: 'Only the network admin can remove a branch hospital, so nothing was removed. Ask your network admin.' });
+  }
+  return next();
+}
 
 // ─── Hospital Network routes ──────────────────────────────────
 router.post('/hospital-networks', authMiddleware, roleMiddleware(['admin', 'corporate_admin']), validateBody(createHospitalNetworkSchema), asyncHandler((req: Request, res: Response) => HospitalNetworkController.createNetwork(req, res)));
@@ -71,17 +90,17 @@ router.post('/hospital-networks/:id/approval-events', authMiddleware, roleMiddle
   res.json({ success: true, message: 'Approval event recorded' });
 }));
 
-router.get('/hospital-networks/:id/approval-history', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
+router.get('/hospital-networks/:id/approval-history', authMiddleware, requireNetworkAccess('viewNetworkDetails'), asyncHandler(async (req: Request, res: Response) => {
   const role = (req as any).userRole;
   if (!['admin', 'corporate_admin', 'compliance_officer'].includes(role)) {
-    return res.status(403).json({ error: 'Forbidden' });
+    return res.status(403).json({ success: false, message: "Only the network's admin can see its approval history. Ask your network admin if you need a copy." });
   }
   const history = await getApprovalHistory(req.params.id);
   res.json({ data: history });
 }));
 
 // P6-BRANDING
-router.put('/hospital-networks/:id/branding', authMiddleware, roleMiddleware(['corporate_admin', 'admin']), asyncHandler(async (req: Request, res: Response) => {
+router.put('/hospital-networks/:id/branding', authMiddleware, roleMiddleware(['corporate_admin', 'admin']), requireNetworkAccess('manageBranding'), asyncHandler(async (req: Request, res: Response) => {
   res.on('finish', () => { if (res.statusCode < 300) { const r = req as AuthRequest; if (r.userId) emitDataRefresh(r.userId, 'hospital-networks') } })
   const { logoUrl, contactEmail, contactPhone, websiteUrl, operatingHours, specializations, emergencyServices } = req.body;
   const updated = await updateNetworkBranding(req.params.id, { logoUrl, contactEmail, contactPhone, websiteUrl, operatingHours, specializations, emergencyServices });
@@ -115,11 +134,11 @@ router.put('/notification-preferences', authMiddleware, asyncHandler(async (req:
 router.get('/hospital-networks/:id/hospitals', authMiddleware, asyncHandler((req: Request, res: Response) => HospitalNetworkController.listNetworkHospitals(req, res)));
 router.post('/hospital-networks/:id/hospitals/:hospitalId', authMiddleware, asyncHandler((req: Request, res: Response) => HospitalNetworkController.assignHospitalToNetwork(req, res)));
 router.post('/hospital-networks/:id/branch-hospitals', authMiddleware, roleMiddleware(['corporate_admin', 'admin']), validateBody(createBranchHospitalSchema), asyncHandler((req: Request, res: Response) => HospitalNetworkController.createBranchHospital(req, res)));
-router.put('/hospital-networks/:id/branch-hospitals/:hospitalId', authMiddleware, roleMiddleware(['corporate_admin', 'admin']), asyncHandler(async (req: Request, res: Response) => {
+router.put('/hospital-networks/:id/branch-hospitals/:hospitalId', authMiddleware, requireNetworkAccess('editBranchHospital'), requireOwnBranch, asyncHandler(async (req: Request, res: Response) => {
   const hospital = await updateBranchHospital(req.params.hospitalId, req.params.id, req.body);
   res.json({ success: true, data: hospital, message: 'Branch hospital updated' });
 }));
-router.delete('/hospital-networks/:id/branch-hospitals/:hospitalId', authMiddleware, roleMiddleware(['corporate_admin', 'admin']), asyncHandler(async (req: Request, res: Response) => {
+router.delete('/hospital-networks/:id/branch-hospitals/:hospitalId', authMiddleware, requireNetworkAccess('editBranchHospital'), requireNetworkAdmin, asyncHandler(async (req: Request, res: Response) => {
   await deleteBranchHospital(req.params.hospitalId, req.params.id);
   res.json({ success: true, message: 'Branch hospital removed from network' });
 }));
@@ -175,6 +194,11 @@ router.put('/hospital-networks/:id/members/:userId', authMiddleware, asyncHandle
   const params: any[] = [networkId, targetUserId];
   let idx = 3;
   if (networkRole) { updates.push(`network_role = $${idx++}`); params.push(networkRole); }
+  if (hospitalId) {
+    // A new branch must be one of this network's hospitals (keeping the one they already have is not a change).
+    const current = await database.query('SELECT hospital_id FROM hospital_network_members WHERE network_id = $1 AND user_id = $2', [networkId, targetUserId]);
+    if (current.rows[0]?.hospital_id !== hospitalId) await assertNetworkHospital(networkId, hospitalId);
+  }
   if (hospitalId !== undefined) { updates.push(`hospital_id = $${idx++}`); params.push(hospitalId || null); }
   if (req.body.department !== undefined) { updates.push(`department = $${idx++}`); params.push(req.body.department || null); }
   if (updates.length === 0) return res.status(400).json({ success: false, message: 'No fields to update' });
@@ -494,7 +518,7 @@ router.patch('/network-referrals/:id/status', authMiddleware, asyncHandler((req:
 
 // ─── Privacy-first patient enrollment routes ───────────────────
 // Search existing platform patients (for hospital staff)
-router.get('/hospital-networks/:id/search-patients', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
+router.get('/hospital-networks/:id/search-patients', authMiddleware, requireNetworkAccess('viewEnrolledPatients'), asyncHandler(async (req: Request, res: Response) => {
   try {
     const userRole = (req as AuthRequest).userRole;
     if (!['admin', 'veterinarian', 'hospital_staff', 'corporate_admin', 'compliance_officer'].includes(userRole || '')) {
@@ -505,16 +529,8 @@ router.get('/hospital-networks/:id/search-patients', authMiddleware, asyncHandle
     const q = (req.query.q as string) ?? '';
     if (!q || q.length < 2) { res.json([]); return; }
 
-    // C5: scope results to user's assigned hospital for non-admin roles
-    let userHospitalId: string | null = null;
-    if (!['admin', 'corporate_admin'].includes(userRole || '')) {
-      const memberCheck = await database.query(
-        `SELECT hospital_id FROM hospital_network_members
-         WHERE network_id = $1 AND user_id = $2 AND is_active = true AND (valid_until IS NULL OR valid_until > NOW())`,
-        [networkId, (req as AuthRequest).userId]
-      );
-      userHospitalId = memberCheck.rows[0]?.hospital_id || null;
-    }
+    // C5: branch roles see their own branch only (decided by the same membership check as every network screen)
+    const userHospitalId = (req as NetworkAccessRequest).branchScopeHospitalId ?? null;
 
     const results = await HospitalNetworkService.searchNetworkPatients(networkId, q, 20, userHospitalId);
     res.json(results);

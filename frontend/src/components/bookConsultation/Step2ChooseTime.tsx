@@ -12,6 +12,8 @@ interface Step2ChooseTimeProps {
   onBookingTypeChange: (type: string) => void
   isFarmerOrEnterprise: boolean
   slotsLoading: boolean
+  /** The doctor is not available on the chosen day (the reason is theirs alone). */
+  dayOff?: boolean
   availableSlots: TimeSlot[]
   selectedSlot: TimeSlot | null
   onSelectSlot: (slot: TimeSlot) => void
@@ -22,7 +24,7 @@ interface Step2ChooseTimeProps {
 
 const Step2ChooseTime: React.FC<Step2ChooseTimeProps> = ({
   selectedDate, onDateChange, dateSearching, autoSelectedDate, bookingType, onBookingTypeChange,
-  isFarmerOrEnterprise, slotsLoading, availableSlots, selectedSlot, onSelectSlot, onBack, onContinue, formatSlotTime
+  isFarmerOrEnterprise, slotsLoading, dayOff, availableSlots, selectedSlot, onSelectSlot, onBack, onContinue, formatSlotTime
 }) => {
   const { t } = useTranslation()
   return (
@@ -89,7 +91,9 @@ const Step2ChooseTime: React.FC<Step2ChooseTimeProps> = ({
               const futureSlots = filterFutureSlots(availableSlots, selectedDate)
               return futureSlots.length === 0 ? (
                 <div className="empty-state si-95d82b41">
-                  <p>{availableSlots.length === 0
+                  <p>{dayOff
+                    ? t('manageSchedule.doctorDayOff')
+                    : availableSlots.length === 0
                     ? t('bookConsultation.noSlotsAvailable')
                     : t('bookConsultation.allSlotsPassed')}</p>
                 </div>

@@ -10,7 +10,9 @@ export class VetProfileController {
   }
 
   async getProfile(req: AuthRequest, res: Response): Promise<void> {
-    const profile = await VetProfileService.getProfileByUserId(req.params.userId);
+    const found = await VetProfileService.getProfileByUserId(req.params.userId);
+    const own = req.params.userId === req.userId || req.userRole === 'admin';
+    const profile = own ? found : VetProfileService.publicView(found);
     res.json({ success: true, data: profile });
   }
 

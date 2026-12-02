@@ -1,5 +1,6 @@
 import database from '../../utils/database';
 import logger from '../../utils/logger';
+import { askedBookingSql, grantingConsultationSql } from '../vetClientRule';
 import NotificationService from '../NotificationService';
 
 /**
@@ -47,11 +48,11 @@ class NutritionNotifier {
     const col = s.animalId ? 'animal_id' : 'group_id';
     const id = s.animalId || s.groupId;
     const r = await database.query(
-      `SELECT veterinarian_id AS id FROM consultations
-        WHERE ${col} = $1 AND veterinarian_id IS NOT NULL
+      `SELECT veterinarian_id AS id FROM consultations c
+        WHERE ${col} = $1 AND veterinarian_id IS NOT NULL AND ${grantingConsultationSql('c')}
           AND (status IN ('confirmed', 'scheduled', 'in_progress') OR (status = 'completed' AND completed_at >= NOW() - INTERVAL '30 days'))
-       ${s.animalId ? `UNION SELECT veterinarian_id FROM bookings WHERE animal_id = $1 AND veterinarian_id IS NOT NULL
-          AND (status IN ('confirmed', 'rescheduled') OR (status = 'completed' AND updated_at >= NOW() - INTERVAL '30 days'))` : ''}`,
+       ${s.animalId ? `UNION SELECT veterinarian_id FROM bookings b WHERE animal_id = $1 AND veterinarian_id IS NOT NULL AND ${askedBookingSql('b')}
+          AND (status = 'confirmed' OR (status = 'completed' AND updated_at >= NOW() - INTERVAL '30 days'))` : ''}`,
       [id]
     );
     return r.rows.map((x: any) => x.id);

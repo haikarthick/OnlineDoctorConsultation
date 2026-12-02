@@ -10,6 +10,7 @@ import { userMessage } from '../utils/userMessage'
 import { EditFieldsSheet, textOrEmpty, textOrNull, numOrUndefined, type SheetField } from '../components/mobile/RowActions'
 import { LineageTreeSheet } from '../components/genomicLineage/LineageTreeSheet'
 import { useMyFarmRole } from '../hooks/useMyFarmRole'
+import { useAuth } from '../context/AuthContext'
 import { pickField, dateInput, fieldText, mayChangeFarmRecords } from '../utils/recordForm'
 const GenomicLineagePage: React.FC = () => {
   const { t } = useTranslation()
@@ -31,6 +32,8 @@ const GenomicLineagePage: React.FC = () => {
   const [treeFor, setTreeFor] = useState<GeneticProfile | null>(null)
   const farmRole = useMyFarmRole(enterprises.find(en => en.id === selectedEnterpriseId))
   const mayChange = mayChangeFarmRecords(farmRole)
+  const { user } = useAuth()
+  const [farmsLoaded, setFarmsLoaded] = useState(false)
   const profileFields: SheetField[] = [
     { key: 'generation', label: t('genomicLineage.generation'), type: 'number', step: '1' },
     { key: 'inbreedingCoefficient', label: t('genomicLineage.inbreedingCoeff'), type: 'number', step: '0.0001', hint: t('recordActions.lineage.inbreedingHint') },
@@ -63,6 +66,7 @@ const GenomicLineagePage: React.FC = () => {
         setEnterprises(items)
         if (items.length === 1) setSelectedEnterpriseId(items[0].id)
       } catch { setEnterprises([]) }
+      finally { setFarmsLoaded(true) }
     }
     f()
   }, [])
@@ -147,7 +151,7 @@ const GenomicLineagePage: React.FC = () => {
       </div>
 
       {!selectedEnterpriseId ? (
-        <div className="empty-state">{t('genomicLineage.selectEnterprise')}</div>
+        <div className="empty-state">{user?.role === 'veterinarian' && farmsLoaded && enterprises.length === 0 ? t('vetGroups.geneticsEmpty') : t('genomicLineage.selectEnterprise')}</div>
       ) : loading ? (
         <div className="loading-spinner">{t('genomicLineage.loading')}</div>
       ) : (
@@ -206,7 +210,7 @@ const GenomicLineagePage: React.FC = () => {
           {tab === 'profiles' && (
             <div>
               <div className="section-toolbar">
-                <button className="btn-primary" onClick={() => setShowForm(!showForm)}>{showForm ? t('common.cancel') : t('genomicLineage.addProfile')}</button>
+                {mayChange && <button className="btn-primary" onClick={() => setShowForm(!showForm)}>{showForm ? t('common.cancel') : t('genomicLineage.addProfile')}</button>}
               </div>
 
               {showForm && <div className="edit-form-overlay" onClick={() => { setShowForm(false) }} />}
@@ -259,7 +263,7 @@ const GenomicLineagePage: React.FC = () => {
           {tab === 'pairs' && (
             <div>
               <div className="section-toolbar">
-                <button className="btn-primary" onClick={() => setShowPairForm(!showPairForm)}>{showPairForm ? t('common.cancel') : t('genomicLineage.addPair')}</button>
+                {mayChange && <button className="btn-primary" onClick={() => setShowPairForm(!showPairForm)}>{showPairForm ? t('common.cancel') : t('genomicLineage.addPair')}</button>}
               </div>
 
               {showPairForm && (

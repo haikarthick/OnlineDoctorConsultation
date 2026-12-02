@@ -31,19 +31,22 @@ export default function DispensingWorkflow({ pharmacyId, mode, onRefresh }: Prop
   const [error, setError] = useState('')
   const [target, setTarget] = useState<Prescription | null>(null)
 
+  const [sentBack, setSentBack] = useState(false)
+
   const load = useCallback(async () => {
     const path = mode === 'review'
-      ? `/pharmacies/${pharmacyId}/pending-prescriptions`
+      ? `/pharmacies/${pharmacyId}/pending-prescriptions${sentBack ? '?view=sent_back' : ''}`
       : `/pharmacies/${pharmacyId}/ready-for-dispensing`
     try {
       const res = await client.get(path)
       setItems(res.data || [])
+      setError('')
     } catch (err: any) {
       setError(userMessage(err, 'common.error'))
     } finally {
       setLoading(false)
     }
-  }, [pharmacyId, mode, t])
+  }, [pharmacyId, mode, sentBack])
 
   useEffect(() => { load() }, [load])
   useAutoRefresh('pharmacy-dispense', load, 30000)
@@ -56,7 +59,11 @@ export default function DispensingWorkflow({ pharmacyId, mode, onRefresh }: Prop
 
   const title = mode === 'review' ? t('pharmacy.review.queueTitle') : t('pharmacy.dispense.queueTitle')
   const actionLabel = mode === 'review' ? t('pharmacy.actions.review') : t('pharmacy.actions.dispense')
-  const emptyMsg = mode === 'review' ? t('pharmacy.noPendingReviews') : t('pharmacy.noReadyDispense')
+  const emptyMsg = mode !== 'review' ? t('pharmacy.noReadyDispense') : t(sentBack ? 'pharmacy.review.noSentBack' : 'pharmacy.noPendingReviews')
+  const statusText = (s: string) => s === 'rejected' ? t('prescriptions.pharmacy.decisionRejected')
+    : s === 'needs_clarification' ? t('prescriptions.pharmacy.decisionClarify')
+      : s === 'approved_for_dispensing' ? t('prescriptions.pharmacy.decisionApproved') : t('pharmacy.pendingReview')
+  const show = (back: boolean) => { if (back !== sentBack) { setLoading(true); setItems([]); setSentBack(back) } }
 
   return (
     <div>
@@ -64,6 +71,12 @@ export default function DispensingWorkflow({ pharmacyId, mode, onRefresh }: Prop
         <div className="pharmacy-card-header">
           <h3>{mode === 'review' ? '📋' : '✅'} {title}</h3>
         </div>
+        {mode === 'review' && (
+          <div className="module-tabs" role="group" aria-label={title}>
+            <button type="button" className={`module-tab${sentBack ? '' : ' active'}`} aria-pressed={!sentBack} onClick={() => show(false)}>{t('pharmacy.review.viewWaiting')}</button>
+            <button type="button" className={`module-tab${sentBack ? ' active' : ''}`} aria-pressed={sentBack} onClick={() => show(true)}>{t('pharmacy.review.viewSentBack')}</button>
+          </div>
+        )}
         {error && <div className="pharm-error">⚠️ {error}</div>}
         {loading ? (
           <p className="si-40d2db53">{t('common.loading')}</p>
@@ -91,7 +104,7 @@ export default function DispensingWorkflow({ pharmacyId, mode, onRefresh }: Prop
                     <td>{rx.vet_name || '-'}</td>
                     <td className="si-d83d7d70">{rx.medication_names || '-'}</td>
                     <td>{rx.created_at ? new Date(rx.created_at).toLocaleDateString(appLocale()) : '-'}</td>
-                    <td><span className={`pharm-badge ${rx.review_status === 'pending_review' ? 'pending' : 'approved'}`}>{rx.review_status}</span></td>
+                    <td><span className={`pharm-badge ${rx.review_status === 'pending_review' ? 'pending' : 'approved'}`}>{statusText(rx.review_status)}</span></td>
                     <td>
                       <button className="module-btn small primary" onClick={() => setTarget(rx)}>
                         {actionLabel}

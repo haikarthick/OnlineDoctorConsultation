@@ -63,7 +63,7 @@ export function initSocketIO(httpServer: HTTPServer): Server {
         try {
           const check = await database.query(
             `SELECT 1 FROM consultations
-             WHERE id = $1 AND (pet_owner_id = $2 OR veterinarian_id = $2)`,
+             WHERE id = $1 AND (user_id = $2 OR veterinarian_id = $2)`,
             [consultationId, socket.data.userId]
           )
           if (!check.rows[0]) {
@@ -87,6 +87,11 @@ export function initSocketIO(httpServer: HTTPServer): Server {
     socket.on('chat:send', (data: { consultationId: string; message: string; messageType?: string }) => {
       if (!socket.data.userId) {
         socket.emit('auth_error', { message: 'Authenticate first' })
+        return
+      }
+      // join:consultation is the membership check; whoever did not pass it may not speak in the room.
+      if (!socket.rooms.has(`consultation:${data?.consultationId}`)) {
+        socket.emit('auth_error', { message: 'You are not a participant in this consultation' })
         return
       }
       const payload = {

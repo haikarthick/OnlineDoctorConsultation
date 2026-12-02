@@ -2,6 +2,7 @@ import { CodedError } from '../utils/errors';
 import { Router, Request, Response } from 'express';
 import { authMiddleware, roleMiddleware, validateBody } from '../middleware/auth';
 import { asyncHandler } from '../utils/errorHandler';
+import { networkHospitalIdsSql } from '../services/hospitalNetwork/networkHospitals';
 import {
   createNetworkPlanSchema, updateNetworkPlanSchema,
   setNetworkSubscriptionSchema, overrideSeatLimitSchema,
@@ -69,7 +70,7 @@ router.get('/admin/network-subscriptions', authMiddleware, roleMiddleware(['admi
       ns.suspension_reason AS "suspensionReason", ns.admin_notes AS "adminNotes",
       nsp.name AS "planName", nsp.id AS "planId",
       (SELECT COUNT(*) FROM hospital_network_members m WHERE m.network_id = hn.id AND m.is_active = true AND (m.valid_until IS NULL OR m.valid_until > NOW())) AS "seatsUsed",
-      (SELECT COUNT(*) FROM hospital_network_hospitals hnh WHERE hnh.network_id = hn.id AND hnh.is_active = true) AS "hospitalsCount"
+      (SELECT COUNT(*) FROM ${networkHospitalIdsSql('hn.id')} AS ids) AS "hospitalsCount"
     FROM hospital_networks hn
     LEFT JOIN network_subscriptions ns ON ns.network_id = hn.id
     LEFT JOIN network_subscription_plans nsp ON nsp.id = ns.plan_id

@@ -16,12 +16,8 @@ export interface BlockedSlot {
   id: string; blockDate?: string; startTime: string; endTime: string;
   reason?: string; isRecurring: boolean; recurringDay?: string;
 }
-export interface Holiday {
-  id: string; holidayDate: string; name: string; holidayType: string;
-  isFullDay: boolean; startTime?: string; endTime?: string;
-}
 export interface CalendarDay {
-  date: string; status: 'available' | 'unavailable' | 'custom' | 'holiday' | 'no_schedule';
+  date: string; status: 'available' | 'unavailable' | 'custom' | 'no_schedule';
   reason?: string;
 }
 

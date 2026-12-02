@@ -8,6 +8,7 @@ import database from '../utils/database';
 import logger from '../utils/logger';
 import { checkSeatLimit } from './network-subscriptions.routes';
 import { acceptStaffInviteSchema } from '../middleware/validation';
+import { assertNetworkHospital } from '../services/hospitalNetwork/networkHospitals';
 
 const router = Router();
 
@@ -157,6 +158,8 @@ router.post('/hospital-networks/:id/staff-invites', authMiddleware, roleMiddlewa
   if (existingUser.rows.length > 0) {
     return res.status(409).json({ success: false, error: 'This user is already a member of this network' });
   }
+
+  if (hospitalId) await assertNetworkHospital(req.params.id, hospitalId);
 
   // Check for existing pending invite
   const existingInvite = await db.query(

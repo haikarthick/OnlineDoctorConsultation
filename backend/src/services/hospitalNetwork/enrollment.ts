@@ -1,48 +1,36 @@
 import database from '../../utils/database';
-import { DatabaseError, NotFoundError, ForbiddenError, ValidationError, ConflictError, CodedError } from '../../utils/errors';
+import { AppError, DatabaseError, NotFoundError, ForbiddenError, ValidationError, ConflictError, CodedError } from '../../utils/errors';
 import logger from '../../utils/logger';
 import NotificationService from '../NotificationService';
 import type { WalkInInviteDTO } from './types';
 import { generateNetworkPatientId } from './consentAndPatientId';
 import { getNetworkMember } from './members';
+import { assertNetworkHospital, networkHospitalIdsSql } from './networkHospitals';
   export async function enrollAnimal(data: { animalId: string; networkId: string; hospitalId?: string; enrolledBy: string; notes?: string }): Promise<{ id: string; animalId: string; networkId: string; networkPatientId: string; platformUniqueId: string | null; enrollmentStatus: string }> {
     try {
       // Fix 4a: Verify hospital belongs to this network (only when hospitalId provided)
-      if (data.hospitalId) {
-        const hospitalInNetwork = await database.query(
-          `SELECT id FROM hospital_network_members
-           WHERE network_id = $1 AND hospital_id = $2 AND is_active = true AND (valid_until IS NULL OR valid_until > NOW()) LIMIT 1`,
-          [data.networkId, data.hospitalId]
-        );
-        if (hospitalInNetwork.rows.length === 0) {
-          throw new ValidationError('Hospital is not a member of this network');
-        }
-      }
+      if (data.hospitalId) await assertNetworkHospital(data.networkId, data.hospitalId);
 
-      // Fix 4b: Verify enrolledBy user has permission (network member or hospital staff)
+      // Fix 4b: only an active network member may enrol (hospital staff are network members)
       const userPermission = await database.query(
         `SELECT hnm.network_role
          FROM hospital_network_members hnm
          WHERE hnm.network_id = $1 AND hnm.user_id = $2 AND hnm.is_active = true
            AND (hnm.valid_until IS NULL OR hnm.valid_until > NOW())
-         UNION
-         SELECT 'hospital_staff' AS network_role
-         FROM hospital_staff hs
-         WHERE hs.hospital_id = $3 AND hs.user_id = $2 AND hs.is_active = true
          LIMIT 1`,
-        [data.networkId, data.enrolledBy, data.hospitalId ?? null]
+        [data.networkId, data.enrolledBy]
       );
       if (userPermission.rows.length === 0) {
-        throw new ForbiddenError('You do not have permission to enroll patients in this network');
+        throw new ForbiddenError('You are not an active member of this network, so you cannot enrol patients. Ask the network admin to add you.');
       }
 
       const animalRes = await database.query(
         `SELECT a.id, a.species, a.unique_id, a.name AS animal_name, a.owner_id,
-                u.name AS owner_name
+                NULLIF(CONCAT_WS(' ', u.first_name, u.last_name), '') AS owner_name
          FROM animals a JOIN users u ON a.owner_id = u.id
          WHERE a.id = $1 AND a.is_active = true`, [data.animalId]
       );
-      if (!animalRes.rows[0]) throw new NotFoundError('Animal');
+      if (!animalRes.rows[0]) throw new ValidationError('We could not find this animal, so nothing was sent. Check the animal and try again.');
       const animal = animalRes.rows[0];
 
       // Ownership / consent check: only the owner, or a network admin with consent, can enroll
@@ -51,9 +39,10 @@ import { getNetworkMember } from './members';
         [data.animalId, data.enrolledBy]
       );
       const consentCheck = await database.query(
-        `SELECT 1 FROM patient_data_consent
-         WHERE animal_id = $1 AND granted_to_network_id = $2 AND is_active = true
-           AND (valid_until IS NULL OR valid_until > NOW())`,
+        `SELECT 1 FROM patient_data_consent pdc
+         WHERE pdc.animal_id = $1 AND pdc.granted_to_network_id = $2 AND pdc.is_active = true
+           AND pdc.owner_id = (SELECT oa.owner_id FROM animals oa WHERE oa.id = pdc.animal_id)
+           AND (pdc.valid_until IS NULL OR pdc.valid_until > NOW())`,
         [data.animalId, data.networkId]
       );
       const userRoleRes = await database.query(
@@ -74,13 +63,13 @@ import { getNetworkMember } from './members';
       if (isNetworkAdmin && !isOwner && !hasConsent) {
         const footprintCheck = await database.query(
           `SELECT 1 FROM referrals r WHERE r.animal_id = $1
-             AND r.hospital_id IN (SELECT hospital_id FROM hospital_network_hospitals WHERE network_id = $2)
+             AND r.hospital_id IN ${networkHospitalIdsSql('$2')}
            UNION
            SELECT 1 FROM appointment_queue q WHERE q.animal_id = $1
-             AND q.hospital_id IN (SELECT hospital_id FROM hospital_network_hospitals WHERE network_id = $2)
+             AND q.hospital_id IN ${networkHospitalIdsSql('$2')}
            UNION
            SELECT 1 FROM inpatient_admissions ia WHERE ia.animal_id = $1
-             AND ia.hospital_id IN (SELECT hospital_id FROM hospital_network_hospitals WHERE network_id = $2)
+             AND ia.hospital_id IN ${networkHospitalIdsSql('$2')}
            LIMIT 1`,
           [data.animalId, data.networkId]
         );
@@ -132,6 +121,7 @@ import { getNetworkMember } from './members';
 
       return result.rows[0];
     } catch (err: any) {
+      if (err instanceof AppError) throw err;
       throw new DatabaseError(`Enroll animal failed: ${err.message}`);
     }
   }
@@ -154,7 +144,7 @@ import { getNetworkMember } from './members';
                 acc.platform_unique_id AS "platformUniqueId", acc.enrolled_at AS "enrolledAt",
                 acc.hospital_id AS "hospitalId", acc.visibility,
                 a.name AS "animalName", a.species, a.breed, a.gender,
-                u.name AS "ownerName"
+                NULLIF(CONCAT_WS(' ', u.first_name, u.last_name), '') AS "ownerName"
          FROM animal_care_contexts acc
          JOIN animals a ON acc.animal_id = a.id
          JOIN users u ON a.owner_id = u.id
@@ -180,7 +170,7 @@ import { getNetworkMember } from './members';
          WHERE acc.id = $1 AND a.owner_id = $2 AND acc.enrollment_status = 'pending_consent'`,
         [contextId, ownerId]
       );
-      if (!check.rows[0]) throw new NotFoundError('Enrollment request not found or already responded');
+      if (!check.rows[0]) throw new ConflictError('This enrolment request was already answered or is no longer open. Refresh the list to see where it stands.');
       const ctx = check.rows[0];
 
       await database.query(
@@ -201,6 +191,7 @@ import { getNetworkMember } from './members';
         [ctx.animal_id, ownerId, ctx.network_id, consentScope ?? 'basic_history']
       );
     } catch (err: any) {
+      if (err instanceof AppError) throw err;
       throw new DatabaseError(`Accept enrollment failed: ${err.message}`);
     }
   }
@@ -216,8 +207,9 @@ import { getNetworkMember } from './members';
          RETURNING acc.id`,
         [contextId, ownerId]
       );
-      if (!result.rows[0]) throw new NotFoundError('Enrollment request');
+      if (!result.rows[0]) throw new ConflictError('This enrolment request was already answered or is no longer open. Refresh the list to see where it stands.');
     } catch (err: any) {
+      if (err instanceof AppError) throw err;
       throw new DatabaseError(`Decline enrollment failed: ${err.message}`);
     }
   }
@@ -439,7 +431,7 @@ import { getNetworkMember } from './members';
         animalId
       };
     } catch (err: any) {
-      if (err instanceof ForbiddenError || err instanceof ValidationError) throw err;
+      if (err instanceof AppError) throw err;
       throw new DatabaseError(`Walk-in registration failed: ${err.message}`);
     }
   }
@@ -452,7 +444,7 @@ import { getNetworkMember } from './members';
                 acc.enrollment_requested_at AS "enrollmentRequestedAt",
                 acc.enrollment_responded_at AS "enrollmentRespondedAt",
                 a.name AS "animalName", a.species, a.breed,
-                u.name AS "ownerName", u.email AS "ownerEmail"
+                NULLIF(CONCAT_WS(' ', u.first_name, u.last_name), '') AS "ownerName", u.email AS "ownerEmail"
          FROM animal_care_contexts acc
          JOIN animals a ON acc.animal_id = a.id
          JOIN users u ON a.owner_id = u.id

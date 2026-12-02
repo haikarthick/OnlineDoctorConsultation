@@ -213,7 +213,7 @@ const ConsultationRoom: React.FC<ConsultationRoomProps> = ({ consultationId, onN
   // Load available networks when referral modal opens
   useEffect(() => {
     if (showReferralModal) {
-      (apiService as any).listHospitalNetworks?.()
+      apiService.listHospitalNetworks?.()
         .then((res: any) => setNetworksList(res.networks || res.data || []))
         .catch(() => {})
     }
@@ -222,16 +222,20 @@ const ConsultationRoom: React.FC<ConsultationRoomProps> = ({ consultationId, onN
   // Load hospitals in selected network
   useEffect(() => {
     if (referralForm.networkId) {
-      (apiService as any).client.get(`/hospital-networks/${referralForm.networkId}/hospitals`)
-        .then((res: any) => setNetworkHospitals(res.data?.hospitals || []))
-        .catch(() => {})
+      apiService.listNetworkHospitals(referralForm.networkId)
+        .then((res: any) => {
+          const list = res?.data?.hospitals || []
+          setNetworkHospitals(list)
+          if (list.length === 1) setReferralForm(f => ({ ...f, fromHospitalId: list[0].id }))
+        })
+        .catch((err: unknown) => setReferralError(userMessage(err, 'networkReferrals.hospitalsLoadFailed')))
     }
   }, [referralForm.networkId])
 
   const handleCreateReferral = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!referralForm.networkId || !referralForm.toHospitalId || !referralForm.reason) {
-      setReferralError('Please fill all required fields')
+    if (!referralForm.networkId || !referralForm.fromHospitalId || !referralForm.toHospitalId || !referralForm.reason) {
+      setReferralError(t('common.fillRequired'))
       return
     }
     // A referral is about one animal (the patient the other hospital will receive).
@@ -239,7 +243,7 @@ const ConsultationRoom: React.FC<ConsultationRoomProps> = ({ consultationId, onN
     setReferralSubmitting(true)
     setReferralError('')
     try {
-      await (apiService as any).createNetworkReferral({
+      await apiService.createNetworkReferral({
         ...referralForm,
         animalId: animalInfo?.id,
         consultationId: conId,

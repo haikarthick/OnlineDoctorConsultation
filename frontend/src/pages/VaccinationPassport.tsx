@@ -72,8 +72,8 @@ const VaccinationPassport: React.FC<VaccinationPassportProps> = ({ onNavigate: _
     setError('')
     try {
       // For all roles: load animals first, then fetch passport for each
-      const animalsResp = await (apiService as any).client.get('/animals', { params: { limit: 500 } })
-      const rawData = animalsResp.data?.data
+      const animalsResp: any = await apiService.listAnimals({ limit: 500 })
+      const rawData = animalsResp?.data
       // Backend always returns { data: { animals: [], total: n } } - extract the animals array
       const animals: { id: string }[] = Array.isArray(rawData?.animals)
         ? rawData.animals

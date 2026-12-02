@@ -1,7 +1,42 @@
 import database from '../../utils/database';
 import { DatabaseError, NotFoundError, ForbiddenError, ValidationError, ConflictError } from '../../utils/errors';
 import logger from '../../utils/logger';
+import { liveConsultationSql } from '../vetClientRule';
+import { networkHospitalIdsSql, assertNetworkHospital } from './networkHospitals';
+import AnimalAccessService from '../AnimalAccessService';
   // ─── Network Referrals ───────────────────────────────────────
+
+  /**
+   * A referral shows the animal's name and species to the whole network, so an animal id from the request is never trusted
+   * on its own: the animal must be a patient here (accepted enrolment or walk-in record), have been referred to, queued
+   * at or admitted to one of the network's hospitals, or be the animal of the caller's own real consultation.
+   */
+  async function assertAnimalLinkedToNetwork(networkId: string, animalId: string, consultationId: string | undefined, callerId: string, callerRole?: string): Promise<void> {
+    const HOSPITALS = networkHospitalIdsSql('$1');
+    const linked = await database.query(
+      `SELECT 1 WHERE
+         EXISTS (SELECT 1 FROM animal_care_contexts acc WHERE acc.network_id = $1 AND acc.animal_id = $2 AND acc.is_active = true
+                   AND (acc.enrollment_status = 'active' OR acc.visibility = 'network_only'))
+         OR EXISTS (SELECT 1 FROM referrals r WHERE r.animal_id = $2 AND r.hospital_id IN ${HOSPITALS})
+         OR EXISTS (SELECT 1 FROM appointment_queue q WHERE q.animal_id = $2 AND q.hospital_id IN ${HOSPITALS})
+         OR EXISTS (SELECT 1 FROM inpatient_admissions ia WHERE ia.animal_id = $2 AND ia.hospital_id IN ${HOSPITALS})`,
+      [networkId, animalId]
+    );
+    if (!linked.rows.length && !(await isOwnConsultationPatient(animalId, consultationId, callerId, callerRole))) {
+      throw new ValidationError("This animal has no record with your network, so nothing was sent. Choose a patient from the network's patient list, or enrol the animal first.");
+    }
+  }
+
+  /** The caller's own live consultation about this animal (a follow-up too), while they still have access to the animal. */
+  async function isOwnConsultationPatient(animalId: string, consultationId: string | undefined, callerId: string, callerRole?: string): Promise<boolean> {
+    if (!consultationId) return false;
+    const own = await database.query(
+      `SELECT 1 FROM consultations c WHERE c.id = $1 AND c.veterinarian_id = $2 AND c.animal_id = $3 AND ${liveConsultationSql('c')}`,
+      [consultationId, callerId, animalId]
+    );
+    if (!own.rows.length) return false;
+    return (await AnimalAccessService.check({ userId: callerId, role: callerRole }, animalId, 'read')).allowed;
+  }
 
   export async function createNetworkReferral(data: {
     networkId: string;
@@ -15,20 +50,12 @@ import logger from '../../utils/logger';
     priority?: string;
     clinicalNotes?: string;
     createdBy: string;
+    createdByRole?: string;
   }): Promise<any> {
-    const fromMember = await database.query(
-      `SELECT id FROM hospital_network_members WHERE network_id = $1 AND hospital_id = $2 AND is_active = true AND (valid_until IS NULL OR valid_until > NOW()) LIMIT 1`,
-      [data.networkId, data.fromHospitalId]
-    );
-    if (fromMember.rows.length === 0) {
-      throw new ValidationError('Referring hospital is not a member of this network');
-    }
-    const toMember = await database.query(
-      `SELECT id FROM hospital_network_members WHERE network_id = $1 AND hospital_id = $2 AND is_active = true AND (valid_until IS NULL OR valid_until > NOW()) LIMIT 1`,
-      [data.networkId, data.toHospitalId]
-    );
-    if (toMember.rows.length === 0) {
-      throw new ValidationError('Receiving hospital is not a member of this network');
+    await assertNetworkHospital(data.networkId, data.fromHospitalId);
+    await assertNetworkHospital(data.networkId, data.toHospitalId);
+    if (data.fromHospitalId === data.toHospitalId) {
+      throw new ValidationError('The sending and receiving hospital are the same. Choose a different receiving hospital.');
     }
 
     // Verify caller is a member of this network
@@ -40,6 +67,7 @@ import logger from '../../utils/logger';
     if (callerMember.rows.length === 0) {
       throw new ForbiddenError('You are not a member of this network');
     }
+    await assertAnimalLinkedToNetwork(data.networkId, data.animalId, data.consultationId, data.createdBy, data.createdByRole);
 
     const result = await database.query(
       `INSERT INTO network_referrals
@@ -171,33 +199,36 @@ import logger from '../../utils/logger';
     totalMembers: number;
     recentNetworks: any[];
   }> {
+    // "My networks" = the ones this person is a current member of (the creator is added as a member).
+    const MINE = `EXISTS (SELECT 1 FROM hospital_network_members me WHERE me.network_id = hn.id AND me.user_id = $1
+      AND me.is_active = true AND (me.valid_until IS NULL OR me.valid_until > NOW()))`;
     const [networksRes, hospitalsRes, membersRes, recentRes] = await Promise.all([
       database.query(
         `SELECT
            COUNT(*) as total,
            COUNT(*) FILTER (WHERE is_approved = true) as approved,
            COUNT(*) FILTER (WHERE is_approved = false) as pending
-         FROM hospital_networks WHERE created_by = $1`,
+         FROM hospital_networks hn WHERE ${MINE}`,
         [userId]
       ),
       database.query(
-        `SELECT COUNT(DISTINCT hnh.hospital_id) as total
-         FROM hospital_network_hospitals hnh
-         JOIN hospital_networks hn ON hnh.network_id = hn.id
-         WHERE hn.created_by = $1`,
+        `SELECT COUNT(DISTINCT v.id) as total
+         FROM hospital_networks hn
+         JOIN vet_hospitals v ON v.id IN ${networkHospitalIdsSql('hn.id')}
+         WHERE ${MINE}`,
         [userId]
       ),
       database.query(
         `SELECT COUNT(DISTINCT hnm.user_id) as total
          FROM hospital_network_members hnm
          JOIN hospital_networks hn ON hnm.network_id = hn.id
-         WHERE hn.created_by = $1`,
+         WHERE ${MINE}`,
         [userId]
       ),
       database.query(
         `SELECT id, name, network_type as "networkType", is_approved as "isApproved",
                 created_at as "createdAt"
-         FROM hospital_networks WHERE created_by = $1
+         FROM hospital_networks hn WHERE ${MINE}
          ORDER BY created_at DESC LIMIT 5`,
         [userId]
       ),
@@ -238,9 +269,8 @@ import logger from '../../utils/logger';
     if (userCheck.rows.length === 0) throw new ValidationError('Invalid requester');
     if (userCheck.rows[0].role !== 'admin') {
       const accessCheck = await database.query(
-        `SELECT id FROM hospital_networks WHERE id = $1 AND created_by = $2
-         UNION
-         SELECT network_id as id FROM hospital_network_members WHERE network_id = $1 AND user_id = $2 AND is_active = true
+        // Current membership only: having created the network gives nothing once the person is removed.
+        `SELECT network_id as id FROM hospital_network_members WHERE network_id = $1 AND user_id = $2 AND is_active = true
            AND (valid_until IS NULL OR valid_until > NOW())
          LIMIT 1`,
         [networkId, createdById]

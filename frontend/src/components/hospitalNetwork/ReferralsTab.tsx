@@ -26,6 +26,8 @@ export interface ReferralsTabProps {
   referralForm: ReferralFormState
   setReferralForm: React.Dispatch<React.SetStateAction<ReferralFormState>>
   referralNetworkHospitals: any[]
+
+  referralNetworkId: string
   referralSubmitting: boolean
   onCloseCreateReferral: () => void
   onSubmitCreateReferral: (e: React.FormEvent) => void
@@ -80,6 +82,7 @@ const ReferralsTab: React.FC<ReferralsTabProps> = (props) => {
 
       {props.showCreateReferralModal && (
         <CreateReferralModal
+          networkId={props.referralNetworkId}
           referralForm={props.referralForm}
           setReferralForm={props.setReferralForm}
           referralNetworkHospitals={props.referralNetworkHospitals}

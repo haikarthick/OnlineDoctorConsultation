@@ -648,6 +648,8 @@
       "selectNetwork": "Route prescription to which pharmacy network?",
       "noRouting": "No pharmacy routing (standalone)",
       "routingNote": "Prescription will be automatically sent to this network's pharmacy for review.",
+      "earlierReviews": "Earlier reviews",
+      "noEarlierReview": "No one has reviewed this prescription before.",
       "seeReview": "See the pharmacist's note",
       "hideReview": "Hide the pharmacist's note",
       "reviewTitle": "Pharmacy review",

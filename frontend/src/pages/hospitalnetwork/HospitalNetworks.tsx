@@ -470,16 +470,16 @@ const HospitalNetworks: React.FC = () => {
 
   useEffect(() => {
     if (showCreateReferralModal && selectedNetwork) {
-      (apiService as any).client
-        .get(`/hospital-networks/${selectedNetwork.id}/hospitals`)
-        .then((res: any) => setReferralNetworkHospitals(res.data?.hospitals || res.data || []))
+      apiService.listNetworkHospitals(selectedNetwork.id)
+        .then((res: any) => setReferralNetworkHospitals(res?.data?.hospitals || []))
         .catch(() => setReferralError(t('networkReferrals.hospitalsLoadFailed')))
     }
   }, [showCreateReferralModal, selectedNetwork])
 
   const handleCreateReferral = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!referralForm.reason || !referralForm.toHospitalId || !referralForm.animalId) {
+    if (!referralForm.animalId) { setReferralError(t('hospitalNetworks.transfers.errPatient')); return }
+    if (!referralForm.reason || !referralForm.fromHospitalId || !referralForm.toHospitalId) {
       setReferralError(t('common.fillRequired', 'Please fill all required fields'))
       return
     }
@@ -636,7 +636,7 @@ const HospitalNetworks: React.FC = () => {
     setEditingMember(member)
     setEditMemberForm({ networkRole: member.networkRole, hospitalId: member.hospitalId || '', department: (member as any).department || '' })
     if (selectedNetwork) {
-      (apiService as any).get(`/hospital-networks/${selectedNetwork.id}/departments`)
+      apiService.get(`/hospital-networks/${selectedNetwork.id}/departments`)
         .then((res: any) => setDepartments(res.data?.data || []))
         .catch(() => setDepartments([]))
     }
@@ -787,9 +787,8 @@ const HospitalNetworks: React.FC = () => {
   const openStartTransfer = () => {
     if (!selectedNetwork) return
     setTransferNotice(null)
-    ;(apiService as any).client
-      .get(`/hospital-networks/${selectedNetwork.id}/hospitals`)
-      .then((res: any) => setReferralNetworkHospitals(res.data?.hospitals || res.data || []))
+    apiService.listNetworkHospitals(selectedNetwork.id)
+      .then((res: any) => setReferralNetworkHospitals(res?.data?.hospitals || []))
       .catch(() => setTransferNotice({ kind: 'error', text: t('networkReferrals.hospitalsLoadFailed') }))
     setShowStartTransfer(true)
   }
@@ -802,7 +801,8 @@ const HospitalNetworks: React.FC = () => {
     return matchesSearch && matchesStatus
   })
 
-  const userNetworkRole = networkMembers.find(m => m.userId === user?.id)?.networkRole
+  const myMembership = networkMembers.find(m => m.userId === user?.id)
+  const userNetworkRole = myMembership?.networkRole
 
   const filteredAuditLogs = auditLogs.filter(e => {
     if (!auditSearch) return true
@@ -983,6 +983,7 @@ const HospitalNetworks: React.FC = () => {
           showBrandingPanel={showBrandingPanel}
           setShowBrandingPanel={setShowBrandingPanel}
           userNetworkRole={userNetworkRole}
+          userBranchHospitalId={myMembership?.hospitalId}
           userRole={user?.role}
           formatDate={formatDate}
           onEditNetwork={() => selectedNetwork && setEditingNetwork(selectedNetwork)}
@@ -1224,6 +1225,7 @@ const HospitalNetworks: React.FC = () => {
           setReferralForm={setReferralForm}
           referralNetworkHospitals={referralNetworkHospitals}
           referralSubmitting={referralSubmitting}
+          referralNetworkId={selectedNetwork?.id || ''}
           onCloseCreateReferral={() => setShowCreateReferralModal(false)}
           onSubmitCreateReferral={handleCreateReferral}
           responseModal={responseModal}

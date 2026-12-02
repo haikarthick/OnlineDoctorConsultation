@@ -1,0 +1,19 @@
+{
+  "vetGroups": {
+    "subtitle": "Herds and flocks you treat",
+    "switchLabel": "Which groups to show",
+    "treatTab": "Groups I treat",
+    "farmTab": "My farm",
+    "emptyTitle": "No herds or flocks yet",
+    "emptyText": "A group appears here when a farm owner adds you to their farm as farm vet, or books you for that group.",
+    "farm": "Farm: {{name}}",
+    "asFarmVet": "You are the farm vet",
+    "asBooked": "You are booked for this group",
+    "asTeam": "You are on this farm team",
+    "write": "Write prescription",
+    "loadFailed": "We could not load your groups. Check your connection and open this page again.",
+    "notYours": "You cannot prescribe for this group now. Ask the farm owner to book you for it, or to add you to the farm as farm vet.",
+    "backToGroups": "Back to herds and groups",
+    "geneticsEmpty": "Genetic records show here when a farm owner adds you to their farm as farm vet. Ask the owner to invite you from the farm team screen."
+  }
+}

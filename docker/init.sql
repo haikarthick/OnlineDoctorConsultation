@@ -463,6 +463,7 @@ CREATE TABLE IF NOT EXISTS prescriptions (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS diagnosis TEXT; -- kept when there is no consultation (migration 078)
 
 -- ============================================================
 -- 10. MEDICAL RECORDS
@@ -5821,6 +5822,9 @@ CREATE INDEX IF NOT EXISTS idx_farm_event_receipts_created ON farm_event_receipt
 ALTER TABLE consultations
   ADD COLUMN IF NOT EXISTS group_id UUID REFERENCES animal_groups(id) ON DELETE SET NULL;
 CREATE INDEX IF NOT EXISTS idx_consultations_group ON consultations(group_id) WHERE group_id IS NOT NULL;
+-- Who opened it (migration 080): a consultation a vet opened alone never gives that vet access.
+ALTER TABLE consultations
+  ADD COLUMN IF NOT EXISTS created_by UUID REFERENCES users(id) ON DELETE SET NULL;
 
 -- ============================================================
 -- 69. GROUP SHARING WITH A HOSPITAL NETWORK (migration 052)
@@ -7280,3 +7284,12 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS sessions_revoked_at TIMESTAMPTZ;
 
 -- Mirrors backend/migrations/076: the default must be a value the column's own CHECK accepts.
 ALTER TABLE inpatient_admissions ALTER COLUMN admission_type SET DEFAULT 'overnight_observation';
+
+-- 077: who uploaded each file (mirrors backend/migrations/077_uploaded_files.sql)
+CREATE TABLE IF NOT EXISTS uploaded_files (
+  storage_key VARCHAR(500) PRIMARY KEY,
+  url         TEXT NOT NULL,
+  uploaded_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_uploaded_files_url ON uploaded_files (url);

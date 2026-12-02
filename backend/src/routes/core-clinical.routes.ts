@@ -1,5 +1,7 @@
+import { vetClientSql } from '../services/vetClientRule';
 import { Router, Request, Response } from 'express';
-import { requireAnimal, requireRecordAccess } from '../middleware/recordAccess';
+import { requireAnimal, requireRecordAccess, requireAnimalRefs, requireNewParentRefs } from '../middleware/recordAccess';
+import { requireConsultationParty, requireSessionParty, requirePrescriptionAuthor, requireOwnSchedule, requireVetSubject, requireLinkedRefs } from '../middleware/partyAccess';
 import { authMiddleware, roleMiddleware, validateBody, AuthRequest } from '../middleware/auth';
 import { requireAnimalAccess } from '../middleware/hospitalDataIsolation';
 import AnimalAccessService from '../services/AnimalAccessService';
@@ -229,13 +231,13 @@ router.post('/consultations', authMiddleware, validateBody(createConsultationSch
 router.get('/consultations', authMiddleware, asyncHandler((req: Request, res: Response) => ConsultationController.listConsultations(req, res)));
 router.get('/consultations/animal/:animalId', authMiddleware, requireAnimalAccess('params:animalId', 'consultations'), requireAnimal('params:animalId'), asyncHandler((req: Request, res: Response) => MedicalRecordController.getConsultationsByAnimal(req, res)));
 router.get('/consultations/:id', authMiddleware, asyncHandler((req: Request, res: Response) => ConsultationController.getConsultation(req, res)));
-router.put('/consultations/:id', authMiddleware, validateBody(updateConsultationSchema), asyncHandler(async (req: Request, res: Response) => {
+router.put('/consultations/:id', authMiddleware, requireAnimal('body:animalId'), validateBody(updateConsultationSchema), asyncHandler(async (req: Request, res: Response) => {
   res.on('finish', () => { if (res.statusCode < 300) { const r = req as AuthRequest; if (r.userId) emitDataRefresh(r.userId, 'consultations'); emitRoleRefresh('admin', 'consultations') } })
   await ConsultationController.updateConsultation(req, res)
 }));
 
 // ─── Booking routes ──────────────────────────────────────────
-router.post('/bookings', authMiddleware, validateBody(createBookingSchema), asyncHandler(async (req: Request, res: Response) => {
+router.post('/bookings', authMiddleware, requireAnimal('body:animalId'), validateBody(createBookingSchema), asyncHandler(async (req: Request, res: Response) => {
   res.on('finish', () => { if (res.statusCode < 300) { const r = req as AuthRequest; if (r.userId) emitDataRefresh(r.userId, 'bookings'); emitRoleRefresh('admin', 'bookings') } })
   await BookingController.createBooking(req, res)
 }));
@@ -307,21 +309,21 @@ async function assertConsultationPaymentOk(consultationId: string | null | undef
   }
 }
 
-router.post('/video-sessions', authMiddleware, validateBody(createVideoSessionSchema), asyncHandler(async (req: Request, res: Response) => {
+router.post('/video-sessions', authMiddleware, requireConsultationParty('body:consultationId'), validateBody(createVideoSessionSchema), asyncHandler(async (req: Request, res: Response) => {
   if (!(await assertConsultationPaymentOk(req.body.consultationId, res))) return;
   await VideoSessionController.createSession(req, res);
 }));
-router.get('/video-sessions/:id', authMiddleware, asyncHandler((req: Request, res: Response) => VideoSessionController.getSession(req, res)));
-router.get('/video-sessions/consultation/:consultationId', authMiddleware, asyncHandler((req: Request, res: Response) => VideoSessionController.getSessionByConsultation(req, res)));
-router.put('/video-sessions/:id/start', authMiddleware, asyncHandler((req: Request, res: Response) => VideoSessionController.startSession(req, res)));
-router.put('/video-sessions/:id/end', authMiddleware, validateBody(endVideoSessionSchema), asyncHandler((req: Request, res: Response) => VideoSessionController.endSession(req, res)));
-router.post('/video-sessions/:id/messages', authMiddleware, validateBody(sendVideoMessageSchema), asyncHandler((req: Request, res: Response) => VideoSessionController.sendMessage(req, res)));
-router.get('/video-sessions/:id/messages', authMiddleware, asyncHandler((req: Request, res: Response) => VideoSessionController.getMessages(req, res)));
-router.post('/video-sessions/:id/signal', authMiddleware, asyncHandler((req: Request, res: Response) => VideoSessionController.sendSignal(req, res)));
-router.get('/video-sessions/:id/signals', authMiddleware, asyncHandler((req: Request, res: Response) => VideoSessionController.getSignals(req, res)));
+router.get('/video-sessions/:id', authMiddleware, requireSessionParty(), asyncHandler((req: Request, res: Response) => VideoSessionController.getSession(req, res)));
+router.get('/video-sessions/consultation/:consultationId', authMiddleware, requireConsultationParty('params:consultationId'), asyncHandler((req: Request, res: Response) => VideoSessionController.getSessionByConsultation(req, res)));
+router.put('/video-sessions/:id/start', authMiddleware, requireSessionParty(), asyncHandler((req: Request, res: Response) => VideoSessionController.startSession(req, res)));
+router.put('/video-sessions/:id/end', authMiddleware, requireSessionParty(), validateBody(endVideoSessionSchema), asyncHandler((req: Request, res: Response) => VideoSessionController.endSession(req, res)));
+router.post('/video-sessions/:id/messages', authMiddleware, requireSessionParty(), validateBody(sendVideoMessageSchema), asyncHandler((req: Request, res: Response) => VideoSessionController.sendMessage(req, res)));
+router.get('/video-sessions/:id/messages', authMiddleware, requireSessionParty(), asyncHandler((req: Request, res: Response) => VideoSessionController.getMessages(req, res)));
+router.post('/video-sessions/:id/signal', authMiddleware, requireSessionParty(), asyncHandler((req: Request, res: Response) => VideoSessionController.sendSignal(req, res)));
+router.get('/video-sessions/:id/signals', authMiddleware, requireSessionParty(), asyncHandler((req: Request, res: Response) => VideoSessionController.getSignals(req, res)));
 
 // ─── Schedule & Availability routes ─────────────────────────
-router.post('/schedules', authMiddleware, validateBody(createScheduleSchema), asyncHandler((req: Request, res: Response) => ScheduleController.createSchedule(req, res)));
+router.post('/schedules', authMiddleware, requireOwnSchedule(), validateBody(createScheduleSchema), asyncHandler((req: Request, res: Response) => ScheduleController.createSchedule(req, res)));
 router.get('/schedules/me', authMiddleware, asyncHandler((req: Request, res: Response) => ScheduleController.getSchedules(req, res)));
 router.put('/schedules/:id', authMiddleware, validateBody(updateScheduleSchema), asyncHandler((req: Request, res: Response) => ScheduleController.updateSchedule(req, res)));
 router.delete('/schedules/:id', authMiddleware, asyncHandler((req: Request, res: Response) => ScheduleController.deleteSchedule(req, res)));
@@ -330,34 +332,31 @@ router.get('/availability/:vetId/:date', authMiddleware, asyncHandler((req: Requ
 router.get('/availability/:vetId/monthly/summary', authMiddleware, asyncHandler((req: Request, res: Response) => ScheduleController.getMonthlyAvailability(req, res)));
 
 // ─── Date Overrides & Time Blocks ───────────────────────────
-router.post('/schedules/date-overrides', authMiddleware, asyncHandler((req: Request, res: Response) => ScheduleController.createDateOverride(req, res)));
-router.post('/schedules/date-overrides/bulk', authMiddleware, asyncHandler((req: Request, res: Response) => ScheduleController.bulkCreateDateOverrides(req, res)));
+router.post('/schedules/date-overrides', authMiddleware, requireOwnSchedule(), asyncHandler((req: Request, res: Response) => ScheduleController.createDateOverride(req, res)));
+router.post('/schedules/date-overrides/bulk', authMiddleware, requireOwnSchedule(), asyncHandler((req: Request, res: Response) => ScheduleController.bulkCreateDateOverrides(req, res)));
 router.get('/schedules/date-overrides/me', authMiddleware, asyncHandler((req: Request, res: Response) => ScheduleController.listDateOverrides(req, res)));
-router.get('/schedules/date-overrides/vet/:vetId', authMiddleware, asyncHandler((req: Request, res: Response) => ScheduleController.listDateOverrides(req, res)));
+router.get('/schedules/date-overrides/vet/:vetId', authMiddleware, requireOwnSchedule(), asyncHandler((req: Request, res: Response) => ScheduleController.listDateOverrides(req, res)));
 router.delete('/schedules/date-overrides/:id', authMiddleware, asyncHandler((req: Request, res: Response) => ScheduleController.deleteDateOverride(req, res)));
-router.post('/schedules/blocked-slots', authMiddleware, asyncHandler((req: Request, res: Response) => ScheduleController.createBlockedSlot(req, res)));
+router.post('/schedules/blocked-slots', authMiddleware, requireOwnSchedule(), asyncHandler((req: Request, res: Response) => ScheduleController.createBlockedSlot(req, res)));
 router.get('/schedules/blocked-slots/me', authMiddleware, asyncHandler((req: Request, res: Response) => ScheduleController.listBlockedSlots(req, res)));
-router.get('/schedules/blocked-slots/vet/:vetId', authMiddleware, asyncHandler((req: Request, res: Response) => ScheduleController.listBlockedSlots(req, res)));
+router.get('/schedules/blocked-slots/vet/:vetId', authMiddleware, requireOwnSchedule(), asyncHandler((req: Request, res: Response) => ScheduleController.listBlockedSlots(req, res)));
 router.delete('/schedules/blocked-slots/:id', authMiddleware, asyncHandler((req: Request, res: Response) => ScheduleController.deleteBlockedSlot(req, res)));
 
-// ─── Hospital Holidays ──────────────────────────────────────
-router.post('/holidays', authMiddleware, asyncHandler((req: Request, res: Response) => ScheduleController.createHoliday(req, res)));
-router.get('/holidays', authMiddleware, asyncHandler((req: Request, res: Response) => ScheduleController.listHolidays(req, res)));
-router.put('/holidays/:id', authMiddleware, asyncHandler((req: Request, res: Response) => ScheduleController.updateHoliday(req, res)));
-router.delete('/holidays/:id', authMiddleware, asyncHandler((req: Request, res: Response) => ScheduleController.deleteHoliday(req, res)));
-
 // ─── Prescription routes ─────────────────────────────────────
-router.post('/prescriptions', authMiddleware, validateBody(createPrescriptionSchema), asyncHandler(async (req: Request, res: Response) => {
+router.post('/prescriptions', authMiddleware, requireVetSubject(), requireLinkedRefs({ ownConsultationDecidedByService: true }), validateBody(createPrescriptionSchema), asyncHandler(async (req: Request, res: Response) => {
   res.on('finish', () => { if (res.statusCode < 300) { const r = req as AuthRequest; if (r.userId) emitDataRefresh(r.userId, 'prescriptions'); emitRoleRefresh('admin', 'prescriptions') } })
   await PrescriptionController.createPrescription(req, res)
 }));
 router.get('/prescriptions/patients', authMiddleware, roleMiddleware(['admin', 'veterinarian']), asyncHandler(async (req: Request, res: Response) => {
-  // Return pet_owner and farmer users for standalone prescription patient selector
+  // The patient picker of a prescription written outside an appointment. A vet sees only their own clients (H15: it used to
+  // hand every vet the name and email of every pet owner and farmer); an admin sees all.
   const limit = Math.min(parseInt(req.query.limit as string) || 200, 500);
   const search = req.query.search as string || '';
   const params: any[] = [];
   const conditions: string[] = ["role IN ('pet_owner', 'farmer')", 'is_active = true'];
   if (search) { params.push(`%${search}%`); conditions.push(`(first_name ILIKE $${params.length} OR last_name ILIKE $${params.length} OR email ILIKE $${params.length})`); }
+  const me = req as AuthRequest;
+  if (me.userRole !== 'admin') { params.push(me.userId); conditions.push(vetClientSql(`$${params.length}`, 'users.id')); }
   const { rows } = await database.query(
     `SELECT id, first_name as "firstName", last_name as "lastName", email, role FROM users WHERE ${conditions.join(' AND ')} ORDER BY first_name, last_name LIMIT $${params.length + 1}`,
     [...params, limit]
@@ -373,21 +372,21 @@ router.get('/prescriptions/group/:groupId', authMiddleware, asyncHandler(async (
   await PrescriptionController.listByGroup(req, res);
 }));
 router.get('/prescriptions/:id', authMiddleware, asyncHandler((req: Request, res: Response) => PrescriptionController.getPrescription(req, res)));
-router.get('/prescriptions/consultation/:consultationId', authMiddleware, asyncHandler((req: Request, res: Response) => PrescriptionController.listByConsultation(req, res)));
-router.put('/prescriptions/:id/deactivate', authMiddleware, asyncHandler((req: Request, res: Response) => PrescriptionController.deactivatePrescription(req, res)));
+router.get('/prescriptions/consultation/:consultationId', authMiddleware, requireConsultationParty('params:consultationId'), asyncHandler((req: Request, res: Response) => PrescriptionController.listByConsultation(req, res)));
+router.put('/prescriptions/:id/deactivate', authMiddleware, requirePrescriptionAuthor(), asyncHandler((req: Request, res: Response) => PrescriptionController.deactivatePrescription(req, res)));
 
 // ─── Veterinary Certificate routes ───────────────────────────
-router.post('/certificates', authMiddleware, asyncHandler((req: Request, res: Response) => CertificateController.createCertificate(req, res)));
+router.post('/certificates', authMiddleware, requireVetSubject(), requireLinkedRefs(), asyncHandler((req: Request, res: Response) => CertificateController.createCertificate(req, res)));
 router.get('/certificates/me', authMiddleware, asyncHandler((req: Request, res: Response) => CertificateController.getMyCertificates(req, res)));
 router.get('/certificates/animal/:animalId', authMiddleware, requireAnimal('params:animalId'), asyncHandler((req: Request, res: Response) => CertificateController.getCertificatesByAnimal(req, res)));
 router.get('/certificates/:id', authMiddleware, asyncHandler((req: Request, res: Response) => CertificateController.getCertificate(req, res)));
 router.put('/certificates/:id/issue', authMiddleware, asyncHandler((req: Request, res: Response) => CertificateController.issueCertificate(req, res)));
 router.put('/certificates/:id/revoke', authMiddleware, asyncHandler((req: Request, res: Response) => CertificateController.revokeCertificate(req, res)));
-router.put('/certificates/:id', authMiddleware, asyncHandler((req: Request, res: Response) => CertificateController.updateCertificate(req, res)));
+router.put('/certificates/:id', authMiddleware, requireVetSubject('vet_certificates'), requireLinkedRefs(), asyncHandler((req: Request, res: Response) => CertificateController.updateCertificate(req, res)));
 router.delete('/certificates/:id', authMiddleware, asyncHandler((req: Request, res: Response) => CertificateController.deleteCertificate(req, res)));
 
 // ─── Animal / Pet routes ─────────────────────────────────────
-router.post('/animals', authMiddleware, validateBody(createAnimalSchema), asyncHandler(async (req: Request, res: Response) => {
+router.post('/animals', authMiddleware, requireAnimalRefs('sireId', 'damId'), validateBody(createAnimalSchema), asyncHandler(async (req: Request, res: Response) => {
   res.on('finish', () => { if (res.statusCode < 300) { const r = req as AuthRequest; if (r.userId) emitDataRefresh(r.userId, 'animals') } })
   await AnimalController.createAnimal(req, res)
 }));
@@ -406,7 +405,7 @@ router.get('/animals/:id/access-check', authMiddleware, asyncHandler(async (req:
   res.json({ success: true, data: { allowed: read.allowed, canChange: write.allowed } });
 }));
 router.get('/animals/:id', authMiddleware, requireAnimalAccess('params:id', 'animal_profile'), requireAnimal('params:id'), asyncHandler((req: Request, res: Response) => AnimalController.getAnimal(req, res)));
-router.put('/animals/:id', authMiddleware, validateBody(updateAnimalSchema), asyncHandler(async (req: Request, res: Response) => {
+router.put('/animals/:id', authMiddleware, requireNewParentRefs('sireId', 'damId'), validateBody(updateAnimalSchema), asyncHandler(async (req: Request, res: Response) => {
   res.on('finish', () => { if (res.statusCode < 300) { const r = req as AuthRequest; if (r.userId) emitDataRefresh(r.userId, 'animals') } })
   await AnimalController.updateAnimal(req, res)
 }));

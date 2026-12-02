@@ -138,7 +138,7 @@ const VetEarnings: React.FC = () => {
     try {
       setLoading(true)
       setError('')
-      const res = await (apiService as any).get(`/vet/earnings?days=${days}`)
+      const res = await apiService.get(`/vet/earnings?days=${days}`)
       const data = res.data?.data || res.data
       setSummary(data.summary || { totalConsultations: 0, totalEarned: 0, cancelledByMe: 0, missed: 0 })
       setDaily(data.daily || [])

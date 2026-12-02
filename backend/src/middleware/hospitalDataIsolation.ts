@@ -20,6 +20,7 @@ import { ForbiddenError } from '../utils/errors';
 import { AuthRequest } from './auth';
 import database from '../utils/database';
 import logger from '../utils/logger';
+import { askedBookingSql } from '../services/vetClientRule';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -29,7 +30,7 @@ export interface AccessDecision {
   reason?: string;
   consentId?: string;
   networkId?: string;
-  accessType: 'owner' | 'admin' | 'consent_user' | 'consent_hospital' | 'consent_network' | 'network_member' | 'public';
+  accessType: 'owner' | 'admin' | 'farm' | 'consent_user' | 'consent_hospital' | 'consent_network' | 'network_member' | 'public';
 }
 
 // ─── Core Access Check ────────────────────────────────────────────────────────
@@ -46,10 +47,11 @@ export async function checkAnimalAccess(
   try {
     // Step 1 - Is this animal tagged as private to a hospital network?
     const contextRes = await database.query(
-      `SELECT acc.id, acc.network_id, acc.hospital_id, acc.visibility, a.owner_id
+      // A network that has only ASKED changes nothing: the animal becomes private once the owner accepts.
+      `SELECT acc.id, acc.network_id, acc.hospital_id, acc.visibility, a.owner_id, a.enterprise_id
        FROM animal_care_contexts acc
        JOIN animals a ON acc.animal_id = a.id
-       WHERE acc.animal_id = $1 AND acc.is_active = true AND acc.visibility = 'private'
+       WHERE acc.animal_id = $1 AND acc.is_active = true AND acc.visibility = 'private' AND acc.enrollment_status = 'active'
        LIMIT 1`,
       [animalId]
     );
@@ -71,11 +73,17 @@ export async function checkAnimalAccess(
       return { allowed: true, isPrivate: true, accessType: 'owner', networkId: ctx.network_id };
     }
 
+    // Step 3.4 - The owner's farm team keeps its access (what each role may change is the platform rule's decision)
+    if (ctx.enterprise_id && await FarmAccessService.roleOf(ctx.enterprise_id, userId)) {
+      return { allowed: true, isPrivate: true, accessType: 'farm', networkId: ctx.network_id };
+    }
+
     // Step 3.5 - Vet with confirmed booking for this animal can access
     if (userRole === 'veterinarian') {
       const bookingAccess = await database.query(
         `SELECT id FROM bookings 
          WHERE veterinarian_id = $1 AND animal_id = $2 AND status IN ('confirmed', 'pending', 'in_progress', 'completed')
+           AND ${askedBookingSql('bookings')}
          LIMIT 1`,
         [userId, animalId]
       );
@@ -84,14 +92,16 @@ export async function checkAnimalAccess(
       }
     }
 
-    // Step 4 - Network member check (any active member of the owning network)
+    // Step 4 - Network member check: an active member of a network whose enrolment the owner has ACCEPTED
     if (ctx.network_id) {
       const memberRes = await database.query(
-        `SELECT id FROM hospital_network_members
-         WHERE network_id = $1 AND user_id = $2 AND is_active = true
-           AND (valid_until IS NULL OR valid_until > NOW())
+        `SELECT m.id FROM hospital_network_members m
+           JOIN animal_care_contexts acc ON acc.network_id = m.network_id
+         WHERE acc.animal_id = $1 AND acc.is_active = true AND acc.visibility = 'private' AND acc.enrollment_status = 'active'
+           AND m.user_id = $2 AND m.is_active = true
+           AND (m.valid_until IS NULL OR m.valid_until > NOW())
          LIMIT 1`,
-        [ctx.network_id, userId]
+        [animalId, userId]
       );
       if (memberRes.rows.length > 0) {
         return { allowed: true, isPrivate: true, accessType: 'network_member', networkId: ctx.network_id };
@@ -107,6 +117,7 @@ export async function checkAnimalAccess(
        FROM patient_data_consent pdc
        WHERE pdc.animal_id = $1
          AND pdc.is_active = true
+         AND pdc.owner_id = (SELECT oa.owner_id FROM animals oa WHERE oa.id = pdc.animal_id)
          AND (pdc.valid_until IS NULL OR pdc.valid_until > NOW())
          AND pdc.valid_from <= NOW()
          AND pdc.allow_view = true

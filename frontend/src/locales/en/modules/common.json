@@ -223,7 +223,8 @@
     "groomingEarnings": "Grooming Earnings",
     "groomingApply": "List Your Business",
     "groomingSchedule": "Working Hours",
-    "payables": "Payables"
+    "payables": "Payables",
+    "doctorHolidays": "Doctor Holidays"
   },
   "languageSwitcher": {
     "label": "Language",

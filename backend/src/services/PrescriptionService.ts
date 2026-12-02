@@ -5,6 +5,7 @@ import database from '../utils/database';
 import { Prescription, CreatePrescriptionDTO, Medication } from '../models/types';
 import { CodedError, NotFoundError } from '../utils/errors';
 import logger from '../utils/logger';
+import { vetClientSql, liveBookingSql, grantingConsultationSql } from './vetClientRule';
 
 class PrescriptionService {
   async createPrescription(veterinarianId: string, data: CreatePrescriptionDTO, vetRole?: string): Promise<Prescription> {
@@ -20,7 +21,7 @@ class PrescriptionService {
     if (data.consultationId && (!petOwnerId || (!animalId && !groupId))) {
       try {
         const consultResult = await database.query(
-          `SELECT user_id, animal_id, group_id FROM consultations WHERE id = $1`,
+          `SELECT user_id, animal_id, group_id, veterinarian_id FROM consultations WHERE id = $1`,
           [data.consultationId]
         );
         if (consultResult.rows.length > 0) {
@@ -39,17 +40,52 @@ class PrescriptionService {
     if (animalId && groupId) throw new CodedError(400, 'RX_ONE_SUBJECT', 'A prescription is for one animal or for one group, not both.');
     if (!animalId && !groupId) throw new CodedError(400, 'RX_SUBJECT_REQUIRED', 'Choose the animal or the group this prescription is for. This appointment has none linked to it.');
 
+    // H15: WHO the prescription is addressed to is decided here, never taken on trust from the request (it appears in that
+    // person's list and they are told about it): the person on the vet's own appointment, else the subject's owner.
+    if (vetRole !== 'admin') {
+      const s = animalId
+        ? await database.query('SELECT owner_id, group_id, enterprise_id FROM animals WHERE id = $1', [animalId])
+        : await database.query('SELECT e.owner_id, g.id AS group_id, g.enterprise_id FROM animal_groups g JOIN enterprises e ON e.id = g.enterprise_id WHERE g.id = $1', [groupId]);
+      const subject = s.rows[0];
+      let addressee: string | null = subject?.owner_id || null;
+      if (data.consultationId) {
+        const c = (await database.query(
+          'SELECT user_id, animal_id, group_id FROM consultations WHERE id = $1 AND veterinarian_id = $2',
+          [data.consultationId, veterinarianId]
+        )).rows[0];
+        // The appointment names this animal or group (or the group the animal is in) ...
+        const named = !!c && (animalId
+          ? c.animal_id === animalId || (!c.animal_id && !!c.group_id && c.group_id === subject?.group_id)
+          : c.group_id === groupId);
+        if (named) addressee = c.user_id;
+        else {
+          // ... or it names nothing and was made by the owner, or by someone on the animal's own farm.
+          const FarmAccess = (await import('./FarmAccessService')).default;
+          const theirs = !!c && !c.animal_id && !c.group_id
+            && (c.user_id === subject?.owner_id || (!!subject?.enterprise_id && !!(await FarmAccess.roleOf(subject.enterprise_id, c.user_id))));
+          if (!theirs) throw new CodedError(403, 'RX_APPOINTMENT_MISMATCH', 'This appointment is not for the animal or group you chose, so nothing was saved. Open the prescription from the right appointment.');
+        }
+      }
+      petOwnerId = addressee || undefined;
+    } else if (!petOwnerId && groupId) {
+      const s = await database.query('SELECT e.owner_id FROM animal_groups g JOIN enterprises e ON e.id = g.enterprise_id WHERE g.id = $1', [groupId]);
+      petOwnerId = s.rows[0]?.owner_id;
+    }
+
     // A vet writes for the patient's own animal, or one they already have an appointment / network relationship with - never
     // for a stranger's animal (a prescription lands in that animal's record and is shown to its owner).
     if (animalId && vetRole !== 'admin') {
       const ok = await database.query(
         `SELECT 1 FROM animals a WHERE a.id = $1 AND (
-             a.owner_id = $2
-          OR EXISTS (SELECT 1 FROM enterprises e WHERE e.id = a.enterprise_id AND e.owner_id = $2)
-          OR EXISTS (SELECT 1 FROM bookings b WHERE b.animal_id = a.id AND b.veterinarian_id = $3)
-          OR EXISTS (SELECT 1 FROM consultations c WHERE c.animal_id = a.id AND c.veterinarian_id = $3)
+             a.owner_id = $3
+          OR (a.owner_id = $2 AND ${vetClientSql('$3', '$2')})
+          OR EXISTS (SELECT 1 FROM enterprises e WHERE e.id = a.enterprise_id AND e.owner_id = $3)
+          OR EXISTS (SELECT 1 FROM enterprise_members em WHERE em.enterprise_id = a.enterprise_id AND em.user_id = $3 AND em.is_active = true AND em.role = 'farm_vet')
+          OR EXISTS (SELECT 1 FROM bookings b WHERE b.animal_id = a.id AND b.veterinarian_id = $3 AND ${liveBookingSql('b')})
+          OR EXISTS (SELECT 1 FROM consultations c WHERE c.animal_id = a.id AND c.veterinarian_id = $3 AND ${grantingConsultationSql('c')})
           OR EXISTS (SELECT 1 FROM animal_care_contexts acc JOIN hospital_network_members hnm ON hnm.network_id = acc.network_id
-                      WHERE acc.animal_id = a.id AND acc.is_active = true AND hnm.user_id = $3 AND hnm.is_active = true)
+                      WHERE acc.animal_id = a.id AND acc.is_active = true AND acc.enrollment_status = 'active' AND hnm.user_id = $3 AND hnm.is_active = true
+                        AND (hnm.valid_until IS NULL OR hnm.valid_until > NOW()))
         )`,
         [animalId, petOwnerId, veterinarianId]
       );
@@ -60,8 +96,8 @@ class PrescriptionService {
     // record); a platform admin may write for any.
     if (groupId && vetRole !== 'admin') {
       const FarmAccessService = (await import('./FarmAccessService')).default;
-      if (!(await FarmAccessService.consultingVetMayRead(veterinarianId, { groupId }))) {
-        throw new CodedError(403, 'RX_GROUP_NOT_BOOKED', 'You can prescribe for a group only when you are booked or in consultation for it. Ask the farm owner to book you for it.');
+      if (!(await FarmAccessService.vetMayPrescribeForGroup(veterinarianId, groupId))) {
+        throw new CodedError(403, 'RX_GROUP_NOT_BOOKED', 'You can prescribe for a group only when you are booked or in consultation for it, or you are the farm vet. Ask the farm owner to book you, or to add you to the farm as farm vet.');
       }
     }
 
@@ -144,8 +180,8 @@ class PrescriptionService {
     const result = await database.query(
       `INSERT INTO prescriptions (id, consultation_id, veterinarian_id, pet_owner_id, animal_id,
        group_id, cycle_id, head_count_treated,
-       medications, instructions, valid_until, is_active, network_id, is_network_coordinated, target_pharmacy_id, review_status, created_at, updated_at, course_start_on)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+       medications, instructions, valid_until, is_active, network_id, is_network_coordinated, target_pharmacy_id, review_status, created_at, updated_at, course_start_on, diagnosis)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
        RETURNING id, consultation_id as "consultationId", veterinarian_id as "veterinarianId",
        pet_owner_id as "petOwnerId", animal_id as "animalId", group_id as "groupId",
        cycle_id as "cycleId", head_count_treated as "headCountTreated", medications, instructions,
@@ -155,7 +191,8 @@ class PrescriptionService {
        JSON.stringify(data.medications), data.instructions, validUntil, true,
        networkId, isNetworkCoordinated, targetPharmacyId,
        isNetworkCoordinated ? 'pending_review' : null,
-       now, now, courseStartOn]
+       now, now, courseStartOn,
+       data.consultationId ? null : data.diagnosis || null]
     );
 
     logger.info('Prescription created', { prescriptionId: id, consultationId: data.consultationId });
@@ -240,7 +277,7 @@ class PrescriptionService {
        a.dry_off_date as "animalDryOffDate", COALESCE(a.current_weight, a.weight) as "animalWeight",
        g.name as "groupName", g.management_mode as "groupManagementMode",
        gc.name as "cycleName", gc.cycle_number as "cycleNumber",
-       c.diagnosis, c.symptom_description as "chiefComplaints",
+       COALESCE(c.diagnosis, p.diagnosis) as diagnosis, c.symptom_description as "chiefComplaints",
        vp.license_number as "vetLicense",
        vp.specializations as "vetSpecializations",
        vp.qualifications as "vetQualifications",
@@ -278,7 +315,7 @@ class PrescriptionService {
        COALESCE(v.first_name || ' ' || v.last_name, 'Unknown') as "vetName",
        COALESCE(o.first_name || ' ' || o.last_name, 'Unknown') as "petOwnerName",
        a.name as "animalName", g.name as "groupName",
-       c.diagnosis
+       COALESCE(c.diagnosis, p.diagnosis) as diagnosis
        FROM prescriptions p
        LEFT JOIN users v ON v.id = p.veterinarian_id
        LEFT JOIN users o ON o.id = p.pet_owner_id
@@ -317,7 +354,7 @@ class PrescriptionService {
        a.dry_off_date as "animalDryOffDate", COALESCE(a.current_weight, a.weight) as "animalWeight",
        g.name as "groupName", g.management_mode as "groupManagementMode",
        gc.name as "cycleName", gc.cycle_number as "cycleNumber",
-       c.diagnosis,
+       COALESCE(c.diagnosis, p.diagnosis) as diagnosis,
        hp.pharmacy_name as "pharmacyName",
        dr.dispensing_status as "dispensingStatus",
        dr.created_at as "dispensedAt",
@@ -362,7 +399,7 @@ class PrescriptionService {
        a.dry_off_date as "animalDryOffDate", COALESCE(a.current_weight, a.weight) as "animalWeight",
        g.name as "groupName", g.management_mode as "groupManagementMode",
        gc.name as "cycleName", gc.cycle_number as "cycleNumber",
-       c.diagnosis,
+       COALESCE(c.diagnosis, p.diagnosis) as diagnosis,
        hp.pharmacy_name as "pharmacyName",
        dr.dispensing_status as "dispensingStatus",
        dr.created_at as "dispensedAt"
@@ -397,7 +434,7 @@ class PrescriptionService {
        p.created_at as "createdAt", p.updated_at as "updatedAt",
        COALESCE(u.first_name || ' ' || u.last_name, 'Unknown') as "veterinarianName",
        g.name as "groupName",
-       c.diagnosis,
+       COALESCE(c.diagnosis, p.diagnosis) as diagnosis,
        hp.pharmacy_name as "pharmacyName",
        dr.dispensing_status as "dispensingStatus", dr.dispensing_method as "dispensingMethod",
        dr.created_at as "dispensedAt"
@@ -437,7 +474,7 @@ class PrescriptionService {
        p.created_at as "createdAt", p.updated_at as "updatedAt",
        COALESCE(u.first_name || ' ' || u.last_name, 'Unknown') as "veterinarianName",
        g.name as "groupName", gc.name as "cycleName", gc.cycle_number as "cycleNumber",
-       c.diagnosis,
+       COALESCE(c.diagnosis, p.diagnosis) as diagnosis,
        hp.pharmacy_name as "pharmacyName",
        dr.dispensing_status as "dispensingStatus", dr.dispensing_method as "dispensingMethod",
        dr.created_at as "dispensedAt"
@@ -483,7 +520,7 @@ class PrescriptionService {
        a.avg_daily_milk_litres as "animalAvgMilkLitres", a.parity as "animalParity",
        a.dry_off_date as "animalDryOffDate", COALESCE(a.current_weight, a.weight) as "animalWeight",
        g.name as "groupName",
-       c.diagnosis
+       COALESCE(c.diagnosis, p.diagnosis) as diagnosis
        FROM prescriptions p
        LEFT JOIN users v ON v.id = p.veterinarian_id
        LEFT JOIN users o ON o.id = p.pet_owner_id

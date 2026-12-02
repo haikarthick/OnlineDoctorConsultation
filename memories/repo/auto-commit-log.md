@@ -9022,3 +9022,2853 @@
 </details>
 
 ---
+
+## 2026-11-14 15:03 · `e764231` · OTHER
+
+**Commit:** chore(memory): sync auto-commit-log  
+**Author:** haikarthick  
+**Categories:** MEMORY  
+**Memory:** ✅ Memory updated
+
+<details>
+<summary>Files changed (1)</summary>
+
+  - memories/repo/auto-commit-log.md
+
+</details>
+
+---
+
+## 2026-11-14 16:21 · `ff362b2` · OTHER
+
+**Commit:** chore(skills): add farm-domain-review and mobile-farmer-ux skills  
+**Author:** haikarthick  
+**Categories:** MISC  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (4)</summary>
+
+  - .claude/skills/farm-domain-review/SKILL.md
+  - .claude/skills/feature-delivery/SKILL.md
+  - .claude/skills/mobile-farmer-ux/SKILL.md
+  - CLAUDE.md
+
+</details>
+
+---
+
+## 2026-11-14 16:32 · `b24535e` · OTHER
+
+**Commit:** chore(skills): mandatory cross-module trace + all-farm-type coverage  
+**Author:** haikarthick  
+**Categories:** MISC  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (3)</summary>
+
+  - .claude/skills/farm-domain-review/SKILL.md
+  - .claude/skills/feature-delivery/SKILL.md
+  - CLAUDE.md
+
+</details>
+
+---
+
+## 2026-11-14 16:43 · `4546215` · 📝 DOCS
+
+**Commit:** docs: farm management realignment plan  
+**Author:** haikarthick  
+**Categories:** MISC  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (2)</summary>
+
+  - CLAUDE.md
+  - docs/FARM_MANAGEMENT_PLAN.md
+
+</details>
+
+---
+
+## 2026-11-14 16:54 · `1d4b1d8` · 📝 DOCS
+
+**Commit:** docs: farm plan - owner answers D10-D15, sourced aquaculture list  
+**Author:** haikarthick  
+**Categories:** MISC  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (2)</summary>
+
+  - .claude/skills/farm-domain-review/SKILL.md
+  - docs/FARM_MANAGEMENT_PLAN.md
+
+</details>
+
+---
+
+## 2026-11-15 09:12 · `bd0b4ae` · OTHER
+
+**Commit:** feat(farm): farm profile engine + master data corrections (plan Phase 1)  
+**Author:** haikarthick  
+**Categories:** MIGRATION · API · SERVICE · DB-SCHEMA · AUTH/PERM · i18n · UI  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (33)</summary>
+
+  - CLAUDE.md
+  - backend/migrations/043_farm_profile_engine.sql
+  - backend/src/middleware/validation/masterData.ts
+  - backend/src/routes/farm-profile.routes.ts
+  - backend/src/routes/index.ts
+  - backend/src/services/BreedingService.ts
+  - backend/src/services/FarmProfileService.ts
+  - backend/src/services/MasterDataService.ts
+  - backend/src/services/farmProfile/resolveFarmProfile.ts
+  - backend/tests/unit/FarmProfileResolver.test.ts
+  - docker/init.sql
+  - docs/FARM_MANAGEMENT_PLAN.md
+  - docs/modules/farm-profile.md
+  - frontend/.eslintrc.json
+  - frontend/src/constants/speciesBreeds.ts
+  - frontend/src/context/MasterDataContext.tsx
+  - frontend/src/hooks/useFarmProfile.ts
+  - frontend/src/locales/en/modules/farmProfile.json
+  - frontend/src/locales/hi/modules/farmProfile.json
+  - frontend/src/locales/kn/modules/farmProfile.json
+  - ... and 13 more
+
+</details>
+
+---
+
+## 2026-11-15 09:16 · `0da55c6` · OTHER
+
+**Commit:** fix(master-data): fixed column list for species insert so the schema check can read it  
+**Author:** haikarthick  
+**Categories:** SERVICE  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (1)</summary>
+
+  - backend/src/services/MasterDataService.ts
+
+</details>
+
+---
+
+## 2026-11-15 14:58 · `3c6fa99` · OTHER
+
+**Commit:** feat(mobile): phone bottom tab bar for every role + shared building blocks (plan Phase 2)  
+**Author:** haikarthick  
+**Categories:** UI · i18n  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (89)</summary>
+
+  - CLAUDE.md
+  - docs/DESIGN_SYSTEM.md
+  - docs/FARM_MANAGEMENT_PLAN.md
+  - docs/modules/mobile-ui.md
+  - frontend/src/components/FloatingChatWidget.css
+  - frontend/src/components/Layout.css
+  - frontend/src/components/Navigation.css
+  - frontend/src/components/Navigation.tsx
+  - frontend/src/components/animals/AnimalFormModal.tsx
+  - frontend/src/components/certificateWriter/Step2ClinicalDetails.tsx
+  - frontend/src/components/enterprise/EnterpriseFormModal.tsx
+  - frontend/src/components/findDoctor/SearchFiltersBar.tsx
+  - frontend/src/components/herdMedical/AddRecordModal.tsx
+  - frontend/src/components/herdMedical/AddVaccinationModal.tsx
+  - frontend/src/components/hospitalWorkflow/WalkInRegisterForm.tsx
+  - frontend/src/components/inpatient/AdmitPatientModal.tsx
+  - frontend/src/components/inpatient/RecordVitalsModal.tsx
+  - frontend/src/components/marketplace/AdminPlansSubtab.tsx
+  - frontend/src/components/marketplace/ListingDetail.tsx
+  - frontend/src/components/marketplace/SellStep1AnimalDetails.tsx
+  - ... and 69 more
+
+</details>
+
+---
+
+## 2026-11-15 16:14 · `3e89727` · OTHER
+
+**Commit:** feat(farm): animals on the farm profile engine - production fields, one breeding status, step form, shared vet summary (plan Phase 3a)  
+**Author:** haikarthick  
+**Categories:** MIGRATION · API · SERVICE · UTILS · DB-SCHEMA · UI · i18n  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (52)</summary>
+
+  - backend/migrations/044_animal_production_fields.sql
+  - backend/src/controllers/AnimalController.ts
+  - backend/src/controllers/Tier2Controller.ts
+  - backend/src/middleware/validation/medicalRecords.ts
+  - backend/src/routes/core-clinical.routes.ts
+  - backend/src/routes/network-financial-summary.routes.ts
+  - backend/src/services/AnimalService.ts
+  - backend/src/services/BreedingService.ts
+  - backend/src/services/PrescriptionService.ts
+  - backend/src/services/farmProfile/resolveFarmProfile.ts
+  - backend/src/utils/breedingStatus.ts
+  - backend/tests/unit/AnimalProductionFields.test.ts
+  - backend/tests/unit/FarmProfileResolver.test.ts
+  - docker/init.sql
+  - docker/seed-demo-data.sql
+  - docs/FARM_MANAGEMENT_PLAN.md
+  - docs/modules/farm-profile.md
+  - docs/modules/mobile-ui.md
+  - frontend/src/components/FloatingChatWidget.css
+  - frontend/src/components/Layout.css
+  - ... and 32 more
+
+</details>
+
+---
+
+## 2026-11-15 16:44 · `12c025e` · OTHER
+
+**Commit:** feat(farm): groups on the farm profile engine - master-data group types, step form, phone cards, shared species picker (plan Phase 3b)  
+**Author:** haikarthick  
+**Categories:** SERVICE · UI · AUTH/PERM · i18n  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (25)</summary>
+
+  - backend/src/services/AnimalGroupService.ts
+  - backend/src/services/MedicalRecordService.ts
+  - backend/tests/unit/AnimalGroupService.test.ts
+  - docs/FARM_MANAGEMENT_PLAN.md
+  - docs/modules/farm-profile.md
+  - frontend/.eslintrc.json
+  - frontend/src/components/animalGroups/GroupFormModal.tsx
+  - frontend/src/components/animalGroups/groupForm.test.tsx
+  - frontend/src/components/animalGroups/groupShared.ts
+  - frontend/src/components/animals/AnimalFormModal.tsx
+  - frontend/src/components/animals/animalForm.test.tsx
+  - frontend/src/components/certificateWriter/Step1AnimalAndType.tsx
+  - frontend/src/components/herdMedical/OverviewTab.tsx
+  - frontend/src/components/mobile/SpeciesPicker.tsx
+  - frontend/src/context/MasterDataContext.tsx
+  - frontend/src/hooks/useCssVar.ts
+  - frontend/src/locales/en/modules/farmProfile.json
+  - frontend/src/locales/hi/modules/farmProfile.json
+  - frontend/src/locales/kn/modules/farmProfile.json
+  - frontend/src/locales/ml/modules/farmProfile.json
+  - ... and 5 more
+
+</details>
+
+---
+
+## 2026-11-15 16:57 · `2f434d1` · OTHER
+
+**Commit:** feat(farm): daily records backend - one table for milk/eggs/feed/weights/water, audited corrections, ledger-backed deaths, dark-launched (plan Phase 4a)  
+**Author:** haikarthick  
+**Categories:** MIGRATION · API · SERVICE · DB-SCHEMA  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (10)</summary>
+
+  - backend/migrations/045_farm_daily_records.sql
+  - backend/src/middleware/validation.ts
+  - backend/src/middleware/validation/farmRecords.ts
+  - backend/src/routes/farm-records.routes.ts
+  - backend/src/routes/index.ts
+  - backend/src/services/FarmRecordService.ts
+  - backend/src/services/farmRecords/FarmRecordsConfig.ts
+  - backend/tests/unit/FarmRecordService.test.ts
+  - docker/init.sql
+  - docs/modules/farm-profile.md
+
+</details>
+
+---
+
+## 2026-11-15 17:16 · `7a46da8` · OTHER
+
+**Commit:** feat(farm): daily records screen - one entry sheet for milk, eggs, feed, weights, water, deaths; phone cards; flag-gated menu and + tile (plan Phase 4a UI)  
+**Author:** haikarthick  
+**Categories:** UI · AUTH/PERM · i18n  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (28)</summary>
+
+  - docs/FARM_MANAGEMENT_PLAN.md
+  - docs/modules/farm-profile.md
+  - frontend/src/App.tsx
+  - frontend/src/components/farmRecords/RecordEntrySheet.tsx
+  - frontend/src/components/farmRecords/recordEntrySheet.test.tsx
+  - frontend/src/components/farmRecords/recordShared.test.ts
+  - frontend/src/components/farmRecords/recordShared.ts
+  - frontend/src/context/MasterDataContext.tsx
+  - frontend/src/hooks/useFarmRecordsEnabled.ts
+  - frontend/src/locales/en/modules/common.json
+  - frontend/src/locales/en/modules/farmRecords.json
+  - frontend/src/locales/hi/modules/common.json
+  - frontend/src/locales/hi/modules/farmRecords.json
+  - frontend/src/locales/kn/modules/common.json
+  - frontend/src/locales/kn/modules/farmRecords.json
+  - frontend/src/locales/ml/modules/common.json
+  - frontend/src/locales/ml/modules/farmRecords.json
+  - frontend/src/locales/ta/modules/common.json
+  - frontend/src/locales/ta/modules/farmRecords.json
+  - frontend/src/locales/te/modules/common.json
+  - ... and 8 more
+
+</details>
+
+---
+
+## 2026-11-15 17:17 · `62bebc7` · OTHER
+
+**Commit:** test(e2e): cover the daily records route (route access map, admin and farmer specs)  
+**Author:** haikarthick  
+**Categories:** MISC  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (3)</summary>
+
+  - frontend/e2e/admin.spec.ts
+  - frontend/e2e/constants.ts
+  - frontend/e2e/farmer.spec.ts
+
+</details>
+
+---
+
+## 2026-11-15 17:29 · `8fe8b15` · OTHER
+
+**Commit:** feat(farm): batch-group events - place flock / stock pond, cull, partial sale or harvest, clear-out through the population ledger; same entry sheet (plan Phase 4b-1)  
+**Author:** haikarthick  
+**Categories:** API · SERVICE · UI · i18n  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (19)</summary>
+
+  - backend/src/middleware/validation/farmRecords.ts
+  - backend/src/routes/farm-records.routes.ts
+  - backend/src/services/FarmEventService.ts
+  - backend/src/services/FarmRecordService.ts
+  - backend/tests/unit/FarmEventService.test.ts
+  - docs/FARM_MANAGEMENT_PLAN.md
+  - docs/modules/farm-profile.md
+  - frontend/src/components/farmRecords/RecordEntrySheet.tsx
+  - frontend/src/components/farmRecords/recordEntrySheet.test.tsx
+  - frontend/src/components/farmRecords/recordShared.test.ts
+  - frontend/src/components/farmRecords/recordShared.ts
+  - frontend/src/locales/en/modules/farmRecords.json
+  - frontend/src/locales/hi/modules/farmRecords.json
+  - frontend/src/locales/kn/modules/farmRecords.json
+  - frontend/src/locales/ml/modules/farmRecords.json
+  - frontend/src/locales/ta/modules/farmRecords.json
+  - frontend/src/locales/te/modules/farmRecords.json
+  - frontend/src/pages/FarmRecords.tsx
+  - frontend/src/services/api/modules/farmRecords.ts
+
+</details>
+
+---
+
+## 2026-11-16 02:12 · `2923709` · OTHER
+
+**Commit:** feat(farm): events on one animal - heat, mating, pregnancy check, birth, dry-off, weight, sale, death through breeding records, weight history and the animal row (plan Phase 4b-2)  
+**Author:** haikarthick  
+**Categories:** API · SERVICE · UI · i18n  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (18)</summary>
+
+  - backend/src/middleware/validation/farmRecords.ts
+  - backend/src/routes/farm-records.routes.ts
+  - backend/src/services/FarmEventService.ts
+  - backend/src/services/FarmRecordService.ts
+  - backend/tests/unit/FarmAnimalEvent.test.ts
+  - docs/FARM_MANAGEMENT_PLAN.md
+  - docs/modules/farm-profile.md
+  - frontend/src/components/farmRecords/recordEntrySheet.test.tsx
+  - frontend/src/components/farmRecords/recordShared.test.ts
+  - frontend/src/components/farmRecords/recordShared.ts
+  - frontend/src/locales/en/modules/farmRecords.json
+  - frontend/src/locales/hi/modules/farmRecords.json
+  - frontend/src/locales/kn/modules/farmRecords.json
+  - frontend/src/locales/ml/modules/farmRecords.json
+  - frontend/src/locales/ta/modules/farmRecords.json
+  - frontend/src/locales/te/modules/farmRecords.json
+  - frontend/src/pages/FarmRecords.tsx
+  - frontend/src/services/api/modules/farmRecords.ts
+
+</details>
+
+---
+
+## 2026-11-16 02:21 · `384ed85` · OTHER
+
+**Commit:** feat(farm): due list - expected births, vaccinations due and withdrawals ending, from recorded dates only (plan Phase 4b-3)  
+**Author:** haikarthick  
+**Categories:** API · SERVICE · UI · i18n  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (16)</summary>
+
+  - backend/src/routes/farm-records.routes.ts
+  - backend/src/services/FarmDueService.ts
+  - backend/tests/unit/FarmDueService.test.ts
+  - docs/FARM_MANAGEMENT_PLAN.md
+  - docs/modules/farm-profile.md
+  - frontend/src/components/farmRecords/recordShared.test.ts
+  - frontend/src/components/farmRecords/recordShared.ts
+  - frontend/src/locales/en/modules/farmRecords.json
+  - frontend/src/locales/hi/modules/farmRecords.json
+  - frontend/src/locales/kn/modules/farmRecords.json
+  - frontend/src/locales/ml/modules/farmRecords.json
+  - frontend/src/locales/ta/modules/farmRecords.json
+  - frontend/src/locales/te/modules/farmRecords.json
+  - frontend/src/pages/FarmRecords.tsx
+  - frontend/src/services/api/modules/farmRecords.ts
+  - frontend/src/styles/modules.css
+
+</details>
+
+---
+
+## 2026-11-16 05:07 · `dfb52b5` · OTHER
+
+**Commit:** fix(routing): root cause of "unknown addresses" - guards decide only when sign-in and permissions are known; failed checks and refusals are explained; deep links and ended sessions return to the page; dead link fixed; link-integrity test  
+**Author:** haikarthick  
+**Categories:** UI · AUTH/PERM · i18n  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (22)</summary>
+
+  - CLAUDE.md
+  - docs/modules/routing.md
+  - frontend/src/App.tsx
+  - frontend/src/components/routing/RouteGuards.tsx
+  - frontend/src/components/routing/routeGuards.test.tsx
+  - frontend/src/context/AuthContext.test.tsx
+  - frontend/src/context/AuthContext.tsx
+  - frontend/src/context/PermissionContext.tsx
+  - frontend/src/locales/en/modules/routeErrors.json
+  - frontend/src/locales/hi/modules/routeErrors.json
+  - frontend/src/locales/kn/modules/routeErrors.json
+  - frontend/src/locales/ml/modules/routeErrors.json
+  - frontend/src/locales/ta/modules/routeErrors.json
+  - frontend/src/locales/te/modules/routeErrors.json
+  - frontend/src/pages/Login.tsx
+  - frontend/src/pages/NotFound.tsx
+  - frontend/src/pages/VetHospitals.tsx
+  - frontend/src/routing.links.test.ts
+  - frontend/src/services/api.csrf-refresh.test.ts
+  - frontend/src/services/api/core.ts
+  - ... and 2 more
+
+</details>
+
+---
+
+## 2026-11-16 06:14 · `8a0aff4` · OTHER
+
+**Commit:** fix(errors): users never see error codes - one userMessage() helper for every caught error, 270 sites converted, crash screen no longer shows technical text, build-time guard against raw err.message  
+**Author:** haikarthick  
+**Categories:** UI · AUTH/PERM · i18n  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (127)</summary>
+
+  - docs/modules/routing.md
+  - frontend/src/components/ErrorBoundary.tsx
+  - frontend/src/components/FloatingChatWidget.tsx
+  - frontend/src/components/PaymentCheckout.test.tsx
+  - frontend/src/components/PaymentCheckout.tsx
+  - frontend/src/components/hospitalNetwork/AddMemberModal.tsx
+  - frontend/src/components/hospitalNetwork/CreateBranchHospitalModal.tsx
+  - frontend/src/components/hospitalNetwork/EditBranchHospitalModal.tsx
+  - frontend/src/components/hospitalNetwork/NetworkModal.tsx
+  - frontend/src/context/AuthContext.tsx
+  - frontend/src/errorMessages.guard.test.ts
+  - frontend/src/hooks/useApi.ts
+  - frontend/src/hooks/usePricing.ts
+  - frontend/src/hooks/useSaveAction.ts
+  - frontend/src/locales/en/modules/errors.json
+  - frontend/src/locales/hi/modules/errors.json
+  - frontend/src/locales/kn/modules/errors.json
+  - frontend/src/locales/ml/modules/errors.json
+  - frontend/src/locales/ta/modules/errors.json
+  - frontend/src/locales/te/modules/errors.json
+  - ... and 107 more
+
+</details>
+
+---
+
+## 2026-11-16 06:28 · `3c00793` · OTHER
+
+**Commit:** feat(farm): one farm-role rule everywhere - FarmAccessService; viewers read-only on every farm screen; managers run the team within limits; readable no-access message; team screen follows the rule  
+**Author:** haikarthick  
+**Categories:** API · SERVICE · UI  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (18)</summary>
+
+  - backend/src/controllers/AnimalController.ts
+  - backend/src/controllers/EnterpriseController.ts
+  - backend/src/controllers/MedicalRecordController.ts
+  - backend/src/controllers/Tier2Controller.ts
+  - backend/src/controllers/Tier3Controller.ts
+  - backend/src/controllers/Tier4Controller.ts
+  - backend/src/middleware/hospitalDataIsolation.ts
+  - backend/src/routes/enterprise-farm.routes.ts
+  - backend/src/services/FarmAccessService.ts
+  - backend/src/services/FarmRecordService.ts
+  - backend/tests/unit/FarmAccessService.test.ts
+  - backend/tests/unit/FarmRecordService.test.ts
+  - docs/modules/farm-profile.md
+  - frontend/src/components/enterprise/EnterpriseMembersPanel.tsx
+  - frontend/src/components/enterprise/InviteMemberModal.tsx
+  - frontend/src/pages/EnterpriseManagement.tsx
+  - frontend/src/utils/farmRoles.test.ts
+  - frontend/src/utils/farmRoles.ts
+
+</details>
+
+---
+
+## 2026-11-16 06:40 · `35e3340` · OTHER
+
+**Commit:** feat(sms): SMS integration with admin settings - MSG91 / Twilio / log providers, DLT template ids, write-only secrets, test send and send log; mobile number normalisation (plan: farm team invitations, slice 4A)  
+**Author:** haikarthick  
+**Categories:** MIGRATION · API · SERVICE · DB-SCHEMA · AUTH/PERM · i18n · UI  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (31)</summary>
+
+  - backend/migrations/046_sms_integration.sql
+  - backend/src/routes/index.ts
+  - backend/src/routes/sms-settings.routes.ts
+  - backend/src/services/AdminService.ts
+  - backend/src/services/SmsService.ts
+  - backend/src/services/sms/SmsConfig.ts
+  - backend/src/services/sms/phone.ts
+  - backend/src/services/sms/providers.ts
+  - backend/tests/unit/Sms.test.ts
+  - docker/init.sql
+  - frontend/e2e/admin.spec.ts
+  - frontend/e2e/constants.ts
+  - frontend/src/App.tsx
+  - frontend/src/context/PermissionContext.tsx
+  - frontend/src/locales/en/modules/common.json
+  - frontend/src/locales/en/modules/smsSettings.json
+  - frontend/src/locales/hi/modules/common.json
+  - frontend/src/locales/hi/modules/smsSettings.json
+  - frontend/src/locales/kn/modules/common.json
+  - frontend/src/locales/kn/modules/smsSettings.json
+  - ... and 11 more
+
+</details>
+
+---
+
+## 2026-11-16 06:56 · `566c1af` · OTHER
+
+**Commit:** feat(auth): sign in with email or mobile number - normalised unique phone_e164 (migration 047, trigger-filled), identifier login, readable duplicate / invalid number messages; test fixtures use unique valid mobiles  
+**Author:** haikarthick  
+**Categories:** MIGRATION · TOOLING · API · SERVICE · DB-SCHEMA · AUTH/PERM · i18n · UI  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (18)</summary>
+
+  - backend/migrations/047_user_phone_identifier.sql
+  - backend/scripts/runtime-verify.js
+  - backend/src/controllers/AuthController.ts
+  - backend/src/middleware/validation/auth.ts
+  - backend/src/routes/hospital-staff-invites.routes.ts
+  - backend/src/services/UserService.ts
+  - backend/tests/unit/UserService.test.ts
+  - docker/init.sql
+  - docs/modules/routing.md
+  - frontend/e2e/critical-journeys.spec.ts
+  - frontend/src/context/AuthContext.tsx
+  - frontend/src/locales/en/modules/auth.json
+  - frontend/src/locales/hi/modules/auth.json
+  - frontend/src/locales/kn/modules/auth.json
+  - frontend/src/locales/ml/modules/auth.json
+  - frontend/src/locales/ta/modules/auth.json
+  - frontend/src/locales/te/modules/auth.json
+  - frontend/src/pages/Login.tsx
+
+</details>
+
+---
+
+## 2026-11-16 07:05 · `c7d8cba` · OTHER
+
+**Commit:** feat(farm): invitation lifecycle backend - invite by mobile or email with a role, 7-day expiry, accept / decline / revoke / resend, account-less sign-up from the link, farm workspace for any platform role, SMS + email + in-app delivery (slice 4C)  
+**Author:** haikarthick  
+**Categories:** MIGRATION · API · SERVICE · DB-SCHEMA  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (9)</summary>
+
+  - backend/migrations/048_farm_invitations.sql
+  - backend/src/app.ts
+  - backend/src/routes/enterprise-farm.routes.ts
+  - backend/src/routes/farm-invitations.routes.ts
+  - backend/src/routes/index.ts
+  - backend/src/services/EmailService.ts
+  - backend/src/services/EnterpriseService.ts
+  - backend/src/services/FarmInvitationService.ts
+  - docker/init.sql
+
+</details>
+
+---
+
+## 2026-11-16 07:07 · `0977ece` · 🧪 TEST
+
+**Commit:** test: addMember now grants the farm workspace - update the mock sequence, add the case for a non-farmer platform role  
+**Author:** haikarthick  
+**Categories:** MISC  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (1)</summary>
+
+  - backend/tests/unit/EnterpriseService.test.ts
+
+</details>
+
+---
+
+## 2026-11-16 07:28 · `3f7f9af` · OTHER
+
+**Commit:** feat(farm): team invitations on screen - invite by mobile / email with roles, pending list with resend / cancel / share link, join page for people with or without an account, accept / decline banner, farm workspace for any platform role (slice 4D)  
+**Author:** haikarthick  
+**Categories:** API · SERVICE · UI · i18n  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (22)</summary>
+
+  - backend/src/routes/farm-invitations.routes.ts
+  - backend/src/services/FarmInvitationService.ts
+  - docs/modules/farm-profile.md
+  - frontend/e2e/auto-discovered.spec.ts
+  - frontend/src/App.tsx
+  - frontend/src/components/enterprise/EnterpriseMembersPanel.tsx
+  - frontend/src/components/enterprise/FarmInvitationsPanel.tsx
+  - frontend/src/components/enterprise/InviteMemberModal.tsx
+  - frontend/src/components/enterprise/InviteResultNotice.tsx
+  - frontend/src/components/enterprise/PendingFarmInvitations.tsx
+  - frontend/src/locales/en/modules/farmTeam.json
+  - frontend/src/locales/hi/modules/farmTeam.json
+  - frontend/src/locales/kn/modules/farmTeam.json
+  - frontend/src/locales/ml/modules/farmTeam.json
+  - frontend/src/locales/ta/modules/farmTeam.json
+  - frontend/src/locales/te/modules/farmTeam.json
+  - frontend/src/pages/EnterpriseManagement.tsx
+  - frontend/src/pages/JoinFarm.tsx
+  - frontend/src/services/api.ts
+  - frontend/src/services/api/modules/farmInvitations.ts
+  - ... and 2 more
+
+</details>
+
+---
+
+## 2026-11-16 08:58 · `67b8e10` · OTHER
+
+**Commit:** feat(farm): vet access by booked appointment - the booked vet (and 30 days after) reads that animal's or group's farm records, read-only and audited; recent records card in the consultation room and prescribe panel (slice 5)  
+**Author:** haikarthick  
+**Categories:** SERVICE · UI · i18n  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (13)</summary>
+
+  - backend/src/services/FarmAccessService.ts
+  - backend/src/services/FarmRecordService.ts
+  - docs/modules/farm-profile.md
+  - frontend/src/components/consultationRoom/MedicalHistoryPanel.tsx
+  - frontend/src/components/consultationRoom/PrescribePanel.tsx
+  - frontend/src/components/farmRecords/RecentFarmRecords.tsx
+  - frontend/src/locales/en/modules/farmRecords.json
+  - frontend/src/locales/hi/modules/farmRecords.json
+  - frontend/src/locales/kn/modules/farmRecords.json
+  - frontend/src/locales/ml/modules/farmRecords.json
+  - frontend/src/locales/ta/modules/farmRecords.json
+  - frontend/src/locales/te/modules/farmRecords.json
+  - frontend/src/styles/modules.css
+
+</details>
+
+---
+
+## 2026-11-16 09:21 · `5b7f919` · OTHER
+
+**Commit:** ci: stop the push pipeline being cancelled - move the 25-minute informational full E2E suite to a nightly workflow; warn loudly when no Render deploy hook is set  
+**Author:** haikarthick  
+**Categories:** CONFIG  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (3)</summary>
+
+  - .github/workflows/ci-cd.yml
+  - .github/workflows/e2e-full.yml
+  - docs/VERIFICATION.md
+
+</details>
+
+---
+
+## 2026-11-16 09:42 · `5d40cc5` · OTHER
+
+**Commit:** feat(farm): daily due reminders to the farm's owner and managers; birth entry can add the newborns as animals, with a double-entry guard  
+**Author:** haikarthick  
+**Categories:** SERVICE · UTILS · UI · i18n  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (17)</summary>
+
+  - backend/src/middleware/validation/farmRecords.ts
+  - backend/src/services/FarmDueNotifier.ts
+  - backend/src/services/FarmDueService.ts
+  - backend/src/services/FarmEventService.ts
+  - backend/src/utils/scheduler.ts
+  - backend/tests/unit/FarmAnimalEvent.test.ts
+  - backend/tests/unit/FarmDueNotifier.test.ts
+  - docs/modules/farm-profile.md
+  - frontend/src/components/farmRecords/RecordEntrySheet.tsx
+  - frontend/src/locales/en/modules/farmRecords.json
+  - frontend/src/locales/hi/modules/farmRecords.json
+  - frontend/src/locales/kn/modules/farmRecords.json
+  - frontend/src/locales/ml/modules/farmRecords.json
+  - frontend/src/locales/ta/modules/farmRecords.json
+  - frontend/src/locales/te/modules/farmRecords.json
+  - frontend/src/pages/FarmRecords.tsx
+  - frontend/src/styles/modules.css
+
+</details>
+
+---
+
+## 2026-11-16 09:50 · `f66036f` · OTHER
+
+**Commit:** feat(farm): hand a farm over - the owner transfers it to one of its managers (transactional, notifies both), "Make owner" on the team screen  
+**Author:** haikarthick  
+**Categories:** API · SERVICE · UI · i18n  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (13)</summary>
+
+  - backend/src/controllers/EnterpriseController.ts
+  - backend/src/routes/enterprise-farm.routes.ts
+  - backend/src/services/EnterpriseService.ts
+  - docs/modules/farm-profile.md
+  - frontend/src/components/enterprise/EnterpriseMembersPanel.tsx
+  - frontend/src/locales/en/modules/farmTeam.json
+  - frontend/src/locales/hi/modules/farmTeam.json
+  - frontend/src/locales/kn/modules/farmTeam.json
+  - frontend/src/locales/ml/modules/farmTeam.json
+  - frontend/src/locales/ta/modules/farmTeam.json
+  - frontend/src/locales/te/modules/farmTeam.json
+  - frontend/src/pages/EnterpriseManagement.tsx
+  - frontend/src/services/api/modules/farmInvitations.ts
+
+</details>
+
+---
+
+## 2026-11-16 10:04 · `07ba1ef` · OTHER
+
+**Commit:** feat(farm): save with no signal - entries wait on the phone and are sent when it is back; a replayed event is never counted twice (Idempotency-Key receipts, migration 049)  
+**Author:** haikarthick  
+**Categories:** MIGRATION · API · DB-SCHEMA · UI · i18n  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (19)</summary>
+
+  - backend/migrations/049_farm_event_receipts.sql
+  - backend/src/routes/farm-records.routes.ts
+  - docker/init.sql
+  - docs/modules/farm-profile.md
+  - frontend/src/components/farmRecords/FarmOutboxBanner.tsx
+  - frontend/src/components/farmRecords/RecordEntrySheet.tsx
+  - frontend/src/components/farmRecords/recordEntrySheet.test.tsx
+  - frontend/src/hooks/useFarmOutbox.ts
+  - frontend/src/locales/en/modules/farmRecords.json
+  - frontend/src/locales/hi/modules/farmRecords.json
+  - frontend/src/locales/kn/modules/farmRecords.json
+  - frontend/src/locales/ml/modules/farmRecords.json
+  - frontend/src/locales/ta/modules/farmRecords.json
+  - frontend/src/locales/te/modules/farmRecords.json
+  - frontend/src/pages/FarmRecords.tsx
+  - frontend/src/services/api/modules/farmRecords.ts
+  - frontend/src/styles/modules.css
+  - frontend/src/utils/farmOutbox.test.ts
+  - frontend/src/utils/farmOutbox.ts
+
+</details>
+
+---
+
+## 2026-11-16 10:33 · `519ac4e` · OTHER
+
+**Commit:** fix(animals): a vet opens an animal only with an appointment, farm-vet seat or network grant; clinical access audit rows were silently rejected (access_type outside the table's list) and are now written  
+**Author:** haikarthick  
+**Categories:** MISC  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (3)</summary>
+
+  - backend/src/controllers/AnimalController.ts
+  - backend/src/middleware/hospitalDataIsolation.ts
+  - docs/modules/farm-profile.md
+
+</details>
+
+---
+
+## 2026-11-16 11:22 · `689269b` · OTHER
+
+**Commit:** feat(farm): Breeding screen on the phone patterns - pick the mother and father from the farm's own animals instead of typing IDs, cards instead of a table, step form, no inline colours (Phase 5)  
+**Author:** haikarthick  
+**Categories:** i18n · UI  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (9)</summary>
+
+  - frontend/src/locales/en/modules/enterprise.json
+  - frontend/src/locales/hi/modules/enterprise.json
+  - frontend/src/locales/kn/modules/enterprise.json
+  - frontend/src/locales/ml/modules/enterprise.json
+  - frontend/src/locales/ta/modules/enterprise.json
+  - frontend/src/locales/te/modules/enterprise.json
+  - frontend/src/pages/BreedingManager.tsx
+  - frontend/src/pages/breedingManager.test.tsx
+  - frontend/src/styles/modules.css
+
+</details>
+
+---
+
+## 2026-11-16 11:28 · `301799a` · OTHER
+
+**Commit:** feat(farm): Feed stock screen on the phone patterns - cards, step form, restock / use / delete in sheets, platform currency instead of a hardcoded dollar sign, feed types and units translated, inline chart style removed (Phase 5)  
+**Author:** haikarthick  
+**Categories:** i18n · UI  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (10)</summary>
+
+  - frontend/.eslintrc.json
+  - frontend/src/locales/en/modules/enterprise.json
+  - frontend/src/locales/hi/modules/enterprise.json
+  - frontend/src/locales/kn/modules/enterprise.json
+  - frontend/src/locales/ml/modules/enterprise.json
+  - frontend/src/locales/ta/modules/enterprise.json
+  - frontend/src/locales/te/modules/enterprise.json
+  - frontend/src/pages/FeedInventory.tsx
+  - frontend/src/pages/feedInventory.test.tsx
+  - frontend/src/styles/modules.css
+
+</details>
+
+---
+
+## 2026-11-16 11:40 · `de17e13` · OTHER
+
+**Commit:** feat(farm): Movement log on the phone patterns + fixes - status column in the schema (migration 050), status in the list, group movements can be approved, owner or manager approves, a movement can no longer name another farm's animal / group / place; Breeding/Feed/Movement docs (Phase 5)  
+**Author:** haikarthick  
+**Categories:** MIGRATION · API · SERVICE · DB-SCHEMA · i18n · UI  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (17)</summary>
+
+  - backend/migrations/050_movement_status.sql
+  - backend/src/controllers/EnterpriseController.ts
+  - backend/src/routes/enterprise-farm.routes.ts
+  - backend/src/services/MovementService.ts
+  - backend/tests/unit/MovementService.test.ts
+  - docker/init.sql
+  - docs/modules/farm-profile.md
+  - frontend/.eslintrc.json
+  - frontend/src/locales/en/modules/animals.json
+  - frontend/src/locales/hi/modules/animals.json
+  - frontend/src/locales/kn/modules/animals.json
+  - frontend/src/locales/ml/modules/animals.json
+  - frontend/src/locales/ta/modules/animals.json
+  - frontend/src/locales/te/modules/animals.json
+  - frontend/src/pages/MovementLog.tsx
+  - frontend/src/pages/movementLog.test.tsx
+  - frontend/src/styles/modules.css
+
+</details>
+
+---
+
+## 2026-11-16 11:53 · `012d963` · OTHER
+
+**Commit:** feat(farm): Treatment campaigns on the phone patterns + fixes - group and medication now actually saved (field names matched to the server), real treated count, campaign types match the database, a campaign cannot name another farm's group, head count defaults from the group; shared useMyFarmRole hook (Phase 5)  
+**Author:** haikarthick  
+**Categories:** SERVICE · i18n · UI  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (16)</summary>
+
+  - backend/src/middleware/validation/enterprise.ts
+  - backend/src/services/TreatmentCampaignService.ts
+  - backend/tests/unit/TreatmentCampaignService.test.ts
+  - docs/modules/farm-profile.md
+  - frontend/.eslintrc.json
+  - frontend/src/hooks/useMyFarmRole.ts
+  - frontend/src/locales/en/modules/enterprise.json
+  - frontend/src/locales/hi/modules/enterprise.json
+  - frontend/src/locales/kn/modules/enterprise.json
+  - frontend/src/locales/ml/modules/enterprise.json
+  - frontend/src/locales/ta/modules/enterprise.json
+  - frontend/src/locales/te/modules/enterprise.json
+  - frontend/src/pages/MovementLog.tsx
+  - frontend/src/pages/TreatmentCampaigns.tsx
+  - frontend/src/pages/treatmentCampaigns.test.tsx
+  - frontend/src/styles/modules.css
+
+</details>
+
+---
+
+## 2026-11-16 12:04 · `c4c2040` · OTHER
+
+**Commit:** feat(farm): Locations on the phone patterns + fixes - parent place must be on the same farm and not loop, place type validated, delete moves inner places up, all places listed (not first 50), use-my-location for GPS; Phase 5 farm screens complete  
+**Author:** haikarthick  
+**Categories:** SERVICE · i18n · UI  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (14)</summary>
+
+  - backend/src/middleware/validation/enterprise.ts
+  - backend/src/services/LocationService.ts
+  - backend/tests/unit/LocationService.test.ts
+  - docs/modules/farm-profile.md
+  - frontend/.eslintrc.json
+  - frontend/src/locales/en/modules/enterprise.json
+  - frontend/src/locales/hi/modules/enterprise.json
+  - frontend/src/locales/kn/modules/enterprise.json
+  - frontend/src/locales/ml/modules/enterprise.json
+  - frontend/src/locales/ta/modules/enterprise.json
+  - frontend/src/locales/te/modules/enterprise.json
+  - frontend/src/pages/LocationManagement.tsx
+  - frontend/src/pages/locationManagement.test.tsx
+  - frontend/src/styles/modules.css
+
+</details>
+
+---
+
+## 2026-11-16 12:06 · `69ee496` · OTHER
+
+**Commit:** docs(farm): plan resume point - Phases 5 (screens) and 6 done  
+**Author:** haikarthick  
+**Categories:** MISC  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (1)</summary>
+
+  - docs/FARM_MANAGEMENT_PLAN.md
+
+</details>
+
+---
+
+## 2026-11-16 12:51 · `ca5114a` · OTHER
+
+**Commit:** feat(herd): group appointments - a consultation can be about a whole group (migration 051), the vet's room shows the group and its farm records, one prescription for the group; fixes: prescribing from a consultation room was refused, a vet could prescribe into any group, a vet's open consultation was handed back for a different animal or group, flock deaths missing from the mortality trend  
+**Author:** haikarthick  
+**Categories:** MIGRATION · SERVICE · DB-SCHEMA · UI · i18n  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (28)</summary>
+
+  - backend/migrations/051_consultation_group.sql
+  - backend/src/controllers/ConsultationController.ts
+  - backend/src/controllers/MedicalRecordController.ts
+  - backend/src/controllers/PrescriptionController.ts
+  - backend/src/middleware/validation/consultations.ts
+  - backend/src/services/ConsultationService.ts
+  - backend/src/services/FarmAccessService.ts
+  - backend/src/services/HealthAnalyticsService.ts
+  - backend/src/services/MedicalRecordService.ts
+  - backend/src/services/PrescriptionService.ts
+  - backend/tests/unit/PrescriptionService.test.ts
+  - docker/init.sql
+  - docs/modules/farm-profile.md
+  - frontend/src/components/consultationRoom/MedicalHistoryPanel.tsx
+  - frontend/src/components/consultationRoom/PrescribePanel.tsx
+  - frontend/src/components/shared/GroupSummary.tsx
+  - frontend/src/components/shared/groupSummary.test.tsx
+  - frontend/src/locales/en/modules/consultations.json
+  - frontend/src/locales/hi/modules/consultations.json
+  - frontend/src/locales/kn/modules/consultations.json
+  - ... and 8 more
+
+</details>
+
+---
+
+## 2026-11-16 13:16 · `68ec0ba` · OTHER
+
+**Commit:** feat(herd): share a group with a hospital network for one production cycle - owner-made one-time code, network redeems, read-only cycle-bound access that ends when the cycle closes or the owner stops it (migration 052; own tables and routes, change-protected animal enrolment untouched)  
+**Author:** haikarthick  
+**Categories:** MIGRATION · API · SERVICE · DB-SCHEMA · UI · i18n  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (23)</summary>
+
+  - backend/migrations/052_group_network_sharing.sql
+  - backend/src/routes/group-network-sharing.routes.ts
+  - backend/src/routes/index.ts
+  - backend/src/services/BatchManagementService.ts
+  - backend/src/services/GroupNetworkSharingService.ts
+  - backend/tests/unit/GroupNetworkSharingService.test.ts
+  - docker/init.sql
+  - docs/modules/farm-profile.md
+  - frontend/src/components/animalGroups/ShareGroupSheet.tsx
+  - frontend/src/components/animalGroups/shareGroupSheet.test.tsx
+  - frontend/src/components/hospitalNetwork/SharedGroupsPanel.tsx
+  - frontend/src/components/hospitalNetwork/sharedGroupsPanel.test.tsx
+  - frontend/src/locales/en/modules/groupSharing.json
+  - frontend/src/locales/hi/modules/groupSharing.json
+  - frontend/src/locales/kn/modules/groupSharing.json
+  - frontend/src/locales/ml/modules/groupSharing.json
+  - frontend/src/locales/ta/modules/groupSharing.json
+  - frontend/src/locales/te/modules/groupSharing.json
+  - frontend/src/pages/AnimalGroups.tsx
+  - frontend/src/pages/hospitalnetwork/HospitalNetworks.tsx
+  - ... and 3 more
+
+</details>
+
+---
+
+## 2026-11-16 14:11 · `18d9649` · OTHER
+
+**Commit:** fix(consultations): appointments with no animal stay optional and work end to end - prescription writer asks which of the owner's animals, a vet can no longer prescribe for a stranger's animal, referral says in words why it needs an animal  
+**Author:** haikarthick  
+**Categories:** SERVICE · i18n · UI  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (18)</summary>
+
+  - backend/src/services/PrescriptionService.ts
+  - backend/tests/unit/PrescriptionService.test.ts
+  - docs/modules/farm-profile.md
+  - frontend/src/locales/en/modules/consultations.json
+  - frontend/src/locales/en/modules/medicalRecords.json
+  - frontend/src/locales/hi/modules/consultations.json
+  - frontend/src/locales/hi/modules/medicalRecords.json
+  - frontend/src/locales/kn/modules/consultations.json
+  - frontend/src/locales/kn/modules/medicalRecords.json
+  - frontend/src/locales/ml/modules/consultations.json
+  - frontend/src/locales/ml/modules/medicalRecords.json
+  - frontend/src/locales/ta/modules/consultations.json
+  - frontend/src/locales/ta/modules/medicalRecords.json
+  - frontend/src/locales/te/modules/consultations.json
+  - frontend/src/locales/te/modules/medicalRecords.json
+  - frontend/src/pages/doctor/ConsultationRoom.tsx
+  - frontend/src/pages/doctor/PrescriptionWriter.tsx
+  - frontend/src/styles/modules.css
+
+</details>
+
+---
+
+## 2026-11-16 14:25 · `328e09a` · OTHER
+
+**Commit:** fix(ui): Master Data header stacks on a phone (the phone rule lived only in ModulePage.css, which that page never loads); a farmer's hard load of /animals already stays put since the route-guard fix - verified in a real browser  
+**Author:** haikarthick  
+**Categories:** MISC  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (2)</summary>
+
+  - frontend/src/styles/moduleHeader.test.ts
+  - frontend/src/styles/modules.css
+
+</details>
+
+---
+
+## 2026-11-17 04:46 · `ec63c26` · OTHER
+
+**Commit:** feat(farm-records): daily records grouped into colour-coded Flocks & batches / Herds / Single animals sections with filter tabs and progress; fix: 'Other date' did nothing on desktop (calendar now opens on click)  
+**Author:** haikarthick  
+**Categories:** UI · i18n  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (9)</summary>
+
+  - frontend/src/components/mobile/DateQuick.tsx
+  - frontend/src/locales/en/modules/farmRecords.json
+  - frontend/src/locales/hi/modules/farmRecords.json
+  - frontend/src/locales/kn/modules/farmRecords.json
+  - frontend/src/locales/ml/modules/farmRecords.json
+  - frontend/src/locales/ta/modules/farmRecords.json
+  - frontend/src/locales/te/modules/farmRecords.json
+  - frontend/src/pages/FarmRecords.tsx
+  - frontend/src/styles/modules.css
+
+</details>
+
+---
+
+## 2026-11-17 04:58 · `143d783` · OTHER
+
+**Commit:** chore(frontend): add @types/node so test files that read files type-check (tsc was reporting 3 errors in moduleHeader.test.ts)  
+**Author:** haikarthick  
+**Categories:** DEPS  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (2)</summary>
+
+  - frontend/package-lock.json
+  - frontend/package.json
+
+</details>
+
+---
+
+## 2026-11-17 08:13 · `a656a19` · OTHER
+
+**Commit:** feat(harness): whole-app quality harness (docs/HARNESS.md H1-H12) + 3 real bugs it found  
+**Author:** haikarthick  
+**Categories:** CONFIG · TOOLING · SERVICE · UI  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (20)</summary>
+
+  - .claude/skills/feature-delivery/SKILL.md
+  - .claude/skills/pre-ship/SKILL.md
+  - .claude/skills/ui-review/SKILL.md
+  - .github/workflows/ci-cd.yml
+  - CLAUDE.md
+  - backend/scripts/pre-deploy.js
+  - backend/scripts/runtime-verify.js
+  - backend/src/app.ts
+  - backend/src/controllers/ScheduleController.ts
+  - backend/src/services/MedicalRecordService.ts
+  - docs/HARNESS.md
+  - docs/VERIFICATION.md
+  - frontend/e2e/app-sweep.spec.ts
+  - frontend/e2e/sweep-known-issues.json
+  - frontend/src/components/WayToVetLogo.tsx
+  - frontend/src/components/certificateWriter/certificateWriterShared.ts
+  - frontend/src/components/mobile/mobileBlocks.test.tsx
+  - frontend/src/guards/i18nKeysUsed.guard.test.ts
+  - frontend/src/pages/VetCertificates.tsx
+  - frontend/src/styles/modules.css
+
+</details>
+
+---
+
+## 2026-11-17 09:07 · `d4b301b` · OTHER
+
+**Commit:** fix(ai-assistant): a farmer is no longer shown .env / API-key setup instructions when the AI is unavailable  
+**Author:** haikarthick  
+**Categories:** SERVICE  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (5)</summary>
+
+  - backend/src/services/AiCopilotService.ts
+  - backend/src/services/aiCopilot/offlineAnswers.ts
+  - backend/tests/unit/aiCopilotOffline.test.ts
+  - backend/tests/unit/userFacingText.guard.test.ts
+  - docs/HARNESS.md
+
+</details>
+
+---
+
+## 2026-11-17 13:43 · `1f99324` · OTHER
+
+**Commit:** fix(ai-assistant): it was answering knowing nothing about the user's animals, and its prompt had no size limit  
+**Author:** haikarthick  
+**Categories:** TOOLING · SERVICE  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (3)</summary>
+
+  - backend/scripts/runtime-verify.js
+  - backend/src/services/AiCopilotService.ts
+  - docs/HARNESS.md
+
+</details>
+
+---
+
+## 2026-11-17 16:02 · `5f7a112` · OTHER
+
+**Commit:** fix(ai-assistant): Groq answered 404 for the retired llama-3.3-70b model, so every question fell back to the offline message; try a chain of models (GROQ_MODEL overrides)  
+**Author:** haikarthick  
+**Categories:** SERVICE  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (1)</summary>
+
+  - backend/src/services/AiCopilotService.ts
+
+</details>
+
+---
+
+## 2026-11-18 01:45 · `c888aa5` · OTHER
+
+**Commit:** feat(marketplace): four destinations (Browse/Sell/Messages/Me), opens on Browse, phone + menu entry; fix video carry-over and untranslated strings  
+**Author:** haikarthick  
+**Categories:** UI · i18n  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (12)</summary>
+
+  - docs/modules/marketplace-ux-plan.md
+  - frontend/src/components/marketplace/ListingCard.tsx
+  - frontend/src/components/marketplace/ListingDetail.tsx
+  - frontend/src/components/marketplace/SellStep0BasicInfo.tsx
+  - frontend/src/locales/en/modules/marketplace.json
+  - frontend/src/locales/hi/modules/marketplace.json
+  - frontend/src/locales/kn/modules/marketplace.json
+  - frontend/src/locales/ml/modules/marketplace.json
+  - frontend/src/locales/ta/modules/marketplace.json
+  - frontend/src/locales/te/modules/marketplace.json
+  - frontend/src/pages/Marketplace.css
+  - frontend/src/pages/Marketplace.tsx
+
+</details>
+
+---
+
+## 2026-11-18 01:50 · `e36b263` · OTHER
+
+**Commit:** fix(nav): Marketplace on the phone + sheet for farmer and pet owner (the previous commit described this but the edit had not been applied); farmer sheet drops Find a doctor, Book consultation covers it  
+**Author:** haikarthick  
+**Categories:** MISC  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (1)</summary>
+
+  - frontend/src/navigation/bottomTabs.ts
+
+</details>
+
+---
+
+## 2026-11-18 02:02 · `66400f4` · OTHER
+
+**Commit:** feat(marketplace): filters sheet, state/district/pincode, place + distance on cards (public page too)  
+**Author:** haikarthick  
+**Categories:** MIGRATION · SERVICE · DB-SCHEMA · UI · i18n  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (20)</summary>
+
+  - backend/migrations/053_marketplace_location_parts.sql
+  - backend/src/middleware/validation/marketplace.ts
+  - backend/src/services/MarketplaceService.ts
+  - docker/init.sql
+  - frontend/src/components/marketplace/BrowseTab.tsx
+  - frontend/src/components/marketplace/ListingCard.tsx
+  - frontend/src/components/marketplace/MarketplaceFilterSheet.tsx
+  - frontend/src/components/marketplace/PublicListingCard.tsx
+  - frontend/src/components/marketplace/SellStep3Pricing.tsx
+  - frontend/src/constants/indianStates.ts
+  - frontend/src/locales/en/modules/marketplace.json
+  - frontend/src/locales/hi/modules/marketplace.json
+  - frontend/src/locales/kn/modules/marketplace.json
+  - frontend/src/locales/ml/modules/marketplace.json
+  - frontend/src/locales/ta/modules/marketplace.json
+  - frontend/src/locales/te/modules/marketplace.json
+  - frontend/src/pages/Marketplace.css
+  - frontend/src/pages/Marketplace.tsx
+  - frontend/src/pages/PublicMarketplace.tsx
+  - frontend/src/types/marketplace.ts
+
+</details>
+
+---
+
+## 2026-11-18 02:13 · `6a473ea` · OTHER
+
+**Commit:** feat(marketplace): photos + video - up to 8 photos compressed on the phone, camera capture, per-photo upload, cover photo, video-first gallery (shared by public + signed-in pages)  
+**Author:** haikarthick  
+**Categories:** UI · i18n  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (18)</summary>
+
+  - backend/src/middleware/upload.ts
+  - backend/src/middleware/validation/marketplace.ts
+  - frontend/src/components/marketplace/ListingDetail.tsx
+  - frontend/src/components/marketplace/ListingGallery.tsx
+  - frontend/src/components/marketplace/PublicListingDetail.tsx
+  - frontend/src/components/marketplace/SellStep2HealthCerts.tsx
+  - frontend/src/components/marketplace/marketplaceShared.ts
+  - frontend/src/locales/en/modules/marketplace.json
+  - frontend/src/locales/hi/modules/marketplace.json
+  - frontend/src/locales/kn/modules/marketplace.json
+  - frontend/src/locales/ml/modules/marketplace.json
+  - frontend/src/locales/ta/modules/marketplace.json
+  - frontend/src/locales/te/modules/marketplace.json
+  - frontend/src/pages/Marketplace.css
+  - frontend/src/pages/Marketplace.tsx
+  - frontend/src/utils/imageCompress.ts
+  - frontend/src/utils/media.ts
+  - frontend/src/utils/mediaUtils.test.ts
+
+</details>
+
+---
+
+## 2026-11-18 02:23 · `34ed56e` · OTHER
+
+**Commit:** feat(marketplace): My listings (edit/mark sold/delete), photo-first sell flow, draft autosave, phone prefill  
+**Author:** haikarthick  
+**Categories:** UI · i18n  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (14)</summary>
+
+  - frontend/src/components/marketplace/MyListingsTab.tsx
+  - frontend/src/components/marketplace/SellStep0BasicInfo.tsx
+  - frontend/src/components/marketplace/SellStep2HealthCerts.tsx
+  - frontend/src/components/marketplace/SellStepPhotos.tsx
+  - frontend/src/components/marketplace/SellWizard.tsx
+  - frontend/src/components/marketplace/marketplaceShared.ts
+  - frontend/src/locales/en/modules/marketplace.json
+  - frontend/src/locales/hi/modules/marketplace.json
+  - frontend/src/locales/kn/modules/marketplace.json
+  - frontend/src/locales/ml/modules/marketplace.json
+  - frontend/src/locales/ta/modules/marketplace.json
+  - frontend/src/locales/te/modules/marketplace.json
+  - frontend/src/pages/Marketplace.css
+  - frontend/src/pages/Marketplace.tsx
+
+</details>
+
+---
+
+## 2026-11-18 03:06 · `21ef743` · OTHER
+
+**Commit:** feat(marketplace): seller phone masked, revealed on Call/WhatsApp tap (logged, 30/day cap, seller notified, who-viewed list)  
+**Author:** haikarthick  
+**Categories:** MIGRATION · API · SERVICE · DB-SCHEMA · UI · i18n  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (19)</summary>
+
+  - backend/migrations/054_marketplace_contact_reveals.sql
+  - backend/src/controllers/Tier4Controller.ts
+  - backend/src/middleware/validation/marketplace.ts
+  - backend/src/routes/marketplace.routes.ts
+  - backend/src/services/MarketplaceService.ts
+  - backend/tests/unit/MarketplaceReveal.test.ts
+  - docker/init.sql
+  - frontend/src/components/marketplace/BrowseTab.tsx
+  - frontend/src/components/marketplace/ListingDetail.tsx
+  - frontend/src/components/marketplace/MyListingsTab.tsx
+  - frontend/src/locales/en/modules/marketplace.json
+  - frontend/src/locales/hi/modules/marketplace.json
+  - frontend/src/locales/kn/modules/marketplace.json
+  - frontend/src/locales/ml/modules/marketplace.json
+  - frontend/src/locales/ta/modules/marketplace.json
+  - frontend/src/locales/te/modules/marketplace.json
+  - frontend/src/pages/Marketplace.css
+  - frontend/src/pages/Marketplace.tsx
+  - frontend/src/services/api/modules/marketplace.ts
+
+</details>
+
+---
+
+## 2026-11-18 03:13 · `8ae9af9` · OTHER
+
+**Commit:** test(marketplace): component tests for filters sheet, My listings, gallery and photo step; plan status + open items  
+**Author:** haikarthick  
+**Categories:** UI  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (3)</summary>
+
+  - CLAUDE.md
+  - docs/modules/marketplace-ux-plan.md
+  - frontend/src/components/marketplace/marketplaceUi.test.tsx
+
+</details>
+
+---
+
+## 2026-11-18 04:12 · `02dc9b7` · OTHER
+
+**Commit:** feat(marketplace): map view, near-me + distance on the public page, shared useNearMe; exact seller coordinates no longer exposed  
+**Author:** haikarthick  
+**Categories:** SERVICE · UI · i18n  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (19)</summary>
+
+  - backend/src/services/MarketplaceEngagementService.ts
+  - backend/src/services/MarketplaceService.ts
+  - backend/tests/unit/MarketplaceReveal.test.ts
+  - frontend/src/components/marketplace/BrowseTab.tsx
+  - frontend/src/components/marketplace/ListingsMap.tsx
+  - frontend/src/components/marketplace/NearMeBar.tsx
+  - frontend/src/components/marketplace/PublicListingCard.tsx
+  - frontend/src/components/marketplace/nearMeAndMap.test.tsx
+  - frontend/src/hooks/useNearMe.ts
+  - frontend/src/locales/en/modules/marketplace.json
+  - frontend/src/locales/hi/modules/marketplace.json
+  - frontend/src/locales/kn/modules/marketplace.json
+  - frontend/src/locales/ml/modules/marketplace.json
+  - frontend/src/locales/ta/modules/marketplace.json
+  - frontend/src/locales/te/modules/marketplace.json
+  - frontend/src/pages/Marketplace.css
+  - frontend/src/pages/Marketplace.tsx
+  - frontend/src/pages/PublicMarketplace.tsx
+  - frontend/src/types/marketplace.ts
+
+</details>
+
+---
+
+## 2026-11-18 05:49 · `866d07b` · OTHER
+
+**Commit:** feat(marketplace): search in your own language (breed/species aliases), on-phone video compression; runtime-verify marketplace phase + stale-build guard  
+**Author:** haikarthick  
+**Categories:** TOOLING · SERVICE · UI · i18n  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (18)</summary>
+
+  - backend/scripts/runtime-verify.js
+  - backend/src/services/MarketplaceService.ts
+  - backend/tests/unit/MarketplaceReveal.test.ts
+  - frontend/src/components/marketplace/SellStepPhotos.tsx
+  - frontend/src/components/marketplace/marketplaceUi.test.tsx
+  - frontend/src/locales/en/modules/marketplace.json
+  - frontend/src/locales/hi/modules/marketplace.json
+  - frontend/src/locales/kn/modules/marketplace.json
+  - frontend/src/locales/ml/modules/marketplace.json
+  - frontend/src/locales/ta/modules/marketplace.json
+  - frontend/src/locales/te/modules/marketplace.json
+  - frontend/src/pages/Marketplace.css
+  - frontend/src/pages/Marketplace.tsx
+  - frontend/src/pages/PublicMarketplace.tsx
+  - frontend/src/utils/searchAliases.test.ts
+  - frontend/src/utils/searchAliases.ts
+  - frontend/src/utils/videoCompress.test.ts
+  - frontend/src/utils/videoCompress.ts
+
+</details>
+
+---
+
+## 2026-11-18 06:02 · `6994a68` · OTHER
+
+**Commit:** feat(marketplace): optional automated photo screening (off by default, marketplace photos only); plan open items updated  
+**Author:** haikarthick  
+**Categories:** UTILS · UI  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (5)</summary>
+
+  - backend/src/controllers/FileController.ts
+  - backend/src/utils/storage.ts
+  - backend/tests/unit/MediaModeration.test.ts
+  - docs/modules/marketplace-ux-plan.md
+  - frontend/src/pages/Marketplace.tsx
+
+</details>
+
+---
+
+## 2026-11-18 06:25 · `1945c97` · OTHER
+
+**Commit:** fix(marketplace): stray double semicolon that failed the backend lint in CI  
+**Author:** haikarthick  
+**Categories:** SERVICE  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (1)</summary>
+
+  - backend/src/services/MarketplaceService.ts
+
+</details>
+
+---
+
+## 2026-11-19 07:30 · `9e41b34` · OTHER
+
+**Commit:** fix(deploy): schema contract guard + central technical-message net  
+**Author:** haikarthick  
+**Categories:** CONFIG · API · UTILS · DB  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (9)</summary>
+
+  - .github/workflows/ci-cd.yml
+  - backend/src/app.ts
+  - backend/src/middleware/safeErrorResponse.ts
+  - backend/src/routes/marketplace.routes.ts
+  - backend/src/utils/database.ts
+  - backend/src/utils/database/runSQLMigrations.ts
+  - backend/src/utils/database/schemaContract.ts
+  - backend/tests/unit/SafeErrorResponse.test.ts
+  - backend/tests/unit/SchemaContract.test.ts
+
+</details>
+
+---
+
+## 2026-11-19 08:00 · `bff5c46` · OTHER
+
+**Commit:** feat(nav): one phone menu entry, slide-up menu sheet, clear marketplace tabs; post-deploy write smoke; sweep checks  
+**Author:** haikarthick  
+**Categories:** CONFIG · TOOLING · UI · i18n  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (18)</summary>
+
+  - .claude/skills/deploy-parity-and-write-paths/SKILL.md
+  - .github/workflows/ci-cd.yml
+  - CLAUDE.md
+  - backend/scripts/post-deploy-smoke.js
+  - docs/HARNESS.md
+  - docs/modules/mobile-ui.md
+  - frontend/e2e/app-sweep.spec.ts
+  - frontend/src/components/Navigation.css
+  - frontend/src/components/Navigation.tsx
+  - frontend/src/components/mobile/BottomTabBar.tsx
+  - frontend/src/locales/en/modules/marketplace.json
+  - frontend/src/locales/hi/modules/marketplace.json
+  - frontend/src/locales/kn/modules/marketplace.json
+  - frontend/src/locales/ml/modules/marketplace.json
+  - frontend/src/locales/ta/modules/marketplace.json
+  - frontend/src/locales/te/modules/marketplace.json
+  - frontend/src/pages/Marketplace.css
+  - frontend/src/pages/Marketplace.tsx
+
+</details>
+
+---
+
+## 2026-11-19 08:41 · `bef7161` · OTHER
+
+**Commit:** feat(ops): hidden technical errors are counted and emailed (instant for new 5xx, daily digest)  
+**Author:** haikarthick  
+**Categories:** MIGRATION · SERVICE · UTILS · DB-SCHEMA · DEPLOY  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (10)</summary>
+
+  - .claude/skills/deploy-parity-and-write-paths/SKILL.md
+  - backend/migrations/055_system_error_log.sql
+  - backend/src/middleware/safeErrorResponse.ts
+  - backend/src/services/ErrorAlertService.ts
+  - backend/src/utils/errorHandler.ts
+  - backend/src/utils/scheduler.ts
+  - backend/tests/unit/ErrorAlertService.test.ts
+  - backend/tests/unit/SafeErrorResponse.test.ts
+  - docker/init.sql
+  - render.yaml
+
+</details>
+
+---
+
+## 2026-11-22 06:00 · `f6a2261` · OTHER
+
+**Commit:** docs(nutrition): research + end-to-end plan v2 with owner decisions  
+**Author:** haikarthick  
+**Categories:** MISC  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (1)</summary>
+
+  - docs/NUTRITION_PLAN.md
+
+</details>
+
+---
+
+## 2026-11-22 08:16 · `01521cb` · OTHER
+
+**Commit:** feat(nutrition): animal nutrition module, phase 1 (all-species foundation + pet calculator)  
+**Author:** haikarthick  
+**Categories:** MIGRATION · TOOLING · API · SERVICE · DB-SCHEMA · UI · AUTH/PERM · i18n  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (67)</summary>
+
+  - CLAUDE.md
+  - backend/migrations/056_nutrition_foundation.sql
+  - backend/scripts/runtime-verify.js
+  - backend/src/middleware/validation.ts
+  - backend/src/middleware/validation/medicalRecords.ts
+  - backend/src/middleware/validation/nutrition.ts
+  - backend/src/routes/index.ts
+  - backend/src/routes/nutrition.routes.ts
+  - backend/src/services/AiCopilotService.ts
+  - backend/src/services/AnimalService.ts
+  - backend/src/services/BodyMeasurementService.ts
+  - backend/src/services/HealthAnalyticsService.ts
+  - backend/src/services/MedicalRecordService.ts
+  - backend/src/services/PermissionService.ts
+  - backend/src/services/nutrition/NutritionAccess.ts
+  - backend/src/services/nutrition/NutritionAdminService.ts
+  - backend/src/services/nutrition/NutritionConfig.ts
+  - backend/src/services/nutrition/NutritionService.ts
+  - backend/src/services/nutrition/engine/companionEnergy.ts
+  - backend/src/services/nutrition/engine/condition.ts
+  - ... and 47 more
+
+</details>
+
+---
+
+## 2026-11-22 08:22 · `357c42a` · OTHER
+
+**Commit:** test(nutrition): e2e route coverage for /nutrition and /admin/nutrition; typed test setup  
+**Author:** haikarthick  
+**Categories:** UI  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (4)</summary>
+
+  - frontend/e2e/admin.spec.ts
+  - frontend/e2e/constants.ts
+  - frontend/e2e/farmer.spec.ts
+  - frontend/src/pages/nutrition/nutritionPage.test.tsx
+
+</details>
+
+---
+
+## 2026-11-22 08:50 · `6a58721` · OTHER
+
+**Commit:** feat(nutrition): least-cost farm rations for ruminants (phase 2, part 1)  
+**Author:** haikarthick  
+**Categories:** MIGRATION · TOOLING · API · SERVICE · DB-SCHEMA · UI · i18n  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (26)</summary>
+
+  - backend/migrations/057_nutrition_farm_rations.sql
+  - backend/scripts/runtime-verify.js
+  - backend/src/middleware/validation/nutrition.ts
+  - backend/src/routes/nutrition.routes.ts
+  - backend/src/services/nutrition/FarmRationService.ts
+  - backend/src/services/nutrition/NutritionService.ts
+  - backend/src/services/nutrition/engine/leastCost.ts
+  - backend/src/services/nutrition/engine/models.ts
+  - backend/src/services/nutrition/engine/ruminantRation.ts
+  - backend/tests/unit/nutritionLeastCost.test.ts
+  - backend/tests/unit/nutritionRuminant.test.ts
+  - docker/init.sql
+  - docs/NUTRITION_PLAN.md
+  - docs/modules/nutrition.md
+  - frontend/src/components/nutrition/PlanTab.tsx
+  - frontend/src/components/nutrition/RationBuilderSheet.tsx
+  - frontend/src/components/nutrition/TodayTab.tsx
+  - frontend/src/components/nutrition/nutritionShared.ts
+  - frontend/src/locales/en/modules/nutrition.json
+  - frontend/src/locales/hi/modules/nutrition.json
+  - ... and 6 more
+
+</details>
+
+---
+
+## 2026-11-22 12:32 · `bf57989` · OTHER
+
+**Commit:** fix(security): no one reaches another person's animal data (rule H15); nutrition records owner-approved  
+**Author:** haikarthick  
+**Categories:** MIGRATION · TOOLING · API · SERVICE · DB-SCHEMA · UI · i18n  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (29)</summary>
+
+  - .claude/skills/tenant-isolation-review/SKILL.md
+  - CLAUDE.md
+  - backend/migrations/058_nutrition_owner_approved.sql
+  - backend/scripts/runtime-verify.js
+  - backend/src/controllers/AnimalController.ts
+  - backend/src/controllers/MedicalRecordController.ts
+  - backend/src/middleware/recordAccess.ts
+  - backend/src/middleware/validation/nutrition.ts
+  - backend/src/routes/catalog-and-roles.routes.ts
+  - backend/src/routes/core-clinical.routes.ts
+  - backend/src/routes/enterprise-farm.routes.ts
+  - backend/src/routes/marketplace.routes.ts
+  - backend/src/routes/medical-records.routes.ts
+  - backend/src/routes/network-permissions-and-workflow.routes.ts
+  - backend/src/services/AnimalAccessService.ts
+  - backend/src/services/nutrition/engine/companionEnergy.ts
+  - backend/tests/unit/route-access-allowlist.json
+  - backend/tests/unit/routeAccess.guard.test.ts
+  - docker/init.sql
+  - docs/HARNESS.md
+  - ... and 9 more
+
+</details>
+
+---
+
+## 2026-11-22 13:11 · `fbdbd68` · OTHER
+
+**Commit:** fix(security): close network-hospital animal routes (owner-approved); translation review fixes  
+**Author:** haikarthick  
+**Categories:** TOOLING · API · i18n  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (7)</summary>
+
+  - backend/scripts/runtime-verify.js
+  - backend/src/middleware/hospitalDataIsolation.ts
+  - backend/src/routes/hospital-network.routes.ts
+  - backend/src/routes/network-permissions-and-workflow.routes.ts
+  - backend/tests/unit/route-access-allowlist.json
+  - frontend/src/locales/kn/modules/nutrition.json
+  - frontend/src/locales/ta/modules/nutrition.json
+
+</details>
+
+---
+
+## 2026-11-22 13:45 · `465021d` · OTHER
+
+**Commit:** feat(nutrition): group feeding + FCR for flocks, pig batches and ponds (phase 2, part 2)  
+**Author:** haikarthick  
+**Categories:** MIGRATION · TOOLING · API · SERVICE · DB-SCHEMA · UI · i18n  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (22)</summary>
+
+  - backend/migrations/059_nutrition_group_feeding.sql
+  - backend/scripts/runtime-verify.js
+  - backend/src/middleware/validation/nutrition.ts
+  - backend/src/routes/nutrition.routes.ts
+  - backend/src/services/nutrition/GroupFeedingService.ts
+  - backend/src/services/nutrition/NutritionAdminService.ts
+  - backend/src/services/nutrition/engine/groupFeeding.ts
+  - backend/tests/unit/nutritionGroupFeeding.test.ts
+  - docker/init.sql
+  - docs/NUTRITION_PLAN.md
+  - docs/modules/nutrition.md
+  - frontend/src/components/consultationRoom/MedicalHistoryPanel.tsx
+  - frontend/src/components/nutrition/GroupFeedingCard.tsx
+  - frontend/src/locales/en/modules/nutrition.json
+  - frontend/src/locales/hi/modules/nutrition.json
+  - frontend/src/locales/kn/modules/nutrition.json
+  - frontend/src/locales/ml/modules/nutrition.json
+  - frontend/src/locales/ta/modules/nutrition.json
+  - frontend/src/locales/te/modules/nutrition.json
+  - frontend/src/pages/AnimalGroups.tsx
+  - ... and 2 more
+
+</details>
+
+---
+
+## 2026-11-23 04:49 · `07f4557` · OTHER
+
+**Commit:** feat(nutrition): horses/donkeys, herd rations, vet workflow, alert labels, AI explain (060-062)  
+**Author:** haikarthick  
+**Categories:** MIGRATION · TOOLING · API · SERVICE · DB-SCHEMA · UI · i18n  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (44)</summary>
+
+  - backend/migrations/057_nutrition_farm_rations.sql
+  - backend/migrations/060_nutrition_equine.sql
+  - backend/migrations/061_nutrition_vet_workflow.sql
+  - backend/migrations/062_nutrition_risk_outcomes_ai.sql
+  - backend/scripts/runtime-verify.js
+  - backend/src/middleware/validation/nutrition.ts
+  - backend/src/routes/nutrition.routes.ts
+  - backend/src/services/AiCopilotService.ts
+  - backend/src/services/nutrition/FarmRationService.ts
+  - backend/src/services/nutrition/GroupFeedingService.ts
+  - backend/src/services/nutrition/NutritionAdminService.ts
+  - backend/src/services/nutrition/NutritionConfig.ts
+  - backend/src/services/nutrition/NutritionExplainService.ts
+  - backend/src/services/nutrition/NutritionService.ts
+  - backend/src/services/nutrition/engine/equineRation.ts
+  - backend/src/services/nutrition/engine/explainGuard.ts
+  - backend/src/services/nutrition/engine/models.ts
+  - backend/src/services/nutrition/engine/rules.ts
+  - backend/tests/unit/nutritionEquine.test.ts
+  - backend/tests/unit/nutritionRiskAndExplain.test.ts
+  - ... and 24 more
+
+</details>
+
+---
+
+## 2026-11-23 05:36 · `51cd023` · OTHER
+
+**Commit:** chore(process): independent agents + requirements ledger (HARNESS H16); nutrition ledger  
+**Author:** haikarthick  
+**Categories:** MISC  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (10)</summary>
+
+  - .claude/agents/completeness-auditor.md
+  - .claude/agents/domain-reviewer.md
+  - .claude/agents/journey-tester.md
+  - .claude/agents/requirements-analyst.md
+  - .claude/skills/feature-delivery/SKILL.md
+  - CLAUDE.md
+  - docs/HARNESS.md
+  - docs/modules/ledgers.lock.json
+  - docs/modules/nutrition-ledger.md
+  - frontend/src/guards/requirementsLedger.guard.test.ts
+
+</details>
+
+---
+
+## 2026-11-23 13:28 · `808050f` · OTHER
+
+**Commit:** feat(farm): one place to record feed + nutrition safety fixes (migrations 063-065)  
+**Author:** haikarthick  
+**Categories:** MIGRATION · TOOLING · API · SERVICE · UTILS · DB-SCHEMA · UI · AUTH/PERM · i18n  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (83)</summary>
+
+  - .claude/agents/domain-reviewer.md
+  - .claude/agents/requirements-analyst.md
+  - backend/migrations/057_nutrition_farm_rations.sql
+  - backend/migrations/060_nutrition_equine.sql
+  - backend/migrations/063_farm_feed_single_source.sql
+  - backend/migrations/064_nutrition_safety_data.sql
+  - backend/migrations/065_animal_neutered_unanswered.sql
+  - backend/scripts/runtime-verify.js
+  - backend/src/controllers/Tier2Controller.ts
+  - backend/src/middleware/validation/enterprise.ts
+  - backend/src/middleware/validation/farmRecords.ts
+  - backend/src/middleware/validation/medicalRecords.ts
+  - backend/src/middleware/validation/nutrition.ts
+  - backend/src/routes/farm-records.routes.ts
+  - backend/src/routes/network-permissions-and-workflow.routes.ts
+  - backend/src/routes/nutrition.routes.ts
+  - backend/src/services/AnimalService.ts
+  - backend/src/services/BatchManagementService.ts
+  - backend/src/services/FarmEventService.ts
+  - backend/src/services/FarmRecordService.ts
+  - ... and 63 more
+
+</details>
+
+---
+
+## 2026-11-23 17:10 · `56ac1c6` · OTHER
+
+**Commit:** feat(nutrition): conditions need a vet first, alerts reach people, one source for wellness and weight  
+**Author:** haikarthick  
+**Categories:** TOOLING · API · SERVICE · UI · AUTH/PERM · i18n  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (61)</summary>
+
+  - backend/scripts/runtime-verify.js
+  - backend/src/controllers/Tier2Controller.ts
+  - backend/src/middleware/recordAccess.ts
+  - backend/src/middleware/validation/clientPortal.ts
+  - backend/src/routes/hospital-network.routes.ts
+  - backend/src/routes/marketplace.routes.ts
+  - backend/src/routes/nutrition.routes.ts
+  - backend/src/services/AiCopilotService.ts
+  - backend/src/services/FeedInventoryService.ts
+  - backend/src/services/HealthAnalyticsService.ts
+  - backend/src/services/VetHospitalService.ts
+  - backend/src/services/WellnessService.ts
+  - backend/src/services/hospitalNetwork/enrollment.ts
+  - backend/src/services/nutrition/FarmRationService.ts
+  - backend/src/services/nutrition/GroupFeedingService.ts
+  - backend/src/services/nutrition/NutritionNotifier.ts
+  - backend/src/services/nutrition/NutritionService.ts
+  - backend/src/services/nutrition/engine/conditions.ts
+  - backend/src/services/nutrition/engine/wellness.ts
+  - backend/tests/unit/FeedInventoryService.test.ts
+  - ... and 41 more
+
+</details>
+
+---
+
+## 2026-11-24 01:27 · `66716ee` · OTHER
+
+**Commit:** feat(nutrition): sold animals close plans, vet hand-off for young stock, one feed expense, finance and compliance gates  
+**Author:** haikarthick  
+**Categories:** MIGRATION · TOOLING · SERVICE · UTILS · DB-SCHEMA · UI · i18n  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (24)</summary>
+
+  - backend/migrations/066_farm_record_subject_generic.sql
+  - backend/scripts/runtime-verify.js
+  - backend/src/controllers/Tier2Controller.ts
+  - backend/src/services/FarmEventService.ts
+  - backend/src/services/nutrition/FarmRationService.ts
+  - backend/src/utils/errors.ts
+  - backend/tests/unit/nutritionLifecycle.test.ts
+  - docker/init.sql
+  - docs/modules/ledgers.lock.json
+  - docs/modules/nutrition-ledger.md
+  - frontend/src/components/nutrition/RationBuilderSheet.tsx
+  - frontend/src/locales/en/modules/analytics.json
+  - frontend/src/locales/en/modules/nutrition.json
+  - frontend/src/locales/hi/modules/analytics.json
+  - frontend/src/locales/hi/modules/nutrition.json
+  - frontend/src/locales/kn/modules/analytics.json
+  - frontend/src/locales/kn/modules/nutrition.json
+  - frontend/src/locales/ml/modules/analytics.json
+  - frontend/src/locales/ml/modules/nutrition.json
+  - frontend/src/locales/ta/modules/analytics.json
+  - ... and 4 more
+
+</details>
+
+---
+
+## 2026-11-24 01:41 · `d0c1a32` · OTHER
+
+**Commit:** fix(nutrition): read the NEEDS_VET code through the shared error helper (error-message guard)  
+**Author:** haikarthick  
+**Categories:** UI  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (2)</summary>
+
+  - frontend/src/components/nutrition/RationBuilderSheet.tsx
+  - frontend/src/utils/userMessage.ts
+
+</details>
+
+---
+
+## 2026-11-24 05:09 · `c3e6a36` · OTHER
+
+**Commit:** feat(withdrawal): one prescription feeds the whole farm - label days, banner, warn-and-confirm (migration 067)  
+**Author:** haikarthick  
+**Categories:** MIGRATION · TOOLING · API · SERVICE · UTILS · DB-SCHEMA · UI · i18n  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (54)</summary>
+
+  - backend/migrations/067_treatment_withdrawal.sql
+  - backend/scripts/runtime-verify.js
+  - backend/src/controllers/Tier4Controller.ts
+  - backend/src/middleware/recordAccess.ts
+  - backend/src/middleware/validation/consultations.ts
+  - backend/src/middleware/validation/farmRecords.ts
+  - backend/src/middleware/validation/marketplace.ts
+  - backend/src/routes/index.ts
+  - backend/src/routes/treatments.routes.ts
+  - backend/src/services/BatchManagementService.ts
+  - backend/src/services/FarmDueService.ts
+  - backend/src/services/FarmEventService.ts
+  - backend/src/services/FarmRecordService.ts
+  - backend/src/services/MarketplaceService.ts
+  - backend/src/services/MedicalRecordService.ts
+  - backend/src/services/PrescriptionService.ts
+  - backend/src/services/nutrition/FarmRationService.ts
+  - backend/src/services/withdrawal/WithdrawalService.ts
+  - backend/src/services/withdrawal/withdrawalMath.ts
+  - backend/src/utils/errors.ts
+  - ... and 34 more
+
+</details>
+
+---
+
+## 2026-11-24 10:20 · `f9a6c1a` · OTHER
+
+**Commit:** fix(verify): stop the throwaway Postgres through pg_ctl first so no io_worker is orphaned  
+**Author:** haikarthick  
+**Categories:** TOOLING  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (1)</summary>
+
+  - backend/scripts/runtime-verify.js
+
+</details>
+
+---
+
+## 2026-11-24 15:16 · `f32821d` · 📝 DOCS
+
+**Commit:** docs: orphan audit ledger (193 rows) and the end-to-end fix plan  
+**Author:** haikarthick  
+**Categories:** MISC  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (4)</summary>
+
+  - CLAUDE.md
+  - docs/modules/ledgers.lock.json
+  - docs/modules/orphans-fix-plan.md
+  - docs/modules/orphans-ledger.md
+
+</details>
+
+---
+
+## 2026-11-24 15:16 · `62f8857` · OTHER
+
+**Commit:** feat(withdrawal): translated warning sheet, override log, vet course start, offline self-treatment, pharmacy fields and line match (migration 068)  
+**Author:** haikarthick  
+**Categories:** MIGRATION · TOOLING · API · SERVICE · UTILS · DB-SCHEMA · UI · i18n  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (66)</summary>
+
+  - backend/migrations/068_withdrawal_followups.sql
+  - backend/scripts/runtime-verify.js
+  - backend/src/controllers/Tier4Controller.ts
+  - backend/src/middleware/auth.ts
+  - backend/src/middleware/validation/consultations.ts
+  - backend/src/models/types.ts
+  - backend/src/routes/pharmacy.routes.ts
+  - backend/src/routes/treatments.routes.ts
+  - backend/src/services/AiCopilotService.ts
+  - backend/src/services/FarmEventService.ts
+  - backend/src/services/FarmRecordService.ts
+  - backend/src/services/MarketplaceService.ts
+  - backend/src/services/MedicalRecordService.ts
+  - backend/src/services/PrescriptionService.ts
+  - backend/src/services/withdrawal/WithdrawalService.ts
+  - backend/src/utils/database/seed/phase5PharmacyBillingAndPasswordReset.ts
+  - backend/src/utils/errorHandler.ts
+  - backend/src/utils/errors.ts
+  - backend/tests/unit/WithdrawalService.test.ts
+  - docker/init.sql
+  - ... and 46 more
+
+</details>
+
+---
+
+## 2026-11-24 15:23 · `6ad1c3c` · OTHER
+
+**Commit:** docs(ledger): withdrawal rows cite real files and the runtime journeys that prove them  
+**Author:** haikarthick  
+**Categories:** MISC  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (1)</summary>
+
+  - docs/modules/withdrawal-ledger.md
+
+</details>
+
+---
+
+## 2026-11-25 03:02 · `98afbea` · OTHER
+
+**Commit:** feat(pharmacy,withdrawal): herd prescriptions reach the pharmacy; every withdrawal, prescription and pharmacy refusal is translated  
+**Author:** haikarthick  
+**Categories:** TOOLING · API · SERVICE · UTILS · i18n · UI  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (24)</summary>
+
+  - backend/scripts/runtime-verify.js
+  - backend/src/middleware/validation/consultations.ts
+  - backend/src/routes/pharmacy.routes.ts
+  - backend/src/routes/treatments.routes.ts
+  - backend/src/services/PrescriptionService.ts
+  - backend/src/services/withdrawal/WithdrawalService.ts
+  - backend/src/utils/errors.ts
+  - docs/modules/withdrawal-ledger.md
+  - frontend/src/guards/serverMessages.guard.test.ts
+  - frontend/src/locales/en/modules/pharmacy.json
+  - frontend/src/locales/en/modules/serverMessages.json
+  - frontend/src/locales/hi/modules/pharmacy.json
+  - frontend/src/locales/hi/modules/serverMessages.json
+  - frontend/src/locales/kn/modules/pharmacy.json
+  - frontend/src/locales/kn/modules/serverMessages.json
+  - frontend/src/locales/ml/modules/pharmacy.json
+  - frontend/src/locales/ml/modules/serverMessages.json
+  - frontend/src/locales/ta/modules/pharmacy.json
+  - frontend/src/locales/ta/modules/serverMessages.json
+  - frontend/src/locales/te/modules/pharmacy.json
+  - ... and 4 more
+
+</details>
+
+---
+
+## 2026-11-25 03:59 · `2c49441` · OTHER
+
+**Commit:** feat(hospital-network): walk-in invite acceptance, start a patient transfer, pharmacist review for the vet, my plan, seat limit on the live invite route  
+**Author:** haikarthick  
+**Categories:** API · SERVICE · UI · i18n  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (58)</summary>
+
+  - backend/src/middleware/validation/hospitalNetwork.ts
+  - backend/src/routes/hospital-network.routes.ts
+  - backend/src/routes/hospital-staff-invites.routes.ts
+  - backend/src/routes/network-financial-summary.routes.ts
+  - backend/src/routes/network-subscriptions.routes.ts
+  - backend/src/services/HospitalNetworkService.ts
+  - backend/src/services/hospitalNetwork/analyticsAndCompliance.ts
+  - backend/src/services/hospitalNetwork/enrollment.ts
+  - backend/src/services/hospitalNetwork/leaveAndTransfer.ts
+  - backend/tests/unit/hospitalNetworkFollowups.test.ts
+  - docs/modules/ledgers.lock.json
+  - docs/modules/nutrition-ledger.md
+  - frontend/src/App.tsx
+  - frontend/src/components/hospitalNetwork/MyNetworkPlanCard.tsx
+  - frontend/src/components/hospitalNetwork/PatientTransfersPanel.tsx
+  - frontend/src/components/hospitalNetwork/PendingWalkInInvites.tsx
+  - frontend/src/components/hospitalNetwork/ReferralsTab.tsx
+  - frontend/src/components/hospitalNetwork/StartTransferModal.tsx
+  - frontend/src/components/hospitalNetwork/WalkInInviteModal.tsx
+  - frontend/src/components/prescription/PharmacyReviewPanel.tsx
+  - ... and 38 more
+
+</details>
+
+---
+
+## 2026-11-25 04:45 · `ab515cb` · OTHER
+
+**Commit:** fix(nutrition): one weight writer, no adult ration for an undated animal, incomplete home-diet warning, breeder caution, metabolic-illness vet gate, more safe-food dangers; fix(network): admin can read patient transfers  
+**Author:** haikarthick  
+**Categories:** MIGRATION · TOOLING · API · SERVICE · DB-SCHEMA · UI · i18n  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (31)</summary>
+
+  - backend/migrations/069_nutrition_band_caution.sql
+  - backend/migrations/070_nutrition_unsafe_foods_gaps.sql
+  - backend/scripts/runtime-verify.js
+  - backend/src/routes/network-financial-summary.routes.ts
+  - backend/src/services/AnimalService.ts
+  - backend/src/services/nutrition/FarmRationService.ts
+  - backend/src/services/nutrition/GroupFeedingService.ts
+  - backend/src/services/nutrition/NutritionService.ts
+  - backend/src/services/nutrition/engine/conditions.ts
+  - backend/src/services/nutrition/engine/groupFeeding.ts
+  - backend/tests/unit/animalWeightOneWriter.test.ts
+  - backend/tests/unit/nutritionConditions.test.ts
+  - backend/tests/unit/nutritionGroupFeeding.test.ts
+  - docker/init.sql
+  - frontend/src/components/nutrition/GroupFeedingCard.tsx
+  - frontend/src/components/nutrition/PlanBuilderSheet.tsx
+  - frontend/src/components/nutrition/PlanTab.tsx
+  - frontend/src/components/nutrition/nutritionShared.ts
+  - frontend/src/guards/serverMessages.guard.test.ts
+  - frontend/src/locales/en/modules/nutrition.json
+  - ... and 11 more
+
+</details>
+
+---
+
+## 2026-11-25 05:16 · `f047971` · OTHER
+
+**Commit:** feat(nutrition): every user-facing nutrition refusal and notification is translated; herd totals count animals in milk  
+**Author:** haikarthick  
+**Categories:** TOOLING · API · SERVICE · UTILS · UI · i18n  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (31)</summary>
+
+  - backend/scripts/runtime-verify.js
+  - backend/src/controllers/MedicalRecordController.ts
+  - backend/src/routes/treatments.routes.ts
+  - backend/src/services/hospitalNetwork/analyticsAndCompliance.ts
+  - backend/src/services/hospitalNetwork/enrollment.ts
+  - backend/src/services/nutrition/FarmRationService.ts
+  - backend/src/services/nutrition/GroupFeedingService.ts
+  - backend/src/services/nutrition/NutritionAccess.ts
+  - backend/src/services/nutrition/NutritionExplainService.ts
+  - backend/src/services/nutrition/NutritionNotifier.ts
+  - backend/src/services/nutrition/NutritionService.ts
+  - backend/src/services/withdrawal/WithdrawalService.ts
+  - backend/src/utils/errors.ts
+  - backend/tests/unit/NutritionAccess.test.ts
+  - frontend/e2e/nutrition-devices.spec.ts
+  - frontend/src/components/nutrition/RationPlanCard.tsx
+  - frontend/src/components/nutrition/nutritionShared.ts
+  - frontend/src/guards/serverMessages.guard.test.ts
+  - frontend/src/locales/en/modules/nutrition.json
+  - frontend/src/locales/en/modules/serverMessages.json
+  - ... and 11 more
+
+</details>
+
+---
+
+## 2026-11-25 06:36 · `ae3ed53` · OTHER
+
+**Commit:** fix(nutrition): herd counts only animals in milk, plan preview returns the incomplete-diet flag, small-ruminant mineral mixture translated; nutrition journeys (PHASE 6m) and cross-device spec  
+**Author:** haikarthick  
+**Categories:** TOOLING · API · SERVICE · i18n  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (10)</summary>
+
+  - backend/scripts/runtime-verify.js
+  - backend/src/routes/nutrition.routes.ts
+  - backend/src/services/nutrition/FarmRationService.ts
+  - frontend/e2e/nutrition-devices.spec.ts
+  - frontend/src/locales/en/modules/nutrition.json
+  - frontend/src/locales/hi/modules/nutrition.json
+  - frontend/src/locales/kn/modules/nutrition.json
+  - frontend/src/locales/ml/modules/nutrition.json
+  - frontend/src/locales/ta/modules/nutrition.json
+  - frontend/src/locales/te/modules/nutrition.json
+
+</details>
+
+---
+
+## 2026-11-25 08:31 · `472519f` · OTHER
+
+**Commit:** perf(i18n): English modules load as parallel chunks before first render (entry chunk back under budget); route coverage for /accept-walkin-invite  
+**Author:** haikarthick  
+**Categories:** MISC  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (2)</summary>
+
+  - frontend/e2e/auto-discovered.spec.ts
+  - frontend/src/i18n/index.ts
+
+</details>
+
+---
+
+## 2026-11-25 08:36 · `525bc88` · OTHER
+
+**Commit:** test(e2e): keep earlier stubs, add /accept-walkin-invite coverage  
+**Author:** haikarthick  
+**Categories:** MISC  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (1)</summary>
+
+  - frontend/e2e/auto-discovered.spec.ts
+
+</details>
+
+---
+
+## 2026-11-25 09:46 · `271d7cb` · OTHER
+
+**Commit:** fix(access): a missing id gets the same refusal as someone else's record; feat(nutrition): sow and boar feeding curves (NRC), seed data owner_approved; fix(ui): sheet actions pinned, tap targets, wrapped card text  
+**Author:** haikarthick  
+**Categories:** MIGRATION · TOOLING · SERVICE · DB-SCHEMA · UI · i18n  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (16)</summary>
+
+  - backend/migrations/071_nutrition_breeding_pigs_and_owner_approval.sql
+  - backend/scripts/runtime-verify.js
+  - backend/src/middleware/recordAccess.ts
+  - backend/src/services/AnimalAccessService.ts
+  - backend/src/services/nutrition/NutritionAccess.ts
+  - docker/init.sql
+  - frontend/src/components/dashboard/RecentActivityPanel.tsx
+  - frontend/src/components/dashboard/RecentConsultationsPanel.tsx
+  - frontend/src/locales/en/modules/nutrition.json
+  - frontend/src/locales/hi/modules/nutrition.json
+  - frontend/src/locales/kn/modules/nutrition.json
+  - frontend/src/locales/ml/modules/nutrition.json
+  - frontend/src/locales/ta/modules/nutrition.json
+  - frontend/src/locales/te/modules/nutrition.json
+  - frontend/src/pages/Dashboard.css
+  - frontend/src/styles/modules.css
+
+</details>
+
+---
+
+## 2026-11-25 14:05 · `23cf2ec` · OTHER
+
+**Commit:** fix(access,nutrition): files and ID-card lookup follow the platform access rule; owner and farm team are told when a plan waits for a vet; plan food names are translated  
+**Author:** haikarthick  
+**Categories:** SERVICE · i18n  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (12)</summary>
+
+  - backend/src/controllers/AnimalController.ts
+  - backend/src/controllers/FileController.ts
+  - backend/src/services/nutrition/NutritionNotifier.ts
+  - backend/src/services/nutrition/NutritionService.ts
+  - backend/tests/unit/nutritionLifecycle.test.ts
+  - docs/modules/nutrition-ledger.md
+  - frontend/src/locales/en/modules/serverMessages.json
+  - frontend/src/locales/hi/modules/serverMessages.json
+  - frontend/src/locales/kn/modules/serverMessages.json
+  - frontend/src/locales/ml/modules/serverMessages.json
+  - frontend/src/locales/ta/modules/serverMessages.json
+  - frontend/src/locales/te/modules/serverMessages.json
+
+</details>
+
+---
+
+## 2026-11-25 14:05 · `b0725c0` · OTHER
+
+**Commit:** feat(ui): one offline notice for every role; every date and time follows the chosen language; saved plan foods show translated names  
+**Author:** haikarthick  
+**Categories:** UI · AUTH/PERM · i18n  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (72)</summary>
+
+  - frontend/src/App.tsx
+  - frontend/src/components/FloatingChatWidget.tsx
+  - frontend/src/components/OfflineBanner.css
+  - frontend/src/components/OfflineBanner.tsx
+  - frontend/src/components/animalTimeline/TimelineScrubberBar.tsx
+  - frontend/src/components/consultationRoom/MedicalHistoryPanel.tsx
+  - frontend/src/components/consultations/ActionLogModal.tsx
+  - frontend/src/components/enterprise/FarmInvitationsPanel.tsx
+  - frontend/src/components/findDoctor/findDoctorShared.ts
+  - frontend/src/components/hospitalNetwork/AnalyticsTab.tsx
+  - frontend/src/components/hospitalNetwork/AuditAccessLogTable.tsx
+  - frontend/src/components/hospitalNetwork/LeaveManagementTab.tsx
+  - frontend/src/components/hospitalNetwork/ReferralsTable.tsx
+  - frontend/src/components/hospitalNetwork/SecurityAuditPanel.tsx
+  - frontend/src/components/hospitalNetwork/StaffMembersPanel.tsx
+  - frontend/src/components/inpatient/MedicalHistoryModal.tsx
+  - frontend/src/components/marketplace/AdminReportsSubtab.tsx
+  - frontend/src/components/marketplace/AdminRevenueSubtab.tsx
+  - frontend/src/components/marketplace/ListingDetail.tsx
+  - frontend/src/components/marketplace/MessagesTab.tsx
+  - ... and 52 more
+
+</details>
+
+---
+
+## 2026-11-25 14:05 · `08f4802` · OTHER
+
+**Commit:** i18n: translate the ~9,000 strings that were still English in hi, kn, ml, ta, te (every module); only brand names, example formats and units stay identical  
+**Author:** haikarthick  
+**Categories:** i18n  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (71)</summary>
+
+  - frontend/src/locales/hi/modules/admin.json
+  - frontend/src/locales/hi/modules/analytics.json
+  - frontend/src/locales/hi/modules/animals.json
+  - frontend/src/locales/hi/modules/auth.json
+  - frontend/src/locales/hi/modules/common.json
+  - frontend/src/locales/hi/modules/consultations.json
+  - frontend/src/locales/hi/modules/dashboard.json
+  - frontend/src/locales/hi/modules/enterprise.json
+  - frontend/src/locales/hi/modules/hospital.json
+  - frontend/src/locales/hi/modules/hospitalNetwork.json
+  - frontend/src/locales/hi/modules/marketplace.json
+  - frontend/src/locales/hi/modules/medicalRecords.json
+  - frontend/src/locales/hi/modules/payments.json
+  - frontend/src/locales/hi/modules/pharmacy.json
+  - frontend/src/locales/kn/modules/admin.json
+  - frontend/src/locales/kn/modules/analytics.json
+  - frontend/src/locales/kn/modules/animals.json
+  - frontend/src/locales/kn/modules/auth.json
+  - frontend/src/locales/kn/modules/common.json
+  - frontend/src/locales/kn/modules/consultations.json
+  - ... and 51 more
+
+</details>
+
+---
+
+## 2026-11-25 14:05 · `6c68fb4` · OTHER
+
+**Commit:** test(e2e): sign-in accepts the phone tab bar, access-denied is an explained screen, current menu and tab selectors; runtime-verify retries a stale socket once and saves browser error text  
+**Author:** haikarthick  
+**Categories:** TOOLING  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (5)</summary>
+
+  - backend/scripts/runtime-verify.js
+  - frontend/e2e/fixtures.ts
+  - frontend/e2e/navigation.spec.ts
+  - frontend/e2e/pet-owner.spec.ts
+  - frontend/e2e/ui-interactions.spec.ts
+
+</details>
+
+---
+
+## 2026-11-25 16:48 · `e8ca4ab` · 🐛 FIX
+
+**Commit:** fix: first visit no longer reloads the page under what the person typed; a mistyped mobile number is explained, not a server error; group types and purposes are said in the person's language; full browser suite repaired to current screens  
+**Author:** haikarthick  
+**Categories:** SERVICE · UI · AUTH/PERM · i18n  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (19)</summary>
+
+  - backend/src/services/UserService.ts
+  - frontend/e2e/auth.spec.ts
+  - frontend/e2e/auto-discovered.spec.ts
+  - frontend/e2e/chat-realtime.spec.ts
+  - frontend/e2e/fixtures.ts
+  - frontend/e2e/forms.spec.ts
+  - frontend/e2e/maps.spec.ts
+  - frontend/e2e/modals-forms.spec.ts
+  - frontend/e2e/nutrition-devices.spec.ts
+  - frontend/src/components/animalGroups/groupShared.ts
+  - frontend/src/context/MasterDataContext.tsx
+  - frontend/src/locales/en/modules/farmProfile.json
+  - frontend/src/locales/hi/modules/farmProfile.json
+  - frontend/src/locales/kn/modules/farmProfile.json
+  - frontend/src/locales/ml/modules/farmProfile.json
+  - frontend/src/locales/ta/modules/farmProfile.json
+  - frontend/src/locales/te/modules/farmProfile.json
+  - frontend/src/pages/AnimalGroups.tsx
+  - frontend/src/pwa.ts
+
+</details>
+
+---
+
+## 2026-11-25 16:48 · `24eec43` · ✨ FEAT
+
+**Commit:** feat: notifications inbox with bell for every role (W1); admin queue for customer wallet withdrawals (W2); withdrawal notifications in six languages  
+**Author:** haikarthick  
+**Categories:** SERVICE · UI · i18n  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (30)</summary>
+
+  - backend/src/services/WalletWithdrawalService.ts
+  - frontend/e2e/notifications.spec.ts
+  - frontend/src/App.tsx
+  - frontend/src/components/admin/WalletWithdrawalsQueue.css
+  - frontend/src/components/admin/WalletWithdrawalsQueue.tsx
+  - frontend/src/components/notifications/NotificationBell.css
+  - frontend/src/components/notifications/NotificationBell.tsx
+  - frontend/src/locales/en/modules/notifications.json
+  - frontend/src/locales/en/modules/payments.json
+  - frontend/src/locales/en/modules/serverMessages.json
+  - frontend/src/locales/hi/modules/notifications.json
+  - frontend/src/locales/hi/modules/payments.json
+  - frontend/src/locales/hi/modules/serverMessages.json
+  - frontend/src/locales/kn/modules/notifications.json
+  - frontend/src/locales/kn/modules/payments.json
+  - frontend/src/locales/kn/modules/serverMessages.json
+  - frontend/src/locales/ml/modules/notifications.json
+  - frontend/src/locales/ml/modules/payments.json
+  - frontend/src/locales/ml/modules/serverMessages.json
+  - frontend/src/locales/ta/modules/notifications.json
+  - ... and 10 more
+
+</details>
+
+---
+
+## 2026-11-25 16:55 · `1a10abe` · OTHER
+
+**Commit:** chore(harness): H17 orphan guards - no route or client method without a screen; allowlists may only shrink  
+**Author:** haikarthick  
+**Categories:** MISC  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (7)</summary>
+
+  - .claude/skills/feature-delivery/SKILL.md
+  - .claude/skills/pre-ship/SKILL.md
+  - backend/tests/unit/orphans.allowlist.json
+  - backend/tests/unit/orphans.guard.test.ts
+  - docs/HARNESS.md
+  - frontend/src/guards/orphanClientMethods.allowlist.json
+  - frontend/src/guards/orphanClientMethods.guard.test.ts
+
+</details>
+
+---
+
+## 2026-11-25 16:59 · `50cb673` · OTHER
+
+**Commit:** feat(payments): one 'what you get back' block from the server's refund engine in the consultation and grooming cancel dialogs (W6); removes the guessed 500 estimate  
+**Author:** haikarthick  
+**Categories:** UI · i18n  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (11)</summary>
+
+  - frontend/src/components/consultations/CancelBookingModal.tsx
+  - frontend/src/components/shared/RefundPreview.tsx
+  - frontend/src/guards/orphanClientMethods.allowlist.json
+  - frontend/src/locales/en/modules/refundPreview.json
+  - frontend/src/locales/hi/modules/refundPreview.json
+  - frontend/src/locales/kn/modules/refundPreview.json
+  - frontend/src/locales/ml/modules/refundPreview.json
+  - frontend/src/locales/ta/modules/refundPreview.json
+  - frontend/src/locales/te/modules/refundPreview.json
+  - frontend/src/pages/Consultations.tsx
+  - frontend/src/pages/grooming/MyGroomingOrders.tsx
+
+</details>
+
+---
+
+## 2026-11-25 17:00 · `9de9287` · OTHER
+
+**Commit:** docs(orphans): ledger rows for W1, W2, W6 set Built with evidence  
+**Author:** haikarthick  
+**Categories:** MISC  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (1)</summary>
+
+  - docs/modules/orphans-ledger.md
+
+</details>
+
+---
+
+## 2026-11-25 17:04 · `2f172b8` · OTHER
+
+**Commit:** feat(marketplace): seller answers inquiries and chooses whether to share their phone; uniform refusal for someone else's inquiry (W7)  
+**Author:** haikarthick  
+**Categories:** UI · i18n  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (17)</summary>
+
+  - backend/src/controllers/Tier4Controller.ts
+  - frontend/src/components/marketplace/OrdersTab.tsx
+  - frontend/src/guards/orphanClientMethods.allowlist.json
+  - frontend/src/guards/serverMessages.guard.test.ts
+  - frontend/src/locales/en/modules/marketplace.json
+  - frontend/src/locales/en/modules/serverMessages.json
+  - frontend/src/locales/hi/modules/marketplace.json
+  - frontend/src/locales/hi/modules/serverMessages.json
+  - frontend/src/locales/kn/modules/marketplace.json
+  - frontend/src/locales/kn/modules/serverMessages.json
+  - frontend/src/locales/ml/modules/marketplace.json
+  - frontend/src/locales/ml/modules/serverMessages.json
+  - frontend/src/locales/ta/modules/marketplace.json
+  - frontend/src/locales/ta/modules/serverMessages.json
+  - frontend/src/locales/te/modules/marketplace.json
+  - frontend/src/locales/te/modules/serverMessages.json
+  - frontend/src/pages/Marketplace.tsx
+
+</details>
+
+---
+
+## 2026-11-25 17:06 · `af8b2e6` · OTHER
+
+**Commit:** feat(farm): every group card opens the prescriptions written for that herd or flock, with milk and meat holding days (W5)  
+**Author:** haikarthick  
+**Categories:** UI · i18n  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (11)</summary>
+
+  - backend/tests/unit/orphans.allowlist.json
+  - frontend/src/components/animalGroups/GroupPrescriptionsSheet.css
+  - frontend/src/components/animalGroups/GroupPrescriptionsSheet.tsx
+  - frontend/src/locales/en/modules/groupPrescriptions.json
+  - frontend/src/locales/hi/modules/groupPrescriptions.json
+  - frontend/src/locales/kn/modules/groupPrescriptions.json
+  - frontend/src/locales/ml/modules/groupPrescriptions.json
+  - frontend/src/locales/ta/modules/groupPrescriptions.json
+  - frontend/src/locales/te/modules/groupPrescriptions.json
+  - frontend/src/pages/AnimalGroups.tsx
+  - frontend/src/services/api/modules/medicalRecords.ts
+
+</details>
+
+---
+
+## 2026-11-25 17:15 · `7a70426` · OTHER
+
+**Commit:** feat(vaccination): add a vaccination plan and give due doses from the passport; a dose can only link to the same animal's entry; runtime journey (W3)  
+**Author:** haikarthick  
+**Categories:** TOOLING · SERVICE · UI · i18n  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (13)</summary>
+
+  - backend/scripts/runtime-verify.js
+  - backend/src/services/VaccineScheduleService.ts
+  - frontend/src/components/vaccinationPassport/PassportCard.tsx
+  - frontend/src/components/vaccinationPassport/VaccinePlanPanel.css
+  - frontend/src/components/vaccinationPassport/VaccinePlanPanel.tsx
+  - frontend/src/guards/orphanClientMethods.allowlist.json
+  - frontend/src/locales/en/modules/vaccinePlan.json
+  - frontend/src/locales/hi/modules/vaccinePlan.json
+  - frontend/src/locales/kn/modules/vaccinePlan.json
+  - frontend/src/locales/ml/modules/vaccinePlan.json
+  - frontend/src/locales/ta/modules/vaccinePlan.json
+  - frontend/src/locales/te/modules/vaccinePlan.json
+  - frontend/src/pages/VaccinationPassport.tsx
+
+</details>
+
+---
+
+## 2026-11-25 17:22 · `d51dbef` · OTHER
+
+**Commit:** feat(farm): batch cycles on every batch-mode group - running batch, start, close with reconcile figure, and the head-in/head-out ledger (W4)  
+**Author:** haikarthick  
+**Categories:** UI · i18n  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (10)</summary>
+
+  - frontend/src/components/animalGroups/GroupCyclesSheet.css
+  - frontend/src/components/animalGroups/GroupCyclesSheet.tsx
+  - frontend/src/guards/orphanClientMethods.allowlist.json
+  - frontend/src/locales/en/modules/batchCycles.json
+  - frontend/src/locales/hi/modules/batchCycles.json
+  - frontend/src/locales/kn/modules/batchCycles.json
+  - frontend/src/locales/ml/modules/batchCycles.json
+  - frontend/src/locales/ta/modules/batchCycles.json
+  - frontend/src/locales/te/modules/batchCycles.json
+  - frontend/src/pages/AnimalGroups.tsx
+
+</details>
+
+---
+
+## 2026-11-25 17:29 · `2f5a993` · OTHER
+
+**Commit:** chore(orphans): delete dead routes and client methods whole (W9 first batch); ledger rows for W3, W4, W5, W7, W9  
+**Author:** haikarthick  
+**Categories:** API · SERVICE  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (18)</summary>
+
+  - backend/src/config/swagger.ts
+  - backend/src/controllers/AdminController.ts
+  - backend/src/controllers/FileController.ts
+  - backend/src/controllers/Tier2Controller.ts
+  - backend/src/middleware/validation/admin.ts
+  - backend/src/routes/admin-and-permissions.routes.ts
+  - backend/src/routes/catalog-and-roles.routes.ts
+  - backend/src/routes/marketplace.routes.ts
+  - backend/src/routes/network-permissions-and-workflow.routes.ts
+  - backend/src/services/AdminService.ts
+  - backend/src/services/FeedInventoryService.ts
+  - backend/tests/unit/AdminService.test.ts
+  - backend/tests/unit/orphans.allowlist.json
+  - backend/tests/unit/validation.extended.test.ts
+  - docs/modules/orphans-ledger.md
+  - frontend/e2e/notifications.spec.ts
+  - frontend/src/guards/orphanClientMethods.allowlist.json
+  - frontend/src/services/api/modules/admin.ts
+
+</details>
+
+---
+
+## 2026-11-25 17:40 · `5a61e49` · OTHER
+
+**Commit:** feat(hospital-network): public network profile page and 'add my hospital' for corporate admins, server refuses hospitals not owned or already in another network (W11); vaccination panel reads the plan endpoints; ledger rows closed  
+**Author:** haikarthick  
+**Categories:** TOOLING · UI · i18n  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (28)</summary>
+
+  - backend/scripts/runtime-verify.js
+  - backend/src/controllers/HospitalNetworkController.ts
+  - backend/tests/unit/orphans.allowlist.json
+  - docs/modules/orphans-ledger.md
+  - frontend/src/App.tsx
+  - frontend/src/components/hospitalNetwork/AttachHospitalSheet.css
+  - frontend/src/components/hospitalNetwork/AttachHospitalSheet.tsx
+  - frontend/src/components/hospitalNetwork/BranchHospitalsPanel.tsx
+  - frontend/src/components/hospitalNetwork/NetworkDetailTab.tsx
+  - frontend/src/components/vaccinationPassport/PassportCard.tsx
+  - frontend/src/components/vaccinationPassport/VaccinePlanPanel.tsx
+  - frontend/src/guards/orphanClientMethods.allowlist.json
+  - frontend/src/locales/en/modules/hospitalPublic.json
+  - frontend/src/locales/en/modules/serverMessages.json
+  - frontend/src/locales/hi/modules/hospitalPublic.json
+  - frontend/src/locales/hi/modules/serverMessages.json
+  - frontend/src/locales/kn/modules/hospitalPublic.json
+  - frontend/src/locales/kn/modules/serverMessages.json
+  - frontend/src/locales/ml/modules/hospitalPublic.json
+  - frontend/src/locales/ml/modules/serverMessages.json
+  - ... and 8 more
+
+</details>
+
+---
+
+## 2026-11-26 01:36 · `c732cf0` · OTHER
+
+**Commit:** fix(ui): long Tamil, Malayalam and Kannada words wrap instead of being cut off on a 360px phone - buttons, status pills, page headers and the farm picker  
+**Author:** haikarthick  
+**Categories:** UI  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (5)</summary>
+
+  - frontend/src/components/hospitalNetwork/AttachHospitalSheet.css
+  - frontend/src/pages/Dashboard.css
+  - frontend/src/pages/ModulePage.css
+  - frontend/src/styles/extracted-inline-styles.css
+  - frontend/src/styles/modules.css
+
+</details>
+
+---
+
+## 2026-11-26 08:55 · `f795776` · ✨ FEAT
+
+**Commit:** feat: close the orphan plan - every route and client method has a screen or is deleted; security and patient-safety fixes  
+**Author:** haikarthick  
+**Categories:** MIGRATION · TOOLING · API · SERVICE · DB-SCHEMA · UI · i18n  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (238)</summary>
+
+  - backend/migrations/072_review_reactions.sql
+  - backend/migrations/073_sessions_revoked_at.sql
+  - backend/migrations/075_record_addenda_and_mistakes.sql
+  - backend/migrations/076_inpatient_admission_type_default.sql
+  - backend/scripts/runtime-verify.js
+  - backend/src/app.ts
+  - backend/src/config/swagger.ts
+  - backend/src/controllers/AdminController.ts
+  - backend/src/controllers/AnimalController.ts
+  - backend/src/controllers/AuthController.ts
+  - backend/src/controllers/BookingController.ts
+  - backend/src/controllers/EnterpriseController.ts
+  - backend/src/controllers/MedicalRecordController.ts
+  - backend/src/controllers/PaymentController.ts
+  - backend/src/controllers/ReviewController.ts
+  - backend/src/controllers/Tier3Controller.ts
+  - backend/src/controllers/Tier4Controller.ts
+  - backend/src/controllers/VetProfileController.ts
+  - backend/src/controllers/VideoSessionController.ts
+  - backend/src/middleware/auth.ts
+  - ... and 218 more
+
+</details>
+
+---

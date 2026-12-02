@@ -42,6 +42,7 @@ const BookConsultation: React.FC<BookConsultationProps> = ({ onNavigate }) => {
   const [notes, setNotes] = useState('')
   const [loading, setLoading] = useState(false)
   const [slotsLoading, setSlotsLoading] = useState(false)
+  const [dayOff, setDayOff] = useState(false)
   const [dateSearching, setDateSearching] = useState(false)
   const [autoSelectedDate, setAutoSelectedDate] = useState(false)
   const [error, setError] = useState('')
@@ -233,6 +234,7 @@ const BookConsultation: React.FC<BookConsultationProps> = ({ onNavigate }) => {
       setSlotsLoading(true)
       const result = await apiService.getVetAvailability(selectedVet.userId, date)
       const slots: TimeSlot[] = result.data?.slots || []
+      setDayOff(!!(result.data as any)?.dayOff)
       setAvailableSlots(slots)
 
       // Auto-select the slot that was clicked in FindDoctor (one-shot, clears after use)
@@ -482,6 +484,7 @@ const BookConsultation: React.FC<BookConsultationProps> = ({ onNavigate }) => {
           onBookingTypeChange={setBookingType}
           isFarmerOrEnterprise={user?.role === 'farmer' || selectionMode === 'enterprise'}
           slotsLoading={slotsLoading}
+          dayOff={dayOff}
           availableSlots={availableSlots}
           selectedSlot={selectedSlot}
           onSelectSlot={setSelectedSlot}

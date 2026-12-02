@@ -9,11 +9,13 @@ export interface BranchHospitalsPanelProps {
   networkId?: string
   onEditBranch: (h: NetworkHospital) => void
   onDeleteBranch: (h: NetworkHospital) => void
+  canEditBranch: (h: NetworkHospital) => boolean
+  canRemoveBranch: boolean
   t: TFunction
 }
 
 const BranchHospitalsPanel: React.FC<BranchHospitalsPanelProps> = ({
-  networkHospitals, onAddBranch, onAttachHospital, networkId, onEditBranch, onDeleteBranch, t,
+  networkHospitals, onAddBranch, onAttachHospital, networkId, onEditBranch, onDeleteBranch, canEditBranch, canRemoveBranch, t,
 }) => {
   return (
     <div className="module-card">
@@ -50,18 +52,18 @@ const BranchHospitalsPanel: React.FC<BranchHospitalsPanelProps> = ({
                 </div>
                 {h.isNetworkBranch && (
                   <div className="si-542ae40d">
-                    <button
+                    {canEditBranch(h) && <button
                       type="button"
                       title="Edit branch hospital"
                       onClick={() => onEditBranch(h)}
                       className="si-9acabb0d"
-                    >✏️</button>
-                    <button
+                    >✏️</button>}
+                    {canRemoveBranch && <button
                       type="button"
                       title="Remove branch hospital"
                       onClick={() => onDeleteBranch(h)}
                       className="si-19b6a27c"
-                    >🗑️</button>
+                    >🗑️</button>}
                   </div>
                 )}
               </div>

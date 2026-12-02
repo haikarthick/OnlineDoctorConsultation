@@ -1,4 +1,5 @@
 import database from '../../utils/database';
+import { networkHospitalIdsSql } from './networkHospitals';
 import logger from '../../utils/logger';
 import type { NetworkDashboard, AccessLogEntry } from './types';
   // ─── Dashboard ─────────────────────────────────────────────────
@@ -9,8 +10,7 @@ import type { NetworkDashboard, AccessLogEntry } from './types';
         [networkId]
       ),
       database.query(
-        `SELECT COUNT(DISTINCT hospital_id) AS count FROM hospital_network_members
-         WHERE network_id = $1 AND hospital_id IS NOT NULL AND is_active = true AND (valid_until IS NULL OR valid_until > NOW())`,
+        `SELECT COUNT(*) AS count FROM ${networkHospitalIdsSql('$1')} AS ids`,
         [networkId]
       ),
       database.query(

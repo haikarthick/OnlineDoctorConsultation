@@ -24,6 +24,8 @@ export interface NetworkDetailTabProps {
   showBrandingPanel: boolean
   setShowBrandingPanel: React.Dispatch<React.SetStateAction<boolean>>
   userNetworkRole?: string
+  /** The caller's own branch, for branch roles. */
+  userBranchHospitalId?: string
   userRole?: string
   formatDate: (d: string) => string
   onEditNetwork: () => void
@@ -79,6 +81,9 @@ const NetworkDetailTab: React.FC<NetworkDetailTabProps> = (props) => {
               networkId={selectedNetwork?.id}
               onEditBranch={props.onEditBranch}
               onDeleteBranch={props.onDeleteBranch}
+              canEditBranch={(h) => props.userRole === 'admin' || props.userNetworkRole === 'corporate_admin'
+                || (props.userNetworkRole === 'hospital_director' && h.id === props.userBranchHospitalId)}
+              canRemoveBranch={props.userRole === 'admin' || props.userNetworkRole === 'corporate_admin'}
               t={t}
             />
 

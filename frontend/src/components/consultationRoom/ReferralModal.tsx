@@ -1,4 +1,5 @@
 import React from 'react'
+import { useTranslation } from 'react-i18next'
 
 export interface ReferralFormState {
   networkId: string
@@ -24,7 +25,8 @@ const ReferralModal: React.FC<ReferralModalProps> = ({
   referralForm, onChangeForm, networksList, networkHospitals, referralError, referralSubmitting,
   onClose, onSubmit
 }) => {
-  const submitDisabled = referralSubmitting || !referralForm.networkId || !referralForm.toHospitalId
+  const { t } = useTranslation()
+  const submitDisabled = referralSubmitting || !referralForm.networkId || !referralForm.fromHospitalId || !referralForm.toHospitalId
 
   return (
     <div className="si-5044997e" onClick={onClose}>
@@ -38,9 +40,17 @@ const ReferralModal: React.FC<ReferralModalProps> = ({
           <div className="si-bab8e8bc">
             <label className="si-0402f865">Network <span className="si-f84f41a5">*</span></label>
             <select className="si-c8d05a40" required
-              value={referralForm.networkId} onChange={e => onChangeForm(f => ({ ...f, networkId: e.target.value, toHospitalId: '' }))}>
+              value={referralForm.networkId} onChange={e => onChangeForm(f => ({ ...f, networkId: e.target.value, fromHospitalId: '', toHospitalId: '' }))}>
               <option value="">- Select Network -</option>
               {networksList.map((n: any) => <option key={n.id} value={n.id}>{n.name}</option>)}
+            </select>
+          </div>
+          <div className="si-bab8e8bc">
+            <label className="si-0402f865" htmlFor="referral-from">{t('networkReferrals.fromHospital')} <span className="si-f84f41a5">*</span></label>
+            <select id="referral-from" className="si-c8d05a40" required disabled={!referralForm.networkId}
+              value={referralForm.fromHospitalId} onChange={e => onChangeForm(f => ({ ...f, fromHospitalId: e.target.value, toHospitalId: f.toHospitalId === e.target.value ? '' : f.toHospitalId }))}>
+              <option value="">{t('networkReferrals.selectHospital')}</option>
+              {networkHospitals.map((h: any) => <option key={h.id} value={h.id}>{h.name}</option>)}
             </select>
           </div>
           <div className="si-bab8e8bc">
@@ -52,13 +62,13 @@ const ReferralModal: React.FC<ReferralModalProps> = ({
               disabled={!referralForm.networkId}
               value={referralForm.toHospitalId} onChange={e => onChangeForm(f => ({ ...f, toHospitalId: e.target.value }))}>
               <option value="">- Select Hospital -</option>
-              {networkHospitals.map((h: any) => <option key={h.id} value={h.id}>{h.name}</option>)}
+              {networkHospitals.filter((h: any) => h.id !== referralForm.fromHospitalId).map((h: any) => <option key={h.id} value={h.id}>{h.name}</option>)}
             </select>
           </div>
           <div className="si-bab8e8bc">
             <label className="si-0402f865">Reason <span className="si-f84f41a5">*</span></label>
             <textarea className="si-d41674e2"
-              rows={3} required placeholder="Reason for referral..."
+              rows={3} required minLength={5} placeholder="Reason for referral..."
               value={referralForm.reason} onChange={e => onChangeForm(f => ({ ...f, reason: e.target.value }))} />
           </div>
           <div className="si-bab8e8bc">

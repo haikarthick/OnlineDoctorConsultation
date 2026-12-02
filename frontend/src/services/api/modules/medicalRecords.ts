@@ -135,6 +135,11 @@ export const medicalRecordsApi = {
     return response.data
   },
 
+  async bulkImportAnimals(animals: Record<string, unknown>[]) {
+    const response = await sharedClient.post('/animals/bulk-import', { animals })
+    return response.data
+  },
+
   async searchAnimalByUniqueId(uid: string) {
     const response = await sharedClient.get('/animals/search/by-uid', { params: { uid } })
     return response.data

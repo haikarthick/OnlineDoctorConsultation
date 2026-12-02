@@ -79,8 +79,8 @@ const HerdMedicalManagement: React.FC = () => {
     if (!vaccForm.animalId) { setVaccineProtocols([]); return }
     const animal = animals.find(a => a.id === vaccForm.animalId)
     if (!animal) return
-    ;(apiService as any).client.get('/vaccine-protocols', { params: { species: animal.species, activeOnly: true } })
-      .then((res: any) => setVaccineProtocols(res.data?.data || []))
+    apiService.listVaccineProtocols({ species: animal.species, activeOnly: true })
+      .then((res: any) => setVaccineProtocols(res?.data || []))
       .catch(() => setVaccineProtocols([]))
   }, [vaccForm.animalId, animals])
 

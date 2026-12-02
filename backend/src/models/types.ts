@@ -107,6 +107,8 @@ export interface TimeSlot {
 }
 
 export interface VetAvailability {
+  /** The doctor has taken the whole day off. The reason stays private. */
+  dayOff?: boolean;
   veterinarianId: string;
   date: string;
   slots: TimeSlot[];

@@ -58,7 +58,7 @@ const DisputeManagement: React.FC<DisputeManagementProps> = ({ onNavigate }) => 
     try {
       setLoading(true)
       setError('')
-      const result = await (apiService as any).get('/disputes')
+      const result = await apiService.get('/disputes')
       const data: Dispute[] = result?.data?.data || result?.data || []
       const filtered = statusFilter ? data.filter((d: Dispute) => d.status === statusFilter) : data
       setDisputes(filtered)
@@ -74,7 +74,7 @@ const DisputeManagement: React.FC<DisputeManagementProps> = ({ onNavigate }) => 
     setResolveLoading(true)
     setResolveError('')
     try {
-      await (apiService as any).put(`/disputes/${resolving.id}/resolve`, { resolution, status: resolveStatus })
+      await apiService.resolveDispute(resolving.id, { resolution, status: resolveStatus })
       setResolving(null)
       setResolution('')
       setResolveStatus('resolved')

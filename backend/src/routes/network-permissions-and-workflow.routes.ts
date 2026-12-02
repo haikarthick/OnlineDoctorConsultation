@@ -1,5 +1,5 @@
 import { Router, Request, Response } from 'express';
-import { requireAnimal, requireRecordAccess, requireFarmRecord, requireOwnChatSession, requireFarm } from '../middleware/recordAccess';
+import { requireAnimal, requireRecordAccess, requireFarmRecord, requireOwnChatSession, requireFarm, requireBodyFarm } from '../middleware/recordAccess';
 import { authMiddleware, roleMiddleware, validateBody, AuthRequest } from '../middleware/auth';
 import { requireNetworkAccess, resolveNetworkAccess } from '../middleware/networkAccess';
 import { requireAnimalAccess, requireEnterpriseAccess } from '../middleware/hospitalDataIsolation';
@@ -125,7 +125,7 @@ router.delete('/hospital-networks/:id/roles/:roleKey', authMiddleware, requireNe
 // ─── Health Analytics ────────────────────────────────
 router.get('/enterprises/:enterpriseId/health/dashboard', authMiddleware, asyncHandler((req: Request, res: Response) => Tier2Controller.getHealthDashboard(req, res)));
 router.get('/enterprises/:enterpriseId/health/observations', authMiddleware, asyncHandler((req: Request, res: Response) => Tier2Controller.listObservations(req, res)));
-router.post('/enterprises/:enterpriseId/health/observations', authMiddleware, validateBody(createObservationSchema), asyncHandler((req: Request, res: Response) => Tier2Controller.createObservation(req, res)));
+router.post('/enterprises/:enterpriseId/health/observations', authMiddleware, requireFarm(), validateBody(createObservationSchema), asyncHandler((req: Request, res: Response) => Tier2Controller.createObservation(req, res)));
 router.patch('/health/observations/:id/resolve', authMiddleware, validateBody(resolveObservationSchema), asyncHandler((req: Request, res: Response) => Tier2Controller.resolveObservation(req, res)));
 
 // ─── Enterprise / Herd Medical Management ────────────
@@ -136,14 +136,14 @@ router.get('/enterprises/:enterpriseId/vaccinations', authMiddleware, requireFar
 
 // ─── Breeding & Genetics ────────────────────────────
 router.get('/enterprises/:enterpriseId/breeding', authMiddleware, asyncHandler((req: Request, res: Response) => Tier2Controller.listBreedingRecords(req, res)));
-router.post('/enterprises/:enterpriseId/breeding', authMiddleware, validateBody(createBreedingRecordSchema), asyncHandler((req: Request, res: Response) => Tier2Controller.createBreedingRecord(req, res)));
+router.post('/enterprises/:enterpriseId/breeding', authMiddleware, requireFarm(), validateBody(createBreedingRecordSchema), asyncHandler((req: Request, res: Response) => Tier2Controller.createBreedingRecord(req, res)));
 router.put('/breeding/:id', authMiddleware, validateBody(updateBreedingRecordSchema), asyncHandler((req: Request, res: Response) => Tier2Controller.updateBreedingRecord(req, res)));
 router.get('/enterprises/:enterpriseId/breeding/upcoming-due', authMiddleware, asyncHandler((req: Request, res: Response) => Tier2Controller.getUpcomingDueDates(req, res)));
 router.get('/enterprises/:enterpriseId/breeding/stats', authMiddleware, asyncHandler((req: Request, res: Response) => Tier2Controller.getBreedingStats(req, res)));
 
 // ─── Feed & Inventory ───────────────────────────────
 router.get('/enterprises/:enterpriseId/feed', authMiddleware, asyncHandler((req: Request, res: Response) => Tier2Controller.listFeeds(req, res)));
-router.post('/enterprises/:enterpriseId/feed', authMiddleware, validateBody(createFeedSchema), asyncHandler((req: Request, res: Response) => Tier2Controller.createFeed(req, res)));
+router.post('/enterprises/:enterpriseId/feed', authMiddleware, requireFarm(), validateBody(createFeedSchema), asyncHandler((req: Request, res: Response) => Tier2Controller.createFeed(req, res)));
 router.put('/feed/:id', authMiddleware, validateBody(updateFeedSchema), asyncHandler((req: Request, res: Response) => Tier2Controller.updateFeed(req, res)));
 router.post('/feed/:id/restock', authMiddleware, validateBody(restockFeedSchema), asyncHandler((req: Request, res: Response) => Tier2Controller.restockFeed(req, res)));
 router.delete('/feed/:id', authMiddleware, asyncHandler((req: Request, res: Response) => Tier2Controller.deleteFeed(req, res)));
@@ -153,7 +153,7 @@ router.get('/enterprises/:enterpriseId/feed/analytics', authMiddleware, asyncHan
 
 // ─── Compliance & Regulatory ────────────────────────
 router.get('/enterprises/:enterpriseId/compliance', authMiddleware, asyncHandler((req: Request, res: Response) => Tier2Controller.listComplianceDocs(req, res)));
-router.post('/enterprises/:enterpriseId/compliance', authMiddleware, validateBody(createComplianceDocSchema), asyncHandler((req: Request, res: Response) => Tier2Controller.createComplianceDoc(req, res)));
+router.post('/enterprises/:enterpriseId/compliance', authMiddleware, requireFarm(), validateBody(createComplianceDocSchema), asyncHandler((req: Request, res: Response) => Tier2Controller.createComplianceDoc(req, res)));
 router.put('/compliance/:id', authMiddleware, validateBody(updateComplianceDocSchema), asyncHandler((req: Request, res: Response) => Tier2Controller.updateComplianceDoc(req, res)));
 router.patch('/compliance/:id/verify', authMiddleware, asyncHandler((req: Request, res: Response) => Tier2Controller.verifyComplianceDoc(req, res)));
 router.delete('/compliance/:id', authMiddleware, asyncHandler((req: Request, res: Response) => Tier2Controller.deleteComplianceDoc(req, res)));
@@ -161,7 +161,7 @@ router.get('/enterprises/:enterpriseId/compliance/summary', authMiddleware, asyn
 
 // ─── Financial Analytics ────────────────────────────
 router.get('/enterprises/:enterpriseId/financial', authMiddleware, asyncHandler((req: Request, res: Response) => Tier2Controller.listFinancialRecords(req, res)));
-router.post('/enterprises/:enterpriseId/financial', authMiddleware, validateBody(createFinancialRecordSchema), asyncHandler((req: Request, res: Response) => Tier2Controller.createFinancialRecord(req, res)));
+router.post('/enterprises/:enterpriseId/financial', authMiddleware, requireFarm(), validateBody(createFinancialRecordSchema), asyncHandler((req: Request, res: Response) => Tier2Controller.createFinancialRecord(req, res)));
 router.put('/financial/:id', authMiddleware, validateBody(updateFinancialRecordSchema), asyncHandler((req: Request, res: Response) => Tier2Controller.updateFinancialRecord(req, res)));
 router.delete('/financial/:id', authMiddleware, asyncHandler((req: Request, res: Response) => Tier2Controller.deleteFinancialRecord(req, res)));
 router.get('/enterprises/:enterpriseId/financial/dashboard', authMiddleware, asyncHandler((req: Request, res: Response) => Tier2Controller.getFinancialDashboard(req, res)));
@@ -363,13 +363,23 @@ async function checkResourceNetworkAccess(req: Request, res: Response, table: st
   if (userRole === 'admin') return true;
   const userId = (req as any).userId;
   const resourceId = req.params[idParam];
-  const resourceRes = await database.query(`SELECT hospital_id FROM ${table} WHERE id = $1`, [resourceId]);
+  const resourceRes = await database.query(
+    `SELECT hospital_id${table === 'referrals' ? ', from_vet_id, to_vet_id' : ''} FROM ${table} WHERE id = $1`, [resourceId]);
   const hospitalId = resourceRes.rows[0]?.hospital_id;
+  if (table === 'referrals') {
+    const r = resourceRes.rows[0];
+    if (r && (r.from_vet_id === userId || r.to_vet_id === userId)) return true; // the two doctors on it
+    if (!hospitalId) { // a referral with no hospital (or no such referral) is only theirs
+      const message = 'Only the doctors on this referral can change it, so nothing was changed. Open the referrals sent by you or to you.';
+      res.status(403).json({ success: false, message, error: { message, code: 'RECORD_ACCESS_DENIED' } });
+      return false;
+    }
+  }
   if (!hospitalId) return true; // not found here - let the controller 404 normally
   const hospitalRes = await database.query(`SELECT branch_network_id FROM vet_hospitals WHERE id = $1`, [hospitalId]);
   const networkId = hospitalRes.rows[0]?.branch_network_id;
   if (!networkId) {
-    if (!['workflow_cases', 'inpatient_admissions', 'appointment_queue', 'staff_positions'].includes(table)) return true;
+    if (!['workflow_cases', 'inpatient_admissions', 'appointment_queue', 'staff_positions', 'referrals'].includes(table)) return true;
     return standaloneHospitalPeople(hospitalId, userId, res);
   }
   const result = await resolveNetworkAccess(networkId, userId, userRole);
@@ -423,7 +433,7 @@ router.delete('/reports/:id', authMiddleware, requireFarmRecord('generated_repor
 
 // ─── AI Veterinary Copilot ──────────────────────────
 router.get('/ai-copilot/sessions', authMiddleware, asyncHandler((req: Request, res: Response) => Tier4Controller.listChatSessions(req, res)));
-router.post('/ai-copilot/sessions', authMiddleware, validateBody(createChatSessionSchema), asyncHandler((req: Request, res: Response) => Tier4Controller.createChatSession(req, res)));
+router.post('/ai-copilot/sessions', authMiddleware, requireBodyFarm(), requireAnimal('body:animalId'), validateBody(createChatSessionSchema), asyncHandler((req: Request, res: Response) => Tier4Controller.createChatSession(req, res)));
 router.get('/ai-copilot/sessions/:id', authMiddleware, requireOwnChatSession(), asyncHandler((req: Request, res: Response) => Tier4Controller.getChatSession(req, res)));
 router.delete('/ai-copilot/sessions/:id', authMiddleware, requireOwnChatSession(), asyncHandler((req: Request, res: Response) => Tier4Controller.deleteChatSession(req, res)));
 router.get('/ai-copilot/sessions/:sessionId/messages', authMiddleware, requireOwnChatSession('sessionId'), asyncHandler((req: Request, res: Response) => Tier4Controller.listChatMessages(req, res)));

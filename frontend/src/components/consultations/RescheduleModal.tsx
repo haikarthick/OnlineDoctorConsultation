@@ -15,6 +15,8 @@ interface Props {
   vetList: { id: string; name: string; specialization?: string }[]
   vetListLoading: boolean
   isPetOwner: boolean
+  /** Only the person who booked (or an admin) may pick another doctor. */
+  canChangeDoctor: boolean
   maxReschedules: number
   patientNoShowRescheduleLimit: number
   fmt: (d: string) => string
@@ -29,7 +31,7 @@ interface Props {
 const RescheduleModal = ({
   t, rescheduleBooking, rescheduleDate, rescheduleSlots, rescheduleSelectedSlot, rescheduleDateMsg,
   rescheduleSlotsLoading, rescheduleSubmitting, rescheduleError, rescheduleVetId, vetList, vetListLoading,
-  isPetOwner, maxReschedules, patientNoShowRescheduleLimit, fmt, formatSlotTime,
+  isPetOwner, canChangeDoctor, maxReschedules, patientNoShowRescheduleLimit, fmt, formatSlotTime,
   onClose, onVetChange, onDateChange, onSelectSlot, onSubmit,
 }: Props) => (
   <div className="si-10f9485f" onClick={onClose}>
@@ -80,7 +82,7 @@ const RescheduleModal = ({
       )}
 
       {/* Doctor selection */}
-      <div className="si-7e63ec4f">
+      {canChangeDoctor && <div className="si-7e63ec4f">
         <label className="si-e68e52cd">
           {isExpiredPending(rescheduleBooking) ? t('consultations.reschedule.selectDoctor') : t('consultations.reschedule.selectDoctorOptional')}
         </label>
@@ -100,7 +102,7 @@ const RescheduleModal = ({
             ))}
           </select>
         )}
-      </div>
+      </div>}
 
       {/* New date picker */}
       <div className="si-7e63ec4f">

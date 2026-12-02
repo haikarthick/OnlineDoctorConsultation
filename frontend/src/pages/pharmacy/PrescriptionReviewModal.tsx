@@ -6,6 +6,7 @@ import { useMasterData } from '../../context/MasterDataContext'
 
 import { userMessage } from '../../utils/userMessage'
 import PrescriptionLineMatch, { type ReviewLine } from './PrescriptionLineMatch'
+import PharmacyReviewPanel from '../../components/prescription/PharmacyReviewPanel'
 interface Medication extends ReviewLine {
   dosage: string
   frequency: string
@@ -146,6 +147,8 @@ export default function PrescriptionReviewModal({ prescription, pharmacyId, onCl
             <strong>💊 </strong>{prescription.medication_names}
           </div>
         ) : null}
+
+        <PharmacyReviewPanel prescriptionId={prescription.id} forPharmacy />
 
         {error && <div className="pharm-error">⚠️ {error}</div>}
 

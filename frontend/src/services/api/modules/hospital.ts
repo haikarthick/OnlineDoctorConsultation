@@ -37,7 +37,7 @@ export const hospitalApi = {
     return response.data
   },
 
-  async listVaccineProtocols(filters: { species?: string; category?: string } = {}) {
+  async listVaccineProtocols(filters: { species?: string; category?: string; activeOnly?: boolean } = {}) {
     const response = await sharedClient.get('/vaccine-protocols', { params: filters })
     return response.data
   },
@@ -184,8 +184,8 @@ export const hospitalApi = {
     const response = await sharedClient.get(`/hospital-networks/${networkId}/dashboard`)
     return response.data
   },
-  async listNetworkHospitals(networkId: string) {
-    const response = await sharedClient.get(`/hospital-networks/${networkId}/hospitals`)
+  async listNetworkHospitals(networkId: string, limit = 100) {
+    const response = await sharedClient.get(`/hospital-networks/${networkId}/hospitals`, { params: { limit } })
     return response.data
   },
   /** The public-safe profile of an approved network (no sign-in needed). */

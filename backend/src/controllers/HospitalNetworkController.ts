@@ -178,7 +178,7 @@ class HospitalNetworkController {
   async createConsent(req: AuthRequest, res: Response): Promise<void> {
     const { animalId, consentScope } = req.body;
     if (!animalId || !consentScope) throw new ValidationError('animalId and consentScope are required');
-    const consent = await HospitalNetworkService.createConsent(req.body, req.userId!);
+    const consent = await HospitalNetworkService.createConsent(req.body, req.userId!, req.userRole === 'admin');
     res.status(201).json({ success: true, data: consent });
   }
 
@@ -196,7 +196,7 @@ class HospitalNetworkController {
   // ─── Network Referrals ────────────────────────────────────────
 
   async createNetworkReferral(req: AuthRequest, res: Response): Promise<void> {
-    const data = { ...req.body, createdBy: req.userId!, fromVetId: req.userId! };
+    const data = { ...req.body, createdBy: req.userId!, createdByRole: req.userRole, fromVetId: req.userId! };
     const referral = await HospitalNetworkService.createNetworkReferral(data);
     // Notify directors of the receiving hospital
     try {

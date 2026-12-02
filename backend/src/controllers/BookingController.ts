@@ -6,6 +6,8 @@ import { ForbiddenError, ValidationError } from '../utils/errors';
 import logger from '../utils/logger';
 import { v4 as uuidv4 } from 'uuid';
 import database from '../utils/database';
+import AnimalAccessService from '../services/AnimalAccessService';
+import { DOCTOR_CHOICE_MESSAGE } from './ConsultationController';
 
 // Helper: always log booking actions (not gated by feature flag)
 async function logBookingAction(
@@ -31,6 +33,10 @@ class BookingController {
   async createBooking(req: Request, res: Response) {
     const authReq = req as AuthRequest;
     const petOwnerId = authReq.userId!;
+
+    if (req.body.animalId && !(await AnimalAccessService.mayBookFor({ userId: petOwnerId, role: authReq.userRole, roles: authReq.userRoles }, req.body.animalId))) {
+      throw new ForbiddenError(DOCTOR_CHOICE_MESSAGE);
+    }
 
     const booking = await BookingService.createBooking(petOwnerId, req.body);
 
@@ -123,6 +129,11 @@ class BookingController {
     const { scheduledDate, timeSlotStart, timeSlotEnd, veterinarianId } = req.body;
     if (!scheduledDate || !timeSlotStart || !timeSlotEnd) {
       throw new ValidationError('scheduledDate, timeSlotStart, and timeSlotEnd are required');
+    }
+
+    // Choosing the doctor opens the animal's records to them, so only the person who booked (or an admin) may change it.
+    if (veterinarianId && veterinarianId !== booking.veterinarianId && booking.petOwnerId !== authReq.userId && authReq.userRole !== 'admin') {
+      throw new ForbiddenError('Only the person who booked can choose a different doctor, so nothing was changed. Keep the same doctor, or ask them to reschedule with the new doctor.');
     }
 
     const updated = await BookingService.rescheduleBooking(req.params.id, scheduledDate, timeSlotStart, timeSlotEnd, authReq.userRole, veterinarianId);

@@ -1,11 +1,24 @@
 import { Response } from 'express';
+import AnimalAccessService, { ANIMAL_NO_ACCESS_MESSAGE } from '../services/AnimalAccessService';
 import { v4 as uuidv4 } from 'uuid';
 import { AuthRequest } from '../middleware/auth';
 import ConsultationService from '../services/ConsultationService';
 import database from '../utils/database';
 import { ValidationError, NotFoundError, ForbiddenError } from '../utils/errors';
 import logger from '../utils/logger';
-import FarmAccessService, { NO_ACCESS_MESSAGE } from '../services/FarmAccessService';
+import FarmAccessService, { NO_ACCESS_MESSAGE, roleCan } from '../services/FarmAccessService';
+import { vetClientSql, DEAD_BOOKING_STATUSES } from '../services/vetClientRule';
+import { VET_ACCESS_DAYS } from '../services/FarmAccessService';
+
+export const NEEDS_APPOINTMENT_MESSAGE =
+  'You can open a consultation for another person only from an appointment they made with you. Open it from your appointments list, or ask them to book you.';
+export const BOOKING_CLOSED_MESSAGE =
+  'This appointment is no longer active, so no consultation was opened. Open the newer appointment from your list, or ask for a new booking.';
+
+export const CONSULTATION_FINISHED_MESSAGE =
+  'This consultation is finished, so it cannot be reopened or moved to another animal. For a follow-up, ask for a new appointment.';
+export const DOCTOR_CHOICE_MESSAGE =
+  "Only the animal's owner or farm team can choose another doctor for it, so nothing was created. Ask the owner to book that doctor.";
 
 export class ConsultationController {
   async createConsultation(req: AuthRequest, res: Response): Promise<void> {
@@ -16,11 +29,43 @@ export class ConsultationController {
         throw new ValidationError('Missing required fields');
       }
 
-      // Determine the real patient userId FIRST (needed for all dedup checks):
-      // If a vet is creating this from a booking, the patient is petOwnerId, NOT the vet
+      // H15: a booking opens a consultation only for the two people on it, and an animal typed into the request must be one
+      // the caller can already work with. Checked BEFORE the dedup below, which returns an existing consultation.
+      const isAdmin = req.userRole === 'admin';
+      let booked: { animal_id: string | null; group_id: string | null; pet_owner_id: string; veterinarian_id: string; status: string; updated_at?: string | Date } | null = null;
+      if (bookingId) {
+        const b = await database.query('SELECT animal_id, group_id, pet_owner_id, veterinarian_id, status, updated_at FROM bookings WHERE id = $1', [bookingId]);
+        const row = b.rows[0];
+        if (!isAdmin && (!row || (row.pet_owner_id !== req.userId && row.veterinarian_id !== req.userId))) {
+          throw new ForbiddenError('We could not find that appointment among yours, so no consultation was opened. Open it from your appointments list.');
+        }
+        booked = row || null;
+      }
+
+      // WHO the patient and the vet are (this row makes them "vet and client" everywhere else, so it is never taken on trust):
+      // with an appointment, the two people on it; without one, the caller is the patient - or a vet naming their own client.
       let patientId = req.userId!;
-      if (req.userRole === 'veterinarian' && petOwnerId && petOwnerId !== req.userId) {
+      let vetId: string = veterinarianId;
+      let forClient = false;
+      if (booked) {
+        patientId = booked.pet_owner_id;
+        vetId = booked.veterinarian_id;
+      } else if (req.userRole === 'veterinarian' && petOwnerId && petOwnerId !== req.userId) {
+        const client = veterinarianId === req.userId
+          && (await database.query(`SELECT 1 WHERE ${vetClientSql('$1', '$2')}`, [req.userId, petOwnerId])).rows.length > 0;
+        if (!client) throw new ForbiddenError(NEEDS_APPOINTMENT_MESSAGE);
         patientId = petOwnerId;
+        forClient = true;
+      }
+
+      if (animalId && !isAdmin && animalId !== booked?.animal_id) {
+        const mine = await AnimalAccessService.check({ userId: req.userId!, role: req.userRole, roles: req.userRoles }, animalId, 'write');
+        if (!mine.allowed) throw new ForbiddenError(ANIMAL_NO_ACCESS_MESSAGE);
+      }
+      // Without an appointment, naming a doctor other than yourself hands them the animal.
+      if (!booked && animalId && !isAdmin && vetId !== req.userId
+        && !(await AnimalAccessService.mayBookFor({ userId: req.userId!, role: req.userRole, roles: req.userRoles }, animalId))) {
+        throw new ForbiddenError(DOCTOR_CHOICE_MESSAGE);
       }
 
       // === DEDUP LAYER 1: Booking-level dedup (check both booking link and consultations.booking_id) ===
@@ -66,17 +111,27 @@ export class ConsultationController {
         }
       }
 
+      // A new consultation reopens access, so a dead appointment (or one completed long ago) opens nothing.
+      if (booked && !isAdmin && (DEAD_BOOKING_STATUSES.includes(booked.status) || (booked.status === 'completed'
+        && !!booked.updated_at && Date.now() - new Date(booked.updated_at).getTime() > VET_ACCESS_DAYS * 86400000))) {
+        throw new ForbiddenError(BOOKING_CLOSED_MESSAGE);
+      }
+
       // The subject comes from the booking when there is one (never trust a group id typed into the request), otherwise
       // from the request - and then only for a group the person has a role on.
       let groupId: string | null = null;
       let subjectAnimalId: string | null = animalId || null;
       if (bookingId) {
-        const b = await database.query('SELECT animal_id, group_id FROM bookings WHERE id = $1', [bookingId]);
-        if (b.rows[0]) { groupId = b.rows[0].group_id || null; subjectAnimalId = subjectAnimalId || b.rows[0].animal_id || null; }
+        if (booked) { groupId = booked.group_id || null; subjectAnimalId = booked.animal_id || subjectAnimalId; }
       } else if (req.body.groupId) {
         const g = await database.query('SELECT enterprise_id FROM animal_groups WHERE id = $1', [req.body.groupId]);
         const role = g.rows[0] ? await FarmAccessService.roleOf(g.rows[0].enterprise_id, patientId) : null;
-        if (!role && req.userRole !== 'admin') throw new ForbiddenError(NO_ACCESS_MESSAGE);
+        if (!role && !isAdmin) throw new ForbiddenError(NO_ACCESS_MESSAGE);
+        if (!isAdmin && !forClient && !roleCan(role, 'clinical')) throw new ForbiddenError(NO_ACCESS_MESSAGE);
+        // Being someone's vet for one animal does not open their herds: the vet must already be connected to this group.
+        if (forClient && !(await FarmAccessService.vetMayPrescribeForGroup(req.userId!, req.body.groupId))) {
+          throw new ForbiddenError(NEEDS_APPOINTMENT_MESSAGE);
+        }
         groupId = req.body.groupId;
       }
 
@@ -93,12 +148,16 @@ export class ConsultationController {
              -- The SAME subject only: an open consultation about one animal must not be handed back for another animal or a group.
              AND animal_id IS NOT DISTINCT FROM $3::uuid AND group_id IS NOT DISTINCT FROM $4::uuid
            ORDER BY created_at DESC LIMIT 1`,
-          [veterinarianId, patientId, subjectAnimalId, groupId]
+          [vetId, patientId, subjectAnimalId, groupId]
         );
         if (dupCheck.rows.length > 0) {
           const existing = dupCheck.rows[0];
+          // When someone other than the vet asks for the consultation the vet had opened alone, it is now their request too.
+          if (req.userId !== vetId) {
+            await database.query('UPDATE consultations SET created_by = $1 WHERE id = $2 AND created_by = veterinarian_id', [req.userId, existing.id]);
+          }
           logger.info('Returning existing active consultation (vet+patient dedup)', { 
-            consultationId: existing.id, veterinarianId, patientId 
+            consultationId: existing.id, veterinarianId: vetId, patientId 
           });
           if (bookingId) {
             try {
@@ -121,8 +180,8 @@ export class ConsultationController {
       // === No existing consultation found - create new one ===
       const consultation = await ConsultationService.createConsultation(
         patientId,
-        veterinarianId,
-        { animalType, symptomDescription, scheduledAt, animalId: subjectAnimalId, groupId, bookingId }
+        vetId,
+        { animalType, symptomDescription, scheduledAt, animalId: subjectAnimalId, groupId, bookingId, createdBy: req.userId }
       );
 
       // Link the booking to this consultation
@@ -171,7 +230,29 @@ export class ConsultationController {
         throw new ForbiddenError('You do not have permission to update this consultation');
       }
 
-      const updated = await ConsultationService.updateConsultation(id, req.body);
+      // A finished consultation stays finished (reopening it would reopen the vet's access), and the server alone says when
+      // it finished: that date starts the vet's after-visit window.
+      const changes = { ...req.body };
+      if (req.userRole !== 'admin') {
+        const finished = consultation.status === 'completed' || consultation.status === 'cancelled';
+        if (finished && ((changes.status && changes.status !== consultation.status)
+          || (changes.animalId !== undefined && changes.animalId !== (consultation as any).animalId))) {
+          throw new ForbiddenError(CONSULTATION_FINISHED_MESSAGE);
+        }
+        delete changes.completedAt;
+        // Moving a consultation to another animal is naming who may see that animal: never the consultation's own doctor.
+        if (changes.animalId && changes.animalId !== (consultation as any).animalId) {
+          const who = { userId: req.userId!, role: req.userRole, roles: req.userRoles };
+          const target = await AnimalAccessService.check(who, changes.animalId, 'write');
+          if (!target.allowed || (target.via !== 'owner'
+            && (req.userId === consultation.veterinarianId || !(await AnimalAccessService.mayBookFor(who, changes.animalId))))) {
+            throw new ForbiddenError(DOCTOR_CHOICE_MESSAGE);
+          }
+        }
+      }
+      if (changes.status === 'completed' && consultation.status !== 'completed') changes.completedAt = changes.completedAt || new Date();
+
+      const updated = await ConsultationService.updateConsultation(id, changes);
 
       // When consultation is completed, also update the linked booking status
       if (req.body.status === 'completed') {

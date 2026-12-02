@@ -195,8 +195,9 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, string[]> = {
     'hospital_browse', 'hospital_create', 'hospital_manage',
     'hospital_departments', 'hospital_services', 'hospital_staff',
     'hospital_workflow', 'inpatient_manage', 'admin_staff_settings',
-    // Enterprise (vet serves enterprise clients per Home page)
-    'enterprise_campaigns', 'herd_medical',
+    // Enterprise (vet serves enterprise clients per Home page). 'enterprise_groups' and 'genomic_lineage' open the screens only;
+    // what a vet sees on them is decided per farm and group by FarmAccessService (farm team or appointment).
+    'enterprise_campaigns', 'herd_medical', 'enterprise_groups', 'genomic_lineage',
     // Advanced (vet needs analytics for clinical oversight)
     'health_analytics', 'alert_manage',
     // Innovation (vet-relevant modules)
@@ -204,8 +205,6 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, string[]> = {
     'vet_earnings',
     // Intelligence
     'ai_copilot', 'marketplace_access', 'wellness_portal',
-    // Holiday management
-    'admin_holidays',
     // Hospital Network
     'hospital_network_view', 'hospital_network_manage',
     // Patient consent

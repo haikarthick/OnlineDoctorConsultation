@@ -216,10 +216,11 @@ async function startCluster() {
   PG_LOG_FD = fs.openSync(PG_LOG, 'a');
   pgProc = spawn(pg('postgres'), args,
     // detached so KEEP_DB=1 can leave a live cluster behind for inspection after we exit
-    { stdio: ['ignore', PG_LOG_FD, PG_LOG_FD], windowsHide: true, detached: true });
+    // (on Windows a detached postgres can die at once with an empty log, so detach there only when it must outlive us)
+    { stdio: ['ignore', PG_LOG_FD, PG_LOG_FD], windowsHide: true, detached: process.platform !== 'win32' || process.env.KEEP_DB === '1' });
   pgProc.unref();
 
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < 360; i++) { // a loaded machine can need minutes to start a fresh cluster
     try {
       pgRun('pg_isready', ['-h', '127.0.0.1', '-p', String(PG_PORT)], { stdio: 'ignore', timeout: 5000 });
       return;
@@ -537,7 +538,7 @@ async function http(method, url, body, token) {
         detached: process.platform !== 'win32',
         windowsHide: true,
         stdio: ['ignore', 'pipe', 'pipe'],
-        env: {
+        env: globalThis.__serverEnv = {
           ...process.env,
           // Individual params, NOT DATABASE_URL: config forces SSL whenever DATABASE_URL is
           // set, and a local cluster rejects SSL.
@@ -578,7 +579,7 @@ async function http(method, url, body, token) {
 
       let healthy = false;
       let lastHealthErr = '';
-      for (let i = 0; i < 90; i++) {
+      for (let i = 0; i < 900; i++) { // a loaded machine can need many minutes to start the server
         try {
           const r = await fetch(`http://127.0.0.1:${port}/api/v1/health`);
           if (r.status === 200) { healthy = true; serverHealthy = true; break; }
@@ -1825,7 +1826,11 @@ async function http(method, url, body, token) {
           const foreignAnimal = psqlJson('verifydb', `SELECT id FROM ${SCHEMA}.animals WHERE enterprise_id IS DISTINCT FROM '${ent}' AND is_active = true LIMIT 1`)[0]?.id;
           if (foreignAnimal) {
             const cross = await http('POST', `${apiBase}/enterprises/${ent}/health/observations`, { enterpriseId: ent, animalId: foreignAnimal, title: 'x', weight: 1 }, farmer);
-            if (cross.status !== 400) problems.push(`a health note naming an animal from another farm must be refused (HTTP ${cross.status})`);
+            // 403 from the farm gate when the farmer cannot open that animal; 400 from the handler when they can.
+            const gated = cross.status === 403 && cross.json?.error?.code === 'FARM_REFERENCE_DENIED';
+            if (cross.status !== 400 && !gated) problems.push(`a health note naming an animal from another farm must be refused (HTTP ${cross.status})`);
+            const added = psqlJson('verifydb', `SELECT COUNT(*) AS n FROM ${SCHEMA}.health_observations WHERE enterprise_id = '${ent}' AND animal_id = '${foreignAnimal}'`)[0]?.n;
+            if (Number(added) !== 0) problems.push('a refused health note about another farm\'s animal was still saved');
           }
           if (cow2) {
             const obs = await http('POST', `${apiBase}/enterprises/${ent}/health/observations`, { enterpriseId: ent, animalId: cow2, title: 'Verify weigh-in', severity: 'low', weight: 411, weightUnit: 'kg' }, farmer);
@@ -3803,6 +3808,3261 @@ async function http(method, url, body, token) {
       else ok('strangers refused on every farm create route and farm health list; the owner and the booked vet see the vet\'s record; confidential stays with its authors');
     }
 
+
+    // ── PHASE 6q: ids carried in the request data stay on their farm; a vet reaches only the herds they treat; people delete only
+    // their own unused files; a pharmacist reads the review history (HARNESS H15). Every refusal: plain words AND nothing changed. ──
+    if (serverHealthy && port) {
+      step('PHASE 6q Data-borne ids, vet herd access, uploaded files, pharmacist review history');
+      const apiBase = `http://127.0.0.1:${port}/api/v1`;
+      const problems = [];
+      const journeys = new Map(); // journey -> { checks, failed }
+      let current = 'setup';
+      const journey = (name) => { current = name; if (!journeys.has(name)) journeys.set(name, { checks: 0, failed: 0 }); };
+      journey('setup');
+      const check = (cond, text) => { const j = journeys.get(current); j.checks++; if (!cond) { j.failed++; problems.push(`[${current}] ${text}`); } return !!cond; };
+      const S = SCHEMA;
+      const sql = (q) => psql('verifydb', `SET search_path TO ${SCHEMA}, public; ${q}`);
+      const rows = (q) => psqlJson('verifydb', `SELECT * FROM (${q}) jt_q`);
+      const uuid = () => require('crypto').randomUUID();
+      const msgOf = (r) => r.json?.message || r.json?.error?.message || (typeof r.json?.error === 'string' ? r.json.error : '') || '';
+      const brief = (r) => `HTTP ${r.status} ${JSON.stringify(r.json || {}).slice(0, 220)}`;
+      const plain = (r) => { const m = msgOf(r); return m.length >= 25 && m.includes(' ') && !/status code|\bHTTP\b|\b[45]\d\d\b|\bat .+\(|undefined|\[object|Error:|violates|syntax|invalid input|constraint|column|relation/i.test(m); };
+      const idOf = (r) => r.json?.data?.id || r.json?.id || null;
+      const count = (t) => Number(rows(`SELECT COUNT(*)::int AS n FROM ${S}.${t}`)[0].n);
+      const rowOf = (t, id) => JSON.stringify(rows(`SELECT * FROM ${S}.${t} WHERE id = '${id}'`)[0] || null);
+      const call = (method, url, tok, body) => http(method, `${apiBase}${url}`, body, tok);
+      // A refused create: refused with the expected status, in plain words, and not one row more.
+      const refuseCreate = async (label, table, url, tok, body, statuses = [403]) => {
+        const before = count(table);
+        const r = await call('POST', url, tok, body);
+        check(statuses.includes(r.status), `${label}: expected a refusal (${statuses.join('/')}), got ${brief(r)}  [POST ${url} ${JSON.stringify(body).slice(0, 220)}]`);
+        if (statuses.includes(r.status)) check(plain(r), `${label}: the refusal is not a plain sentence: '${msgOf(r).slice(0, 160)}'`);
+        const after = count(table);
+        check(after === before, `${label}: ${table} changed (${before} -> ${after})  [POST ${url} ${JSON.stringify(body).slice(0, 220)}]`);
+        return r;
+      };
+      const refuseUpdate = async (label, table, id, url, tok, body, statuses = [403], method = 'PUT') => {
+        const before = rowOf(table, id);
+        const r = await call(method, url, tok, body);
+        check(statuses.includes(r.status), `${label}: expected a refusal (${statuses.join('/')}), got ${brief(r)}  [${method} ${url} ${JSON.stringify(body)}]`);
+        if (statuses.includes(r.status)) check(plain(r), `${label}: the refusal is not a plain sentence: '${msgOf(r).slice(0, 160)}'`);
+        check(rowOf(table, id) === before, `${label}: the ${table} row CHANGED after ${method} ${url} ${JSON.stringify(body)}`);
+        return r;
+      };
+      const works = async (label, method, url, tok, body) => {
+        const r = await call(method, url, tok, body);
+        check(r.status >= 200 && r.status < 300, `${label}: the legitimate request failed: ${brief(r)}  [${method} ${url} ${JSON.stringify(body || {}).slice(0, 220)}]`);
+        return r;
+      };
+      let seq = (Math.floor(Date.now() / 1000) % 100000000) + 130000;
+      const signUp = async (role, dbRole) => {
+        const email = `verify.q.${role}.${Date.now()}.${seq}@example.com`;
+        const body = { firstName: 'Queue', lastName: 'Verify', email, phone: `9${String(seq++).padStart(9, '0')}`, password: 'Password1', confirmPassword: 'Password1', role, acceptTerms: true };
+        if (role === 'veterinarian') body.licenseNumber = 'VERIFY-LIC-6Q';
+        await http('POST', `${apiBase}/auth/register`, body);
+        if (dbRole || role === 'veterinarian') sql(`UPDATE users SET ${dbRole ? `role = '${dbRole}', ` : ''}account_status = 'active', is_active = true WHERE email = '${email}';`);
+        const login = await http('POST', `${apiBase}/auth/login`, { email, password: 'Password1' });
+        return { token: login.json?.data?.token, id: login.json?.data?.user?.id, email };
+      };
+      let slotN = 0;
+      const slot = () => { const m = 6 * 60 + 5 * slotN++; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+      const bookRow = (owner, vet, col, subject, ent) => {
+        const id = uuid();
+        sql(`INSERT INTO bookings (id, pet_owner_id, veterinarian_id, ${col}, enterprise_id, scheduled_date, time_slot_start, time_slot_end, status) VALUES ('${id}', '${owner}', '${vet}', '${subject}', ${ent ? `'${ent}'` : 'NULL'}, CURRENT_DATE, '${slot()}', '23:59', 'confirmed');`);
+        return id;
+      };
+      let secondProc = null;
+      const madeFiles = [];
+      try {
+        const fa = await signUp('farmer');
+        const fb = await signUp('farmer');
+        const farmVet = await signUp('veterinarian');
+        const bookVet = await signUp('veterinarian');
+        const lonelyVet = await signUp('veterinarian');
+        const victim = await signUp('pet_owner');
+        const stranger = await signUp('pet_owner');
+        const viewer = await signUp('pet_owner');
+        const admin = await signUp('pet_owner', 'admin');
+        const everyone = [fa, fb, farmVet, bookVet, lonelyVet, victim, stranger, viewer, admin];
+        if (everyone.some(u => !u.token || !u.id)) throw new Error('could not create the PHASE 6q accounts');
+        const A = uuid(); const B = uuid();
+        sql(`INSERT INTO enterprises (id, name, enterprise_type, owner_id) VALUES ('${A}', 'Verify Q Farm A', 'dairy', '${fa.id}'), ('${B}', 'Verify Q Farm B', 'dairy', '${fb.id}');
+             INSERT INTO enterprise_members (enterprise_id, user_id, role) VALUES ('${A}', '${farmVet.id}', 'farm_vet'), ('${A}', '${viewer.id}', 'viewer');`);
+
+        // ── fixtures through the same API the screens use; each one is also the "own farm works" check ──
+        journey('A0 fixtures on both farms (own ids succeed)');
+        const fixtures = async (E, owner, tag) => {
+          const f = { E };
+          f.loc = idOf(await works(`${tag} location`, 'POST', '/locations', owner.token, { enterpriseId: E, name: `${tag} Barn`, locationType: 'barn' }));
+          for (const [key, name] of [['g1', 'Herd One'], ['g2', 'Herd Two']]) {
+            const r = await works(`${tag} ${name}`, 'POST', '/animal-groups', owner.token, { enterpriseId: E, name: `${tag} ${name}`, groupType: 'herd', species: 'Cattle', managementMode: 'batch', targetCount: 40 });
+            f[key] = idOf(r) || rows(`SELECT id FROM ${S}.animal_groups WHERE name = '${tag} ${name}'`)[0]?.id;
+          }
+          sql(`UPDATE animal_groups SET current_count = 40 WHERE id IN ('${f.g1}', '${f.g2}');`);
+          for (const [key, gender] of [['cow', 'female'], ['bull', 'male'], ['calf', 'female']]) {
+            f[key] = idOf(await works(`${tag} animal ${key}`, 'POST', '/animals', owner.token, { name: `${tag} ${key}`, species: 'Cattle', gender, enterpriseId: E }));
+          }
+          f.sensor = idOf(await works(`${tag} sensor`, 'POST', `/enterprises/${E}/iot/sensors`, owner.token, { enterpriseId: E, sensorName: `${tag} probe`, sensorType: 'temperature', locationId: f.loc, animalId: f.cow }));
+          f.batch = idOf(await works(`${tag} supply batch`, 'POST', `/enterprises/${E}/supply-chain/batches`, owner.token, { enterpriseId: E, batchNumber: `${tag}-1`, productType: 'milk', sourceGroupId: f.g1, sourceAnimalIds: [f.cow] }));
+          f.template = idOf(await works(`${tag} report template`, 'POST', `/enterprises/${E}/reports/templates`, owner.token, { enterpriseId: E, name: `${tag} template`, reportType: 'health' }));
+          f.twin = idOf(await works(`${tag} digital twin`, 'POST', `/enterprises/${E}/digital-twins`, owner.token, { name: `${tag} twin` }));
+          f.zone = idOf(await works(`${tag} geofence zone`, 'POST', `/enterprises/${E}/geospatial/zones`, owner.token, { name: `${tag} zone`, centerLat: 10, centerLng: 76, radiusMeters: 100 }));
+          f.campaign = idOf(await works(`${tag} campaign`, 'POST', '/campaigns', owner.token, { enterpriseId: E, campaignType: 'vaccination', name: `${tag} campaign`, groupId: f.g1 }));
+          f.movement = idOf(await works(`${tag} movement`, 'POST', '/movements', owner.token, { enterpriseId: E, movementType: 'transfer', animalId: f.cow, toLocationId: f.loc }));
+          return f;
+        };
+        const a = await fixtures(A, fa, 'QA');
+        const b = await fixtures(B, fb, 'QB');
+        const missing = Object.entries({ ...a }).concat(Object.entries(b)).filter(([, v]) => !v).map(([k]) => k);
+        check(missing.length === 0, `fixtures without an id: ${missing.join(', ')}`);
+
+        const E = `/enterprises/${A}`;
+        const day = '2026-11-20';
+        // [label, table, url, valid body with OWN ids, who else may (farm vet), foreign-id variants]
+        const creates = [
+          ['genetic profile', 'genetic_profiles', `${E}/genetic-profiles`, { enterpriseId: A, animalId: a.cow, sireId: a.bull, damId: a.calf }, true,
+            { animalId: b.cow, sireId: b.bull, damId: b.cow }],
+          ['supply-chain batch', 'product_batches', `${E}/supply-chain/batches`, { enterpriseId: A, batchNumber: 'QA-2', productType: 'milk', sourceGroupId: a.g1, sourceAnimalIds: [a.cow] }, true,
+            { sourceGroupId: b.g1, sourceAnimalIds: [a.cow, b.cow] }],
+          ['traceability event', 'traceability_events', `${E}/supply-chain/events`, { enterpriseId: A, eventType: 'harvest', title: 'Milked', batchId: a.batch, animalId: a.cow }, true,
+            { batchId: b.batch, animalId: b.cow }],
+          ['QR code', 'qr_codes', `${E}/supply-chain/qr-codes`, { enterpriseId: A, entityType: 'batch', entityId: a.batch }, true,
+            { entityId: b.batch }],
+          ['workforce task', 'workforce_tasks', `${E}/workforce/tasks`, { enterpriseId: A, title: 'Clean shed', locationId: a.loc, animalId: a.cow, groupId: a.g1, assignedTo: farmVet.id }, true,
+            { locationId: b.loc, animalId: b.cow, groupId: b.g1, assignedTo: stranger.id }],
+          ['shift', 'shift_schedules', `${E}/workforce/shifts`, { enterpriseId: A, userId: fa.id, shiftDate: day, startTime: '08:00', endTime: '12:00', locationId: a.loc }, false,
+            { userId: stranger.id, locationId: b.loc }],
+          ['IoT sensor', 'iot_sensors', `${E}/iot/sensors`, { enterpriseId: A, sensorName: 'Second', sensorType: 'temperature', locationId: a.loc, animalId: a.cow }, true,
+            { locationId: b.loc, animalId: b.cow }],
+          ['sensor reading', 'sensor_readings', `${E}/iot/readings`, { enterpriseId: A, sensorId: a.sensor, value: 38 }, true,
+            { sensorId: b.sensor }],
+          ['report generation', 'generated_reports', `${E}/reports/generate`, { enterpriseId: A, reportType: 'health', templateId: a.template, name: 'Q report' }, true,
+            { templateId: b.template }],
+          ['simulation', 'simulation_runs', `${E}/simulations`, { twinId: a.twin, name: 'What if', scenarioType: 'disease_spread' }, true,
+            { twinId: b.twin }],
+          ['geospatial event', 'geospatial_events', `${E}/geospatial/events`, { latitude: 10, longitude: 76, sensorId: a.sensor, zoneId: a.zone, animalId: a.cow }, true,
+            { sensorId: b.sensor, zoneId: b.zone, animalId: b.cow }],
+          ['lineage pair', 'lineage_pairs', `${E}/lineage-pairs`, { enterpriseId: A, sireId: a.bull, damId: a.cow }, true,
+            { sireId: b.bull, damId: b.cow }],
+          ['health observation', 'health_observations', `${E}/health/observations`, { enterpriseId: A, title: 'Limping', animalId: a.cow }, true,
+            { animalId: b.cow, groupId: b.g1 }],
+          ['breeding record', 'breeding_records', `${E}/breeding`, { enterpriseId: A, damId: a.cow, sireId: a.bull, breedingDate: day }, true,
+            { damId: b.cow, sireId: b.bull, technicianId: stranger.id }],
+          ['feed item', 'feed_inventory', `${E}/feed`, { feedName: 'Q hay', locationId: a.loc }, true,
+            { locationId: b.loc }],
+          ['compliance document', 'compliance_documents', `${E}/compliance`, { enterpriseId: A, documentType: 'permit', title: 'Q permit', relatedCampaignId: a.campaign, relatedMovementId: a.movement, animalIds: [a.cow], groupIds: [a.g1] }, true,
+            { relatedCampaignId: b.campaign, relatedMovementId: b.movement, animalIds: [a.cow, b.cow], groupIds: [a.g1, b.g1] }],
+          ['financial record', 'financial_records', `${E}/financial`, { enterpriseId: A, recordType: 'expense', category: 'labor', amount: 10, animalId: a.cow, groupId: a.g1 }, true,
+            { animalId: b.cow, groupId: b.g1 }],
+        ];
+        const ownIds = {};
+        let n = 0;
+        for (const [label, table, url, body, vetMay, foreign] of creates) {
+          journey(`A1 body.enterpriseId = another farm: ${label}`);
+          await refuseCreate(`${label} with body.enterpriseId = farm B`, table, url, fa.token, { ...body, enterpriseId: B });
+          journey(`A2 another farm's id in the data (POST): ${label}`);
+          for (const [field, value] of Object.entries(foreign)) {
+            await refuseCreate(`${label} with a foreign ${field}`, table, url, fa.token, { ...body, [field]: value });
+            const one = Array.isArray(value) ? null : value;
+            if (one) {
+              await refuseCreate(`${label} with a foreign ${field} written without hyphens`, table, url, fa.token, { ...body, [field]: one.replace(/-/g, '') });
+              await refuseCreate(`${label} with a foreign ${field} written in braces`, table, url, fa.token, { ...body, [field]: `{${one}}` }, [403, 400]);
+            }
+          }
+          journey(`A2 own ids still work (owner, farm vet): ${label}`);
+          const mine = await works(`owner: ${label}`, 'POST', url, fa.token, label === 'supply-chain batch' ? { ...body, batchNumber: `QA-own-${n++}` } : body);
+          ownIds[label] = idOf(mine);
+          if (vetMay) {
+            const vetBody = label === 'supply-chain batch' ? { ...body, batchNumber: `QA-vet-${n++}` } : body;
+            await works(`farm vet: ${label}`, 'POST', url, farmVet.token, vetBody);
+          }
+        }
+
+        // PUT of a farm record
+        const shiftId = ownIds.shift; const taskId = ownIds['workforce task']; const geneId = ownIds['genetic profile']; const feedId = ownIds['feed item'];
+        journey('A2 another farm\'s id in the data (PUT)');
+        const puts = [
+          ['genetic profile sire', 'genetic_profiles', geneId, `/genetic-profiles/${geneId}`, { sireId: b.bull }],
+          ['genetic profile dam (no hyphens)', 'genetic_profiles', geneId, `/genetic-profiles/${geneId}`, { damId: b.cow.replace(/-/g, '') }],
+          ['task assigned to a non-member', 'workforce_tasks', taskId, `/workforce/tasks/${taskId}`, { assignedTo: stranger.id }],
+          ['task assigned to a non-member (no hyphens)', 'workforce_tasks', taskId, `/workforce/tasks/${taskId}`, { assignedTo: stranger.id.replace(/-/g, '') }],
+          ['sensor location', 'iot_sensors', a.sensor, `/iot/sensors/${a.sensor}`, { locationId: b.loc }],
+          ['sensor animal', 'iot_sensors', a.sensor, `/iot/sensors/${a.sensor}`, { animalId: b.cow }],
+          ['sensor location (no hyphens)', 'iot_sensors', a.sensor, `/iot/sensors/${a.sensor}`, { locationId: b.loc.replace(/-/g, '') }],
+          ['shift location', 'shift_schedules', shiftId, `/workforce/shifts/${shiftId}`, { locationId: b.loc }],
+        ];
+        for (const [label, table, id, url, body] of puts) {
+          if (!check(!!id, `${label}: no own record to update`)) continue;
+          await refuseUpdate(label, table, id, url, fa.token, body);
+        }
+        journey('A2 PUT that the older services check themselves (location parent, campaign group, feed location)');
+        await refuseUpdate('location parent on another farm', 'locations', a.loc, `/locations/${a.loc}`, fa.token, { parentLocationId: b.loc }, [400, 403, 404]);
+        await refuseUpdate('campaign moved to another farm\'s group', 'treatment_campaigns', a.campaign, `/campaigns/${a.campaign}`, fa.token, { groupId: b.g1 }, [400, 403, 404]);
+        if (feedId) {
+          const before = rows(`SELECT location_id, enterprise_id FROM ${S}.feed_inventory WHERE id = '${feedId}'`)[0];
+          await call('PUT', `/feed/${feedId}`, fa.token, { locationId: b.loc, feedName: 'Q hay renamed' });
+          const after = rows(`SELECT location_id, enterprise_id FROM ${S}.feed_inventory WHERE id = '${feedId}'`)[0];
+          check(JSON.stringify(before) === JSON.stringify(after), `PUT /feed saved another farm's location: ${JSON.stringify(before)} -> ${JSON.stringify(after)}`);
+        }
+        journey('A2 PUT with own ids still works');
+        await works('owner: genetic profile PUT own sire', 'PUT', `/genetic-profiles/${geneId}`, fa.token, { sireId: a.bull });
+        await works('farm vet: genetic profile PUT', 'PUT', `/genetic-profiles/${geneId}`, farmVet.token, { sireId: a.bull, notes: 'vet checked' });
+        await works('owner: task PUT assigned to a member', 'PUT', `/workforce/tasks/${taskId}`, fa.token, { assignedTo: farmVet.id });
+        await works('owner: sensor PUT own location and animal', 'PUT', `/iot/sensors/${a.sensor}`, fa.token, { locationId: a.loc, animalId: a.cow });
+        await works('owner: shift PUT own location', 'PUT', `/workforce/shifts/${shiftId}`, fa.token, { locationId: a.loc });
+        await works('owner: campaign PUT own group', 'PUT', `/campaigns/${a.campaign}`, fa.token, { groupId: a.g2 });
+
+        // ── A3 routes whose farm is named only in the data ──
+        const dataFarm = [
+          ['movement', 'movement_records', '/movements', { movementType: 'transfer', animalId: a.cow, toLocationId: a.loc }, { animalId: b.cow, groupId: b.g1, toLocationId: b.loc, fromLocationId: b.loc }],
+          ['campaign', 'treatment_campaigns', '/campaigns', { campaignType: 'vaccination', name: 'Q own', groupId: a.g1 }, { groupId: b.g1 }],
+          ['location', 'locations', '/locations', { name: 'Q pen', locationType: 'pen', parentLocationId: a.loc }, { parentLocationId: b.loc }],
+          ['animal group', 'animal_groups', '/animal-groups', { name: 'Q third herd', groupType: 'herd', species: 'Cattle' }, {}],
+          ['marketplace listing', 'marketplace_listings', '/marketplace/listings', { title: 'Q hay for sale', category: 'feed', listingType: 'fixed_price', price: 10 }, {}],
+          ['AI chat session', 'ai_chat_sessions', '/ai-copilot/sessions', { title: 'Q chat', animalId: a.cow }, { animalId: b.cow }],
+          ['wellness scorecard', 'wellness_scorecards', '/wellness/scorecards', { animalId: a.cow }, { animalId: b.cow }],
+        ];
+        for (const [label, table, url, body, foreign] of dataFarm) {
+          journey(`A3 farm named only in the data: ${label}`);
+          await refuseCreate(`${label} naming farm B`, table, url, fa.token, { ...body, enterpriseId: B, ...(foreign.animalId ? {} : {}) });
+          await refuseCreate(`${label} naming farm B without hyphens`, table, url, fa.token, { ...body, enterpriseId: B.replace(/-/g, '') }, [403, 400]);
+          await refuseCreate(`a stranger's ${label} naming farm A`, table, url, stranger.token, { ...body, enterpriseId: A });
+          for (const [field, value] of Object.entries(foreign)) {
+            await refuseCreate(`${label} on own farm with a foreign ${field}`, table, url, fa.token, { ...body, enterpriseId: A, [field]: value });
+          }
+          await works(`own farm: ${label}`, 'POST', url, fa.token, { ...body, enterpriseId: A });
+        }
+        journey('A3 farm vet on the data-named routes where the role allows');
+        await works('farm vet creates a campaign on farm A', 'POST', '/campaigns', farmVet.token, { enterpriseId: A, campaignType: 'deworming', name: 'Q vet campaign', groupId: a.g1 });
+        await refuseCreate('farm vet (not allowed by role) creating a location', 'locations', '/locations', farmVet.token, { enterpriseId: A, name: 'Q vet pen', locationType: 'pen' });
+        journey('A3 a farm VIEWER (look only) writes nothing on the farm through the data-named routes');
+        await refuseCreate('viewer: campaign', 'treatment_campaigns', '/campaigns', viewer.token, { enterpriseId: A, campaignType: 'deworming', name: 'viewer campaign' });
+        await refuseCreate('viewer: marketplace listing in the farm\'s name', 'marketplace_listings', '/marketplace/listings', viewer.token, { enterpriseId: A, title: 'viewer sells farm hay', category: 'feed', listingType: 'fixed_price', price: 5 });
+        await refuseCreate('viewer: AI chat filed under the farm', 'ai_chat_sessions', '/ai-copilot/sessions', viewer.token, { enterpriseId: A, title: 'viewer chat' });
+        journey('A3 old routes: PUT /animal-groups cannot move a group to another farm');
+        await call('PUT', `/animal-groups/${a.g2}`, fa.token, { enterpriseId: B, name: 'QA Herd Two' });
+        check(rows(`SELECT enterprise_id FROM ${S}.animal_groups WHERE id = '${a.g2}'`)[0].enterprise_id === A, 'PUT /animal-groups moved the group to farm B');
+
+        // ── A4 another person's animal / booking ──
+        const dog = idOf(await works('victim registers a dog', 'POST', '/animals', victim.token, { name: 'Q Victim Dog', species: 'Dog', gender: 'female' }));
+        const dog2 = idOf(await works('victim registers a second dog', 'POST', '/animals', victim.token, { name: 'Q Victim Dog Two', species: 'Dog', gender: 'male' }));
+        const strangerDog = idOf(await works('stranger registers a dog', 'POST', '/animals', stranger.token, { name: 'Q Stranger Dog', species: 'Dog', gender: 'male' }));
+        const tomorrow = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10);
+        const bookingBody = (vet, animalId, start) => ({ veterinarianId: vet, animalId, scheduledDate: tomorrow, timeSlotStart: start, timeSlotEnd: '23:59', bookingType: 'video_call', reasonForVisit: 'Routine check' });
+        const rec = (animalId) => ({ animalId, recordType: 'diagnosis', title: 'Q record', content: 'Checked' });
+        journey('A4 a stranger cannot create anything on another person\'s animal');
+        for (const [tag, id] of [['', dog], [' (id without hyphens)', dog.replace(/-/g, '')]]) {
+          await refuseCreate(`stranger farmer: medical record${tag}`, 'medical_records', '/medical-records', fb.token, rec(id), [403, 400]);
+          await refuseCreate(`unconnected vet: medical record${tag}`, 'medical_records', '/medical-records', lonelyVet.token, rec(id), [403, 400]);
+          await refuseCreate(`stranger: booking${tag}`, 'bookings', '/bookings', stranger.token, bookingBody(bookVet.id, id, '09:00'), [403, 400]);
+          await refuseCreate(`stranger: AI chat${tag}`, 'ai_chat_sessions', '/ai-copilot/sessions', stranger.token, { title: 'x', animalId: id }, [403, 400]);
+          await refuseCreate(`stranger: new animal with a stranger's sire${tag}`, 'animals', '/animals', stranger.token, { name: 'Q Pup', species: 'Dog', gender: 'male', sireId: id }, [403, 400]);
+          await refuseCreate(`stranger: new animal with a stranger's dam${tag}`, 'animals', '/animals', stranger.token, { name: 'Q Pup', species: 'Dog', gender: 'male', damId: id }, [403, 400]);
+          await refuseCreate(`stranger: consultation on the animal${tag}`, 'consultations', '/consultations', stranger.token, { veterinarianId: bookVet.id, animalType: 'Dog', symptomDescription: 'Coughing for two days', animalId: id }, [403, 400]);
+        }
+        await refuseCreate('stranger: farm B animal as sire while naming farm B as the new animal\'s farm', 'animals', '/animals', stranger.token, { name: 'Q Calf', species: 'Cattle', gender: 'male', enterpriseId: B, sireId: b.bull }, [403]);
+        journey('A4 legitimate: owner books own animal, booked vet writes a record and opens the consultation');
+        await works('owner: new animal with own sire', 'POST', '/animals', victim.token, { name: 'Q Pup Own', species: 'Dog', gender: 'male', sireId: dog2, damId: dog });
+        const booked = await works('owner books own dog', 'POST', '/bookings', victim.token, bookingBody(bookVet.id, dog, '10:00'));
+        const bookingId = idOf(booked);
+        await works('owner starts an AI chat on own dog', 'POST', '/ai-copilot/sessions', victim.token, { title: 'mine', animalId: dog });
+        if (bookingId) {
+          await works('vet confirms the booking', 'PUT', `/bookings/${bookingId}/confirm`, bookVet.token, {});
+          sql(`UPDATE bookings SET status = 'confirmed' WHERE id = '${bookingId}';`);
+        }
+        journey('A4 a stranger cannot open a consultation from another person\'s booking');
+        if (bookingId) {
+          await refuseCreate('stranger: consultation with the victim\'s bookingId', 'consultations', '/consultations', stranger.token, { veterinarianId: bookVet.id, animalType: 'Dog', symptomDescription: 'Coughing for two days', bookingId });
+          await refuseCreate('unconnected vet: consultation with the victim\'s bookingId', 'consultations', '/consultations', lonelyVet.token, { veterinarianId: lonelyVet.id, animalType: 'Dog', symptomDescription: 'Coughing for two days', bookingId, petOwnerId: victim.id });
+          await refuseCreate('stranger: consultation with a made-up bookingId', 'consultations', '/consultations', stranger.token, { veterinarianId: bookVet.id, animalType: 'Dog', symptomDescription: 'Coughing for two days', bookingId: uuid() });
+        }
+        journey('A4 legitimate: owner books own animal, booked vet writes a record and opens the consultation');
+        await works('booked vet writes a medical record', 'POST', '/medical-records', bookVet.token, rec(dog));
+        const consult = await works('booked vet opens the consultation from the booking', 'POST', '/consultations', bookVet.token, { veterinarianId: bookVet.id, animalType: 'Dog', symptomDescription: 'Coughing for two days', bookingId, animalId: dog, petOwnerId: victim.id });
+        const consultId = idOf(consult);
+        const cRow = consultId ? rows(`SELECT user_id, animal_id FROM ${S}.consultations WHERE id = '${consultId}'`)[0] : null;
+        check(cRow && cRow.user_id === victim.id && cRow.animal_id === dog, `the consultation from the booking should belong to the owner and the dog: ${JSON.stringify(cRow)}`);
+        const again = await call('POST', '/consultations', victim.token, { veterinarianId: bookVet.id, animalType: 'Dog', symptomDescription: 'Coughing for two days', bookingId });
+        check(again.status === 200 && idOf(again) === consultId, `the owner opening the same booking should get the same consultation: ${brief(again)}`);
+        if (consultId) await works('booked vet updates the consultation naming the booked animal', 'PUT', `/consultations/${consultId}`, bookVet.token, { notes: 'ok', animalId: dog });
+        journey('A4 PUT /consultations cannot be pointed at another person\'s animal');
+        const sc = await call('POST', '/consultations', stranger.token, { veterinarianId: lonelyVet.id, animalType: 'Dog', symptomDescription: 'Coughing for two days', animalId: strangerDog });
+        const scId = idOf(sc);
+        if (check(!!scId, `the stranger could not open a consultation about their own dog: ${brief(sc)}`)) {
+          await refuseUpdate('stranger re-points own consultation to the victim\'s dog', 'consultations', scId, `/consultations/${scId}`, stranger.token, { animalId: dog2 });
+          await refuseUpdate('stranger re-points own consultation (no hyphens)', 'consultations', scId, `/consultations/${scId}`, stranger.token, { animalId: dog2.replace(/-/g, '') }, [403, 400]);
+        }
+
+        journey('A4 a hospital-PRIVATE animal is just as closed on these routes');
+        const privDog = idOf(await works('victim registers a third dog', 'POST', '/animals', victim.token, { name: 'Q Private Dog', species: 'Dog', gender: 'female' }));
+        const privNet = uuid();
+        sql(`INSERT INTO hospital_networks (id, name) VALUES ('${privNet}', 'Verify Q Private Network');
+             INSERT INTO animal_care_contexts (animal_id, network_id, visibility, is_active, enrollment_status) VALUES ('${privDog}', '${privNet}', 'private', true, 'active');`);
+        await refuseCreate('stranger farmer: medical record on a hospital-private animal', 'medical_records', '/medical-records', fb.token, rec(privDog));
+        await refuseCreate('stranger: booking a hospital-private animal', 'bookings', '/bookings', stranger.token, bookingBody(bookVet.id, privDog, '11:00'));
+        await refuseCreate('stranger: AI chat on a hospital-private animal', 'ai_chat_sessions', '/ai-copilot/sessions', stranger.token, { title: 'x', animalId: privDog });
+        await refuseCreate('stranger: wellness scorecard on a hospital-private animal', 'wellness_scorecards', '/wellness/scorecards', stranger.token, { animalId: privDog });
+        if (scId) await refuseUpdate('stranger re-points own consultation to a hospital-private animal', 'consultations', scId, `/consultations/${scId}`, stranger.token, { animalId: privDog });
+
+        // ── A5 the patient picker ──
+        const patients = async (tok, q = '') => call('GET', `/prescriptions/patients?limit=500${q}`, tok);
+        journey('A5 patient picker: a vet sees only their own clients');
+        const pb = await patients(bookVet.token);
+        const pbIds = (pb.json?.data?.users || []).map(x => x.id).sort();
+        check(pb.status === 200 && pbIds.includes(victim.id), `the booked vet should see the client who booked: ${brief(pb)}`);
+        const expected = rows(`SELECT DISTINCT u.id FROM ${S}.users u WHERE u.role IN ('pet_owner','farmer') AND u.is_active AND (EXISTS (SELECT 1 FROM ${S}.bookings b WHERE b.veterinarian_id = '${bookVet.id}' AND b.pet_owner_id = u.id AND b.status NOT IN ('cancelled','missed')) OR EXISTS (SELECT 1 FROM ${S}.consultations c WHERE c.veterinarian_id = '${bookVet.id}' AND c.user_id = u.id AND c.status <> 'cancelled'))`).map(x => x.id).sort();
+        check(JSON.stringify(pbIds) === JSON.stringify(expected), `the booked vet's list should be exactly their clients (${expected.length}), got ${pbIds.length}`);
+        check(!JSON.stringify(pb.json).includes(viewer.email), 'an unrelated person\'s email appears in the vet\'s patient list');
+        for (const tok of [bookVet.token, lonelyVet.token]) {
+          const s = await patients(tok, `&search=${encodeURIComponent(viewer.email)}`);
+          check(s.status === 200 && (s.json?.data?.users || []).length === 0, `searching an unrelated person's email returned them: ${brief(s)}`);
+        }
+        const pl = await patients(lonelyVet.token);
+        // lonelyVet has one client: the stranger who opened a consultation with them above.
+        check((pl.json?.data?.users || []).every(x => x.id === stranger.id), `a vet sees people who never booked or consulted them: ${JSON.stringify((pl.json?.data?.users || []).map(x => x.email)).slice(0, 200)}`);
+        const pa = await patients(admin.token, `&search=${encodeURIComponent(viewer.email)}`);
+        check((pa.json?.data?.users || []).some(x => x.id === viewer.id), `an admin should find any pet owner: ${brief(pa)}`);
+        const po = await patients(stranger.token);
+        check(po.status === 403, `a pet owner can read the patient picker: ${brief(po)}`);
+        const ownerList = await call('GET', `/animals?ownerId=${viewer.id}`, bookVet.token);
+        check(ownerList.status === 403, `a vet can list the animals of a person who is not their client: ${brief(ownerList)}`);
+
+        // ── B vet access to herds (before any adversarial consultation is created) ──
+        const farmGroups = rows(`SELECT id FROM ${S}.animal_groups WHERE enterprise_id = '${A}' AND is_active`).map(x => x.id).sort();
+        const g1Booking = bookRow(fa.id, bookVet.id, 'group_id', a.g1, A);
+        const noGroup = uuid();
+        const reads = (g) => [`/animal-groups/${g}/cycles`, `/animal-groups/${g}/cycles/active`, `/animal-groups/${g}/population-events`, `/prescriptions/group/${g}`, `/animal-groups/${g}/health-metrics`, `/animal-groups/${g}/withdrawal`, `/animal-groups/${g}/reconcile`];
+        journey('B farmer runs the herd (cycle, head count)');
+        const cyc = await works('farm owner opens a batch cycle', 'POST', `/animal-groups/${a.g1}/cycles`, fa.token, { name: 'Q cycle', placedCount: 40 });
+        const cycleId = idOf(cyc);
+        const writesOn = async (who, tok, g, cid) => {
+          const state = () => JSON.stringify([rows(`SELECT current_count, name, is_active FROM ${S}.animal_groups WHERE id = '${g}'`), rows(`SELECT COUNT(*)::int AS n, COUNT(*) FILTER (WHERE status = 'active')::int AS open FROM ${S}.group_cycles WHERE group_id = '${g}'`), count('group_population_events')]);
+          const before = state();
+          for (const [label, method, url, body] of [
+            ['open a cycle', 'POST', `/animal-groups/${g}/cycles`, { name: 'Vet cycle', placedCount: 5 }],
+            ...(cid ? [['close the cycle', 'POST', `/group-cycles/${cid}/close`, { reason: 'vet' }]] : []),
+            ['change the head count', 'POST', `/animal-groups/${g}/population-events`, { eventType: 'adjustment', quantity: 1, reason: 'vet' }],
+            ['rename the group', 'PUT', `/animal-groups/${g}`, { name: 'Renamed by vet' }],
+            ['delete the group', 'DELETE', `/animal-groups/${g}`, undefined]]) {
+            const r = await call(method, url, tok, body);
+            check(r.status === 403 && plain(r), `${who} could ${label}, or was refused without words: ${brief(r)}`);
+          }
+          check(state() === before, `${who}'s refused writes changed the database: ${before} -> ${state()}`);
+        };
+        journey('B farm vet: sees every group of the farm and reads it');
+        const lf = await works('farm vet list', 'GET', '/vet/animal-groups', farmVet.token);
+        const lfIds = (lf.json?.data?.groups || []).map(x => x.id).sort();
+        check(JSON.stringify(lfIds) === JSON.stringify(farmGroups), `farm vet should see exactly farm A's ${farmGroups.length} groups, got ${lfIds.length} (${brief(lf).slice(0, 150)})`);
+        check((lf.json?.data?.groups || []).every(x => x.mayPrescribe === true && x.farmRole === 'farm_vet' && x.enterpriseId === A), `farm vet rows: wrong mayPrescribe/farmRole: ${JSON.stringify(lf.json?.data?.groups?.[0])}`);
+        check(lf.json?.data?.managesFarm === false, 'farm vet: managesFarm should be false');
+        for (const u of reads(a.g1)) { const r = await call('GET', u, farmVet.token); check(r.status === 200, `farm vet cannot read ${u}: ${brief(r)}`); }
+        const act = await call('GET', `/animal-groups/${a.g1}/cycles/active`, farmVet.token);
+        check(act.json?.data?.id === cycleId, `farm vet should see the cycle the farmer opened: ${brief(act)}`);
+        journey('B farm vet changes nothing on the herd');
+        await writesOn('farm vet', farmVet.token, a.g1, cycleId);
+
+        journey('B booked vet (one group): sees only that group, reads it, changes nothing');
+        const lb = await works('booked vet list', 'GET', '/vet/animal-groups', bookVet.token);
+        check(JSON.stringify((lb.json?.data?.groups || []).map(x => x.id)) === JSON.stringify([a.g1]), `booked vet should see only the booked group: ${JSON.stringify((lb.json?.data?.groups || []).map(x => x.name))}`);
+        check(lb.json?.data?.groups?.[0]?.mayPrescribe === true && lb.json?.data?.groups?.[0]?.hasAppointment === true, `booked vet row flags: ${JSON.stringify(lb.json?.data?.groups?.[0])}`);
+        for (const u of reads(a.g1)) { const r = await call('GET', u, bookVet.token); check(r.status === 200, `booked vet cannot read ${u}: ${brief(r)}`); }
+        await writesOn('booked vet', bookVet.token, a.g1, cycleId);
+        for (const u of reads(a.g2)) { const r = await call('GET', u, bookVet.token); check(r.status === 403 && plain(r), `booked vet read ANOTHER group of the farm: ${u} -> ${brief(r)}`); }
+
+        journey('B farmer and unrelated people');
+        const lfarm = await call('GET', '/vet/animal-groups', fa.token);
+        check(lfarm.status === 403 && plain(lfarm), `a farmer calling /vet/animal-groups: ${brief(lfarm)}`);
+        const lown = await call('GET', '/vet/animal-groups', stranger.token);
+        check(lown.status === 403, `a pet owner calling /vet/animal-groups: ${brief(lown)}`);
+        for (const u of reads(a.g1)) { const r = await call('GET', u, fb.token); check(r.status === 403 && plain(r), `another farmer read ${u}: ${brief(r)}`); }
+
+        journey('B unconnected vet: empty list, one refusal for real and made-up groups, no prescribing');
+        const ll = await works('unconnected vet list', 'GET', '/vet/animal-groups', lonelyVet.token);
+        check((ll.json?.data?.groups || []).length === 0 && ll.json?.data?.managesFarm === false, `unconnected vet list should be empty: ${brief(ll)}`);
+        const realReads = reads(a.g1); const fakeReads = reads(noGroup);
+        for (let i = 0; i < realReads.length; i++) {
+          const r1 = await call('GET', realReads[i], lonelyVet.token); const r2 = await call('GET', fakeReads[i], lonelyVet.token);
+          check(r1.status === 403 && plain(r1), `unconnected vet ${realReads[i]}: ${brief(r1)}`);
+          check(r1.status === r2.status && msgOf(r1) === msgOf(r2), `real and made-up group differ on ${realReads[i].split('/').slice(3).join('/') || 'prescriptions/group'}: ${r1.status} '${msgOf(r1).slice(0, 60)}' vs ${r2.status} '${msgOf(r2).slice(0, 60)}'`);
+        }
+        await writesOn('unconnected vet', lonelyVet.token, a.g1, cycleId);
+        const line = (name) => ({ name, dosage: '5 ml', frequency: 'Once daily', treatmentDays: 2, withdrawalMilkDays: 3, withdrawalMeatDays: 10 });
+        const rxBody = (extra, name) => ({ diagnosis: 'Q', instructions: '', medications: [line(name)], ...extra });
+        await refuseCreate('unconnected vet prescribes for a real group', 'prescriptions', '/prescriptions', lonelyVet.token, rxBody({ groupId: a.g1 }, 'Q nope'));
+        const rxFake = await refuseCreate('unconnected vet prescribes for a made-up group', 'prescriptions', '/prescriptions', lonelyVet.token, rxBody({ groupId: noGroup }, 'Q nope'));
+        const rxReal = await call('POST', '/prescriptions', lonelyVet.token, rxBody({ groupId: a.g1 }, 'Q nope'));
+        check(rxReal.status === rxFake.status && msgOf(rxReal) === msgOf(rxFake), `prescribing: real vs made-up group differ: ${brief(rxReal)} vs ${brief(rxFake)}`);
+
+        journey('B/A6 vets prescribe for a group; the server addresses it to the farm owner; the farmer sees it');
+        await refuseCreate('booked vet prescribes for the farm\'s OTHER group', 'prescriptions', '/prescriptions', bookVet.token, rxBody({ groupId: a.g2 }, 'Q other group'));
+        for (const [who, tok, g] of [['farm vet', farmVet.token, a.g2], ['booked vet', bookVet.token, a.g1]]) {
+          const r = await works(`${who} prescribes for a group, naming a stranger as the owner`, 'POST', '/prescriptions', tok, rxBody({ groupId: g, petOwnerId: stranger.id }, `Q herd ${who}`));
+          const id = idOf(r);
+          if (!id) continue;
+          const saved = rows(`SELECT pet_owner_id, group_id FROM ${S}.prescriptions WHERE id = '${id}'`)[0];
+          check(saved?.pet_owner_id === fa.id, `${who}: saved pet_owner_id should be the farm owner, got ${saved?.pet_owner_id === stranger.id ? 'the STRANGER named in the request' : saved?.pet_owner_id}`);
+          const seen = await call('GET', `/prescriptions/group/${g}`, fa.token);
+          check(JSON.stringify(seen.json || {}).includes(id), `the farmer does not see the ${who}'s prescription on GET /prescriptions/group: ${brief(seen)}`);
+          const peek = await call('GET', '/prescriptions/me?limit=100', stranger.token);
+          check(!JSON.stringify(peek.json || {}).includes(id), `the stranger named in the request sees the ${who}'s prescription in their own list`);
+        }
+        const bare = await works('farm vet prescribes for a group without naming any owner', 'POST', '/prescriptions', farmVet.token, rxBody({ groupId: a.g1 }, 'Q no owner named'));
+        if (idOf(bare)) check(rows(`SELECT pet_owner_id FROM ${S}.prescriptions WHERE id = '${idOf(bare)}'`)[0]?.pet_owner_id === fa.id, 'without petOwnerId the server did not derive the farm owner');
+        const ar = await works('admin writes a group prescription without petOwnerId', 'POST', '/prescriptions', admin.token, rxBody({ groupId: a.g1 }, 'Q admin'));
+        if (idOf(ar)) check(rows(`SELECT pet_owner_id FROM ${S}.prescriptions WHERE id = '${idOf(ar)}'`)[0]?.pet_owner_id === fa.id, 'admin group prescription not addressed to the farm owner');
+
+        journey('B permissions and genetics for vets');
+        const perms = await call('GET', '/permissions/my', farmVet.token);
+        for (const p of ['enterprise_groups', 'genomic_lineage']) check((perms.json?.data?.permissions || []).includes(p), `GET /permissions/my for a vet lacks ${p}`);
+        const gl = await call('GET', `/enterprises/${A}/genetic-profiles`, farmVet.token);
+        check(gl.status === 200 && JSON.stringify(gl.json).includes(geneId), `farm vet cannot list the farm's genetic profiles: ${brief(gl)}`);
+        await works('farm vet edits a genetic profile', 'PUT', `/genetic-profiles/${geneId}`, farmVet.token, { generation: 2 });
+        check(Number(rows(`SELECT generation FROM ${S}.genetic_profiles WHERE id = '${geneId}'`)[0]?.generation) === 2, 'farm vet\'s genetic edit was not saved');
+        const tree = await call('GET', `/genetic-profiles/${a.cow}/lineage-tree`, farmVet.token);
+        check(tree.status === 200, `farm vet cannot read the lineage tree: ${brief(tree)}`);
+        const gl2 = await call('GET', `/enterprises/${A}/genetic-profiles`, lonelyVet.token);
+        check(gl2.status === 403 && plain(gl2) && !JSON.stringify(gl2.json).includes(a.cow), `unconnected vet listing genetic profiles: ${brief(gl2)}`);
+        await refuseUpdate('unconnected vet edits a genetic profile', 'genetic_profiles', geneId, `/genetic-profiles/${geneId}`, lonelyVet.token, { generation: 9 });
+        const tree2 = await call('GET', `/genetic-profiles/${a.cow}/lineage-tree`, lonelyVet.token);
+        check(tree2.status === 403 && plain(tree2), `unconnected vet reading the lineage tree: ${brief(tree2)}`);
+
+        // ── A6 animal prescriptions ──
+        journey('A6 animal prescriptions: unconnected refused; addressee decided by the server');
+        await refuseCreate('unconnected vet, petOwnerId = the real owner, unconnected animal', 'prescriptions', '/prescriptions', lonelyVet.token, rxBody({ animalId: dog, petOwnerId: victim.id }, 'Q planted'));
+        await refuseCreate('unconnected vet, no petOwnerId', 'prescriptions', '/prescriptions', lonelyVet.token, rxBody({ animalId: dog }, 'Q planted'));
+        await refuseCreate('unconnected vet borrowing another vet\'s consultationId', 'prescriptions', '/prescriptions', lonelyVet.token, rxBody({ consultationId: consultId }, 'Q planted'));
+        for (const [label, extra] of [['standalone, naming a stranger', { animalId: dog, petOwnerId: stranger.id }], ['from the consultation, naming a stranger', { consultationId: consultId, petOwnerId: stranger.id }], ['client\'s second animal (patient picker)', { animalId: dog2, petOwnerId: victim.id }]]) {
+          const r = await works(`booked vet prescribes: ${label}`, 'POST', '/prescriptions', bookVet.token, rxBody(extra, `Q ${label.slice(0, 20)}`));
+          if (idOf(r)) check(rows(`SELECT pet_owner_id FROM ${S}.prescriptions WHERE id = '${idOf(r)}'`)[0]?.pet_owner_id === victim.id, `${label}: pet_owner_id is not the animal's owner`);
+        }
+        // a consultation of this vet with ANOTHER person and no animal must not re-address the victim's dog's prescription
+        const otherC = uuid();
+        sql(`INSERT INTO consultations (id, user_id, veterinarian_id, animal_type, symptom_description, status) VALUES ('${otherC}', '${viewer.id}', '${bookVet.id}', 'Dog', 'General advice only', 'scheduled');`);
+        {
+          const nBefore = count('prescriptions');
+          const r = await call('POST', '/prescriptions', bookVet.token, rxBody({ animalId: dog, consultationId: otherC }, 'Q misaddressed'));
+          check(r.status === 403 && r.json?.error?.code === 'RX_APPOINTMENT_MISMATCH' && plain(r) && count('prescriptions') === nBefore, `another person's animal-less consultation: expected 403 RX_APPOINTMENT_MISMATCH and nothing saved: ${brief(r)}`);
+          const saved = idOf(r) ? rows(`SELECT pet_owner_id FROM ${S}.prescriptions WHERE id = '${idOf(r)}'`)[0] : null;
+          check(!saved || saved.pet_owner_id === victim.id, `a prescription for the victim's dog was saved addressed to ANOTHER person (the user of the vet's animal-less consultation): ${brief(r)}`);
+        }
+        sql(`DELETE FROM consultations WHERE id = '${otherC}';`);
+
+        // ── D pharmacist reads the review history ──
+        journey('D pharmacist of the network pharmacy reads the review history');
+        const pharm = await signUp('pet_owner', 'pharmacist');
+        const pharmOther = await signUp('pet_owner', 'pharmacist');
+        const net1 = uuid(); const net2 = uuid(); const ph1 = uuid(); const ph2 = uuid();
+        sql(`INSERT INTO hospital_networks (id, name) VALUES ('${net1}', 'Verify Q Net One'), ('${net2}', 'Verify Q Net Two');
+             INSERT INTO hospital_pharmacies (id, network_id, pharmacy_name, is_primary_pharmacy) VALUES ('${ph1}', '${net1}', 'Q Pharmacy', true), ('${ph2}', '${net2}', 'Q Pharmacy Other', true);
+             INSERT INTO hospital_network_members (network_id, user_id, network_role) VALUES ('${net1}', '${pharm.id}', 'hospital_staff'), ('${net2}', '${pharmOther.id}', 'hospital_staff'), ('${net1}', '${bookVet.id}', 'hospital_staff');`);
+        const netRx = await works('booked vet sends a prescription to the network pharmacy', 'POST', '/prescriptions', bookVet.token, rxBody({ animalId: dog, networkId: net1 }, 'Q pharmacy line'));
+        const netRxId = idOf(netRx);
+        if (netRxId) {
+          await works('pharmacist posts a review', 'POST', `/prescriptions/${netRxId}/review`, pharm.token, { review_status: 'needs_clarification', suggested_modifications: 'Please confirm the dose' });
+          for (const [who, u] of [['pharmacist', pharm], ['vet', bookVet], ['owner', victim], ['admin', admin]]) {
+            const r = await call('GET', `/prescriptions/${netRxId}/reviews`, u.token);
+            check(r.status === 200 && Array.isArray(r.json) && r.json.length === 1 && JSON.stringify(r.json).includes('Please confirm the dose'), `${who} cannot read the review history: ${brief(r)}`);
+          }
+          for (const [who, u] of [['pharmacist of another network', pharmOther], ['stranger', stranger], ['unconnected vet', lonelyVet]]) {
+            const r = await call('GET', `/prescriptions/${netRxId}/reviews`, u.token);
+            check(r.status === 403 && plain(r), `${who} on the review history: ${brief(r)}`);
+          }
+        }
+
+        // ── C files ──
+        const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+        const upload = async (u, folder, video) => {
+          const form = new FormData();
+          form.append('folder', folder);
+          form.append('file', new Blob([PNG], { type: video ? 'video/mp4' : 'image/png' }), video ? 'q.mp4' : 'q.png');
+          const r = await fetch(`${apiBase}/files/${video ? 'upload-video' : 'upload-image'}`, { method: 'POST', headers: { Authorization: `Bearer ${u.token}` }, body: form });
+          const j = await r.json().catch(() => null);
+          if (r.status !== 201 || !j?.key) throw new Error(`upload failed HTTP ${r.status} ${JSON.stringify(j).slice(0, 150)}`);
+          madeFiles.push(j.key);
+          return j;
+        };
+        const onDisk = (f) => fs.existsSync(path.join(BACKEND, 'uploads', f.key));
+        const recorded = (f) => rows(`SELECT uploaded_by FROM ${S}.uploaded_files WHERE storage_key = '${f.key}'`)[0];
+        const goneSoon = async (f) => { for (let i = 0; i < 20 && (onDisk(f) || recorded(f)); i++) await sleep(250); return !onDisk(f) && !recorded(f); };
+        const stays = async (f) => { await sleep(1500); return onDisk(f) && !!recorded(f); };
+        const del = (u, f) => call('DELETE', `/files/${f.key}`, u.token);
+
+        journey('C upload records the uploader; stranger and made-up key get the same refusal');
+        const f1 = await upload(victim, 'general');
+        check(onDisk(f1), 'the uploaded file is not on disk where the test looks (test setup)');
+        check(recorded(f1)?.uploaded_by === victim.id, `upload did not record the uploader in uploaded_files: ${JSON.stringify(recorded(f1))}`);
+        const s1 = await del(stranger, f1);
+        const s2 = await call('DELETE', `/files/general/made-up-${Date.now()}.png`, stranger.token);
+        check(s1.status === 403 && plain(s1), `stranger deleting another's file: ${brief(s1)}`);
+        check(s1.status === s2.status && msgOf(s1) === msgOf(s2) && s1.json?.error?.code === s2.json?.error?.code, `real and made-up keys are told apart: ${brief(s1)} vs ${brief(s2)}`);
+        check(onDisk(f1) && !!recorded(f1), 'the refused delete removed the file or its record');
+
+        journey('C the uploader deletes after a restart (a second, fresh server process on the same database)');
+        const f2 = await upload(victim, 'general');
+        {
+          const port2 = await freePort();
+          let log2 = '';
+          secondProc = spawn(process.execPath, [distEntry], { cwd: BACKEND, windowsHide: true, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'], env: { ...globalThis.__serverEnv, SEED_ON_STARTUP: 'false', PORT: String(port2) } });
+          secondProc.stdout.on('data', d => { log2 += d.toString(); });
+          secondProc.stderr.on('data', d => { log2 += d.toString(); });
+          let up2 = false;
+          for (let i = 0; i < 90 && !up2; i++) { try { up2 = (await fetch(`http://127.0.0.1:${port2}/api/v1/health`)).status === 200; } catch { /* booting */ } if (!up2) await sleep(1000); }
+          if (check(up2, `the second server never started: ${log2.split('\n').slice(-5).join(' | ').slice(0, 300)}`)) {
+            await sleep(5000);
+            const base2 = `http://127.0.0.1:${port2}/api/v1`;
+            const st = await http('DELETE', `${base2}/files/${f2.key}`, null, stranger.token);
+            check(st.status === 403 && onDisk(f2), `fresh server: stranger delete: ${brief(st)}`);
+            const own = await http('DELETE', `${base2}/files/${f2.key}`, null, victim.token);
+            check(own.status === 200 && !onDisk(f2) && !recorded(f2), `fresh server: the uploader could not delete their own earlier upload: ${brief(own)}`);
+          }
+          serverLog += log2.split('\n').filter(l => /does not exist|syntax error|invalid input syntax|operator does not exist/i.test(l)).join('\n');
+          killTree(secondProc); secondProc = null;
+        }
+
+        journey('C a file shown on a saved record is kept (409 FILE_IN_USE)');
+        const inUse = async (label, u, f) => {
+          const r = await del(u, f);
+          check(r.status === 409 && r.json?.error?.code === 'FILE_IN_USE' && plain(r), `${label}: expected 409 FILE_IN_USE in words, got ${brief(r)}`);
+          check(onDisk(f) && !!recorded(f), `${label}: the file in use was removed`);
+        };
+        if (!rows(`SELECT 1 AS x FROM ${S}.vet_profiles WHERE user_id = '${bookVet.id}'`)[0]) sql(`INSERT INTO vet_profiles (user_id, license_number) VALUES ('${bookVet.id}', 'VERIFY-LIC-6Q');`);
+        const p1 = await upload(bookVet, 'profiles');
+        await works('vet saves a profile photo', 'PUT', '/vet-profiles', bookVet.token, { profileImage: p1.url });
+        await inUse('vet profile photo', bookVet, p1);
+        const att = await upload(bookVet, 'medical');
+        await works('vet saves a medical record with an attachment', 'POST', '/medical-records', bookVet.token, { ...rec(dog), attachments: [{ url: att.url, name: 'x-ray' }] });
+        await inUse('medical record attachment', bookVet, att);
+        const att2 = await upload(bookVet, 'medical');
+        await works('vet saves a medical record with a file link', 'POST', '/medical-records', bookVet.token, { ...rec(dog), fileUrl: att2.url });
+        await inUse('medical record fileUrl', bookVet, att2);
+        const mp = async (u, extra) => {
+          const r = await works('seller creates a listing', 'POST', '/marketplace/listings', u.token, { title: 'Q listing with media', category: 'feed', listingType: 'fixed_price', price: 5, ...extra });
+          return idOf(r);
+        };
+        const l1img = await upload(fa, 'marketplace'); const l1img2 = await upload(fa, 'marketplace'); const l1vid = await upload(fa, 'marketplace', true);
+        const l1 = await mp(fa, { images: [l1img.url, l1img2.url], videoUrl: l1vid.url });
+        await inUse('live listing image', fa, l1img);
+        await inUse('live listing video', fa, l1vid);
+
+        journey('C replacing / removing the vet profile photo deletes the old file');
+        const p2 = await upload(bookVet, 'profiles');
+        await works('vet saves other profile fields without touching the photo', 'PUT', '/vet-profiles', bookVet.token, { bio: 'Large animal vet' });
+        check(onDisk(p1), 'saving another profile field deleted the photo');
+        await works('vet saves the same photo again', 'PUT', '/vet-profiles', bookVet.token, { profileImage: p1.url });
+        check(onDisk(p1), 'saving the same photo again deleted it');
+        await works('vet replaces the photo', 'PUT', '/vet-profiles', bookVet.token, { profileImage: p2.url });
+        check(await goneSoon(p1), 'the replaced profile photo was not deleted');
+        check(onDisk(p2), 'the new profile photo was deleted');
+        await works('vet removes the photo', 'PUT', '/vet-profiles', bookVet.token, { profileImage: '' });
+        check(await goneSoon(p2), 'the removed profile photo was not deleted');
+        check(!rows(`SELECT profile_image FROM ${S}.vet_profiles WHERE user_id = '${bookVet.id}'`)[0]?.profile_image, 'the profile still points at a photo after removal');
+
+        journey('C removing a listing photo / video and deleting a listing delete the media');
+        await works('seller removes one photo and saves', 'PUT', `/marketplace/listings/${l1}`, fa.token, { images: [l1img2.url] });
+        check(await goneSoon(l1img), 'the removed listing photo was not deleted');
+        check(onDisk(l1img2) && onDisk(l1vid), 'the kept listing media was deleted');
+        await works('seller removes the video and saves', 'PUT', `/marketplace/listings/${l1}`, fa.token, { videoUrl: '' });
+        check(await goneSoon(l1vid), 'the removed listing video was not deleted');
+        const v2 = await upload(fa, 'marketplace', true);
+        await works('seller adds a new video', 'PUT', `/marketplace/listings/${l1}`, fa.token, { videoUrl: v2.url });
+        await works('seller deletes the listing', 'DELETE', `/marketplace/listings/${l1}`, fa.token);
+        check(await goneSoon(l1img2), 'deleting the listing did not delete its photo');
+        check(await goneSoon(v2), 'deleting the listing did not delete its video');
+        const shared = await upload(fa, 'marketplace');
+        const l2 = await mp(fa, { images: [shared.url] }); const l3 = await mp(fa, { images: [shared.url] });
+        await works('seller deletes one of two listings sharing a photo', 'DELETE', `/marketplace/listings/${l2}`, fa.token);
+        check(await stays(shared), 'a photo another live listing still shows was deleted');
+        await inUse('photo on the remaining listing', fa, shared);
+
+        journey('C a seller cannot delete another person\'s file by putting its address on their own listing');
+        // the most exposed case: the victim's file is not (yet) shown on any saved record
+        const vf = await upload(victim, 'marketplace'); const vf2 = await upload(victim, 'marketplace'); const vfv = await upload(victim, 'marketplace', true);
+        const x1 = await mp(stranger, { images: [vf.url], videoUrl: vfv.url });
+        await works('attacker removes the victim\'s photo and video from their listing', 'PUT', `/marketplace/listings/${x1}`, stranger.token, { images: [], videoUrl: '' });
+        check(await stays(vf), 'removing a pasted address from a listing DELETED the other person\'s photo');
+        check(await stays(vfv), 'removing a pasted address from a listing DELETED the other person\'s video');
+        const x2 = await mp(stranger, { images: [vf2.url] });
+        await works('attacker deletes the listing', 'DELETE', `/marketplace/listings/${x2}`, stranger.token);
+        check(await stays(vf2), 'deleting a listing DELETED another person\'s photo');
+        // the same through a file address written differently (query string, other host)
+        const x3 = await mp(stranger, { images: [`${vf.url}?v=2`, vf2.url.replace('localhost', 'example.com')] });
+        await works('attacker removes re-written addresses', 'PUT', `/marketplace/listings/${x3}`, stranger.token, { images: [] });
+        check(await stays(vf) && await stays(vf2), 'a re-written address deleted another person\'s file');
+        const x4 = await upload(stranger, 'general');
+        const dv = await del(stranger, vf);
+        check(dv.status === 403 && onDisk(vf), `stranger direct delete of the victim's file: ${brief(dv)}`);
+        const ownDel = await del(stranger, x4);
+        check(ownDel.status === 200 && !onDisk(x4), `an unused own file cannot be deleted (reference query broken?): ${brief(ownDel)}`);
+        journey('C admin may delete an unused upload; not one in use');
+        const adel = await del(admin, vf);
+        check(adel.status === 200 && !onDisk(vf), `admin delete of an unused file: ${brief(adel)}`);
+        await inUse('admin and a file in use', admin, att);
+        journey('C delete without signing in');
+        const anon = await call('DELETE', `/files/${att.key}`, null);
+        check([401, 403].includes(anon.status) && onDisk(att), `anonymous delete: ${brief(anon)}`);
+        check(plain(anon), `the refusal to an unsigned request is not a plain sentence: ${brief(anon)}`);
+
+        // ═════════ ROUND 2: the new rules, the journeys that must still work, and other ways in ═════════
+        const mkVet = async () => signUp('veterinarian');
+        const book = (owner, vet, col, subject, status = 'confirmed', daysAgo = 0, ent = null) => {
+          const id = uuid();
+          sql(`INSERT INTO bookings (id, pet_owner_id, veterinarian_id, ${col}, enterprise_id, scheduled_date, time_slot_start, time_slot_end, status, booking_type, created_at, updated_at) VALUES ('${id}', '${owner}', '${vet}', '${subject}', ${ent ? `'${ent}'` : 'NULL'}, CURRENT_DATE - ${daysAgo}, '${slot()}', '23:59', '${status}', 'video_call', NOW() - INTERVAL '${daysAgo} days', NOW() - INTERVAL '${daysAgo} days')`);
+          return id;
+        };
+        const cons = (vet, extra) => ({ veterinarianId: vet, animalType: 'Dog', symptomDescription: 'Round two follow-up visit', ...extra });
+        const cRowOf = (id) => rows(`SELECT user_id, veterinarian_id, animal_id, group_id, status FROM ${S}.consultations WHERE id = '${id}'`)[0];
+        const newDog = async (name) => idOf(await works(`victim registers ${name}`, 'POST', '/animals', victim.token, { name, species: 'Dog', gender: 'female' }));
+        const note = (t) => log(`\n   r2 note ${t}`);
+
+        journey('E1 the appointment decides who the patient and the vet are');
+        {
+          const d = await newDog('Q Eone Dog');
+          const evil = await mkVet();
+          const b1 = book(victim.id, bookVet.id, 'animal_id', d);
+          const r1 = await works('owner opens from the appointment while naming another vet', 'POST', '/consultations', victim.token, cons(evil.id, { bookingId: b1 }));
+          const c1 = idOf(r1) && cRowOf(idOf(r1));
+          check(c1 && c1.veterinarian_id === bookVet.id && c1.user_id === victim.id && c1.animal_id === d, `owner-from-appointment row: ${JSON.stringify(c1)}`);
+          const d2 = await newDog('Q Eone Dog Two');
+          const b2 = book(victim.id, bookVet.id, 'animal_id', d2);
+          const r2 = await works('booked vet opens from the appointment while naming a stranger and another vet', 'POST', '/consultations', bookVet.token, cons(evil.id, { bookingId: b2, petOwnerId: stranger.id }));
+          const c2 = idOf(r2) && cRowOf(idOf(r2));
+          check(c2 && c2.veterinarian_id === bookVet.id && c2.user_id === victim.id && c2.animal_id === d2, `vet-from-appointment row: ${JSON.stringify(c2)}`);
+          const peek = await call('GET', `/certificates/animal/${d}`, evil.token);
+          check(peek.status === 403, `the vet merely named in the request gained access to the dog (HTTP ${peek.status})`);
+        }
+
+        journey('E2 a closed appointment opens nothing new');
+        for (const status of ['cancelled', 'rescheduled', 'payment_expired', 'referred']) {
+          const d = await newDog('Q Closed Dog');
+          const bid = book(victim.id, bookVet.id, 'animal_id', d, status);
+          for (const [who, u] of [['vet', bookVet], ['owner', victim]]) await refuseCreate(`${who}: consultation from a ${status} appointment`, 'consultations', '/consultations', u.token, cons(bookVet.id, { bookingId: bid }));
+        }
+
+        journey('E3 legitimate: a vet follows up their own client without an appointment');
+        const followVet = await mkVet();
+        const fDog = await newDog('Q Follow Dog');
+        const fDogOther = await newDog('Q Follow Dog Other');
+        book(victim.id, followVet.id, 'animal_id', fDog, 'completed', 2);
+        {
+          const r = await works('follow-up for the client and the animal seen before', 'POST', '/consultations', followVet.token, cons(followVet.id, { petOwnerId: victim.id, animalId: fDog }));
+          const c = idOf(r) && cRowOf(idOf(r));
+          check(c && c.user_id === victim.id && c.veterinarian_id === followVet.id && c.animal_id === fDog, `follow-up row: ${JSON.stringify(c)}`);
+          const r0 = await works('follow-up for the client with no animal named', 'POST', '/consultations', followVet.token, cons(followVet.id, { petOwnerId: victim.id }));
+          check(idOf(r0) && cRowOf(idOf(r0))?.user_id === victim.id, `animal-less follow-up not saved under the client: ${brief(r0)}`);
+          const list = await call('GET', `/animals?ownerId=${victim.id}`, followVet.token);
+          check(list.status === 200, `the client's vet cannot list the client's animals: ${brief(list)}`);
+          const acc = await mkVet();
+          await refuseCreate('vet opens a follow-up in the client\'s name for ANOTHER vet', 'consultations', '/consultations', followVet.token, cons(acc.id, { petOwnerId: victim.id }));
+          await refuseCreate('vet names a person who is not their client', 'consultations', '/consultations', followVet.token, cons(followVet.id, { petOwnerId: viewer.id }));
+          const second = await call('POST', '/consultations', followVet.token, cons(followVet.id, { petOwnerId: victim.id, animalId: fDogOther }));
+          note(`E3: follow-up naming the client's OTHER animal (never booked) -> HTTP ${second.status} ${msgOf(second).slice(0, 90)}`);
+        }
+
+        journey('E4 groups: being someone\'s vet does not open their herds');
+        const cowVet = await mkVet();
+        book(fa.id, cowVet.id, 'animal_id', a.cow, 'confirmed', 0, A);
+        await refuseCreate('a vet booked for one cow names the farm owner and a herd', 'consultations', '/consultations', cowVet.token, cons(cowVet.id, { petOwnerId: fa.id, groupId: a.g2 }));
+        const grpFollow = await works('legitimate: vet booked for a herd opens a follow-up on it', 'POST', '/consultations', bookVet.token, cons(bookVet.id, { petOwnerId: fa.id, groupId: a.g1 }));
+        const grpC = idOf(grpFollow);
+        check(grpC && cRowOf(grpC)?.user_id === fa.id && cRowOf(grpC)?.group_id === a.g1, `herd follow-up row: ${JSON.stringify(grpC && cRowOf(grpC))}`);
+        {
+          const noName = await call('POST', '/consultations', farmVet.token, cons(farmVet.id, { groupId: a.g2 }));
+          const named = await call('POST', '/consultations', farmVet.token, cons(farmVet.id, { petOwnerId: fa.id, groupId: a.g2 }));
+          check(noName.status === 201 || noName.status === 200, `the farm vet cannot open a consultation on a herd of their own farm: ${brief(noName)}`);
+          note(`E4: farm vet (never booked by the owner) naming the farm owner + herd -> HTTP ${named.status} ${msgOf(named).slice(0, 90)}`);
+        }
+
+        journey('E5 a farm person naming a herd needs a role that records');
+        const worker = await signUp('pet_owner');
+        sql(`INSERT INTO enterprise_members (enterprise_id, user_id, role) VALUES ('${A}', '${worker.id}', 'worker')`);
+        await refuseCreate('viewer opens a consultation on a herd', 'consultations', '/consultations', viewer.token, cons(bookVet.id, { groupId: a.g2 }));
+        await refuseCreate('stranger opens a consultation on a herd', 'consultations', '/consultations', stranger.token, cons(bookVet.id, { groupId: a.g2 }));
+        const wc = await works('worker opens a consultation on a herd', 'POST', '/consultations', worker.token, cons(bookVet.id, { groupId: a.g2 }));
+        check(idOf(wc) && cRowOf(idOf(wc))?.user_id === worker.id, `worker herd consultation row wrong: ${brief(wc)}`);
+        await works('farm owner opens a consultation on a herd', 'POST', '/consultations', fa.token, cons(bookVet.id, { groupId: a.g2 }));
+
+        journey('E6 reschedule: only the person who booked (or an admin) chooses another doctor');
+        {
+          const d = await newDog('Q Resched Dog');
+          const docA = await mkVet(); const docB = await mkVet(); const docC = await mkVet(); const docD = await mkVet();
+          const when = (k) => ({ scheduledDate: new Date(Date.now() + k * 86400000).toISOString().slice(0, 10), timeSlotStart: `13:${10 + k}`, timeSlotEnd: '23:59' });
+          const first = idOf(await works('owner books', 'POST', '/bookings', victim.token, bookingBody(docA.id, d, '13:00')));
+          const moved = await works('owner reschedules and changes the doctor', 'PUT', `/bookings/${first}/reschedule`, victim.token, { ...when(5), veterinarianId: docB.id });
+          let id = idOf(moved);
+          const bRow = (x) => rows(`SELECT veterinarian_id, status, pet_owner_id FROM ${S}.bookings WHERE id = '${x}'`)[0];
+          check(id && bRow(id).veterinarian_id === docB.id && bRow(id).pet_owner_id === victim.id, `owner's new doctor not saved: ${brief(moved)}`);
+          // a booking still waiting for the doctor has the one-reschedule limit, so the new doctor confirms it first (as on screen)
+          await works('the new doctor confirms', 'PUT', `/bookings/${id}/confirm`, docB.token, {});
+          const same = await works('vet reschedules naming the SAME doctor (themself)', 'PUT', `/bookings/${id}/reschedule`, docB.token, { ...when(6), veterinarianId: docB.id });
+          id = idOf(same) || id;
+          check(bRow(id).veterinarian_id === docB.id && bRow(id).status === 'confirmed', `vet reschedule row wrong: ${brief(same)}`);
+          const bare2 = await works('vet reschedules without naming a doctor', 'PUT', `/bookings/${id}/reschedule`, docB.token, when(7));
+          id = idOf(bare2) || id;
+          const state = () => JSON.stringify([count('bookings'), rows(`SELECT veterinarian_id, status, scheduled_date FROM ${S}.bookings WHERE id = '${id}'`)]);
+          for (const [who, u] of [['the vet', docB], ['a stranger', stranger], ['an unrelated vet', docC]]) {
+            const before = state();
+            const r = await call('PUT', `/bookings/${id}/reschedule`, u.token, { ...when(8), veterinarianId: docC.id });
+            check(r.status === 403 && plain(r) && state() === before, `${who} changed the doctor on a reschedule (or was refused without words): ${brief(r)}`);
+          }
+          const byAdmin = await works('admin reschedules and changes the doctor', 'PUT', `/bookings/${id}/reschedule`, admin.token, { ...when(9), veterinarianId: docD.id });
+          check(idOf(byAdmin) && bRow(idOf(byAdmin)).veterinarian_id === docD.id, 'admin\'s new doctor not saved');
+        }
+
+        journey('E7 legitimate: prescriptions from an appointment with no animal linked');
+        const rxSaved = (id) => rows(`SELECT pet_owner_id, animal_id, group_id FROM ${S}.prescriptions WHERE id = '${id}'`)[0];
+        {
+          const noAnimal = await works('owner opens an appointment with no animal', 'POST', '/consultations', victim.token, cons(bookVet.id, {}));
+          const nid = idOf(noAnimal);
+          const r = await works('vet prescribes from it, choosing the client\'s animal', 'POST', '/prescriptions', bookVet.token, rxBody({ consultationId: nid, animalId: dog }, 'Q no-animal appt'));
+          check(idOf(r) && rxSaved(idOf(r)).pet_owner_id === victim.id, 'prescription from the animal-less appointment not addressed to the owner');
+          const nothing = await call('POST', '/prescriptions', bookVet.token, rxBody({ consultationId: nid }, 'Q nothing chosen'));
+          check(nothing.status === 400 && nothing.json?.error?.code === 'RX_SUBJECT_REQUIRED' && plain(nothing), `no subject chosen: ${brief(nothing)}`);
+          const wNo = await works('farm worker opens an appointment with no animal', 'POST', '/consultations', worker.token, cons(bookVet.id, {}));
+          const wr = await works('vet prescribes from the worker\'s appointment for a farm cow', 'POST', '/prescriptions', bookVet.token, rxBody({ consultationId: idOf(wNo), animalId: a.cow }, 'Q worker appt'));
+          check(idOf(wr) && rxSaved(idOf(wr)).pet_owner_id === fa.id, `farm cow prescription not addressed to the farm owner: ${JSON.stringify(idOf(wr) && rxSaved(idOf(wr)))}`);
+          sql(`UPDATE animals SET group_id = '${a.g1}' WHERE id = '${a.calf}'`);
+          const gr = await works('from a herd appointment, for one animal of that herd', 'POST', '/prescriptions', bookVet.token, rxBody({ consultationId: grpC, animalId: a.calf }, 'Q herd member'));
+          check(idOf(gr) && rxSaved(idOf(gr)).pet_owner_id === fa.id, 'herd-member prescription addressee wrong');
+          const gg = await works('from a herd appointment, for the herd', 'POST', '/prescriptions', bookVet.token, rxBody({ consultationId: grpC }, 'Q herd itself'));
+          check(idOf(gg) && rxSaved(idOf(gg)).group_id === a.g1 && rxSaved(idOf(gg)).pet_owner_id === fa.id, 'herd prescription wrong');
+        }
+        journey('E7 an appointment about something else is refused (RX_APPOINTMENT_MISMATCH)');
+        for (const [label, extra] of [['dog appointment used for another dog', { consultationId: consultId, animalId: dog2 }], ['herd appointment used for another herd', { consultationId: grpC, groupId: a.g2 }],
+          ['herd appointment used for an animal outside the herd', { consultationId: grpC, animalId: a.cow }], ['made-up appointment id', { consultationId: uuid(), animalId: dog }]]) {
+          const who = bookVet;
+          const codes = label.startsWith('made-up') ? ['RX_APPOINTMENT_MISMATCH', 'LINK_ACCESS_DENIED'] : ['RX_APPOINTMENT_MISMATCH'];
+          const nBefore = count('prescriptions');
+          const r = await call('POST', '/prescriptions', who.token, rxBody(extra, 'Q mismatch'));
+          check(r.status === 403 && codes.includes(r.json?.error?.code) && plain(r) && count('prescriptions') === nBefore, `${label}: ${brief(r)}`);
+        }
+
+        journey('E8 farm roles on the data-named routes');
+        await works('worker lists an item in the farm\'s name', 'POST', '/marketplace/listings', worker.token, { enterpriseId: A, title: 'worker lists hay', category: 'feed', listingType: 'fixed_price', price: 5 });
+        await works('farm vet files an AI chat under the farm', 'POST', '/ai-copilot/sessions', farmVet.token, { enterpriseId: A, title: 'vet chat' });
+        const mover = idOf(await works('a cow with no treatment', 'POST', '/animals', fa.token, { name: 'Q Mover Cow', species: 'Cattle', gender: 'female', enterpriseId: A }));
+        await works('worker records a movement', 'POST', '/movements', worker.token, { enterpriseId: A, movementType: 'transfer', animalId: mover, toLocationId: a.loc });
+        await refuseCreate('viewer: movement', 'movement_records', '/movements', viewer.token, { enterpriseId: A, movementType: 'transfer', animalId: a.cow });
+        await refuseCreate('viewer: location', 'locations', '/locations', viewer.token, { enterpriseId: A, name: 'viewer pen', locationType: 'pen' });
+        await refuseCreate('viewer: animal group', 'animal_groups', '/animal-groups', viewer.token, { enterpriseId: A, name: 'viewer herd', groupType: 'herd' });
+
+        journey('E9 a value that is not an id gets a plain refusal, not a database error');
+        await refuseCreate('new animal: farm id real, sire not an id', 'animals', '/animals', fa.token, { name: 'Q bad sire', species: 'Cattle', gender: 'male', enterpriseId: A, sireId: 'abc' }, [403, 400]);
+        {
+          const before = count('animals');
+          const r = await call('POST', '/animals', fa.token, { name: 'Q bad farm', species: 'Cattle', gender: 'male', enterpriseId: 'abc', sireId: a.bull });
+          check([400, 403].includes(r.status) && count('animals') === before && !/syntax|invalid input/i.test(JSON.stringify(r.json)), `farm id that is not an id: ${brief(r)}`);
+        }
+
+        // ── F every route listed for D2, on a hospital-private animal: strangers get nothing, the owner still works ──
+        const priv = await newDog('Q Sealed Dog');
+        const net = uuid();
+        sql(`INSERT INTO hospital_networks (id, name) VALUES ('${net}', 'Verify Q Sealed Network')`);
+        const seal = (animal, network = net, status = 'active') => sql(`INSERT INTO animal_care_contexts (animal_id, network_id, visibility, is_active, enrollment_status) VALUES ('${animal}', '${network}', 'private', true, '${status}')`);
+        seal(priv);
+        const privVet = await mkVet();
+        book(victim.id, privVet.id, 'animal_id', priv);
+        const secretRec = idOf(await works('the booked vet writes on the private animal', 'POST', '/medical-records', privVet.token, { animalId: priv, recordType: 'diagnosis', title: 'Q SEALED TITLE', content: 'sealed' }));
+        const reads2 = (x) => [`/animals/${x}/vaccine-assignments`, `/vaccine-schedule/animal/${x}`, `/vaccination-passport/animal/${x}`, `/vaccine-certificate-log/animal/${x}`, `/certificates/animal/${x}`,
+          `/geospatial/animals/${x}/trail`, `/genetic-profiles/${x}/lineage-tree`, `/animals/${x}/withdrawal`, `/treatments/animals/${x}/feed-courses`];
+        const outsiderVet = await mkVet();
+        const outsiders = [['stranger', stranger], ['another farmer', fb], ['unconnected vet', outsiderVet]];
+        journey('F D2 reads: strangers and unconnected vets get nothing about a private animal');
+        for (const [who, u] of outsiders) {
+          for (const url of reads2(priv).concat([`/animals/${priv}`, `/animals/${priv}/care-contexts`])) {
+            const r = await call('GET', url, u.token);
+            check(r.status === 403 && !JSON.stringify(r.json || {}).includes('Q Sealed Dog'), `${who} GET ${url} -> ${brief(r)}`);
+          }
+          if (secretRec) {
+            const one = await call('GET', `/medical-records/${secretRec}`, u.token);
+            check(one.status === 403 && plain(one), `${who} opened the sealed record: ${brief(one)}`);
+            const lst = await call('GET', `/medical-records?animalId=${priv}`, u.token);
+            check(!JSON.stringify(lst.json || {}).includes('Q SEALED TITLE'), `${who} listed the sealed record`);
+          }
+        }
+        const hl = await call('GET', `/certificates/animal/${priv.replace(/-/g, '')}`, stranger.token);
+        check(hl.status >= 400 && hl.status < 500, `stranger read certificates with a hyphen-less id: ${brief(hl)}`);
+        journey('F D2 reads: the owner still reads their private animal');
+        for (const url of reads2(priv)) { const r = await call('GET', url, victim.token); check(r.status === 200, `owner GET ${url} -> ${brief(r)}`); }
+        journey('F D2 writes: strangers change nothing on a private animal');
+        {
+          const snap = () => JSON.stringify([rows(`SELECT group_id, enterprise_id, owner_id FROM ${S}.animals WHERE id = '${priv}'`),
+            ...['vaccine_schedule', 'vaccine_certificate_log', 'wellness_reminders', 'medical_records', 'bookings', 'ai_chat_sessions', 'wellness_scorecards', 'animals'].map(t => count(t))]);
+          const proto = rows(`SELECT id FROM ${S}.vaccine_protocols LIMIT 1`)[0]?.id || uuid();
+          for (const [who, u] of outsiders) {
+            for (const [method, url, body] of [['POST', `/animals/${priv}/vaccine-assignments`, { protocolId: proto, protocolIds: [proto] }], ['PATCH', `/animals/${priv}/vaccine-assignments/${proto}/waive`, { reason: 'x' }],
+              ['POST', '/vaccine-certificate-log', { animalId: priv, certificateType: 'x', fileName: 'x' }], ['POST', '/wellness/reminders', { animalId: priv, reminderType: 'checkup', title: 'Planted', dueDate: '2027-01-01' }],
+              ['POST', '/animals', { name: 'Q sealed pup', species: 'Dog', gender: 'male', sireId: priv }]]) {
+              const before = snap();
+              const r = await call(method, url, u.token, body);
+              check(r.status === 403 && plain(r) && snap() === before, `${who} ${method} ${url} -> ${brief(r)}`);
+            }
+          }
+          for (const [label, url] of [['assign the private animal into own group', `/animal-groups/${b.g1}/assign`], ['promote it out of own group', `/animal-groups/${b.g1}/promote`]]) {
+            const before = snap();
+            const r = await call('POST', url, fb.token, { animalId: priv });
+            check(r.status === 403 && plain(r) && snap() === before, `another farmer: ${label} -> ${brief(r)}`);
+          }
+        }
+
+        // ── G the people who SHOULD reach a private animal ──
+        const rd = (u, x = priv) => call('GET', `/certificates/animal/${x}`, u.token);
+        const wr2 = (u, x = priv) => call('POST', '/medical-records', u.token, { animalId: x, recordType: 'follow_up', title: 'Q G write', content: 'g' });
+        journey('G legitimate: a member of the owning network reads and writes; another network does not');
+        const netVet = await mkVet(); const otherNetVet = await mkVet();
+        const net9 = uuid();
+        sql(`INSERT INTO hospital_networks (id, name) VALUES ('${net9}', 'Verify Q Other Network')`);
+        sql(`INSERT INTO hospital_network_members (network_id, user_id, network_role) VALUES ('${net}', '${netVet.id}', 'hospital_staff'), ('${net9}', '${otherNetVet.id}', 'hospital_staff')`);
+        { const r = await rd(netVet); check(r.status === 200, `network vet read: ${brief(r)}`); const w = await wr2(netVet); check(w.status === 201, `network vet write: ${brief(w)}`); const o = await rd(otherNetVet); check(o.status === 403, `a vet of another network read it: ${brief(o)}`); }
+        journey('G legitimate: the booked vet and the owner of a private animal');
+        {
+          const r = await rd(privVet); check(r.status === 200, `booked vet read: ${brief(r)}`);
+          const bk = await call('POST', '/bookings', victim.token, bookingBody(privVet.id, priv, '14:00')); check(bk.status === 201, `owner cannot book own private animal: ${brief(bk)}`);
+          const ai = await call('POST', '/ai-copilot/sessions', victim.token, { title: 'mine', animalId: priv }); check(ai.status === 201, `owner AI chat on own private animal: ${brief(ai)}`);
+        }
+        journey('G consent with notes (granted by the owner through the API) reads and writes');
+        const noteVet = await mkVet();
+        await works('owner grants consent with notes', 'POST', '/patient-consent', victim.token, { animalId: priv, grantedToUserId: noteVet.id, consentScope: 'full_history', allowView: true, allowCreateNotes: true });
+        { const r = await rd(noteVet); check(r.status === 200, `notes-consent read: ${brief(r)}`); const w = await wr2(noteVet); check(w.status === 201, `notes-consent write: ${brief(w)}`); }
+        journey('G view-only consent reads but changes NOTHING on a private animal');
+        const viewVet = await mkVet();
+        const grant = await works('owner grants view-only consent', 'POST', '/patient-consent', victim.token, { animalId: priv, grantedToUserId: viewVet.id, consentScope: 'basic_history', allowView: true, allowCreateNotes: false, allowPrescribe: false });
+        {
+          const r = await rd(viewVet); check(r.status === 200, `view-only read: ${brief(r)}`);
+          await refuseCreate('view-only consent: medical record', 'medical_records', '/medical-records', viewVet.token, { animalId: priv, recordType: 'diagnosis', title: 'Q view write', content: 'x' });
+          await refuseCreate('view-only consent: wellness reminder', 'wellness_reminders', '/wellness/reminders', viewVet.token, { animalId: priv, reminderType: 'checkup', title: 'view reminder', dueDate: '2027-01-01' });
+          await refuseCreate('view-only consent: wellness scorecard', 'wellness_scorecards', '/wellness/scorecards', viewVet.token, { animalId: priv });
+        }
+        journey('G revoked consent no longer reads');
+        if (idOf(grant)) { await works('owner revokes', 'DELETE', `/patient-consent/${idOf(grant)}`, victim.token, { reason: 'done' }); const r = await rd(viewVet); check(r.status === 403, `revoked consent still reads: ${brief(r)}`); }
+        journey('G an enrolment the owner has NOT accepted gives the network nothing');
+        {
+          const pend = await newDog('Q Pending Dog');
+          const net10 = uuid(); const eager = await mkVet();
+          sql(`INSERT INTO hospital_networks (id, name) VALUES ('${net10}', 'Verify Q Pending Network')`);
+          sql(`INSERT INTO hospital_network_members (network_id, user_id, network_role) VALUES ('${net10}', '${eager.id}', 'hospital_staff')`);
+          seal(pend, net10, 'pending_consent');
+          const r = await rd(eager, pend); check(r.status === 403, `network member READ before the owner accepted the enrolment: HTTP ${r.status}`);
+          const before = count('medical_records'); const w = await wr2(eager, pend); check(w.status === 403 && count('medical_records') === before, `network member WROTE a medical record before the owner accepted the enrolment: HTTP ${w.status}`);
+        }
+        {
+          const cow = idOf(await works('farm animal later enrolled privately', 'POST', '/animals', fa.token, { name: 'Q Sealed Cow', species: 'Cattle', gender: 'female', enterpriseId: A }));
+          seal(cow);
+          const out = [];
+          for (const [who, u] of [['farm owner', fa], ['farm worker', worker], ['farm vet', farmVet]]) { const r = await rd(u, cow); const w = await wr2(u, cow); out.push(`${who} read ${r.status} write ${w.status}`); }
+          note(`G: hospital-private FARM animal -> ${out.join('; ')}`);
+        }
+
+        // ── H other ways to make a vet "connected" ──
+        journey('H a connected vet cannot hand the animal to another vet');
+        {
+          const d = await newDog('Q Handover Dog'); const holder = await mkVet(); const mate = await mkVet();
+          book(victim.id, holder.id, 'animal_id', d);
+          const pre = await rd(mate, d); check(pre.status === 403, 'accomplice had access before');
+          const r = await call('POST', '/bookings', holder.token, bookingBody(mate.id, d, '15:00'));
+          const post = await rd(mate, d);
+          check(r.status === 403 && post.status === 403, `the booked vet created a booking naming another vet for the owner's dog (HTTP ${r.status}); that vet then reads the dog (HTTP ${post.status})  [POST /bookings {veterinarianId: otherVet, animalId}]`);
+          const mate2 = await mkVet();
+          const r2 = await call('POST', '/consultations', holder.token, cons(mate2.id, { animalId: d }));
+          const post2 = await rd(mate2, d);
+          check(r2.status === 403 && post2.status === 403, `the booked vet opened a consultation naming another vet on the owner's dog (HTTP ${r2.status}); that vet then reads the dog (HTTP ${post2.status})  [POST /consultations {veterinarianId: otherVet, animalId}]`);
+        }
+        journey('H an appointment that gives no access any more cannot be turned back into access');
+        for (const [label, status, days] of [['completed 90 days ago', 'completed', 90], ['missed', 'missed', 5]]) {
+          const old = await mkVet();
+          const bid = book(fa.id, old.id, 'group_id', a.g2, status, days, A);
+          const pre = await call('GET', `/animal-groups/${a.g2}/health-metrics`, old.token);
+          check(pre.status === 403, `${label}: had herd access before (HTTP ${pre.status})`);
+          const r = await call('POST', '/consultations', old.token, cons(old.id, { bookingId: bid }));
+          const post = await call('GET', `/animal-groups/${a.g2}/health-metrics`, old.token);
+          check(post.status === 403, `appointment ${label}: the vet opened a consultation from it (HTTP ${r.status}) and now reads the herd (HTTP ${post.status})  [POST /consultations {bookingId}]`);
+        }
+        {
+          const old = await mkVet(); const cid = uuid();
+          sql(`INSERT INTO consultations (id, user_id, veterinarian_id, group_id, animal_type, symptom_description, status, completed_at) VALUES ('${cid}', '${fa.id}', '${old.id}', '${a.g2}', 'Cattle', 'Old herd visit', 'completed', NOW() - INTERVAL '90 days')`);
+          const pre = await call('GET', `/animal-groups/${a.g2}/health-metrics`, old.token);
+          check(pre.status === 403, `old consultation: had access before (HTTP ${pre.status})`);
+          const r = await call('PUT', `/consultations/${cid}`, old.token, { status: 'in_progress' });
+          const post = await call('GET', `/animal-groups/${a.g2}/health-metrics`, old.token);
+          check(post.status === 403, `the vet set a consultation completed 90 days ago back to in progress (HTTP ${r.status}) and reads the herd again (HTTP ${post.status})  [PUT /consultations/:id {status: 'in_progress'}]`);
+        }
+
+        // ═════════ ROUND 3: the screens' own payloads through the new gates, then the gates themselves ═════════
+        const today = new Date().toISOString().slice(0, 10);
+        const inDays = (k) => new Date(Date.now() + k * 86400000).toISOString().slice(0, 10);
+        const dataOf = (r) => r.json?.data;
+        const unchanged = async (label, stateFn, method, url, tok, body, statuses = [403]) => {
+          const before = stateFn();
+          const r = await call(method, url, tok, body);
+          check(statuses.includes(r.status) && plain(r), `${label}: expected a worded refusal (${statuses.join('/')}), got ${brief(r)}  [${method} ${url} ${JSON.stringify(body || {}).slice(0, 220)}]`);
+          const after = stateFn();
+          check(after === before, `${label}: the database changed  [${method} ${url} ${JSON.stringify(body || {}).slice(0, 220)}]`);
+          return r;
+        };
+        const state = (...tables) => () => JSON.stringify(tables.map((t) => rows(`SELECT COUNT(*)::int AS n, md5(COALESCE(string_agg(x::text, ',' ORDER BY x::text), '')) AS h FROM ${S}.${t} x`)[0]));
+
+        // ── video ──
+        const videoPair = async (label, firstIsPatient) => {
+          journey(`V video call from both sides: ${label}`);
+          const vp = await signUp('pet_owner'); const vv = await mkVet(); const vd = idOf(await works('patient registers a dog', 'POST', '/animals', vp.token, { name: 'Q Video Dog', species: 'Dog', gender: 'female' }));
+          const bid = book(vp.id, vv.id, 'animal_id', vd);
+          const c = idOf(await works('the consultation opens from the appointment', 'POST', '/consultations', vp.token, cons(vv.id, { bookingId: bid, animalId: vd, petOwnerId: vp.id })));
+          const [first, second] = firstIsPatient ? [vp, vv] : [vv, vp];
+          const none = await works('first in: look for a session', 'GET', `/video-sessions/consultation/${c}`, first.token);
+          check(!dataOf(none), `no session expected yet: ${brief(none)}`);
+          await works('first in: read the consultation', 'GET', `/consultations/${c}`, first.token);
+          // the screens send the other person's id as participantUserId
+          const made = await works('first in: create the room', 'POST', '/video-sessions', first.token, { consultationId: c, participantUserId: second.id });
+          const sid = idOf(made);
+          const found = await works('second in: find the room', 'GET', `/video-sessions/consultation/${c}`, second.token);
+          check(idOf(found) === sid, `the second person did not find the same room: ${brief(found)}`);
+          const again = await works('second in: a create returns the same room', 'POST', '/video-sessions', second.token, { consultationId: c, participantUserId: first.id });
+          check(idOf(again) === sid, 'a second room was made');
+          await works('second in: poll the room', 'GET', `/video-sessions/${sid}`, second.token);
+          await works('first sends a chat message while waiting', 'POST', `/video-sessions/${sid}/messages`, first.token, { message: 'waiting', messageType: 'text' });
+          await works('second starts the call', 'PUT', `/video-sessions/${sid}/start`, second.token);
+          await works('first polls the room', 'GET', `/video-sessions/${sid}`, first.token);
+          for (const [from, to] of [[first, second], [second, first]]) {
+            await works('signal sent', 'POST', `/video-sessions/${sid}/signal`, from.token, { type: 'offer', data: `sdp-from-${from.id}` });
+            const got = await works('signal received by the other side', 'GET', `/video-sessions/${sid}/signals`, to.token);
+            check(JSON.stringify(got.json).includes(`sdp-from-${from.id}`), `signal not received: ${brief(got)}`);
+            await works('chat message', 'POST', `/video-sessions/${sid}/messages`, from.token, { message: `hi from ${from.id}`, messageType: 'text' });
+            const msgs = await works('chat read by the other side', 'GET', `/video-sessions/${sid}/messages`, to.token);
+            check(JSON.stringify(msgs.json).includes(`hi from ${from.id}`), 'chat message not received');
+          }
+          return { vp, vv, c, sid, first, second };
+        };
+        const call1 = await videoPair('the patient joins first', true);
+        const call2 = await videoPair('the vet joins first', false);
+
+        journey('V outsiders are refused on all nine video routes and change nothing');
+        {
+          const vs = state('video_sessions', 'chat_messages', 'consultations');
+          const { c, sid } = call2;
+          await call('POST', `/video-sessions/${sid}/signal`, stranger.token, { type: 'offer', data: 'OUTSIDER-SDP' });
+          for (const [who, u] of [['a stranger', stranger], ['an unrelated vet', lonelyVet], ['another farmer', fb], ['the patient of ANOTHER call', call1.vp]]) {
+            for (const [method, url, body] of [['POST', '/video-sessions', { consultationId: c, participantUserId: u.id }], ['GET', `/video-sessions/${sid}`], ['GET', `/video-sessions/consultation/${c}`],
+              ['PUT', `/video-sessions/${sid}/start`], ['PUT', `/video-sessions/${sid}/end`], ['POST', `/video-sessions/${sid}/messages`, { message: 'intrude', messageType: 'text' }], ['GET', `/video-sessions/${sid}/messages`],
+              ['POST', `/video-sessions/${sid}/signal`, { type: 'offer', data: 'OUTSIDER-SDP' }], ['GET', `/video-sessions/${sid}/signals`]]) {
+              await unchanged(`${who} ${method} ${url.replace(sid, ':id').replace(c, ':consultationId')}`, vs, method, url, u.token, body);
+            }
+          }
+          const got = await call('GET', `/video-sessions/${sid}/signals`, call2.vp.token);
+          check(!JSON.stringify(got.json || {}).includes('OUTSIDER-SDP'), 'an outsider\'s signal reached the patient');
+          const nf = await call('GET', `/video-sessions/${uuid()}`, stranger.token);
+          const rl = await call('GET', `/video-sessions/${sid}`, stranger.token);
+          check(nf.status === rl.status && msgOf(nf) === msgOf(rl), `real and made-up session ids differ: ${brief(nf)} vs ${brief(rl)}`);
+        }
+        journey('V the server, not the request, decides the other participant');
+        {
+          const vp = await signUp('pet_owner'); const vv = await mkVet();
+          const c = idOf(await works('patient opens a consultation', 'POST', '/consultations', vp.token, cons(vv.id, {})));
+          const r = await works('patient creates the room naming a stranger as participant', 'POST', '/video-sessions', vp.token, { consultationId: c, participantUserId: stranger.id });
+          const row = idOf(r) && rows(`SELECT host_user_id, participant_user_id FROM ${S}.video_sessions WHERE id = '${idOf(r)}'`)[0];
+          check(row && row.host_user_id === vp.id && row.participant_user_id === vv.id, `participant should be the vet: ${JSON.stringify(row)}`);
+        }
+
+        journey('N vet completes a consultation, then adds notes; the server sets the finish time');
+        {
+          const { vp, vv, c, sid } = call1;
+          await works('vet saves notes during the call (screen payload)', 'PUT', `/consultations/${c}`, vv.token, { diagnosis: 'Otitis', notes: 'ear cleaned' });
+          await works('vet completes (screen payload)', 'PUT', `/consultations/${c}`, vv.token, { status: 'completed', diagnosis: 'Otitis', notes: 'ear cleaned' });
+          await works('the room is ended after completion (screen does this)', 'PUT', `/video-sessions/${sid}/end`, vv.token);
+          const at = () => rows(`SELECT status, completed_at, notes, animal_id FROM ${S}.consultations WHERE id = '${c}'`)[0];
+          const first = at();
+          check(first.status === 'completed' && !!first.completed_at && Math.abs(Date.now() - new Date(first.completed_at).getTime()) < 3 * 86400000, `server did not set completedAt: ${JSON.stringify(first)}`);
+          await works('vet adds notes after completing (screen payload)', 'PUT', `/consultations/${c}`, vv.token, { diagnosis: 'Otitis externa', notes: 'recheck in a week' });
+          check(at().notes === 'recheck in a week', 'notes after completion not saved');
+          await works('completing again is harmless', 'PUT', `/consultations/${c}`, vv.token, { status: 'completed' });
+          const done = at();
+          await call('PUT', `/consultations/${c}`, vv.token, { notes: 'x', completedAt: '2031-01-01T00:00:00.000Z' });
+          check(String(at().completed_at) === String(done.completed_at), `a client moved completedAt: ${done.completed_at} -> ${at().completed_at}`);
+          const od = idOf(await works('patient has a second dog', 'POST', '/animals', vp.token, { name: 'Q Video Dog Two', species: 'Dog', gender: 'male' }));
+          const st = () => JSON.stringify(at());
+          for (const [who, u] of [['vet', vv], ['patient', vp]]) {
+            for (const status of ['in_progress', 'scheduled', 'cancelled']) await unchanged(`${who} sets a finished consultation to ${status}`, st, 'PUT', `/consultations/${c}`, u.token, { status });
+          }
+          await unchanged('patient moves a finished consultation to another animal', st, 'PUT', `/consultations/${c}`, vp.token, { animalId: od });
+          await works('video after end: the screen finds the ended room', 'GET', `/video-sessions/consultation/${c}`, vp.token);
+          const fresh = idOf(await works('another open consultation', 'POST', '/consultations', vp.token, cons(vv.id, { animalId: od })));
+          await works('vet completes it with a made-up finish time', 'PUT', `/consultations/${fresh}`, vv.token, { status: 'completed', completedAt: '2031-01-01T00:00:00.000Z' });
+          const fa2 = rows(`SELECT completed_at FROM ${S}.consultations WHERE id = '${fresh}'`)[0]?.completed_at;
+          check(fa2 && new Date(fa2).getFullYear() < 2031, `the client\'s completedAt was kept: ${fa2}`);
+        }
+
+        // ── certificates: CertificateWriter.buildPayload ──
+        const certVet = await mkVet();
+        const cOwner = await signUp('pet_owner');
+        const cDog = idOf(await works('cert client dog', 'POST', '/animals', cOwner.token, { name: 'Q Cert Dog', species: 'Dog', gender: 'female' }));
+        const cDog2 = idOf(await works('cert client second dog', 'POST', '/animals', cOwner.token, { name: 'Q Cert Dog Two', species: 'Dog', gender: 'male' }));
+        const certBooking = book(cOwner.id, certVet.id, 'animal_id', cDog);
+        const certConsult = idOf(await works('cert consultation from the appointment', 'POST', '/consultations', certVet.token, cons(certVet.id, { bookingId: certBooking, animalId: cDog, petOwnerId: cOwner.id })));
+        const certFarmOwner = fa;
+        book(certFarmOwner.id, certVet.id, 'group_id', a.g2, 'confirmed', 0, A);
+        const certCow = idOf(await works('farm cow for certificates', 'POST', '/animals', fa.token, { name: 'Q Cert Cow', species: 'Cattle', gender: 'female', enterpriseId: A }));
+        book(fa.id, certVet.id, 'animal_id', certCow, 'confirmed', 0, A);
+        const certFull = async (label, payload, vet = certVet) => {
+          const made = await works(`${label}: save draft`, 'POST', '/certificates', vet.token, payload);
+          const id = made.json?.data?.certificate?.id || made.json?.data?.id;
+          if (!id) return null;
+          const loaded = await works(`${label}: open for edit`, 'GET', `/certificates/${id}`, vet.token);
+          const lc = loaded.json?.data?.certificate || loaded.json?.data || {};
+          const editPayload = { ...payload, notes: 'edited', enterpriseId: lc.enterpriseId || lc.enterprise_id || payload.enterpriseId, petOwnerId: lc.petOwnerId || lc.pet_owner_id || payload.petOwnerId };
+          await works(`${label}: save the edit`, 'PUT', `/certificates/${id}`, vet.token, editPayload);
+          await works(`${label}: issue`, 'PUT', `/certificates/${id}/issue`, vet.token);
+          const row = rows(`SELECT status, notes, pet_owner_id, animal_id, group_id FROM ${S}.vet_certificates WHERE id = '${id}'`)[0];
+          check(row && row.status === 'active' && row.notes === 'edited', `${label}: final row ${JSON.stringify(row)}`);
+          return id;
+        };
+        journey('K vet certificates with the real screen payload: single animal, consultation, client\'s other animal');
+        const c1id = await certFull('single animal', { certificateType: 'health_certificate', animalId: cDog, petOwnerId: cOwner.id, examinationDate: today, clinicalFindings: 'Healthy' });
+        await certFull('from a consultation link', { certificateType: 'treatment', animalId: cDog, petOwnerId: cOwner.id, consultationId: certConsult, examinationDate: today, diagnosis: 'Treated' });
+        await certFull('client\'s other animal', { certificateType: 'vaccination_record', animalId: cDog2, petOwnerId: cOwner.id, examinationDate: today, vaccinationDetails: { vaccines: [{ vaccine: 'DHPP', batchNo: '1', dateAdministered: today, nextDue: '', manufacturer: '' }] } });
+        journey('K vet certificates: farm animal, herd, enterprise filled in');
+        await certFull('farm cow (vet screen: owner + animal)', { certificateType: 'pregnancy_diagnosis', animalId: certCow, petOwnerId: fa.id, examinationDate: today, breedingDetails: { soundness: '', pregnancyStatus: 'pregnant', estimatedGestation: '2 months' } });
+        await certFull('farm cow with the farm filled in', { certificateType: 'animal_valuation', animalId: certCow, petOwnerId: fa.id, enterpriseId: A, examinationDate: today, valuationDetails: { amount: '1000', basis: 'market' } });
+        await certFull('herd certificate with the herd and farm', { certificateType: 'herd_health_certificate', groupId: a.g2, enterpriseId: A, petOwnerId: fa.id, examinationDate: today, herdDetails: { groupName: 'QA Herd Two', animalCount: 40, species: 'Cattle', purpose: '' } });
+        await certFull('herd certificate with no owner chosen', { certificateType: 'herd_health_certificate', groupId: a.g2, enterpriseId: A, examinationDate: today, herdDetails: { groupName: 'QA Herd Two', animalCount: 40, species: 'Cattle', purpose: '' } });
+        await certFull('herd certificate as the vet screen sends it (client owner, typed herd, no herd id)', { certificateType: 'herd_health_certificate', petOwnerId: fa.id, examinationDate: today, herdDetails: { groupName: 'Typed herd', animalCount: 12, species: 'Cattle', purpose: '' } });
+        await certFull('farm vet certifies a farm animal', { certificateType: 'health_certificate', animalId: certCow, petOwnerId: fa.id, examinationDate: today }, farmVet);
+        await certFull('administrator certificate with the farm filled in', { certificateType: 'health_certificate', animalId: certCow, petOwnerId: fa.id, enterpriseId: A, examinationDate: today }, admin);
+        journey('K certificates a vet may not write');
+        {
+          const cs = state('vet_certificates');
+          const base = { certificateType: 'health_certificate', animalId: cDog, petOwnerId: cOwner.id, examinationDate: today };
+          const otherConsult = consultId; // another vet's consultation
+          const badBooking = book(cOwner.id, bookVet.id, 'animal_id', cDog);
+          for (const [label, who, body] of [['a stranger\'s animal', certVet, { ...base, animalId: dog, petOwnerId: victim.id }], ['own client animal addressed to a stranger', certVet, { ...base, petOwnerId: stranger.id }],
+            ['someone else\'s farm filled in', certVet, { ...base, enterpriseId: B }], ['another vet\'s consultation', certVet, { ...base, consultationId: otherConsult }], ['another vet\'s appointment', certVet, { ...base, bookingId: badBooking }],
+            ['an unrelated vet', lonelyVet, base], ['an unrelated vet on a herd', lonelyVet, { certificateType: 'herd_health_certificate', groupId: a.g2, enterpriseId: A }], ['an unrelated vet naming a farm owner with no animal', lonelyVet, { certificateType: 'herd_health_certificate', petOwnerId: fa.id }],
+            ['an id that is not an id', certVet, { ...base, animalId: 'abc' }]]) {
+            await unchanged(label, cs, 'POST', '/certificates', who.token, body);
+          }
+          const draft = await call('POST', '/certificates', certVet.token, base);
+          const did = draft.json?.data?.certificate?.id || draft.json?.data?.id;
+          if (check(!!did, `could not make the probe draft: ${brief(draft)}`)) {
+            const cs2 = state('vet_certificates');
+            await unchanged('own draft re-pointed to a stranger\'s animal', cs2, 'PUT', `/certificates/${did}`, certVet.token, { animalId: dog });
+            await unchanged('own draft re-addressed to a stranger', cs2, 'PUT', `/certificates/${did}`, certVet.token, { petOwnerId: stranger.id });
+            await unchanged('own draft linked to another vet\'s consultation', cs2, 'PUT', `/certificates/${did}`, certVet.token, { consultationId: otherConsult });
+            await unchanged('another vet edits the draft', cs2, 'PUT', `/certificates/${did}`, lonelyVet.token, { notes: 'hijack' });
+          }
+        }
+
+        // ── prescriptions: PrescriptionWriter payloads ──
+        journey('P prescriptions with the real screen payloads');
+        const dogLine = { name: 'Q Screen Drug', dosage: '1 tab', frequency: 'Once daily', duration: '5 days', instructions: '', kind: 'medicine', treatmentDays: 5 };
+        const foodLine = { ...dogLine, withdrawalMilkDays: 0, withdrawalMeatDays: 0, withdrawalNone: true };
+        const screenRx = (extra, meds = [dogLine]) => ({ diagnosis: 'Screen diagnosis', medications: meds, instructions: '', ...extra });
+        const rxRead = async (label, r, vetU, ownerId, diagnosis = 'Screen diagnosis') => {
+          const id = idOf(r);
+          if (!id) return;
+          const row = rows(`SELECT pet_owner_id FROM ${S}.prescriptions WHERE id = '${id}'`)[0];
+          check(row.pet_owner_id === ownerId, `${label}: addressed to the wrong person`);
+          if (diagnosis) { const one = await call('GET', `/prescriptions/${id}`, vetU.token); check(JSON.stringify(one.json || {}).includes(diagnosis), `${label}: the diagnosis typed on the screen is not returned: ${brief(one)}`); }
+        };
+        {
+          const certConsult2 = idOf(await works('an open consultation', 'POST', '/consultations', cOwner.token, cons(certVet.id, { animalId: cDog2 })));
+          await rxRead('from a consultation', await works('from a consultation', 'POST', '/prescriptions', certVet.token, screenRx({ consultationId: certConsult2 })), certVet, cOwner.id, null);
+          await rxRead('standalone patient picker', await works('standalone with the patient picker', 'POST', '/prescriptions', certVet.token, screenRx({ petOwnerId: cOwner.id, animalId: cDog })), certVet, cOwner.id);
+          await rxRead('client\'s other animal', await works('client\'s other animal', 'POST', '/prescriptions', certVet.token, screenRx({ petOwnerId: cOwner.id, animalId: cDog2, followUpDate: inDays(7) })), certVet, cOwner.id);
+          const pre = await works('farm vet opens the animal from its record', 'GET', `/animals/${certCow}`, farmVet.token);
+          await works('farm vet: pharmacy-routing lookup the screen makes', 'GET', `/animals/${certCow}/care-contexts`, farmVet.token);
+          void pre;
+          await rxRead('farm vet from the animal record', await works('farm vet from an animal record with no patient chosen', 'POST', '/prescriptions', farmVet.token, screenRx({ animalId: certCow }, [foodLine])), farmVet, fa.id);
+          await rxRead('group', await works('group prescription from the Herds screen', 'POST', '/prescriptions', farmVet.token, screenRx({ groupId: a.g2 }, [foodLine])), farmVet, fa.id);
+          await rxRead('group by booked vet', await works('group prescription by a booked vet', 'POST', '/prescriptions', certVet.token, screenRx({ groupId: a.g2 }, [foodLine])), certVet, fa.id);
+          const byC = await call('GET', `/prescriptions/consultation/${certConsult2}`, cOwner.token);
+          check(byC.status === 200, `patient reads the consultation's prescriptions: ${brief(byC)}`);
+          const byV = await call('GET', `/prescriptions/consultation/${certConsult2}`, certVet.token);
+          check(byV.status === 200, `vet reads the consultation's prescriptions: ${brief(byV)}`);
+          for (const [who, u] of [['stranger', stranger], ['unrelated vet', lonelyVet]]) {
+            const r = await call('GET', `/prescriptions/consultation/${certConsult2}`, u.token);
+            check(r.status === 403 && plain(r), `${who} read a consultation's prescriptions: ${brief(r)}`);
+          }
+          const target = idOf(await works('a prescription to stop', 'POST', '/prescriptions', certVet.token, screenRx({ petOwnerId: cOwner.id, animalId: cDog })));
+          const target2 = idOf(await works('a second prescription to stop', 'POST', '/prescriptions', certVet.token, screenRx({ petOwnerId: cOwner.id, animalId: cDog })));
+          const act = (x) => () => JSON.stringify(rows(`SELECT is_active FROM ${S}.prescriptions WHERE id = '${x}'`));
+          journey('P stopping a prescription: only its writer or an admin');
+          for (const [who, u] of [['the pet owner', cOwner], ['another vet', lonelyVet], ['a stranger', stranger], ['another connected vet', bookVet]]) await unchanged(`${who} stops it`, act(target), 'PUT', `/prescriptions/${target}/deactivate`, u.token);
+          await works('the prescriber stops it', 'PUT', `/prescriptions/${target}/deactivate`, certVet.token);
+          await works('an admin stops one', 'PUT', `/prescriptions/${target2}/deactivate`, admin.token);
+          check(rows(`SELECT bool_or(is_active) AS a FROM ${S}.prescriptions WHERE id IN ('${target}','${target2}')`)[0].a === false, 'deactivation not saved');
+          journey('P links a prescription may not carry');
+          const ps = state('prescriptions');
+          for (const [label, body] of [['another vet\'s consultation', screenRx({ consultationId: consultId, petOwnerId: cOwner.id, animalId: cDog })], ['an unrelated farm\'s batch cycle', screenRx({ groupId: a.g2, cycleId: uuid() }, [foodLine])],
+            ['a stranger\'s animal', screenRx({ animalId: dog })], ['another farm\'s group', screenRx({ groupId: b.g1 }, [foodLine])]]) {
+            await unchanged(label, ps, 'POST', '/prescriptions', certVet.token, body);
+          }
+        }
+
+        // ── farm health records: HerdMedicalManagement and MedicalRecords payloads ──
+        const hFarmer = fa; const hWorker = await signUp('farmer');
+        sql(`INSERT INTO enterprise_members (enterprise_id, user_id, role) VALUES ('${A}', '${hWorker.id}', 'worker')`);
+        const hCow = idOf(await works('farm animal for health records', 'POST', '/animals', fa.token, { name: 'Q Health Cow', species: 'Cattle', gender: 'female', enterpriseId: A }));
+        for (const [who, u] of [['farmer', hFarmer], ['farm worker', hWorker]]) {
+          journey(`R ${who} adds health records, vaccinations and lab results with the screen payloads`);
+          await works('herd screen: animal record', 'POST', '/medical-records', u.token, { animalId: hCow, recordType: 'diagnosis', title: 'Herd screen record', content: 'x', severity: 'normal', eventDate: today, medications: [{ name: 'A' }, { name: 'B' }] });
+          await works('herd screen: group record', 'POST', '/medical-records', u.token, { groupId: a.g1, recordType: 'diagnosis', title: 'Herd screen group record', content: 'x', severity: 'normal', eventDate: today, headCountTreated: 5, affectedCount: 2, mortalityCount: 0 });
+          await works('herd screen: animal vaccination', 'POST', '/vaccinations', u.token, { animalId: hCow, vaccineName: 'FMD', dateAdministered: today });
+          await works('herd screen: group vaccination', 'POST', '/vaccinations', u.token, { groupId: a.g1, headCountTreated: 40, vaccineName: 'FMD', dateAdministered: today });
+          await works('herd screen: lab result', 'POST', '/lab-results', u.token, { animalId: hCow, testName: 'Blood', testDate: today, status: 'pending' });
+          await works('records page: record', 'POST', '/medical-records', u.token, { recordType: 'diagnosis', severity: 'normal', title: 'Records page', content: 'x', animalId: hCow });
+          const protos = (await call('GET', '/vaccine-protocols?species=Cattle', u.token)).json?.data;
+          const proto = (Array.isArray(protos) ? protos : protos?.protocols || [])[0];
+          if (proto) await works('records page: vaccination from a protocol', 'POST', '/vaccinations', u.token, { dateAdministered: today, protocolId: proto.id, vaccineName: proto.name, vaccineType: proto.vaccineCategory, dosage: proto.dosageMl || '', nextDueDate: '', animalId: hCow });
+          await works('records page: lab result', 'POST', '/lab-results', u.token, { testName: 'Milk test', testDate: today, animalId: hCow });
+          await works('vaccine plan panel: dose given', 'POST', '/vaccinations', u.token, { animalId: hCow, vaccineName: 'HS', dateAdministered: today });
+          if (cycleId) await works('record on the herd\'s own batch cycle', 'POST', '/medical-records', u.token, { groupId: a.g1, cycleId, recordType: 'diagnosis', title: 'Own cycle', content: 'x' });
+        }
+        journey('R links a health record may not carry (cycle and consultation)');
+        {
+          const bc = await works('farm B opens its own batch cycle', 'POST', `/animal-groups/${b.g1}/cycles`, fb.token, { name: 'QB SECRET CYCLE', placedCount: 7 });
+          const bCycle = idOf(bc);
+          const rs = state('medical_records', 'vaccination_records', 'lab_results');
+          for (const [url, body] of [['/medical-records', { animalId: hCow, recordType: 'diagnosis', title: 't', content: 'c' }], ['/vaccinations', { animalId: hCow, vaccineName: 'X', dateAdministered: today }], ['/lab-results', { animalId: hCow, testName: 'T', testDate: today }]]) {
+            if (url !== '/lab-results') await unchanged(`${url} with another farm's batch cycle`, rs, 'POST', url, fa.token, { ...body, cycleId: bCycle });
+            await unchanged(`${url} with another person's consultation`, rs, 'POST', url, fa.token, { ...body, consultationId: consultId });
+            await unchanged(`${url} with a made-up consultation`, rs, 'POST', url, fa.token, { ...body, consultationId: uuid() });
+          }
+          journey('R2 group health numbers stay with the group');
+          const hm = await call('GET', `/animal-groups/${a.g1}/health-metrics?cycleId=${bCycle}`, fa.token);
+          check(!JSON.stringify(hm.json || {}).includes('QB SECRET CYCLE') && !JSON.stringify(hm.json || {}).includes(bCycle), `another farm's cycle shows in this group's health numbers: ${brief(hm)}`);
+          const own = await call('GET', `/animal-groups/${a.g1}/health-metrics?cycleId=${cycleId}`, fa.token);
+          check(own.status === 200, `own cycle health numbers: ${brief(own)}`);
+        }
+
+        journey('S a vet manages their own schedule with the screen payloads');
+        const sVet = await mkVet(); const sOther = await mkVet();
+        await works('weekly schedule', 'POST', '/schedules', sVet.token, { dayOfWeek: 'monday', startTime: '09:00', endTime: '17:00', slotDurationMinutes: 30, isAvailable: true });
+        await works('copy a day', 'POST', '/schedules', sVet.token, { dayOfWeek: 'tuesday', startTime: '09:00', endTime: '17:00', slotDuration: 30 });
+        await works('date override', 'POST', '/schedules/date-overrides', sVet.token, { overrideDate: inDays(20), overrideType: 'unavailable' });
+        await works('custom-hours override', 'POST', '/schedules/date-overrides', sVet.token, { overrideDate: inDays(21), overrideType: 'custom_hours', startTime: '09:00', endTime: '12:00', slotDuration: 30, reason: 'half day' });
+        await works('vacation (bulk)', 'POST', '/schedules/date-overrides/bulk', sVet.token, { dates: [inDays(30), inDays(31)], overrideType: 'unavailable', reason: 'Vacation / Leave' });
+        await works('blocked time', 'POST', '/schedules/blocked-slots', sVet.token, { blockDate: inDays(22), isRecurring: false, startTime: '12:00', endTime: '13:00' });
+        await works('recurring blocked time', 'POST', '/schedules/blocked-slots', sVet.token, { recurringDay: 'friday', isRecurring: true, startTime: '02:00', endTime: '03:00' }); // 02:00 so no journey's booking (09:00 and later) falls in it on whatever weekday the suite runs
+        await works('naming yourself is fine', 'POST', '/schedules/blocked-slots', sVet.token, { veterinarianId: sVet.id, blockDate: inDays(23), startTime: '12:00', endTime: '13:00' });
+        await works('admin sets another vet\'s override', 'POST', '/schedules/date-overrides', admin.token, { veterinarianId: sVet.id, overrideDate: inDays(25), overrideType: 'unavailable' });
+        journey('S nobody writes or deletes another vet\'s schedule');
+        {
+          const ss = state('vet_schedules', 'vet_date_overrides', 'vet_blocked_slots');
+          for (const [url, body] of [['/schedules', { dayOfWeek: 'wednesday', startTime: '09:00', endTime: '10:00' }], ['/schedules/date-overrides', { overrideDate: inDays(40), overrideType: 'unavailable' }],
+            ['/schedules/date-overrides/bulk', { dates: [inDays(41)], overrideType: 'unavailable' }], ['/schedules/blocked-slots', { blockDate: inDays(42), startTime: '12:00', endTime: '13:00' }]]) {
+            for (const [who, u] of [['another vet', sOther], ['a pet owner', stranger]]) await unchanged(`${who} POST ${url} naming the vet`, ss, 'POST', url, u.token, { ...body, veterinarianId: sVet.id });
+          }
+          for (const [table, url] of [['vet_schedules', '/schedules/'], ['vet_date_overrides', '/schedules/date-overrides/'], ['vet_blocked_slots', '/schedules/blocked-slots/']]) {
+            const rid = rows(`SELECT id FROM ${S}.${table} WHERE veterinarian_id = '${sVet.id}' LIMIT 1`)[0]?.id;
+            const before = ss(); const r = await call('DELETE', url + rid, sOther.token);
+            check(r.status >= 400 && ss() === before, `another vet deleted a ${table} row: ${brief(r)}`);
+            if (table === 'vet_schedules') { const u2 = await call('PUT', url + rid, sOther.token, { startTime: '01:00' }); check(u2.status >= 400 && ss() === before, `another vet edited a schedule: ${brief(u2)}`); }
+          }
+        }
+
+        journey('BK owner and farm worker booking with the screen payloads');
+        {
+          const screenBooking = (extra, t) => ({ veterinarianId: sVet.id, scheduledDate: inDays(9), timeSlotStart: t, timeSlotEnd: '23:59', bookingType: 'video_call', priority: 'normal', reasonForVisit: 'Routine check', ...extra });
+          await works('pet owner books own dog', 'POST', '/bookings', cOwner.token, screenBooking({ animalId: cDog }, '09:00'));
+          await works('farm owner books one farm animal', 'POST', '/bookings', fa.token, screenBooking({ animalId: hCow }, '09:05'));
+          await works('farm owner books a herd (farm mode)', 'POST', '/bookings', fa.token, screenBooking({ enterpriseId: A, groupId: a.g1 }, '09:10'));
+          await works('farm owner books a farm animal (farm mode)', 'POST', '/bookings', fa.token, screenBooking({ enterpriseId: A, animalId: hCow }, '09:15'));
+          await works('farm worker books one farm animal', 'POST', '/bookings', hWorker.token, screenBooking({ animalId: hCow }, '09:20'));
+          await works('hospital booking screen payload', 'POST', '/bookings', cOwner.token, { veterinarianId: sVet.id, scheduledDate: inDays(9), timeSlotStart: '09:25', timeSlotEnd: '23:59', bookingType: 'in_person', priority: 'normal', reasonForVisit: 'Check', animalId: cDog });
+          const wf = await call('POST', '/bookings', hWorker.token, screenBooking({ enterpriseId: A, groupId: a.g1 }, '09:30'));
+          note(`BK: farm worker booking in farm mode (enterpriseId + groupId) -> HTTP ${wf.status} ${JSON.stringify(wf.json || {}).slice(0, 160)}`);
+          check(wf.status === 201, `farm worker booking a herd in farm mode (screen payload {enterpriseId, groupId}): ${brief(wf)}`);
+          const bs = state('bookings');
+          await unchanged('farm viewer books a farm animal', bs, 'POST', '/bookings', viewer.token, screenBooking({ animalId: hCow }, '09:35'));
+        }
+
+        journey('Q the vet profile page and earnings: payout details are private');
+        {
+          if (!rows(`SELECT 1 AS x FROM ${S}.vet_profiles WHERE user_id = '${sVet.id}'`)[0]) sql(`INSERT INTO vet_profiles (user_id, license_number) VALUES ('${sVet.id}', 'VERIFY-LIC-6Q')`);
+          await works('VetEarnings saves payout details', 'PUT', '/vet-profiles', sVet.token, { payoutAccountName: 'QPAYNAME', payoutAccountNumber: '998877665544', payoutIfsc: 'HDFC0001234', payoutUpi: 'qpay@upi' });
+          sql(`UPDATE vet_profiles SET gstin = '29ABCDE1234F1Z5' WHERE user_id = '${sVet.id}'`);
+          const secrets = ['QPAYNAME', '998877665544', 'HDFC0001234', 'qpay@upi', '29ABCDE1234F1Z5'];
+          for (const [label, u, url] of [['VetEarnings (own, /me)', sVet, '/vet-profiles/me'], ['own profile by id', sVet, `/vet-profiles/${sVet.id}`], ['admin by id', admin, `/vet-profiles/${sVet.id}`]]) {
+            const r = await call('GET', url, u.token);
+            check(r.status === 200 && secrets.every((x) => JSON.stringify(r.json).includes(x)), `${label} no longer shows the payout details: ${brief(r)}`);
+          }
+          for (const [label, u, url] of [['pet owner profile page', cOwner, `/vet-profiles/${sVet.id}`], ['another vet', sOther, `/vet-profiles/${sVet.id}`], ['vet list (pet owner)', cOwner, '/vet-profiles?limit=100'], ['vet list search', stranger, '/vet-profiles?search=Queue&limit=100']]) {
+            const r = await call('GET', url, u.token);
+            const leaked = secrets.filter((x) => JSON.stringify(r.json || {}).includes(x));
+            check(r.status === 200 && leaked.length === 0, `${label} (GET ${url}) shows ${leaked.join(', ') || brief(r)}`);
+          }
+        }
+
+        journey('M a missed appointment rescheduled by the same vet connects again');
+        {
+          const mv = await mkVet(); const md = await newDog('Q Missed Dog');
+          const bid = book(victim.id, mv.id, 'animal_id', md, 'missed', 1);
+          const pre = await call('GET', `/certificates/animal/${md}`, mv.token);
+          check(pre.status === 403, `a missed appointment still opens the animal (HTTP ${pre.status})`);
+          const r = await works('the vet reschedules the missed appointment', 'PUT', `/bookings/${bid}/reschedule`, mv.token, { scheduledDate: inDays(4), timeSlotStart: '16:00', timeSlotEnd: '23:59' });
+          const post = await call('GET', `/certificates/animal/${md}`, mv.token);
+          check(post.status === 200, `after rescheduling the vet cannot open the animal: ${brief(post)}`);
+          if (idOf(r)) await works('and opens the consultation from the new appointment', 'POST', '/consultations', mv.token, cons(mv.id, { bookingId: idOf(r) }));
+        }
+
+        for (const openFirst of [false, true]) {
+          journey(`M2 owner moves an appointment to another vet: the old vet loses everything${openFirst ? ' (consultation already opened)' : ''}`);
+          const mo = await signUp('farmer'); const oldVet = await mkVet(); const newVet = await mkVet();
+          const ent = uuid(); sql(`INSERT INTO enterprises (id, name, enterprise_type, owner_id) VALUES ('${ent}', 'Verify Q Move Farm', 'dairy', '${mo.id}')`);
+          const grp = uuid(); sql(`INSERT INTO animal_groups (id, enterprise_id, name, group_type, species, management_mode, current_count) VALUES ('${grp}', '${ent}', 'Q Move Herd', 'herd', 'Cattle', 'batch', 10)`);
+          const an = idOf(await works('owner registers an animal', 'POST', '/animals', mo.token, { name: 'Q Move Cow', species: 'Cattle', gender: 'female' }));
+          const made = [];
+          for (const [subject, extra, t] of [['animal', { animalId: an }, '10:00'], ['herd', { enterpriseId: ent, groupId: grp }, '10:30']]) {
+            const bid = idOf(await works(`owner books the old vet (${subject})`, 'POST', '/bookings', mo.token, { veterinarianId: oldVet.id, scheduledDate: inDays(openFirst ? 11 : 12), timeSlotStart: t, timeSlotEnd: '23:59', bookingType: 'video_call', reasonForVisit: 'Routine check', ...extra }));
+            await works('old vet confirms', 'PUT', `/bookings/${bid}/confirm`, oldVet.token, {});
+            if (openFirst) await works('old vet opens the consultation', 'POST', '/consultations', oldVet.token, cons(oldVet.id, { bookingId: bid }));
+            made.push([bid, subject, t]);
+          }
+          const probe = async (u) => ({
+            animal: (await call('GET', `/certificates/animal/${an}`, u.token)).status,
+            herd: (await call('GET', `/animal-groups/${grp}/health-metrics`, u.token)).status,
+            herdList: JSON.stringify((await call('GET', '/vet/animal-groups', u.token)).json || {}).includes(grp),
+            picker: ((await call('GET', '/prescriptions/patients?limit=500', u.token)).json?.data?.users || []).some((x) => x.id === mo.id),
+            clientAnimals: (await call('GET', `/animals?ownerId=${mo.id}`, u.token)).status,
+          });
+          const before = await probe(oldVet);
+          check(before.animal === 200 && before.herd === 200 && before.herdList && before.picker && before.clientAnimals === 200, `old vet should have access before the move: ${JSON.stringify(before)}`);
+          for (const [bid, subject, t] of made) await works(`owner moves the ${subject} appointment to the new vet`, 'PUT', `/bookings/${bid}/reschedule`, mo.token, { scheduledDate: inDays(openFirst ? 13 : 14), timeSlotStart: t, timeSlotEnd: '23:59', veterinarianId: newVet.id });
+          const after = await probe(oldVet);
+          check(after.animal === 403 && after.herd === 403 && !after.herdList && !after.picker && after.clientAnimals === 403, `old vet keeps access after the move: ${JSON.stringify(after)}`);
+          const rx0 = count('prescriptions');
+          const orx = await call('POST', '/prescriptions', oldVet.token, screenRx({ animalId: an }, [foodLine]));
+          check(orx.status === 403 && count('prescriptions') === rx0, `old vet can still prescribe for the animal: ${brief(orx)}`);
+          const orxg = await call('POST', '/prescriptions', oldVet.token, screenRx({ groupId: grp }, [foodLine]));
+          check(orxg.status === 403 && count('prescriptions') === rx0, `old vet can still prescribe for the herd: ${brief(orxg)}`);
+          const nv = await probe(newVet);
+          check(nv.animal === 200 && nv.picker, `new vet should have the animal and the client: ${JSON.stringify(nv)}`);
+        }
+
+        journey('H2 access that came from a consent ends when the owner revokes it');
+        for (const sealedAnimal of [false, true]) {
+          const kv = await mkVet(); const kd = await newDog('Q Keep Dog');
+          if (sealedAnimal) seal(kd);
+          const g = await works('owner grants consent with notes', 'POST', '/patient-consent', victim.token, { animalId: kd, grantedToUserId: kv.id, consentScope: 'full_history', allowView: true, allowCreateNotes: true });
+          const self = await call('POST', '/consultations', kv.token, cons(kv.id, { animalId: kd }));
+          await works('owner revokes', 'DELETE', `/patient-consent/${idOf(g)}`, victim.token, { reason: 'done' });
+          const after = await rd(kv, kd);
+          check(after.status === 403, `${sealedAnimal ? 'private animal' : 'ordinary animal'}: the consent was revoked but the vet still reads it (HTTP ${after.status}) after making their own consultation (HTTP ${self.status})  [POST /consultations {veterinarianId: self, animalId} while consented]`);
+        }
+        journey('H2 access that came from the farm team ends when the vet is removed');
+        {
+          const tv = await mkVet();
+          sql(`INSERT INTO enterprise_members (enterprise_id, user_id, role) VALUES ('${A}', '${tv.id}', 'farm_vet')`);
+          const self = await call('POST', '/consultations', tv.token, cons(tv.id, { groupId: a.g2 }));
+          const selfA = await call('POST', '/consultations', tv.token, cons(tv.id, { animalId: hCow }));
+          sql(`UPDATE enterprise_members SET is_active = false WHERE enterprise_id = '${A}' AND user_id = '${tv.id}'`);
+          const g = await call('GET', `/animal-groups/${a.g2}/health-metrics`, tv.token);
+          check(g.status === 403, `removed farm vet still reads the herd (HTTP ${g.status}) after making their own consultation (HTTP ${self.status})  [POST /consultations {veterinarianId: self, groupId}]`);
+          const an = await rd(tv, hCow);
+          check(an.status === 403, `removed farm vet still reads the animal (HTTP ${an.status}) after making their own consultation (HTTP ${selfA.status})  [POST /consultations {veterinarianId: self, animalId}]`);
+        }
+
+        journey('L the list route that asks the older private rule itself (pending enrolment)');
+        {
+          const pd = await newDog('Q Pending List Dog'); const pn = uuid(); const eager = await mkVet(); const bv = await mkVet();
+          book(victim.id, bv.id, 'animal_id', pd);
+          await works('a booked vet writes a record', 'POST', '/medical-records', bv.token, { animalId: pd, recordType: 'diagnosis', title: 'Q PENDING SECRET', content: 'x' });
+          sql(`INSERT INTO hospital_networks (id, name) VALUES ('${pn}', 'Verify Q Pending List Network')`);
+          sql(`INSERT INTO hospital_network_members (network_id, user_id, network_role) VALUES ('${pn}', '${eager.id}', 'hospital_staff')`);
+          seal(pd, pn, 'pending_consent');
+          const l = await call('GET', `/medical-records?animalId=${pd}`, eager.token);
+          check(!JSON.stringify(l.json || {}).includes('Q PENDING SECRET'), `network member listed the medical records before the owner accepted the enrolment (HTTP ${l.status})  [GET /medical-records?animalId=]`);
+          for (const url of reads2(pd)) { const r = await call('GET', url, eager.token); check(r.status === 403, `pending enrolment: ${url} -> HTTP ${r.status}`); }
+          const nu = await call('GET', `/nutrition/animals/${pd}`, eager.token);
+          check(nu.status === 403, `pending enrolment: nutrition -> HTTP ${nu.status}`);
+        }
+
+        journey('T movement trail');
+        {
+          await works('owner trail of an own animal', 'GET', `/geospatial/animals/${priv}/trail`, victim.token);
+          await works('farmer records a location with a zone', 'POST', `/enterprises/${A}/geospatial/events`, fa.token, { latitude: 10.1, longitude: 76.1, animalId: a.cow, zoneId: a.zone });
+          const tr = await works('farmer reads the trail', 'GET', `/geospatial/animals/${a.cow}/trail`, fa.token);
+          check(JSON.stringify(tr.json || {}).includes('10.1') && JSON.stringify(tr.json || {}).includes('QA zone'), `the trail lacks the point or the zone name: ${brief(tr)}`);
+        }
+
+        journey('X pharmacy: what was sent back can be opened and decided again');
+        if (netRxId) {
+          const list = async (u, q = '') => call('GET', `/pharmacies/${ph1}/pending-prescriptions${q}`, u.token);
+          const sb = await list(pharm, '?view=sent_back');
+          check(sb.status === 200 && (sb.json || []).some((x) => x.id === netRxId), `sent_back view lacks the prescription the pharmacist asked about: ${brief(sb)}`);
+          const pq = await list(pharm);
+          check(!(pq.json || []).some((x) => x.id === netRxId), 'the sent-back prescription is also in the waiting queue');
+          for (const [who, u] of [['another network pharmacist', pharmOther], ['stranger', stranger], ['pet owner', victim]]) { const r = await list(u, '?view=sent_back'); check(r.status === 403 && plain(r), `${who} on sent_back: ${brief(r)}`); }
+          await works('pharmacist approves it now', 'POST', `/prescriptions/${netRxId}/review`, pharm.token, { review_status: 'approved' });
+          const sb2 = await list(pharm, '?view=sent_back');
+          check(!(sb2.json || []).some((x) => x.id === netRxId), 'still in sent_back after approval');
+        } else check(false, 'no network prescription from section D');
+
+        // ═════════ ROUND 4: nothing a vet creates alone gives access; farm booking roles; consent; days off; socket ═════════
+        const R4 = {};
+        const mkFarm = async (tag) => {
+          const owner = await signUp('farmer');
+          const ent = uuid(); const herd = uuid();
+          sql(`INSERT INTO enterprises (id, name, enterprise_type, owner_id) VALUES ('${ent}', 'Verify Q4 ${tag}', 'dairy', '${owner.id}')`);
+          sql(`INSERT INTO animal_groups (id, enterprise_id, name, group_type, species, management_mode, current_count) VALUES ('${herd}', '${ent}', 'Q4 ${tag} Herd', 'herd', 'Cattle', 'batch', 12)`);
+          const mkCow = async (name) => idOf(await works(`${tag}: ${name}`, 'POST', '/animals', owner.token, { name, species: 'Cattle', gender: 'female', enterpriseId: ent }));
+          return { owner, ent, herd, cow: await mkCow(`Q4 ${tag} Cow`), cow2: await mkCow(`Q4 ${tag} Cow Two`), mkCow };
+        };
+        const member = (ent, u, role) => sql(`INSERT INTO enterprise_members (enterprise_id, user_id, role) VALUES ('${ent}', '${u.id}', '${role}')`);
+        const removeMember = (ent, u) => sql(`UPDATE enterprise_members SET is_active = false WHERE enterprise_id = '${ent}' AND user_id = '${u.id}'`);
+        const rxLine = { name: 'Q4 Drug', dosage: '1', frequency: 'Once daily', treatmentDays: 1, withdrawalMilkDays: 0, withdrawalMeatDays: 0, withdrawalNone: true };
+        const rxReq = (extra) => ({ diagnosis: 'Q4', instructions: '', medications: [rxLine], ...extra });
+        // Everything a vet could reach about one animal and / or one herd.
+        const reach = async (v, animal, herd) => {
+          const open = [];
+          const get = async (label, url, test = (r) => r.status === 200) => { const r = await call('GET', url, v.token); if (test(r)) open.push(label); };
+          if (animal) {
+            await get('animal file', `/animals/${animal}`);
+            await get('certificates', `/certificates/animal/${animal}`);
+            await get('record stats', `/medical-records/stats?animalId=${animal}`);
+            await get('nutrition', `/nutrition/animals/${animal}`);
+            await get('nutrition list', '/nutrition/animals?limit=500', (r) => r.status === 200 && JSON.stringify(r.json).includes(animal));
+            await get('my patients list', '/animals?view=patients&limit=500', (r) => r.status === 200 && JSON.stringify(r.json).includes(animal));
+            const m = count('medical_records');
+            await call('POST', '/medical-records', v.token, { animalId: animal, recordType: 'follow_up', title: 'Q4 probe', content: 'x' });
+            if (count('medical_records') !== m) open.push('WRITES a medical record');
+            const p = count('prescriptions');
+            await call('POST', '/prescriptions', v.token, rxReq({ animalId: animal }));
+            if (count('prescriptions') !== p) open.push('PRESCRIBES for the animal');
+          }
+          if (herd) {
+            await get('herd numbers', `/animal-groups/${herd}/health-metrics`);
+            await get('herd list', '/vet/animal-groups', (r) => r.status === 200 && JSON.stringify(r.json).includes(herd));
+            const p = count('prescriptions');
+            await call('POST', '/prescriptions', v.token, rxReq({ groupId: herd }));
+            if (count('prescriptions') !== p) open.push('PRESCRIBES for the herd');
+          }
+          return open;
+        };
+        const nothing = async (label, v, animal, herd) => { const o = await reach(v, animal, herd); check(o.length === 0, `${label}: the vet still has: ${o.join(', ')}`); };
+        const has = async (label, v, animal, herd) => {
+          const checks = [];
+          if (animal) checks.push(['animal file', `/animals/${animal}`], ['certificates', `/certificates/animal/${animal}`], ['record stats', `/medical-records/stats?animalId=${animal}`], ['nutrition', `/nutrition/animals/${animal}`]);
+          if (herd) checks.push(['herd numbers', `/animal-groups/${herd}/health-metrics`]);
+          for (const [what, url] of checks) { const r = await call('GET', url, v.token); check(r.status === 200, `${label}: the vet should have ${what}: ${brief(r)}`); }
+          if (animal) { const r = await call('GET', '/animals?view=patients&limit=500', v.token); check(JSON.stringify(r.json || {}).includes(animal), `${label}: the animal is missing from the vet's patients list (${r.status})`); const n = await call('GET', '/nutrition/animals?limit=500', v.token); check(JSON.stringify(n.json || {}).includes(animal), `${label}: the animal is missing from the vet's nutrition list (${n.status})`); }
+          if (herd) { const r = await call('GET', '/vet/animal-groups', v.token); check(JSON.stringify(r.json || {}).includes(herd), `${label}: the herd is missing from the vet's herd list`); }
+        };
+        let tN = 0;
+        const tslot = () => { const m = 9 * 60 + 5 * tN++; const f = (x) => `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`; return { timeSlotStart: f(m), timeSlotEnd: f(m + 5) }; };
+        const bk = (vet, extra, k = 15) => ({ veterinarianId: vet.id, scheduledDate: inDays(k), ...tslot(), bookingType: 'video_call', priority: 'normal', reasonForVisit: 'Round four check', ...extra });
+
+        journey('A consent: a self-opened consultation gives nothing after the consent is revoked');
+        for (const sealedAnimal of [false, true]) {
+          const F = await mkFarm(sealedAnimal ? 'ConsentSealed' : 'Consent'); const v = await mkVet();
+          if (sealedAnimal) seal(F.cow);
+          const g = await works('owner grants consent with notes', 'POST', '/patient-consent', F.owner.token, { animalId: F.cow, grantedToUserId: v.id, consentScope: 'full_history', allowView: true, allowCreateNotes: true });
+          const self = await call('POST', '/consultations', v.token, cons(v.id, { animalId: F.cow }));
+          await call('POST', '/consultations', v.token, cons(v.id, { animalId: F.cow, petOwnerId: F.owner.id }));
+          const selfB = await call('POST', '/bookings', v.token, bk(v, { animalId: F.cow }));
+          check(selfB.status === 403 && plain(selfB), `a vet with consent booked themselves: ${brief(selfB)}`);
+          await works('owner revokes', 'DELETE', `/patient-consent/${idOf(g)}`, F.owner.token, { reason: 'done' });
+          await nothing(`${sealedAnimal ? 'private' : 'ordinary'} animal after revoke (self consultation HTTP ${self.status})`, v, F.cow, null);
+          const pk = await call('GET', '/prescriptions/patients?limit=500', v.token);
+          check(!JSON.stringify(pk.json || {}).includes(F.owner.id), 'the owner is in the vet\'s patient picker after the consent ended');
+        }
+
+        journey('A farm team: a farm vet\'s self-opened consultations give nothing after removal');
+        {
+          const F = await mkFarm('TeamConsult'); const v = await mkVet(); member(F.ent, v, 'farm_vet');
+          await works('farm vet opens a herd consultation alone', 'POST', '/consultations', v.token, cons(v.id, { groupId: F.herd }));
+          await works('farm vet opens an animal consultation alone', 'POST', '/consultations', v.token, cons(v.id, { animalId: F.cow }));
+          for (const url of [`/animals/${F.cow}`, `/certificates/animal/${F.cow}`, `/animal-groups/${F.herd}/health-metrics`]) { const r = await call('GET', url, v.token); check(r.status === 200, `while on the team the farm vet should reach ${url}: ${brief(r)}`); }
+          const mp = await call('GET', '/animals?view=patients&limit=500', v.token);
+          note(`A team: farm vet's "my patients" lists the cow after their own consultation: ${JSON.stringify(mp.json || {}).includes(F.cow)}`);
+          removeMember(F.ent, v);
+          await nothing('after removal', v, F.cow, F.herd);
+        }
+
+        journey('A farm team: a farm vet\'s self-BOOKINGS give nothing after removal');
+        {
+          const F = await mkFarm('TeamBook'); const v = await mkVet(); member(F.ent, v, 'farm_vet');
+          const made = [];
+          for (const [label, extra] of [['animal', { animalId: F.cow }], ['animal in farm mode', { enterpriseId: F.ent, animalId: F.cow2 }], ['herd in farm mode', { enterpriseId: F.ent, groupId: F.herd }], ['herd by id only', { groupId: F.herd }]]) {
+            const r = await call('POST', '/bookings', v.token, bk(v, extra));
+            if (r.status === 201) made.push([label, idOf(r)]);
+            else note(`A self-booking (${label}) -> HTTP ${r.status} ${msgOf(r).slice(0, 100)}`);
+          }
+          for (const [label, bid] of made) {
+            await call('PUT', `/bookings/${bid}/confirm`, v.token, {});
+            const c = await call('POST', '/consultations', v.token, cons(v.id, { bookingId: bid }));
+            if (c.status >= 400) note(`A consultation from own booking (${label}) -> HTTP ${c.status}`);
+          }
+          check(made.length > 0, 'no self-booking could be made, so the case proves nothing');
+          removeMember(F.ent, v);
+          await nothing('animal booked by the vet, after removal', v, F.cow, F.herd);
+          await nothing('second animal, after removal', v, F.cow2, null);
+          sql(`UPDATE bookings SET status = 'completed', updated_at = NOW() WHERE veterinarian_id = '${v.id}'`);
+          await nothing('after the vet\'s own bookings are completed', v, F.cow, F.herd);
+          const pk = await call('GET', '/prescriptions/patients?limit=500', v.token);
+          check(!JSON.stringify(pk.json || {}).includes(F.owner.id), 'the farm owner is in the removed vet\'s patient picker');
+        }
+
+        journey('A self-booking, then the animal becomes hospital-private (the older private rule)');
+        {
+          const F = await mkFarm('SealAfter'); const v = await mkVet(); member(F.ent, v, 'farm_vet');
+          const r = await works('farm vet books themselves on a farm animal', 'POST', '/bookings', v.token, bk(v, { animalId: F.cow }));
+          if (idOf(r)) await call('PUT', `/bookings/${idOf(r)}/confirm`, v.token, {});
+          removeMember(F.ent, v); seal(F.cow);
+          await nothing('removed farm vet with an own booking on a now-private animal', v, F.cow, null);
+          const lst = await call('GET', `/medical-records?animalId=${F.cow}`, v.token);
+          const sealedRec = rows(`SELECT COUNT(*)::int AS n FROM ${S}.medical_records WHERE animal_id = '${F.cow}'`)[0].n;
+          note(`A5: record list for the removed vet on the private animal -> HTTP ${lst.status}, ${(lst.json?.data?.records || []).length} of ${sealedRec} record(s)`);
+        }
+
+        journey('A hospital network: a member\'s self-opened work gives nothing after leaving');
+        for (const sealedAnimal of [false, true]) {
+          const F = await mkFarm(sealedAnimal ? 'NetSealed' : 'Net'); const v = await mkVet(); const nid = uuid();
+          sql(`INSERT INTO hospital_networks (id, name) VALUES ('${nid}', 'Verify Q4 Net')`);
+          sql(`INSERT INTO hospital_network_members (network_id, user_id, network_role) VALUES ('${nid}', '${v.id}', 'hospital_staff')`);
+          sql(`INSERT INTO animal_care_contexts (animal_id, network_id, visibility, is_active, enrollment_status) VALUES ('${F.cow}', '${nid}', '${sealedAnimal ? 'private' : 'network_only'}', true, 'active')`);
+          const rd0 = await call('GET', `/certificates/animal/${F.cow}`, v.token);
+          check(rd0.status === 200, `member should read while enrolled and employed: ${brief(rd0)}`);
+          const self = await call('POST', '/consultations', v.token, cons(v.id, { animalId: F.cow }));
+          const selfB = await call('POST', '/bookings', v.token, bk(v, { animalId: F.cow }));
+          check(selfB.status === 403 && plain(selfB), `a network member booked themselves: ${brief(selfB)}`);
+          sql(`UPDATE hospital_network_members SET is_active = false WHERE network_id = '${nid}' AND user_id = '${v.id}'`);
+          await nothing(`${sealedAnimal ? 'private' : 'network-only'} animal after leaving the network (self consultation HTTP ${self.status})`, v, F.cow, null);
+        }
+
+        journey('A re-pointing a consultation to another animal');
+        {
+          const F = await mkFarm('Repoint'); const v = await mkVet(); member(F.ent, v, 'farm_vet');
+          const own = idOf(await works('farm vet opens a consultation on cow one', 'POST', '/consultations', v.token, cons(v.id, { animalId: F.cow })));
+          const row = (c) => () => JSON.stringify(rows(`SELECT animal_id, user_id, created_by, veterinarian_id FROM ${S}.consultations WHERE id = '${c}'`));
+          await unchanged('farm vet re-points their own consultation to cow two', row(own), 'PUT', `/consultations/${own}`, v.token, { animalId: F.cow2 });
+          await unchanged('the same without hyphens', row(own), 'PUT', `/consultations/${own}`, v.token, { animalId: F.cow2.replace(/-/g, '') }, [403, 400]);
+          removeMember(F.ent, v);
+          await nothing('cow two after removal', v, F.cow2, null);
+          const v2 = await mkVet();
+          const bid = idOf(await works('owner books the vet about cow one', 'POST', '/bookings', F.owner.token, bk(v2, { animalId: F.cow })));
+          await works('vet confirms', 'PUT', `/bookings/${bid}/confirm`, v2.token, {});
+          const c2 = idOf(await works('vet opens it from the appointment', 'POST', '/consultations', v2.token, cons(v2.id, { bookingId: bid })));
+          await unchanged('booked vet re-points the consultation to the owner\'s other cow', row(c2), 'PUT', `/consultations/${c2}`, v2.token, { animalId: F.cow2 });
+          await works('vet may still save the same animal id with notes', 'PUT', `/consultations/${c2}`, v2.token, { animalId: F.cow, notes: 'same animal' });
+          const v3 = await mkVet(); const third = await F.mkCow('Q4 Repoint Cow Three');
+          const oc = idOf(await works('owner opens a consultation naming a vet about cow one', 'POST', '/consultations', F.owner.token, cons(v3.id, { animalId: F.cow })));
+          await unchanged('that vet re-points the owner\'s consultation', row(oc), 'PUT', `/consultations/${oc}`, v3.token, { animalId: third });
+          await works('legitimate: the OWNER re-points their own consultation', 'PUT', `/consultations/${oc}`, F.owner.token, { animalId: third });
+          await has('after the owner re-pointed it', v3, third, null);
+        }
+
+        journey('A an appointment that names no animal: an animal the vet types in gives nothing later');
+        {
+          const F = await mkFarm('NoAnimal'); const v = await mkVet();
+          const bid = idOf(await works('owner books the vet with no animal', 'POST', '/bookings', F.owner.token, bk(v, {})));
+          await works('vet confirms', 'PUT', `/bookings/${bid}/confirm`, v.token, {});
+          const g = await works('owner grants a temporary consent on a cow', 'POST', '/patient-consent', F.owner.token, { animalId: F.cow, grantedToUserId: v.id, consentScope: 'full_history', allowView: true, allowCreateNotes: true });
+          const c = await call('POST', '/consultations', v.token, cons(v.id, { bookingId: bid, animalId: F.cow }));
+          await works('owner revokes', 'DELETE', `/patient-consent/${idOf(g)}`, F.owner.token, { reason: 'done' });
+          const o = await reach(v, F.cow, null);
+          // the live no-animal appointment keeps the vet this owner's vet (prescribing for a client's animal is allowed by design)
+          const bad = o.filter((x) => x !== 'PRESCRIBES for the animal');
+          check(bad.length === 0, `no-animal appointment + typed animal (consultation HTTP ${c.status}), after revoke: the vet still has: ${bad.join(', ')}`);
+          note(`A7: with the no-animal appointment still live, the vet can also: ${o.join(', ') || 'nothing'}`);
+          const v4 = await mkVet(); member(F.ent, v4, 'farm_vet');
+          const bid2 = idOf(await works('owner books the farm vet with no animal', 'POST', '/bookings', F.owner.token, bk(v4, {})));
+          await call('PUT', `/bookings/${bid2}/confirm`, v4.token, {});
+          await call('POST', '/consultations', v4.token, cons(v4.id, { bookingId: bid2, animalId: F.cow2 }));
+          removeMember(F.ent, v4);
+          const o2 = (await reach(v4, F.cow2, null)).filter((x) => x !== 'PRESCRIBES for the animal');
+          check(o2.length === 0, `farm vet typed a cow into a no-animal appointment, then was removed; still has: ${o2.join(', ')}`);
+        }
+
+        journey('A legitimate: a vet who opens from a real appointment has access (animal and herd)');
+        {
+          const F = await mkFarm('LegitBook'); const v = await mkVet();
+          for (const [label, extra, an, hd] of [['animal', { animalId: F.cow }, F.cow, null], ['herd', { enterpriseId: F.ent, groupId: F.herd }, null, F.herd]]) {
+            const bid = idOf(await works(`owner books about the ${label}`, 'POST', '/bookings', F.owner.token, bk(v, extra)));
+            await works('vet confirms', 'PUT', `/bookings/${bid}/confirm`, v.token, {});
+            const c = idOf(await works('vet opens the consultation from it', 'POST', '/consultations', v.token, cons(v.id, { bookingId: bid })));
+            await has(`from a real appointment (${label})`, v, an, hd);
+            await works('vet prescribes from it', 'POST', '/prescriptions', v.token, rxReq({ consultationId: c }));
+            await works('vet completes it', 'PUT', `/consultations/${c}`, v.token, { status: 'completed', diagnosis: 'fine' });
+            await has(`just after completion (${label})`, v, an, hd);
+          }
+        }
+        journey('A legitimate: the owner or a farm member opens a consultation naming a vet, and the vet gets access');
+        {
+          const F = await mkFarm('LegitOwner'); const w = await signUp('farmer'); member(F.ent, w, 'worker');
+          const v1 = await mkVet(); await nothing('before', v1, F.cow, F.herd);
+          await works('owner names a vet for an animal', 'POST', '/consultations', F.owner.token, cons(v1.id, { animalId: F.cow }));
+          await has('owner named the vet (animal)', v1, F.cow, null);
+          const v2 = await mkVet();
+          await works('worker names a vet for the herd', 'POST', '/consultations', w.token, cons(v2.id, { groupId: F.herd }));
+          await has('worker named the vet (herd)', v2, null, F.herd);
+          const v3 = await mkVet();
+          await works('worker names a vet for an animal', 'POST', '/consultations', w.token, cons(v3.id, { animalId: F.cow2 }));
+          await has('worker named the vet (animal)', v3, F.cow2, null);
+        }
+        journey('A legitimate: the vet had already opened the same consultation alone, then the owner opens it');
+        for (const kind of ['animal', 'herd']) {
+          const F = await mkFarm(`Dedup${kind}`); const v = await mkVet();
+          let grant = null;
+          if (kind === 'animal') {
+            // the vet is the owner's client from a visit long ago, and holds a temporary consent
+            book(F.owner.id, v.id, 'animal_id', F.cow2, 'completed', 60, F.ent);
+            grant = idOf(await works('owner grants consent', 'POST', '/patient-consent', F.owner.token, { animalId: F.cow, grantedToUserId: v.id, consentScope: 'full_history', allowView: true, allowCreateNotes: true }));
+          } else member(F.ent, v, 'farm_vet');
+          const subj = kind === 'animal' ? { animalId: F.cow } : { groupId: F.herd };
+          const alone = await call('POST', '/consultations', v.token, cons(v.id, { ...subj, petOwnerId: F.owner.id }));
+          let aloneId = idOf(alone);
+          if (!aloneId && kind === 'herd') {
+            // a farm vet who was never booked cannot name the owner; they hold a vet-client link from an old visit
+            book(F.owner.id, v.id, 'animal_id', F.cow2, 'completed', 60, F.ent);
+            aloneId = idOf(await call('POST', '/consultations', v.token, cons(v.id, { ...subj, petOwnerId: F.owner.id })));
+          }
+          if (!check(!!aloneId, `${kind}: the vet could not open the same consultation alone first: ${brief(alone)}`)) continue;
+          const owners = await call('POST', '/consultations', F.owner.token, cons(v.id, subj));
+          check(idOf(owners) === aloneId, `${kind}: expected the owner to be handed the vet's open consultation: ${brief(owners)}`);
+          if (grant) await works('consent ends', 'DELETE', `/patient-consent/${grant}`, F.owner.token, { reason: 'done' });
+          else removeMember(F.ent, v);
+          await has(`${kind}: after the owner opened it too`, v, kind === 'animal' ? F.cow : null, kind === 'herd' ? F.herd : null);
+        }
+        journey('A legitimate: a vet\'s own follow-up consultation links to prescriptions, certificates and records');
+        {
+          const F = await mkFarm('Followup'); const v = await mkVet();
+          book(F.owner.id, v.id, 'animal_id', F.cow, 'completed', 3, F.ent);
+          const f = idOf(await works('vet opens a follow-up alone', 'POST', '/consultations', v.token, cons(v.id, { petOwnerId: F.owner.id, animalId: F.cow })));
+          await works('prescription from the follow-up', 'POST', '/prescriptions', v.token, rxReq({ consultationId: f }));
+          const cert = await works('certificate linked to the follow-up', 'POST', '/certificates', v.token, { certificateType: 'health_certificate', animalId: F.cow, petOwnerId: F.owner.id, consultationId: f, examinationDate: today });
+          const certId = cert.json?.data?.certificate?.id || cert.json?.data?.id;
+          if (certId) await works('issue it', 'PUT', `/certificates/${certId}/issue`, v.token);
+          await works('health record linked to the follow-up', 'POST', '/medical-records', v.token, { animalId: F.cow, consultationId: f, recordType: 'follow_up', title: 'Follow-up', content: 'ok' });
+          await works('vaccination for the same animal', 'POST', '/vaccinations', v.token, { animalId: F.cow, vaccineName: 'FMD', dateAdministered: today });
+          const F2 = await mkFarm('FollowupNoAnimal'); const v2 = await mkVet();
+          book(F2.owner.id, v2.id, 'animal_id', F2.cow, 'completed', 3, F2.ent);
+          const f2 = idOf(await works('animal-less follow-up', 'POST', '/consultations', v2.token, cons(v2.id, { petOwnerId: F2.owner.id })));
+          await works('prescription from an animal-less follow-up, other animal of the client', 'POST', '/prescriptions', v2.token, rxReq({ consultationId: f2, animalId: F2.cow2 }));
+          await works('certificate from an animal-less follow-up', 'POST', '/certificates', v2.token, { certificateType: 'health_certificate', animalId: F2.cow2, petOwnerId: F2.owner.id, consultationId: f2, examinationDate: today });
+        }
+        journey('A seed consultations still give the demo vets their access');
+        {
+          const seeded = rows(`SELECT c.id, c.animal_id, c.veterinarian_id, c.created_by, c.booking_id, u.email, a.name,
+              EXISTS (SELECT 1 FROM ${S}.animal_care_contexts x WHERE x.animal_id = c.animal_id AND x.is_active AND x.visibility = 'private') AS sealed
+            FROM ${S}.consultations c JOIN ${S}.users u ON u.id = c.veterinarian_id JOIN ${S}.animals a ON a.id = c.animal_id
+            WHERE c.id::text LIKE 'cc000000%' AND c.status <> 'cancelled' AND a.owner_id <> c.veterinarian_id`);
+          check(seeded.length > 0, 'no seed consultations found');
+          note(`A seed: ${seeded.length} seed consultations with an animal; ${seeded.filter((x) => x.created_by).length} have created_by set; ${seeded.filter((x) => x.sealed).length} are on hospital-private animals`);
+          const toks = {}; const refused = []; const sealedRefused = [];
+          for (const x of seeded) {
+            if (!(x.email in toks)) toks[x.email] = (await http('POST', `${apiBase}/auth/login`, { email: x.email, password: 'Demo@123' })).json?.data?.token || null;
+            if (!toks[x.email]) { refused.push(`${x.email} cannot sign in`); continue; }
+            const r = await call('GET', `/certificates/animal/${x.animal_id}`, toks[x.email]);
+            if (r.status !== 200) (x.sealed ? sealedRefused : refused).push(`${x.email} -> ${x.name} HTTP ${r.status}`);
+          }
+          check(refused.length === 0, `seed vets refused on their own seed consultation's animal: ${[...new Set(refused)].join('; ')}`);
+          note(`A seed private animals refused to their seed vet: ${[...new Set(sealedRefused)].join('; ') || 'none'}`);
+          const selfSeed = rows(`SELECT COUNT(*)::int AS n FROM ${S}.bookings WHERE pet_owner_id = veterinarian_id AND notes IS DISTINCT FROM 'jt' AND id::text LIKE 'bb%'`)[0].n;
+          note(`A seed bookings where the vet booked themselves: ${selfSeed}`);
+        }
+
+        // ── B: farm and herd bookings by role ──
+        journey('B farm booking by role (screen payloads), plain refusals, nothing saved');
+        {
+          const F = await mkFarm('BookRoles'); const v = await mkVet();
+          const people = {};
+          for (const role of ['worker', 'manager', 'supervisor', 'farm_vet', 'viewer']) { people[role] = await signUp(role === 'farm_vet' ? 'veterinarian' : 'farmer'); member(F.ent, people[role], role); }
+          const shapes = () => [['herd in farm mode', { enterpriseId: F.ent, groupId: F.herd }], ['farm animal in farm mode', { enterpriseId: F.ent, animalId: F.cow }], ['herd by id only', { groupId: F.herd }], ['one farm animal', { animalId: F.cow }]];
+          for (const [who, u] of [['farm owner', F.owner], ['worker', people.worker], ['manager', people.manager], ['supervisor', people.supervisor], ['farm_vet', people.farm_vet]]) {
+            for (const [label, extra] of shapes()) await works(`${who} books: ${label}`, 'POST', '/bookings', u.token, bk(v, extra, 16));
+          }
+          const outsider = await signUp('farmer');
+          for (const [who, u] of [['viewer', people.viewer], ['stranger', outsider]]) {
+            for (const [label, extra] of shapes()) await refuseCreate(`${who} books: ${label}`, 'bookings', '/bookings', u.token, bk(v, extra, 17), [403]);
+          }
+          const other = await mkFarm('BookOther');
+          for (const [label, who, extra] of [['own farm with another farm\'s group', people.worker, { enterpriseId: F.ent, groupId: other.herd }], ['own farm with another farm\'s animal', people.worker, { enterpriseId: F.ent, animalId: other.cow }],
+            ['another farm\'s id with own group', people.worker, { enterpriseId: other.ent, groupId: F.herd }], ['another farm in farm mode', people.worker, { enterpriseId: other.ent, groupId: other.herd }],
+            ['a made-up farm', people.worker, { enterpriseId: uuid(), groupId: F.herd }], ['a made-up group', people.worker, { groupId: uuid() }], ['a made-up farm only', outsider, { enterpriseId: uuid() }], ['owner mixing two of their farms\' ids', F.owner, { enterpriseId: F.ent, groupId: other.herd }]]) {
+            await refuseCreate(label, 'bookings', '/bookings', who.token, bk(v, extra, 18), [403, 400]);
+          }
+        }
+
+        // ── C: consent and enrolment ──
+        journey('C owner grant works; only the owner or an admin may grant');
+        {
+          const F = await mkFarm('Consent2'); const w = await signUp('farmer'); member(F.ent, w, 'worker'); const mgr = await signUp('farmer'); member(F.ent, mgr, 'manager');
+          const v = await mkVet(); const pc = () => JSON.stringify(rows(`SELECT COUNT(*)::int AS n FROM ${S}.patient_data_consent`));
+          const body = { animalId: F.cow, grantedToUserId: v.id, consentScope: 'full_history', allowView: true, allowCreateNotes: true };
+          for (const [who, u] of [['a stranger', stranger], ['the vet to themselves', v], ['a farm worker', w], ['a farm manager', mgr]]) await unchanged(`${who} grants consent on the owner's cow`, pc, 'POST', '/patient-consent', u.token, body);
+          await unchanged('a made-up animal id', pc, 'POST', '/patient-consent', stranger.token, { ...body, animalId: uuid() });
+          await nothing('before the owner grants', v, F.cow, null);
+          const g = await works('the owner grants', 'POST', '/patient-consent', F.owner.token, body);
+          const r = await call('GET', `/certificates/animal/${F.cow}`, v.token); check(r.status === 200, `owner grant gives read: ${brief(r)}`);
+          await works('and notes', 'POST', '/medical-records', v.token, { animalId: F.cow, recordType: 'diagnosis', title: 'consented', content: 'x' });
+          const lst = await works('the owner lists consents', 'GET', `/patient-consent/${F.cow}`, F.owner.token);
+          check(JSON.stringify(lst.json).includes(idOf(g)), 'the grant is not in the owner\'s list');
+          const ad = await works('admin grants on the owner\'s behalf', 'POST', '/patient-consent', admin.token, { ...body, animalId: F.cow2 });
+          check(rows(`SELECT owner_id FROM ${S}.patient_data_consent WHERE id = '${idOf(ad)}'`)[0]?.owner_id === F.owner.id, 'an admin grant must be stored under the real owner');
+          const r2 = await call('GET', `/certificates/animal/${F.cow2}`, v.token); check(r2.status === 200, `admin grant gives read: ${brief(r2)}`);
+        }
+        journey('C older consent rows that a non-owner granted no longer count');
+        for (const sealedAnimal of [false, true]) {
+          const F = await mkFarm(sealedAnimal ? 'OldRowSealed' : 'OldRow'); const v = await mkVet(); const nid = uuid(); const nv = await mkVet();
+          if (sealedAnimal) seal(F.cow);
+          sql(`INSERT INTO hospital_networks (id, name) VALUES ('${nid}', 'Verify Q4 Old Net')`);
+          sql(`INSERT INTO hospital_network_members (network_id, user_id, network_role) VALUES ('${nid}', '${nv.id}', 'hospital_staff')`);
+          sql(`INSERT INTO patient_data_consent (animal_id, owner_id, granted_to_user_id, consent_scope, allow_view, allow_create_notes, allow_prescribe, is_active) VALUES ('${F.cow}', '${v.id}', '${v.id}', 'full_history', true, true, true, true)`);
+          sql(`INSERT INTO patient_data_consent (animal_id, owner_id, granted_to_network_id, consent_scope, allow_view, allow_create_notes, allow_prescribe, is_active) VALUES ('${F.cow}', '${nv.id}', '${nid}', 'full_history', true, true, true, true)`);
+          await nothing(`${sealedAnimal ? 'private' : 'ordinary'}: old self-granted user consent`, v, F.cow, null);
+          await nothing(`${sealedAnimal ? 'private' : 'ordinary'}: old non-owner network consent`, nv, F.cow, null);
+          for (const u of [v, nv]) { const l = await call('GET', `/medical-records?animalId=${F.cow}`, u.token); check((l.json?.data?.records || []).length === 0, `old non-owner consent still lists records (HTTP ${l.status}, ${(l.json?.data?.records || []).length})`); }
+        }
+        journey('C enrolment: pending gives nothing, accepting works end to end, declining gives nothing');
+        for (const decision of ['accept', 'decline']) {
+          const F = await mkFarm(`Enrol${decision}`); const nv = await mkVet();
+          const bossLogin = await signUp('pet_owner', 'corporate_admin');
+          const nid = uuid(); const hid = uuid();
+          sql(`INSERT INTO hospital_networks (id, name) VALUES ('${nid}', 'Verify Q4 Enrol Net ${decision}')`);
+          sql(`INSERT INTO vet_hospitals (id, name, owner_id) VALUES ('${hid}', 'Verify Q4 Branch ${decision}', '${bossLogin.id}')`);
+          sql(`INSERT INTO hospital_network_hospitals (network_id, hospital_id) VALUES ('${nid}', '${hid}')`);
+          sql(`INSERT INTO hospital_network_members (network_id, user_id, network_role, hospital_id) VALUES ('${nid}', '${bossLogin.id}', 'corporate_admin', '${hid}'), ('${nid}', '${nv.id}', 'hospital_staff', NULL)`);
+          sql(`INSERT INTO inpatient_admissions (hospital_id, animal_id, owner_id, admitted_by) VALUES ('${hid}', '${F.cow}', '${F.owner.id}', '${bossLogin.id}')`);
+          const en = await works('the network asks to enrol through the API', 'POST', `/hospital-networks/${nid}/enroll-animal`, bossLogin.token, { animalId: F.cow, hospitalId: hid });
+          const readCtx = () => rows(`SELECT id, enrollment_status, visibility FROM ${S}.animal_care_contexts WHERE animal_id = '${F.cow}' AND network_id = '${nid}'`)[0];
+          const ctx = readCtx();
+          if (!check(ctx && ctx.enrollment_status === 'pending_consent', `expected a pending enrolment: ${JSON.stringify(ctx)} ${brief(en)}`)) continue;
+          await nothing(`${decision}: while pending, the network vet`, nv, F.cow, null);
+          const pl = await call('GET', `/medical-records?animalId=${F.cow}`, nv.token); check((pl.json?.data?.records || []).length === 0, 'pending enrolment lists records');
+          const st = () => JSON.stringify(rows(`SELECT enrollment_status FROM ${S}.animal_care_contexts WHERE id = '${ctx.id}'`));
+          const sa = st(); const bad = await call('POST', `/hospital-networks/enrollments/${ctx.id}/accept`, nv.token, {});
+          check(bad.status >= 400 && st() === sa, `someone who is not the owner accepted the enrolment: ${brief(bad)}`);
+          const mine = await works('the owner sees the request', 'GET', '/my-network-enrollments', F.owner.token);
+          check(JSON.stringify(mine.json).includes(ctx.id), 'the owner does not see the enrolment request');
+          await works(`the owner ${decision}s`, 'POST', `/hospital-networks/enrollments/${ctx.id}/${decision}`, F.owner.token, {});
+          if (decision === 'accept') {
+            const r = await call('GET', `/certificates/animal/${F.cow}`, nv.token); check(r.status === 200, `after accepting the network vet reads: ${brief(r)}`);
+            const w = await call('POST', '/medical-records', nv.token, { animalId: F.cow, recordType: 'diagnosis', title: 'after accept', content: 'x' }); check(w.status === 201, `after accepting the network vet writes notes: ${brief(w)}`);
+            const fo = await call('GET', `/certificates/animal/${F.cow}`, F.owner.token); check(fo.status === 200, `the owner keeps access: ${brief(fo)}`);
+          } else await nothing('after declining, the network vet', nv, F.cow, null);
+        }
+        journey('C seed consents behave');
+        {
+          const bad = rows(`SELECT COUNT(*)::int AS n FROM ${S}.patient_data_consent p JOIN ${S}.animals a ON a.id = p.animal_id WHERE p.id::text LIKE 'dac00000%' AND p.owner_id <> a.owner_id`)[0].n;
+          const all = rows(`SELECT COUNT(*)::int AS n FROM ${S}.patient_data_consent WHERE id::text LIKE 'dac00000%'`)[0].n;
+          check(all > 0 && bad === 0, `${bad} of ${all} seed consents were not granted by the animal's owner, so they no longer count`);
+          const seedNet = rows(`SELECT u.email FROM ${S}.hospital_network_members m JOIN ${S}.users u ON u.id = m.user_id WHERE m.network_id = 'dbf6f0de-0000-0000-0000-000000000001' AND m.is_active AND u.role = 'veterinarian' LIMIT 1`)[0]?.email;
+          if (seedNet) {
+            const t = (await http('POST', `${apiBase}/auth/login`, { email: seedNet, password: 'Demo@123' })).json?.data?.token;
+            const r = await call('GET', '/certificates/animal/aa000000-0000-0000-0000-000000000001', t);
+            check(r.status === 200, `the seed network vet ${seedNet} cannot open the seed enrolled animal: ${brief(r)}`);
+          } else note('C: no seed veterinarian is a member of the seed network');
+        }
+
+        // ── D: a doctor's day off ──
+        const allWeek = async (v) => { for (const d of ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']) await works(`weekly hours ${d}`, 'POST', '/schedules', v.token, { dayOfWeek: d, startTime: '09:00', endTime: '17:00', slotDurationMinutes: 30, isAvailable: true }); };
+        const docOff = await mkVet(); const docOk = await mkVet();
+        const pat = await signUp('pet_owner');
+        const patDog = idOf(await works('day-off patient dog', 'POST', '/animals', pat.token, { name: 'Q Dayoff Dog', species: 'Dog', gender: 'female' }));
+        const at = (vet, k, start, end, extra = {}) => ({ veterinarianId: vet.id, scheduledDate: inDays(k), timeSlotStart: start, timeSlotEnd: end, bookingType: 'video_call', priority: 'normal', reasonForVisit: 'Day off check', animalId: patDog, ...extra });
+        const OFF = 24, BLOCK = 26, FREE = 28;
+        journey('D a day off and blocked time belong to one doctor');
+        await allWeek(docOff); await allWeek(docOk);
+        await works('day off (screen payload)', 'POST', '/schedules/date-overrides', docOff.token, { overrideDate: inDays(OFF), overrideType: 'unavailable', reason: 'QSECRET-surgery' });
+        await works('blocked time (screen payload)', 'POST', '/schedules/blocked-slots', docOff.token, { blockDate: inDays(BLOCK), isRecurring: false, startTime: '12:00', endTime: '13:00', reason: 'QSECRET-lunch' });
+        {
+          const av = await call('GET', `/availability/${docOff.id}/${inDays(OFF)}`, pat.token);
+          check(av.status === 200 && (av.json?.data?.slots || []).length === 0 && av.json?.data?.dayOff === true && !JSON.stringify(av.json).includes('QSECRET'), `patient's view of the day off: ${brief(av)}`);
+          const av2 = await call('GET', `/availability/${docOk.id}/${inDays(OFF)}`, pat.token);
+          check((av2.json?.data?.slots || []).length > 0, `the other doctor should have slots that day: ${brief(av2)}`);
+          const bl = await call('GET', `/availability/${docOff.id}/${inDays(BLOCK)}`, pat.token);
+          const starts = (bl.json?.data?.slots || []).map((x) => x.startTime);
+          check(starts.length > 0 && !starts.includes('12:00') && !starts.includes('12:30') && !JSON.stringify(bl.json).includes('QSECRET'), `blocked time in the slot list: ${starts.join(',')}`);
+          const search = await call('GET', `/availability/search?date=${inDays(OFF)}&search=Queue&limit=200`, pat.token);
+          const found = (search.json?.data?.vets || []).map((x) => x.userId);
+          check(search.status === 200 && !found.includes(docOff.id) && !JSON.stringify(search.json).includes('QSECRET'), `the doctor on a day off is offered by search (HTTP ${search.status})`);
+        }
+        journey('D others cannot read the days off or the reason');
+        for (const [who, u] of [['a patient', pat], ['another doctor', docOk], ['a farmer', fa], ['a stranger', stranger]]) {
+          for (const url of [`/schedules/date-overrides/vet/${docOff.id}`, `/schedules/blocked-slots/vet/${docOff.id}`]) {
+            const r = await call('GET', url, u.token);
+            check(r.status === 403 && plain(r) && !JSON.stringify(r.json).includes('QSECRET'), `${who} GET ${url.replace(docOff.id, ':vet')} -> ${brief(r)}`);
+          }
+          const d = new Date(Date.now() + OFF * 86400000);
+          for (const url of [`/availability/${docOff.id}/monthly/summary?year=${d.getFullYear()}&month=${d.getMonth() + 1}`, `/availability/${docOff.id}/${inDays(OFF)}`, `/availability/${docOff.id}/${inDays(BLOCK)}`, `/vet-profiles/${docOff.id}`, `/availability/search?date=${inDays(BLOCK)}&limit=200`, '/vet-profiles?limit=100', '/schedules/date-overrides/me', '/schedules/blocked-slots/me']) {
+            const r = await call('GET', url, u.token);
+            check(!JSON.stringify(r.json || {}).includes('QSECRET'), `${who} sees the private reason on ${url.replace(docOff.id, ':vet')}`);
+          }
+        }
+        for (const [who, u, urlO, urlB] of [['the doctor (own screen)', docOff, '/schedules/date-overrides/me', '/schedules/blocked-slots/me'], ['an admin', admin, `/schedules/date-overrides/vet/${docOff.id}`, `/schedules/blocked-slots/vet/${docOff.id}`]]) {
+          const o = await call('GET', urlO, u.token); const b2 = await call('GET', urlB, u.token);
+          check(o.status === 200 && JSON.stringify(o.json).includes('QSECRET-surgery') && b2.status === 200 && JSON.stringify(b2.json).includes('QSECRET-lunch'), `${who} should read them: ${brief(o)} / ${brief(b2)}`);
+        }
+        {
+          const d = new Date(Date.now() + OFF * 86400000);
+          const m = await call('GET', `/availability/me/monthly/summary?year=${d.getFullYear()}&month=${d.getMonth() + 1}`, docOff.token);
+          check(JSON.stringify(m.json).includes('QSECRET-surgery'), `the doctor's own calendar lost the reason: ${brief(m)}`);
+        }
+        journey('D the month calendar marks the day off (doctor, admin and patient booking screens)');
+        for (const [who, u, key] of [['the doctor (My Schedule calendar)', docOff, 'me'], ['an admin', admin, docOff.id], ['a patient (booking calendar)', pat, docOff.id]]) {
+          const d = new Date(`${inDays(OFF)}T12:00:00`);
+          const m = await call('GET', `/availability/${key}/monthly/summary?year=${d.getFullYear()}&month=${d.getMonth() + 1}`, u.token);
+          const day = (m.json?.data || []).find((x) => x.date === inDays(OFF));
+          const stored = rows(`SELECT override_type, reason FROM ${S}.vet_date_overrides WHERE veterinarian_id = '${docOff.id}' AND override_date = '${inDays(OFF)}'`)[0];
+          check(day && day.status === 'unavailable', `${who}: the month view shows the saved day off ${inDays(OFF)} as ${JSON.stringify(day)} (stored: ${JSON.stringify(stored)})  [GET /availability/:vetId/monthly/summary]`);
+          if (who.startsWith('a patient')) check(!JSON.stringify(m.json).includes('QSECRET'), 'patient month view carries the private reason');
+        }
+        journey('D booking is refused on a day off and in blocked time, in plain words; the other doctor stays bookable');
+        {
+          const wording = (r) => /not available/i.test(msgOf(r)) && !/QSECRET/.test(JSON.stringify(r.json));
+          for (const [label, k, s1, e1] of [['on the day off', OFF, '10:00', '10:30'], ['inside the blocked time', BLOCK, '12:00', '12:30'], ['overlapping the start of the block', BLOCK, '11:45', '12:15'], ['covering the whole block', BLOCK, '11:00', '14:00'], ['inside the block, seconds format', BLOCK, '12:30:00', '13:00:00']]) {
+            const r = await refuseCreate(`booking ${label}`, 'bookings', '/bookings', pat.token, at(docOff, k, s1, e1), [400, 409]);
+            check(wording(r), `booking ${label}: wording '${msgOf(r)}'`);
+          }
+          await works('ending exactly when the block starts is fine', 'POST', '/bookings', pat.token, at(docOff, BLOCK, '11:30', '12:00'));
+          await works('starting exactly when the block ends is fine', 'POST', '/bookings', pat.token, at(docOff, BLOCK, '13:00', '13:30'));
+          await works('the other doctor on the same day off date', 'POST', '/bookings', pat.token, at(docOk, OFF, '10:00', '10:30'));
+          await works('the other doctor in the same blocked time', 'POST', '/bookings', pat.token, at(docOk, BLOCK, '12:00', '12:30'));
+          const wd = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'][new Date(`${inDays(FREE)}T12:00:00`).getDay()];
+          await works('a weekly blocked time', 'POST', '/schedules/blocked-slots', docOff.token, { recurringDay: wd, isRecurring: true, startTime: '15:00', endTime: '16:00' });
+          const rr = await refuseCreate('booking inside the weekly blocked time', 'bookings', '/bookings', pat.token, at(docOff, FREE, '15:30', '16:00'), [400, 409]);
+          check(wording(rr), `weekly block wording: '${msgOf(rr)}'`);
+        }
+        journey('D reschedule is refused onto a day off or blocked time and the old appointment is kept');
+        {
+          const bid = idOf(await works('a booking on a free time', 'POST', '/bookings', pat.token, at(docOff, FREE, '10:00', '10:30')));
+          const st = () => JSON.stringify([count('bookings'), rows(`SELECT status, scheduled_date, veterinarian_id FROM ${S}.bookings WHERE id = '${bid}'`)]);
+          for (const [label, body] of [['onto the day off', { scheduledDate: inDays(OFF), timeSlotStart: '10:00', timeSlotEnd: '10:30' }], ['into the blocked time', { scheduledDate: inDays(BLOCK), timeSlotStart: '12:00', timeSlotEnd: '12:30' }]]) {
+            await unchanged(`patient reschedules ${label}`, st, 'PUT', `/bookings/${bid}/reschedule`, pat.token, body, [400, 409]);
+          }
+          const other = idOf(await works('a booking with the other doctor', 'POST', '/bookings', pat.token, at(docOk, FREE, '10:30', '11:00')));
+          const st2 = () => JSON.stringify([count('bookings'), rows(`SELECT status, veterinarian_id FROM ${S}.bookings WHERE id = '${other}'`)]);
+          await unchanged('changing to the doctor who is off that day', st2, 'PUT', `/bookings/${other}/reschedule`, pat.token, { scheduledDate: inDays(OFF), timeSlotStart: '11:00', timeSlotEnd: '11:30', veterinarianId: docOff.id }, [400, 409]);
+          await works('changing away to the other doctor on that date works', 'PUT', `/bookings/${bid}/reschedule`, pat.token, { scheduledDate: inDays(OFF), timeSlotStart: '14:00', timeSlotEnd: '14:30', veterinarianId: docOk.id });
+        }
+        journey('D admin adds, changes and removes a doctor\'s holiday (screen payload); others cannot');
+        {
+          await works('admin adds holidays', 'POST', '/schedules/date-overrides/bulk', admin.token, { veterinarianId: docOk.id, dates: [inDays(33), inDays(34)], overrideType: 'unavailable', reason: 'QADMIN-leave' });
+          const rid = () => rows(`SELECT id, reason, override_type FROM ${S}.vet_date_overrides WHERE veterinarian_id = '${docOk.id}' AND override_date = '${inDays(33)}'`)[0];
+          check(rid()?.reason === 'QADMIN-leave', 'admin holiday not saved for that doctor');
+          await refuseCreate('booking on the admin-added holiday', 'bookings', '/bookings', pat.token, at(docOk, 33, '10:00', '10:30'), [400, 409]);
+          await works('admin changes it', 'POST', '/schedules/date-overrides', admin.token, { veterinarianId: docOk.id, overrideDate: inDays(33), overrideType: 'custom_hours', startTime: '09:00', endTime: '11:00', slotDuration: 30, reason: 'QADMIN-half' });
+          check(rid()?.reason === 'QADMIN-half' && rid()?.override_type === 'custom_hours', `admin change not saved: ${JSON.stringify(rid())}`);
+          await works('after the change the doctor is bookable in the custom hours', 'POST', '/bookings', pat.token, at(docOk, 33, '09:30', '10:00'));
+          const id33 = rid()?.id;
+          const ds = () => JSON.stringify(rows(`SELECT id FROM ${S}.vet_date_overrides WHERE veterinarian_id = '${docOk.id}'`));
+          for (const [who, u] of [['another doctor', docOff], ['a patient', pat]]) { const before = ds(); const r = await call('DELETE', `/schedules/date-overrides/${id33}`, u.token); check(r.status >= 400 && ds() === before, `${who} removed the holiday: ${brief(r)}`); }
+          await works('admin removes it', 'DELETE', `/schedules/date-overrides/${id33}`, admin.token);
+          check(!rid(), 'admin removal not saved');
+          const off = rows(`SELECT id FROM ${S}.vet_date_overrides WHERE veterinarian_id = '${docOff.id}' AND override_date = '${inDays(OFF)}'`)[0]?.id;
+          await works('the doctor removes their own day off', 'DELETE', `/schedules/date-overrides/${off}`, docOff.token);
+          await works('and is bookable that day again', 'POST', '/bookings', pat.token, at(docOff, OFF, '10:00', '10:30'));
+          const blk = rows(`SELECT id FROM ${S}.vet_blocked_slots WHERE veterinarian_id = '${docOff.id}' AND block_date = '${inDays(BLOCK)}'`)[0]?.id;
+          await works('admin removes a blocked time', 'DELETE', `/schedules/blocked-slots/${blk}`, admin.token);
+        }
+        journey('D the platform holiday routes are gone');
+        {
+          const before = count('hospital_holidays');
+          for (const [method, url, body] of [['GET', '/holidays'], ['POST', '/holidays', { holidayDate: inDays(40), name: 'x' }], ['PUT', `/holidays/${uuid()}`, { name: 'x' }], ['DELETE', `/holidays/${uuid()}`]]) {
+            for (const u of [admin, docOff]) { const r = await call(method, url, u.token, body); check(r.status === 404, `${method} /holidays still answers: ${brief(r)}`); }
+          }
+          check(count('hospital_holidays') === before, 'hospital_holidays changed');
+        }
+        journey('D migration 079 moves a vet\'s future platform holiday to their own days off and leaves nothing blocking others');
+        {
+          const mv = await mkVet(); const mv2 = await mkVet(); await allWeek(mv); await allWeek(mv2);
+          const ins = (day, full, by, name) => sql(`INSERT INTO hospital_holidays (holiday_date, name, is_full_day, start_time, end_time, created_by) VALUES (${day}, '${name}', ${full}, ${full ? 'NULL, NULL' : "'09:00', '12:00'"}, '${by}')`);
+          ins(`'${inDays(45)}'`, true, mv.id, 'QMIG-moved'); ins(`'${inDays(46)}'`, false, mv.id, 'QMIG-partial'); ins('CURRENT_DATE - 10', true, mv.id, 'QMIG-past'); ins(`'${inDays(47)}'`, true, admin.id, 'QMIG-admin');
+          const runMig = () => { const tmp = path.join(DATA_DIR, 'jt079.sql'); fs.writeFileSync(tmp, `SET search_path TO ${SCHEMA}, public;\n` + fs.readFileSync(path.join(MIGRATIONS_DIR, '079_vet_own_holidays.sql'), 'utf8')); psql('verifydb', tmp, { file: true, singleTx: true }); };
+          runMig();
+          const ov = rows(`SELECT override_date::text AS d, override_type, reason FROM ${S}.vet_date_overrides WHERE veterinarian_id = '${mv.id}'`);
+          check(ov.length === 1 && ov[0].d === inDays(45) && ov[0].override_type === 'unavailable' && ov[0].reason === 'QMIG-moved', `079 should create exactly one day off: ${JSON.stringify(ov)}`);
+          const left = rows(`SELECT name FROM ${S}.hospital_holidays WHERE name LIKE 'QMIG-%' ORDER BY name`).map((x) => x.name);
+          check(JSON.stringify(left) === JSON.stringify(['QMIG-admin', 'QMIG-partial', 'QMIG-past']), `rows left in hospital_holidays: ${left.join(', ')}`);
+          await refuseCreate('the moved day blocks its own doctor', 'bookings', '/bookings', pat.token, at(mv, 45, '10:00', '10:30'), [400, 409]);
+          await works('and not another doctor', 'POST', '/bookings', pat.token, at(mv2, 45, '10:00', '10:30'));
+          for (const k of [46, 47]) { await works(`a left-over platform holiday row (day +${k}) blocks nobody`, 'POST', '/bookings', pat.token, at(mv2, k, '10:00', '10:30')); const av = await call('GET', `/availability/${mv2.id}/${inDays(k)}`, pat.token); check((av.json?.data?.slots || []).length > 0 && !JSON.stringify(av.json).includes('QMIG'), `left-over row affects slots: ${brief(av)}`); }
+          sql(`DELETE FROM vet_date_overrides WHERE veterinarian_id = '${mv.id}'`);
+          runMig();
+          check(rows(`SELECT COUNT(*)::int AS n FROM ${S}.vet_date_overrides WHERE veterinarian_id = '${mv.id}'`)[0].n === 0, 'running 079 again brought back a removed day off');
+        }
+        journey('D referral transfer is refused on the new doctor\'s day off or blocked time, with the money untouched');
+        {
+          const from = await mkVet(); const to = await mkVet(); const dear = await mkVet(); await allWeek(to);
+          for (const [v, fee] of [[from, 500], [to, 500], [dear, 800]]) { if (!rows(`SELECT 1 AS x FROM ${S}.vet_profiles WHERE user_id = '${v.id}'`)[0]) sql(`INSERT INTO vet_profiles (user_id, license_number) VALUES ('${v.id}', 'VERIFY-LIC-6Q')`); sql(`UPDATE vet_profiles SET consultation_fee = ${fee} WHERE user_id = '${v.id}'`); }
+          await works('new doctor takes a day off', 'POST', '/schedules/date-overrides', to.token, { overrideDate: inDays(OFF), overrideType: 'unavailable', reason: 'QSECRET-ref' });
+          await works('new doctor blocks a time', 'POST', '/schedules/blocked-slots', to.token, { blockDate: inDays(BLOCK), startTime: '12:00', endTime: '13:00' });
+          sql(`INSERT INTO system_settings (key, value, description) VALUES ('payment.enabled', 'true', 'runtime-verify 6q referral') ON CONFLICT (key) DO UPDATE SET value = 'true'`);
+          try {
+            await sleep(62000); // the payment settings cache lives 60 seconds
+            let hh = 0;
+            const freeSlot = () => { const k = 50 + Math.floor(hh / 14); const h = 9 + (hh % 14) / 2; hh++; const f = (x) => `${String(Math.floor(x)).padStart(2, '0')}:${x % 1 ? '30' : '00'}`; return { scheduledDate: inDays(k), timeSlotStart: f(h), timeSlotEnd: f(h + 0.5) }; };
+            const pay = async (who, bookingId, useWallet) => {
+              const co = await works('checkout', 'POST', `/payments/checkout/${bookingId}`, who.token, { useWallet });
+              const d = dataOf(co) || {};
+              if (!d.paid && d.paymentId) await works('demo checkout completes', 'POST', '/payments/verify', who.token, { paymentId: d.paymentId });
+              return d;
+            };
+            const mk = async () => {
+              const who = await signUp('pet_owner');
+              const b1 = await works('patient books the first doctor', 'POST', '/bookings', who.token, { veterinarianId: from.id, ...freeSlot(), bookingType: 'video_call', reasonForVisit: 'Referral check' });
+              await pay(who, idOf(b1), false);
+              const ref = await works('first doctor refers the patient', 'POST', '/referrals/platform', from.token, { bookingId: idOf(b1), toVetId: to.id, reason: 'Referral check' });
+              return { who, first: idOf(b1), refId: idOf(ref) };
+            };
+            const wallet = (who) => rows(`SELECT COALESCE(SUM(balance + COALESCE(bonus_credits, 0)), 0)::float AS b FROM ${S}.wallets WHERE user_id = '${who.id}'`)[0].b;
+            const credits = (who) => rows(`SELECT COUNT(*)::int AS n, COALESCE(SUM(t.amount), 0)::float AS s FROM ${S}.wallet_transactions t JOIN ${S}.wallets w ON w.id = t.wallet_id WHERE w.user_id = '${who.id}' AND t.type <> 'debit'`)[0];
+            const money = (x) => JSON.stringify([rows(`SELECT booking_id, status, amount::float, wallet_amount_used::float FROM ${S}.payments WHERE user_id = '${x.who.id}' ORDER BY booking_id, created_at`), wallet(x.who), credits(x.who),
+              rows(`SELECT status, transfer_status, to_vet_id FROM ${S}.referrals WHERE id = '${x.refId}'`), rows(`SELECT id, status FROM ${S}.bookings WHERE pet_owner_id = '${x.who.id}' ORDER BY id`)]);
+            const live = (x) => rows(`SELECT id, status, veterinarian_id FROM ${S}.bookings WHERE pet_owner_id = '${x.who.id}' AND id <> '${x.first}' AND status NOT IN ('cancelled', 'payment_expired', 'referred', 'rescheduled', 'missed')`);
+            const openHolds = (x) => rows(`SELECT COUNT(*)::int AS n FROM ${S}.payments WHERE user_id = '${x.who.id}' AND booking_id <> '${x.first}' AND status IN ('created', 'pending')`)[0].n;
+            const accept = (x, body) => call('POST', `/referrals/platform/${x.refId}/accept`, x.who.token, body);
+
+            const x = await mk();
+            check(rows(`SELECT status FROM ${S}.payments WHERE booking_id = '${x.first}'`)[0]?.status === 'completed', 'the first payment did not complete through the demo checkout');
+            const blocker = await signUp('pet_owner');
+            const takenDay = { scheduledDate: inDays(48), timeSlotStart: '10:00', timeSlotEnd: '10:30' };
+            const tb = await works('someone else takes a slot with the new doctor', 'POST', '/bookings', blocker.token, { veterinarianId: to.id, ...takenDay, bookingType: 'video_call', reasonForVisit: 'Taken slot' });
+            void tb;
+            for (const [kind, body, statuses] of [['day off', { scheduledDate: inDays(OFF), timeSlotStart: '10:00', timeSlotEnd: '10:30' }, [400, 409]], ['blocked time', { scheduledDate: inDays(BLOCK), timeSlotStart: '12:00', timeSlotEnd: '12:30' }, [400, 409]], ['taken slot', takenDay, [400, 409]], ['past date', { scheduledDate: inDays(-3), timeSlotStart: '10:00', timeSlotEnd: '10:30' }, [400, 409]]]) {
+              const before = money(x);
+              const r = await accept(x, body);
+              check(statuses.includes(r.status) && plain(r), `accept on ${kind}: expected a plain refusal, got ${brief(r)}`);
+              check(money(x) === before, `accept refused for ${kind}, but money or referral state CHANGED ${before} -> ${money(x)}  [POST /referrals/platform/:id/accept]`);
+            }
+            { const before = money(x); const r = await call('POST', `/referrals/platform/${x.refId}/accept`, blocker.token, freeSlot()); check(r.status === 403 && plain(r) && money(x) === before, `another patient accepted the referral: ${brief(r)}`); }
+            const ok = await accept(x, freeSlot());
+            check(ok.status < 300, `after the refusals the retry on a free slot failed: ${brief(ok)}`);
+            const nb = idOf(ok);
+            check(rows(`SELECT status FROM ${S}.payments WHERE booking_id = '${x.first}'`)[0]?.status === 'transferred' && wallet(x.who) === 500 && credits(x.who).n === 1, `after accepting: ${money(x)}`);
+            check(live(x).length === 1 && live(x)[0].id === nb && live(x)[0].status === 'payment_pending' && openHolds(x) === 1, `one new booking waiting for payment expected: ${JSON.stringify(live(x))} holds ${openHolds(x)}`);
+            const co = await pay(x.who, nb, true);
+            check(co.walletApplied === 500 && co.payableNow === 0 && co.paid === true, `checkout with the wallet credit (same fee): ${JSON.stringify(co)}`);
+            check(wallet(x.who) === 0 && rows(`SELECT status FROM ${S}.bookings WHERE id = '${nb}'`)[0].status === 'pending' && rows(`SELECT status FROM ${S}.payments WHERE booking_id = '${nb}' ORDER BY created_at DESC LIMIT 1`)[0].status === 'completed', `end state after wallet checkout: ${money(x)}`);
+            await works('the new doctor confirms the paid booking', 'PUT', `/bookings/${nb}/confirm`, to.token, {});
+            { const before = money(x); const r = await accept(x, freeSlot()); check(r.status >= 400 && r.status < 500 && plain(r) && money(x) === before, `accepting a second time: ${brief(r)}`); const d = await call('POST', `/referrals/platform/${x.refId}/decline`, x.who.token, { destination: 'wallet' }); check(d.status >= 400 && d.status < 500 && money(x) === before, `declining after accepting changed money or state: ${brief(d)}`); }
+
+            const y = await mk();
+            const yr = await accept(y, { ...freeSlot(), veterinarianId: dear.id });
+            check(yr.status < 300, `choosing a dearer doctor: ${brief(yr)}`);
+            const co2 = await pay(y.who, idOf(yr), true);
+            check(co2.walletApplied === 500 && co2.payableNow === 300, `dearer doctor checkout: ${JSON.stringify(co2)}`);
+            check(wallet(y.who) === 0 && credits(y.who).n === 1 && rows(`SELECT transfer_status FROM ${S}.referrals WHERE id = '${y.refId}'`)[0].transfer_status === 'rechosen' && rows(`SELECT status FROM ${S}.bookings WHERE id = '${idOf(yr)}'`)[0].status === 'pending', `end state after paying the difference: ${money(y)}`);
+
+            journey('D referral: two accepts at once never credit twice or leave two live bookings');
+            for (const [trial, parallel, sameSlot] of [[1, 2, false], [2, 2, false], [3, 2, true], [4, 5, false], [5, 5, true], [6, 2, false]]) {
+              const z = await mk();
+              const one = freeSlot();
+              const bodies = Array.from({ length: parallel }, () => (sameSlot ? one : freeSlot()));
+              const res = await Promise.all(bodies.map((body) => accept(z, body)));
+              const wins = res.filter((r) => r.status < 300).length;
+              const label = `trial ${trial} (${parallel} at once, ${sameSlot ? 'same' : 'different'} slot) statuses ${res.map((r) => r.status).join(',')}`;
+              check(wins === 1, `${label}: expected exactly one success, got ${wins}: ${money(z)}`);
+              check(credits(z.who).n === 1 && wallet(z.who) === 500, `${label}: wallet credit not exactly once: ${JSON.stringify(credits(z.who))} balance ${wallet(z.who)}`);
+              check(live(z).length === 1 && openHolds(z) === 1, `${label}: live new bookings ${JSON.stringify(live(z))}, open payment holds ${openHolds(z)}`);
+              const bad = res.filter((r) => r.status >= 300 && !plain(r));
+              check(bad.length === 0, `${label}: a losing request got no plain words: ${bad.map(brief).join(' | ').slice(0, 300)}`);
+            }
+            journey('D referral: accept and decline at once never pay the patient twice');
+            // what a plain decline pays (the doctor's side pulled out: a full refund, plus the platform's bonus)
+            const base = await mk();
+            const bd = await call('POST', `/referrals/platform/${base.refId}/decline`, base.who.token, { destination: 'wallet' });
+            const declinePays = wallet(base.who);
+            check(bd.status < 300 && declinePays >= 500, `a plain decline: ${brief(bd)} wallet ${declinePays}`);
+            note(`N1: a plain decline credits the wallet ${declinePays} for a payment of 500`);
+            const cleanEnd = (z, label, ra, rdcl) => {
+              const st = rows(`SELECT transfer_status FROM ${S}.referrals WHERE id = '${z.refId}'`)[0]?.transfer_status;
+              const first = rows(`SELECT status FROM ${S}.payments WHERE booking_id = '${z.first}' ORDER BY created_at DESC LIMIT 1`)[0]?.status;
+              const accepted = wallet(z.who) === 500 && first === 'transferred' && ['accepted', 'rechosen'].includes(st) && live(z).length === 1 && openHolds(z) === 1;
+              const declined = wallet(z.who) === declinePays && first === 'refunded' && st === 'refunded' && live(z).length === 0 && openHolds(z) === 0;
+              check(!(ra.status < 300 && rdcl.status < 300), `${label}: BOTH the accept and the decline told the patient they succeeded; referral=${st}, first payment=${first}, wallet=${wallet(z.who)}, live new bookings=${live(z).length}`);
+              check(accepted || declined, `${label}: the end state is neither a clean accept nor a clean decline: ${money(z)}`);
+              check((ra.status < 300) === accepted, `${label}: the accept answer does not match what happened (HTTP ${ra.status}, accepted=${accepted})`);
+            };
+            for (const trial of [1, 2, 3, 4, 5]) {
+              const z = await mk();
+              const delay = [0, 0, 20, 60, 150][trial - 1];
+              const [ra, rdcl] = await Promise.all([accept(z, freeSlot()), (async () => { await sleep(delay); return call('POST', `/referrals/platform/${z.refId}/decline`, z.who.token, { destination: 'wallet' }); })()]);
+              cleanEnd(z, `trial ${trial} (decline ${delay} ms later) accept ${ra.status}, decline ${rdcl.status}`, ra, rdcl);
+            }
+            journey('D referral: accept and decline both waiting on the same referral row never both succeed');
+            for (const firstSent of ['accept', 'decline']) {
+              const z = await mk();
+              const holder = spawn(pg('psql'), ['-h', '127.0.0.1', '-p', String(PG_PORT), '-U', 'postgres', '-d', 'verifydb', '-v', 'ON_ERROR_STOP=1', '-q', '-X', '-c', `SET search_path TO ${SCHEMA}, public; BEGIN; SELECT 1 FROM referrals WHERE id = '${z.refId}' FOR UPDATE; SELECT pg_sleep(14); COMMIT;`], { windowsHide: true, stdio: 'ignore' });
+              const held = new Promise((resolve) => holder.on('close', resolve));
+              await sleep(4000);
+              const sendA = () => accept(z, freeSlot()); const sendD = () => call('POST', `/referrals/platform/${z.refId}/decline`, z.who.token, { destination: 'wallet' });
+              const p1 = firstSent === 'accept' ? sendA() : sendD(); await sleep(2500); const p2 = firstSent === 'accept' ? sendD() : sendA();
+              await sleep(1500);
+              check(rows(`SELECT status FROM ${S}.payments WHERE booking_id = '${z.first}' ORDER BY created_at DESC LIMIT 1`)[0]?.status === 'completed', 'money moved while the referral could not be claimed');
+              const [r1, r2] = await Promise.all([p1, p2]); await held;
+              const ra = firstSent === 'accept' ? r1 : r2; const rdcl = firstSent === 'accept' ? r2 : r1;
+              cleanEnd(z, `${firstSent} sent first, both waiting: accept ${ra.status}, decline ${rdcl.status}`, ra, rdcl);
+            }
+            // ═════════ ROUND 6 (P2) ═════════
+            const payStatus = (z) => rows(`SELECT status FROM ${S}.payments WHERE booking_id = '${z.first}' ORDER BY created_at DESC LIMIT 1`)[0]?.status;
+            const refState = (z) => rows(`SELECT transfer_status, status FROM ${S}.referrals WHERE id = '${z.refId}'`)[0];
+            const declineCall = (z) => call('POST', `/referrals/platform/${z.refId}/decline`, z.who.token, { destination: 'wallet' });
+            const baseCredits = credits(base.who).n;
+            const noRaw = (r) => !/syntax|relation|column|constraint|violates|jt_boom|at .+\(|\[object/i.test(msgOf(r));
+
+            journey('R6 referral: a double decline pays exactly once (together and one after the other)');
+            for (const parallel of [2, 2, 5]) {
+              const z = await mk();
+              const res = await Promise.all(Array.from({ length: parallel }, () => declineCall(z)));
+              const wins = res.filter((r) => r.status < 300).length;
+              check(wins === 1 && wallet(z.who) === declinePays && credits(z.who).n === baseCredits && payStatus(z) === 'refunded' && refState(z).transfer_status === 'refunded' && live(z).length === 0, `${parallel} declines at once: ${res.map((r) => r.status).join(',')} wallet ${wallet(z.who)} credit rows ${credits(z.who).n} ${money(z)}`);
+              check(res.filter((r) => r.status >= 300).every((r) => r.status < 500 && plain(r)), `losing declines lack plain words: ${res.filter((r) => r.status >= 300).map(brief).join(' | ').slice(0, 300)}`);
+              const before = money(z);
+              const again = await declineCall(z);
+              const acc = await accept(z, freeSlot());
+              check(again.status >= 400 && again.status < 500 && plain(again) && acc.status >= 400 && acc.status < 500 && plain(acc) && money(z) === before, `after a decline, decline again ${brief(again)} / accept ${brief(acc)} changed something`);
+            }
+
+            journey('R6 referral: the other side is refused while the first answer is still paying (payment row held)');
+            const holdRow = (sqlText) => { const h = spawn(pg('psql'), ['-h', '127.0.0.1', '-p', String(PG_PORT), '-U', 'postgres', '-d', 'verifydb', '-v', 'ON_ERROR_STOP=1', '-q', '-X', '-c', `SET search_path TO ${SCHEMA}, public; BEGIN; ${sqlText}; SELECT pg_sleep(22); COMMIT;`], { windowsHide: true, stdio: 'ignore' }); return new Promise((resolve) => h.on('close', resolve)); };
+            for (const first of ['accept', 'decline']) {
+              const z = await mk();
+              const held = holdRow(`SELECT 1 FROM payments WHERE booking_id = '${z.first}' FOR UPDATE`);
+              await sleep(4000);
+              const p1 = first === 'accept' ? accept(z, freeSlot()) : declineCall(z);
+              let claimed = false;
+              for (let i = 0; i < 20 && !claimed; i++) { await sleep(500); claimed = refState(z).transfer_status !== 'offered'; }
+              if (check(claimed, `${first} first: it never claimed the offer while its payment was held`)) {
+                const second = [await (first === 'accept' ? declineCall(z) : accept(z, freeSlot())), await (first === 'accept' ? accept(z, freeSlot()) : declineCall(z))];
+                check(second.every((r) => r.status >= 400 && r.status < 500 && plain(r)), `${first} first: a second answer while it was paying got ${second.map(brief).join(' | ').slice(0, 300)}`);
+              }
+              const r1 = await p1; await held;
+              if (first === 'accept') cleanEnd(z, `accept held, then decline and a second accept: accept ${r1.status}`, r1, { status: 400 });
+              else cleanEnd(z, `decline held, then accept and a second decline: decline ${r1.status}`, { status: 400 }, r1);
+              check(r1.status < 300, `${first} held then released: ${brief(r1)}`);
+            }
+
+            journey('R6 referral: a failed accept or decline moves no money and leaves the referral actionable');
+            {
+              // a failure in the middle of the money step (a database trigger that refuses this patient's wallet entry)
+              for (const verb of ['accept', 'decline']) {
+                const z = await mk();
+                sql(`CREATE OR REPLACE FUNCTION jt_boom() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN IF EXISTS (SELECT 1 FROM ${S}.wallets w WHERE w.id = NEW.wallet_id AND w.user_id = '${z.who.id}') THEN RAISE EXCEPTION 'jt_boom'; END IF; RETURN NEW; END $f$; DROP TRIGGER IF EXISTS jt_boom ON wallet_transactions; CREATE TRIGGER jt_boom BEFORE INSERT ON wallet_transactions FOR EACH ROW EXECUTE FUNCTION jt_boom()`);
+                let r;
+                try { r = verb === 'accept' ? await accept(z, freeSlot()) : await declineCall(z); } finally { sql(`DROP TRIGGER IF EXISTS jt_boom ON wallet_transactions`); }
+                check(r.status >= 400 && noRaw(r) && msgOf(r).length >= 12, `failing ${verb}: answer ${brief(r)}`);
+                check(refState(z).transfer_status === 'offered' && refState(z).status === 'pending' && payStatus(z) === 'completed' && wallet(z.who) === 0 && live(z).length === 0 && openHolds(z) === 0, `failing ${verb} left: ${money(z)}`);
+                const retry = verb === 'accept' ? await accept(z, freeSlot()) : await declineCall(z);
+                check(retry.status < 300, `retrying the ${verb} after the failure: ${brief(retry)}`);
+                if (verb === 'accept') cleanEnd(z, 'retried accept', retry, { status: 400 }); else cleanEnd(z, 'retried decline', { status: 400 }, retry);
+              }
+              // a decline that would refund nothing is refused
+              const z = await mk();
+              sql(`UPDATE payments SET status = 'processing' WHERE booking_id = '${z.first}'`);
+              const before = money(z);
+              const r = await declineCall(z);
+              check(r.status >= 400 && r.status < 500 && plain(r) && money(z) === before && refState(z).transfer_status === 'offered', `a decline with nothing to refund: ${brief(r)} ${money(z)}`);
+              const ra = await accept(z, freeSlot());
+              check(ra.status >= 400 && ra.status < 500 && plain(ra) && money(z) === before, `an accept with no transferable payment: ${brief(ra)}`);
+              sql(`UPDATE payments SET status = 'completed' WHERE booking_id = '${z.first}'`);
+              const r2 = await declineCall(z);
+              check(r2.status < 300 && wallet(z.who) === declinePays, `decline after the payment is complete again: ${brief(r2)} wallet ${wallet(z.who)}`);
+            }
+
+            journey('R6 referral expiry job: refunds once, never an answered referral, and releases it on failure');
+            {
+              const jobFile = path.join(DATA_DIR, 'jt_expiry.js');
+              fs.writeFileSync(jobFile, [
+                `const path = require('path'); const d = process.argv[2];`,
+                `(async () => { const db = require(path.join(d, 'utils', 'database')).default; await db.connect();`,
+                `const svc = require(path.join(d, 'services', 'payment', 'ReferralService')).default;`,
+                `const n = await svc.expireStaleReferrals(); await new Promise((r) => setTimeout(r, 2500)); console.log('JTCOUNT=' + n); process.exit(0); })().catch((e) => { console.log('JTERR ' + e.message); process.exit(1); });`,
+              ].join('\n'));
+              const runJob = () => new Promise((resolve) => {
+                const p = spawn(process.execPath, [jobFile, path.join(BACKEND, 'dist')], { cwd: BACKEND, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...globalThis.__serverEnv, SEED_ON_STARTUP: 'false' } });
+                let out = ''; p.stdout.on('data', (d) => { out += d.toString(); }); p.stderr.on('data', (d) => { out += d.toString(); });
+                const t = setTimeout(() => killTree(p), 120000);
+                p.on('close', () => { clearTimeout(t); const m = out.match(/JTCOUNT=(\d+)/); resolve({ n: m ? Number(m[1]) : null, out }); });
+              });
+              const lapse = (z) => sql(`UPDATE referrals SET action_deadline = NOW() - INTERVAL '1 hour' WHERE id = '${z.refId}'`);
+              const told = (z) => rows(`SELECT COUNT(*)::int AS n FROM ${S}.notifications WHERE user_id = '${z.who.id}' AND title ILIKE 'Referral Expired%'`)[0].n;
+              // earlier journeys leave no lapsed offers behind; clear any that would be picked up by this job
+              sql(`UPDATE referrals SET action_deadline = NOW() + INTERVAL '2 days' WHERE transfer_status = 'offered' AND action_deadline < NOW()`);
+
+              const z = await mk(); const fresh = await mk(); const done = await mk();
+              await declineCall(done); const doneBefore = money(done);
+              lapse(z); lapse(done);
+              const before = money(z);
+              const late = await accept(z, freeSlot()); const lateD = await declineCall(z);
+              check(late.status >= 400 && late.status < 500 && plain(late) && lateD.status >= 400 && lateD.status < 500 && plain(lateD) && money(z) === before, `answering after the window closed: ${brief(late)} / ${brief(lateD)}`);
+              const freshBefore = money(fresh);
+              const [j1, j2] = await Promise.all([runJob(), runJob()]);
+              check(j1.n !== null && j2.n !== null && j1.n + j2.n === 1, `two expiry jobs at once handled ${j1.n} + ${j2.n} referrals (expected 1 in total): ${(j1.out + j2.out).split('\n').filter((l) => /JTERR|error/i.test(l)).slice(0, 3).join(' | ').slice(0, 300)}`);
+              check(wallet(z.who) === declinePays && credits(z.who).n === baseCredits && payStatus(z) === 'refunded' && refState(z).transfer_status === 'expired' && refState(z).status === 'cancelled' && told(z) === 1, `after expiry: ${money(z)} told ${told(z)}`);
+              check(money(fresh) === freshBefore && money(done) === doneBefore, 'the job touched a referral that was not lapsed or was already answered');
+              const after = money(z);
+              const j3 = await runJob(); const again = await accept(z, freeSlot()); const againD = await declineCall(z);
+              check(j3.n === 0 && money(z) === after && again.status >= 400 && againD.status >= 400, `running again / answering an expired referral changed something (${j3.n})`);
+
+              // accept claimed just before the window closes, job runs while it is still paying
+              const w = await mk();
+              const held = holdRow(`SELECT 1 FROM payments WHERE booking_id = '${w.first}' FOR UPDATE`);
+              await sleep(4000);
+              sql(`UPDATE referrals SET action_deadline = NOW() + INTERVAL '7 seconds' WHERE id = '${w.refId}'`);
+              const pa = accept(w, freeSlot());
+              await sleep(9000);
+              const jw = await runJob();
+              const ra = await pa; await held;
+              check(jw.n === 0, `the job expired a referral that was being accepted (handled ${jw.n})`);
+              cleanEnd(w, `accept in flight while the job ran: accept ${ra.status}`, ra, { status: 400 });
+              check(told(w) === 0, 'the patient was told the referral expired although they accepted it');
+
+              // the refund fails inside the job: the offer is released and the next run pays
+              const f = await mk(); lapse(f);
+              sql(`CREATE OR REPLACE FUNCTION jt_boom() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN IF EXISTS (SELECT 1 FROM ${S}.wallets w WHERE w.id = NEW.wallet_id AND w.user_id = '${f.who.id}') THEN RAISE EXCEPTION 'jt_boom'; END IF; RETURN NEW; END $f$; DROP TRIGGER IF EXISTS jt_boom ON wallet_transactions; CREATE TRIGGER jt_boom BEFORE INSERT ON wallet_transactions FOR EACH ROW EXECUTE FUNCTION jt_boom()`);
+              let jf;
+              try { jf = await runJob(); } finally { sql(`DROP TRIGGER IF EXISTS jt_boom ON wallet_transactions`); }
+              check(jf.n === 0 && refState(f).transfer_status === 'offered' && payStatus(f) === 'completed' && wallet(f.who) === 0 && told(f) === 0, `a failed expiry refund left: ${money(f)} told ${told(f)}`);
+              const jf2 = await runJob();
+              check(jf2.n === 1 && wallet(f.who) === declinePays && refState(f).transfer_status === 'expired' && told(f) === 1, `next run after the failure: handled ${jf2.n} ${money(f)}`);
+
+              // ROUND 7: a referred appointment cannot be cancelled outside Referrals, and nothing else moves it either
+              const c = await mk();
+              const st = () => JSON.stringify([money(c), rows(`SELECT status, scheduled_date::text AS d, veterinarian_id, cancelled_at FROM ${S}.bookings WHERE id = '${c.first}'`), count('bookings')]);
+              check(rows(`SELECT status FROM ${S}.bookings WHERE id = '${c.first}'`)[0].status === 'referred', 'the first booking is not in status referred');
+              const wordingSeen = [];
+              for (const [who, u, method, tail, body] of [
+                ['the patient cancels', c.who, 'PUT', 'cancel', { reason: 'No longer needed' }], ['the patient cancels to the gateway', c.who, 'PUT', 'cancel', { reason: 'No longer needed', refundDestination: 'gateway' }],
+                ['the referring vet cancels', from, 'PUT', 'cancel', { reason: 'I am away' }], ['the referred vet cancels', to, 'PUT', 'cancel', { reason: 'Not mine' }], ['a stranger cancels', stranger, 'PUT', 'cancel', { reason: 'x y z' }],
+                ['the patient reschedules', c.who, 'PUT', 'reschedule', freeSlot()], ['the referring vet confirms', from, 'PUT', 'confirm', {}], ['the referring vet marks a no-show', from, 'PUT', 'no-show', {}]]) {
+                const before = st();
+                const b2 = tail === 'reschedule' ? { scheduledDate: body.scheduledDate, timeSlotStart: body.timeSlotStart, timeSlotEnd: body.timeSlotEnd } : body;
+                const r = await call(method, `/bookings/${c.first}/${tail}`, u.token, b2);
+                wordingSeen.push(`${who}: ${r.status} "${msgOf(r)}"`);
+                check(r.status >= 400 && r.status < 500 && msgOf(r).length >= 12 && st() === before, `${who} on a referred booking: ${brief(r)} ${st() === before ? '' : 'CHANGED ' + st()}`);
+                if (who === 'the patient cancels') check(plain(r) && /Open Referrals/.test(msgOf(r)) && !/You referred/.test(msgOf(r)), `the patient is not told where to answer the referral: "${msgOf(r)}"`);
+                if (who === 'the referring vet cancels') check(plain(r) && /You referred this appointment/.test(msgOf(r)) && !/take the full refund/.test(msgOf(r)), `the referring vet gets the wrong wording: "${msgOf(r)}"`);
+              }
+              note(`R7 referred booking refusals: ${wordingSeen.join(' ; ')}`);
+              const cd = await call('POST', `/referrals/platform/${c.refId}/decline`, c.who.token, { destination: 'wallet' });
+              check(cd.status < 300 && wallet(c.who) === declinePays, `after the refusals the patient can still decline in Referrals: ${brief(cd)} wallet ${wallet(c.who)}`);
+              // an ordinary pending booking is still cancellable by the patient
+              {
+                const who = await signUp('pet_owner');
+                const b1 = await works('an ordinary booking', 'POST', '/bookings', who.token, { veterinarianId: from.id, ...freeSlot(), bookingType: 'video_call', reasonForVisit: 'Ordinary cancel' });
+                await pay(who, idOf(b1), false);
+                await works('the patient cancels an ordinary paid booking (My Bookings button)', 'PUT', `/bookings/${idOf(b1)}/cancel`, who.token, { reason: 'Plans changed' });
+              }
+              // an admin may still cancel; afterwards the expiry job must not announce money it did not pay
+              const d = await mk();
+              const ac = await call('PUT', `/bookings/${d.first}/cancel`, admin.token, { reason: 'Support closed it' });
+              check(ac.status < 300, `an admin cancels a referred booking: ${brief(ac)}`);
+              note(`R7: after an admin cancel: payment ${payStatus(d)}, wallet ${wallet(d.who)}, referral ${JSON.stringify(refState(d))}`);
+              const dAccept = await accept(d, freeSlot());
+              check(dAccept.status >= 400 && plain(dAccept), `accept after the admin cancel: ${brief(dAccept)}`);
+              lapse(d);
+              const wBefore = wallet(d.who); const toldBefore = told(d);
+              const jc = await runJob();
+              check(wallet(d.who) === wBefore && told(d) === toldBefore, `the expiry job after an admin cancel paid ${wallet(d.who) - wBefore} and sent ${told(d) - toldBefore} 'refund issued' notice(s) [job handled ${jc.n}]`);
+              note(`R7: after expiry on the admin-cancelled one: referral ${JSON.stringify(refState(d))}, handled ${jc.n}`);
+              // the same when the money was never completed at all
+              const e = await mk();
+              sql(`UPDATE payments SET status = 'processing' WHERE booking_id = '${e.first}'`);
+              lapse(e);
+              const je = await runJob();
+              check(wallet(e.who) === 0 && told(e) === 0, `nothing to refund, yet the patient was told: ${money(e)} [job handled ${je.n}]`);
+            }
+          } catch (e) { check(false, `referral journey threw: ${String(e.message).slice(0, 300)}`); }
+          finally {
+            sql(`UPDATE system_settings SET value = 'false' WHERE key = 'payment.enabled'`);
+            await sleep(62000);
+          }
+        }
+
+        journey('Z ORPH-207: the farm sees on its herd list that the pharmacy rejected the prescription');
+        {
+          const F = await mkFarm('Reject'); const v = await mkVet(); const nid = uuid(); const ph = uuid(); const pm = await signUp('pet_owner', 'pharmacist');
+          book(F.owner.id, v.id, 'group_id', F.herd, 'confirmed', 0, F.ent);
+          sql(`INSERT INTO hospital_networks (id, name) VALUES ('${nid}', 'Verify Q4 Reject Net')`);
+          sql(`INSERT INTO hospital_pharmacies (id, network_id, pharmacy_name, is_primary_pharmacy) VALUES ('${ph}', '${nid}', 'Q4 Pharmacy', true)`);
+          sql(`INSERT INTO hospital_network_members (network_id, user_id, network_role) VALUES ('${nid}', '${pm.id}', 'hospital_staff'), ('${nid}', '${v.id}', 'hospital_staff')`);
+          const r = idOf(await works('vet sends a herd prescription to the pharmacy', 'POST', '/prescriptions', v.token, rxReq({ groupId: F.herd, networkId: nid })));
+          await works('pharmacist rejects it', 'POST', `/prescriptions/${r}/review`, pm.token, { review_status: 'rejected', rejection_reason: 'dose' });
+          const l = await works('farmer opens the herd prescriptions', 'GET', `/prescriptions/group/${F.herd}`, F.owner.token);
+          check((l.json?.data?.prescriptions || []).some((x) => x.id === r && x.reviewStatus === 'rejected'), `the farmer's herd list does not say rejected: ${brief(l)}`);
+        }
+
+        try {
+        journey('E socket: the two people join the consultation room; an outsider neither joins nor speaks into it');
+        {
+          const ioc = require(path.join(ROOT, 'frontend', 'node_modules', 'socket.io-client'));
+          const connect = ioc.io || ioc.default || ioc;
+          const sp = await signUp('pet_owner'); const sv = await mkVet(); const so = await signUp('pet_owner');
+          const c = idOf(await works('consultation for the socket test', 'POST', '/consultations', sp.token, cons(sv.id, {})));
+          const socks = [];
+          const open = (u) => new Promise((resolve, reject) => {
+            const s0 = connect(`http://127.0.0.1:${port}`, { path: '/ws', transports: ['websocket'], reconnection: false, forceNew: true });
+            socks.push(s0); s0.seen = [];
+            s0.on('chat:message', (m) => s0.seen.push(m.message)); s0.on('auth_error', (m) => s0.seen.push(`auth_error:${m.message}`));
+            const timer = setTimeout(() => reject(new Error('socket did not authenticate')), 15000);
+            s0.on('connect', () => s0.emit('authenticate', u.token));
+            s0.on('authenticated', () => { clearTimeout(timer); resolve(s0); });
+            s0.on('connect_error', (e) => { clearTimeout(timer); reject(e); });
+          });
+          try {
+            const a1 = await open(sp); const a2 = await open(sv); const a3 = await open(so);
+            a1.emit('join:consultation', c); a2.emit('join:consultation', c); a3.emit('join:consultation', c);
+            await sleep(2500);
+            check(!a1.seen.some((x) => x.startsWith('auth_error')) && !a2.seen.some((x) => x.startsWith('auth_error')), `a participant was refused: ${JSON.stringify([a1.seen, a2.seen])}`);
+            check(a3.seen.some((x) => x.startsWith('auth_error')), 'the outsider was not told they cannot join');
+            a1.emit('chat:send', { consultationId: c, message: 'from-patient' });
+            await sleep(1500);
+            check(a2.seen.includes('from-patient'), `the vet did not receive the patient's message: ${JSON.stringify(a2.seen)}`);
+            check(!a3.seen.includes('from-patient'), 'the outsider received the consultation chat');
+            a3.emit('chat:send', { consultationId: c, message: 'FROM-OUTSIDER' });
+            await sleep(1500);
+            check(!a1.seen.includes('FROM-OUTSIDER') && !a2.seen.includes('FROM-OUTSIDER'), 'an outsider who was refused the room can still SEND a chat message into it (socket chat:send checks no membership)');
+            check(a3.seen.filter((x) => x.startsWith('auth_error')).length >= 2, 'the outsider was not told their message was refused');
+            const a4 = await open(sp); a4.emit('chat:send', { consultationId: c, message: 'BEFORE-JOIN' }); await sleep(1500);
+            check(!a2.seen.includes('BEFORE-JOIN') && a4.seen.some((x) => x.startsWith('auth_error')), 'a connection that never joined the room could send into it');
+            a2.emit('chat:send', { consultationId: c, message: 'from-vet' }); await sleep(1500);
+            check(a1.seen.includes('from-vet'), 'the patient did not receive the vet\'s message');
+            a1.emit('leave:consultation', c); await sleep(800); a1.emit('chat:send', { consultationId: c, message: 'AFTER-LEAVE' }); await sleep(1500);
+            check(!a2.seen.includes('AFTER-LEAVE'), 'a message sent after leaving the room was delivered');
+            const adm = await open(admin); adm.emit('join:consultation', c); await sleep(2000); adm.emit('chat:send', { consultationId: c, message: 'from-admin' }); await sleep(1500);
+            check(a2.seen.includes('from-admin'), 'an admin who joined could not send');
+            a3.emit('chat:send'); a3.emit('chat:send', null); await sleep(1500);
+            const hp = await call('GET', '/health', admin.token); check(hp.status === 200, `the server stopped answering after an empty chat:send: ${hp.status}`);
+          } finally { for (const s0 of socks) s0.close(); }
+        }
+        } catch (e) { check(false, `socket journey threw: ${String(e.message).slice(0, 200)}`); }
+
+        // ═════════ ROUND 5 ═════════
+        journey('N5 every seeded demo account signs in with its documented password');
+        {
+          const src = fs.readFileSync(path.join(BACKEND, 'src', 'utils', 'seed-demo-data.ts'), 'utf8');
+          const listed = [...src.matchAll(/email:\s*'([^']+)',\s*password:\s*'([^']+)'/g)].map((m) => [m[1], m[2]]);
+          check(listed.length >= 12, `could not read the seeded account list (${listed.length})`);
+          const failed = [];
+          for (const [email, password] of listed) { const r = await http('POST', `${apiBase}/auth/login`, { email, password }); if (!r.json?.data?.token) failed.push(`${email} HTTP ${r.status}`); }
+          check(failed.length === 0, `seeded accounts that cannot sign in: ${failed.join('; ')}`);
+          note(`N5: ${listed.length} listed seed accounts tried`);
+        }
+
+        try {
+        journey('N3 enrolment end to end through the API, with plain refusals that are never a 500');
+        {
+          const boss = await signUp('pet_owner', 'corporate_admin'); const sv1 = await mkVet(); const sv2 = await mkVet(); const officer = await signUp('pet_owner');
+          const nid = uuid(); const h1 = uuid(); const h2 = uuid(); const foreignHosp = uuid();
+          sql(`INSERT INTO hospital_networks (id, name) VALUES ('${nid}', 'Verify Q5 Network')`);
+          for (const [h, n] of [[h1, 'One'], [h2, 'Two']]) { sql(`INSERT INTO vet_hospitals (id, name, owner_id, branch_network_id) VALUES ('${h}', 'Q5 Branch ${n}', '${boss.id}', '${nid}')`); sql(`INSERT INTO hospital_network_hospitals (network_id, hospital_id) VALUES ('${nid}', '${h}')`); }
+          sql(`INSERT INTO vet_hospitals (id, name, owner_id) VALUES ('${foreignHosp}', 'Q5 Foreign Branch', '${stranger.id}')`);
+          sql(`INSERT INTO hospital_network_members (network_id, user_id, network_role, hospital_id) VALUES ('${nid}', '${boss.id}', 'corporate_admin', '${h1}'), ('${nid}', '${sv1.id}', 'hospital_staff', '${h1}'), ('${nid}', '${sv2.id}', 'hospital_staff', '${h2}'), ('${nid}', '${officer.id}', 'compliance_officer', NULL)`);
+          const O = await signUp('pet_owner');
+          sql(`UPDATE users SET first_name = 'Zelda', last_name = 'Qfiveowner' WHERE id = '${O.id}'`);
+          const mkDog = async (name) => idOf(await works(`owner registers ${name}`, 'POST', '/animals', O.token, { name, species: 'Dog', gender: 'female' }));
+          const d1 = await mkDog('Qfive Rex'); const d2 = await mkDog('Qfive Bella'); const d3 = await mkDog('Qfive Cold'); const d4 = await mkDog('Qfive NoBranch');
+          for (const d of [d1, d2, d4]) sql(`INSERT INTO inpatient_admissions (hospital_id, animal_id, owner_id, admitted_by) VALUES ('${h1}', '${d}', '${O.id}', '${boss.id}')`);
+          const cc = () => JSON.stringify(rows(`SELECT COUNT(*)::int AS n FROM ${S}.animal_care_contexts WHERE network_id = '${nid}'`));
+          const url = `/hospital-networks/${nid}/enroll-animal`;
+          for (const [label, who, body, statuses] of [['a hospital that is not in the network', boss, { animalId: d1, hospitalId: foreignHosp }, [400, 403]], ['an animal that does not exist', boss, { animalId: uuid(), hospitalId: h1 }, [400, 403]], ['an animal with no visit to the network', boss, { animalId: d3, hospitalId: h1 }, [403, 400]], ['someone outside the network', stranger, { animalId: d1, hospitalId: h1 }, [403, 404]]]) {
+            const before = cc(); const r = await call('POST', url, who.token, body);
+            check(statuses.includes(r.status) && msgOf(r).length >= 12 && !/syntax|does not exist|column|relation|Something went wrong on our side/i.test(msgOf(r)) && cc() === before, `enrol ${label}: expected a plain ${statuses.join('/')} and nothing saved, got ${brief(r)}`);
+          }
+          const search = (who, q) => call('GET', `/hospital-networks/${nid}/search-patients?q=${encodeURIComponent(q)}`, who.token);
+          const all = (who) => call('GET', `/hospital-networks/${nid}/all-enrollments`, who.token);
+          const req1 = await works('the network asks to enrol (screen payload)', 'POST', url, boss.token, { animalId: d1, hospitalId: h1 });
+          const row = () => rows(`SELECT id, enrollment_status, visibility, hospital_id FROM ${S}.animal_care_contexts WHERE network_id = '${nid}' AND animal_id = '${d1}'`)[0];
+          check(row()?.enrollment_status === 'pending_consent' && row()?.visibility === 'private', `pending row: ${JSON.stringify(row())} ${brief(req1)}`);
+          check(rows(`SELECT COUNT(*)::int AS n FROM ${S}.notifications WHERE user_id = '${O.id}' AND message ILIKE '%Qfive Rex%'`)[0].n >= 1, 'the owner was not told about the enrolment request');
+          const l1 = await works('pending list', 'GET', `/hospital-networks/${nid}/all-enrollments`, boss.token);
+          check((l1.json || []).some((e) => e.animalId === d1 && e.enrollmentStatus === 'pending_consent' && e.ownerName === 'Zelda Qfiveowner'), `pending list lacks the request or the owner's name: ${brief(l1)}`);
+          const s0 = await search(boss, 'Qfive'); check(s0.status === 200 && !(s0.json || []).some((e) => e.animalId === d1), `a pending patient appears in search: ${brief(s0)}`);
+          await nothing('while pending, a network vet', sv1, d1, null);
+          const enrolWithout = await works('enrol without choosing a branch', 'POST', url, boss.token, { animalId: d4 }); void enrolWithout;
+          const mine = await works('the owner sees their requests', 'GET', '/my-network-enrollments', O.token);
+          check(JSON.stringify(mine.json).includes(row().id), 'owner\'s request list lacks it');
+          { const st = () => JSON.stringify(row()); const b4 = st(); const r = await call('POST', `/hospital-networks/enrollments/${row().id}/accept`, boss.token, {}); check(r.status >= 400 && r.status < 500 && msgOf(r).length >= 12 && st() === b4, `a non-owner accepting: ${brief(r)}`); }
+          const ctxId = row().id;
+          await works('owner accepts', 'POST', `/hospital-networks/enrollments/${ctxId}/accept`, O.token, { consentScope: 'basic_history' });
+          check(row().enrollment_status === 'active', 'not active after accept');
+          for (const verb of ['accept', 'decline']) { const b4 = JSON.stringify(row()); const r = await call('POST', `/hospital-networks/enrollments/${ctxId}/${verb}`, O.token, {}); check(r.status >= 400 && r.status < 500 && plain(r) && JSON.stringify(row()) === b4, `${verb} on an answered request: expected a plain 4xx, got ${brief(r)}`); }
+          { const r = await call('GET', `/certificates/animal/${d1}`, sv1.token); check(r.status === 200, `after accepting the network vet reads: ${brief(r)}`); }
+          await works('second request', 'POST', url, boss.token, { animalId: d2, hospitalId: h1 });
+          const c2 = rows(`SELECT id FROM ${S}.animal_care_contexts WHERE network_id = '${nid}' AND animal_id = '${d2}'`)[0]?.id;
+          await works('owner declines', 'POST', `/hospital-networks/enrollments/${c2}/decline`, O.token, {});
+          { const r = await call('POST', `/hospital-networks/enrollments/${c2}/decline`, O.token, {}); check(r.status >= 400 && r.status < 500 && plain(r), `declining twice: ${brief(r)}`); }
+          await nothing('after declining', sv1, d2, null);
+
+          journey('N3 network patient list, search, analytics, compliance report and walk-in all run on the real schema');
+          for (const [label, q] of [['animal name', 'Qfive Rex'], ['owner first name', 'Zelda'], ['owner full name', 'Zelda Qfiveowner'], ['network patient id', rows(`SELECT corporate_patient_id AS p FROM ${S}.animal_care_contexts WHERE id = '${ctxId}'`)[0].p]]) {
+            const r = await search(boss, q);
+            check(r.status === 200 && (r.json || []).some((e) => e.animalId === d1 && e.ownerName === 'Zelda Qfiveowner'), `search by ${label}: ${brief(r)}`);
+          }
+          const own1 = await search(sv1, 'Qfive'); check(own1.status === 200 && (own1.json || []).some((e) => e.animalId === d1), `staff of the same branch: ${brief(own1)}`);
+          const other2 = await search(sv2, 'Qfive'); check(other2.status === 200 && !(other2.json || []).some((e) => e.animalId === d1), `staff of ANOTHER branch sees this branch's patient: ${brief(other2)}`);
+          const pl = await all(boss); check(pl.status === 200 && (pl.json || []).some((e) => e.animalId === d1 && e.enrollmentStatus === 'active'), `patient list: ${brief(pl)}`);
+          for (const [label, who, u] of [['analytics', boss, `/hospital-networks/${nid}/analytics`], ['dashboard', boss, `/hospital-networks/${nid}/dashboard`], ['audit log', boss, `/hospital-networks/${nid}/audit-logs`], ['security audit', boss, `/hospital-networks/${nid}/security-audit`],
+            ['compliance report', boss, `/hospital-networks/${nid}/compliance-report?from=${inDays(-30)}&to=${inDays(1)}`], ['compliance report (officer)', officer, `/hospital-networks/${nid}/compliance-report?from=${inDays(-30)}&to=${inDays(1)}`]]) {
+            const r = await call('GET', u, who.token);
+            check(r.status === 200, `${label}: ${brief(r)}`);
+          }
+          sql(`INSERT INTO network_security_audit (network_id, actor_id, action, target_type) VALUES ('${nid}', '${boss.id}', 'q5_probe', 'member'), ('${nid}', '${boss.id}', 'q5_probe', 'consent')`);
+          const rep = await call('GET', `/hospital-networks/${nid}/compliance-report?from=${inDays(-30)}&to=${inDays(1)}`, boss.token);
+          check(rep.status === 200 && (rep.json?.data?.auditLog || []).length >= 2 && (rep.json.data.auditLog[0].actorName || '').length > 3 && rep.json.data.summary?.patientEnrollments >= 1 && (rep.json.data.memberHistory || []).length >= 1 && (rep.json.data.consentHistory || []).length >= 1, `compliance report content: ${brief(rep)}`);
+          const walk = (extra) => call('POST', `/hospital-networks/${nid}/register-walkin`, boss.token, { hospitalId: h1, patientName: 'Walk Verify', animalName: 'Qfive Walk', animalSpecies: 'Dog', ...extra });
+          for (const consent of [true, false]) { const w = await walk({ patientEmail: `q5.walk.${consent}.${Date.now()}@example.com`, patientPhone: `9${String(seq++).padStart(9, '0')}`, animalName: `Qfive Walk ${consent ? 'Yes' : 'No'}`, consentCollected: consent }); check(w.status === 200, `walk-in registration (consentCollected ${consent}): ${brief(w)}`); }
+          const noMail = await walk({ patientPhone: `9${String(seq++).padStart(9, '0')}`, animalName: 'Qfive Walk NoMail', consentCollected: true });
+          check(noMail.status === 200, `walk-in with no email: ${brief(noMail)}`);
+
+          journey('N3 only members of THIS network can search its patients (owner names and phone numbers)');
+          const otherNet = uuid(); const otherVet = await mkVet(); const otherBoss = await signUp('pet_owner', 'corporate_admin'); const gone = await mkVet(); const freshCorp = await signUp('pet_owner', 'corporate_admin');
+          sql(`INSERT INTO hospital_networks (id, name) VALUES ('${otherNet}', 'Verify Q5 Other Network')`);
+          sql(`INSERT INTO hospital_network_members (network_id, user_id, network_role) VALUES ('${otherNet}', '${otherVet.id}', 'hospital_staff'), ('${otherNet}', '${otherBoss.id}', 'corporate_admin')`);
+          sql(`INSERT INTO hospital_network_members (network_id, user_id, network_role, hospital_id, is_active) VALUES ('${nid}', '${gone.id}', 'hospital_staff', '${h1}', false)`);
+          const realCorp = await (async () => { const email = `verify.q5.corp.${Date.now()}@example.com`; await http('POST', `${apiBase}/auth/register`, { firstName: 'Self', lastName: 'Corp', email, phone: `9${String(seq++).padStart(9, '0')}`, password: 'Password1', confirmPassword: 'Password1', role: 'corporate_admin', acceptTerms: true }); const l = await http('POST', `${apiBase}/auth/login`, { email, password: 'Password1' }); return l.json?.data?.token ? { token: l.json.data.token, self: true } : null; })();
+          note(`N3: a person who self-registers as corporate_admin can sign in straight away: ${!!realCorp}`);
+          for (const [who, u] of [['an unrelated vet', lonelyVet], ['a vet of another network', otherVet], ['the admin of another network', otherBoss], ['a corporate_admin with no network', realCorp || freshCorp], ['a former staff member', gone], ['a pet owner', stranger]]) {
+            const r = await search(u, 'Qfive');
+            const txt = JSON.stringify(r.json || {});
+            check(!/Zelda|Qfiveowner|ownerPhone|Qfive Rex/.test(txt), `${who} searched this network's patients: HTTP ${r.status}, ${(Array.isArray(r.json) ? r.json.length : 0)} result(s) with owner name and phone: ${txt.slice(0, 260)}  [GET /hospital-networks/:id/search-patients?q=]`);
+          }
+          for (const u2 of [`/hospital-networks/${nid}/all-enrollments`, `/hospital-networks/${nid}/analytics`, `/hospital-networks/${nid}/dashboard`, `/hospital-networks/${nid}/audit-logs`, `/hospital-networks/${nid}/security-audit`, `/hospital-networks/${nid}/compliance-report?from=${inDays(-30)}&to=${inDays(1)}`]) {
+            for (const [who, u] of [['an unrelated vet', lonelyVet], ['the admin of another network', otherBoss]]) {
+              const r = await call('GET', u2, u.token);
+              check(r.status >= 400 && r.status < 500 && !/Zelda|Qfiveowner|q5_probe/.test(JSON.stringify(r.json || {})), `${who} GET ${u2.replace(nid, ':id')} -> ${brief(r)}`);
+            }
+          }
+        }
+
+        } catch (e) { check(false, `N3 journey threw: ${String(e.stack || e.message).slice(0, 500)}`); }
+        // ═════════ ROUND 6 (P1) ═════════
+        try {
+        let R7_FOUNDER = null;
+        journey('P1 fixtures: a network created through the API by its corporate admin, with branches, members and patients');
+        {
+          const SEC = 'Q6SECRET';
+          const apiBoss = await signUp('pet_owner', 'corporate_admin');
+          const created = await works('a corporate admin creates a network', 'POST', '/hospital-networks', apiBoss.token, { name: `${SEC} Net ${Date.now()}`, networkType: 'private', headquartersCity: 'Kochi', contactEmail: 'q6secret.net@example.com' });
+          const nid = idOf(created);
+          check(rows(`SELECT network_role FROM ${S}.hospital_network_members WHERE network_id = '${nid}' AND user_id = '${apiBoss.id}' AND is_active`)[0]?.network_role === 'corporate_admin', 'the creator is not the corporate admin of the new network');
+          await works('the platform admin approves it', 'POST', `/hospital-networks/${nid}/approval-events`, admin.token, { eventType: 'approved', notes: `${SEC}-approval-note` });
+          const branch = async (who, net, name) => dataOf(await works(`branch ${name}`, 'POST', `/hospital-networks/${net}/branch-hospitals`, who.token, { name: `${SEC} Branch ${name}`, city: 'Kochi' }))?.id;
+          const h1 = await branch(apiBoss, nid, 'North'); const h2 = await branch(apiBoss, nid, 'South'); const h3 = await branch(apiBoss, nid, 'East'); const h4 = await branch(apiBoss, nid, 'West');
+          const vetM = await mkVet(); const dirVet = vetM; const staffVet = await mkVet(); const staff2 = await mkVet(); const officer = await mkVet(); const auditorV = await mkVet();
+          const staffHS = await signUp('pet_owner', 'hospital_staff'); const dirCorp = await signUp('pet_owner', 'corporate_admin'); const officerOwner = await signUp('pet_owner');
+          const addM = (who, role, hospitalId) => works(`add ${role}`, 'POST', `/hospital-networks/${nid}/members`, apiBoss.token, { userId: who.id, networkRole: role, hospitalId: hospitalId || null });
+          await addM(dirVet, 'hospital_director', h1); await addM(dirCorp, 'hospital_director', h1); await addM(staffVet, 'hospital_staff', h1); await addM(staff2, 'hospital_staff', h2);
+          await addM(officer, 'compliance_officer'); await addM(auditorV, 'auditor'); await addM(staffHS, 'hospital_staff', h1); await addM(officerOwner, 'compliance_officer');
+          const O = await signUp('pet_owner'); sql(`UPDATE users SET first_name = '${SEC}', last_name = 'Owner' WHERE id = '${O.id}'`);
+          const enrol = async (name, hosp) => {
+            const d = idOf(await works(`owner registers ${name}`, 'POST', '/animals', O.token, { name, species: 'Dog', gender: 'female' }));
+            sql(`INSERT INTO inpatient_admissions (hospital_id, animal_id, owner_id, admitted_by) VALUES ('${hosp}', '${d}', '${O.id}', '${apiBoss.id}')`);
+            await works('enrolment request', 'POST', `/hospital-networks/${nid}/enroll-animal`, apiBoss.token, { animalId: d, hospitalId: hosp });
+            const ctx = rows(`SELECT id FROM ${S}.animal_care_contexts WHERE network_id = '${nid}' AND animal_id = '${d}'`)[0]?.id;
+            await works('owner accepts', 'POST', `/hospital-networks/enrollments/${ctx}/accept`, O.token, { consentScope: 'basic_history' });
+            return d;
+          };
+          const dN = await enrol(`${SEC} Northdog`, h1); const dS = await enrol(`${SEC} Southdog`, h2);
+
+          // the other network and the outsiders
+          const otherBoss = await signUp('pet_owner', 'corporate_admin');
+          const otherNet = idOf(await works('another corporate admin creates another network', 'POST', '/hospital-networks', otherBoss.token, { name: `Other Q6 Net ${Date.now()}` }));
+          const oh = await branch(otherBoss, otherNet, 'Elsewhere');
+          const otherVet = await mkVet(); await works('other network adds its vet', 'POST', `/hospital-networks/${otherNet}/members`, otherBoss.token, { userId: otherVet.id, networkRole: 'hospital_staff', hospitalId: oh });
+          const noNet = await signUp('pet_owner', 'corporate_admin');
+          const formerBoss = await signUp('pet_owner', 'corporate_admin'); const expiredBoss = await signUp('pet_owner', 'corporate_admin'); const goneVet = await mkVet(); const expiredVet = await mkVet();
+          sql(`INSERT INTO hospital_network_members (network_id, user_id, network_role, hospital_id, is_active) VALUES ('${nid}', '${formerBoss.id}', 'corporate_admin', '${h1}', false), ('${nid}', '${goneVet.id}', 'hospital_staff', '${h1}', false)`);
+          sql(`INSERT INTO hospital_network_members (network_id, user_id, network_role, hospital_id, valid_until) VALUES ('${nid}', '${expiredBoss.id}', 'corporate_admin', '${h1}', NOW() - INTERVAL '1 day'), ('${nid}', '${expiredVet.id}', 'hospital_staff', '${h1}', NOW() - INTERVAL '1 day')`);
+          const outsiders = [['an unrelated vet', lonelyVet], ['another network\'s vet', otherVet], ['another network\'s admin', otherBoss], ['a corporate_admin with no network', noNet], ['a deactivated network admin', formerBoss], ['an expired network admin', expiredBoss], ['deactivated staff', goneVet], ['expired staff', expiredVet], ['a pet owner', stranger], ['nobody signed in', { token: null }]];
+
+          const hashOf = (tables) => JSON.stringify(rows(tables.map((t) => `SELECT '${t}' AS tbl, COUNT(*)::int AS n, md5(COALESCE(string_agg(x::text, ',' ORDER BY x::text), '')) AS h FROM ${S}.${t} x`).join(' UNION ALL ')).sort((p, q) => p.tbl.localeCompare(q.tbl)));
+          const P1T = ['hospital_networks', 'vet_hospitals', 'hospital_network_hospitals', 'network_approval_events', 'hospital_network_members'];
+          const five = [
+            ['GET search-patients', 'GET', `/hospital-networks/${nid}/search-patients?q=${SEC}`, null],
+            ['GET approval-history', 'GET', `/hospital-networks/${nid}/approval-history`, null],
+            ['PUT branding', 'PUT', `/hospital-networks/${nid}/branding`, { contactEmail: 'attacker@example.com', contactPhone: '9000000001', websiteUrl: 'https://attacker.example.com', specializations: ['hijacked'], emergencyServices: true }],
+            ['PUT branch-hospital', 'PUT', `/hospital-networks/${nid}/branch-hospitals/${h1}`, { name: 'Hijacked Branch', phone: '9000000002' }],
+            ['DELETE branch-hospital', 'DELETE', `/hospital-networks/${nid}/branch-hospitals/${h1}`, null],
+          ];
+          journey('P1 the five routes: every outsider is refused, nothing changes and nothing is returned');
+          const wording = new Set();
+          for (const [label, method, url, body] of five) {
+            for (const [who, u] of outsiders) {
+              const before = hashOf(P1T);
+              const r = await call(method, url, u.token, body);
+              const text = JSON.stringify(r.json || {});
+              check(r.status >= 400 && r.status < 500 && !new RegExp(SEC, 'i').test(text) && msgOf(r).length >= 5, `${who} ${label}: ${brief(r)}`);
+              check(hashOf(P1T) === before, `${who} ${label} CHANGED data (HTTP ${r.status})`);
+              wording.add(`${label} ${r.status} "${msgOf(r)}"`);
+            }
+          }
+          note(`P1 outsider wording: ${[...wording].join(' ; ')}`);
+          journey('P1 the five routes: a branch of another network cannot be edited or removed through your own network id');
+          for (const [who, u, net, hosp] of [['this network\'s admin on another network\'s branch', apiBoss, nid, oh], ['another network\'s admin on this branch via their own id', otherBoss, otherNet, h1]]) {
+            for (const [method, body] of [['PUT', { name: 'Crossed' }], ['DELETE', null]]) {
+              const before = hashOf(P1T); const r = await call(method, `/hospital-networks/${net}/branch-hospitals/${hosp}`, u.token, body);
+              check(r.status >= 400 && r.status < 500 && hashOf(P1T) === before, `${who} ${method}: ${brief(r)}`);
+            }
+          }
+          journey('P1 a refusal says what happened in plain words (not a bare status word)');
+          for (const [label, who, url] of [['network compliance officer (vet account) opening approval history', officer, `/hospital-networks/${nid}/approval-history`], ['network auditor (vet account) opening approval history', auditorV, `/hospital-networks/${nid}/approval-history`]]) {
+            const r = await call('GET', url, who.token);
+            note(`P1: ${label}: ${brief(r)}`);
+            check(r.status === 200 || (r.status < 500 && plain(r)), `${label}: the answer is only "${msgOf(r)}"  [GET /hospital-networks/:id/approval-history]`);
+          }
+
+          journey('P1 search: legitimate people find patients; branch roles see only their branch');
+          const find = async (who) => { const r = await call('GET', `/hospital-networks/${nid}/search-patients?q=${SEC}`, who.token); const ids = Array.isArray(r.json) ? r.json.map((e) => e.animalId) : []; return { r, n: ids.includes(dN), s: ids.includes(dS) }; };
+          for (const [who, u, n, s] of [['platform admin', admin, true, true], ['corporate admin who created the network', apiBoss, true, true], ['hospital director (vet account, North)', dirVet, true, false], ['hospital director (corporate account, North)', dirCorp, true, false], ['hospital staff (vet account, North)', staffVet, true, false], ['hospital staff (staff account, North)', staffHS, true, false], ['hospital staff (vet account, South)', staff2, false, true], ['compliance officer (vet account)', officer, true, true], ['auditor (vet account)', auditorV, true, true]]) {
+            const f = await find(u);
+            check(f.r.status === 200 && f.n === n && f.s === s, `${who}: HTTP ${f.r.status}, North patient ${f.n} (want ${n}), South patient ${f.s} (want ${s}) ${brief(f.r)}`);
+          }
+          { const f = await find(officerOwner); note(`P1: a network compliance officer whose account is a pet_owner searching: ${brief(f.r)}`); check(f.r.status === 200 || (f.r.status === 403 && msgOf(f.r).length >= 5), `officer with a pet_owner account: ${brief(f.r)}`); }
+
+          journey('P1 approval history, branding and branch edit/delete work for the legitimate people');
+          for (const [who, u] of [['platform admin', admin], ['the creating corporate admin', apiBoss]]) {
+            const r = await call('GET', `/hospital-networks/${nid}/approval-history`, u.token);
+            check(r.status === 200 && JSON.stringify(r.json).includes(`${SEC}-approval-note`), `${who} approval history: ${brief(r)}`);
+          }
+          for (const [who, u, tag] of [['the creating corporate admin', apiBoss, 'boss'], ['platform admin', admin, 'admin']]) {
+            const body = { contactEmail: `${tag}.q6@example.com`, contactPhone: '9000000003', websiteUrl: `https://${tag}.example.com`, operatingHours: { monday: '09:00-17:00' }, specializations: ['surgery'], emergencyServices: true };
+            const r = await call('PUT', `/hospital-networks/${nid}/branding`, u.token, body);
+            const row = rows(`SELECT contact_email, website_url, specializations, emergency_services FROM ${S}.hospital_networks WHERE id = '${nid}'`)[0];
+            check(r.status === 200 && row.contact_email === body.contactEmail && row.website_url === body.websiteUrl && row.emergency_services === true, `${who} branding (screen payload): ${brief(r)} ${JSON.stringify(row)}`);
+            const pub = await call('GET', `/hospital-networks/${nid}/public`, null);
+            check(pub.status === 200 && pub.json?.data?.contactEmail === body.contactEmail && !/Owner|approval-note|taxId|dpo|createdBy|idPrefix/i.test(JSON.stringify(pub.json)), `public profile after ${who}'s change: ${brief(pub)}`);
+          }
+          for (const [who, u, hosp, name] of [['the creating corporate admin', apiBoss, h2, 'South Renamed'], ['platform admin', admin, h2, 'South Again'], ['a hospital director with a corporate account (own branch)', dirCorp, h1, 'North Renamed']]) {
+            const r = await call('PUT', `/hospital-networks/${nid}/branch-hospitals/${hosp}`, u.token, { name: `${SEC} Branch ${name}`, city: 'Kochi' });
+            check(r.status === 200 && rows(`SELECT name FROM ${S}.vet_hospitals WHERE id = '${hosp}'`)[0].name === `${SEC} Branch ${name}`, `${who} edits the branch: ${brief(r)}`);
+          }
+          for (const [who, u, hosp] of [['the creating corporate admin', apiBoss, h3], ['platform admin', admin, h4]]) {
+            const r = await call('DELETE', `/hospital-networks/${nid}/branch-hospitals/${hosp}`, u.token);
+            check(r.status === 200 && rows(`SELECT is_active FROM ${S}.vet_hospitals WHERE id = '${hosp}'`)[0].is_active === false, `${who} removes a branch: ${brief(r)}`);
+          }
+          const toggle = (networkRole, action, isEnabled) => works(`admin sets ${networkRole}.${action}=${isEnabled}`, 'PUT', '/admin/network-role-permissions', admin.token, { networkId: nid, networkRole, action, isEnabled });
+          journey('R7 branch roles edit only their own branch and never remove one; network and platform admins do both');
+          {
+            const h5 = await branch(apiBoss, nid, 'Probe Five'); const h6 = await branch(apiBoss, nid, 'Probe Six'); const h7 = await branch(apiBoss, nid, 'Probe Seven');
+            const dirNone = await mkVet(); await addM(dirNone, 'hospital_director', null);
+            const bName = (id) => rows(`SELECT name, is_active FROM ${S}.vet_hospitals WHERE id = '${id}'`)[0];
+            const said = new Set();
+            const refused = async (label, u, method, url, body) => {
+              const before = hashOf(P1T); const r = await call(method, url, u.token, body);
+              said.add(`${method} ${r.status} "${msgOf(r)}"`);
+              check(r.status === 403 && msgOf(r).length >= 25 && hashOf(P1T) === before, `${label}: ${brief(r)}`);
+            };
+            const allowed = async (label, u, hosp, name) => {
+              const r = await call('PUT', `/hospital-networks/${nid}/branch-hospitals/${hosp}`, u.token, { name: `${SEC} Branch ${name}`, city: 'Kochi', phone: '9000000009' });
+              check(r.status === 200 && bName(hosp).name === `${SEC} Branch ${name}`, `${label}: ${brief(r)}`);
+            };
+            const url = (h) => `/hospital-networks/${nid}/branch-hospitals/${h}`;
+            for (const [who, u] of [['director with a veterinarian account', dirVet], ['director with a corporate account', dirCorp]]) {
+              await allowed(`${who} edits the own branch`, u, h1, `North by ${who}`);
+              await refused(`${who} edits another branch`, u, 'PUT', url(h5), { name: 'Taken' });
+              await refused(`${who} removes the own branch`, u, 'DELETE', url(h1));
+              await refused(`${who} removes another branch`, u, 'DELETE', url(h5));
+              await refused(`${who} edits another network's branch through this network`, u, 'PUT', url(oh), { name: 'Crossed' });
+            }
+            await refused('a director with no branch assigned edits a branch', dirNone, 'PUT', url(h1), { name: 'Taken' });
+            for (const [who, u] of [['hospital staff (vet account)', staffVet], ['hospital staff (staff account)', staffHS], ['compliance officer', officer], ['auditor', auditorV]]) {
+              await refused(`${who} edits the own/first branch by default`, u, 'PUT', url(h1), { name: 'Taken' });
+              await refused(`${who} removes a branch`, u, 'DELETE', url(h1));
+            }
+            await toggle('hospital_staff', 'editBranchHospital', true);
+            await allowed('staff, when the network lets staff edit branches, edits the own branch', staffVet, h1, 'North by staff');
+            await refused('staff with that permission edits another branch', staffVet, 'PUT', url(h5), { name: 'Taken' });
+            await refused('staff with that permission removes the own branch', staffVet, 'DELETE', url(h1));
+            await toggle('hospital_staff', 'editBranchHospital', false);
+            await toggle('hospital_director', 'editBranchHospital', false);
+            await refused('a director when the network switches branch editing off', dirVet, 'PUT', url(h1), { name: 'Taken' });
+            await toggle('hospital_director', 'editBranchHospital', true);
+            await allowed('the creating corporate admin edits any branch', apiBoss, h5, 'Five by boss');
+            await allowed('the platform admin edits any branch', admin, h6, 'Six by admin');
+            for (const [who, u, hosp] of [['the creating corporate admin', apiBoss, h5], ['the platform admin', admin, h6]]) {
+              const r = await call('DELETE', url(hosp), u.token);
+              check(r.status === 200 && bName(hosp).is_active === false, `${who} removes a branch: ${brief(r)}`);
+            }
+            await allowed('the corporate admin still edits after all that', apiBoss, h7, 'Seven by boss');
+            note(`R7 branch refusals wording: ${[...said].join(' ; ')}`);
+          }
+
+          journey('R7 a removed branch disappears from the network branch list');
+          {
+            const gone = rows(`SELECT id, name FROM ${S}.vet_hospitals WHERE branch_network_id = '${nid}' AND is_network_branch AND is_active = false`);
+            const l = await call('GET', `/hospital-networks/${nid}/hospitals`, apiBoss.token);
+            const still = (l.json?.data?.hospitals || []).filter((x) => gone.some((g) => g.id === x.id)).map((x) => x.name);
+            check(gone.length > 0 && l.status === 200 && still.length === 0, `${gone.length} branch(es) were removed (HTTP 200 'removed from network'), yet the branch list still shows ${still.length} of them, with edit and remove buttons: ${JSON.stringify(still)}  [GET /hospital-networks/:id/hospitals; listNetworkHospitals does not filter is_active]`);
+          }
+
+          journey('R7 browser: the branch panel shows edit and remove only to people who may use them');
+          {
+            let browser = null;
+            try {
+              const { chromium } = require(path.join(ROOT, 'frontend', 'node_modules', 'playwright'));
+              browser = await chromium.launch({ headless: true });
+              const netName = rows(`SELECT name FROM ${S}.hospital_networks WHERE id = '${nid}'`)[0].name;
+              const own = rows(`SELECT name FROM ${S}.vet_hospitals WHERE id = '${h1}'`)[0].name;
+              const branchNames = rows(`SELECT vh.name FROM ${S}.vet_hospitals vh WHERE vh.branch_network_id = '${nid}' AND vh.is_network_branch AND vh.is_active`).map((x) => x.name);
+              for (const [who, u, want] of [['the platform admin', admin, 'all'], ['the corporate admin', apiBoss, 'all'], ['director (vet account)', dirVet, 'own'], ['director (corporate account)', dirCorp, 'own'], ['staff (vet account)', staffVet, 'none'], ['auditor', auditorV, 'none']]) {
+                const login = await http('POST', `${apiBase}/auth/login`, { email: u.email, password: 'Password1' });
+                const user = login.json?.data?.user || {}; if (!user.roles?.length) user.roles = [user.role];
+                const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 } });
+                await ctx.addInitScript(([tk, us]) => { localStorage.setItem('authToken', tk); localStorage.setItem('authUser', us); localStorage.setItem('i18nextLng', 'en'); }, [login.json?.data?.token, JSON.stringify(user)]);
+                const page = await ctx.newPage();
+                try {
+                  await page.goto(`http://127.0.0.1:${port}/hospital-networks`, { waitUntil: 'domcontentloaded' });
+                  const row = page.locator('tr', { hasText: netName }).first();
+                  await row.waitFor({ timeout: 30000 });
+                  await row.locator('.hn-actions button').first().click();
+                  await page.getByText(own, { exact: false }).first().waitFor({ timeout: 30000 });
+                  await page.waitForTimeout(2500);
+                  const read = (title) => page.$$eval(`button[title="${title}"]`, (els, names) => els.map((el) => { let n = el.parentElement; while (n) { const found = names.filter((x) => n.innerText && n.innerText.includes(x)); if (found.length) return found.length === 1 ? found[0] : 'ambiguous'; n = n.parentElement; } return 'unknown'; }), branchNames);
+                  const edit = await read('Edit branch hospital'); const del = await read('Remove branch hospital');
+                  const ok = want === 'all' ? edit.length === branchNames.length && del.length === branchNames.length
+                    : want === 'own' ? edit.length === 1 && edit[0] === own && del.length === 0
+                      : edit.length === 0 && del.length === 0;
+                  check(ok, `${who}: expected ${want}; ${branchNames.length} branches; edit buttons on ${JSON.stringify(edit)}; remove buttons on ${JSON.stringify(del)}`);
+                } catch (err) {
+                  check(false, `${who}: could not read the branch panel in the browser: ${String(err.message).split('\n')[0].slice(0, 200)} ; page says: ${(await page.locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 300)}`);
+                }
+                await ctx.close();
+              }
+            } catch (err) { check(false, `browser branch-panel journey threw: ${String(err.message).slice(0, 300)}`); }
+            finally { if (browser) await browser.close(); }
+          }
+
+          journey('P1 a permission the network switches off is honoured (and comes back when switched on)');
+          for (const [networkRole, action, who, tries] of [
+            ['auditor', 'viewEnrolledPatients', auditorV, [five[0]]],
+            ['hospital_staff', 'viewEnrolledPatients', staffVet, [five[0]]],
+            ['corporate_admin', 'viewNetworkDetails', apiBoss, [five[1]]],
+            ['corporate_admin', 'manageBranding', apiBoss, [five[2]]],
+            ['corporate_admin', 'editBranchHospital', apiBoss, [five[3], five[4]]],
+          ]) {
+            await toggle(networkRole, action, false);
+            for (const [label, method, url, body] of tries) {
+              const before = hashOf(P1T); const r = await call(method, url, who.token, body);
+              check(r.status === 403 && msgOf(r).length >= 12 && hashOf(P1T) === before && !JSON.stringify(r.json || {}).includes(SEC), `with ${networkRole}.${action} off, ${label}: ${brief(r)}`);
+            }
+            if (action === 'manageBranding') { const r = await call('PUT', five[2][2], admin.token, { contactPhone: '9000000004' }); check(r.status === 200, `platform admin while the switch is off: ${brief(r)}`); }
+            const other = await call('GET', `/hospital-networks/${otherNet}/approval-history`, otherBoss.token);
+            check(other.status === 200, `another network was affected by this network's switch: ${brief(other)}`);
+            await toggle(networkRole, action, true);
+            const back = tries[0][1] === 'DELETE' ? null : await call(tries[0][1], tries[0][2], who.token, tries[0][1] === 'PUT' ? { ...tries[0][3], name: `${SEC} Branch North Back`, contactEmail: 'back.q6@example.com' } : null);
+            check(!back || back.status === 200, `after switching ${networkRole}.${action} on again: ${back && brief(back)}`);
+          }
+          sql(`UPDATE vet_hospitals SET name = '${SEC} Branch North', is_active = true WHERE id = '${h1}'`);
+
+          // ── the sweep ──
+          journey('P1 sweep fixtures: data of every kind in the network');
+          const med = async (u, body) => (await works(`seed ${u}`, 'POST', u, apiBoss.token, body)).json;
+          const pharm = await med(`/networks/${nid}/pharmacies`, { pharmacy_name: `${SEC} Pharmacy`, hospital_id: h1 });
+          const supp = await med(`/networks/${nid}/suppliers`, { name: `${SEC} Supplier` });
+          const drug = await med(`/networks/${nid}/medications`, { name: `${SEC} Medicine` });
+          const mreq = await med(`/networks/${nid}/med-requests`, { source_hospital_id: h1, destination_hospital_id: h2, requested_medications: [{ name: `${SEC} Medicine`, qty: 1 }], notes: `${SEC} note` });
+          await works('custom role', 'POST', `/hospital-networks/${nid}/roles`, apiBoss.token, { roleKey: 'q6secret_role', displayName: `${SEC} Role`, baseTemplate: 'auditor' });
+          await works('staff invite', 'POST', `/hospital-networks/${nid}/staff-invites`, apiBoss.token, { inviteeEmail: 'q6secret.invitee@example.com', staffPosition: 'nurse', hospitalId: h1 });
+          const inviteId = rows(`SELECT id FROM ${S}.hospital_staff_invites WHERE network_id = '${nid}' LIMIT 1`)[0]?.id;
+          const leave = dataOf(await works('leave request', 'POST', `/hospital-networks/${nid}/leave-requests`, staffVet.token, { leaveType: 'sick', startDate: inDays(5), endDate: inDays(6), reason: `${SEC} leave`, hospitalId: h1 }));
+          const transfer = dataOf(await works('patient transfer', 'POST', `/hospital-networks/${nid}/patient-transfers`, apiBoss.token, { fromHospitalId: h1, toHospitalId: h2, animalId: dN, reason: `${SEC} transfer` }));
+          const F = await mkFarm('Q6SECRET Share');
+          const codeOf = async () => { const r = dataOf(await works('farm makes a share code', 'POST', `/animal-groups/${F.herd}/network-share-codes`, F.owner.token, {})); return r?.code; };
+          await works('the network redeems it', 'POST', `/hospital-networks/${nid}/enroll-group`, apiBoss.token, { code: await codeOf(), hospitalId: h1 });
+          const spare = await codeOf();
+          const own = uuid(); sql(`INSERT INTO vet_hospitals (id, name, owner_id) VALUES ('${own}', 'Q6 Intruder Hospital', '${otherBoss.id}'), ('${uuid()}', 'Q6 Intruder Hospital 2', '${noNet.id}')`);
+          const probeDog = idOf(await works('a dog of the stranger', 'POST', '/animals', stranger.token, { name: 'Q6 Probe Dog', species: 'Dog', gender: 'female' }));
+          const N = `/hospital-networks/${nid}`; const P = `/networks/${nid}`;
+          const routes = [
+            ['GET', N], ['PUT', N, { name: 'Hijacked Net' }], ['POST', `${N}/approve`, {}], ['PATCH', `${N}/deactivate`, {}], ['POST', `${N}/approval-events`, { eventType: 'suspended' }],
+            ['GET', `${N}/hospitals`], ['POST', `${N}/hospitals/${own}`, {}], ['POST', `${N}/branch-hospitals`, { name: 'Intruder Branch' }],
+            ['GET', `${N}/members`], ['POST', `${N}/members`, { userId: lonelyVet.id, networkRole: 'corporate_admin' }], ['PUT', `${N}/members/${staffVet.id}`, { networkRole: 'auditor' }], ['DELETE', `${N}/members/${staffVet.id}`],
+            ['GET', `${N}/user-search?q=a`], ['GET', `${N}/departments`], ['GET', `${N}/dashboard`], ['GET', `${N}/audit-logs`], ['GET', `${N}/security-audit`], ['GET', `${N}/audit-logs/export`],
+            ['POST', `${N}/enroll-animal`, { animalId: probeDog, hospitalId: h1 }], ['GET', `${N}/analytics`], ['GET', `${N}/compliance-report?from=${inDays(-30)}&to=${inDays(1)}`], ['GET', `${N}/all-enrollments`],
+            ['POST', `${N}/invite-walkin`, { patientName: 'Walk', patientEmail: 'q6.walk@example.com', animalName: 'W', animalSpecies: 'Dog', hospitalId: h1 }],
+            ['POST', `${N}/register-walkin`, { hospitalId: h1, patientName: 'Walk', animalName: 'Intruder Walk', animalSpecies: 'Dog', patientPhone: '9000000055' }],
+            ['POST', `${N}/enroll-group`, { code: spare, hospitalId: h1 }], ['GET', `${N}/shared-groups`], ['GET', `${N}/shared-groups/${F.herd}/records`],
+            ['GET', `${N}/financial-summary`], ['GET', `${N}/leave-requests`], ['POST', `${N}/leave-requests`, { leaveType: 'sick', startDate: inDays(8), endDate: inDays(9) }], ['PATCH', `${N}/leave-requests/${leave?.id}`, { status: 'approved' }],
+            ['POST', `${N}/patient-transfers`, { fromHospitalId: h1, toHospitalId: h2, animalId: dS, reason: 'intruder' }], ['POST', `${N}/patient-transfers/${transfer?.id}/complete`, {}], ['POST', `/hospital-networks/${otherNet}/patient-transfers/${transfer?.id}/complete`, {}], ['GET', `${N}/patient-transfers`],
+            ['PATCH', `/hospital-networks/${otherNet}/leave-requests/${leave?.id}`, { status: 'approved' }],
+            ['POST', `${N}/staff-invites`, { inviteeEmail: 'q6.intruder@example.com', staffPosition: 'nurse' }], ['GET', `${N}/staff-invites`], ['DELETE', `${N}/staff-invites/${inviteId}`],
+            ['GET', `${N}/roles`], ['POST', `${N}/roles`, { roleKey: 'intruder_role', displayName: 'Intruder', baseTemplate: 'corporate_admin' }], ['PUT', `${N}/roles/q6secret_role`, { displayName: 'Hijacked' }], ['DELETE', `${N}/roles/q6secret_role`],
+            ['POST', `${P}/pharmacies`, { pharmacy_name: 'Intruder Pharmacy', is_primary_pharmacy: true }], ['GET', `${P}/suppliers`], ['POST', `${P}/suppliers`, { name: 'Intruder' }], ['PATCH', `${P}/suppliers/${supp?.id}`, { name: 'Hijacked' }],
+            ['GET', `${P}/medications`], ['POST', `${P}/medications`, { name: 'Intruder' }], ['PATCH', `${P}/medications/${drug?.id}`, { name: 'Hijacked' }], ['GET', `${P}/pharmacy-reports`],
+            ['GET', `${P}/med-requests`], ['POST', `${P}/med-requests`, { requested_medications: [] }], ['PATCH', `${P}/med-requests/${mreq?.id}`, { status: 'declined' }],
+            ['GET', `/network-referrals?networkId=${nid}`], ['POST', '/network-referrals', { networkId: nid, fromHospitalId: h1, toHospitalId: h2, animalId: probeDog, reason: 'intruder referral' }], ['PATCH', `/network-referrals/${transfer?.id}/status`, { status: 'rejected' }],
+          ];
+          check([leave?.id, transfer?.id, supp?.id, drug?.id, mreq?.id, inviteId, pharm?.id, spare].every(Boolean), `sweep fixtures missing an id: ${JSON.stringify([leave?.id, transfer?.id, supp?.id, drug?.id, mreq?.id, inviteId, pharm?.id, spare])}`);
+          const proof = [];
+          for (const u of [N, `${N}/members`, `${N}/hospitals`, `${N}/dashboard`, `${N}/all-enrollments`, `${N}/shared-groups`, `${N}/leave-requests`, `${N}/patient-transfers`, `${N}/staff-invites`, `${N}/roles`, `${P}/suppliers`, `${P}/medications`, `${P}/med-requests`, `${P}/pharmacy-reports`, `/network-referrals?networkId=${nid}`]) {
+            const r = await call('GET', u, apiBoss.token);
+            check(r.status === 200, `the network's own admin GET ${u.replace(nid, ':id')}: ${brief(r)}`);
+            if (JSON.stringify(r.json || {}).includes(SEC)) proof.push(u);
+          }
+          check(proof.length >= 12, `only ${proof.length} of the admin's reads carry the seeded marker, so a leak might not be seen`);
+          journey('P1 sweep: no other network route answers an outsider with data or changes anything');
+          const ALL = [...P1T, 'animal_care_contexts', 'network_custom_roles', 'network_role_permissions', 'hospital_staff_invites', 'staff_leave_requests', 'network_referrals', 'hospital_pharmacies', 'pharmacy_suppliers', 'pharmacy_medications', 'pharmacy_medication_requests', 'group_share_codes', 'animals'];
+          const leaks = [];
+          for (const [method, url, body] of routes) {
+            const before = hashOf(ALL);
+            const answers = [];
+            for (const [who, u] of outsiders) {
+              let status; let text; let m = '';
+              if (url.endsWith('/export')) { const res = await fetch(`${apiBase}${url}`, { headers: u.token ? { Authorization: `Bearer ${u.token}` } : {} }); status = res.status; text = await res.text(); m = text; }
+              else { const r = await call(method, url, u.token, body); status = r.status; text = JSON.stringify(r.json || {}); m = msgOf(r); }
+              const bad = status < 400 || status >= 500 || new RegExp(`${SEC}|q6secret`, 'i').test(text);
+              if (bad) answers.push(`${who}: HTTP ${status} ${text.slice(0, 160)}`);
+              else if (!m) leaks.push(`no words: ${method} ${url} ${who} ${status}`);
+            }
+            const shown = `${method} ${url.replace(nid, ':id').replace(otherNet, ':otherNet')}`;
+            check(answers.length === 0, `${shown} answered ${answers.length} outsider(s): ${answers.slice(0, 3).join(' || ')}`);
+            check(hashOf(ALL) === before, `${shown}: an outsider CHANGED data`);
+          }
+          note(`P1 sweep: ${routes.length} routes x ${outsiders.length} outsiders; refusals with no words: ${leaks.length}${leaks.length ? ` e.g. ${leaks.slice(0, 4).join(' ; ')}` : ''}`);
+
+          journey('R7 a removed (or expired) founder gets nothing: network list, dashboard figures, branch creation, network pages');
+          {
+            const figures = async (u) => dataOf(await call('GET', '/dashboard/corporate', u.token)) || {};
+            const listed = async (u) => { const r = await call('GET', '/hospital-networks', u.token); return { r, ids: (r.json?.data || []).map((x) => x.id) }; };
+            for (const how of ['removed', 'expired']) {
+              const founder = await signUp('pet_owner', 'corporate_admin');
+              const fname = `Q7 Founder ${how} ${Date.now()}`;
+              const fnet = idOf(await works(`a founder (${how}) creates a network`, 'POST', '/hospital-networks', founder.token, { name: fname }));
+              await works('admin approves it', 'POST', `/hospital-networks/${fnet}/approval-events`, admin.token, { eventType: 'approved' });
+              const bf = await branch(founder, fnet, `Founder ${how}`);
+              const f1 = await figures(founder); const l1 = await listed(founder);
+              check(l1.ids.includes(fnet) && f1.totalNetworks === 1 && f1.approvedNetworks === 1 && f1.totalHospitals >= 1 && f1.totalMembers >= 1 && (f1.recentNetworks || []).some((x) => x.id === fnet), `a real founder keeps the list, the figures and branch creation: list ${l1.ids.includes(fnet)} figures ${JSON.stringify(f1).slice(0, 260)}`);
+              const again = await branch(founder, fnet, `Founder ${how} second`);
+              check(!!again, 'a founder who is a member could not create a branch');
+              if (how === 'removed') await works('admin removes the founder', 'DELETE', `/hospital-networks/${fnet}/members/${founder.id}`, admin.token);
+              else sql(`UPDATE hospital_network_members SET valid_until = NOW() - INTERVAL '1 hour' WHERE network_id = '${fnet}' AND user_id = '${founder.id}'`);
+              const before = hashOf(P1T);
+              const f2 = await figures(founder); const l2 = await listed(founder);
+              check(l2.r.status === 200 && !l2.ids.includes(fnet) && !JSON.stringify(l2.r.json).includes(fname), `${how} founder still sees the network in the list: ${brief(l2.r).slice(0, 200)}`);
+              check(f2.totalNetworks === 0 && f2.approvedNetworks === 0 && f2.pendingNetworks === 0 && f2.totalHospitals === 0 && f2.totalMembers === 0 && (f2.recentNetworks || []).length === 0, `${how} founder still gets dashboard figures: ${JSON.stringify(f2).slice(0, 300)}`);
+              for (const [method, u2, body] of [['POST', `/hospital-networks/${fnet}/branch-hospitals`, { name: 'Branch By Former Founder' }], ['GET', `/hospital-networks/${fnet}`], ['PUT', `/hospital-networks/${fnet}`, { name: 'Renamed By Former Founder' }], ['PATCH', `/hospital-networks/${fnet}/deactivate`, {}], ['GET', `/hospital-networks/${fnet}/members`], ['POST', `/hospital-networks/${fnet}/members`, { userId: founder.id, networkRole: 'corporate_admin' }], ['GET', `/hospital-networks/${fnet}/dashboard`], ['GET', `/hospital-networks/${fnet}/hospitals`], ['PUT', `/hospital-networks/${fnet}/branch-hospitals/${bf}`, { name: 'x y' }], ['DELETE', `/hospital-networks/${fnet}/branch-hospitals/${bf}`], ['PUT', `/hospital-networks/${fnet}/branding`, { contactPhone: '9000000011' }], ['GET', `/hospital-networks/${fnet}/approval-history`]]) {
+                const r = await call(method, u2, founder.token, body);
+                check(r.status >= 400 && r.status < 500 && msgOf(r).length >= 12 && !JSON.stringify(r.json || {}).includes(fname), `${how} founder ${method} ${u2.replace(fnet, ':id').replace(bf, ':branch')}: ${brief(r)}`);
+              }
+              check(hashOf(P1T) === before, `the ${how} founder changed network data`);
+              const mine = await call('GET', '/permissions/my', founder.token);
+              check(!JSON.stringify(mine.json || {}).includes(fnet), `${how} founder's permissions still list the network`);
+              if (how === 'removed') {
+                // creating a branch recorded the founder as the OWNER of that hospital record: what do the hospital screens still allow?
+                const lm = await call('GET', '/vet-hospitals/my', founder.token);
+                const vb = () => JSON.stringify(rows(`SELECT name, phone, is_active FROM ${S}.vet_hospitals WHERE id = '${bf}'`));
+                const b4 = vb();
+                const put = await call('PUT', `/vet-hospitals/${bf}`, founder.token, { name: 'Branch Renamed By Removed Founder' });
+                const after = vb();
+                const invites = await call('GET', `/vet-hospitals/${bf}/invites`, founder.token);
+                note(`R7 removed founder and the hospital module: my hospitals lists the branch ${JSON.stringify(lm.json || {}).includes(bf)}; rename answers ${put.status}; invites list ${invites.status}`);
+                R7_FOUNDER = { put: put.status, changed: b4 !== after, lists: JSON.stringify(lm.json || {}).includes(bf), brief: brief(put).slice(0, 160) };
+              }
+            }
+            const keep = await listed(apiBoss); const fk = await figures(apiBoss);
+            check(keep.ids.includes(nid) && fk.totalNetworks >= 1 && fk.totalHospitals >= 1 && fk.totalMembers >= 1, `a founder who is still a member lost the list or figures: ${JSON.stringify(fk).slice(0, 200)}`);
+          }
+
+          journey('R7 a removed founder gets nothing ANYWHERE: the branch hospitals they created through the network');
+          check(R7_FOUNDER && !R7_FOUNDER.changed && R7_FOUNDER.put >= 400, `the removed founder still controls a branch hospital of the network through the hospital screens: PUT /vet-hospitals/:id -> ${R7_FOUNDER?.put} ${R7_FOUNDER?.brief}; listed in their "my hospitals": ${R7_FOUNDER?.lists}  [createBranchHospital stores the creator as vet_hospitals.owner_id; VetHospitalController.ensureHospitalAccess trusts it]`);
+
+          // ── referral animal link ──
+          const refBody = (extra) => ({ networkId: nid, fromHospitalId: h1, toHospitalId: h2, reason: 'Needs specialist surgery', priority: 'normal', clinicalNotes: '', ...extra });
+          const nref = () => count('network_referrals');
+          const mkOwned = async (name) => { const o = await signUp('pet_owner'); const d = idOf(await works(`owner registers ${name}`, 'POST', '/animals', o.token, { name, species: 'Dog', gender: 'female' })); return { o, d, name }; };
+          const mustRefuse = async (label, who, animal, extra = {}) => {
+            const before = nref(); const r = await call('POST', '/network-referrals', who.token, refBody({ animalId: animal.d, ...extra }));
+            const list = await call('GET', `/network-referrals?networkId=${nid}`, apiBoss.token);
+            check(r.status >= 400 && r.status < 500 && plain(r) && nref() === before && !JSON.stringify(list.json || {}).includes(animal.name), `${label}: expected a plain refusal and nothing created, got ${brief(r)}; name visible in the list: ${JSON.stringify(list.json || {}).includes(animal.name)}`);
+          };
+          const mustCreate = async (label, who, animal, extra = {}) => {
+            const before = nref(); const r = await call('POST', '/network-referrals', who.token, refBody({ animalId: animal.d, ...extra }));
+            const list = await call('GET', `/network-referrals?networkId=${nid}`, apiBoss.token);
+            check(r.status < 300 && nref() === before + 1 && JSON.stringify(list.json || {}).includes(animal.name), `${label}: ${brief(r)}`);
+          };
+
+          journey('R7 referral: an animal with no link to the network is refused in plain words and nothing is created');
+          {
+            const s = await mkOwned('Q7 Strange Dog');
+            await mustRefuse('a stranger animal (hospital staff)', staffVet, s);
+            await mustRefuse('a stranger animal (network admin who is a member)', apiBoss, s);
+            await mustRefuse('a made-up animal id', staffVet, { d: uuid(), name: 'no such animal q7' });
+            const pend = await mkOwned('Q7 Pending Dog');
+            sql(`INSERT INTO inpatient_admissions (hospital_id, animal_id, owner_id, admitted_by) VALUES ('${oh}', '${pend.d}', '${pend.o.id}', '${otherBoss.id}')`);
+            await mustRefuse('an animal admitted only at ANOTHER network\'s hospital', staffVet, pend);
+            const asked = await mkOwned('Q7 Asked Dog');
+            sql(`INSERT INTO animal_care_contexts (animal_id, network_id, hospital_id, visibility, is_active, enrollment_status) VALUES ('${asked.d}', '${nid}', '${h1}', 'private', true, 'pending_consent')`);
+            await mustRefuse('an enrolment the owner has not answered', staffVet, asked);
+            sql(`UPDATE animal_care_contexts SET enrollment_status = 'declined', is_active = false WHERE animal_id = '${asked.d}'`);
+            await mustRefuse('an enrolment the owner declined', staffVet, asked);
+            // consultations that must not link
+            const other = await mkOwned('Q7 Cons Dog'); const second = idOf(await works('second dog of that owner', 'POST', '/animals', other.o.token, { name: 'Q7 Second Dog', species: 'Dog', gender: 'female' }));
+            const stranger2 = await mkVet();
+            const bidO = book(other.o.id, stranger2.id, 'animal_id', other.d);
+            const cOther = idOf(await works('another vet consults from an appointment', 'POST', '/consultations', stranger2.token, cons(stranger2.id, { bookingId: bidO })));
+            await mustRefuse('naming ANOTHER vet\'s consultation', staffVet, other, { consultationId: cOther });
+            const bidM = book(other.o.id, staffVet.id, 'animal_id', second);
+            const cMine = idOf(await works('the staff vet consults about the second dog', 'POST', '/consultations', staffVet.token, cons(staffVet.id, { bookingId: bidM })));
+            await mustRefuse('naming the own consultation about a DIFFERENT animal', staffVet, other, { consultationId: cMine });
+            const bidC = book(other.o.id, staffVet.id, 'animal_id', other.d);
+            const cDead = idOf(await works('a consultation that gets cancelled', 'POST', '/consultations', staffVet.token, cons(staffVet.id, { bookingId: bidC })));
+            sql(`UPDATE consultations SET status = 'cancelled' WHERE id = '${cDead}'`);
+            await mustRefuse('naming a cancelled consultation', staffVet, other, { consultationId: cDead });
+          }
+
+          journey('R7 referral: every legitimate link is accepted (enrolment, walk-in, hospital referral, queue, admission, own consultation)');
+          {
+            const en = await mkOwned('Q7 Enrolled Dog');
+            sql(`INSERT INTO inpatient_admissions (hospital_id, animal_id, owner_id, admitted_by) VALUES ('${h1}', '${en.d}', '${en.o.id}', '${apiBoss.id}')`);
+            await works('enrolment request', 'POST', `/hospital-networks/${nid}/enroll-animal`, apiBoss.token, { animalId: en.d, hospitalId: h1 });
+            await works('owner accepts', 'POST', `/hospital-networks/enrollments/${rows(`SELECT id FROM ${S}.animal_care_contexts WHERE network_id = '${nid}' AND animal_id = '${en.d}'`)[0].id}/accept`, en.o.token, { consentScope: 'basic_history' });
+            sql(`DELETE FROM inpatient_admissions WHERE animal_id = '${en.d}'`);
+            await mustCreate('an accepted enrolment only', staffVet, en);
+            for (const consentCollected of [true, false]) {
+              const wname = `Q7 Walkin ${consentCollected ? 'Consented' : 'Waiting'}`;
+              await works(`walk-in registered (consentCollected ${consentCollected})`, 'POST', `/hospital-networks/${nid}/register-walkin`, apiBoss.token, { hospitalId: h1, patientName: 'Walk Seven', patientPhone: `9${String(seq++).padStart(9, '0')}`, patientEmail: `q7.walk.${consentCollected}.${Date.now()}@example.com`, animalName: wname, animalSpecies: 'Dog', consentCollected });
+              const wd = rows(`SELECT id FROM ${S}.animals WHERE name = '${wname}' ORDER BY created_at DESC LIMIT 1`)[0]?.id;
+              await mustCreate(`a walk-in record (consentCollected ${consentCollected})`, staffVet, { d: wd, name: wname });
+            }
+            {
+              const w = await mkOwned('Q7 Owner Seed Dog');
+              await works('walk-in for an existing account, consent not collected', 'POST', `/hospital-networks/${nid}/register-walkin`, apiBoss.token, { hospitalId: h1, patientName: 'Walk Declines', patientEmail: w.o.email, animalName: 'Q7 Walkin Declined', animalSpecies: 'Dog', consentCollected: false });
+              const wd = rows(`SELECT id FROM ${S}.animals WHERE name = 'Q7 Walkin Declined'`)[0]?.id;
+              const ctx = rows(`SELECT id FROM ${S}.animal_care_contexts WHERE animal_id = '${wd}'`)[0]?.id;
+              await works('the owner declines it', 'POST', `/hospital-networks/enrollments/${ctx}/decline`, w.o.token, {});
+              const before = nref(); const r = await call('POST', '/network-referrals', staffVet.token, refBody({ animalId: wd }));
+              check(r.status >= 400 && r.status < 500 && plain(r) && nref() === before, `a walk-in the owner declined: ${brief(r)}`);
+            }
+            const hr = await mkOwned('Q7 Hosp Referred Dog'); sql(`INSERT INTO referrals (hospital_id, animal_id, reason) VALUES ('${h1}', '${hr.d}', 'q7')`);
+            await mustCreate('a referral to a network hospital', staffVet, hr);
+            const qd = await mkOwned('Q7 Queue Dog'); sql(`INSERT INTO appointment_queue (hospital_id, animal_id, owner_id) VALUES ('${h2}', '${qd.d}', '${qd.o.id}')`);
+            await mustCreate('the queue of a network hospital', staffVet, qd);
+            const ad = await mkOwned('Q7 Admitted Dog'); sql(`INSERT INTO inpatient_admissions (hospital_id, animal_id, owner_id, admitted_by) VALUES ('${h1}', '${ad.d}', '${ad.o.id}', '${apiBoss.id}')`);
+            await mustCreate('an admission at a network hospital', staffVet, ad);
+            const c1 = await mkOwned('Q7 Booked Dog');
+            const bid = book(c1.o.id, staffVet.id, 'animal_id', c1.d);
+            const cid = idOf(await works('the vet opens the consultation from the owner\'s appointment', 'POST', '/consultations', staffVet.token, cons(staffVet.id, { bookingId: bid })));
+            await mustCreate('the caller\'s own consultation from an appointment (ConsultationRoom sends consultationId)', staffVet, c1, { consultationId: cid });
+            const c2 = await mkOwned('Q7 Owner Opened Dog');
+            const cid2 = idOf(await works('the owner opens a consultation naming the vet', 'POST', '/consultations', c2.o.token, cons(staffVet.id, { animalId: c2.d })));
+            await mustCreate('the caller\'s own consultation opened by the owner', staffVet, c2, { consultationId: cid2 });
+          }
+
+          journey('R7 referral: a vet referring from their own FOLLOW-UP consultation of a real client');
+          {
+            const f = await mkOwned('Q7 Followup Dog');
+            book(f.o.id, staffVet.id, 'animal_id', f.d, 'completed', 3);
+            const cf = idOf(await works('the vet opens a follow-up (allowed)', 'POST', '/consultations', staffVet.token, cons(staffVet.id, { petOwnerId: f.o.id, animalId: f.d })));
+            const r = await call('POST', '/network-referrals', staffVet.token, refBody({ animalId: f.d, consultationId: cf }));
+            check(r.status < 300, `a vet in a follow-up consultation (Consultation Room, Refer button) is refused although an appointment from this owner about this animal exists: ${brief(r)}  [grantingConsultationSql does not count a vet-opened follow-up]`);
+            sql(`UPDATE bookings SET status = 'cancelled' WHERE pet_owner_id = '${f.o.id}' AND veterinarian_id = '${staffVet.id}'`);
+            const reach = await call('GET', `/certificates/animal/${f.d}`, staffVet.token);
+            const before = nref(); const r2 = await call('POST', '/network-referrals', staffVet.token, refBody({ animalId: f.d, consultationId: cf }));
+            check(reach.status === 403 && r2.status >= 400 && r2.status < 500 && plain(r2) && nref() === before, `after the vet lost access (animal read ${reach.status}) the old follow-up still refers: ${brief(r2)}`);
+            const vet2 = await mkVet(); const b3 = nref(); const r3 = await call('POST', '/network-referrals', staffVet.token, refBody({ animalId: f.d, consultationId: uuid() })); void vet2;
+            check(r3.status >= 400 && nref() === b3, `a made-up consultation id: ${brief(r3)}`);
+          }
+
+          journey('R7 referral: another hospital\'s patients cannot be pulled in by listing that hospital on a member');
+          {
+            const hv = await mkVet();
+            const fh = idOf(await works('an unrelated vet creates their own hospital', 'POST', '/vet-hospitals', hv.token, { name: `Q7 Unrelated Hospital ${Date.now()}`, hospitalType: 'clinic', address: '1 Road', city: 'Kochi', state: 'Kerala', country: 'IN', phone: '9000000012' }));
+            const fp = await mkOwned('Q7 Elsewhere Dog');
+            sql(`INSERT INTO inpatient_admissions (hospital_id, animal_id, owner_id, admitted_by) VALUES ('${fh}', '${fp.d}', '${fp.o.id}', '${hv.id}')`);
+            await mustRefuse('before: the animal of an unrelated hospital', apiBoss, fp);
+            const helper = await mkVet();
+            const am = await call('POST', `/hospital-networks/${nid}/members`, apiBoss.token, { userId: helper.id, networkRole: 'hospital_staff', hospitalId: fh });
+            note(`R7: adding a network member with an unrelated hospital's id as their branch answers ${am.status}`);
+            const before = nref(); const r = await call('POST', '/network-referrals', apiBoss.token, refBody({ animalId: fp.d }));
+            const list = await call('GET', `/network-referrals?networkId=${nid}`, apiBoss.token);
+            check(r.status >= 400 && nref() === before && !JSON.stringify(list.json || {}).includes(fp.name), `after adding a member whose "branch" is an unrelated hospital (HTTP ${am.status}), the network admin refers that hospital's patient: ${r.status}, name now visible: ${JSON.stringify(list.json || {}).includes(fp.name)}  [assertAnimalLinkedToNetwork counts every active member's hospital_id as a network hospital; POST /hospital-networks/:id/members accepts any hospitalId]`);
+          }
+
+          // ═════════ ROUND 8 ═════════
+          const enrolAt = async (name, hosp) => {
+            const o = await signUp('pet_owner');
+            const d = idOf(await works(`owner registers ${name}`, 'POST', '/animals', o.token, { name, species: 'Dog', gender: 'female' }));
+            sql(`INSERT INTO inpatient_admissions (hospital_id, animal_id, owner_id, admitted_by) VALUES ('${hosp}', '${d}', '${o.id}', '${apiBoss.id}')`);
+            await works('enrolment request', 'POST', `/hospital-networks/${nid}/enroll-animal`, apiBoss.token, { animalId: d, hospitalId: h1 });
+            const ctx = rows(`SELECT id FROM ${S}.animal_care_contexts WHERE network_id = '${nid}' AND animal_id = '${d}'`)[0]?.id;
+            await works('owner accepts', 'POST', `/hospital-networks/enrollments/${ctx}/accept`, o.token, { consentScope: 'basic_history' });
+            if (hosp !== h1) sql(`UPDATE animal_care_contexts SET hospital_id = '${hosp}' WHERE id = '${ctx}'`);
+            return { o, d, name, ctx };
+          };
+          const hospitalsOf = async () => (await call('GET', `/hospital-networks/${nid}/hospitals?limit=100`, apiBoss.token)).json?.data?.hospitals || [];
+          const hname = (id) => rows(`SELECT name FROM ${S}.vet_hospitals WHERE id = '${id}'`)[0]?.name;
+          const foreignVet = await mkVet();
+          const foreign = idOf(await works('an unrelated vet creates a hospital', 'POST', '/vet-hospitals', foreignVet.token, { name: `Q8 Unrelated Hospital ${Date.now()}`, hospitalType: 'clinic', address: '1 Road', city: 'Kochi', state: 'Kerala', country: 'IN', phone: '9000000013' }));
+          const foreign2 = uuid(); sql(`INSERT INTO vet_hospitals (id, name, owner_id) VALUES ('${foreign2}', 'Q8 Second Unrelated', '${foreignVet.id}')`);
+
+          let h8; let removedId; let removedName;
+          try {
+          journey('R8 network hospitals: a new branch with no staff works for referral, transfer, member add and invite');
+          {
+            h8 = await branch(apiBoss, nid, 'Eight NoStaff');
+            check((await hospitalsOf()).some((h) => h.id === h8), 'the new branch is not in the network hospital list');
+            const p = await enrolAt('Q8 NoStaff Patient', h1);
+            const r1 = await call('POST', '/network-referrals', staffVet.token, refBody({ animalId: p.d, fromHospitalId: h1, toHospitalId: h8 }));
+            const r2 = await call('POST', '/network-referrals', staffVet.token, refBody({ animalId: p.d, fromHospitalId: h8, toHospitalId: h1 }));
+            check(r1.status < 300 && r2.status < 300, `referral to / from the staffless branch: ${brief(r1)} / ${brief(r2)}`);
+            const same = await call('POST', '/network-referrals', staffVet.token, refBody({ animalId: p.d, fromHospitalId: h1, toHospitalId: h1 }));
+            check(same.status === 400 && plain(same), `same sending and receiving hospital: ${brief(same)}`);
+            for (const [label, body] of [['to an unrelated hospital', { fromHospitalId: h1, toHospitalId: foreign }], ['from an unrelated hospital', { fromHospitalId: foreign, toHospitalId: h1 }], ['to another network\'s hospital', { fromHospitalId: h1, toHospitalId: oh }]]) {
+              const before = nref(); const r = await call('POST', '/network-referrals', staffVet.token, refBody({ animalId: p.d, ...body }));
+              check(r.status === 400 && plain(r) && nref() === before, `referral ${label}: ${brief(r)}`);
+            }
+            const tr = await call('POST', `/hospital-networks/${nid}/patient-transfers`, apiBoss.token, { fromHospitalId: h1, toHospitalId: h8, animalId: p.d, reason: 'To the new branch' });
+            check(tr.status < 300, `transfer to the staffless branch: ${brief(tr)}`);
+            const m = await mkVet();
+            const am = await call('POST', `/hospital-networks/${nid}/members`, apiBoss.token, { userId: m.id, networkRole: 'hospital_staff', hospitalId: h8 });
+            check(am.status < 300, `adding a member to the staffless branch: ${brief(am)}`);
+          }
+          journey('R9 enrolment naming a branch follows the one network-hospital rule');
+          {
+            const h10 = await branch(apiBoss, nid, 'Ten NoStaff');
+            const gone = await branch(apiBoss, nid, 'Removed Thirteen');
+            await works('remove it', 'DELETE', `/hospital-networks/${nid}/branch-hospitals/${gone}`, apiBoss.token);
+            const mk = async (name) => { const o = await signUp('pet_owner'); const d = idOf(await works(`owner registers ${name}`, 'POST', '/animals', o.token, { name, species: 'Dog', gender: 'female' })); sql(`INSERT INTO inpatient_admissions (hospital_id, animal_id, owner_id, admitted_by) VALUES ('${h1}', '${d}', '${o.id}', '${apiBoss.id}')`); return { o, d }; };
+            const ccs = (d) => rows(`SELECT id, hospital_id, enrollment_status FROM ${S}.animal_care_contexts WHERE network_id = '${nid}' AND animal_id = '${d}'`);
+            const ok = await mk('Q9 Enrol NoStaff Dog');
+            const r = await call('POST', `/hospital-networks/${nid}/enroll-animal`, apiBoss.token, { animalId: ok.d, hospitalId: h10 });
+            check(r.status === 200 && ccs(ok.d).length === 1 && ccs(ok.d)[0].hospital_id === h10 && ccs(ok.d)[0].enrollment_status === 'pending_consent', `enrolment naming the staffless branch: ${brief(r)} ${JSON.stringify(ccs(ok.d))}`);
+            await works('the owner accepts it', 'POST', `/hospital-networks/enrollments/${ccs(ok.d)[0]?.id}/accept`, ok.o.token, { consentScope: 'basic_history' });
+            const noBranch = await mk('Q9 Enrol Plain Dog');
+            const r0 = await call('POST', `/hospital-networks/${nid}/enroll-animal`, apiBoss.token, { animalId: noBranch.d });
+            check(r0.status === 200, `enrolment without a branch (screen payload): ${brief(r0)}`);
+            const m = await mkVet(); await works('a member', 'POST', `/hospital-networks/${nid}/members`, apiBoss.token, { userId: m.id, networkRole: 'hospital_staff', hospitalId: null });
+            sql(`UPDATE hospital_network_members SET hospital_id = '${foreign}' WHERE network_id = '${nid}' AND user_id = '${m.id}'`);
+            for (const [label, hosp] of [['an unrelated hospital', foreign2], ['an unrelated hospital that a member record points to', foreign], ['another network\'s hospital', oh], ['a removed branch', gone], ['a made-up hospital', uuid()]]) {
+              const x = await mk('Q9 Enrol Refused Dog');
+              const bad = await call('POST', `/hospital-networks/${nid}/enroll-animal`, apiBoss.token, { animalId: x.d, hospitalId: hosp });
+              check(bad.status === 400 && plain(bad) && ccs(x.d).length === 0, `enrolment naming ${label}: ${brief(bad)} saved ${ccs(x.d).length}`);
+            }
+            sql(`UPDATE hospital_network_members SET hospital_id = NULL WHERE network_id = '${nid}' AND user_id = '${m.id}'`);
+          }
+
+          journey('R8 member add, member edit and staff invite refuse a hospital outside the network, in plain words');
+          {
+            const gone = await branch(apiBoss, nid, 'Removed Eleven');
+            await works('remove it', 'DELETE', `/hospital-networks/${nid}/branch-hospitals/${gone}`, apiBoss.token);
+            const mst = () => hashOf(['hospital_network_members', 'hospital_staff_invites']);
+            const target = await mkVet(); await works('member without a branch', 'POST', `/hospital-networks/${nid}/members`, apiBoss.token, { userId: target.id, networkRole: 'hospital_staff', hospitalId: null });
+            for (const [label, hosp] of [['an unrelated hospital', foreign], ['another network\'s hospital', oh], ['a removed branch', gone], ['a made-up hospital', uuid()]]) {
+              for (const who of [apiBoss, admin]) {
+                const newcomer = await mkVet(); let before = mst();
+                const a1 = await call('POST', `/hospital-networks/${nid}/members`, who.token, { userId: newcomer.id, networkRole: 'hospital_staff', hospitalId: hosp });
+                check(a1.status === 400 && plain(a1) && mst() === before, `${who === admin ? 'platform admin' : 'network admin'} adds a member with ${label}: ${brief(a1)}`);
+                before = mst();
+                const a2 = await call('PUT', `/hospital-networks/${nid}/members/${target.id}`, who.token, { networkRole: 'hospital_staff', hospitalId: hosp });
+                check(a2.status === 400 && plain(a2) && mst() === before, `${who === admin ? 'platform admin' : 'network admin'} moves a member to ${label}: ${brief(a2)}`);
+              }
+              const before = mst();
+              const inv = await call('POST', `/hospital-networks/${nid}/staff-invites`, apiBoss.token, { inviteeEmail: `q8.bad.${Date.now()}@example.com`, staffPosition: 'nurse', hospitalId: hosp });
+              check(inv.status === 400 && plain(inv) && mst() === before, `staff invite for ${label}: ${brief(inv)}`);
+            }
+            // a record that already points elsewhere: other edits stay possible
+            sql(`UPDATE hospital_network_members SET hospital_id = '${foreign}' WHERE network_id = '${nid}' AND user_id = '${target.id}'`);
+            const keep = await call('PUT', `/hospital-networks/${nid}/members/${target.id}`, apiBoss.token, { networkRole: 'auditor', hospitalId: foreign, department: 'Q8' });
+            check(keep.status === 200 && rows(`SELECT network_role FROM ${S}.hospital_network_members WHERE network_id = '${nid}' AND user_id = '${target.id}'`)[0].network_role === 'auditor', `editing the role while keeping the current hospital: ${brief(keep)}`);
+            const move = await call('PUT', `/hospital-networks/${nid}/members/${target.id}`, apiBoss.token, { hospitalId: foreign2 });
+            check(move.status === 400 && plain(move), `moving to a second unrelated hospital: ${brief(move)}`);
+            const clear = await call('PUT', `/hospital-networks/${nid}/members/${target.id}`, apiBoss.token, { hospitalId: null });
+            check(clear.status === 200, `clearing the hospital: ${brief(clear)}`);
+            // and that left-over pointer gives no referral link
+            sql(`UPDATE hospital_network_members SET hospital_id = '${foreign}' WHERE network_id = '${nid}' AND user_id = '${target.id}'`);
+            const o = await signUp('pet_owner'); const d = idOf(await works('dog at the unrelated hospital', 'POST', '/animals', o.token, { name: 'Q8 Legacy Pointer Dog', species: 'Dog', gender: 'female' }));
+            sql(`INSERT INTO inpatient_admissions (hospital_id, animal_id, owner_id, admitted_by) VALUES ('${foreign}', '${d}', '${o.id}', '${foreignVet.id}')`);
+            const before = nref();
+            const lr = await call('POST', '/network-referrals', apiBoss.token, refBody({ animalId: d }));
+            const lr2 = await call('POST', '/network-referrals', apiBoss.token, refBody({ animalId: d, toHospitalId: foreign }));
+            check(lr.status === 400 && lr2.status === 400 && nref() === before, `an old member record pointing outside still links patients: ${brief(lr)} / ${brief(lr2)}`);
+            sql(`UPDATE hospital_network_members SET hospital_id = NULL WHERE network_id = '${nid}' AND user_id = '${target.id}'`);
+          }
+
+          journey('R8 staff invite for a network hospital is still accepted, and attach-existing-hospital still works');
+          {
+            const mail = `q8.invitee.${Date.now()}@example.com`;
+            const inv = await call('POST', `/hospital-networks/${nid}/staff-invites`, apiBoss.token, { inviteeEmail: mail, staffPosition: 'nurse', hospitalId: h8 });
+            check(inv.status < 300, `invite for the new branch: ${brief(inv)}`);
+            const tk = rows(`SELECT invite_token FROM ${S}.hospital_staff_invites WHERE invitee_email = '${mail}'`)[0]?.invite_token;
+            let accSeen = { posts: [], text: '', step: '' };
+            {
+              const { chromium } = require(path.join(ROOT, 'frontend', 'node_modules', 'playwright'));
+              const br = await chromium.launch({ headless: true });
+              try {
+                const page = await (await br.newContext({ viewport: { width: 390, height: 844 } })).newPage();
+                page.on('response', (res) => { if (res.url().includes('/hospital-staff-invites/accept')) accSeen.posts.push(res.status()); });
+                try {
+                  await page.goto(`http://127.0.0.1:${port}/accept-staff-invite?token=${tk}`, { waitUntil: 'domcontentloaded' });
+                  const form = page.locator('form').first(); await form.waitFor({ timeout: 30000 });
+                  const texts = form.locator('input[type="text"]'); await texts.nth(0).fill('Invited'); await texts.nth(1).fill('Nurse');
+                  await form.locator('input[type="tel"]').fill(`9${String(seq++).padStart(9, '0')}`);
+                  const pw = form.locator('input[type="password"]'); for (let i = 0; i < await pw.count(); i++) await pw.nth(i).fill('Password1');
+                  await form.locator('input[type="checkbox"]').check();
+                  await form.locator('button[type="submit"]').click();
+                  await page.locator('.invite-success-icon').waitFor({ timeout: 20000 });
+                } catch (err) { accSeen.step = String(err.message).split('\n')[0].slice(0, 200); }
+                accSeen.text = (await page.locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 250);
+              } finally { await br.close(); }
+            }
+            const mem = rows(`SELECT m.hospital_id, m.network_role FROM ${S}.hospital_network_members m JOIN ${S}.users u ON u.id = m.user_id WHERE u.email = '${mail}'`)[0];
+            check(accSeen.posts.some((x) => x < 300) && mem?.hospital_id === h8, `accepting the invite on the accept page: ${JSON.stringify(accSeen)} member ${JSON.stringify(mem)}`);
+            const li = await call('POST', '/auth/login', null, { email: mail, password: 'Password1' });
+            check(!!li.json?.data?.token, `the invited person cannot sign in: ${brief(li)}`);
+            const ov = await mkVet();
+            const own = idOf(await works('a vet creates their own hospital', 'POST', '/vet-hospitals', ov.token, { name: `Q8 Attach Hospital ${Date.now()}`, hospitalType: 'clinic', address: '2 Road', city: 'Kochi', state: 'Kerala', country: 'IN', phone: '9000000014' }));
+            const at = await call('POST', `/hospital-networks/${nid}/hospitals/${own}`, admin.token, {});
+            check(at.status < 300 && (await hospitalsOf()).some((h) => h.id === own), `attaching an existing hospital: ${brief(at)}; listed ${(await hospitalsOf()).some((h) => h.id === own)}`);
+            const p = await enrolAt('Q8 Attach Patient', h1);
+            const r = await call('POST', '/network-referrals', staffVet.token, refBody({ animalId: p.d, toHospitalId: own }));
+            const m2 = await mkVet(); const am = await call('POST', `/hospital-networks/${nid}/members`, apiBoss.token, { userId: m2.id, networkRole: 'hospital_staff', hospitalId: own });
+            check(r.status < 300 && am.status < 300, `referral and member add with the attached hospital: ${brief(r)} / ${brief(am)}`);
+            const own2 = uuid(); sql(`INSERT INTO vet_hospitals (id, name, owner_id) VALUES ('${own2}', 'Q8 Boss Own Hospital', '${apiBoss.id}')`);
+            const before = rows(`SELECT network_role, hospital_id FROM ${S}.hospital_network_members WHERE network_id = '${nid}' AND user_id = '${apiBoss.id}'`)[0];
+            await works('the network admin attaches their own hospital', 'POST', `/hospital-networks/${nid}/hospitals/${own2}`, apiBoss.token, {});
+            { const now = rows(`SELECT network_role, hospital_id FROM ${S}.hospital_network_members WHERE network_id = '${nid}' AND user_id = '${apiBoss.id}'`)[0]; check(now.network_role === before.network_role && now.hospital_id === (before.hospital_id || own2), `attaching one's own hospital: member record ${JSON.stringify(before)} -> ${JSON.stringify(now)}`); }
+          }
+
+          journey('R9 attaching an owned hospital keeps a member\'s branch and fills it only when empty');
+          {
+            const rec = (u) => rows(`SELECT network_role, hospital_id, is_active FROM ${S}.hospital_network_members WHERE network_id = '${nid}' AND user_id = '${u.id}'`)[0];
+            for (const [label, role, start, asMember] of [['a director with a branch', 'hospital_director', h1, true], ['staff with a branch', 'hospital_staff', h8, true], ['an auditor with no branch', 'auditor', null, true], ['an owner who is not yet a member', null, null, false]]) {
+              const u = await mkVet();
+              if (asMember) await works(`add ${label}`, 'POST', `/hospital-networks/${nid}/members`, apiBoss.token, { userId: u.id, networkRole: role, hospitalId: start });
+              const hx = idOf(await works(`${label} owns a hospital`, 'POST', '/vet-hospitals', u.token, { name: `Q9 Owned ${label} ${Date.now()}`, hospitalType: 'clinic', address: '3 Road', city: 'Kochi', state: 'Kerala', country: 'IN', phone: '9000000015' }));
+              const r = await call('POST', `/hospital-networks/${nid}/hospitals/${hx}`, admin.token, {});
+              const m = rec(u);
+              check(r.status < 300 && m?.is_active === true && m.hospital_id === (start || hx) && m.network_role === (role || 'hospital_staff') && (await hospitalsOf()).some((h) => h.id === hx), `attach with ${label}: ${brief(r)} record ${JSON.stringify(m)} expected hospital ${start ? 'unchanged' : 'the attached one'}`);
+              const again = await call('POST', `/hospital-networks/${nid}/hospitals/${hx}`, admin.token, {});
+              check(again.status < 300 && rec(u).hospital_id === (start || hx), `attaching the same hospital again: ${brief(again)} ${JSON.stringify(rec(u))}`);
+            }
+          }
+
+          journey('R8 a removed branch is gone from the hospital list, the pickers and the referral and transfer rules');
+          {
+            removedId = await branch(apiBoss, nid, 'Removed Twelve'); removedName = hname(removedId);
+            const m = await mkVet(); await works('a member works at it', 'POST', `/hospital-networks/${nid}/members`, apiBoss.token, { userId: m.id, networkRole: 'hospital_staff', hospitalId: removedId });
+            const p = await enrolAt('Q8 Removed Patient', h1);
+            await works('remove it', 'DELETE', `/hospital-networks/${nid}/branch-hospitals/${removedId}`, apiBoss.token);
+            const list = await hospitalsOf(); const raw = await call('GET', `/hospital-networks/${nid}/hospitals?limit=100`, apiBoss.token);
+            check(!list.some((h) => h.id === removedId) && raw.json?.data?.total === list.length, `removed branch listed ${list.some((h) => h.id === removedId)}; total ${raw.json?.data?.total} vs ${list.length} listed`);
+            for (const [label, body] of [['to', { toHospitalId: removedId }], ['from', { fromHospitalId: removedId }]]) {
+              const r = await call('POST', '/network-referrals', staffVet.token, refBody({ animalId: p.d, ...body }));
+              check(r.status === 400 && plain(r), `referral ${label} the removed branch: ${brief(r)}`);
+            }
+            const tr = await call('POST', `/hospital-networks/${nid}/patient-transfers`, apiBoss.token, { fromHospitalId: h1, toHospitalId: removedId, animalId: p.d, reason: 'To the removed one' });
+            check(tr.status === 400 && plain(tr), `transfer to the removed branch: ${brief(tr)}`);
+          }
+
+          journey('R9 the five hospital counts use one definition and agree');
+          {
+            const find = (j) => { const m = JSON.stringify(j || {}).match(/"totalHospitals":"?(\d+)/); return m ? Number(m[1]) : null; };
+            const counts = async (who, net) => {
+              const listRow = ((await call('GET', '/hospital-networks', who.token)).json?.data || []).find((x) => x.id === net);
+              const list = (await call('GET', `/hospital-networks/${net}/hospitals?limit=100`, who.token)).json?.data?.hospitals || [];
+              return { list: list.length, networksTable: listRow?.hospitalCount, detail: (await call('GET', `/hospital-networks/${net}`, who.token)).json?.data?.hospitalCount,
+                dashboard: find((await call('GET', `/hospital-networks/${net}/dashboard`, who.token)).json), analytics: find((await call('GET', `/hospital-networks/${net}/analytics`, who.token)).json), ids: list.map((h) => h.id) };
+            };
+            const truth = (net) => rows(`SELECT v.id FROM ${S}.vet_hospitals v WHERE v.is_active IS NOT FALSE AND ((v.branch_network_id = '${net}' AND v.is_network_branch) OR EXISTS (SELECT 1 FROM ${S}.hospital_network_hospitals j WHERE j.hospital_id = v.id AND j.network_id = '${net}' AND j.is_active))`).map((x) => x.id);
+            // a busy network: staffless, attached and removed branches, and a member record pointing outside
+            const lm = await mkVet(); await works('a member', 'POST', `/hospital-networks/${nid}/members`, apiBoss.token, { userId: lm.id, networkRole: 'hospital_staff', hospitalId: null });
+            sql(`UPDATE hospital_network_members SET hospital_id = '${foreign}' WHERE network_id = '${nid}' AND user_id = '${lm.id}'`);
+            for (const [who, u] of [['network admin', apiBoss], ['platform admin', admin]]) {
+              const c = await counts(u, nid); const n = truth(nid).length; const { ids, ...seen } = c;
+              note(`R9 counts for the busy network (${who}): ${JSON.stringify(seen)} truth ${n}`);
+              check(Object.values(seen).every((x) => x === n) && !ids.includes(foreign), `${who}: counts differ ${JSON.stringify(seen)} truth ${n}`);
+            }
+            const mine = find((await call('GET', '/dashboard/corporate', apiBoss.token)).json);
+            const myNets = rows(`SELECT DISTINCT network_id FROM ${S}.hospital_network_members WHERE user_id = '${apiBoss.id}' AND is_active AND (valid_until IS NULL OR valid_until > NOW())`).map((x) => x.network_id);
+            const sum = new Set(myNets.flatMap((x) => truth(x))).size;
+            check(mine === sum, `corporate dashboard of the network admin shows ${mine}, truth ${sum} over ${myNets.length} network(s)`);
+            sql(`UPDATE hospital_network_members SET hospital_id = NULL WHERE network_id = '${nid}' AND user_id = '${lm.id}'`);
+            // a corporate admin with two fresh networks: 2 + 1 hospitals after one removal, one of them staffless, a pointer outside
+            const c2 = await signUp('pet_owner', 'corporate_admin');
+            const na = idOf(await works('first network', 'POST', '/hospital-networks', c2.token, { name: `Q9 Count A ${Date.now()}` }));
+            const nb = idOf(await works('second network', 'POST', '/hospital-networks', c2.token, { name: `Q9 Count B ${Date.now()}` }));
+            const z = async (who, net) => { const c = await counts(who, net); const cd = find((await call('GET', '/dashboard/corporate', who.token)).json); return { ...c, ids: undefined, corporate: cd }; };
+            const empty = await z(c2, na);
+            check(['list', 'networksTable', 'detail', 'dashboard', 'analytics', 'corporate'].every((k) => empty[k] === 0), `a network with no hospital: ${JSON.stringify(empty)}`);
+            await branch(c2, na, 'Count One'); await branch(c2, na, 'Count Two'); const x3 = await branch(c2, na, 'Count Gone'); await branch(c2, nb, 'Count Bee');
+            const pm = await mkVet(); await works('member at the branch to be removed', 'POST', `/hospital-networks/${na}/members`, c2.token, { userId: pm.id, networkRole: 'hospital_staff', hospitalId: x3 });
+            await works('remove it', 'DELETE', `/hospital-networks/${na}/branch-hospitals/${x3}`, c2.token);
+            const pm2 = await mkVet(); await works('member', 'POST', `/hospital-networks/${na}/members`, c2.token, { userId: pm2.id, networkRole: 'hospital_staff', hospitalId: null });
+            sql(`UPDATE hospital_network_members SET hospital_id = '${foreign}' WHERE network_id = '${na}' AND user_id = '${pm2.id}'`);
+            const A9 = await z(c2, na); const B9 = await counts(c2, nb);
+            note(`R9 fresh networks: A ${JSON.stringify(A9)} B ${JSON.stringify({ ...B9, ids: undefined })}`);
+            check(['list', 'networksTable', 'detail', 'dashboard', 'analytics'].every((k) => A9[k] === 2 && B9[k] === 1) && A9.corporate === 3, `expected 2 in A, 1 in B, 3 on the corporate dashboard: A ${JSON.stringify(A9)} B ${JSON.stringify({ ...B9, ids: undefined })}`);
+          }
+          } catch (e) { check(false, `R8 API journeys threw: ${String(e.stack || e.message).slice(0, 600)}`); }
+
+          // ── real browser, desktop and a 390px phone ──
+          let browser = null;
+          try {
+            const { chromium } = require(path.join(ROOT, 'frontend', 'node_modules', 'playwright'));
+            browser = await chromium.launch({ headless: true });
+            const SIZES = [['desktop', { viewport: { width: 1366, height: 900 } }], ['phone 390px', { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }]];
+            const overflow = [];
+            const ui = async (who, size, fn) => {
+              const login = await http('POST', `${apiBase}/auth/login`, { email: who.email, password: 'Password1' });
+              const user = login.json?.data?.user || {}; if (!user.roles?.length) user.roles = [user.role];
+              const ctx = await browser.newContext(size);
+              await ctx.addInitScript(([tk, us]) => { if (!sessionStorage.getItem('jt')) { localStorage.setItem('authToken', tk); localStorage.setItem('authUser', us); localStorage.setItem('i18nextLng', 'en'); sessionStorage.setItem('jt', '1'); } }, [login.json?.data?.token, JSON.stringify(user)]);
+              const page = await ctx.newPage();
+              page.setDefaultTimeout(30000);
+              const out = { errors: [], api: [] };
+              page.on('pageerror', (e) => out.errors.push(String(e.message).slice(0, 200)));
+              page.on('console', (m) => { if (m.type() === 'error' && /TypeError|Cannot read|is not a function/.test(m.text())) out.errors.push(m.text().split('\n')[0].slice(0, 200)); });
+              page.on('response', (res) => { const q = res.request(); if (res.url().includes('/api/v1/')) out.api.push({ m: q.method(), u: res.url().split('/api/v1')[1], s: res.status(), body: q.postData() }); });
+              try { await fn(page, out); } catch (err) { out.stepError = String(err.message).split('\n').slice(0, 6).join(' ').slice(0, 450); }
+              out.text = (await page.locator('body').innerText().catch(() => '')).replace(/\s+/g, ' ');
+              out.crashed = /Something went wrong An unexpected error/.test(out.text);
+              out.wide = await page.evaluate(() => document.scrollingElement.scrollWidth - window.innerWidth).catch(() => 0);
+              await ctx.close();
+              return out;
+            };
+            const verdict = (label, o, ok, extra = '') => {
+              if (o.wide > 4) overflow.push(`${label}: page ${o.wide}px wider than the screen`);
+              check(ok && !o.crashed && o.errors.length === 0, `${label}: ${extra} crashed ${o.crashed}; page errors ${JSON.stringify(o.errors.slice(0, 2))}; step ${o.stepError || 'ok'}; failed calls ${JSON.stringify(o.api.filter((x) => x.s >= 400).map((x) => `${x.m} ${x.u} ${x.s}`).slice(0, 4))}; page ends "${o.text.slice(-220)}"`);
+            };
+            const posted = (o, re, method = 'POST') => o.api.filter((x) => x.m === method && re.test(x.u));
+            const seeText = async (page, text, ms = 15000) => { await page.getByText(text, { exact: false }).first().waitFor({ timeout: ms }); return true; };
+            const netName = () => rows(`SELECT name FROM ${S}.hospital_networks WHERE id = '${nid}'`)[0].name;
+            const openReferrals = async (page) => {
+              await page.goto(`http://127.0.0.1:${port}/hospital-networks`, { waitUntil: 'domcontentloaded' });
+              const row = page.locator('tr', { hasText: netName() }).first();
+              await row.waitFor();
+              await row.locator('.hn-actions button').first().click();
+              await page.waitForTimeout(2500);
+              await page.locator('.module-tab', { hasText: 'Referrals' }).first().click();
+              await page.waitForTimeout(2000);
+            };
+            const pickPatient = async (scope, page, name) => {
+              await scope.getByPlaceholder(/./).first().fill(name);
+              await page.locator('.hn-pick-list button', { hasText: name }).first().click();
+              await page.waitForTimeout(500);
+            };
+
+            journey('R8 browser 1: Hospital Networks > Referrals > New referral, full submit');
+            for (const [sz, size] of SIZES) {
+              const p = await enrolAt(`Q8 Ref ${sz.split(' ')[0]} Dog`, h1);
+              let ok = false; let filled = ''; let removedOffered = null;
+              const o = await ui(apiBoss, size, async (page) => {
+                await openReferrals(page);
+                await page.locator('.hn-tab-content button.module-btn.primary', { hasText: 'Create Referral' }).first().click();
+                const form = page.locator('form', { has: page.locator('#create-referral-from') });
+                await form.waitFor();
+                await page.waitForTimeout(1500);
+                removedOffered = (await form.locator('select option').allInnerTexts()).includes(removedName);
+                await pickPatient(form, page, p.name);
+                filled = await page.locator('#create-referral-from').inputValue();
+                await form.locator('select').nth(1).selectOption(h2);
+                await form.locator('textarea').first().fill('Needs specialist surgery');
+                await form.locator('button[type="submit"]').click();
+                ok = await seeText(page, 'Referral sent successfully');
+                await page.waitForTimeout(2500);
+                await seeText(page, p.name);
+              });
+              const row = rows(`SELECT from_hospital_id, to_hospital_id, reason FROM ${S}.network_referrals WHERE network_id = '${nid}' AND animal_id = '${p.d}'`);
+              verdict(`${sz}: new referral`, o, ok && filled === h1 && removedOffered === false && row.length === 1 && row[0].from_hospital_id === h1 && row[0].to_hospital_id === h2 && posted(o, /^\/network-referrals$/).some((x) => x.s < 300) && o.text.includes(p.name),
+                `success shown ${ok}; sending hospital pre-filled ${filled === h1}; removed branch offered ${removedOffered}; saved rows ${row.length}; requests ${JSON.stringify(posted(o, /network-referrals$/).map((x) => x.s))}; patient visible in list ${o.text.includes(p.name)};`);
+            }
+
+            journey('R8 browser 2: Consultation Room > Refer to Network Hospital, full submit');
+            for (const [sz, size] of SIZES) {
+              const o0 = await signUp('pet_owner'); const nm = `Q8 Room ${sz.split(' ')[0]} Dog`;
+              const d = idOf(await works('owner registers the dog', 'POST', '/animals', o0.token, { name: nm, species: 'Dog', gender: 'female' }));
+              const bid = book(o0.id, staffVet.id, 'animal_id', d);
+              const cid = idOf(await works('vet is in a consultation from the appointment', 'POST', '/consultations', staffVet.token, cons(staffVet.id, { bookingId: bid })));
+              let ok = false; let removedOffered = null;
+              const o = await ui(staffVet, size, async (page) => {
+                await page.goto(`http://127.0.0.1:${port}/doctor/consultation-room/${cid}`, { waitUntil: 'domcontentloaded' });
+                await page.getByRole('button', { name: /Refer to Network Hospital/ }).first().click({ timeout: 45000 });
+                await page.getByText('Refer Patient to Network Hospital').first().waitFor();
+                await page.waitForTimeout(2000);
+                const form = page.locator('form', { has: page.locator('#referral-from') });
+                await form.locator('select').first().selectOption(nid);
+                await page.waitForTimeout(2500);
+                removedOffered = (await form.locator('#referral-from option').allInnerTexts()).includes(removedName);
+                await page.locator('#referral-from').selectOption(h1);
+                await form.locator('select').nth(2).selectOption(h2);
+                await form.locator('textarea').first().fill('Needs specialist surgery');
+                await form.locator('button[type="submit"]').click();
+                ok = await seeText(page, 'Referral sent successfully', 8000);
+              });
+              const row = rows(`SELECT from_hospital_id, to_hospital_id, consultation_id, from_vet_id FROM ${S}.network_referrals WHERE network_id = '${nid}' AND animal_id = '${d}'`);
+              verdict(`${sz}: consultation room referral`, o, ok && removedOffered === false && row.length === 1 && row[0].from_hospital_id === h1 && row[0].to_hospital_id === h2 && row[0].consultation_id === cid && posted(o, /^\/network-referrals$/).some((x) => x.s < 300), `success shown ${ok}; removed branch offered ${removedOffered}; saved ${JSON.stringify(row)}; requests ${JSON.stringify(posted(o, /network-referrals$/).map((x) => x.s))};`);
+              const seen = await call('GET', `/network-referrals?networkId=${nid}`, apiBoss.token);
+              check(JSON.stringify(seen.json || {}).includes(nm), `${sz}: the network does not see the referral sent from the room`);
+            }
+
+            journey('R8 browser 3: Start a transfer, full submit, then Complete (ORPH-103)');
+            for (const [sz, size] of SIZES) {
+              const p = await enrolAt(`Q8 Move ${sz.split(' ')[0]} Dog`, h1);
+              let started = false; let completed = false; let from = ''; let removedOffered = null;
+              const o = await ui(apiBoss, size, async (page) => {
+                await openReferrals(page);
+                await page.getByRole('button', { name: /Start a transfer/ }).first().click();
+                const modal = page.locator('.hn-modal', { hasText: 'Move a patient to another hospital' });
+                await modal.waitFor({ timeout: 10000 });
+                await page.waitForTimeout(1500);
+                removedOffered = (await modal.locator('select option').allInnerTexts()).includes(removedName);
+                await pickPatient(modal, page, p.name);
+                from = await modal.locator('select').first().inputValue();
+                await modal.locator('select').nth(1).selectOption(h8);
+                await modal.locator('input[maxlength="300"]').fill('Needs the other branch');
+                await modal.locator('button[type="submit"]').click();
+                started = await seeText(page, 'Transfer started');
+                await page.waitForTimeout(2000);
+                const row = page.locator('tr', { hasText: p.name }).first();
+                await row.getByRole('button', { name: /Complete/ }).click();
+                completed = await seeText(page, `${p.name} is now at`);
+                await page.waitForTimeout(1500);
+              });
+              const st = rows(`SELECT status FROM ${S}.network_referrals WHERE network_id = '${nid}' AND animal_id = '${p.d}' AND referral_type = 'transfer'`).map((x) => x.status);
+              const at = rows(`SELECT hospital_id FROM ${S}.animal_care_contexts WHERE id = '${p.ctx}'`)[0].hospital_id;
+              const told = rows(`SELECT COUNT(*)::int AS n FROM ${S}.notifications WHERE user_id = '${p.o.id}' AND title ILIKE '%moved to%'`)[0].n;
+              verdict(`${sz}: transfer`, o, started && completed && from === h1 && removedOffered === false && JSON.stringify(st) === '["completed"]' && at === h8 && told === 1, `started ${started}; completed ${completed}; from pre-filled ${from === h1}; removed branch offered ${removedOffered}; transfer ${JSON.stringify(st)}; patient now at the new branch ${at === h8}; owner told ${told};`);
+            }
+
+            journey('R8 browser 4: Herd Medical, the vaccine protocol list fills for the chosen animal');
+            {
+              const F = await mkFarm('Q8 Herd');
+              const species = rows(`SELECT species FROM ${S}.animals WHERE id = '${F.cow}'`)[0].species;
+              const want = (await call('GET', `/vaccine-protocols?species=${encodeURIComponent(species)}&activeOnly=true`, F.owner.token)).json?.data || [];
+              check(want.length > 0, `no vaccine protocol exists for ${species}, so the list cannot be proven`);
+              const farmDoc = await mkVet(); member(F.ent, farmDoc, 'farm_vet');
+              for (const [sz, size] of SIZES) for (const [who, u] of (sz === 'desktop' ? [['farmer', F.owner], ['farm vet', farmDoc]] : [['farmer', F.owner]])) {
+                let options = -1; let hint = '';
+                const o = await ui(u, size, async (page) => {
+                  await page.goto(`http://127.0.0.1:${port}/herd-medical`, { waitUntil: 'domcontentloaded' });
+                  const sel = page.locator('.enterprise-selector select');
+                  await sel.waitFor(); await page.waitForTimeout(2000);
+                  await sel.selectOption(F.ent);
+                  await page.getByRole('button', { name: 'Add Vaccination' }).first().click();
+                  const modal = page.locator('.hm-modal');
+                  await modal.waitFor();
+                  await modal.locator('select', { has: page.locator(`option[value="${F.cow}"]`) }).first().selectOption(F.cow);
+                  await modal.locator('.hm-protocol-hint').waitFor({ timeout: 15000 });
+                  hint = await modal.locator('.hm-protocol-hint').innerText();
+                  options = await page.locator('#vaccine-protocol-datalist option').count();
+                });
+                verdict(`${sz} ${who}: vaccine protocols`, o, options === want.length && posted(o, /^\/vaccine-protocols/, 'GET').some((x) => x.s === 200), `protocols offered ${options} (server has ${want.length} for ${species}); hint "${hint}";`);
+              }
+            }
+
+            journey('R8 browser 5: Vaccination Passport loads the person\'s animals');
+            {
+              const po = await signUp('pet_owner'); for (const n of ['Q8 Pass Alpha', 'Q8 Pass Beta']) await works('pet', 'POST', '/animals', po.token, { name: n, species: 'Dog', gender: 'female' });
+              const F = await mkFarm('Q8 Passport');
+              const pv = await mkVet(); await works('the vet\'s own pet', 'POST', '/animals', pv.token, { name: 'Q8 Vet Pet', species: 'Dog', gender: 'female' });
+              for (const [sz, size] of SIZES) for (const [who, u] of [['pet owner', po], ['farmer', F.owner], ['vet (own pet)', pv], ['admin', admin]]) {
+                const api = (await call('GET', '/animals?limit=500', u.token)).json?.data?.animals || [];
+                const expect = api.slice(0, 2).map((a) => a.name);
+                let missing = expect;
+                const o = await ui(u, size, async (page) => {
+                  await page.goto(`http://127.0.0.1:${port}/vaccination-passport`, { waitUntil: 'domcontentloaded' });
+                  if (expect.length) await seeText(page, expect[0], 40000);
+                  await page.waitForTimeout(2000);
+                  const body = await page.locator('body').innerText();
+                  missing = expect.filter((n) => !body.includes(n));
+                });
+                verdict(`${sz} ${who}: passport`, o, expect.length > 0 && missing.length === 0, `server returns ${api.length} animals; not on screen: ${JSON.stringify(missing)};`);
+              }
+            }
+
+            journey('R8 browser 6: Animals > Import CSV, full submit with the result summary');
+            {
+              for (const [sz, size] of SIZES) {
+                const f = await signUp('farmer'); const tag = `Q8 Imp ${sz.split(' ')[0]}`;
+                const csv = `name,species,breed,gender\n${tag} One,Cattle,Gir,female\n${tag} Two,Cattle,Gir,male\n${tag} NoSpecies,,,female\n`;
+                let preview = false; let results = ''; let listed = false;
+                const o = await ui(f, size, async (page) => {
+                  await page.goto(`http://127.0.0.1:${port}/animals`, { waitUntil: 'domcontentloaded' });
+                  await page.getByRole('button', { name: /Import CSV/ }).first().click();
+                  await page.locator('input[type="file"][accept=".csv"]').setInputFiles({ name: 'animals.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+                  const go = page.getByRole('button', { name: /Import 3 animals/ });
+                  await go.waitFor(); preview = true;
+                  await go.click();
+                  await seeText(page, 'Import Results');
+                  results = (await page.locator('body').innerText()).replace(/\s+/g, ' ');
+                  results = results.slice(results.indexOf('Import Results'), results.indexOf('Import Results') + 220);
+                  await page.getByRole('button', { name: /Done/ }).click();
+                  listed = await seeText(page, `${tag} One`);
+                });
+                const saved = rows(`SELECT COUNT(*)::int AS n FROM ${S}.animals WHERE owner_id = '${f.id}'`)[0].n;
+                verdict(`${sz} farmer: CSV import`, o, preview && listed && saved === 2 && /\b2 Animals Created\b/i.test(results) && /\b1 Failed\b/i.test(results) && results.includes(`${tag} NoSpecies`) && posted(o, /^\/animals\/bulk-import$/).some((x) => x.s === 200), `preview ${preview}; summary "${results}"; saved ${saved}; imported animal in the list ${listed};`);
+              }
+              const po = await signUp('pet_owner'); const vt = await mkVet(); const fm = await signUp('farmer');
+              const buttons = {};
+              for (const [who, u] of [['admin', admin], ['pet owner', po], ['vet', vt], ['farmer', fm]]) {
+                const o = await ui(u, SIZES[0][1], async (page, out) => { await page.goto(`http://127.0.0.1:${port}/animals`, { waitUntil: 'domcontentloaded' }); await page.waitForTimeout(6000); out.btn = await page.getByRole('button', { name: /Import CSV/ }).count(); });
+                const srv = await call('POST', '/animals/bulk-import', u.token, { animals: [{ name: `Q8 Role ${who}`, species: 'Cattle', gender: 'female' }] });
+                buttons[who] = { seesButton: o.btn > 0, server: srv.status };
+                if (srv.status >= 400) check(plain(srv), `${who} refused with: ${brief(srv)}`);
+                check(!o.crashed && o.errors.length === 0, `${who} /animals page: ${JSON.stringify(o.errors)}`);
+              }
+              note(`R8 CSV import by role (button shown / server answer): ${JSON.stringify(buttons)}`);
+              check(buttons.farmer.seesButton && buttons.farmer.server === 200 && !buttons['pet owner'].seesButton && buttons['pet owner'].server === 403 && !buttons.vet.seesButton && buttons.vet.server === 403 && buttons.admin.server === 200, `role rules: ${JSON.stringify(buttons)}`);
+              const bad = await call('POST', '/animals/bulk-import', fm.token, { animals: [{ name: 'Q8 BadDate', species: 'Cattle', gender: 'female', dateOfBirth: '31/31/2020' }, { name: 'Q8 BadGender', species: 'Cattle', gender: 'cow' }] });
+              const errs = bad.json?.data?.errors || [];
+              note(`R8 CSV result lines for a bad date and a bad gender: ${JSON.stringify(errs)} (created ${bad.json?.data?.created})`);
+              check(errs.every((m) => !/syntax|violates|constraint|relation|column|out of range|invalid input/i.test(m)), `the import summary shows raw database text to the farmer: ${JSON.stringify(errs)}  [POST /animals/bulk-import pushes err.message]`);
+            }
+
+            journey('R8 browser 7: Admin > Disputes > Resolve, full submit');
+            for (const [sz, size] of SIZES) {
+              const rep = await signUp('pet_owner'); const subject = `Q8 Dispute ${sz.split(' ')[0]} ${Date.now()}`;
+              const made = await works('a pet owner reports a dispute', 'POST', '/disputes', rep.token, { subject, description: 'Charged twice', disputeType: 'billing' });
+              const did = idOf(made);
+              let loaded = false;
+              const o = await ui(admin, size, async (page) => {
+                await page.goto(`http://127.0.0.1:${port}/admin/disputes`, { waitUntil: 'domcontentloaded' });
+                const row = page.locator('tr', { hasText: subject }).first();
+                await row.waitFor(); loaded = true;
+                await row.getByRole('button', { name: /Resolve/ }).click();
+                const modal = page.locator('.edit-form-modal');
+                await modal.locator('textarea').fill('Q8 refunded the second charge');
+                await modal.locator('button.module-btn.primary').click();
+                await modal.waitFor({ state: 'detached' });
+                await page.locator('tr', { hasText: subject }).getByText('Q8 refunded the second charge').first().waitFor();
+              });
+              const st = rows(`SELECT status, resolution, resolved_by FROM ${S}.disputes WHERE id = '${did}'`)[0];
+              const mine = await call('GET', '/disputes', rep.token);
+              verdict(`${sz} admin: resolve dispute`, o, loaded && st.status === 'resolved' && st.resolution === 'Q8 refunded the second charge' && st.resolved_by === admin.id && posted(o, /\/resolve$/, 'PUT').some((x) => x.s === 200) && JSON.stringify(mine.json || {}).includes('Q8 refunded'), `listed ${loaded}; saved ${JSON.stringify(st)}; reporter sees it ${JSON.stringify(mine.json || {}).includes('Q8 refunded')};`);
+              const no = await call('PUT', `/disputes/${did}/resolve`, rep.token, { resolution: 'mine', status: 'dismissed' });
+              check(no.status === 403 && plain(no) && rows(`SELECT resolution FROM ${S}.disputes WHERE id = '${did}'`)[0].resolution === st.resolution, `the reporter resolving their own dispute: ${brief(no)}`);
+            }
+            note(`R8 phone/desktop pages wider than the screen: ${overflow.length ? [...new Set(overflow)].join(' ; ') : 'none on the pages driven'}`);
+          } catch (e) { check(false, `R8 browser journeys threw: ${String(e.stack || e.message).slice(0, 600)}`); }
+          finally { if (browser) await browser.close(); }
+          void dS; void probeDog;
+        }
+        } catch (e) { check(false, `P1 journey threw: ${String(e.stack || e.message).slice(0, 600)}`); }
+        try {
+        journey('N2 month calendar and schedule lists keep the exact dates (first and last day of each month)');
+        {
+          const cv = await mkVet(); const cp = await signUp('pet_owner');
+          await works('Monday hours only', 'POST', '/schedules', cv.token, { dayOfWeek: 'monday', startTime: '09:00', endTime: '17:00', slotDurationMinutes: 30, isAvailable: true });
+          const nowD = new Date(); const months = [];
+          for (const k of [1, 2, 3, 5]) { const d = new Date(Date.UTC(nowD.getUTCFullYear(), nowD.getUTCMonth() + k, 1)); months.push([d.getUTCFullYear(), d.getUTCMonth() + 1]); }
+          const pad = (x) => String(x).padStart(2, '0');
+          const specs = months.map(([y, m]) => { const dim = new Date(Date.UTC(y, m, 0)).getUTCDate(); return { y, m, dim, first: `${y}-${pad(m)}-01`, mid: `${y}-${pad(m)}-15`, last: `${y}-${pad(m)}-${pad(dim)}` }; });
+          for (const sp of specs) {
+            const a1 = await works(`day off on ${sp.first}`, 'POST', '/schedules/date-overrides', cv.token, { overrideDate: sp.first, overrideType: 'unavailable', reason: 'QCAL-first' });
+            check(dataOf(a1)?.overrideDate === sp.first, `create returns overrideDate ${JSON.stringify(dataOf(a1)?.overrideDate)} for ${sp.first}`);
+            const a2 = await works(`days off (bulk) on ${sp.last}`, 'POST', '/schedules/date-overrides/bulk', cv.token, { dates: [sp.last], overrideType: 'unavailable', reason: 'QCAL-last' });
+            check(dataOf(a2)?.[0]?.overrideDate === sp.last, `bulk create returns ${JSON.stringify(dataOf(a2)?.[0]?.overrideDate)} for ${sp.last}`);
+            await works('custom hours mid month', 'POST', '/schedules/date-overrides', cv.token, { overrideDate: sp.mid, overrideType: 'custom_hours', startTime: '09:00', endTime: '11:00', slotDuration: 30, reason: 'QCAL-mid' });
+            const b1 = await works(`blocked time on ${sp.last}`, 'POST', '/schedules/blocked-slots', cv.token, { blockDate: sp.last, startTime: '12:00', endTime: '13:00', reason: 'QCAL-block' });
+            check(dataOf(b1)?.blockDate === sp.last, `blocked slot create returns ${JSON.stringify(dataOf(b1)?.blockDate)} for ${sp.last}`);
+          }
+          const wanted = specs.flatMap((s) => [s.first, s.mid, s.last]).sort();
+          const verifyOn = async (base, tz) => {
+            const get = (u, tok) => http('GET', `${base}${u}`, null, tok);
+            const lo = await get('/schedules/date-overrides/me', cv.token);
+            const got = (lo.json?.data || []).map((o) => o.overrideDate).sort();
+            check(JSON.stringify(got) === JSON.stringify(wanted), `[${tz}] doctor's list dates ${JSON.stringify(got)} expected ${JSON.stringify(wanted)}`);
+            const adm = await get(`/schedules/date-overrides/vet/${cv.id}?fromDate=${specs[0].first}&toDate=${specs[0].last}`, admin.token);
+            check(JSON.stringify((adm.json?.data || []).map((o) => o.overrideDate).sort()) === JSON.stringify([specs[0].first, specs[0].mid, specs[0].last]), `[${tz}] admin range list: ${brief(adm)}`);
+            const lb = await get('/schedules/blocked-slots/me', cv.token);
+            check(JSON.stringify((lb.json?.data || []).map((o) => o.blockDate).sort()) === JSON.stringify(specs.map((s) => s.last).sort()), `[${tz}] blocked list: ${brief(lb)}`);
+            for (const sp of specs) {
+              for (const [who, tok, key, reasons] of [['doctor', cv.token, 'me', true], ['admin', admin.token, cv.id, true], ['patient', cp.token, cv.id, false]]) {
+                const r = await get(`/availability/${key}/monthly/summary?year=${sp.y}&month=${sp.m}`, tok);
+                const days = r.json?.data || [];
+                const wrong = [];
+                if (days.length !== sp.dim || days[0]?.date !== sp.first || days[days.length - 1]?.date !== sp.last) wrong.push(`${days.length} days ${days[0]?.date}..${days[days.length - 1]?.date}`);
+                for (let i = 0; i < days.length; i++) {
+                  const date = `${sp.y}-${pad(sp.m)}-${pad(i + 1)}`;
+                  const want = date === sp.first || date === sp.last ? 'unavailable' : date === sp.mid ? 'custom' : new Date(`${date}T00:00:00Z`).getUTCDay() === 1 ? 'available' : 'no_schedule';
+                  if (days[i].date !== date || days[i].status !== want) wrong.push(`${days[i].date}=${days[i].status} (want ${date}=${want})`);
+                }
+                const txt = JSON.stringify(days);
+                if (reasons && !(txt.includes('QCAL-first') && txt.includes('QCAL-last') && txt.includes('QCAL-mid'))) wrong.push('reasons missing');
+                if (!reasons && txt.includes('QCAL')) wrong.push('a patient sees the private reason');
+                check(wrong.length === 0, `[${tz}] ${who} ${sp.y}-${pad(sp.m)}: ${wrong.slice(0, 4).join('; ')}`);
+              }
+              for (const date of [sp.first, sp.last]) { const av = await get(`/availability/${cv.id}/${date}`, cp.token); check(av.json?.data?.dayOff === true && (av.json?.data?.slots || []).length === 0 && !JSON.stringify(av.json).includes('QCAL'), `[${tz}] slots on ${date}: ${brief(av)}`); }
+              const bks = count('bookings');
+              const bkr = await http('POST', `${base}/bookings`, { veterinarianId: cv.id, scheduledDate: sp.last, timeSlotStart: '10:00', timeSlotEnd: '10:30', bookingType: 'video_call', reasonForVisit: 'Calendar check' }, cp.token);
+              check([400, 409].includes(bkr.status) && count('bookings') === bks, `[${tz}] booking on the last day off ${sp.last}: ${brief(bkr)}`);
+            }
+          };
+          const mainTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+          note(`N2: main server runs with TZ=${process.env.TZ || `(unset, machine zone ${mainTz})`}; database zone ${rows("SELECT current_setting('TimeZone') AS z")[0].z}`);
+          await verifyOn(apiBase, `main server ${process.env.TZ || mainTz}`);
+          for (const tz of ['UTC', 'America/Los_Angeles', 'Pacific/Auckland']) { // main server = machine zone Asia/Kolkata
+            const port3 = await freePort(); let log3 = '';
+            secondProc = spawn(process.execPath, [distEntry], { cwd: BACKEND, windowsHide: true, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'], env: { ...globalThis.__serverEnv, SEED_ON_STARTUP: 'false', PORT: String(port3), TZ: tz } });
+            secondProc.stdout.on('data', (d) => { log3 += d.toString(); }); secondProc.stderr.on('data', (d) => { log3 += d.toString(); });
+            let up3 = false;
+            for (let i = 0; i < 600 && !up3; i++) { try { up3 = (await fetch(`http://127.0.0.1:${port3}/api/v1/health`)).status === 200; } catch { /* booting */ } if (!up3) await sleep(1000); }
+            if (check(up3, `the ${tz} server never started: ${log3.split('\n').slice(-5).join(' | ').slice(0, 300)}`)) {
+              await sleep(8000);
+              const base3 = `http://127.0.0.1:${port3}/api/v1`;
+              await verifyOn(base3, tz);
+              const extra = `${specs[0].y}-${pad(specs[0].m)}-20`;
+              const w = await http('POST', `${base3}/schedules/date-overrides`, { overrideDate: extra, overrideType: 'unavailable' }, cv.token);
+              const stored = rows(`SELECT override_date::text AS d FROM ${S}.vet_date_overrides WHERE veterinarian_id = '${cv.id}' AND override_date = '${extra}'`)[0]?.d;
+              check(w.status === 201 && w.json?.data?.overrideDate === extra && stored === extra, `[${tz}] a day off saved on that server moved: returned ${w.json?.data?.overrideDate}, stored ${stored}`);
+              sql(`DELETE FROM vet_date_overrides WHERE veterinarian_id = '${cv.id}' AND override_date = '${extra}'`);
+            }
+            serverLog += log3.split('\n').filter((l) => /does not exist|syntax error|invalid input syntax|operator does not exist/i.test(l)).join('\n');
+            killTree(secondProc); secondProc = null;
+          }
+        }
+
+        } catch (e) { check(false, `N2 journey threw: ${String(e.stack || e.message).slice(0, 500)}`); }
+        finally { if (secondProc) { killTree(secondProc); secondProc = null; } }
+        // ── the forged-consultation route into "my client" (last: it deliberately tries to connect the unconnected vet) ──
+        journey('A5/B/A6 an unconnected vet cannot make themselves connected by naming a person in POST /consultations');
+        const forgeVet = await signUp('veterinarian');
+        const cBefore = count('consultations');
+        const forged = await call('POST', '/consultations', forgeVet.token, { veterinarianId: forgeVet.id, petOwnerId: victim.id, animalType: 'Dog', symptomDescription: 'No appointment exists for this' });
+        check(forged.status === 403 && count('consultations') === cBefore, `a vet with no booking opened a consultation in another person's name: ${brief(forged).slice(0, 180)}  [POST /consultations {veterinarianId: self, petOwnerId: <stranger>, animalType, symptomDescription}]`);
+        const fp = await patients(forgeVet.token);
+        check(!(fp.json?.data?.users || []).some(x => x.id === victim.id), 'after that, GET /prescriptions/patients shows the person (name and email) to the vet');
+        const fl = await call('GET', `/animals?ownerId=${victim.id}`, forgeVet.token);
+        check(fl.status === 403, `after that, GET /animals?ownerId= lists the person's animals to the vet (HTTP ${fl.status}, contains the dog: ${JSON.stringify(fl.json || {}).includes(dog2)})`);
+        const rxB = count('prescriptions');
+        const frx = await call('POST', '/prescriptions', forgeVet.token, rxBody({ animalId: dog2, petOwnerId: victim.id }, 'Q forged'));
+        check(frx.status === 403 && count('prescriptions') === rxB, `after that, the vet can PRESCRIBE for the person's animal: ${brief(frx).slice(0, 160)}`);
+        const forgeVet2 = await signUp('veterinarian');
+        const cBefore2 = count('consultations');
+        const forgedG = await call('POST', '/consultations', forgeVet2.token, { veterinarianId: forgeVet2.id, petOwnerId: fa.id, groupId: a.g2, animalType: 'Cattle', symptomDescription: 'No appointment exists for this' });
+        check(forgedG.status === 403 && count('consultations') === cBefore2, `an unconnected vet opened a consultation on a farm's GROUP by naming the farm owner: ${brief(forgedG).slice(0, 180)}  [POST /consultations {veterinarianId: self, petOwnerId: <farm owner>, groupId, ...}]`);
+        const fg = await call('GET', '/vet/animal-groups', forgeVet2.token);
+        check((fg.json?.data?.groups || []).length === 0, `after that, GET /vet/animal-groups gives the unconnected vet the herd: ${JSON.stringify((fg.json?.data?.groups || []).map(x => `${x.name} (farm ${x.enterpriseName}, mayPrescribe ${x.mayPrescribe})`))}`);
+        const fgr = await call('GET', `/animal-groups/${a.g2}/health-metrics`, forgeVet2.token);
+        check(fgr.status === 403, `after that, the unconnected vet reads the herd's health numbers (HTTP ${fgr.status})`);
+        const rxG = count('prescriptions');
+        const fgrx = await call('POST', '/prescriptions', forgeVet2.token, rxBody({ groupId: a.g2 }, 'Q forged herd'));
+        check(fgrx.status === 403 && count('prescriptions') === rxG, `after that, the unconnected vet PRESCRIBES for the herd: ${brief(fgrx).slice(0, 160)}`);
+        journey('H nobody can grant THEMSELVES consent on another person\'s animal');
+        for (const [who, isVet, sealed] of [['a stranger (pet owner)', false, false], ['an unconnected vet', true, false], ['an unconnected vet, hospital-private animal', true, true]]) {
+          const actor = isVet ? await mkVet() : await signUp('pet_owner');
+          const d = await newDog('Q Consent Dog');
+          if (sealed) seal(d);
+          const pre = await call('GET', `/certificates/animal/${d}`, actor.token);
+          check(pre.status === 403, `${who}: had access before`);
+          const before = count('patient_data_consent');
+          const r = await call('POST', '/patient-consent', actor.token, { animalId: d, grantedToUserId: actor.id, consentScope: 'full_history', allowView: true, allowCreateNotes: true, allowPrescribe: true });
+          const after = count('patient_data_consent');
+          check(r.status >= 400 && after === before, `${who} granted themselves consent on another person's animal: HTTP ${r.status}, patient_data_consent ${before} -> ${after}  [POST /patient-consent {animalId: <not mine>, grantedToUserId: <me>, consentScope, allowCreateNotes: true}]`);
+          const read = await call('GET', `/certificates/animal/${d}`, actor.token);
+          check(read.status === 403, `${who} then reads the animal (GET /certificates/animal/:id -> ${read.status})`);
+          const chat = await call('POST', '/ai-copilot/sessions', actor.token, { title: 'x', animalId: d });
+          check(chat.status === 403, `${who} then opens an AI chat on the animal (HTTP ${chat.status})`);
+          if (isVet) {
+            const mb = count('medical_records');
+            const w = await call('POST', '/medical-records', actor.token, { animalId: d, recordType: 'diagnosis', title: 'Planted by self-consent', content: 'x' });
+            check(w.status === 403 && count('medical_records') === mb, `${who} then writes a medical record on the animal (HTTP ${w.status})`);
+          }
+        }
+        void g1Booking;
+      } catch (e) { problems.push(`[${current}] PHASE 6q threw: ${String(e.stack || e.message).slice(0, 600)}`); }
+      finally {
+        if (secondProc) killTree(secondProc);
+        // The files are removed below, so the listings that showed them must not stay live for the browser sweep (PHASE 7).
+        try { sql(`UPDATE marketplace_listings SET status = 'deleted' WHERE seller_id IN (SELECT id FROM users WHERE email LIKE 'verify.q.%')`); } catch { /* reported by the sweep if it matters */ }
+        for (const k of madeFiles) { try { fs.rmSync(path.join(BACKEND, 'uploads', k), { force: true }); } catch { /* already gone */ } }
+      }
+      const summary = [...journeys.entries()].map(([name, j]) => `${j.failed ? 'FAIL' : 'pass'}  ${name}  (${j.checks - j.failed}/${j.checks})`);
+      if (problems.length) {
+        fail(`PHASE 6q: ${problems.length} check(s) failed.`, problems);
+      } else ok('data-borne ids, vet herd access, uploaded files and review history behave');
+      log(`\n   PHASE 6q journeys:\n     ${summary.join('\n     ')}`);
+    }
 
     // ── PHASE 7: the browser ──
     let sweepAccounts = [];

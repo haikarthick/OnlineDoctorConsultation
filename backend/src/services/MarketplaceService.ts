@@ -10,18 +10,8 @@ import pool from '../utils/database';
 import { v4 as uuidv4 } from 'uuid';
 import NotificationService from './NotificationService';
 import logger from '../utils/logger';
-import storage, { extractStorageKeyFromUrl } from '../utils/storage';
+import UploadedFileService from './UploadedFileService';
 
-/** Deletes storage assets for a set of listing media URLs - non-fatal per URL (a delete
- *  failure here should never block the listing update/delete itself; storage.delete()
- *  already swallows its own errors to a warn log). Skips URLs with no extractable key
- *  (legacy local /uploads/ paths, nulls) - nothing to clean up for those. */
-async function cleanupListingMedia(urls: Array<string | null | undefined>): Promise<void> {
-  for (const url of urls) {
-    const key = extractStorageKeyFromUrl(url);
-    if (key) await storage.delete(key);
-  }
-}
 
 // Categories that involve a live animal (or germplasm) must pass admin review
 // before going public - Pet Shop Rules 2018 compliance posture.
@@ -425,7 +415,7 @@ class MarketplaceService {
       removedMedia.push(oldVideoUrl);
     }
     if (removedMedia.length > 0) {
-      cleanupListingMedia(removedMedia).catch(err => logger.warn('Listing media cleanup failed (non-fatal)', { listingId: id, error: err.message }));
+      UploadedFileService.release(removedMedia, existing.rows[0].seller_id).catch(err => logger.warn('Listing media cleanup failed (non-fatal)', { listingId: id, error: err.message }));
     }
 
     return result.rows[0];
@@ -444,7 +434,7 @@ class MarketplaceService {
     const media: string[] = Array.isArray(existing.rows[0].images) ? [...existing.rows[0].images] : [];
     if (existing.rows[0].video_url) media.push(existing.rows[0].video_url);
     if (media.length > 0) {
-      cleanupListingMedia(media).catch(err => logger.warn('Deleted-listing media cleanup failed (non-fatal)', { listingId: id, error: err.message }));
+      UploadedFileService.release(media, existing.rows[0].seller_id).catch(err => logger.warn('Deleted-listing media cleanup failed (non-fatal)', { listingId: id, error: err.message }));
     }
   }
 

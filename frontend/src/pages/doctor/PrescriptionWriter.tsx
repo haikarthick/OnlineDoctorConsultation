@@ -25,6 +25,9 @@ const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({ consultationId,
   const params = new URLSearchParams(window.location.search)
   const conId = consultationId || params.get('consultationId') || ''
   const urlAnimalId = params.get('animalId') || ''
+  // Written for a whole herd or flock, opened from the vet's Herds & Groups screen: no patient to pick - the server
+  // addresses it to the farm's owner.
+  const urlGroupId = conId ? '' : params.get('groupId') || ''
 
   const [diagnosis, setDiagnosis] = useState('')
   const [instructions, setInstructions] = useState('')
@@ -49,7 +52,7 @@ const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({ consultationId,
 
   const isVet = user?.role === 'veterinarian'
   const isAdmin = user?.role === 'admin'
-  const isStandalone = !conId
+  const isStandalone = !conId && !urlGroupId
 
   // The animal being prescribed for, so the vet sees pregnancy and milk BEFORE choosing a medicine.
   // Chosen in the selector, passed in the link, or - from a consultation - the consultation's own.
@@ -71,6 +74,19 @@ const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({ consultationId,
       .catch(() => { /* the summary is a courtesy; the prescription does not depend on it */ })
     return () => { cancelled = true }
   }, [conId])
+  useEffect(() => {
+    if (!urlGroupId) return
+    let cancelled = false
+    apiService.listVetGroups()
+      .then((res: any) => {
+        if (cancelled) return
+        const g = (res?.data?.groups || []).find((x: any) => x.id === urlGroupId && x.mayPrescribe)
+        if (g) setConsultationGroup({ groupId: g.id, groupName: g.name, groupType: g.groupType, groupSpecies: g.species, groupManagementMode: g.managementMode, groupHeadCount: g.currentCount, groupEnterpriseId: g.enterpriseId })
+        else setError(t('vetGroups.notYours'))
+      })
+      .catch((e: unknown) => { if (!cancelled) setError(userMessage(e, 'vetGroups.loadFailed')) })
+    return () => { cancelled = true }
+  }, [urlGroupId])
   const summaryAnimalId = selectedAnimalId || urlAnimalId || consultationAnimalId
   useEffect(() => {
     if (!needsSubject || !consultationOwnerId) return
@@ -117,10 +133,13 @@ const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({ consultationId,
     const loadAnimals = async () => {
       try {
         setLoadingAnimals(true)
-        const queryParams: any = { limit: 100 }
-        if (selectedPetOwnerId) queryParams.ownerId = selectedPetOwnerId
-        const res = await apiService.listAnimals(queryParams)
-        const list = res.data?.animals || res.data?.items || (Array.isArray(res.data) ? res.data : [])
+        // Opened from one animal's record: that animal is the subject (a farm vet need not be anyone's "client").
+        const res = urlAnimalId && !selectedPetOwnerId
+          ? await apiService.getAnimal(urlAnimalId)
+          : await apiService.listAnimals({ limit: 100, ownerId: selectedPetOwnerId })
+        const list = urlAnimalId && !selectedPetOwnerId
+          ? [res.data?.animal || res.data].filter(Boolean)
+          : res.data?.animals || res.data?.items || (Array.isArray(res.data) ? res.data : [])
         setAnimals(list.map((a: any) => ({ id: a.id, name: a.name, species: a.species })))
         if (list.length === 1 && !selectedAnimalId) setSelectedAnimalId(list[0].id)
       } catch { setAnimals([]) }
@@ -172,7 +191,7 @@ const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({ consultationId,
     e.preventDefault()
     setError('')
 
-    if (isStandalone && (isVet || isAdmin) && !selectedPetOwnerId) {
+    if (isStandalone && (isVet || isAdmin) && !selectedPetOwnerId && !urlAnimalId) {
       setError(t('prescriptionWriter.errorPatientRequired'))
       return
     }
@@ -186,6 +205,7 @@ const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({ consultationId,
         consultationId: conId || undefined,
         petOwnerId: selectedPetOwnerId || undefined,
         animalId: selectedAnimalId || undefined,
+        groupId: urlGroupId || undefined,
         diagnosis,
         medications,
         instructions: instructions || '',
@@ -241,8 +261,8 @@ const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({ consultationId,
             </>
           ) : (
             <div className="si-7b7a3b80">
-              <button className="btn btn-primary" onClick={() => onNavigate('/dashboard')}>
-                {t('prescriptionWriter.dashboard')}
+              <button className="btn btn-primary" onClick={() => onNavigate(urlGroupId ? '/animal-groups' : '/dashboard')}>
+                {urlGroupId ? t('vetGroups.backToGroups') : t('prescriptionWriter.dashboard')}
               </button>
               <button className="btn btn-outline" onClick={() => { setSubmitted(false); setMedications([]); setDiagnosis(''); }}>
                 {t('prescriptionWriter.writeAnother')}
@@ -262,7 +282,7 @@ const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({ consultationId,
           <p className="page-subtitle">{t('prescriptionWriter.subtitle')}</p>
         </div>
         <div className="page-header-actions">
-          <button className="btn btn-outline" onClick={() => onNavigate(conId ? `/doctor/consultation-room/${conId}` : '/dashboard')}>
+          <button className="btn btn-outline" onClick={() => onNavigate(conId ? `/doctor/consultation-room/${conId}` : urlGroupId ? '/animal-groups' : '/dashboard')}>
             ← {t('prescriptionWriter.back')}
           </button>
         </div>
@@ -304,7 +324,7 @@ const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({ consultationId,
             <div className="card-header"><h2>👤 {t('prescriptionWriter.patientSelection')}</h2></div>
             <div className="card-body">
               <div className="module-form-row">
-                <div className="module-form-group">
+                {!urlAnimalId && <div className="module-form-group">
                   <label className="module-label">{t('prescriptionWriter.selectPatient')} *</label>
                   {loadingPatients ? (
                     <p className="si-09dee8a9">{t('prescriptionWriter.loadingPatients')}</p>
@@ -320,7 +340,7 @@ const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({ consultationId,
                       ))}
                     </select>
                   )}
-                </div>
+                </div>}
                 <div className="module-form-group">
                   <label className="module-label">{t('prescriptionWriter.selectAnimal')}</label>
                   {loadingAnimals ? (
@@ -457,7 +477,7 @@ const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({ consultationId,
 
         {/* Submit */}
         <div className="si-94316ddc">
-          <button type="button" className="btn btn-outline" onClick={() => onNavigate(conId ? `/doctor/consultation-room/${conId}` : '/dashboard')}>{t('prescriptionWriter.cancel')}</button>
+          <button type="button" className="btn btn-outline" onClick={() => onNavigate(conId ? `/doctor/consultation-room/${conId}` : urlGroupId ? '/animal-groups' : '/dashboard')}>{t('prescriptionWriter.cancel')}</button>
           <button type="submit" className="btn btn-primary btn-lg" disabled={submitting}>
             {submitting ? t('prescriptionWriter.creating') : `💊 ${t('prescriptionWriter.createPrescription')}`}
           </button>

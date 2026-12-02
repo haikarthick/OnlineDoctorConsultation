@@ -5,6 +5,7 @@ import NetworkRolePermissionService from '../NetworkRolePermissionService';
 import type { NetworkMember } from './types';
 import { mapMemberRow } from './rowMappersAndDeactivate';
 import { getNetworkById } from './networkCrud';
+import { assertNetworkHospital } from './networkHospitals';
   // ─── Members ──────────────────────────────────────────────────
   export async function addNetworkMember(
     networkId: string,
@@ -14,6 +15,7 @@ import { getNetworkById } from './networkCrud';
     grantedBy?: string,
     validUntil?: string
   ): Promise<void> {
+    if (hospitalId) await assertNetworkHospital(networkId, hospitalId);
     try {
       await database.query(
         `INSERT INTO hospital_network_members (network_id, user_id, network_role, hospital_id, granted_by, valid_until)
@@ -165,14 +167,15 @@ import { getNetworkById } from './networkCrud';
          ON CONFLICT (network_id, hospital_id) DO UPDATE SET is_active = true`,
         [networkId, hospitalId]
       );
-      // Add hospital owner as hospital_staff member if not already a member
+      // Add hospital owner as hospital_staff member if not already a member; someone already at a branch stays there
       await database.query(
         `INSERT INTO hospital_network_members (network_id, user_id, network_role, hospital_id, granted_by)
          SELECT $1, u.id, 'hospital_staff', $2, $3
          FROM vet_hospitals vh
          JOIN users u ON vh.owner_id = u.id
          WHERE vh.id = $2
-         ON CONFLICT (network_id, user_id) DO UPDATE SET hospital_id = $2, is_active = true`,
+         ON CONFLICT (network_id, user_id) DO UPDATE
+           SET hospital_id = COALESCE(hospital_network_members.hospital_id, $2), is_active = true`,
         [networkId, hospitalId, assignedBy]
       );
     } catch (error: any) {
@@ -198,13 +201,13 @@ import { getNetworkById } from './networkCrud';
                WHERE network_id = $1 AND hospital_id = vh.id AND is_active = true
                  AND (valid_until IS NULL OR valid_until > NOW())) AS "staffCount"
        FROM vet_hospitals vh
-       WHERE vh.branch_network_id = $1 AND vh.is_network_branch = true
+       WHERE vh.branch_network_id = $1 AND vh.is_network_branch = true AND vh.is_active IS NOT FALSE
        ORDER BY vh.name ASC
        LIMIT $2 OFFSET $3`,
       [networkId, limit, offset]
     );
     const countResult = await database.query(
-      `SELECT COUNT(*) AS count FROM vet_hospitals WHERE branch_network_id = $1 AND is_network_branch = true`,
+      `SELECT COUNT(*) AS count FROM vet_hospitals WHERE branch_network_id = $1 AND is_network_branch = true AND is_active IS NOT FALSE`,
       [networkId]
     );
     const total = parseInt(countResult.rows[0]?.count ?? '0');

@@ -67,7 +67,7 @@ setError(userMessage(err))
 
   const loadRevenueTrends = async () => {
     try {
-      const result = await (apiService as any).get('/admin/revenue-trends?days=30')
+      const result = await apiService.get('/admin/revenue-trends?days=30')
       setRevenueTrends(result?.data?.data || null)
     } catch {
       // non-fatal - revenue trends unavailable

@@ -4,7 +4,7 @@ import apiService from '../../services/api'
 import { useSettings } from '../../context/SettingsContext'
 import { VetSchedule } from '../../types'
 import '../../styles/modules.css'
-import { DateOverride, BlockedSlot, Holiday, CalendarDay, DAYS } from '../../components/manageSchedule/manageScheduleShared'
+import { DateOverride, BlockedSlot, CalendarDay, DAYS } from '../../components/manageSchedule/manageScheduleShared'
 import WeeklyScheduleTab from '../../components/manageSchedule/WeeklyScheduleTab'
 import CalendarTab from '../../components/manageSchedule/CalendarTab'
 import TimeBlocksTab from '../../components/manageSchedule/TimeBlocksTab'
@@ -13,7 +13,6 @@ import ScheduleFormModal from '../../components/manageSchedule/ScheduleFormModal
 import OverrideModal from '../../components/manageSchedule/OverrideModal'
 import VacationModal from '../../components/manageSchedule/VacationModal'
 import BlockModal from '../../components/manageSchedule/BlockModal'
-import HolidayModal from '../../components/manageSchedule/HolidayModal'
 
 import { userMessage } from '../../utils/userMessage'
 interface ManageScheduleProps {
@@ -27,7 +26,6 @@ const ManageSchedule: React.FC<ManageScheduleProps> = (_props) => {
   const [schedules, setSchedules] = useState<VetSchedule[]>([])
   const [overrides, setOverrides] = useState<DateOverride[]>([])
   const [blockedSlots, setBlockedSlots] = useState<BlockedSlot[]>([])
-  const [holidays, setHolidays] = useState<Holiday[]>([])
   const [calendarDays, setCalendarDays] = useState<CalendarDay[]>([])
   const [loading, setLoading] = useState(true)
   const [pageMsg, setPageMsg] = useState<{ text: string; isError: boolean } | null>(null)
@@ -54,27 +52,21 @@ const ManageSchedule: React.FC<ManageScheduleProps> = (_props) => {
   const [showBlockForm, setShowBlockForm] = useState(false)
   const [blockForm, setBlockForm] = useState({ blockDate: '', startTime: '12:00', endTime: '13:00', reason: '', isRecurring: false, recurringDay: 'monday' })
 
-  // Holiday form (admin)
-  const [showHolidayForm, setShowHolidayForm] = useState(false)
-  const [holidayForm, setHolidayForm] = useState({ holidayDate: '', name: '', holidayType: 'general', isFullDay: true, startTime: '09:00', endTime: '17:00' })
-
   const msg = (text: string, isError = false) => { setPageMsg({ text, isError }); setTimeout(() => setPageMsg(null), 3500) }
 
   const loadAll = useCallback(async () => {
     try {
       setLoading(true)
-      const [schedRes, overRes, blockRes, holRes] = await Promise.all([
+      const [schedRes, overRes, blockRes] = await Promise.all([
         apiService.getMySchedules(),
         apiService.listDateOverrides(),
-        apiService.listBlockedSlots(),
-        apiService.listHolidays({ year: calMonth.year })
+        apiService.listBlockedSlots()
       ])
       setSchedules(schedRes.data || [])
       setOverrides(overRes.data || [])
       setBlockedSlots(blockRes.data || [])
-      setHolidays(holRes.data || [])
     } catch { /* ignore */ } finally { setLoading(false) }
-  }, [calMonth.year])
+  }, [])
 
   useEffect(() => { loadAll() }, [loadAll])
 
@@ -182,25 +174,6 @@ const ManageSchedule: React.FC<ManageScheduleProps> = (_props) => {
     try { await apiService.deleteBlockedSlot(id); loadAll(); msg(t('manageSchedule.blockRemoved')) } catch { msg(t('manageSchedule.failedToRemove'), true) }
   }
 
-  // ── Holiday handlers ──────────────────────────────────────
-  const handleHolidaySubmit = async (e: React.FormEvent) => {
-    e.preventDefault()
-    try {
-      setSubmitting(true)
-      await apiService.createHoliday({
-        holidayDate: holidayForm.holidayDate, name: holidayForm.name,
-        holidayType: holidayForm.holidayType, isFullDay: holidayForm.isFullDay,
-        ...(holidayForm.isFullDay ? {} : { startTime: holidayForm.startTime, endTime: holidayForm.endTime })
-      })
-      setShowHolidayForm(false); loadAll(); loadCalendar(); msg(t('manageSchedule.holidayAdded'))
-    } catch (err: any) { msg(userMessage(err, 'manageSchedule.failedToAddHoliday'), true) }
-    finally { setSubmitting(false) }
-  }
-
-  const handleDeleteHoliday = async (id: string) => {
-    try { await apiService.deleteHoliday(id); loadAll(); loadCalendar(); msg(t('manageSchedule.holidayRemoved')) } catch { msg(t('manageSchedule.failedToRemove'), true) }
-  }
-
   const todayStr = new Date().toISOString().split('T')[0]
 
   if (loading) {
@@ -214,20 +187,20 @@ const ManageSchedule: React.FC<ManageScheduleProps> = (_props) => {
   const activeDays = schedules.filter(s => s.isActive ?? s.isAvailable).length
   const upcomingOverrides = overrides.filter(o => o.overrideDate >= todayStr).length
   const recurringBlocks = blockedSlots.filter(b => b.isRecurring).length
-  const upcomingHolidays = holidays.filter(h => h.holidayDate >= todayStr).length
+  const daysOff = overrides.filter(o => o.overrideType === 'unavailable' && String(o.overrideDate).split('T')[0] >= todayStr)
 
   const statTiles = [
     { label: t('manageSchedule.activeDays'), value: `${activeDays}/7`, colorClass: 'green', icon: '📅' },
     { label: t('manageSchedule.dateOverrides'), value: upcomingOverrides, colorClass: 'red', icon: '🚫' },
     { label: t('manageSchedule.timeBlocks'), value: `${recurringBlocks} ${t('manageSchedule.recurring')}`, colorClass: 'blue', icon: '⏰' },
-    { label: t('manageSchedule.holidays'), value: upcomingHolidays, colorClass: 'amber', icon: '🎉' },
+    { label: t('manageSchedule.holidays'), value: daysOff.length, colorClass: 'amber', icon: '🎉' },
   ]
 
   const tabs: { key: typeof activeTab; label: string; subtitle: string }[] = [
     { key: 'weekly', label: `📅 ${t('manageSchedule.weeklySchedule')}`, subtitle: t('manageSchedule.recurringHours') },
     { key: 'calendar', label: `📆 ${t('manageSchedule.calendar')}`, subtitle: t('manageSchedule.dateOverridesSubtitle') },
     { key: 'blocks', label: `⏰ ${t('manageSchedule.timeBlocksTab')}`, subtitle: t('manageSchedule.blockSlots') },
-    { key: 'holidays', label: `🎉 ${t('manageSchedule.holidays')}`, subtitle: t('manageSchedule.systemHolidays') },
+    { key: 'holidays', label: `🎉 ${t('manageSchedule.holidays')}`, subtitle: t('manageSchedule.myDaysOff') },
   ]
 
   return (
@@ -301,14 +274,10 @@ const ManageSchedule: React.FC<ManageScheduleProps> = (_props) => {
 
       {activeTab === 'holidays' && (
         <HolidaysTab
-          holidays={holidays}
-          calMonth={calMonth}
-          setCalMonth={setCalMonth}
-          todayStr={todayStr}
-          formatSlotTime={formatSlotTime}
+          daysOff={daysOff}
           formatDate={formatDate}
-          onAddNew={() => { setHolidayForm({ holidayDate: '', name: '', holidayType: 'general', isFullDay: true, startTime: '09:00', endTime: '17:00' }); setShowHolidayForm(true) }}
-          onDelete={handleDeleteHoliday}
+          onAddNew={() => { setVacationForm({ startDate: '', endDate: '', reason: '' }); setShowVacationForm(true) }}
+          onDelete={handleDeleteOverride}
         />
       )}
 
@@ -351,15 +320,6 @@ const ManageSchedule: React.FC<ManageScheduleProps> = (_props) => {
         todayStr={todayStr}
         submitting={submitting}
         onSubmit={handleBlockSubmit}
-      />
-
-      <HolidayModal
-        show={showHolidayForm}
-        onClose={() => setShowHolidayForm(false)}
-        holidayForm={holidayForm}
-        setHolidayForm={setHolidayForm}
-        submitting={submitting}
-        onSubmit={handleHolidaySubmit}
       />
     </div>
   )

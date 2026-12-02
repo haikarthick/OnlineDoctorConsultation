@@ -111,8 +111,7 @@ const HospitalBooking: React.FC = () => {
       const res = await apiService.getVetAvailability(doctorId, date)
       const data = res?.data || res || {}
       const allSlots = data.slots || []
-      if (data.holiday) setDateMessage(`\uD83C\uDF89 Holiday: ${data.holiday} - No appointments available`)
-      else if (data.unavailableReason) setDateMessage(`\uD83D\uDEAB ${data.unavailableReason}`)
+      if (data.dayOff) setDateMessage(`\uD83D\uDEAB ${t('manageSchedule.doctorDayOff')}`)
       setSlots(allSlots)
     } catch { setSlots([]) }
     finally { setSlotsLoading(false) }

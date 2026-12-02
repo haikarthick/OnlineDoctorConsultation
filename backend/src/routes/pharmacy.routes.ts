@@ -503,6 +503,8 @@ router.patch('/pharmacies/:pharmacyId/reorders/:reorderId', authMiddleware, asyn
 router.get('/pharmacies/:pharmacyId/pending-prescriptions', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   const networkId = await guardPharmacy(req, res, req.params.pharmacyId);
   if (!networkId) return;
+  // ?view=sent_back: what the pharmacy rejected or asked about, so it can be opened and decided again.
+  const sentBack = req.query.view === 'sent_back';
   const result = await database.query(
     `SELECT p.id, p.created_at, p.valid_until, p.instructions, p.medications, p.review_status,
             p.animal_id, p.veterinarian_id, p.pet_owner_id, p.consultation_id,
@@ -519,10 +521,12 @@ router.get('/pharmacies/:pharmacyId/pending-prescriptions', authMiddleware, asyn
      JOIN users u ON p.veterinarian_id = u.id
      LEFT JOIN users po ON p.pet_owner_id = po.id
      WHERE p.network_id = $1
-       AND (p.review_status = 'pending_review' OR p.review_status IS NULL)
+       AND (CASE WHEN $2::boolean THEN p.review_status IN ('rejected', 'needs_clarification')
+                 ELSE p.review_status = 'pending_review' OR p.review_status IS NULL END)
        AND p.is_active = true
-     ORDER BY p.created_at ASC`,
-    [networkId]
+     ORDER BY CASE WHEN $2::boolean THEN p.reviewed_at END DESC, p.created_at ASC
+     LIMIT 200`,
+    [networkId, sentBack]
   );
   res.json(await withLineMatches(req.params.pharmacyId, result.rows));
 }));

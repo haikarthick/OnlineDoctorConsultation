@@ -95,7 +95,7 @@ export function buildMenuItems(t: TFunction, user: User | null): MenuItem[] {
     { id: 'farm-records', label: t('nav.farmRecords'), icon: '📝', path: '/farm-records',
       roles: ['farmer', 'admin'], section: 'Farm Management' },
     { id: 'animal-groups', label: t('nav.herdsGroups'), icon: '🐄', path: '/animal-groups',
-      roles: ['farmer', 'admin'], section: 'Farm Management' },
+      roles: ['farmer', 'admin', 'veterinarian'], section: 'Farm Management' },
     { id: 'herd-medical', label: t('nav.herdMedical'), icon: '💊', path: '/herd-medical',
       roles: ['farmer', 'admin', 'veterinarian'], section: 'Farm Management' },
     { id: 'locations', label: t('nav.locations'), icon: '📍', path: '/locations',
@@ -123,7 +123,7 @@ export function buildMenuItems(t: TFunction, user: User | null): MenuItem[] {
     { id: 'disease-prediction', label: t('nav.diseaseAI'), icon: '🧠', path: '/disease-prediction',
       roles: ['farmer', 'admin', 'veterinarian'], section: 'Innovation' },
     { id: 'genomic-lineage', label: t('nav.genomicLineage'), icon: '🧬', path: '/genomic-lineage',
-      roles: ['farmer', 'admin'], section: 'Innovation' },
+      roles: ['farmer', 'admin', 'veterinarian'], section: 'Innovation' },
     { id: 'iot-sensors', label: t('nav.iotSensors'), icon: '📡', path: '/iot-sensors',
       roles: ['farmer', 'admin'], section: 'Innovation' },
     { id: 'supply-chain', label: t('nav.supplyChain'), icon: '🔗', path: '/supply-chain',
@@ -218,8 +218,8 @@ export function buildMenuItems(t: TFunction, user: User | null): MenuItem[] {
       roles: ['admin'], section: 'Administration' },
     { id: 'admin-certificate-settings', label: t('nav.certificateSettings'), icon: '📋', path: '/admin/certificate-settings',
       roles: ['admin'], section: 'Administration' },
-    { id: 'admin-holidays', label: 'Holiday Management', icon: '🎉', path: '/admin/holidays',
-      roles: ['admin', 'veterinarian'], section: 'Administration' },
+    { id: 'admin-holidays', label: t('nav.doctorHolidays'), icon: '🎉', path: '/admin/holidays',
+      roles: ['admin'], section: 'Administration' },
 
     // ── Hospital Network Management (admin + corporate_admin) ──
     { id: 'hospital-networks', label: 'Hospital Networks', icon: '🌐', path: '/hospital-networks',

@@ -20,7 +20,7 @@ const ROUTES = path.join(__dirname, '..', '..', 'src', 'routes');
 const ALLOWLIST = path.join(__dirname, 'route-access-allowlist.json');
 
 const RECORD_PATH = /^\/(medical-records|vaccinations|allergies|lab-results|weight-history|vaccine-schedule)\/:\w+/;
-const GATES = /requireAnimal\(|requireRecordAccess\(|roleMiddleware\(\[\s*'admin'\s*\]\)/;
+const GATES = /requireAnimal\(|requireRecordAccess\(|requireVetSubject\(|roleMiddleware\(\[\s*'admin'\s*\]\)/;
 
 interface RouteDef { file: string; method: string; path: string; key: string; block: string }
 
@@ -74,5 +74,100 @@ describe('H15 - every route that reaches an animal names its access gate', () =>
     const stale = Object.keys(allow).filter(k => !live.has(k));
     expect(stale).toEqual([]);
     for (const reason of Object.values(allow)) expect(reason.length).toBeGreaterThan(15);
+  });
+});
+
+/**
+ * H15, second half (2026-11-26): ids also arrive in the request DATA and are read inside controllers, where the scan above cannot
+ * see them. The validation schema says which ids a route accepts, so the guard reads the schemas: a route that accepts a farm id
+ * or an animal id in its data names a gate on the route. Found open this way: health records, bookings, consultations and AI chats
+ * on other people's animals, and farm "create" routes that checked the farm in the address but saved the farm named in the data.
+ */
+const VALIDATION = path.join(__dirname, '..', '..', 'src', 'middleware', 'validation');
+
+function schemaFields(): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const file of fs.readdirSync(VALIDATION).filter(f => f.endsWith('.ts'))) {
+    const src = fs.readFileSync(path.join(VALIDATION, file), 'utf8');
+    const re = /export const (\w+Schema)\s*=\s*Joi\.object\(\{([\s\S]*?)\r?\n\}\)/g;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(src))) out[m[1]] = [...m[2].matchAll(/^\s*(\w+)\s*:/gm)].map(x => x[1]);
+  }
+  return out;
+}
+
+describe('H15 - ids carried in the request data are gated on the route', () => {
+  const fields = schemaFields();
+  const head = (r: RouteDef) => r.block.split('asyncHandler')[0];
+  const accepting = (name: string) => routes().filter(r => {
+    const schema = /validateBody\((\w+)\)/.exec(head(r))?.[1];
+    return !!schema && (fields[schema] || []).includes(name);
+  });
+  /** Routes whose service decides, each with the reason. May only shrink. */
+  const SERVICE_DECIDES: Record<string, string> = {
+    'POST /consultations': 'ConsultationController.createConsultation: the booking must be the caller\'s and a typed animal must be one they can work with',
+    'POST /bookings': 'the animal is gated by requireAnimal; BookingService requires the booker to be on the farm team (not a viewer) for a farm or herd booking',
+    'POST /animals': 'AnimalController.assertPlacementAllowed needs a recording role on the farm and the group',
+    'POST /farm-records': 'FarmRecordService resolves the farm from the animal or group and asserts the caller\'s farm role',
+    'POST /farm-records/events': 'FarmRecordService resolves the farm from the animal or group and asserts the caller\'s farm role',
+    'POST /grooming/orders': 'GroomingOrderService.createOrder refuses an animal the caller does not own',
+    'POST /patient-consent': 'consentAndPatientId.createConsent refuses anyone but the animal\'s owner or an admin (fixed 2026-11-26 with owner approval)',
+    'POST /network-referrals': 'service decides: current network member, network hospitals only, and the animal must be linked to the network (open item: desk check-in can create that link)',
+    'POST /nutrition/foods': 'NutritionService decides through NutritionAccess for the animal',
+  };
+
+  it('reads the schemas (the scanner itself works)', () => {
+    expect(accepting('enterpriseId').length).toBeGreaterThan(20);
+  });
+
+  it('a route that accepts a farm id checks THAT farm', () => {
+    const missing = accepting('enterpriseId')
+      .filter(r => !/requireFarm\(\)|requireBodyFarm\(\)|requireFarmRecord\(/.test(head(r)) && !SERVICE_DECIDES[r.key])
+      .map(r => `${r.key}  (${r.file})`);
+    expect(missing).toEqual([]);
+  });
+
+  it('a route that accepts an animal id names its animal gate', () => {
+    const missing = accepting('animalId')
+      .filter(r => !GATES.test(head(r)) && !/requireFarm\(\)|requireBodyFarm\(\)|requireFarmRecord\(/.test(head(r)) && !SERVICE_DECIDES[r.key])
+      .map(r => `${r.key}  (${r.file})`);
+    expect(missing).toEqual([]);
+  });
+
+  it('the farm gates check every id in the data against the farm (the one place this is done)', () => {
+    const gate = fs.readFileSync(path.join(ROUTES, '..', 'middleware', 'recordAccess.ts'), 'utf8');
+    expect(gate).toContain('findForeignRef');
+    expect(gate).toContain('namesAnotherFarm');
+  });
+});
+
+/**
+ * H15, third part (2026-11-26): not every private thing is addressed by an animal or farm id. Video sessions, consultations and
+ * prescriptions were open to any signed-in user who had the id, because the scans above did not look at them.
+ */
+describe('H15 - consultation, session, prescription, certificate and schedule ids are gated on the route', () => {
+  const head = (r: RouteDef) => r.block.split('asyncHandler')[0];
+  const lacking = (match: (r: RouteDef) => boolean, gate: RegExp) => routes().filter(r => match(r) && !gate.test(head(r))).map(r => r.key + '  (' + r.file + ')');
+
+  it('video sessions: only the two people on the consultation', () => {
+    expect(routes().filter(r => r.path.startsWith('/video-sessions')).length).toBeGreaterThan(5);
+    expect(lacking(r => r.path.startsWith('/video-sessions'), /requireSessionParty\(|requireConsultationParty\(/)).toEqual([]);
+  });
+
+  it('a route addressed by a consultation id checks the caller is on it', () => {
+    expect(lacking(r => /:consultationId\b/.test(r.path), /requireConsultationParty\(|roleMiddleware\(\[\s*'admin'\s*\]\)/)).toEqual([]);
+  });
+
+  it('prescriptions and certificates: written about a checked subject, stopped by their author', () => {
+    expect(lacking(r => r.key === 'POST /prescriptions' || r.key === 'POST /certificates' || r.key === 'PUT /certificates/:id', /requireVetSubject\(/)).toEqual([]);
+    expect(lacking(r => r.key === 'PUT /prescriptions/:id/deactivate', /requirePrescriptionAuthor\(/)).toEqual([]);
+  });
+
+  it('a schedule is written under the caller\'s own name, and another doctor\'s days off are not readable', () => {
+    expect(lacking(r => (r.method === 'POST' && /^\/schedules(\/|$)/.test(r.path)) || /^\/schedules\/.*:vetId/.test(r.path), /requireOwnSchedule\(/)).toEqual([]);
+  });
+
+  it('the platform has no holidays of its own', () => {
+    expect(routes().filter(r => r.path.startsWith('/holidays')).map(r => r.key)).toEqual([]);
   });
 });

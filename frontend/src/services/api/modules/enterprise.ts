@@ -49,6 +49,12 @@ export const enterpriseApi = {
     return response.data
   },
 
+  /** A vet's own herds and flocks: farms whose team they are on, and groups they are booked for. */
+  async listVetGroups() {
+    const response = await sharedClient.get('/vet/animal-groups')
+    return response.data
+  },
+
   async listAnimalGroups(enterpriseId: string, params?: { limit?: number; offset?: number }) {
     const response = await sharedClient.get(`/enterprises/${enterpriseId}/groups`, { params })
     return response.data

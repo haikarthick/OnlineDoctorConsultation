@@ -1,5 +1,6 @@
-import React from 'react'
+import React, { useEffect, useState } from 'react'
 import type { TFunction } from 'i18next'
+import NetworkPatientPicker, { type NetworkPatient } from './NetworkPatientPicker'
 
 export interface ReferralFormState {
   networkId: string; fromHospitalId: string; toHospitalId: string; toVetId: string
@@ -7,6 +8,7 @@ export interface ReferralFormState {
 }
 
 export interface CreateReferralModalProps {
+  networkId: string
   referralForm: ReferralFormState
   setReferralForm: React.Dispatch<React.SetStateAction<ReferralFormState>>
   referralNetworkHospitals: any[]
@@ -20,9 +22,17 @@ export interface CreateReferralModalProps {
 const PRIORITY_LEVELS = ['low', 'normal', 'high', 'emergency'] as const
 
 const CreateReferralModal: React.FC<CreateReferralModalProps> = ({
-  referralForm, setReferralForm, referralNetworkHospitals, referralError,
+  networkId, referralForm, setReferralForm, referralNetworkHospitals, referralError,
   referralSubmitting, onClose, onSubmit, t,
 }) => {
+  const [patient, setPatient] = useState<NetworkPatient | null>(null)
+  // The form outlives this window: never send a patient chosen last time that the person can no longer see.
+  useEffect(() => { setReferralForm(f => ({ ...f, animalId: '', fromHospitalId: '' })) }, [setReferralForm])
+  const pickPatient = (p: NetworkPatient | null) => {
+    setPatient(p)
+    // The hospital the patient is at is filled in for the person; they can change it.
+    setReferralForm(f => ({ ...f, animalId: p?.animalId || '', fromHospitalId: p?.branchHospitalId || '' }))
+  }
   return (
     <div className="si-2140be19" onClick={onClose}>
       <div className="si-b212c540" onClick={e => e.stopPropagation()}>
@@ -32,6 +42,22 @@ const CreateReferralModal: React.FC<CreateReferralModalProps> = ({
         </div>
         {referralError && <div className="module-alert error si-bab8e8bc">{referralError}</div>}
         <form onSubmit={onSubmit}>
+          <NetworkPatientPicker networkId={networkId} patient={patient} onPick={pickPatient} t={t} />
+          <div className="module-form-group">
+            <label className="module-label" htmlFor="create-referral-from">{t('networkReferrals.fromHospital')} <span className="si-f84f41a5">*</span></label>
+            <select
+              id="create-referral-from"
+              className="module-input"
+              required
+              value={referralForm.fromHospitalId}
+              onChange={e => setReferralForm(f => ({ ...f, fromHospitalId: e.target.value, toHospitalId: f.toHospitalId === e.target.value ? '' : f.toHospitalId }))}
+            >
+              <option value="">{t('networkReferrals.selectHospital')}</option>
+              {referralNetworkHospitals.map((h: any) => (
+                <option key={h.id} value={h.id}>{h.name}</option>
+              ))}
+            </select>
+          </div>
           <div className="module-form-group">
             <label className="module-label">{t('networkReferrals.toHospital')}</label>
             <select
@@ -41,7 +67,7 @@ const CreateReferralModal: React.FC<CreateReferralModalProps> = ({
               onChange={e => setReferralForm(f => ({ ...f, toHospitalId: e.target.value }))}
             >
               <option value="">{t('networkReferrals.selectHospital')}</option>
-              {referralNetworkHospitals.map((h: any) => (
+              {referralNetworkHospitals.filter((h: any) => h.id !== referralForm.fromHospitalId).map((h: any) => (
                 <option key={h.id} value={h.id}>{h.name}</option>
               ))}
             </select>
@@ -53,6 +79,7 @@ const CreateReferralModal: React.FC<CreateReferralModalProps> = ({
             <textarea
               className="module-input"
               required
+              minLength={5}
               rows={3}
               placeholder={t('networkReferrals.reasonPlaceholder')}
               value={referralForm.reason}

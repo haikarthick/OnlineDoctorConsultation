@@ -1,3 +1,4 @@
+import UploadedFileService from './UploadedFileService';
 import database from '../utils/database';
 import { DatabaseError, NotFoundError } from '../utils/errors';
 
@@ -50,7 +51,16 @@ export interface VetProfileCreateDTO {
   languages?: string[];
 }
 
+/** Never shown to anyone but the vet and an admin. */
+const PRIVATE_PROFILE_FIELDS = ['payoutAccountName', 'payoutAccountNumber', 'payoutIfsc', 'payoutUpi', 'gstin'];
+
 export class VetProfileService {
+  publicView(profile: VetProfile): VetProfile {
+    const copy: any = { ...profile };
+    for (const field of PRIVATE_PROFILE_FIELDS) delete copy[field];
+    return copy;
+  }
+
   async getProfileByUserId(userId: string): Promise<VetProfile> {
     try {
       const query = `
@@ -279,8 +289,13 @@ export class VetProfileService {
                   payout_ifsc as "payoutIfsc", payout_upi as "payoutUpi",
                   created_at as "createdAt", updated_at as "updatedAt"
       `;
+      const photoAfter = (updates as { profileImage?: string | null }).profileImage;
+      const photoBefore: string | null = photoAfter === undefined ? null
+        : (await database.query('SELECT profile_image FROM vet_profiles WHERE user_id = $1', [userId])).rows[0]?.profile_image || null;
       const result = await database.query(query, [userId, ...values]);
       if (result.rows.length === 0) throw new NotFoundError('VetProfile', userId);
+      // A replaced or removed profile photo is deleted, once nothing else shows it.
+      if (photoBefore && photoBefore !== (photoAfter || '')) await UploadedFileService.release([photoBefore], userId);
       return result.rows[0];
     } catch (error) {
       if (error instanceof NotFoundError) throw error;

@@ -1,6 +1,7 @@
 import database from '../../utils/database';
 import { NotFoundError, ForbiddenError, ValidationError, CodedError } from '../../utils/errors';
 import { resolveNetworkAccess } from '../../middleware/networkAccess';
+import { networkHospitalIdsSql } from './networkHospitals';
   // ─── Leave Management ───────────────────────────────────────
   export async function createLeaveRequest(data: {
     networkId: string; hospitalId?: string; userId: string;
@@ -99,7 +100,7 @@ import { resolveNetworkAccess } from '../../middleware/networkAccess';
     if (!access.allowed) throw new CodedError(403, 'HN_TRANSFER_FORBIDDEN', 'Your role in this network cannot move patients between hospitals. Ask a hospital director or the network admin.');
 
     const inNetwork = await database.query(
-      `SELECT hospital_id FROM hospital_network_hospitals WHERE network_id = $1 AND hospital_id = ANY($2::uuid[])`,
+      `SELECT wanted.hospital_id FROM unnest($2::uuid[]) AS wanted(hospital_id) WHERE wanted.hospital_id IN ${networkHospitalIdsSql('$1')}`,
       [data.networkId, [data.fromHospitalId, data.toHospitalId]]
     );
     const have = new Set(inNetwork.rows.map((r: any) => r.hospital_id));

@@ -158,22 +158,40 @@ class ReferralService {
     }
     const rechosen = !!(params.veterinarianId && params.veterinarianId !== referral.to_vet_id);
 
-    // 1) Wallet hop: original payment → transferred + instant wallet credit
-    await this.transferPaymentToWallet(referral, patientId, 'Referral transfer credit');
+    const original = await database.query('SELECT status FROM payments WHERE id = $1', [referral.payment_id]);
+    if (original.rows[0]?.status !== 'completed') throw new ValidationError('The original payment is no longer transferable.');
 
-    // 2) New booking through the normal flow (payment_pending + hold at new fee;
-    //    the standard checkout applies the wallet credit and collects any delta)
-    const BookingService = (await import('../BookingService')).default;
-    const newBooking = await BookingService.createBooking(patientId, {
-      veterinarianId: targetVetId,
-      animalId: referral.animal_id || undefined,
-      scheduledDate: params.scheduledDate,
-      timeSlotStart: params.timeSlotStart,
-      timeSlotEnd: params.timeSlotEnd,
-      bookingType: (params.bookingType || referral.booking_type || 'video_call') as any,
-      priority: referral.priority || 'normal',
-      reasonForVisit: params.reasonForVisit || referral.orig_reason || `Referred: ${referral.reason}`,
-    } as any);
+    // Accept, decline and expiry can arrive together: only the one that claims the open offer goes on.
+    await this.claimOffer(referralId, rechosen ? 'rechosen' : 'accepted');
+    let newBooking: any;
+    try {
+      // 1) New booking through the normal flow (payment_pending + hold at new fee; the standard checkout applies the
+      //    wallet credit and collects any delta). It comes FIRST: a day off, blocked or taken time must refuse before any
+      //    money moves. Creating it does not read the wallet.
+      const BookingService = (await import('../BookingService')).default;
+      newBooking = await BookingService.createBooking(patientId, {
+        veterinarianId: targetVetId,
+        animalId: referral.animal_id || undefined,
+        scheduledDate: params.scheduledDate,
+        timeSlotStart: params.timeSlotStart,
+        timeSlotEnd: params.timeSlotEnd,
+        bookingType: (params.bookingType || referral.booking_type || 'video_call') as any,
+        priority: referral.priority || 'normal',
+        reasonForVisit: params.reasonForVisit || referral.orig_reason || `Referred: ${referral.reason}`,
+      } as any);
+
+      // 2) Wallet hop: original payment → transferred + instant wallet credit. If it fails, release the new booking.
+      try {
+        await this.transferPaymentToWallet(referral, patientId, 'Referral transfer credit');
+      } catch (err) {
+        await database.query(`UPDATE payments SET status = 'expired', updated_at = NOW() WHERE booking_id = $1 AND status IN ('created', 'pending')`, [newBooking.id]);
+        await database.query(`UPDATE bookings SET status = 'payment_expired', updated_at = NOW() WHERE id = $1`, [newBooking.id]);
+        throw err;
+      }
+    } catch (err) {
+      await this.releaseOffer(referralId);
+      throw err;
+    }
 
     await database.query(
       `UPDATE referrals SET transfer_status = $1, status = 'accepted', accepted_at = NOW(),
@@ -195,10 +213,19 @@ class ReferralService {
   /** Patient declines → doctor-cancellation treatment on the original booking (D9). */
   async declineReferral(patientId: string, referralId: string, destination: 'wallet' | 'gateway' = 'wallet'): Promise<any> {
     const referral = await this.getActionableReferral(patientId, referralId);
+    await this.claimOffer(referralId, 'refunded');
     // Restore booking to a refundable state marker is unnecessary - refund works off payments
-    const outcome = await PaymentOrchestrator.refundForCancellation(
-      referral.booking_id, patientId, 'veterinarian', 'Referral declined - original doctor unavailable', destination
-    );
+    let outcome: any;
+    try {
+      outcome = await PaymentOrchestrator.refundForCancellation(
+        referral.booking_id, patientId, 'veterinarian', 'Referral declined - original doctor unavailable', destination
+      );
+      // Never tell anyone a refund happened when none did.
+      if (!outcome) throw new ValidationError('We could not refund this payment, so the referral was left as it was. Please contact support.');
+    } catch (err) {
+      await this.releaseOffer(referralId);
+      throw err;
+    }
     await database.query(
       `UPDATE referrals SET transfer_status = 'refunded', status = 'declined', updated_at = NOW() WHERE id = $1`,
       [referralId]
@@ -227,20 +254,27 @@ class ReferralService {
     let count = 0;
     for (const r of stale.rows) {
       try {
-        await PaymentOrchestrator.refundForCancellation(
+        await this.claimOffer(r.id, 'expired');
+      } catch {
+        continue; // the patient answered it in the meantime
+      }
+      try {
+        const refunded = await PaymentOrchestrator.refundForCancellation(
           r.booking_id, r.pet_owner_id, 'veterinarian', 'Referral expired without action - auto refund', 'wallet'
         );
         await database.query(
           `UPDATE referrals SET transfer_status = 'expired', status = 'cancelled', updated_at = NOW() WHERE id = $1`,
           [r.id]
         );
-        await NotificationService.createNotification(
+        // Only say money was paid when it was: nothing to refund means it was already settled elsewhere.
+        if (refunded) await NotificationService.createNotification(
           r.pet_owner_id, 'payment', 'Referral Expired - Refund Issued',
           'You did not act on a referral in time, so a full refund plus goodwill bonus has been credited to your wallet.',
           'all', { referralId: r.id }
         ).catch(() => {});
         count++;
       } catch (err: any) {
+        await this.releaseOffer(r.id);
         logger.error('Referral expiry refund failed', { referralId: r.id, error: err.message });
       }
     }
@@ -353,6 +387,19 @@ class ReferralService {
       throw new ValidationError('The action window for this referral has expired.');
     }
     return r;
+  }
+
+  /** One atomic step from 'offered' to the answer: whoever loses this changes nothing and moves no money. */
+  private async claimOffer(referralId: string, to: 'accepted' | 'rechosen' | 'refunded' | 'expired'): Promise<void> {
+    const r = await database.query(
+      `UPDATE referrals SET transfer_status = $2, updated_at = NOW() WHERE id = $1 AND transfer_status = 'offered' RETURNING id`,
+      [referralId, to]
+    );
+    if (!r.rows.length) throw new ValidationError('This referral was already answered, so nothing changed. Refresh Referrals to see where it stands.');
+  }
+
+  private async releaseOffer(referralId: string): Promise<void> {
+    await database.query(`UPDATE referrals SET transfer_status = 'offered', updated_at = NOW() WHERE id = $1`, [referralId]);
   }
 
   /** Wallet hop: original completed payment → 'transferred' + instant wallet credit. */

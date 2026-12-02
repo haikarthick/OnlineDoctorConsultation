@@ -1,4 +1,5 @@
 import database from '../../utils/database';
+import { networkHospitalIdsSql } from './networkHospitals';
 import { DatabaseError, NotFoundError, ForbiddenError, ValidationError, ConflictError } from '../../utils/errors';
 import logger from '../../utils/logger';
 import type { HospitalNetwork, HospitalNetworkCreateDTO } from './types';
@@ -78,15 +79,15 @@ import { mapNetworkRow } from './rowMappersAndDeactivate';
     const params: any[] = [];
     let idx = 1;
 
-    // I-3: Data scoping - every non-admin role only sees networks they own or are an active member of.
+    // I-3: Data scoping - every non-admin role only sees networks they are an active member of.
     // (Previously only corporate_admin was scoped, leaking the full network directory to vets/staff.)
     if (filters.userId && filters.userRole && filters.userRole !== 'admin') {
       params.push(filters.userId);
-      conditions.push(`(hn.created_by = $${idx} OR EXISTS (
+      conditions.push(`EXISTS (
         SELECT 1 FROM hospital_network_members hnm
         WHERE hnm.network_id = hn.id AND hnm.user_id = $${idx} AND hnm.is_active = true
           AND (hnm.valid_until IS NULL OR hnm.valid_until > NOW())
-      ))`);
+      )`);
       idx++;
     }
     // admin sees all networks - no additional filter
@@ -106,7 +107,7 @@ import { mapNetworkRow } from './rowMappersAndDeactivate';
       `SELECT hn.*,
               u.first_name || ' ' || u.last_name AS "approvedByName",
               (SELECT COUNT(*) FROM hospital_network_members WHERE network_id = hn.id AND is_active = true AND (valid_until IS NULL OR valid_until > NOW())) AS "memberCount",
-              (SELECT COUNT(DISTINCT hospital_id) FROM hospital_network_members WHERE network_id = hn.id AND hospital_id IS NOT NULL AND is_active = true AND (valid_until IS NULL OR valid_until > NOW())) AS "hospitalCount"
+              (SELECT COUNT(*) FROM ${networkHospitalIdsSql('hn.id')} AS ids) AS "hospitalCount"
        FROM hospital_networks hn
        LEFT JOIN users u ON hn.approved_by = u.id
        ${where}
@@ -121,7 +122,7 @@ import { mapNetworkRow } from './rowMappersAndDeactivate';
       `SELECT hn.*,
               u.first_name || ' ' || u.last_name AS "approvedByName",
               (SELECT COUNT(*) FROM hospital_network_members WHERE network_id = hn.id AND is_active = true AND (valid_until IS NULL OR valid_until > NOW())) AS "memberCount",
-              (SELECT COUNT(DISTINCT hospital_id) FROM hospital_network_members WHERE network_id = hn.id AND hospital_id IS NOT NULL AND is_active = true AND (valid_until IS NULL OR valid_until > NOW())) AS "hospitalCount"
+              (SELECT COUNT(*) FROM ${networkHospitalIdsSql('hn.id')} AS ids) AS "hospitalCount"
        FROM hospital_networks hn
        LEFT JOIN users u ON hn.approved_by = u.id
        WHERE hn.id = $1`,

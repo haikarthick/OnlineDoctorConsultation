@@ -1,7 +1,9 @@
+import ScheduleService from './ScheduleService';
 import { v4 as uuidv4 } from 'uuid';
 import database from '../utils/database';
 import { Booking, CreateBookingDTO, BookingStatus, PaginatedResponse } from '../models/types';
-import { NotFoundError, ValidationError, ConflictError } from '../utils/errors';
+import { NotFoundError, ValidationError, ConflictError, ForbiddenError } from '../utils/errors';
+import FarmAccessService, { NO_ACCESS_MESSAGE } from './FarmAccessService';
 import logger from '../utils/logger';
 import PaymentService from './PaymentService';
 import WalletService from './WalletService';
@@ -110,13 +112,8 @@ class BookingService {
 
     // Validate enterprise/group access for farmer bookings
     if (data.enterpriseId) {
-      const enterpriseCheck = await database.query(
-        `SELECT id FROM enterprises WHERE id = $1 AND owner_id = $2`,
-        [data.enterpriseId, petOwnerId]
-      );
-      if (enterpriseCheck.rows.length === 0) {
-        throw new Error('You do not have access to this enterprise');
-      }
+      // The farm team books, not only the farm owner (a viewer only looks) - the same rule as booking for one animal.
+      await FarmAccessService.assert(data.enterpriseId, { userId: petOwnerId }, 'clinical');
       // Validate animal belongs to this enterprise
       if (data.animalId) {
         const animalEntCheck = await database.query(
@@ -126,20 +123,14 @@ class BookingService {
         if (animalEntCheck.rows.length > 0 &&
             animalEntCheck.rows[0].enterprise_id &&
             animalEntCheck.rows[0].enterprise_id !== data.enterpriseId) {
-          throw new Error('The selected animal does not belong to this enterprise');
+          throw new ValidationError('The animal you chose is not on this farm, so nothing was booked. Choose the farm the animal belongs to, or another animal.');
         }
       }
     }
     if (data.groupId && !data.enterpriseId) {
-      const groupCheck = await database.query(
-        `SELECT ag.id FROM animal_groups ag
-         JOIN enterprises e ON e.id = ag.enterprise_id
-         WHERE ag.id = $1 AND e.owner_id = $2`,
-        [data.groupId, petOwnerId]
-      );
-      if (groupCheck.rows.length === 0) {
-        throw new Error('You do not have access to this animal group');
-      }
+      const groupFarm = await database.query(`SELECT enterprise_id FROM animal_groups WHERE id = $1`, [data.groupId]);
+      if (!groupFarm.rows[0]) throw new ForbiddenError(NO_ACCESS_MESSAGE);
+      await FarmAccessService.assert(groupFarm.rows[0].enterprise_id, { userId: petOwnerId }, 'clinical');
     }
     if (data.groupId && data.enterpriseId) {
       const groupCheck = await database.query(
@@ -147,7 +138,7 @@ class BookingService {
         [data.groupId, data.enterpriseId]
       );
       if (groupCheck.rows.length === 0) {
-        throw new Error('Group does not belong to this enterprise');
+        throw new ValidationError('The group you chose is not on this farm, so nothing was booked. Choose the farm the group belongs to, or another group.');
       }
     }
 
@@ -166,6 +157,8 @@ class BookingService {
         throw new ValidationError('This doctor\'s hospital manages its own bookings directly - please contact the hospital.');
       }
     }
+
+    await ScheduleService.assertVetAvailable(data.veterinarianId, data.scheduledDate, data.timeSlotStart, data.timeSlotEnd);
 
     // Check for conflicting bookings (payment_pending holds the slot; released
     // statuses - cancelled/rescheduled/payment_expired/referred - do not block)
@@ -396,6 +389,14 @@ class BookingService {
   async cancelBooking(id: string, reason: string, cancelledByUserId?: string, cancellerRole?: string, refundDestination: 'wallet' | 'gateway' = 'wallet'): Promise<Booking> {
     const booking = await this.getBooking(id);
 
+    // A referred appointment is answered in Referrals: cancelling it here would apply the patient's own cancellation
+    // charges to a referral that came from the doctor.
+    if ((booking.status as string) === 'referred' && cancellerRole !== 'admin') {
+      throw new ConflictError(cancellerRole === 'veterinarian'
+        ? 'You referred this appointment, so it cannot be cancelled here. The patient now answers the referral; you can follow it in Referrals.'
+        : 'This appointment was referred, so it cannot be cancelled here. Open Referrals to accept another doctor or take the full refund.');
+    }
+
     // Determine cancellation details
     const isByDoctor = cancellerRole === 'veterinarian';
     const isByPatient = cancellerRole === 'pet_owner' || cancellerRole === 'farmer';
@@ -591,6 +592,8 @@ class BookingService {
 
     // Determine which vet to use (allow changing vet for reschedules)
     const vetId = newVeterinarianId || oldBooking.veterinarianId;
+
+    await ScheduleService.assertVetAvailable(vetId, newDate, newStart, newEnd);
 
     // Check for conflicting bookings on the new slot
     const conflicts = await database.query(
