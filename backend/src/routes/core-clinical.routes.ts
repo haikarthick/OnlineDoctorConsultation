@@ -265,7 +265,7 @@ router.put('/bookings/:id/no-show', authMiddleware, roleMiddleware(['veterinaria
   if (booking.rows.length === 0) return res.status(404).json({ success: false, error: 'Booking not found' });
   const b = booking.rows[0];
   if (authReq.userRole === 'veterinarian' && b.veterinarianId !== authReq.userId) {
-    return res.status(403).json({ success: false, error: 'Not your booking' });
+    return res.status(403).json({ success: false, message: 'Not your booking', error: { message: 'Not your booking', code: 'BOOKING_NOT_YOURS' } });
   }
   if (!['confirmed', 'pending'].includes(b.status)) {
     return res.status(400).json({ success: false, error: 'Only confirmed or pending bookings can be marked as no-show' });

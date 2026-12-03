@@ -37,7 +37,7 @@ export class ConsultationController {
         const b = await database.query('SELECT animal_id, group_id, pet_owner_id, veterinarian_id, status, updated_at FROM bookings WHERE id = $1', [bookingId]);
         const row = b.rows[0];
         if (!isAdmin && (!row || (row.pet_owner_id !== req.userId && row.veterinarian_id !== req.userId))) {
-          throw new ForbiddenError('We could not find that appointment among yours, so no consultation was opened. Open it from your appointments list.');
+          throw new ForbiddenError('We could not find that appointment among yours, so no consultation was opened. Open it from your appointments list.', 'CONSULT_APPT_NOT_FOUND');
         }
         booked = row || null;
       }
@@ -53,7 +53,7 @@ export class ConsultationController {
       } else if (req.userRole === 'veterinarian' && petOwnerId && petOwnerId !== req.userId) {
         const client = veterinarianId === req.userId
           && (await database.query(`SELECT 1 WHERE ${vetClientSql('$1', '$2')}`, [req.userId, petOwnerId])).rows.length > 0;
-        if (!client) throw new ForbiddenError(NEEDS_APPOINTMENT_MESSAGE);
+        if (!client) throw new ForbiddenError(NEEDS_APPOINTMENT_MESSAGE, 'CONSULT_NEEDS_APPOINTMENT');
         patientId = petOwnerId;
         forClient = true;
       }
@@ -65,7 +65,7 @@ export class ConsultationController {
       // Without an appointment, naming a doctor other than yourself hands them the animal.
       if (!booked && animalId && !isAdmin && vetId !== req.userId
         && !(await AnimalAccessService.mayBookFor({ userId: req.userId!, role: req.userRole, roles: req.userRoles }, animalId))) {
-        throw new ForbiddenError(DOCTOR_CHOICE_MESSAGE);
+        throw new ForbiddenError(DOCTOR_CHOICE_MESSAGE, 'DOCTOR_CHOICE_OWNER_ONLY');
       }
 
       // === DEDUP LAYER 1: Booking-level dedup (check both booking link and consultations.booking_id) ===
@@ -114,7 +114,7 @@ export class ConsultationController {
       // A new consultation reopens access, so a dead appointment (or one completed long ago) opens nothing.
       if (booked && !isAdmin && (DEAD_BOOKING_STATUSES.includes(booked.status) || (booked.status === 'completed'
         && !!booked.updated_at && Date.now() - new Date(booked.updated_at).getTime() > VET_ACCESS_DAYS * 86400000))) {
-        throw new ForbiddenError(BOOKING_CLOSED_MESSAGE);
+        throw new ForbiddenError(BOOKING_CLOSED_MESSAGE, 'CONSULT_BOOKING_CLOSED');
       }
 
       // The subject comes from the booking when there is one (never trust a group id typed into the request), otherwise
@@ -130,7 +130,7 @@ export class ConsultationController {
         if (!isAdmin && !forClient && !roleCan(role, 'clinical')) throw new ForbiddenError(NO_ACCESS_MESSAGE, 'FARM_NO_ACCESS');
         // Being someone's vet for one animal does not open their herds: the vet must already be connected to this group.
         if (forClient && !(await FarmAccessService.vetMayPrescribeForGroup(req.userId!, req.body.groupId))) {
-          throw new ForbiddenError(NEEDS_APPOINTMENT_MESSAGE);
+          throw new ForbiddenError(NEEDS_APPOINTMENT_MESSAGE, 'CONSULT_NEEDS_APPOINTMENT');
         }
         groupId = req.body.groupId;
       }
@@ -209,7 +209,7 @@ export class ConsultationController {
       const consultation = await ConsultationService.getConsultation(id);
 
       if (consultation.userId !== req.userId && consultation.veterinarianId !== req.userId && req.userRole !== 'admin') {
-        throw new ForbiddenError('You do not have permission to view this consultation');
+        throw new ForbiddenError('You do not have permission to view this consultation', 'CONSULT_VIEW_DENIED');
       }
 
       res.json({
@@ -227,7 +227,7 @@ export class ConsultationController {
       const consultation = await ConsultationService.getConsultation(id);
 
       if (consultation.veterinarianId !== req.userId && consultation.userId !== req.userId && req.userRole !== 'admin') {
-        throw new ForbiddenError('You do not have permission to update this consultation');
+        throw new ForbiddenError('You do not have permission to update this consultation', 'CONSULT_UPDATE_DENIED');
       }
 
       // A finished consultation stays finished (reopening it would reopen the vet's access), and the server alone says when
@@ -237,7 +237,7 @@ export class ConsultationController {
         const finished = consultation.status === 'completed' || consultation.status === 'cancelled';
         if (finished && ((changes.status && changes.status !== consultation.status)
           || (changes.animalId !== undefined && changes.animalId !== (consultation as any).animalId))) {
-          throw new ForbiddenError(CONSULTATION_FINISHED_MESSAGE);
+          throw new ForbiddenError(CONSULTATION_FINISHED_MESSAGE, 'CONSULT_FINISHED');
         }
         delete changes.completedAt;
         // Moving a consultation to another animal is naming who may see that animal: never the consultation's own doctor.
@@ -246,7 +246,7 @@ export class ConsultationController {
           const target = await AnimalAccessService.check(who, changes.animalId, 'write');
           if (!target.allowed || (target.via !== 'owner'
             && (req.userId === consultation.veterinarianId || !(await AnimalAccessService.mayBookFor(who, changes.animalId))))) {
-            throw new ForbiddenError(DOCTOR_CHOICE_MESSAGE);
+            throw new ForbiddenError(DOCTOR_CHOICE_MESSAGE, 'DOCTOR_CHOICE_OWNER_ONLY');
           }
         }
       }

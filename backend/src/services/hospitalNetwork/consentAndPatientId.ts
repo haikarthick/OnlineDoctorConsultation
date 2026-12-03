@@ -12,7 +12,7 @@ import { mapConsentRow } from './rowMappersAndDeactivate';
     // under the real owner's name: that is what the access rules trust.
     const animal = await database.query('SELECT owner_id FROM animals WHERE id = $1', [data.animalId]);
     const ownerId: string | undefined = animal.rows[0]?.owner_id;
-    if (!ownerId || (ownerId !== callerId && !callerIsAdmin)) throw new ForbiddenError(CONSENT_NOT_YOURS_MESSAGE);
+    if (!ownerId || (ownerId !== callerId && !callerIsAdmin)) throw new ForbiddenError(CONSENT_NOT_YOURS_MESSAGE, 'CONSENT_NOT_YOURS');
     try {
       const result = await database.query(
         `INSERT INTO patient_data_consent
@@ -77,7 +77,7 @@ import { mapConsentRow } from './rowMappersAndDeactivate';
       [consentId, ownerId, reason]
     );
     if (result.rowCount === 0) {
-      throw new ForbiddenError('Consent not found or you do not own it');
+      throw new ForbiddenError('Consent not found or you do not own it', 'CONSENT_NOT_YOURS');
     }
   }
 

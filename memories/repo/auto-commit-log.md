@@ -11908,3 +11908,39 @@
 </details>
 
 ---
+
+## 2026-12-02 17:11 · `835dbfa` · OTHER
+
+**Commit:** feat(security): a hospital works only on its own patients; desk search/check-in/admit/case/referral guarded (ORPH-238/239), removed members stay removed (244), farm bulk import (232), network my-actions (233), plain translated refusals in 6 languages (241/242), unattached upload sweep (243)  
+**Author:** haikarthick  
+**Categories:** MIGRATION · TOOLING · API · SERVICE · UTILS · DB-SCHEMA · UI · i18n · MEMORY  
+**Memory:** ✅ Memory updated
+
+<details>
+<summary>Files changed (49)</summary>
+
+  - backend/migrations/081_hospital_patients.sql
+  - backend/scripts/runtime-verify.js
+  - backend/src/controllers/ConsultationController.ts
+  - backend/src/controllers/EnterpriseController.ts
+  - backend/src/controllers/StaffWorkflowController.ts
+  - backend/src/controllers/Tier3Controller.ts
+  - backend/src/middleware/hospitalDataIsolation.ts
+  - backend/src/middleware/recordAccess.ts
+  - backend/src/routes/hospital-network.routes.ts
+  - backend/src/routes/network-financial-summary.routes.ts
+  - backend/src/routes/network-permissions-and-workflow.routes.ts
+  - backend/src/services/FarmAccessService.ts
+  - backend/src/services/StaffWorkflowService.ts
+  - backend/src/services/UploadedFileService.ts
+  - backend/src/services/VetHospitalService.ts
+  - backend/src/services/hospitalNetwork/members.ts
+  - backend/src/services/hospitalPatients.ts
+  - backend/src/utils/errors.ts
+  - backend/src/utils/scheduler.ts
+  - backend/tests/unit/StaffWorkflowService.test.ts
+  - ... and 29 more
+
+</details>
+
+---

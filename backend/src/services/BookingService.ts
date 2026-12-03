@@ -129,7 +129,7 @@ class BookingService {
     }
     if (data.groupId && !data.enterpriseId) {
       const groupFarm = await database.query(`SELECT enterprise_id FROM animal_groups WHERE id = $1`, [data.groupId]);
-      if (!groupFarm.rows[0]) throw new ForbiddenError(NO_ACCESS_MESSAGE);
+      if (!groupFarm.rows[0]) throw new ForbiddenError(NO_ACCESS_MESSAGE, 'FARM_NO_ACCESS');
       await FarmAccessService.assert(groupFarm.rows[0].enterprise_id, { userId: petOwnerId }, 'clinical');
     }
     if (data.groupId && data.enterpriseId) {

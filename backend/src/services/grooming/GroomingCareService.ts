@@ -17,7 +17,7 @@ class GroomingCareService {
 
   private async requireProvider(userId: string, order: any): Promise<void> {
     const role = await GroomingProviderService.resolveProviderAccess(userId, order.provider_id);
-    if (!role) throw new ForbiddenError('Provider staff access required');
+    if (!role) throw new ForbiddenError('Provider staff access required', 'GROOMING_PROVIDER_ONLY');
   }
 
   private escSelect = `
@@ -72,7 +72,7 @@ class GroomingCareService {
   /** Per-pet grooming passport (owner only): history + S.C.E.N.T. wellness trend + vet-advised nudges. */
   async getPetPassport(userId: string, animalId: string): Promise<any> {
     const a = await database.query(`SELECT id, name, species, breed FROM animals WHERE id = $1 AND owner_id = $2`, [animalId, userId]);
-    if (a.rows.length === 0) throw new ForbiddenError('This pet is not yours');
+    if (a.rows.length === 0) throw new ForbiddenError('This pet is not yours', 'GROOMING_PET_NOT_YOURS');
     const animal = a.rows[0];
 
     const orders = await database.query(

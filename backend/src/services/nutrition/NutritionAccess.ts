@@ -1,7 +1,7 @@
 import database from '../../utils/database';
 import { ForbiddenError, NotFoundError, CodedError } from '../../utils/errors';
 import FarmAccessService, { roleCan } from '../FarmAccessService';
-import { checkAnimalAccess, logClinicalAccess } from '../../middleware/hospitalDataIsolation';
+import { checkAnimalAccess, logClinicalAccess, isolationCode } from '../../middleware/hospitalDataIsolation';
 
 /**
  * Who may see and change an animal's nutrition. ONE place decides, for every nutrition endpoint:
@@ -70,7 +70,7 @@ class NutritionAccess {
     } else {
       // Hospital-private animals: the existing rule decides, unchanged.
       const isolation = await checkAnimalAccess(caller.userId, caller.role || '', animalId);
-      if (!isolation.allowed) throw isolation.reason ? new ForbiddenError(isolation.reason) : new CodedError(403, 'NUT_NO_ACCESS', NO_NUTRITION_ACCESS_MESSAGE);
+      if (!isolation.allowed) throw isolation.reason ? new ForbiddenError(isolation.reason, isolationCode(isolation.reason)) : new CodedError(403, 'NUT_NO_ACCESS', NO_NUTRITION_ACCESS_MESSAGE);
 
       if (animal.ownerId === caller.userId) {
         access = { animal, canWrite: true, canReview: isVet, via: 'owner' };

@@ -19,7 +19,7 @@ async function ensureAccess(req: Request, res: Response, enterpriseId: string): 
     return true;
   } catch (err: any) {
     if (err instanceof ForbiddenError) {
-      res.status(403).json({ success: false, message: err.message, error: { message: err.message } });
+      res.status(403).json({ success: false, message: err.message, error: { message: err.message, code: err.errorCode, ...(err.params && { params: err.params }) } });
       return false;
     }
     throw err;
@@ -145,7 +145,7 @@ class Tier2Controller {
       // farm and the animals must be that farm's (or the caller's own) - not someone else's.
       if (!await ensureAccess(req, res, req.body.enterpriseId)) return;
       const allowed = await breedingService.animalsAllowed(req.body.enterpriseId, [req.body.damId, req.body.sireId], (req as any).userId, (req as any).userRole);
-      if (!allowed) { res.status(403).json({ error: { message: 'The dam and sire must be animals of this farm' } }); return; }
+      if (!allowed) { res.status(403).json({ success: false, message: 'The dam and sire must be animals of this farm', error: { message: 'The dam and sire must be animals of this farm', code: 'FARM_REFERENCE_DENIED' } }); return; }
       const data = await breedingService.create(req.body);
       res.status(201).json({ data });
     } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }

@@ -26,8 +26,8 @@ async function assertOwnerOfGroup(req: Request): Promise<string> {
   if (g.rows.length === 0) throw new NotFoundError('We could not find that group. It may have been removed.');
   if (authReq.userRole !== 'admin') {
     const role = await FarmAccessService.roleOf(g.rows[0].enterprise_id, authReq.userId);
-    if (role === null) throw new ForbiddenError("You don't have access to this farm. Only the farm owner can add people. Please ask them to invite you.");
-    if (role !== 'owner') throw new ForbiddenError('Only the farm owner can share a group with a hospital network. Ask the owner to do it.');
+    if (role === null) throw new ForbiddenError("You don't have access to this farm. Only the farm owner can add people. Please ask them to invite you.", 'FARM_NO_ACCESS');
+    if (role !== 'owner') throw new ForbiddenError('Only the farm owner can share a group with a hospital network. Ask the owner to do it.', 'GROUP_SHARE_OWNER_ONLY');
   }
   return groupId;
 }

@@ -177,7 +177,7 @@ class GroupNetworkSharingService {
         WHERE network_id = $1 AND group_id = $2 AND status = 'active' AND (valid_until IS NULL OR valid_until > NOW())
           AND ($3::uuid IS NULL OR hospital_id = $3::uuid) LIMIT 1`, [networkId, groupId, branchScopeHospitalId]);
     if (ctx.rows.length === 0) {
-      throw new ForbiddenError('This group is not shared with your network. The farm owner has to share it with a code first.');
+      throw new ForbiddenError('This group is not shared with your network. The farm owner has to share it with a code first.', 'GROUP_NOT_SHARED');
     }
     const c = ctx.rows[0];
     // Same cycle only: records of an earlier or later cycle are not part of what was consented to.

@@ -56,7 +56,7 @@ class VideoSessionController {
 
     const authorized = await this.isAuthorized(authReq.userId!, authReq.userRole!, session);
     if (!authorized) {
-      throw new ForbiddenError('Not authorized to view this session');
+      throw new ForbiddenError('Not authorized to view this session', 'VIDEO_NOT_YOURS');
     }
 
     res.json({ success: true, data: session });
@@ -73,7 +73,7 @@ class VideoSessionController {
 
     const authorized = await this.isAuthorized(authReq.userId!, authReq.userRole!, session);
     if (!authorized) {
-      throw new ForbiddenError('Not authorized to start this session');
+      throw new ForbiddenError('Not authorized to start this session', 'VIDEO_NOT_YOURS');
     }
 
     const started = await VideoSessionService.startSession(req.params.id);
@@ -86,7 +86,7 @@ class VideoSessionController {
 
     const authorized = await this.isAuthorized(authReq.userId!, authReq.userRole!, session);
     if (!authorized) {
-      throw new ForbiddenError('Not authorized to end this session');
+      throw new ForbiddenError('Not authorized to end this session', 'VIDEO_NOT_YOURS');
     }
 
     const ended = await VideoSessionService.endSession(req.params.id, req.body?.recordingUrl);

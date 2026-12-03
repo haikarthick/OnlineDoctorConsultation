@@ -329,7 +329,7 @@ class FarmRecordService {
         // A vet who is not on the farm reads only what the appointment they hold covers.
         const probe = await this.farmRoleFor(subjectRef, caller);
         if (!probe) {
-          if (!(await FarmAccessService.consultingVetMayRead(caller.userId, subjectRef))) throw new ForbiddenError(VET_NOT_BOOKED_MESSAGE);
+          if (!(await FarmAccessService.consultingVetMayRead(caller.userId, subjectRef))) throw new ForbiddenError(VET_NOT_BOOKED_MESSAGE, 'FARM_VET_NOT_BOOKED');
           viaConsultation = true;
         }
       }
@@ -387,7 +387,7 @@ class FarmRecordService {
     // A missing entry and one on someone else's farm get the SAME answer (an admin, who may see everything, is told it is gone).
     if (!rec) {
       if (caller.role === 'admin') throw new CodedError(404, 'FR_GONE', 'This entry is already gone. Refresh the page to see the current entries.');
-      throw new ForbiddenError(NO_ACCESS_MESSAGE);
+      throw new ForbiddenError(NO_ACCESS_MESSAGE, 'FARM_NO_ACCESS');
     }
     await this.assertFarmAccess(rec.enterprise_id, caller, true);
     // The farm's owner and managers may delete anything; anyone else only what they entered themselves.

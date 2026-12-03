@@ -28,7 +28,7 @@ class GroomingDisputeService {
 
   async raiseDispute(userId: string, orderId: string, data: any): Promise<any> {
     const order = await this.loadOrder(orderId);
-    if (order.pet_owner_id !== userId) throw new ForbiddenError('Only the customer can raise a dispute');
+    if (order.pet_owner_id !== userId) throw new ForbiddenError('Only the customer can raise a dispute', 'GROOMING_DISPUTE_CUSTOMER');
     if (!['completed', 'closed', 'ready_for_pickup'].includes(order.status))
       throw new ValidationError('Disputes can only be raised on a completed order');
     if (!data.reason?.trim()) throw new ValidationError('reason is required');

@@ -7,7 +7,7 @@ class ScheduleController {
   async createSchedule(req: Request, res: Response) {
     const authReq = req as AuthRequest;
     if (authReq.userRole !== 'veterinarian' && authReq.userRole !== 'admin') {
-      throw new ForbiddenError('Only veterinarians can manage schedules');
+      throw new ForbiddenError('Only veterinarians can manage schedules', 'SCHEDULE_VET_ONLY');
     }
 
     const vetId = req.body.veterinarianId || authReq.userId!;
@@ -24,7 +24,7 @@ class ScheduleController {
   async updateSchedule(req: Request, res: Response) {
     const authReq = req as AuthRequest;
     if (authReq.userRole !== 'veterinarian' && authReq.userRole !== 'admin') {
-      throw new ForbiddenError('Only veterinarians can manage schedules');
+      throw new ForbiddenError('Only veterinarians can manage schedules', 'SCHEDULE_VET_ONLY');
     }
 
     const schedule = await ScheduleService.updateSchedule(req.params.id, authReq.userId!, req.body);
@@ -34,7 +34,7 @@ class ScheduleController {
   async deleteSchedule(req: Request, res: Response) {
     const authReq = req as AuthRequest;
     if (authReq.userRole !== 'veterinarian' && authReq.userRole !== 'admin') {
-      throw new ForbiddenError('Only veterinarians can manage schedules');
+      throw new ForbiddenError('Only veterinarians can manage schedules', 'SCHEDULE_VET_ONLY');
     }
 
     await ScheduleService.deleteSchedule(req.params.id, authReq.userId!);
@@ -76,7 +76,7 @@ class ScheduleController {
   async createDateOverride(req: Request, res: Response) {
     const authReq = req as AuthRequest;
     if (authReq.userRole !== 'veterinarian' && authReq.userRole !== 'admin') {
-      throw new ForbiddenError('Only veterinarians can manage availability');
+      throw new ForbiddenError('Only veterinarians can manage availability', 'SCHEDULE_VET_ONLY');
     }
     const vetId = req.body.veterinarianId || authReq.userId!;
     const override = await ScheduleService.createDateOverride(vetId, req.body, authReq.userId!);
@@ -86,7 +86,7 @@ class ScheduleController {
   async bulkCreateDateOverrides(req: Request, res: Response) {
     const authReq = req as AuthRequest;
     if (authReq.userRole !== 'veterinarian' && authReq.userRole !== 'admin') {
-      throw new ForbiddenError('Only veterinarians can manage availability');
+      throw new ForbiddenError('Only veterinarians can manage availability', 'SCHEDULE_VET_ONLY');
     }
     const vetId = req.body.veterinarianId || authReq.userId!;
     const { dates, overrideType, startTime, endTime, slotDuration, reason } = req.body;
@@ -106,7 +106,7 @@ class ScheduleController {
   async deleteDateOverride(req: Request, res: Response) {
     const authReq = req as AuthRequest;
     if (authReq.userRole !== 'veterinarian' && authReq.userRole !== 'admin') {
-      throw new ForbiddenError('Only veterinarians can manage availability');
+      throw new ForbiddenError('Only veterinarians can manage availability', 'SCHEDULE_VET_ONLY');
     }
     await ScheduleService.deleteDateOverride(req.params.id, authReq.userRole === 'admin' ? null : authReq.userId!);
     res.json({ success: true, message: 'Date override deleted' });
@@ -116,7 +116,7 @@ class ScheduleController {
   async createBlockedSlot(req: Request, res: Response) {
     const authReq = req as AuthRequest;
     if (authReq.userRole !== 'veterinarian' && authReq.userRole !== 'admin') {
-      throw new ForbiddenError('Only veterinarians can manage time blocks');
+      throw new ForbiddenError('Only veterinarians can manage time blocks', 'SCHEDULE_VET_ONLY');
     }
     const vetId = req.body.veterinarianId || authReq.userId!;
     const block = await ScheduleService.createBlockedSlot(vetId, req.body);
@@ -133,7 +133,7 @@ class ScheduleController {
   async deleteBlockedSlot(req: Request, res: Response) {
     const authReq = req as AuthRequest;
     if (authReq.userRole !== 'veterinarian' && authReq.userRole !== 'admin') {
-      throw new ForbiddenError('Only veterinarians can manage time blocks');
+      throw new ForbiddenError('Only veterinarians can manage time blocks', 'SCHEDULE_VET_ONLY');
     }
     await ScheduleService.deleteBlockedSlot(req.params.id, authReq.userRole === 'admin' ? null : authReq.userId!);
     res.json({ success: true, message: 'Blocked slot deleted' });

@@ -260,7 +260,7 @@ class EnterpriseController {
     const role = await FarmAccessService.roleOf(enterpriseId, userId);
     if (!role) throw new ForbiddenError(NO_ACCESS_MESSAGE, 'FARM_NO_ACCESS');
     if (requiredRoles && !([...requiredRoles, 'owner'] as string[]).includes(role)) {
-      throw new ForbiddenError(`Your role on this farm (${role.replace('_', ' ')}) does not include this. Ask the farm owner or a manager.`);
+      throw new ForbiddenError(`Your role on this farm (${role.replace('_', ' ')}) does not include this. Ask the farm owner or a manager.`, 'FARM_ROLE_GENERIC', { role });
     }
   }
 }

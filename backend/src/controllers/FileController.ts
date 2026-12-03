@@ -86,10 +86,12 @@ export class FileController {
         logger.error(`Orphaned rejected video left in storage - delete failed for key=${storedFile.key}, duration=${storedFile.duration}s, uploadedBy=${(req as any).userId || 'anonymous'}`);
       }
       return res.status(400).json({
+        message: `Video is ${Math.round(storedFile.duration)}s - max allowed is ${MAX_VIDEO_DURATION_SECONDS}s.`,
         error: {
           code: 'VIDEO_TOO_LONG',
           message: `Video is ${Math.round(storedFile.duration)}s - max allowed is ${MAX_VIDEO_DURATION_SECONDS}s.`,
           maxSeconds: MAX_VIDEO_DURATION_SECONDS,
+          params: { seconds: Math.round(storedFile.duration), max: MAX_VIDEO_DURATION_SECONDS },
         },
       });
     }

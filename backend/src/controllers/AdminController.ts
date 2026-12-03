@@ -12,7 +12,7 @@ class AdminController {
   private assertAdmin(req: Request): AuthRequest {
     const authReq = req as AuthRequest;
     if (authReq.userRole !== 'admin') {
-      throw new ForbiddenError('Admin access required');
+      throw new ForbiddenError('Admin access required', 'ADMIN_ONLY');
     }
     return authReq;
   }
@@ -311,7 +311,7 @@ class AdminController {
     // Users can view their own; admins can view anyone's
     const targetUserId = req.params.userId || authReq.userId;
     if (targetUserId !== authReq.userId && authReq.userRole !== 'admin') {
-      throw new ForbiddenError('You can only view your own data summary');
+      throw new ForbiddenError('You can only view your own data summary', 'OWN_SUMMARY_ONLY');
     }
     const data = await AuditService.getUserDataSummary(targetUserId!);
     res.json({ success: true, data });

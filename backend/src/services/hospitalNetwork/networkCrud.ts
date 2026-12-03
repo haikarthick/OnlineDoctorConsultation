@@ -142,7 +142,7 @@ import { mapNetworkRow } from './rowMappersAndDeactivate';
         [id, userId]
       );
       if (authCheck.rows.length === 0) {
-        throw new ForbiddenError('Only the network corporate admin or platform admin can edit network settings.');
+        throw new ForbiddenError('Only the network corporate admin or platform admin can edit network settings.', 'NET_SETTINGS_ADMIN');
       }
     }
 
@@ -197,7 +197,7 @@ import { mapNetworkRow } from './rowMappersAndDeactivate';
     );
     if (networkCheck.rows.length === 0) throw new NotFoundError('Hospital network not found');
     if (networkCheck.rows[0].created_by === approverId) {
-      throw new ForbiddenError('Network creators cannot approve their own network. Platform admin approval required.');
+      throw new ForbiddenError('Network creators cannot approve their own network. Platform admin approval required.', 'NET_SELF_APPROVE');
     }
 
     const result = await database.query(

@@ -71,7 +71,7 @@ class GroomingOrderService {
     // Animal (optional) must belong to the customer
     if (data.animalId) {
       const a = await database.query(`SELECT 1 FROM animals WHERE id = $1 AND owner_id = $2`, [data.animalId, userId]);
-      if (a.rows.length === 0) throw new ForbiddenError('Animal does not belong to you');
+      if (a.rows.length === 0) throw new ForbiddenError('Animal does not belong to you', 'GROOMING_PET_NOT_YOURS');
     }
 
     // Availability gate (037). Until now this method accepted ANY date/time string, so a
@@ -224,7 +224,7 @@ class GroomingOrderService {
   // ── P3 ops: provider-driven execution workflow ──────────────
   private async requireProviderStaff(userId: string, orderId: string): Promise<{ order: any; providerRole: string }> {
     const { order, providerRole } = await this.resolveOrderAccess(userId, orderId);
-    if (!providerRole) throw new ForbiddenError('Provider staff access required');
+    if (!providerRole) throw new ForbiddenError('Provider staff access required', 'GROOMING_PROVIDER_ONLY');
     return { order, providerRole };
   }
 
@@ -559,7 +559,7 @@ class GroomingOrderService {
    *  line to balance_due - it is NOT paid here; GroomingPaymentService collects it. */
   async respondVariableItem(userId: string, orderId: string, itemId: string, approve: boolean): Promise<any> {
     const { order, isOwner } = await this.resolveOrderAccess(userId, orderId);
-    if (!isOwner) throw new ForbiddenError('Only the customer can approve extra work');
+    if (!isOwner) throw new ForbiddenError('Only the customer can approve extra work', 'GROOMING_EXTRA_CUSTOMER');
     if (order.status !== 'awaiting_approval') throw new ValidationError('There is no pending approval on this order');
     const itemRes = await database.query(
       `SELECT id, unit_price, tax_percent, line_total, approval_status

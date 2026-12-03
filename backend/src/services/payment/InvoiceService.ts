@@ -282,7 +282,7 @@ class InvoiceService {
     if (res.rows.length === 0) return null;
     const inv = res.rows[0];
     const allowed = requesterRole === 'admin' || inv.payer_id === requesterId || inv.payee_id === requesterId;
-    if (!allowed) throw new ForbiddenError('You do not have access to this invoice');
+    if (!allowed) throw new ForbiddenError('You do not have access to this invoice', 'INVOICE_NOT_YOURS');
     return this.mapInvoice(inv);
   }
 

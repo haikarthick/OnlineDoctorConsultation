@@ -5032,6 +5032,10 @@ async function http(method, url, body, token) {
           check(orx.status === 403 && count('prescriptions') === rx0, `old vet can still prescribe for the animal: ${brief(orx)}`);
           const orxg = await call('POST', '/prescriptions', oldVet.token, screenRx({ groupId: grp }, [foodLine]));
           check(orxg.status === 403 && count('prescriptions') === rx0, `old vet can still prescribe for the herd: ${brief(orxg)}`);
+          // A moved appointment is a request again: until the new vet confirms it, they see nothing (a pending request gives no access).
+          const waiting = await probe(newVet);
+          check(waiting.animal === 403 && !waiting.picker && waiting.clientAnimals === 403, `the new vet must have nothing before confirming: ${JSON.stringify(waiting)}`);
+          sql(`UPDATE bookings SET status = 'confirmed', updated_at = NOW() WHERE veterinarian_id = '${newVet.id}' AND status = 'pending'`);
           const nv = await probe(newVet);
           check(nv.animal === 200 && nv.picker, `new vet should have the animal and the client: ${JSON.stringify(nv)}`);
         }
@@ -5302,8 +5306,8 @@ async function http(method, url, body, token) {
           const F = await mkFarm(`Dedup${kind}`); const v = await mkVet();
           let grant = null;
           if (kind === 'animal') {
-            // the vet is the owner's client from a visit long ago, and holds a temporary consent
-            book(F.owner.id, v.id, 'animal_id', F.cow2, 'completed', 60, F.ent);
+            // the vet is the owner's client from a visit within the last 30 days, and holds a temporary consent
+            book(F.owner.id, v.id, 'animal_id', F.cow2, 'completed', 10, F.ent);
             grant = idOf(await works('owner grants consent', 'POST', '/patient-consent', F.owner.token, { animalId: F.cow, grantedToUserId: v.id, consentScope: 'full_history', allowView: true, allowCreateNotes: true }));
           } else member(F.ent, v, 'farm_vet');
           const subj = kind === 'animal' ? { animalId: F.cow } : { groupId: F.herd };
@@ -5311,7 +5315,7 @@ async function http(method, url, body, token) {
           let aloneId = idOf(alone);
           if (!aloneId && kind === 'herd') {
             // a farm vet who was never booked cannot name the owner; they hold a vet-client link from an old visit
-            book(F.owner.id, v.id, 'animal_id', F.cow2, 'completed', 60, F.ent);
+            book(F.owner.id, v.id, 'animal_id', F.cow2, 'completed', 10, F.ent);
             aloneId = idOf(await call('POST', '/consultations', v.token, cons(v.id, { ...subj, petOwnerId: F.owner.id })));
           }
           if (!check(!!aloneId, `${kind}: the vet could not open the same consultation alone first: ${brief(alone)}`)) continue;
@@ -5555,14 +5559,17 @@ async function http(method, url, body, token) {
         }
         journey('D the platform holiday routes are gone');
         {
-          const before = count('hospital_holidays');
+          const before = count('bookings');
+          check(rows(`SELECT COUNT(*)::int AS n FROM information_schema.tables WHERE table_schema = '${S}' AND table_name = 'hospital_holidays'`)[0].n === 0, 'the old hospital_holidays table still exists after migration 082');
           for (const [method, url, body] of [['GET', '/holidays'], ['POST', '/holidays', { holidayDate: inDays(40), name: 'x' }], ['PUT', `/holidays/${uuid()}`, { name: 'x' }], ['DELETE', `/holidays/${uuid()}`]]) {
             for (const u of [admin, docOff]) { const r = await call(method, url, u.token, body); check(r.status === 404, `${method} /holidays still answers: ${brief(r)}`); }
           }
-          check(count('hospital_holidays') === before, 'hospital_holidays changed');
+          check(count('bookings') === before, 'bookings changed after the removed holiday routes were called');
         }
         journey('D migration 079 moves a vet\'s future platform holiday to their own days off and leaves nothing blocking others');
         {
+          // The table is gone (082), so the migration 079 test builds the old table as it was, then removes it again.
+          sql(`CREATE TABLE IF NOT EXISTS hospital_holidays (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), hospital_id UUID, holiday_date DATE NOT NULL, name VARCHAR(255) NOT NULL, holiday_type VARCHAR(30) NOT NULL DEFAULT 'general', is_full_day BOOLEAN DEFAULT true, start_time VARCHAR(10), end_time VARCHAR(10), created_by UUID REFERENCES users(id), created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);`);
           const mv = await mkVet(); const mv2 = await mkVet(); await allWeek(mv); await allWeek(mv2);
           const ins = (day, full, by, name) => sql(`INSERT INTO hospital_holidays (holiday_date, name, is_full_day, start_time, end_time, created_by) VALUES (${day}, '${name}', ${full}, ${full ? 'NULL, NULL' : "'09:00', '12:00'"}, '${by}')`);
           ins(`'${inDays(45)}'`, true, mv.id, 'QMIG-moved'); ins(`'${inDays(46)}'`, false, mv.id, 'QMIG-partial'); ins('CURRENT_DATE - 10', true, mv.id, 'QMIG-past'); ins(`'${inDays(47)}'`, true, admin.id, 'QMIG-admin');
@@ -5578,6 +5585,13 @@ async function http(method, url, body, token) {
           sql(`DELETE FROM vet_date_overrides WHERE veterinarian_id = '${mv.id}'`);
           runMig();
           check(rows(`SELECT COUNT(*)::int AS n FROM ${S}.vet_date_overrides WHERE veterinarian_id = '${mv.id}'`)[0].n === 0, 'running 079 again brought back a removed day off');
+          // 082 (ORPH-213): the old table is removed, running it twice is harmless, and the day offs it fed stay.
+          const keep = rows(`SELECT COUNT(*)::int AS n FROM ${S}.vet_date_overrides`)[0].n;
+          const run082 = () => { const tmp = path.join(DATA_DIR, 'jt082.sql'); fs.writeFileSync(tmp, `SET search_path TO ${SCHEMA}, public;
+` + fs.readFileSync(path.join(MIGRATIONS_DIR, '082_drop_platform_holidays.sql'), 'utf8')); psql('verifydb', tmp, { file: true }); };
+          run082(); run082();
+          check(rows(`SELECT COUNT(*)::int AS n FROM information_schema.tables WHERE table_schema = '${S}' AND table_name = 'hospital_holidays'`)[0].n === 0, '082 should remove hospital_holidays');
+          check(rows(`SELECT COUNT(*)::int AS n FROM ${S}.vet_date_overrides`)[0].n === keep, '082 must not touch the days off doctors set for themselves');
         }
         journey('D referral transfer is refused on the new doctor\'s day off or blocked time, with the money untouched');
         {
@@ -7158,16 +7172,27 @@ async function http(method, url, body, token) {
           check(self.status >= 400, `a doctor who does not work for the hospital is refused: ${brief(self)}`);
         }
 
-        journey('H4 a cancelled booking opens nothing; a live one opens the animal (the central gate counts a pending request as live by design)');
+        journey('H4 a vet is connected only by a confirmed appointment (or one completed in the last 30 days)');
         {
-          const pend = uuid(); const conf = uuid();
-          sql(`INSERT INTO bookings (id, pet_owner_id, veterinarian_id, animal_id, scheduled_date, time_slot_start, time_slot_end, status) VALUES ('${pend}', '${ownerP.id}', '${doc.id}', '${P}', CURRENT_DATE, '06:05', '23:59', 'cancelled');`);
-          const r1 = await call('GET', `/animals/${P}/hospital-visits`, doc.token);
-          check(r1.status === 403, `a vet with only a cancelled booking must not open the animal: ${brief(r1)}`);
-          sql(`UPDATE bookings SET status = 'confirmed' WHERE id = '${pend}';`);
-          const r2 = await call('GET', `/animals/${P}/hospital-visits`, doc.token);
-          check(r2.status === 200, `a confirmed booking opens the animal: ${brief(r2)}`);
-          void conf;
+          const bk = uuid();
+          sql(`INSERT INTO bookings (id, pet_owner_id, veterinarian_id, animal_id, scheduled_date, time_slot_start, time_slot_end, status) VALUES ('${bk}', '${ownerP.id}', '${doc.id}', '${P}', CURRENT_DATE, '06:05', '23:59', 'pending');`);
+          // (an UPDATE would reset updated_at through the table's trigger, so a completed booking of a given age is inserted)
+          const fresh = (status, ageDays) => `DELETE FROM bookings WHERE id = '${bk}'; INSERT INTO bookings (id, pet_owner_id, veterinarian_id, animal_id, scheduled_date, time_slot_start, time_slot_end, status, updated_at) VALUES ('${bk}', '${ownerP.id}', '${doc.id}', '${P}', CURRENT_DATE, '06:05', '23:59', '${status}', NOW() - INTERVAL '${ageDays} days');`;
+          const opens = async (state, set, want) => {
+            sql(set.startsWith('DELETE') ? set : `UPDATE bookings SET ${set} WHERE id = '${bk}';`);
+            const r = await call('GET', `/animals/${P}/hospital-visits`, doc.token);
+            check(want ? r.status === 200 : r.status === 403, `${state}: the vet ${want ? 'should open' : 'must not open'} the animal: ${brief(r)}`);
+          };
+          await opens('pending', "status = 'pending'", false);
+          await opens('cancelled', "status = 'cancelled'", false);
+          await opens('missed', "status = 'missed'", false);
+          await opens('confirmed', "status = 'confirmed'", true);
+          await opens('completed 5 days ago', fresh('completed', 5), true);
+          await opens('completed 40 days ago', fresh('completed', 40), false);
+          // the same rule for the vet's client list and the hospital's patient rule
+          await opens('pending again', fresh('pending', 0), false);
+          const picker = await call('GET', `/animals?limit=100`, doc.token);
+          check(!JSON.stringify(picker.json || {}).includes(P), `a vet with only a pending request lists the animal among theirs: ${brief(picker)}`);
         }
 
         journey('H5 attaching a hospital never re-activates a removed network member');
@@ -7202,6 +7227,23 @@ async function http(method, url, body, token) {
           const bad = await call('POST', '/animals/bulk-import', farmer.token, { animals: [{ name: `${tag}D`, species: 'Cattle', dateOfBirth: '31/31/2020' }, { name: `${tag}G`, species: 'Cattle', gender: 'cow' }] });
           const codes = (bad.json?.data?.problems || []).map(p => p.code).sort().join(',');
           check(bad.json?.data?.created === 0 && codes === 'IMPORT_DATE,IMPORT_GENDER', `bad date and gender are reported as data, nothing saved: ${brief(bad)}`);
+        }
+        journey('H8 every refusal carries a code that has a translated sentence');
+        {
+          const translated = new Set(Object.keys(JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'frontend', 'src', 'locales', 'en', 'modules', 'serverMessages.json'), 'utf8')).serverMessages));
+          const stranger = await signUp('veterinarian');
+          const refusedInWords = (label, r) => {
+            const code = codeOf(r);
+            check(r.status === 403, `${label}: expected a refusal, got ${brief(r)}`);
+            if (r.status === 403) check(translated.has(code), `${label}: the refusal code '${code}' has no translated sentence (serverMessages)  ${brief(r)}`);
+          };
+          refusedInWords('a vet with no appointment opens a private animal', await call('GET', `/animals/${P}`, stranger.token));
+          refusedInWords('a stranger changes an animal', await call('PUT', `/animals/${P}`, ownerQ.token, { name: 'Renamed' }));
+          refusedInWords('a stranger deletes an animal', await call('DELETE', `/animals/${P}`, ownerQ.token));
+          refusedInWords('a stranger lists prescriptions of an animal', await call('GET', `/prescriptions/animal/${P}`, stranger.token));
+          refusedInWords('a stranger lists hospital visits of an animal', await call('GET', `/animals/${P}/hospital-visits`, stranger.token));
+          refusedInWords('desk staff open the queue of a hospital they do not work for', await call('GET', `/hospitals/${H2}/queue`, desk.token));
+          refusedInWords('a pet owner reads an admin-only list', await call('GET', '/admin/users', ownerP.token));
         }
       } catch (e) { problems.push(`[${current}] PHASE 6r threw: ${String(e.stack || e.message).slice(0, 600)}`); }
       const summary = [...journeys.entries()].map(([name, j]) => `${j.failed ? 'FAIL' : 'pass'}  ${name}  (${j.checks - j.failed}/${j.checks})`);

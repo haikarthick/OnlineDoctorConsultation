@@ -11,7 +11,7 @@ class VetHospitalController {
 
   async createHospital(req: AuthRequest, res: Response): Promise<void> {
     if (req.userRole !== 'veterinarian' && req.userRole !== 'admin') {
-      throw new ForbiddenError('Only veterinarians can create a vet hospital');
+      throw new ForbiddenError('Only veterinarians can create a vet hospital', 'VET_HOSPITAL_CREATE_VET_ONLY');
     }
     const { name, hospitalType } = req.body;
     if (!name || !hospitalType) throw new ValidationError('name and hospitalType are required');
@@ -57,7 +57,7 @@ class VetHospitalController {
   }
 
   async verifyHospital(req: AuthRequest, res: Response): Promise<void> {
-    if (req.userRole !== 'admin') throw new ForbiddenError('Admin only');
+    if (req.userRole !== 'admin') throw new ForbiddenError('Admin only', 'ADMIN_ONLY');
     const { verified } = req.body;
     const hospital = await VetHospitalService.verifyHospital(req.params.id, verified !== false);
     res.json({ success: true, data: hospital });
@@ -70,7 +70,7 @@ class VetHospitalController {
   }
 
   async getAdminStats(req: AuthRequest, res: Response): Promise<void> {
-    if (req.userRole !== 'admin') throw new ForbiddenError('Admin only');
+    if (req.userRole !== 'admin') throw new ForbiddenError('Admin only', 'ADMIN_ONLY');
     const stats = await VetHospitalService.getAdminStats();
     res.json({ success: true, data: stats });
   }
@@ -217,16 +217,16 @@ class VetHospitalController {
   private async ensureHospitalAccess(hospitalId: string, userId: string, userRole: string): Promise<void> {
     if (userRole === 'admin') return;
     const role = await VetHospitalService.getMemberRole(hospitalId, userId);
-    if (!role) throw new ForbiddenError('You are not a member of this hospital');
+    if (!role) throw new ForbiddenError('You are not a member of this hospital', 'HOSP_NOT_MEMBER');
     if (!['owner', 'medical_director', 'department_head'].includes(role)) {
-      throw new ForbiddenError('Insufficient hospital role');
+      throw new ForbiddenError('Insufficient hospital role', 'ROLE_INSUFFICIENT');
     }
   }
 
   private async ensureOwnerAccess(hospitalId: string, userId: string, userRole: string): Promise<void> {
     if (userRole === 'admin') return;
     const role = await VetHospitalService.getMemberRole(hospitalId, userId);
-    if (role !== 'owner') throw new ForbiddenError('Only the hospital owner can perform this action');
+    if (role !== 'owner') throw new ForbiddenError('Only the hospital owner can perform this action', 'HOSP_OWNER_ONLY');
   }
 }
 

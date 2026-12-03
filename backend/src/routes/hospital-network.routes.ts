@@ -29,7 +29,7 @@ const ENROLMENT_FAILED_MESSAGE = 'We could not save your answer just now, so not
 function requireOwnBranch(req: Request, res: Response, next: NextFunction) {
   const r = req as NetworkAccessRequest;
   if (BRANCH_SCOPED_ROLES.includes(r.networkRole || '') && r.branchScopeHospitalId !== req.params.hospitalId) {
-    return res.status(403).json({ success: false, message: 'You can change only your own branch hospital, so nothing was saved. Ask the network admin to change another branch.' });
+    return res.status(403).json({ success: false, message: 'You can change only your own branch hospital, so nothing was saved. Ask the network admin to change another branch.', error: { message: 'You can change only your own branch hospital, so nothing was saved. Ask the network admin to change another branch.', code: 'NET_OWN_BRANCH_ONLY' } });
   }
   return next();
 }
@@ -37,7 +37,7 @@ function requireOwnBranch(req: Request, res: Response, next: NextFunction) {
 /** Removing a branch is the network admin's decision. Runs after requireNetworkAccess. */
 function requireNetworkAdmin(req: Request, res: Response, next: NextFunction) {
   if (!['admin', 'corporate_admin'].includes((req as NetworkAccessRequest).networkRole || '')) {
-    return res.status(403).json({ success: false, message: 'Only the network admin can remove a branch hospital, so nothing was removed. Ask your network admin.' });
+    return res.status(403).json({ success: false, message: 'Only the network admin can remove a branch hospital, so nothing was removed. Ask your network admin.', error: { message: 'Only the network admin can remove a branch hospital, so nothing was removed. Ask your network admin.', code: 'NET_REMOVE_BRANCH_ADMIN' } });
   }
   return next();
 }
@@ -107,7 +107,7 @@ router.post('/hospital-networks/:id/approval-events', authMiddleware, roleMiddle
 router.get('/hospital-networks/:id/approval-history', authMiddleware, requireNetworkAccess('viewNetworkDetails'), asyncHandler(async (req: Request, res: Response) => {
   const role = (req as any).userRole;
   if (!['admin', 'corporate_admin', 'compliance_officer'].includes(role)) {
-    return res.status(403).json({ success: false, message: "Only the network's admin can see its approval history. Ask your network admin if you need a copy." });
+    return res.status(403).json({ success: false, message: "Only the network's admin can see its approval history. Ask your network admin if you need a copy.", error: { message: "Only the network's admin can see its approval history. Ask your network admin if you need a copy.", code: 'NET_APPROVAL_HISTORY_ADMIN' } });
   }
   const history = await getApprovalHistory(req.params.id);
   res.json({ data: history });
@@ -177,7 +177,7 @@ router.put('/hospital-networks/:id/members/:userId', authMiddleware, asyncHandle
       ? await NetworkRolePermissionService.checkAccess(networkId, callerNetworkRole, 'editMemberRoles')
       : false;
     if (!canEditMembers) {
-      return res.status(403).json({ success: false, message: 'You do not have permission to update members in this network' });
+      return res.status(403).json({ success: false, message: 'You do not have permission to update members in this network', error: { message: 'You do not have permission to update members in this network', code: 'NET_MEMBER_UPDATE_DENIED' } });
     }
     // H5: hospital_director scope - can only edit members in their own branch hospital
     if (memberCheck.rows[0].network_role === 'hospital_director') {
@@ -192,11 +192,11 @@ router.put('/hospital-networks/:id/members/:userId', authMiddleware, asyncHandle
           [networkId, targetUserId]
         );
         if (targetMember.rows[0]?.hospital_id !== hospitalIdCheck) {
-          return res.status(403).json({ success: false, message: 'Hospital directors can only edit members within their own branch hospital.' });
+          return res.status(403).json({ success: false, message: 'Hospital directors can only edit members within their own branch hospital.', error: { message: 'Hospital directors can only edit members within their own branch hospital.', code: 'NET_DIRECTOR_OWN_BRANCH' } });
         }
       }
       if (networkRole === 'corporate_admin') {
-        return res.status(403).json({ success: false, message: 'Hospital directors cannot assign corporate_admin role.' });
+        return res.status(403).json({ success: false, message: 'Hospital directors cannot assign corporate_admin role.', error: { message: 'Hospital directors cannot assign corporate_admin role.', code: 'NET_DIRECTOR_NO_CORPORATE' } });
       }
     }
   }
@@ -536,7 +536,7 @@ router.get('/hospital-networks/:id/search-patients', authMiddleware, requireNetw
   try {
     const userRole = (req as AuthRequest).userRole;
     if (!['admin', 'veterinarian', 'hospital_staff', 'corporate_admin', 'compliance_officer'].includes(userRole || '')) {
-      res.status(403).json({ success: false, message: 'Access denied' });
+      res.status(403).json({ success: false, message: 'Access denied', error: { message: 'Access denied', code: 'ACCESS_DENIED' } });
       return;
     }
     const networkId = req.params.id;
@@ -707,7 +707,7 @@ router.post('/hospitals/:hospitalId/register-walkin', authMiddleware, asyncHandl
     }
     if ((req as any).userRole !== 'admin') {
       const memberRole = await VetHospitalService.getMemberRole(req.params.hospitalId, (req as any).userId);
-      if (!memberRole) { res.status(403).json({ success: false, message: 'You are not a member of this hospital' }); return; }
+      if (!memberRole) { res.status(403).json({ success: false, message: 'You are not a member of this hospital', error: { message: 'You are not a member of this hospital', code: 'HOSP_NOT_MEMBER' } }); return; }
     }
     const { patientName, patientPhone, patientEmail, patientAddress, animalName, animalSpecies, animalBreed, animalGender, animalClass, animalDob, animalWeight, animalColor, animalMicrochipId, animalRegistrationNumber, animalIsNeutered, animalMedicalNotes, animalAvatarUrl, animalInsuranceProvider, animalInsurancePolicyNumber, animalInsuranceExpiry, animalEarTagId } = req.body;
     if (!patientName || !animalName || !animalSpecies) {

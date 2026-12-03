@@ -475,7 +475,7 @@ export class HospitalDocumentService {
     );
     if (!res.rows[0]) throw new NotFoundError('Hospital not found');
     if (res.rows[0].owner_id !== userId) {
-      throw new ForbiddenError('Only the hospital owner can upload documents');
+      throw new ForbiddenError('Only the hospital owner can upload documents', 'HOSP_DOC_UPLOAD_ROLE');
     }
   }
 

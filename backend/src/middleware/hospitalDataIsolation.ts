@@ -21,6 +21,11 @@ import { AuthRequest } from './auth';
 import database from '../utils/database';
 import logger from '../utils/logger';
 
+/** The code a private-animal refusal carries, so the screen can say it in the person's language. */
+export function isolationCode(reason?: string): string {
+  return reason && reason.startsWith('Access check failed') ? 'ACCESS_CHECK_FAILED' : 'HOSPITAL_DATA_ISOLATED';
+}
+
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 export interface AccessDecision {
@@ -265,8 +270,9 @@ export function requireAnimalAccess(
     if (!decision.allowed) {
       return res.status(403).json({
         success: false,
-        error: decision.reason || 'Access denied: private hospital animal',
-        code: 'HOSPITAL_DATA_ISOLATED',
+        message: decision.reason || 'Access denied: private hospital animal',
+        error: { message: decision.reason || 'Access denied: private hospital animal', code: isolationCode(decision.reason) },
+        code: isolationCode(decision.reason),
         requiresConsent: true,
       });
     }

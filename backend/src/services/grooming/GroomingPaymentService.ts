@@ -41,7 +41,7 @@ class GroomingPaymentService {
        FROM grooming_orders o JOIN grooming_providers gp ON gp.id = o.provider_id WHERE o.id = $1`, [orderId]);
     if (r.rows.length === 0) throw new NotFoundError('GroomingOrder', orderId);
     const o = r.rows[0];
-    if (o.pet_owner_id !== userId) throw new ForbiddenError('This order is not yours');
+    if (o.pet_owner_id !== userId) throw new ForbiddenError('This order is not yours', 'GROOMING_ORDER_NOT_YOURS');
     return o;
   }
 

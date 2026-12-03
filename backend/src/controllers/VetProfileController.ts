@@ -37,7 +37,7 @@ export class VetProfileController {
 
   async updateProfile(req: AuthRequest, res: Response): Promise<void> {
     if (req.userRole !== 'veterinarian') {
-      throw new ForbiddenError('Only veterinarians can update their profile');
+      throw new ForbiddenError('Only veterinarians can update their profile', 'VET_PROFILE_VET_ONLY');
     }
     const profile = await VetProfileService.updateProfile(req.userId!, req.body);
     res.json({ success: true, data: profile });

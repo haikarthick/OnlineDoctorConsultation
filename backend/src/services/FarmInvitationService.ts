@@ -253,7 +253,7 @@ class FarmInvitationService {
     const matches = !!u && ((inv.invitee_phone && u.phone_e164 === inv.invitee_phone) || (inv.invitee_email && u.email === inv.invitee_email));
     if (!matches) {
       const target = inv.invitee_phone ? maskPhone(inv.invitee_phone) : inv.invitee_email;
-      throw new ForbiddenError(`This invitation was sent to ${target}. Sign in with that mobile number or email to answer it.`);
+      throw new ForbiddenError(`This invitation was sent to ${target}. Sign in with that mobile number or email to answer it.`, 'INVITE_OTHER_PERSON', { target: String(target) });
     }
   }
 

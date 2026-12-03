@@ -106,7 +106,7 @@ export function requireNetworkAccess(action?: string, paramName: string = 'id') 
         if (result.reason === 'not_member') {
           return res.status(404).json({ success: false, message: 'Network not found' });
         }
-        return res.status(403).json({ success: false, message: 'Insufficient role for this action' });
+        return res.status(403).json({ success: false, message: 'Insufficient role for this action', error: { message: 'Insufficient role for this action', code: 'ROLE_INSUFFICIENT' } });
       }
 
       req.networkRole = result.networkRole;

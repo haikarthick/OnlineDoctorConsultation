@@ -10,7 +10,7 @@ import type { HospitalNetwork, NetworkMember, PatientConsent } from './types';
         [networkId, userId]
       );
       if (membership.rows.length === 0 || membership.rows[0].network_role !== 'corporate_admin') {
-        throw new ForbiddenError('Only network administrators can deactivate a network');
+        throw new ForbiddenError('Only network administrators can deactivate a network', 'NET_DEACTIVATE_ADMIN');
       }
     }
     const result = await database.query(

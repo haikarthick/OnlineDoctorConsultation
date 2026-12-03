@@ -21,7 +21,7 @@ import { assertNetworkHospital, networkHospitalIdsSql } from './networkHospitals
         [data.networkId, data.enrolledBy]
       );
       if (userPermission.rows.length === 0) {
-        throw new ForbiddenError('You are not an active member of this network, so you cannot enrol patients. Ask the network admin to add you.');
+        throw new ForbiddenError('You are not an active member of this network, so you cannot enrol patients. Ask the network admin to add you.', 'NET_NOT_ACTIVE_MEMBER');
       }
 
       const animalRes = await database.query(
@@ -79,7 +79,8 @@ import { assertNetworkHospital, networkHospitalIdsSql } from './networkHospitals
       if (!isOwner && !hasConsent && !(isNetworkAdmin && hasNetworkFootprint)) {
         throw new ForbiddenError(
           'This patient has no prior visit, referral, or admission with your network. ' +
-          'Use "Register Walk-In" for a new patient, or ask the owner to share their enrollment code.'
+          'Use "Register Walk-In" for a new patient, or ask the owner to share their enrollment code.',
+          'NET_ENROL_NO_PRIOR_LINK'
         );
       }
 
@@ -329,7 +330,7 @@ import { assertNetworkHospital, networkHospitalIdsSql } from './networkHospitals
     try {
       // Verify the registering user is a network member
       const member = await getNetworkMember(data.networkId, data.registeredBy);
-      if (!member) throw new ForbiddenError('You are not a member of this network');
+      if (!member) throw new ForbiddenError('You are not a member of this network', 'NET_NOT_MEMBER');
 
       // Create a placeholder user for the walk-in patient (or find existing by email/phone)
       let ownerId: string | null = null;

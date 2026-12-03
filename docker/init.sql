@@ -1223,31 +1223,13 @@ CREATE TABLE IF NOT EXISTS vet_blocked_slots (
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
--- ============================================================
--- 27. HOSPITAL HOLIDAYS (system-wide or hospital-specific)
--- ============================================================
-CREATE TABLE IF NOT EXISTS hospital_holidays (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  hospital_id UUID REFERENCES vet_hospitals(id) ON DELETE CASCADE,
-  holiday_date DATE NOT NULL,
-  name VARCHAR(255) NOT NULL,
-  holiday_type VARCHAR(30) NOT NULL DEFAULT 'general'
-    CHECK (holiday_type IN ('general', 'hospital_specific', 'emergency_closure')),
-  is_full_day BOOLEAN DEFAULT true,
-  start_time VARCHAR(10),
-  end_time VARCHAR(10),
-  created_by UUID REFERENCES users(id),
-  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
+-- (27. the old platform holiday table was removed by migration 082; a holiday is one doctor's own day off in vet_date_overrides)
 
 -- Availability Indexes
 CREATE INDEX IF NOT EXISTS idx_vet_date_overrides_vet ON vet_date_overrides(veterinarian_id);
 CREATE INDEX IF NOT EXISTS idx_vet_date_overrides_date ON vet_date_overrides(override_date);
 CREATE INDEX IF NOT EXISTS idx_vet_blocked_slots_vet ON vet_blocked_slots(veterinarian_id);
 CREATE INDEX IF NOT EXISTS idx_vet_blocked_slots_date ON vet_blocked_slots(block_date);
-CREATE INDEX IF NOT EXISTS idx_hospital_holidays_date ON hospital_holidays(holiday_date);
-CREATE INDEX IF NOT EXISTS idx_hospital_holidays_hospital ON hospital_holidays(hospital_id);
 
 -- Availability Triggers
 DROP TRIGGER IF EXISTS update_vet_date_overrides_updated_at ON vet_date_overrides;
@@ -1256,10 +1238,6 @@ CREATE TRIGGER update_vet_date_overrides_updated_at BEFORE UPDATE ON vet_date_ov
 
 DROP TRIGGER IF EXISTS update_vet_blocked_slots_updated_at ON vet_blocked_slots;
 CREATE TRIGGER update_vet_blocked_slots_updated_at BEFORE UPDATE ON vet_blocked_slots
-  FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
-
-DROP TRIGGER IF EXISTS update_hospital_holidays_updated_at ON hospital_holidays;
-CREATE TRIGGER update_hospital_holidays_updated_at BEFORE UPDATE ON hospital_holidays
   FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
 
 -- ═══════════════════════════════════════════════════════════════════

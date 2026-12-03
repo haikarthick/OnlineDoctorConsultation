@@ -327,7 +327,7 @@ router.get('/vaccination-passport/animal/:animalId', authMiddleware, requireAnim
     );
     if (!rows[0]) return res.status(404).json({ success: false, message: 'Animal not found' });
     if (rows[0].owner_id !== authReq.userId) {
-      return res.status(403).json({ success: false, message: 'Access denied' });
+      return res.status(403).json({ success: false, message: 'Access denied', error: { message: 'Access denied', code: 'ACCESS_DENIED' } });
     }
   }
   const passport = await VaccineScheduleService.getAnimalPassport(req.params.animalId);
@@ -343,7 +343,7 @@ router.get('/vaccination-passport/compliance-summary', authMiddleware, asyncHand
   // animals. A vet used to get EVERY owner's compliance figures here.
   if (!isAdmin && enterpriseId) {
     if (!(await FarmAccessService.can(enterpriseId, { userId: authReq.userId!, role: authReq.userRole }, 'read'))) {
-      return res.status(403).json({ success: false, message: "You can see this farm's vaccination summary only if you are on its team. Ask the farm owner to add you." });
+      return res.status(403).json({ success: false, message: "You can see this farm's vaccination summary only if you are on its team. Ask the farm owner to add you.", error: { message: "You can see this farm's vaccination summary only if you are on its team. Ask the farm owner to add you.", code: 'VACC_FARM_TEAM_ONLY' } });
     }
   }
   const ownerId = isAdmin || enterpriseId ? undefined : authReq.userId;
@@ -362,7 +362,7 @@ router.get('/vaccination-passport/group/:groupId', authMiddleware, asyncHandler(
   // The farm's team (any farm role) or a vet with an appointment for the group; admin. A vet used to see any group.
   const access = await AnimalAccessService.checkGroup({ userId: authReq.userId!, role: authReq.userRole, roles: authReq.userRoles }, req.params.groupId, 'read');
   if (access.found && !access.allowed) {
-    return res.status(403).json({ success: false, message: "You can see this group's vaccinations only if you are on its farm team or have an appointment for it. Ask the farm owner." });
+    return res.status(403).json({ success: false, message: "You can see this group's vaccinations only if you are on its farm team or have an appointment for it. Ask the farm owner.", error: { message: "You can see this group's vaccinations only if you are on its farm team or have an appointment for it. Ask the farm owner.", code: 'VACC_GROUP_TEAM_ONLY' } });
   }
   const passport = await VaccineProtocolService.getGroupVaccinationPassport(req.params.groupId);
   res.json({ success: true, data: passport });
@@ -392,7 +392,7 @@ router.get('/vaccine-certificate-log/animal/:animalId', authMiddleware, requireA
       [req.params.animalId]
     );
     if (rows[0] && rows[0].owner_id !== authReq.userId) {
-      return res.status(403).json({ success: false, message: 'Access denied' });
+      return res.status(403).json({ success: false, message: 'Access denied', error: { message: 'Access denied', code: 'ACCESS_DENIED' } });
     }
   }
   const logs = await VaccineProtocolService.getCertificateLogs(req.params.animalId);

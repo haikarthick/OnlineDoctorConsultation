@@ -28,7 +28,7 @@ export class ReviewController {
       res.status(201).json({ success: true, data: review });
     } catch (err: any) {
       if (err.statusCode === 403) {
-        res.status(403).json({ success: false, error: err.message });
+        res.status(403).json({ success: false, message: err.message, error: { message: err.message, code: err.errorCode, ...(err.params && { params: err.params }) } });
       } else if (err.statusCode === 409) {
         res.status(409).json({ success: false, error: err.message });
       } else {

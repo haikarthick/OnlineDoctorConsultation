@@ -150,7 +150,7 @@ class PaymentOrchestrator {
     if (bookingRes.rows.length === 0) throw new NotFoundError('Booking', bookingId);
     const booking = bookingRes.rows[0];
     if (booking.pet_owner_id !== userId) {
-      throw new ForbiddenError('You can only pay for your own bookings');
+      throw new ForbiddenError('You can only pay for your own bookings', 'PAY_BOOKING_NOT_YOURS');
     }
     if (booking.status !== 'payment_pending') {
       throw new ValidationError(`This booking is not awaiting payment (status: ${booking.status}).`);
@@ -237,7 +237,7 @@ class PaymentOrchestrator {
     );
     if (payRes.rows.length === 0) throw new NotFoundError('Payment', paymentId);
     const p = payRes.rows[0];
-    if (p.user_id !== userId) throw new ForbiddenError('Not your payment');
+    if (p.user_id !== userId) throw new ForbiddenError('Not your payment', 'PAYMENT_NOT_YOURS');
     if (p.status === 'completed') return; // idempotent
     if (p.status !== 'pending') {
       throw new ValidationError(`Payment cannot be completed from status '${p.status}'.`);
@@ -268,7 +268,7 @@ class PaymentOrchestrator {
     );
     if (payRes.rows.length === 0) throw new NotFoundError('Payment', paymentId);
     const p = payRes.rows[0];
-    if (p.user_id !== userId) throw new ForbiddenError('Not your payment');
+    if (p.user_id !== userId) throw new ForbiddenError('Not your payment', 'PAYMENT_NOT_YOURS');
     if (p.status === 'completed') return; // idempotent (webhook may have won the race)
     if (p.gateway_order_id !== gatewayOrderId) {
       throw new ValidationError('Order mismatch for this payment.');
@@ -916,7 +916,7 @@ class PaymentOrchestrator {
     if (res.rows.length === 0) throw new NotFoundError('Payment', paymentId);
     const receipt = res.rows[0];
     if (receipt.userId !== requesterId && receipt.payeeId !== requesterId && requesterRole !== 'admin') {
-      throw new ForbiddenError('You do not have access to this receipt');
+      throw new ForbiddenError('You do not have access to this receipt', 'RECEIPT_NOT_YOURS');
     }
     return receipt;
   }

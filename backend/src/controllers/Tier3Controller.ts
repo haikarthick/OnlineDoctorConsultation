@@ -18,7 +18,7 @@ async function ensureAccess(req: Request, res: Response, enterpriseId: string): 
     return true;
   } catch (err: any) {
     if (err instanceof ForbiddenError) {
-      res.status(403).json({ success: false, message: err.message, error: { message: err.message } });
+      res.status(403).json({ success: false, message: err.message, error: { message: err.message, code: err.errorCode, ...(err.params && { params: err.params }) } });
       return false;
     }
     throw err;

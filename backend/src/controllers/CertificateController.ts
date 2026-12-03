@@ -7,7 +7,7 @@ import { ForbiddenError, ValidationError, NotFoundError } from '../utils/errors'
 // asyncHandler's generic 500 fallback doesn't swallow the real message.
 function rethrowServiceError(err: any): never {
   if (err instanceof Error && err.message === 'Certificate not found') throw new NotFoundError('Certificate');
-  if (err instanceof Error && err.message === 'Unauthorized') throw new ForbiddenError(err.message);
+  if (err instanceof Error && err.message === 'Unauthorized') throw new ForbiddenError(err.message, 'CERT_NOT_YOURS');
   throw new ValidationError(err?.message || 'Certificate operation failed');
 }
 
@@ -16,7 +16,7 @@ class CertificateController {
     const vetId = (req as any).userId;
     const role = (req as any).userRole;
     if (role !== 'veterinarian' && role !== 'admin') {
-      throw new ForbiddenError('Only veterinarians can create certificates');
+      throw new ForbiddenError('Only veterinarians can create certificates', 'CERT_VET_ONLY');
     }
     try {
       const cert = await CertificateService.create(vetId, req.body);
@@ -75,7 +75,7 @@ class CertificateController {
     const isOwner = cert.petOwnerId === userId;
     const isAdmin = role === 'admin';
     if (!isVet && !isOwner && !isAdmin) {
-      throw new ForbiddenError('Access denied');
+      throw new ForbiddenError('Access denied', 'CERT_NOT_YOURS');
     }
 
     res.json({ success: true, data: cert });
@@ -86,7 +86,7 @@ class CertificateController {
     const vetId = (req as any).userId;
     const role = (req as any).userRole;
     if (role !== 'veterinarian' && role !== 'admin') {
-      throw new ForbiddenError('Only veterinarians can update certificates');
+      throw new ForbiddenError('Only veterinarians can update certificates', 'CERT_VET_ONLY');
     }
     try {
       const cert = await CertificateService.update(id, vetId, role, req.body);
@@ -101,7 +101,7 @@ class CertificateController {
     const vetId = (req as any).userId;
     const role = (req as any).userRole;
     if (role !== 'veterinarian' && role !== 'admin') {
-      throw new ForbiddenError('Only veterinarians can issue certificates');
+      throw new ForbiddenError('Only veterinarians can issue certificates', 'CERT_VET_ONLY');
     }
     try {
       const cert = await CertificateService.issue(id, vetId, role);
@@ -116,7 +116,7 @@ class CertificateController {
     const vetId = (req as any).userId;
     const role = (req as any).userRole;
     if (role !== 'veterinarian' && role !== 'admin') {
-      throw new ForbiddenError('Only veterinarians can revoke certificates');
+      throw new ForbiddenError('Only veterinarians can revoke certificates', 'CERT_VET_ONLY');
     }
     const { reason } = req.body;
     if (!reason) {
@@ -135,7 +135,7 @@ class CertificateController {
     const vetId = (req as any).userId;
     const role = (req as any).userRole;
     if (role !== 'veterinarian' && role !== 'admin') {
-      throw new ForbiddenError('Only veterinarians can delete certificates');
+      throw new ForbiddenError('Only veterinarians can delete certificates', 'CERT_VET_ONLY');
     }
     try {
       await CertificateService.deleteDraft(id, vetId, role);

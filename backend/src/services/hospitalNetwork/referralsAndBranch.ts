@@ -65,7 +65,7 @@ import AnimalAccessService from '../AnimalAccessService';
       [data.networkId, data.createdBy]
     );
     if (callerMember.rows.length === 0) {
-      throw new ForbiddenError('You are not a member of this network');
+      throw new ForbiddenError('You are not a member of this network', 'NET_NOT_MEMBER');
     }
     await assertAnimalLinkedToNetwork(data.networkId, data.animalId, data.consultationId, data.createdBy, data.createdByRole);
 
@@ -108,7 +108,7 @@ import AnimalAccessService from '../AnimalAccessService';
       [referral.network_id, userId]
     );
     if (callerMember.rows.length === 0) {
-      throw new ForbiddenError('You are not authorized to update this referral');
+      throw new ForbiddenError('You are not authorized to update this referral', 'REFERRAL_NOT_YOURS');
     }
 
     const statusField = status === 'accepted' ? ', accepted_at = NOW()'
@@ -275,7 +275,7 @@ import AnimalAccessService from '../AnimalAccessService';
          LIMIT 1`,
         [networkId, createdById]
       );
-      if (accessCheck.rows.length === 0) throw new ForbiddenError('You do not have permission to create branch hospitals in this network');
+      if (accessCheck.rows.length === 0) throw new ForbiddenError('You do not have permission to create branch hospitals in this network', 'NET_BRANCH_CREATE_DENIED');
     }
 
     // Duplicate name check within the same network

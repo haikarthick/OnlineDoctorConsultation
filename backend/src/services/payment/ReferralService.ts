@@ -62,7 +62,7 @@ class ReferralService {
     if (bRes.rows.length === 0) throw new NotFoundError('Booking', bookingId);
     const booking = bRes.rows[0];
     if (booking.veterinarian_id !== fromVetId) {
-      throw new ForbiddenError('Only the booked doctor can refer this booking.');
+      throw new ForbiddenError('Only the booked doctor can refer this booking.', 'REFERRAL_BOOKED_DOCTOR_ONLY');
     }
     if (!['pending', 'confirmed'].includes(booking.status)) {
       throw new ValidationError(`Only pending or confirmed bookings can be referred (status: ${booking.status}).`);
@@ -118,7 +118,7 @@ class ReferralService {
     if (cRes.rows.length === 0) throw new NotFoundError('Consultation', consultationId);
     const c = cRes.rows[0];
     if (c.veterinarian_id !== fromVetId) {
-      throw new ForbiddenError('Only the consulting doctor can refer this consultation.');
+      throw new ForbiddenError('Only the consulting doctor can refer this consultation.', 'REFERRAL_CONSULTING_DOCTOR_ONLY');
     }
     if (c.status !== 'completed') {
       throw new ValidationError('Post-consultation referrals require a completed consultation.');
@@ -379,7 +379,7 @@ class ReferralService {
     );
     if (res.rows.length === 0) throw new NotFoundError('Referral', referralId);
     const r = res.rows[0];
-    if (r.pet_owner_id !== patientId) throw new ForbiddenError('This referral is not yours.');
+    if (r.pet_owner_id !== patientId) throw new ForbiddenError('This referral is not yours.', 'PAY_REFERRAL_NOT_YOURS');
     if (r.transfer_status !== 'offered') {
       throw new ValidationError(`This referral is no longer actionable (status: ${r.transfer_status}).`);
     }

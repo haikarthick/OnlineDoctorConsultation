@@ -6,7 +6,15 @@ const DEAD_LIST = DEAD_BOOKING_STATUSES.map((s) => `'${s}'`).join(', ');
  * (a vet who is on a farm team could otherwise book themselves and keep the access after being removed).
  */
 export const askedBookingSql = (b: string): string => `${b}.pet_owner_id <> ${b}.veterinarian_id`;
-export const liveBookingSql = (b: string): string => `(${b}.status NOT IN (${DEAD_LIST}) AND ${askedBookingSql(b)})`;
+/** How long a vet keeps access after a completed appointment. ONE number for every vet-access rule (FarmAccessService re-exports it). */
+export const VET_ACCESS_DAYS = 30;
+/**
+ * An appointment connects the vet to the animal and its owner only once it is CONFIRMED (and for VET_ACCESS_DAYS after it was completed).
+ * A pending request, a missed or cancelled one gives nothing: the owner has not been accepted yet, and nothing the vet does alone counts.
+ * This is the same window as FarmAccessService.consultingVetMayRead - keep the two in step.
+ */
+export const liveBookingSql = (b: string): string =>
+  `((${b}.status = 'confirmed' OR (${b}.status = 'completed' AND ${b}.updated_at >= NOW() - INTERVAL '${VET_ACCESS_DAYS} days')) AND ${askedBookingSql(b)})`;
 /** A consultation counts unless it was cancelled or the appointment it was opened from is dead. */
 export const liveConsultationSql = (c: string): string =>
   `(${c}.status <> 'cancelled' AND NOT EXISTS (SELECT 1 FROM bookings dead WHERE dead.id = ${c}.booking_id AND dead.status IN (${DEAD_LIST})))`;
@@ -19,7 +27,7 @@ export const liveConsultationSql = (c: string): string =>
  */
 export const grantingConsultationSql = (c: string): string =>
   `(${liveConsultationSql(c)} AND (${c}.created_by IS DISTINCT FROM ${c}.veterinarian_id OR EXISTS (SELECT 1 FROM bookings src
-      WHERE src.id = ${c}.booking_id AND ${askedBookingSql('src')}
+      WHERE src.id = ${c}.booking_id AND ${liveBookingSql('src')}
         AND (${c}.animal_id IS NULL OR src.animal_id = ${c}.animal_id) AND (${c}.group_id IS NULL OR src.group_id = ${c}.group_id))))`;
 
 /**

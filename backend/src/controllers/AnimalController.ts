@@ -72,7 +72,7 @@ export class AnimalController {
       const shared = !decision?.isPrivate
         && (await AnimalAccessService.check({ userId: req.userId!, role: req.userRole, roles: req.userRoles }, animal.id, 'read')).allowed;
       if (!shared && (req.userRole !== 'veterinarian' || !(networkGranted || await this.vetHasReasonToSee(req.userId as string, animal)))) {
-        throw new ForbiddenError('You can open this animal only if it is yours or you are booked for an appointment about it. Ask the owner to book you, or check that you opened the right animal.');
+        throw new ForbiddenError('You can open this animal only if it is yours or you have a confirmed appointment about it. Confirm the appointment, ask the owner to book you, or check that you opened the right animal.', 'ANIMAL_OPEN_NEEDS_BOOKING');
       }
     }
     res.json({ success: true, data: animal });
@@ -104,7 +104,7 @@ export class AnimalController {
       if (req.userRole !== 'admin') {
         const link = await database.query(`SELECT 1 WHERE ${vetClientSql('$1', '$2')}`, [req.userId, ownerId]);
         if (!link.rows.length) {
-          throw new ForbiddenError("You can see a client's animals only after they have booked you. Ask them to book an appointment, or search by the animal's ID card.");
+          throw new ForbiddenError("You can see a client's animals only after you have confirmed an appointment with them. Confirm their booking, or search by the animal's ID card.", 'CLIENT_ANIMALS_NEED_BOOKING');
         }
       }
       const result = await AnimalService.listAnimalsByOwner(ownerId, limit, offset);
@@ -153,7 +153,7 @@ export class AnimalController {
   async updateAnimal(req: AuthRequest, res: Response): Promise<void> {
     const animal = await AnimalService.getAnimal(req.params.id);
     if (animal.ownerId !== req.userId && req.userRole !== 'admin') {
-      throw new ForbiddenError('You do not have permission to update this animal');
+      throw new ForbiddenError('You do not have permission to update this animal', 'ANIMAL_UPDATE_DENIED');
     }
     // Veterinarians can only update their own animals (ownerId check above covers this)
     const placementTouched = req.body.groupId !== undefined || req.body.enterpriseId !== undefined;
@@ -180,7 +180,7 @@ export class AnimalController {
   async deleteAnimal(req: AuthRequest, res: Response): Promise<void> {
     const animal = await AnimalService.getAnimal(req.params.id);
     if (animal.ownerId !== req.userId && req.userRole !== 'admin') {
-      throw new ForbiddenError('You do not have permission to delete this animal');
+      throw new ForbiddenError('You do not have permission to delete this animal', 'ANIMAL_DELETE_DENIED');
     }
     // Veterinarians can only delete their own animals (ownerId check above covers this)
     await AnimalService.deleteAnimal(req.params.id);

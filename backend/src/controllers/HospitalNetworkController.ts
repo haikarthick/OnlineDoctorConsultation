@@ -50,7 +50,7 @@ class HospitalNetworkController {
   }
 
   async approveNetwork(req: AuthRequest, res: Response): Promise<void> {
-    if (req.userRole !== 'admin') throw new ForbiddenError('Only admins can approve hospital networks');
+    if (req.userRole !== 'admin') throw new ForbiddenError('Only admins can approve hospital networks', 'NET_APPROVE_ADMIN');
     await HospitalNetworkService.approveNetwork(req.params.id, req.userId!);
     // Notify network creator
     try {
@@ -279,7 +279,7 @@ class HospitalNetworkController {
       const result = await resolveNetworkAccess(networkId, userId, userRole);
       if (!result.allowed) throw new NotFoundError('Network', networkId);
       if (!actionOrRoles.includes(result.networkRole)) {
-        throw new ForbiddenError('Insufficient role for this action');
+        throw new ForbiddenError('Insufficient role for this action', 'ROLE_INSUFFICIENT');
       }
       return;
     }
@@ -287,7 +287,7 @@ class HospitalNetworkController {
     const result = await resolveNetworkAccess(networkId, userId, userRole, actionOrRoles);
     if (!result.allowed) {
       if (result.reason === 'not_member') throw new NotFoundError('Network', networkId);
-      throw new ForbiddenError('Insufficient role for this action');
+      throw new ForbiddenError('Insufficient role for this action', 'ROLE_INSUFFICIENT');
     }
   }
 }

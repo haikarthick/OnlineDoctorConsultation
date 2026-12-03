@@ -61,7 +61,7 @@ export async function ensureGroupAccess(req: Request, res: Response): Promise<st
   // The group's farm decides: any member may look; changing the head count, cycles or records needs a role
   // that records (a viewer or farm vet only looks). services/FarmAccessService.ts is the one rule.
   // A missing group answers exactly like one that is not yours (only an admin is told it is not there).
-  const refuse = (message: string) => { res.status(403).json({ success: false, message, error: { message } }); return null; };
+  const refuse = (message: string) => { res.status(403).json({ success: false, message, error: { message, code: 'FARM_NO_ACCESS' } }); return null; };
   if (!/^[0-9a-f-]{36}$/i.test(groupId)) return refuse(NO_ACCESS_MESSAGE);
   const g = await database.query(`SELECT enterprise_id FROM animal_groups WHERE id = $1`, [groupId]);
   if (!g.rows.length) {

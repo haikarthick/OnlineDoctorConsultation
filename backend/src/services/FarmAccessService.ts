@@ -1,5 +1,5 @@
 import database from '../utils/database';
-import { grantingConsultationSql, askedBookingSql } from './vetClientRule';
+import { grantingConsultationSql, askedBookingSql, VET_ACCESS_DAYS } from './vetClientRule';
 import { ForbiddenError, ValidationError } from '../utils/errors';
 
 /**
@@ -76,7 +76,7 @@ function refusalFor(role: FarmRole, action: FarmAction): { message: string; code
 export interface Actor { userId: string; role?: string }
 
 /** How long after an appointment is completed the booked vet may still read that animal's farm records. */
-export const VET_ACCESS_DAYS = 30;
+export { VET_ACCESS_DAYS };
 
 export const VET_NOT_BOOKED_MESSAGE =
   'Farm records are shared only with the vet who is booked for an appointment about this animal or group (and for 30 days after it ends). Ask the farm owner to book you for it.'; // keep the 30 in step with VET_ACCESS_DAYS

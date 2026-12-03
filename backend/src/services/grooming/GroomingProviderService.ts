@@ -56,7 +56,7 @@ class GroomingProviderService {
   private async requireManage(userId: string, providerId: string): Promise<ProviderRole> {
     const role = await this.resolveProviderAccess(userId, providerId);
     if (!role) throw new NotFoundError('GroomingProvider', providerId);
-    if (role === 'staff') throw new ForbiddenError('Manager or owner access required');
+    if (role === 'staff') throw new ForbiddenError('Manager or owner access required', 'GROOMING_MANAGER_ONLY');
     return role;
   }
 
