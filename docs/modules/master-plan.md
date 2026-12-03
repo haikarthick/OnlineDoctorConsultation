@@ -1,0 +1,67 @@
+# Master plan - every open item, in the order it will be done
+
+> **RESUME PROTOCOL (read this first after any restart, timeout or token expiry).**
+> 1. This file is the ONLY plan. Statuses here are the truth; chat history is not.
+> 2. Find the first package in Phase 1 whose Status is not `Done`. If one is `In progress`, continue it; the Resume log at the bottom says where it stopped.
+> 3. Before touching code: re-read the package's ledger rows in `docs/modules/*-ledger.md`, trace every consumer (all modules, roles, screens, farm types) and write the finding in the Resume log.
+> 4. After the work: follow the Definition of Done below, set the row(s) to Built with file and test evidence, set the package Status here, add a Resume log line, commit and push to `origin/develop` - in ONE commit.
+> 5. Never start Phase 2 until every Phase 1 package is `Done`. Phase 3 items wait for the owner.
+> 6. `frontend/src/guards/masterPlan.guard.test.ts` fails the build if an open ledger row is missing from this plan, a package says `Done` while a row is still Planned, or a package has no next step. A row cannot be forgotten.
+
+Owner rule (2026-12-03): first finish every open item, defect, issue and must-have; only then enhancements and nice-to-haves.
+Classification below is proposed by the team and can be changed by the owner; move a row between phases by editing this file.
+
+## Definition of Done (every package)
+1. Cross-module trace first: every consumer, role, screen and farm type (no species branches); one place per fact, no duplicate screens (first-time farmer, no training).
+2. Backend, frontend and i18n in all six locales (`frontend/src/locales`, never `public/locales`); no inline styles; page CSS scoped; refusals carry a code with a sentence in all six languages (add the code to `serverMessages.guard.test.ts`); no raw error text, no HTTP codes shown.
+3. Security: no cross-account access (H15), role matrix respected, network-hospital code untouched without owner approval.
+4. Tests: unit tests; a runtime journey in `backend/scripts/runtime-verify.js` (real database and server) with the refusal and nothing-changed checks; browser journeys at 390 px phone and desktop including empty, loading and error states.
+5. Gates, run alone: `tsc --noEmit` (backend and frontend), `eslint`, backend `jest`, frontend `vitest`, `npm run build`, then `node scripts/runtime-verify.js`; `--full` at the end of each package group (TEC-03).
+6. Ledger rows set to Built with evidence; this plan and the Resume log updated; one commit with the Co-Authored-By footer; push to `origin/develop`.
+
+## Phase 1 - Must have (defects, safety, gaps) - do in this order
+| WP | Title | Ledger rows | Status | Next step / acceptance | Depends on |
+|---|---|---|---|---|---|
+| WP-01 | Withdrawal data is always right (safety) | WDR-008, WDR-019, WDR-022, WDR-023, WDR-024, WDR-056, WDR-062, WDR-064 | Not started | One service answers every withdrawal question. Days-only unit with 0 distinct from "none"; cancel asks "last dose on"; animals joining/leaving a treated herd; sold or dead animals; herd and animal answers agree; old prescriptions say "label days not recorded". Decide WDR-062 (calendar vs recorded feed days: ledger says deliberately NOT built - confirm with owner, then mark Built or N/A) and WDR-064 (no second medicines list in the AI copilot). | - |
+| WP-02 | Withdrawal is shown where people decide | WDR-015, WDR-031, WDR-035, WDR-037, WDR-070, WDR-071, WDR-072 | Not started | Banner on animal and herd screens with what to do next; reminder the day before it ends (once per course); vet sees it inside the consultation; prescription print/PDF and one shared detail component; medical history rows from the one service; admin sees counts only. | WP-01 |
+| WP-03 | Withdrawal rollout and verification | WDR-081, WDR-084, WDR-087, WDR-090 | Not started | Long names in all 6 locales on a phone; decide the feature-flag question (D9) with the owner; browser sweep of banner and quick-entry screens for every gate role on phone and desktop; test the lazy Register page and bundle budget. | WP-02 |
+| WP-04 | Nutrition safety rails | NUT-039, NUT-088, NUT-191, NUT-193, NUT-196, NUT-201, NUT-211, NUT-217, NUT-228 | Not started | Medicines and withdrawal read by nutrition from the one withdrawal service; sheep never offered copper feed and unsafe checks never depend on a feed name; group age from hatch/birth and age at placement end to end; per-species body-condition thresholds; withdrawal shown beside rations; update the NUT-039/088/201 rows to say what is built. | WP-01 |
+| WP-05 | Nutrition: one source of truth per fact | NUT-042, NUT-047, NUT-049, NUT-058, NUT-166, NUT-179, NUT-183, NUT-200, NUT-203, NUT-226 | Not started | No duplicate entry screens; weight always through BodyMeasurementService; milk yield from recorded milk; ration adherence for animals and herds; suggested amount prefilled in Daily records; every write keeps the owning module audit trail; region read from the real address columns; non-ruminant farm animals recorded only in Daily records. | WP-04 |
+| WP-06 | Nutrition calculations and edge cases | NUT-071, NUT-077, NUT-126, NUT-127, NUT-129, NUT-132, NUT-143, NUT-199, NUT-204, NUT-205, NUT-206, NUT-207 | Not started | Plan self-corrects within bounds; growing-animal and allergy rules; lb and quintal; two people disagreeing on a plan; unknown adult weight; missing ingredient price; ration and cost per unit for ANY species; vet confirms sow, backyard flock and egg-mass values; horse stages and work levels; one basis per card; wording fixes. | WP-04 |
+| WP-07 | Nutrition screens, loops and integrations | NUT-004, NUT-005, NUT-006, NUT-012, NUT-014, NUT-020, NUT-021, NUT-023, NUT-102, NUT-107, NUT-116, NUT-120, NUT-121, NUT-175, NUT-176 | Not started | Every arrow of the closed loop works (profile to outcome); admin and corporate-admin loop; pharmacy diets and stock; nutrition consult on the booking state machine; alerts through AlertService; analytics and dashboard cards; copilot calls the engine (add the missing test); offline feeding log; phone quick entry; History tab and photo input; vet plan diff, decline and filters; pet-owner home card; health observation link. | WP-05, WP-06 |
+| WP-08 | Everything said in the person's language | NUT-134, NUT-209, NUT-214, NUT-227 | Not started | Nutrition messages, notifications and flag wording translated (about 50 sentences); diet prescription text in the user's language; native-speaker review of hi, kn, ml, ta, te (also the 113 refusal codes); audit and code every non-403 server message (TEC-02); Indic-script marketplace search (TEC-08). | - |
+| WP-09 | Technical hardening and verification | - | Not started | TEC-03 to TEC-07 (no ledger rows). Closes Phase 1: all gates green, full browser suite clean, plan rows all Done. | WP-01 to WP-08 |
+
+## Phase 2 - Enhancements (only after Phase 1 is Done)
+| WP | Title | Ledger rows | Status | Next step / acceptance | Depends on |
+|---|---|---|---|---|---|
+| EN-01 | Buyer view of batch traceability | ORPH-136 | Enhancement | Not critical and does not affect users' functions today (owner decision 2026-12-03). Plan purpose, pros and cons for end users first. | Phase 1 done |
+| EN-02 | Nutrition AI, photo, voice and risk models | NUT-064, NUT-078, NUT-079, NUT-081, NUT-082, NUT-089, NUT-148 | Enhancement | Photo body-condition assist, label/voice extraction, vet summary, risk scorers after enough labels, recalls feed; flags nutrition.photo_bcs and nutrition.risk_ml. | Phase 1 done |
+| EN-03 | Nutrition outputs and performance | NUT-022, NUT-096, NUT-098, NUT-146, NUT-185 | Enhancement | Methane per kg milk (labelled estimate), cache by version, nightly summaries, plan PDF, derived feed waste. | Phase 1 done |
+| EN-04 | Ecosystem and research bets | NUT-150, NUT-151 | Enhancement | Price discovery, Bharat Pashudhan/INAPH interop, FPO dashboards, voice logging, digital twin, IoT feeders, barcode, fodder calendar. | Phase 1 done |
+| EN-05 | Marketplace and farm enhancements | - | Enhancement | Map view and near-me search (TEC-09); on-device video transcode and automated video moderation (TEC-10). | Phase 1 done |
+
+## Phase 3 - Waiting for the owner
+| WP | Title | Ledger rows | Status | Next step / acceptance | Depends on |
+|---|---|---|---|---|---|
+| OG-01 | Licensed nutrient data and permissioned sources | NUT-072, NUT-074, NUT-140, NUT-141, NUT-158, NUT-163 | Blocked (owner) | Waits for the owner's permission letters (WSAVA, FEDIAF, AAFCO, NRC, NASEM, Feedipedia, ICAR). Team may prepare the licence register (NUT-140) from open sources. | Owner |
+| OG-02 | Commercial and network-hospital scope | NUT-018, NUT-019, NUT-024, NUT-149, NUT-161, WDR-055 | Blocked (owner) | Owner decided free for everyone and no network-hospital changes for now; WDR-055 (network prescriptions on the same service) needs the owner's approval first (change-protected zone). | Owner |
+| OG-03 | Parked by the owner | - | Blocked (owner) | TEC-11: set the Render deploy-hook secret only if auto-deploy of the dev service stalls (owner parked it). | Owner |
+
+## Items that are not ledger rows
+| ID | Package | Item | Status |
+|---|---|---|---|
+| TEC-01 | WP-08 | Native-speaker review of the Hindi, Tamil, Telugu, Malayalam and Kannada sentences (refusals, nutrition, import) - I wrote them without one. | Not started |
+| TEC-02 | WP-08 | Audit every non-403 server message (validation, not found, conflict, 500 text) and give each a code and a 6-language sentence; extend the guard test. | Not started |
+| TEC-03 | WP-09 | Re-run the complete browser suite (`node scripts/runtime-verify.js --full`) at the end of each Phase 1 package and once more at the end of Phase 1. | Not started |
+| TEC-04 | WP-09 | Real Android phone hand-test checklist (camera, video, offline, long Tamil/Malayalam/Kannada words) - written and run with the owner. | Not started |
+| TEC-05 | WP-09 | ORPH-243 upload clean-up: add a runtime journey (it is unit-tested only) or record the decision to keep it unit-only. | Not started |
+| TEC-06 | WP-09 | Confirm CI runs the real-database runtime check on every push to develop and that it gates the deploy; the local pre-push skips it. | Not started |
+| TEC-07 | WP-09 | Farm management leftovers (due items through notifications, calf on birth, pregnancy-check and dry-off reminders): re-verify the current state first - the notes may be out of date - then build what is really missing. | Not started |
+| TEC-08 | WP-08 | Marketplace search for Indic scripts (it uses the English text-search configuration). | Not started |
+| TEC-09 | EN-05 | Marketplace map view and near-me search. | Not started |
+| TEC-10 | EN-05 | Marketplace video: transcode on the device and automated moderation. | Not started |
+| TEC-11 | OG-03 | RENDER_DEPLOY_HOOK_DEV secret: owner parked it; set it only if Render auto-deploy of the dev service stalls. | Not started |
+
+## Resume log (append one line per work session; newest last)
+- 2026-12-03: plan created from 96 open ledger rows (nutrition, withdrawal, orphans) plus 11 technical items. Orphan plan itself is complete (ORPH-136 moved to EN-01 by owner decision). Nothing in Phase 1 has been started; first package is WP-01.
