@@ -10,17 +10,22 @@ const save = vi.fn()
 const saveEvent = vi.fn()
 const list = vi.fn()
 const listFeeds = vi.fn()
+const nutritionOverview = vi.fn()
+const groupFeeding = vi.fn()
+const groupRation = vi.fn()
+let nutritionOn = false
 vi.mock('../../services/api', () => ({
   default: {
     saveFarmRecord: (...a: unknown[]) => save(...a), saveGroupEvent: (...a: unknown[]) => saveEvent(...a), listFarmRecords: (...a: unknown[]) => list(...a),
     listFeeds: (...a: unknown[]) => listFeeds(...a),
+    nutritionOverview: (...a: unknown[]) => nutritionOverview(...a), groupFeeding: (...a: unknown[]) => groupFeeding(...a), groupRation: (...a: unknown[]) => groupRation(...a),
     // the withdrawal banner and the medicated-feed hint: nothing held back, no course running
     animalWithdrawal: () => Promise.resolve({ data: null }), getGroupWithdrawal: () => Promise.resolve({ data: null }), feedCourses: () => Promise.resolve({ data: [] }),
   },
 }))
 vi.mock('../../context/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u1', role: 'farmer' } }) }))
 vi.mock('../../context/SettingsContext', () => ({ useSettings: () => ({ formatCurrency: (n: number) => `Rs${n}` }) }))
-vi.mock('../../hooks/useNutritionEnabled', () => ({ useNutritionEnabled: () => ({ enabled: false, loading: false }) }))
+vi.mock('../../hooks/useNutritionEnabled', () => ({ useNutritionEnabled: () => ({ enabled: nutritionOn, loading: false }) }))
 
 const ENTRIES: Record<string, any> = {
   milk: { code: 'milk', kind: 'daily', label: 'Milk', labelKey: null, icon: 'M', unit: 'L', fields: [{ key: 'session', type: 'choice', options: ['am', 'pm'], required: true }, { key: 'quantity', type: 'number', required: true }] },
@@ -45,6 +50,7 @@ const pond: RecordSubject = { ...cow, kind: 'group', id: 'g1', name: 'Pond 1', s
 
 beforeEach(() => {
   vi.clearAllMocks()
+  nutritionOn = false
   list.mockResolvedValue({ data: { items: [] } })
   listFeeds.mockResolvedValue({ data: { items: [
     { id: 'f1', feedName: 'Cattle feed', unit: 'bag', currentStock: 4, stockKg: 200, costPerKg: 25, ingredientId: null },
@@ -143,6 +149,52 @@ describe('RecordEntrySheet', () => {
     expect(screen.getByText(/farmRecords.feedCost/)).toBeInTheDocument()
     fireEvent.click(screen.getByText('farmRecords.save'))
     await waitFor(() => expect(save).toHaveBeenCalledWith({ enterpriseId: 'e1', recordType: 'feed', recordDate: '2026-11-10', animalId: 'a1', quantity: 12, feedId: 'f1' }))
+  })
+
+  // NUT-203: the feed entry shows today's suggested amount from the nutrition engine, one tap away, and never fills it in silently
+  describe("feed entry shows today's suggested amount (NUT-203)", () => {
+    const stockWithIngredient = () => listFeeds.mockResolvedValue({ data: { items: [
+      { id: 'f2', feedName: 'Wheat bran', unit: 'bag', currentStock: 9, stockKg: 450, costPerKg: 20, ingredientId: 'ing1' },
+    ] } })
+
+    it('an animal on a ration is shown the amount for the chosen feed; one tap fills it and nothing is filled before', async () => {
+      nutritionOn = true
+      stockWithIngredient()
+      nutritionOverview.mockResolvedValue({ data: { plan: { items: [{ ingredientId: 'ing1', amountPerDay: 3.46 }] } } })
+      applicable = [{ code: 'feed', kind: 'daily', unit: 'kg', subjects: ['animal', 'group'] }]
+      render(<RecordEntrySheet subject={cow} date="2026-11-10" records={[]} onClose={() => {}} onSaved={() => {}} />)
+      fireEvent.click(await screen.findByText('Wheat bran (9 bag)'))
+      expect(await screen.findByText(/farmRecords.suggestedToday/)).toBeInTheDocument()
+      expect((screen.getByLabelText('Feed') as HTMLInputElement).value).toBe('')
+      fireEvent.click(await screen.findByText('3.5'))
+      expect((screen.getByLabelText('Feed') as HTMLInputElement).value).toBe('3.5')
+    })
+
+    it('a herd on a feeding table is shown the table amount for today', async () => {
+      nutritionOn = true
+      stockWithIngredient()
+      groupFeeding.mockResolvedValue({ data: { status: 'ok', today: { status: 'ok', kgPerDay: 42 } } })
+      applicable = [{ code: 'feed', kind: 'daily', unit: 'kg', subjects: ['animal', 'group'] }]
+      render(<RecordEntrySheet subject={pond} date="2026-11-10" records={[]} onClose={() => {}} onSaved={() => {}} />)
+      fireEvent.click(await screen.findByText('Wheat bran (9 bag)'))
+      expect(await screen.findByText(/farmRecords.suggestedToday/)).toBeInTheDocument()
+    })
+
+    it('no suggestion is shown when nutrition is off or the feed is not in the ration', async () => {
+      stockWithIngredient()
+      applicable = [{ code: 'feed', kind: 'daily', unit: 'kg', subjects: ['animal', 'group'] }]
+      const off = render(<RecordEntrySheet subject={cow} date="2026-11-10" records={[]} onClose={() => {}} onSaved={() => {}} />)
+      fireEvent.click(await screen.findByText('Wheat bran (9 bag)'))
+      expect(nutritionOverview).not.toHaveBeenCalled()
+      expect(screen.queryByText(/farmRecords.suggestedToday/)).toBeNull()
+      off.unmount()
+      nutritionOn = true
+      nutritionOverview.mockResolvedValue({ data: { plan: { items: [{ ingredientId: 'other', amountPerDay: 2 }] } } })
+      render(<RecordEntrySheet subject={cow} date="2026-11-10" records={[]} onClose={() => {}} onSaved={() => {}} />)
+      fireEvent.click(await screen.findByText('Wheat bran (9 bag)'))
+      await waitFor(() => expect(nutritionOverview).toHaveBeenCalled())
+      expect(screen.queryByText(/farmRecords.suggestedToday/)).toBeNull()
+    })
   })
 
   it('feed: more than is in stock is said before saving', async () => {

@@ -171,6 +171,13 @@ export function matchesUnsafe(text: string, terms: string[]): boolean {
  * A flock / pig batch / pond fed well below or above its feeding table over the last week. Only judged when enough
  * days are recorded - a farmer who records twice a week is not told the animals are starving.
  */
+export function evaluateRationFeed(input: { plannedKgPerDay: number; recorded: Array<{ date: string; kg: number }>; now?: Date }): RiskFlag[] {
+  // A ration is one amount every day: each recorded day is judged against that amount (NUT-179), by the same rule as a feeding table.
+  const suggestedByDay = new Map<string, number>();
+  for (const r of input.recorded) suggestedByDay.set(r.date.slice(0, 10), input.plannedKgPerDay);
+  return evaluateGroupFeed({ suggestedByDay, recorded: input.recorded, now: input.now });
+}
+
 export function evaluateGroupFeed(input: {
   /** What the table said for each day (date -> kg): each recorded day is judged against ITS OWN day's table value. */
   suggestedByDay: Map<string, number>;

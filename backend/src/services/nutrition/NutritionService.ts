@@ -18,7 +18,7 @@ import {
 import { missingFacts, canCalculate, type AnimalFacts } from './engine/facts';
 import { companionEnergy, EnergyInputError, type EnergyFactorRow, type CompanionEnergyResult } from './engine/companionEnergy';
 import { portions, type PortionFood, type PortionResult } from './engine/portions';
-import { evaluateRisks, matchesUnsafe, type RiskFlag } from './engine/rules';
+import { evaluateRisks, evaluateRationFeed, matchesUnsafe, type RiskFlag } from './engine/rules';
 
 /**
  * The nutrition module's business logic (docs/NUTRITION_PLAN.md). Rules it keeps:
@@ -149,6 +149,7 @@ class NutritionService {
   async overview(animalId: string, caller: Caller): Promise<any> {
     const access = await NutritionAccess.forAnimal(animalId, caller, 'read');
     const { facts, measurements } = await this.loadFacts(animalId);
+    if (facts.model === 'ruminant_dm' || facts.model === 'equine_dm') await this.syncRationFeed(animalId).catch(err => logger.warn('Ration feeding check failed', { animalId, error: err.message }));
     const [plan, pendingPlan, feeding, flags, unsafe, herd] = await Promise.all([
       this.activePlan(animalId),
       this.pendingPlan(animalId),
@@ -837,6 +838,36 @@ class NutritionService {
     if (r.rows[0]?.inserted) await NutritionNotifier.flagRaised({ animalId }, { id: r.rows[0].id, type: flag.type, severity: flag.severity });
   }
 
+  /**
+   * NUT-179: an animal on a ration (cattle, buffalo, goat, sheep, horse) fed well below or above that ration over the last
+   * week, judged from the feed recorded in Daily records. Needs enough recorded days; a farmer who records twice a week is
+   * not told the animal is starving. Herds are judged the same way in GroupFeedingService.
+   */
+  async rationFeedFlags(animalId: string): Promise<RiskFlag[]> {
+    const plan = await database.query(
+      `SELECT COALESCE(SUM(i.amount_per_day), 0) AS kg FROM nutrition_plans p JOIN nutrition_plan_items i ON i.plan_id = p.id
+        WHERE p.animal_id = $1 AND p.status = 'active' AND p.nutrition_model IN ('ruminant_dm', 'equine_dm') AND i.unit = 'kg'`, [animalId]);
+    const planned = num(plan.rows[0]?.kg);
+    if (!planned || planned <= 0) return [];
+    const rec = await database.query(
+      `SELECT record_date::text AS date, SUM(quantity) AS kg FROM farm_daily_records
+        WHERE animal_id = $1 AND record_type = 'feed' AND record_date >= CURRENT_DATE - 7 AND quantity IS NOT NULL GROUP BY record_date`, [animalId]);
+    return evaluateRationFeed({ plannedKgPerDay: planned, recorded: rec.rows.map((r: any) => ({ date: String(r.date), kg: num(r.kg) || 0 })) });
+  }
+
+  /** Refreshes only the ration-feeding alert of one animal (read screens call this so a fresh record is reflected). */
+  async syncRationFeed(animalId: string): Promise<void> {
+    const flags = await this.rationFeedFlags(animalId);
+    for (const f of flags) await this.upsertFlag(animalId, f);
+    const closed = await database.query(
+      `UPDATE nutrition_risk_flags SET status = 'resolved', updated_at = NOW()
+        WHERE animal_id = $1 AND status = 'open' AND flag_type IN ('feed_below_need', 'feed_above_need') AND NOT (flag_type = ANY($2::text[]))
+        RETURNING id, animal_id, group_id, flag_type, severity, rule_version, params`,
+      [animalId, flags.map(f => f.type)]
+    );
+    for (const row of closed.rows) await recordOutcome(row, 'resolved', null);
+  }
+
   /** Re-runs the rules for one animal: refreshes what still applies, closes what no longer does. */
   async evaluateFlags(animalId: string): Promise<RiskFlag[]> {
     // An animal that is sold, has died, was transferred, lost or retired has no food plan to follow and raises no alerts.
@@ -858,6 +889,7 @@ class NutritionService {
       feeding7d: feeding.last7.days > 0 ? { mealKcal: feeding.last7.mealKcal, treatKcal: feeding.last7.treatKcal } : null,
       conditions: measurements.filter(m => m.bcs9 !== null).map(m => ({ bcs9: m.bcs9 as number, at: m.recordedAt })),
     });
+    flags.push(...await this.rationFeedFlags(animalId));
     for (const f of flags) await this.upsertFlag(animalId, f);
     const keep = flags.map(f => f.type);
     const closed = await database.query(

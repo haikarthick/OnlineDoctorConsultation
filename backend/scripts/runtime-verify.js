@@ -1809,6 +1809,20 @@ async function http(method, url, body, token) {
             if (saved.status >= 300) problems.push(`save the herd ration: HTTP ${saved.status} ${msgOf(saved).slice(0, 100)}`);
             const member = await http('GET', `${apiBase}/nutrition/animals/${cow}`, null, farmer);
             if (!member.json?.data?.herdPlan?.id || !member.json?.data?.herdName) problems.push(`the herd's ration is not shown on a member animal (HTTP ${member.status})`);
+            // NUT-179: feed recorded for the herd well below its saved ration raises the herd alert; feeding to the ration closes it
+            const herdKg = Number(psqlJson('verifydb', `SELECT COALESCE(SUM((l->>'kgAsFedPerDay')::numeric), 0) AS n FROM ${SCHEMA}.nutrition_plans p, jsonb_array_elements(p.result->'herd'->'lines') l WHERE p.group_id = '${herd}' AND p.status = 'active'`)[0]?.n);
+            if (!(herdKg > 0)) problems.push('[herd adherence] the saved herd ration has no herd total, so the adherence check cannot run');
+            else {
+              for (let d = 1; d <= 5; d++) await http('POST', `${apiBase}/farm-records`, { enterpriseId: ent, recordType: 'feed', groupId: herd, quantity: Math.round(herdKg * 0.3 * 10) / 10, recordDate: new Date(Date.now() - d * 86400000).toISOString().slice(0, 10) }, farmer);
+              await http('GET', `${apiBase}/nutrition/groups/${herd}/feeding`, null, farmer);
+              const open1 = psqlJson('verifydb', `SELECT flag_type FROM ${SCHEMA}.nutrition_risk_flags WHERE group_id = '${herd}' AND status = 'open'`).map(r => r.flag_type);
+              if (!open1.includes('feed_below_need')) problems.push(`[herd adherence] 5 days at 30% of the herd ration (${herdKg} kg/day) must raise feed_below_need, open flags: ${JSON.stringify(open1)}`);
+              psql('verifydb', `DELETE FROM ${SCHEMA}.farm_daily_records WHERE group_id = '${herd}' AND record_type = 'feed'`);
+              for (let d = 1; d <= 5; d++) await http('POST', `${apiBase}/farm-records`, { enterpriseId: ent, recordType: 'feed', groupId: herd, quantity: herdKg, recordDate: new Date(Date.now() - d * 86400000).toISOString().slice(0, 10) }, farmer);
+              await http('GET', `${apiBase}/nutrition/groups/${herd}/feeding`, null, farmer);
+              const open2 = psqlJson('verifydb', `SELECT flag_type FROM ${SCHEMA}.nutrition_risk_flags WHERE group_id = '${herd}' AND status = 'open'`).map(r => r.flag_type);
+              if (open2.includes('feed_below_need') || open2.includes('feed_above_need')) problems.push('[herd adherence] feeding the herd to its ration must close the feeding alert');
+            }
           }
         }
 
@@ -3664,6 +3678,22 @@ async function http(method, url, body, token) {
             if (afterRec?.milkSource !== 'recorded' || Math.abs((afterRec?.milkLitresPerDay || 0) - 9) > 0.1) problems.push(`[9 milk] with 9 L/day recorded in the last 7 days the ration must use the RECORDED milk over the typed 5 L: milkSource ${afterRec?.milkSource}, milkLitresPerDay ${afterRec?.milkLitresPerDay}`);
             if (Math.abs((typedOver?.milkLitresPerDay || 0) - 20) > 0.1) problems.push(`[9 milk] a yield typed in the ration form (20 L) should be used for that calculation, got ${typedOver?.milkLitresPerDay}`);
             notes.push(`MILK YIELD: profile avg typed 5 L; ration preview with no recorded milk used ${typed?.milkLitresPerDay} L (source ${typed?.milkSource}); after ${recMilk} L of milk recorded in Daily records over 3 days (9 L/day) the preview used ${afterRec?.milkLitresPerDay} L (source ${afterRec?.milkSource}); a typed 20 L in the ration form was used as ${typedOver?.milkLitresPerDay} L; the profile avg_daily_milk_litres stayed ${profileNow} until the ration was SAVED with 20 L, then became ${profileAfterSave} (the typed value is written back to the profile, so the profile can drift from the recorded 9 L/day)`);
+            // NUT-200: a cow dried off yesterday is no longer fed for milk, even with milk recorded in the last 7 days
+            psql('verifydb', `UPDATE ${S}.animals SET dry_off_date = CURRENT_DATE - 1 WHERE id = '${mc}'`);
+            const dried = (await http('POST', `${apiBase}/nutrition/animals/${mc}/ration/preview`, noMilkBody, tom.token)).json?.data;
+            if (Number(dried?.milkLitresPerDay || 0) !== 0) problems.push(`[9 milk] a cow dried off yesterday must be fed as dry (0 L), got ${dried?.milkLitresPerDay} L (source ${dried?.milkSource})`);
+            // NUT-179: feed recorded well below the saved ration over 5 days raises the alert on the animal, and closes it when fed to the ration
+            const planKg = Number(rows(`SELECT COALESCE(SUM(i.amount_per_day), 0) AS n FROM ${S}.nutrition_plan_items i JOIN ${S}.nutrition_plans p ON p.id = i.plan_id WHERE p.animal_id = '${mc}' AND p.status = 'active'`)[0]?.n);
+            if (!(planKg > 0)) problems.push('[9 adherence] the saved ration for the milk cow is not active, so the adherence check cannot run');
+            else {
+              for (let d = 1; d <= 5; d++) await http('POST', `${apiBase}/farm-records`, { enterpriseId: ent, recordType: 'feed', animalId: mc, quantity: Math.round(planKg * 0.3 * 10) / 10, recordDate: iso(-d) }, tom.token);
+              const low = (await http('GET', `${apiBase}/nutrition/animals/${mc}`, null, tom.token)).json?.data;
+              if (!(low?.flags || []).some(f => f.type === 'feed_below_need')) problems.push(`[9 adherence] 5 days at 30% of the ration (${planKg} kg/day) must raise feed_below_need; flags: ${JSON.stringify((low?.flags || []).map(f => f.type))}`);
+              psql('verifydb', `DELETE FROM ${S}.farm_daily_records WHERE animal_id = '${mc}' AND record_type = 'feed'`);
+              for (let d = 1; d <= 5; d++) await http('POST', `${apiBase}/farm-records`, { enterpriseId: ent, recordType: 'feed', animalId: mc, quantity: planKg, recordDate: iso(-d) }, tom.token);
+              const ok2 = (await http('GET', `${apiBase}/nutrition/animals/${mc}`, null, tom.token)).json?.data;
+              if ((ok2?.flags || []).some(f => f.type === 'feed_below_need' || f.type === 'feed_above_need')) problems.push('[9 adherence] fed exactly to the ration for 5 days must close the feeding alert');
+            }
           }
         }
       }

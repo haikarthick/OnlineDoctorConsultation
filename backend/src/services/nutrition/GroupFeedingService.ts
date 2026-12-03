@@ -4,7 +4,7 @@ import { ForbiddenError, NotFoundError, ValidationError, CodedError } from '../.
 import AnimalAccessService from '../AnimalAccessService';
 import { ANIMAL_NO_ACCESS_MESSAGE } from '../AnimalAccessService';
 import { groupDailyFeed, fcr, type FeedingCurveRow, type TemperatureFactor } from './engine/groupFeeding';
-import { evaluateGroupFeed, type RiskFlag } from './engine/rules';
+import { evaluateGroupFeed, evaluateRationFeed, type RiskFlag } from './engine/rules';
 import { RULE_VERSION } from './engine/models';
 import { recordOutcome } from './NutritionService';
 
@@ -41,6 +41,7 @@ class GroupFeedingService {
     // per-head table - the card hands over to the herd ration instead of saying "no table".
     const m = await database.query(`SELECT nutrition_model FROM master_species WHERE code = $1`, [grp.species]);
     if (['ruminant_dm', 'equine_dm'].includes(m.rows[0]?.nutrition_model)) {
+      await this.syncHerdRationFeed(groupId).catch(() => { /* an alert failure must not hide the card */ });
       return { status: 'herd_ration' as const, group: this.groupInfo(grp), model: m.rows[0].nutrition_model as string };
     }
 
@@ -148,6 +149,25 @@ class GroupFeedingService {
       flags: flags.rows.map((x: any) => ({ id: x.id, type: x.flag_type, severity: x.severity, params: x.params || {} })),
       canAct: access.via === 'admin' || (await AnimalAccessService.checkGroup(caller, groupId, 'write')).allowed,
     };
+  }
+
+  /**
+   * NUT-179: a herd on a ration fed well below or above it over the last week (feed recorded for the herd in Daily records,
+   * against the herd total of the active ration). Same rule and same alerts as a feeding table.
+   */
+  async syncHerdRationFeed(groupId: string): Promise<void> {
+    const plan = await database.query(
+      `SELECT result->'herd'->'lines' AS lines FROM nutrition_plans WHERE group_id = $1 AND status = 'active' AND nutrition_model IN ('ruminant_dm', 'equine_dm') ORDER BY created_at DESC LIMIT 1`, [groupId]);
+    const lines: Array<{ kgAsFedPerDay?: number }> = Array.isArray(plan.rows[0]?.lines) ? plan.rows[0].lines : [];
+    const planned = lines.reduce((s, l) => s + (Number(l.kgAsFedPerDay) || 0), 0);
+    let flagged: RiskFlag[] = [];
+    if (planned > 0) {
+      const rec = await database.query(
+        `SELECT record_date::text AS date, SUM(quantity) AS kg FROM farm_daily_records
+          WHERE group_id = $1 AND record_type = 'feed' AND record_date >= CURRENT_DATE - 7 AND quantity IS NOT NULL GROUP BY record_date`, [groupId]);
+      flagged = evaluateRationFeed({ plannedKgPerDay: planned, recorded: rec.rows.map((r: any) => ({ date: String(r.date), kg: num(r.kg) || 0 })) });
+    }
+    await this.syncFeedFlags(groupId, flagged);
   }
 
   /** Raise / refresh the herd feed alerts that apply now and close the ones that no longer do (with an outcome label). */
