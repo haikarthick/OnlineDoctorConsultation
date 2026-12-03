@@ -862,6 +862,18 @@ async function http(method, url, body, token) {
           await http('DELETE', `${apiBase}/marketplace/listings/${listingId}`, null, sTok);
         }
       }
+      // TEC-08: the English text index cannot stem Indian scripts, so part of a word must still be found
+      for (const [lang, title, part] of [['Tamil', 'நாட்டுமாட்டுத்தீவனம் விற்பனைக்கு', 'மாட்டுத்'], ['Hindi', 'पशुआहार बिक्री के लिए', 'आहार']]) {
+        if (!sTok || !bTok) break;
+        const made = await http('POST', `${apiBase}/marketplace/listings`, { title, description: 'runtime verification', category: 'feed', listingType: 'fixed_price', price: 100, quantity: 1, unit: 'kg', species: 'cattle', contactPhone: '9876543210', state: 'Kerala', district: 'Thrissur', pincode: '680001' }, sTok);
+        const id = made.json?.data?.id || made.json?.data?.listing?.id;
+        if (!id) { problems.push(`[${lang}] create listing: HTTP ${made.status} ${JSON.stringify(made.json || {}).slice(0, 160)}`); continue; }
+        for (const [name, url, tok] of [['signed-in', 'marketplace/listings', bTok], ['public', 'public/marketplace/listings', undefined]]) {
+          const r = await http('GET', `${apiBase}/${url}?search=${encodeURIComponent(part)}`, null, tok);
+          if (!(r.json?.data?.items || []).some(l => l.id === id)) problems.push(`[${lang}] the ${name} search for part of a word did not find the listing (HTTP ${r.status})`);
+        }
+        await http('DELETE', `${apiBase}/marketplace/listings/${id}`, null, sTok);
+      }
       const sqlErrs = serverLog.slice(mark).split('\n').filter(l => /error|ERROR/.test(l) && /marketplace|syntax|column|relation|parameter/i.test(l)).map(l => l.replace(/\x1b\[[0-9;]*m/g, '').slice(-200));
       if (problems.length || sqlErrs.length) fail('The marketplace misbehaves on the real schema.', [...problems, ...sqlErrs]);
       else ok('filters, search aliases, privacy and reveal verified');
@@ -7505,6 +7517,10 @@ async function http(method, url, body, token) {
 
         // VERIFY_E2E_GREP narrows the browser run (e.g. while developing a spec); default is @critical.
         step(`PHASE 7  Browser journeys (${FULL ? 'FULL e2e suite' : 'critical journeys'} vs the real SPA)`);
+        // @critical is a handful of journeys; --full is 500+ tests on a single worker and takes well over
+        // an hour. Overridable via VERIFY_E2E_TIMEOUT_MS.
+        const e2eTimeout = Number(process.env.VERIFY_E2E_TIMEOUT_MS) || (FULL ? 3 * 3600000 : 1800000);
+        const e2eStarted = Date.now();
         try {
           // --retries=0: a gate must be deterministic. Retries would hide a genuinely flaky
           // journey behind a green tick, which is how a check stops being trustworthy.
@@ -7514,9 +7530,7 @@ async function http(method, url, body, token) {
           const cli = path.join(FRONTEND, 'node_modules', '@playwright', 'test', 'cli.js');
           await runAsync(process.execPath, [cli, 'test', ...(process.env.VERIFY_E2E_GREP ? ['--grep', process.env.VERIFY_E2E_GREP] : FULL ? [] : ['--grep', '@critical']), '--reporter', 'list,json', '--retries=0', `--workers=${process.env.VERIFY_E2E_WORKERS || 1}`], {
             cwd: FRONTEND,
-            // @critical is a handful of journeys; --full is 462 tests on a single worker and
-            // needs far longer. Overridable via VERIFY_E2E_TIMEOUT_MS.
-            timeout: Number(process.env.VERIFY_E2E_TIMEOUT_MS) || (FULL ? 3600000 : 1800000),
+            timeout: e2eTimeout,
             env: { ...process.env, PLAYWRIGHT_JSON_OUTPUT_NAME: path.join(FRONTEND, 'test-results', 'last-run.json'), E2E_BASE_URL: `http://127.0.0.1:${port}`, CI: '1', SWEEP_ACCOUNTS: JSON.stringify(sweepAccounts), NUTRI_FIXTURES: JSON.stringify(globalThis.__nutriFixtures || null) },
           });
           ok('registration, shell render, i18n, password toggle, whole-app sweep');
@@ -7538,6 +7552,9 @@ async function http(method, url, body, token) {
               alive = r.status === 200;
             } catch { alive = false; }
             lines.push('');
+            if (Date.now() - e2eStarted >= e2eTimeout) {
+              lines.push(`THE RUN WAS STOPPED at the ${Math.round(e2eTimeout / 60000)}-minute limit: the tests after the last line above NEVER RAN (VERIFY_E2E_TIMEOUT_MS).`);
+            }
             lines.push(alive
               ? 'Server was still healthy after the run - this is an app/test failure.'
               : 'SERVER WAS NOT RESPONDING after the run - the failures above are a symptom, not the cause.');

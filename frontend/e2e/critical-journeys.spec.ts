@@ -193,7 +193,7 @@ test.describe('@critical', () => {
       // pending-approval confirmation (veterinarian / corporate_admin). Failure = the form's
       // own error banner, which is where a rejected DB write surfaces.
       const landed = page.locator('.nav-menu, nav, .dashboard-container').first()
-      const pending = page.getByText(/under review|has been submitted|Account Review Required/i).first()
+      const pending = page.getByTestId('registration-pending')
       const errorBanner = page.locator('.message.error, .auth-message.error, .module-alert.error').first()
 
       try {
@@ -205,6 +205,8 @@ test.describe('@critical', () => {
 
       if (await errorBanner.isVisible().catch(() => false)) {
         failures.push(`role '${role}': ${(await errorBanner.innerText()).trim().slice(0, 200)}`)
+      } else if (['veterinarian', 'corporate_admin'].includes(role) && !(await pending.isVisible())) {
+        failures.push(`role '${role}': waits for approval but was not told so (no confirmation screen)`)
       }
     }
 

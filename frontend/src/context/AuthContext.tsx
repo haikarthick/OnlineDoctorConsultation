@@ -113,6 +113,10 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
       const result = await response.json()
 
+      // A role that needs approval gets NO token. Treating that reply as a sign-in stored the text
+      // "undefined" as the token, and the person was bounced to /login without being told why.
+      if (response.ok && result.pending) return { pending: true }
+
       if (response.ok) {
         const authToken = result.data?.token || result.token
         const userData: User = {

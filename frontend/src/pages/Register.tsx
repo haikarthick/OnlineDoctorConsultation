@@ -138,13 +138,10 @@ export default function Register({ onSwitchToLogin, onGoHome }: RegisterProps) {
       const result = await register(payload)
 
       // Backend returns { pending: true } for roles needing admin approval
-      if ((result as any)?.pending) {
+      if (result?.pending) {
         setSubmitted(true)
         setMessageType('pending')
-        setMessage(
-          (result as any).message ||
-          'Your registration has been submitted and is currently under review. You will be notified by email once your credentials have been verified.'
-        )
+        setMessage('')
       } else {
         setMessageType('success')
         setMessage(t('register.success'))
@@ -173,11 +170,11 @@ export default function Register({ onSwitchToLogin, onGoHome }: RegisterProps) {
       <div className="auth-page register-page">
         <div className="register-wrapper si-9c74bdb1">
           <div className="register-form-panel si-63396e81">
-            <div className="si-39f4be31">
+            <div className="si-39f4be31" data-testid="registration-pending" role="status">
               <div className="si-fa85da6a">📋</div>
-              <h2 className="si-3917559d">Registration Submitted</h2>
-              <p className="si-936668ca">{message}</p>
-              <button className="btn btn-primary" onClick={onSwitchToLogin}>Back to Login</button>
+              <h2 className="si-3917559d">{t('register.pending.title')}</h2>
+              <p className="si-936668ca">{t('register.pending.body')}</p>
+              <button className="btn btn-primary" onClick={onSwitchToLogin}>{t('register.pending.backToLogin')}</button>
             </div>
           </div>
         </div>
@@ -275,11 +272,9 @@ export default function Register({ onSwitchToLogin, onGoHome }: RegisterProps) {
               <div className="hospital-callout" role="note">
                 <span className="hospital-callout-icon">ℹ️</span>
                 <div className="hospital-callout-body">
-                  <strong>Account Review Required</strong>
+                  <strong>{t('register.pending.noticeTitle')}</strong>
                   <p>
-                    {isVet
-                      ? 'Veterinarian registrations are reviewed by our platform team to verify your license. You will receive an email confirmation once approved.'
-                      : 'Corporate admin accounts are reviewed before activation. You will be notified by email once your account has been approved.'}
+                    {t(isVet ? 'register.pending.noticeVet' : 'register.pending.noticeCorporate')}
                   </p>
                 </div>
               </div>

@@ -167,7 +167,7 @@ describe('Register form validation', () => {
     await waitFor(() => expect(mockRegister).toHaveBeenCalledTimes(1))
     expect(mockRegister).toHaveBeenCalledWith(expect.objectContaining({ role: 'groomer' }))
     // groomer is NOT an approval-gated role - no licence field, no review banner
-    expect(screen.queryByText('Account Review Required')).toBeNull()
+    expect(screen.queryByText('register.pending.noticeTitle')).toBeNull()
   })
 
   // The home page's "List your business" CTA links to /register?role=groomer,
