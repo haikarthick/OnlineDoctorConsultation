@@ -82,8 +82,8 @@ export class ForbiddenError extends AppError {
 }
 
 export class ConflictError extends AppError {
-  constructor(message: string, details?: Record<string, any>) {
-    super(409, message, 'CONFLICT', details);
+  constructor(message: string, details?: Record<string, any>, code?: string, params?: Record<string, string | number | boolean | null>) {
+    super(409, message, code ?? 'CONFLICT', details, params);
     Object.setPrototypeOf(this, ConflictError.prototype);
   }
 }

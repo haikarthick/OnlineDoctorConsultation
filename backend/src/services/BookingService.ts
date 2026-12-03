@@ -107,7 +107,7 @@ class BookingService {
     const todayStart = new Date();
     todayStart.setUTCHours(0, 0, 0, 0);
     if (requestedDate < todayStart) {
-      throw new ValidationError('Cannot book a consultation in the past. Please select a future date and time.');
+      throw new ValidationError('Cannot book a consultation in the past. Please select a future date and time.', undefined, 'BK_PAST');
     }
 
     // Validate enterprise/group access for farmer bookings
@@ -123,7 +123,7 @@ class BookingService {
         if (animalEntCheck.rows.length > 0 &&
             animalEntCheck.rows[0].enterprise_id &&
             animalEntCheck.rows[0].enterprise_id !== data.enterpriseId) {
-          throw new ValidationError('The animal you chose is not on this farm, so nothing was booked. Choose the farm the animal belongs to, or another animal.');
+          throw new ValidationError('The animal you chose is not on this farm, so nothing was booked. Choose the farm the animal belongs to, or another animal.', undefined, 'BK_ANIMAL_OTHER_FARM');
         }
       }
     }
@@ -138,7 +138,7 @@ class BookingService {
         [data.groupId, data.enterpriseId]
       );
       if (groupCheck.rows.length === 0) {
-        throw new ValidationError('The group you chose is not on this farm, so nothing was booked. Choose the farm the group belongs to, or another group.');
+        throw new ValidationError('The group you chose is not on this farm, so nothing was booked. Choose the farm the group belongs to, or another group.', undefined, 'BK_GROUP_OTHER_FARM');
       }
     }
 
@@ -154,7 +154,7 @@ class BookingService {
         [data.hospitalId]
       );
       if (hospRes.rows[0]?.is_network_branch) {
-        throw new ValidationError('This doctor\'s hospital manages its own bookings directly - please contact the hospital.');
+        throw new ValidationError('This doctor\'s hospital manages its own bookings directly - please contact the hospital.', undefined, 'BK_HOSPITAL_BOOKS');
       }
     }
 
@@ -169,7 +169,7 @@ class BookingService {
     );
 
     if (conflicts.rows.length > 0) {
-      throw new ConflictError('This time slot is already booked');
+      throw new ConflictError('This time slot is already booked', undefined, 'BK_SLOT_TAKEN');
     }
 
     // Payment module (§4.2): when enabled, bookings start in payment_pending and
@@ -202,7 +202,7 @@ class BookingService {
        data.notes || null, now, now]
     ).catch((err: any) => {
       if (err.code === '23505' && err.constraint?.includes('idx_bookings_vet_slot_unique')) {
-        throw new ConflictError('This time slot was just booked by another user. Please choose a different time.');
+        throw new ConflictError('This time slot was just booked by another user. Please choose a different time.', undefined, 'BK_SLOT_JUST_TAKEN');
       }
       throw err;
     });
@@ -260,7 +260,7 @@ class BookingService {
     );
 
     if (result.rows.length === 0) {
-      throw new NotFoundError('Booking', id);
+      throw new NotFoundError('Booking', id, 'BK_NOT_FOUND');
     }
     return result.rows[0];
   }
@@ -360,7 +360,7 @@ class BookingService {
     );
 
     if (result.rows.length === 0) {
-      throw new NotFoundError('Booking', id);
+      throw new NotFoundError('Booking', id, 'BK_NOT_FOUND');
     }
 
     logger.info('Booking status updated', { bookingId: id, newStatus: status });
@@ -373,7 +373,7 @@ class BookingService {
 
     // Only pending bookings can be confirmed
     if (booking.status !== 'pending') {
-      throw new ValidationError(`Cannot confirm a booking with status '${booking.status}'. Only pending bookings can be confirmed.`);
+      throw new ValidationError(`Cannot confirm a booking with status '${booking.status}'. Only pending bookings can be confirmed.`, undefined, 'BK_CONFIRM_ONLY_PENDING');
     }
 
     // Use local date methods to avoid timezone shift (pg returns DATE as local midnight)
@@ -381,7 +381,7 @@ class BookingService {
     const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     const scheduledEnd = new Date(`${dateStr}T${booking.timeSlotEnd}:00`);
     if (scheduledEnd < new Date()) {
-      throw new ValidationError('Cannot confirm a booking whose scheduled time has already passed.');
+      throw new ValidationError('Cannot confirm a booking whose scheduled time has already passed.', undefined, 'BK_CONFIRM_PAST');
     }
     return this.updateBookingStatus(id, 'confirmed');
   }
@@ -419,7 +419,7 @@ class BookingService {
        created_at as "createdAt", updated_at as "updatedAt"`,
       params
     );
-    if (result.rows.length === 0) throw new NotFoundError('Booking', id);
+    if (result.rows.length === 0) throw new NotFoundError('Booking', id, 'BK_NOT_FOUND');
     const updatedBooking = result.rows[0];
     logger.info('Booking cancelled', { bookingId: id, cancellerRole, reason });
 
@@ -549,7 +549,7 @@ class BookingService {
     const todayStart = new Date();
     todayStart.setUTCHours(0, 0, 0, 0);
     if (requestedDate < todayStart) {
-      throw new ValidationError('Cannot reschedule to a past date/time. Please select a future time.');
+      throw new ValidationError('Cannot reschedule to a past date/time. Please select a future time.', undefined, 'BK_RESCHEDULE_PAST');
     }
 
     // Get the original booking details
@@ -557,7 +557,7 @@ class BookingService {
 
     // Allow pending, confirmed, or missed bookings to be rescheduled
     if (!['pending', 'confirmed', 'missed'].includes(oldBooking.status)) {
-      throw new ValidationError(`Cannot reschedule a booking with status '${oldBooking.status}'. Only pending, confirmed, or missed bookings can be rescheduled.`);
+      throw new ValidationError(`Cannot reschedule a booking with status '${oldBooking.status}'. Only pending, confirmed, or missed bookings can be rescheduled.`, undefined, 'BK_RESCHEDULE_STATUS');
     }
 
     // Determine if this is an expired pending booking (time has passed, never confirmed)
@@ -568,7 +568,7 @@ class BookingService {
       const maxReschedules = await this.getMaxReschedules();
       const currentCount = (oldBooking as any).rescheduleCount || 0;
       if (maxReschedules > 0 && currentCount >= maxReschedules) {
-        throw new ValidationError(`You have reached the maximum number of reschedules (${maxReschedules}). Please cancel and create a new booking.`);
+        throw new ValidationError(`You have reached the maximum number of reschedules (${maxReschedules}). Please cancel and create a new booking.`, undefined, 'BK_RESCHEDULE_LIMIT', { count: maxReschedules });
       }
     }
 
@@ -583,7 +583,7 @@ class BookingService {
         const currentCount = (oldBooking as any).rescheduleCount || 0;
         if (patientLimit > 0 && currentCount >= patientLimit) {
           throw new ValidationError(
-            `You have used your reschedule allowance (${patientLimit} time${patientLimit !== 1 ? 's' : ''}) for a patient no-show. Please contact support to book a new appointment.`
+            `You have used your reschedule allowance (${patientLimit} time${patientLimit !== 1 ? 's' : ''}) for a patient no-show. Please contact support to book a new appointment.`, undefined, 'BK_NOSHOW_LIMIT', { count: patientLimit }
           );
         }
       }
@@ -602,7 +602,7 @@ class BookingService {
       [vetId, newDate, newStart]
     );
     if (conflicts.rows.length > 0) {
-      throw new ConflictError('This time slot is already booked');
+      throw new ConflictError('This time slot is already booked', undefined, 'BK_SLOT_TAKEN');
     }
 
     const now = new Date();

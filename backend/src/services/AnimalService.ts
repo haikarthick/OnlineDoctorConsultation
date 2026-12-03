@@ -323,7 +323,7 @@ export class AnimalService {
       `;
       const result = await database.query(query, [animalId]);
       if (result.rows.length === 0) {
-        throw new NotFoundError('Animal', animalId);
+        throw new NotFoundError('Animal', animalId, 'AN_NOT_FOUND');
       }
       return result.rows[0];
     } catch (error) {
@@ -543,12 +543,12 @@ export class AnimalService {
         // A cleared field arrives as '' - store NULL (a DATE or number column rejects '').
         .map(([key, v]) => [key, v === '' ? null : v] as [string, unknown]);
       if (typedWeight !== null && (!Number.isFinite(typedWeight) || typedWeight <= 0 || typedWeight > 20000)) {
-        throw new ValidationError('Weight must be a number above zero.');
+        throw new ValidationError('Weight must be a number above zero.', undefined, 'AN_WEIGHT');
       }
 
       // Validate against what the animal is NOW merged with what is being changed.
       const current = await database.query('SELECT species, animal_class as "animalClass", gender, weight, weight_unit FROM animals WHERE id = $1', [animalId]);
-      if (current.rows.length === 0) throw new NotFoundError('Animal', animalId);
+      if (current.rows.length === 0) throw new NotFoundError('Animal', animalId, 'AN_NOT_FOUND');
       await this.assertFarmFieldsAllowed(updates, current.rows[0]);
 
       // Same number as now = not a new weighing (saving the form again must not stack identical history rows).
@@ -577,7 +577,7 @@ export class AnimalService {
                   is_active as "isActive", created_at as "createdAt", updated_at as "updatedAt"
       `;
       const result = await database.query(query, [animalId, ...values]);
-      if (result.rows.length === 0) throw new NotFoundError('Animal', animalId);
+      if (result.rows.length === 0) throw new NotFoundError('Animal', animalId, 'AN_NOT_FOUND');
       if (isNewWeighing) {
         await BodyMeasurementService.record({ animalId, weight: typedWeight, unit: current.rows[0].weight_unit || 'kg', source: 'medical_record' });
         return this.getAnimal(animalId);

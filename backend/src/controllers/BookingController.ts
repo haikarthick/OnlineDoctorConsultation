@@ -128,7 +128,7 @@ class BookingController {
 
     const { scheduledDate, timeSlotStart, timeSlotEnd, veterinarianId } = req.body;
     if (!scheduledDate || !timeSlotStart || !timeSlotEnd) {
-      throw new ValidationError('scheduledDate, timeSlotStart, and timeSlotEnd are required');
+      throw new ValidationError('scheduledDate, timeSlotStart, and timeSlotEnd are required', undefined, 'BK_NEEDS_TIME');
     }
 
     // Choosing the doctor opens the animal's records to them, so only the person who booked (or an admin) may change it.

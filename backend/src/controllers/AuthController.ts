@@ -40,11 +40,11 @@ export class AuthController {
       } = req.body;
 
       if (!email || !password || !firstName || !lastName || !phone) {
-        throw new ValidationError('Missing required fields');
+        throw new ValidationError('Missing required fields', undefined, 'AU_MISSING_FIELDS');
       }
 
       if (role === 'veterinarian' && !licenseNumber) {
-        throw new ValidationError('License number is required for veterinarian registration');
+        throw new ValidationError('License number is required for veterinarian registration', undefined, 'AU_LICENSE_NEEDED');
       }
 
       // Self-heal: if DB query fails (missing table), repair schema then retry
@@ -64,7 +64,7 @@ export class AuthController {
       }
 
       if (existingUser) {
-        throw new ValidationError('Email already registered');
+        throw new ValidationError('Email already registered', undefined, 'AU_EMAIL_TAKEN');
       }
 
       const user = await UserService.createUser({
@@ -146,7 +146,7 @@ export class AuthController {
       const { password } = req.body;
 
       if (!identifier || !password) {
-        throw new ValidationError('Enter your email or mobile number, and your password.');
+        throw new ValidationError('Enter your email or mobile number, and your password.', undefined, 'AU_ENTER_LOGIN');
       }
 
       // Retry login query up to 6 times with escalating delays.

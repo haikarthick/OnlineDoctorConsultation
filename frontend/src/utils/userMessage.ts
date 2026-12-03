@@ -34,6 +34,8 @@ export function isReadableMessage(s: unknown): s is string {
  */
 export class UserFacingError extends Error {
   accountStatus?: string
+  /** The server's reply, kept so userMessage() can say a coded refusal in the person's language. */
+  response?: { status?: number; data?: any }
   constructor(message: string) {
     super(message)
     this.name = 'UserFacingError'

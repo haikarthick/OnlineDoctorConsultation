@@ -103,7 +103,7 @@ export default function Register({ onSwitchToLogin, onGoHome }: RegisterProps) {
       return
     }
     if (isVet && !formData.licenseNumber.trim()) {
-      setMessage('License number is required for veterinarian registration.')
+      setMessage(t('serverMessages.AU_LICENSE_NEEDED'))
       setMessageType('error')
       setLoading(false)
       return

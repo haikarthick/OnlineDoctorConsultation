@@ -24,10 +24,10 @@ export class AnimalController {
     if (enterpriseId) await FarmAccessService.assert(enterpriseId, actor, 'record');
     if (groupId) {
       const grp = await database.query(`SELECT enterprise_id FROM animal_groups WHERE id = $1`, [groupId]);
-      if (grp.rows.length === 0) throw new ValidationError('That group was not found. Choose a group from the list.');
+      if (grp.rows.length === 0) throw new ValidationError('That group was not found. Choose a group from the list.', undefined, 'AN_GROUP_GONE');
       await FarmAccessService.assert(grp.rows[0].enterprise_id, actor, 'record');
       if (enterpriseId && grp.rows[0].enterprise_id !== enterpriseId) {
-        throw new ValidationError('That group belongs to a different farm. Choose a group from the selected farm.');
+        throw new ValidationError('That group belongs to a different farm. Choose a group from the selected farm.', undefined, 'AN_GROUP_OTHER_FARM');
       }
     }
   }
@@ -37,7 +37,7 @@ export class AnimalController {
     // passed on. This used to copy a fixed subset, which silently dropped the animal's class,
     // sire, dam and breeding status - and would have dropped every production field too.
     const body = req.body;
-    if (!body.name || !body.species) throw new ValidationError('Name and species are required');
+    if (!body.name || !body.species) throw new ValidationError('Name and species are required', undefined, 'AN_NAME_SPECIES');
     await this.assertPlacementAllowed(req, body.enterpriseId, body.groupId);
 
     const animal = await AnimalService.createAnimal(req.userId!, {
@@ -137,7 +137,7 @@ export class AnimalController {
 
   async searchByUniqueId(req: AuthRequest, res: Response): Promise<void> {
     const uid = (req.query.uid as string || '').trim();
-    if (!uid) throw new ValidationError('Type the ID card number first.');
+    if (!uid) throw new ValidationError('Type the ID card number first.', undefined, 'AN_TYPE_CARD');
     // ONE refusal for "no such card" and "not shared with you": the answer never tells a stranger whether the animal exists.
     const notShared = () => new CodedError(404, 'AL_NOT_SHARED', 'We could not open an animal with this ID card number. Check the number, or ask the owner to share the animal with you.');
     const animal: any = await AnimalService.searchByUniqueId(uid);
