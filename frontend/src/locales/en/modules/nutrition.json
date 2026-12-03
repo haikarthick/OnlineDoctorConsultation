@@ -68,6 +68,7 @@
       "lastWeight": "Last time: {{value}} kg on {{date}}",
       "bcs": "Body condition score (1 to {{scale}})",
       "bcsGuide9": "1 = very thin, 4-5 = ideal (ribs easy to feel, waist visible), 9 = very heavy.",
+      "bcsGuideEquine": "Henneke scale: 1 = very thin, 4-6 = ideal (ribs can be felt, not seen), 9 = extremely fat.",
       "bcsGuide5": "1 = very thin, 3 = ideal, 5 = very fat.",
       "muscle": "Muscle",
       "save": "Save",
@@ -605,6 +606,7 @@
       "grainFeeds": "Give the grain in {{count}} small feeds a day - one big feed of grain can cause colic.",
       "caution": "{{feed}}: {{note}}",
       "withdrawal": "Medicine withdrawal: do not use the {{what}} until {{date}}.",
+      "medicatedFeed": "Medicated feed from your vet is still running: {{medicine}}, last day {{date}} ({{count}} day(s) left). Keep giving it as prescribed; do not swap it for ordinary feed.",
       "withdrawalWhat": {
         "milk": "milk",
         "meat": "meat"

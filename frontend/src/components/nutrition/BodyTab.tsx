@@ -5,7 +5,7 @@ import { useSaveAction } from '../../hooks/useSaveAction'
 import { ChipSelect } from '../mobile/ChipSelect'
 import { NumberStepper, parseStepperValue } from '../mobile/NumberStepper'
 import { SaveState } from '../mobile/SaveState'
-import { bcsScaleFor, conditionBand, formatKg, type NutritionOverview } from './nutritionShared'
+import { bcsChoices, bcsScaleFor, formatKg, type NutritionOverview } from './nutritionShared'
 
 interface Props {
   data: NutritionOverview
@@ -47,8 +47,8 @@ export const BodyTab: React.FC<Props> = ({ data, onSaved }) => {
               quickValues={last?.weightKg ? [last.weightKg] : undefined}
               hint={last?.weightKg ? t('nutrition.body.lastWeight', { value: formatKg(last.weightKg), date: date(last.recordedAt) }) : undefined} />
             <ChipSelect label={t('nutrition.body.bcs', { scale })} value={bcs} allowClear onClear={() => setBcs('')} onChange={setBcs}
-              options={Array.from({ length: scale }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }))} />
-            <p className="nutri-hint">{t(scale === 9 ? 'nutrition.body.bcsGuide9' : 'nutrition.body.bcsGuide5')}</p>
+              options={bcsChoices(scale).map(v => ({ value: String(v), label: String(v) }))} />
+            <p className="nutri-hint">{t(scale === 9 ? (data.model === 'equine_dm' ? 'nutrition.body.bcsGuideEquine' : 'nutrition.body.bcsGuide9') : 'nutrition.body.bcsGuide5')}</p>
             {showMuscle && (
               <ChipSelect label={t('nutrition.body.muscle')} value={muscle} allowClear onClear={() => setMuscle('')} onChange={setMuscle}
                 options={['normal', 'mild', 'moderate', 'marked'].map(v => ({ value: v, label: t(`nutrition.muscle.${v}`) }))} />
@@ -69,7 +69,7 @@ export const BodyTab: React.FC<Props> = ({ data, onSaved }) => {
         ) : (
           <ul className="nutri-list">
             {data.measurements.map(m => {
-              const band = conditionBand(m.bcs9)
+              const band = m.band ?? null
               return (
                 <li key={m.id} className="nutri-list-row">
                   <span className="nutri-list-main">

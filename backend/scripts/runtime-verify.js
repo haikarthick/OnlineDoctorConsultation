@@ -1156,6 +1156,25 @@ async function http(method, url, body, token) {
               if (again.status !== 201) problems.push(`replacing the herd ration: HTTP ${again.status} (the old one must be superseded)`);
               const sv = await http('POST', `${apiBase}/nutrition/groups/${herdId}/ration/preview`, herdRation, stranger);
               if (sv.status !== 403) problems.push(`a stranger worked out another farm's herd ration (HTTP ${sv.status})`);
+
+              // WP-04: withdrawal and a running medicated feed are shown beside the herd ration; groundnut cake carries the aflatoxin caution.
+              const wpDay = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+              const tomOwner = psqlJson('verifydb', `SELECT id FROM ${SCHEMA}.users WHERE email = 'tom.wilson@example.com'`)[0]?.id;
+              if (aTok && tomOwner) {
+                const feedRx = await http('POST', `${apiBase}/prescriptions`, { petOwnerId: tomOwner, groupId: herdId, diagnosis: 'Verify', medications: [{ name: 'Verify WP04 feed', dosage: '100 g/head', frequency: 'Once daily', kind: 'medicated_feed', treatmentDays: 5, withdrawalMilkDays: 2, withdrawalMeatDays: 7 }] }, aTok);
+                if (feedRx.status !== 201) problems.push(`could not prescribe a medicated feed for the herd: HTTP ${feedRx.status}`);
+                else {
+                  const wp = await http('POST', `${apiBase}/nutrition/groups/${herdId}/ration/preview`, herdRation, fTok);
+                  const w = wp.json?.data?.withdrawals || [];
+                  if (!w.some(x => x.what === 'meat' && x.until === wpDay(11)) || !w.some(x => x.what === 'milk' && x.until === wpDay(6))) problems.push(`the herd ration must show the withdrawal beside it (${JSON.stringify(w)})`);
+                  const mf = wp.json?.data?.medicatedFeed || [];
+                  if (!mf.some(x => x.medicine === 'Verify WP04 feed' && x.daysLeft >= 1)) problems.push(`the herd ration must say a medicated feed is still running (${JSON.stringify(mf)})`);
+                }
+              }
+              if (gc.feed_groundnut_cake) {
+                const gp = await http('POST', `${apiBase}/nutrition/groups/${herdId}/ration/preview`, { ...herdRation, feeds: [...herdRation.feeds, { ingredientId: gc.feed_groundnut_cake, pricePerKg: 40 }] }, fTok);
+                if (gp.status !== 200 || !(gp.json?.data?.cautions || []).some(c => c.code === 'groundnut_aflatoxin')) problems.push(`groundnut cake must carry the aflatoxin caution on the ration (HTTP ${gp.status})`);
+              }
             }
           }
         }
@@ -2088,6 +2107,36 @@ async function http(method, url, body, token) {
         .map(l => l.replace(/\x1b\[[0-9;]*m/g, '').slice(-240));
       if (problems.length || sqlErrs.length) fail('Withdrawal data misbehaves on the real schema.', [...problems, ...sqlErrs]);
       else ok('cancel asks the last dose and keeps it; leaver carries the herd course; sold animals leave the farm list; herd lists its animals');
+    }
+
+    // ── PHASE 6t: the age a flock was placed at reaches the feeding amount (WP-04, NUT-193 / NUT-217) ──
+    if (serverHealthy && port) {
+      step('PHASE 6t Placement age: the entry sheet field is stored on the cycle and counted in the flock age');
+      const apiBase = `http://127.0.0.1:${port}/api/v1`;
+      const mark = serverLog.length;
+      const problems = [];
+      const farmer = (await http('POST', `${apiBase}/auth/login`, { email: 'tom.wilson@example.com', password: 'Demo@123' })).json?.data?.token;
+      let ent = null;
+      try { ent = psqlJson('verifydb', `SELECT e.id FROM ${SCHEMA}.enterprises e JOIN ${SCHEMA}.users u ON u.id = e.owner_id WHERE u.email = 'tom.wilson@example.com' ORDER BY e.created_at LIMIT 1`)[0]?.id; } catch { /* reported below */ }
+      if (!farmer || !ent) problems.push('could not log in the seeded farmer or find the farm');
+      else {
+        const flock = require('crypto').randomUUID();
+        psql('verifydb', `SET search_path TO ${SCHEMA}, public; INSERT INTO animal_groups (id, enterprise_id, name, group_type, species, management_mode, current_count) VALUES ('${flock}', '${ent}', 'Verify WP04 weaners', NULL, 'Pig', 'batch', 0);`);
+        const placed = await http('POST', `${apiBase}/farm-records/events`, { groupId: flock, eventType: 'placement', quantity: 40, detail: { ageAtPlacementDays: 126 } }, farmer);
+        if (placed.status >= 300) problems.push(`placing a flock with its age at placement: HTTP ${placed.status} ${(placed.json?.message || '').slice(0, 120)}`);
+        else {
+          const stored = psqlJson('verifydb', `SELECT age_at_placement_days FROM ${SCHEMA}.group_cycles WHERE group_id = '${flock}' ORDER BY created_at DESC LIMIT 1`)[0]?.age_at_placement_days;
+          if (Number(stored) !== 126) problems.push(`the age at placement must be stored on the cycle (got ${stored})`);
+          const card = await http('GET', `${apiBase}/nutrition/groups/${flock}/feeding`, null, farmer);
+          const age = card.json?.data?.inputs?.ageDays;
+          if (card.status !== 200 || age === undefined || age === null || Number(age) < 126) problems.push(`the flock's age must count from hatch, not from placement (HTTP ${card.status}, card status ${card.json?.data?.status}, ageDays ${age})`);
+        }
+      }
+      const sqlErrs = serverLog.slice(mark).split('\n')
+        .filter(l => /syntax error|does not exist|violates|invalid input syntax|there is no unique|could not determine|DATABASE_ERROR|statusCode\":5\d\d/i.test(l))
+        .map(l => l.replace(/\x1b\[[0-9;]*m/g, '').slice(-240));
+      if (problems.length || sqlErrs.length) fail('Placement age does not reach the feeding amount.', [...problems, ...sqlErrs]);
+      else ok('age at placement is stored on the cycle and counted in the batch age on the feeding card');
     }
 
     // ── PHASE 6j: withdrawal follow-ups (migration 068): course start day, "record anyway" log, own-treatment idempotency,

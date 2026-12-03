@@ -4054,3 +4054,5 @@ button.record-due-row { cursor: pointer; }
 :where(.trace-meta) { font-size: 14px; color: var(--gray-600, #4b5563); }
 
 .wd-rxline { color: var(--text-secondary, #6b7280); font-size: 0.85rem; margin-top: 2px; }
+/* WDR-081: long medicine, farm and herd names (and long Tamil / Malayalam / Kannada words) wrap instead of overflowing a 360px phone */
+.wd-banner, .wd-banner p, .wd-hint, .wd-next, .wd-rxline, .wd-list li, .wd-row strong, .wd-admin p { overflow-wrap: anywhere; min-width: 0; }

@@ -430,9 +430,19 @@ class FarmRationService {
     return out;
   }
 
-  private view(subject: Subject, c: Awaited<ReturnType<FarmRationService['compute']>>, withdrawals: Array<{ what: 'milk' | 'meat'; until: string }> = []) {
+  /**
+   * Medicated feed the vet has prescribed that is still running (NUT-088): the withdrawal service owns the course, the ration only
+   * says so beside the feeds, so nobody swaps it out for ordinary feed halfway through.
+   */
+  async medicatedFeed(subject: Subject): Promise<Array<{ medicine: string; lastDose: string; daysLeft: number }>> {
+    const courses = await WithdrawalService.activeFeedCourses(subject.kind === 'animal' ? { animalId: subject.id } : { groupId: subject.id });
+    return courses.map(c => ({ medicine: c.medicine, lastDose: c.lastDose, daysLeft: c.daysLeft }));
+  }
+
+  private view(subject: Subject, c: Awaited<ReturnType<FarmRationService['compute']>>, withdrawals: Array<{ what: 'milk' | 'meat'; until: string }> = [], medicatedFeed: Array<{ medicine: string; lastDose: string; daysLeft: number }> = []) {
     return {
       withdrawals,
+      medicatedFeed,
       model: c.model, state: c.state, work: c.work, milkLitresPerDay: c.milk, monthsToCalving: c.monthsToCalving,
       weightKg: c.weightKg, weightSource: c.weightSource, stage: c.stage, milkSource: c.milkSource,
       // Feeds on the species' caution list (e.g. groundnut cake: check it is dry and not mouldy).
@@ -447,7 +457,7 @@ class FarmRationService {
 
   async preview(animalId: string, input: RationInput, caller: Caller) {
     const subject = await this.animalSubject(animalId, caller, 'read');
-    return this.view(subject, await this.compute(subject, input), await this.withdrawals(subject));
+    return this.view(subject, await this.compute(subject, input), await this.withdrawals(subject), await this.medicatedFeed(subject));
   }
 
   async save(animalId: string, input: RationInput, caller: Caller) {
@@ -474,7 +484,7 @@ class FarmRationService {
 
   async groupPreview(groupId: string, input: RationInput, caller: Caller) {
     const subject = await this.groupSubject(groupId, caller, 'read');
-    return this.view(subject, await this.compute(subject, input), await this.withdrawals(subject));
+    return this.view(subject, await this.compute(subject, input), await this.withdrawals(subject), await this.medicatedFeed(subject));
   }
 
   async groupSave(groupId: string, input: RationInput, caller: Caller) {

@@ -5,7 +5,7 @@ import { useSaveAction } from '../../hooks/useSaveAction'
 import { ChipSelect } from '../mobile/ChipSelect'
 import { NumberStepper, parseStepperValue } from '../mobile/NumberStepper'
 import { SaveState } from '../mobile/SaveState'
-import { bcsScaleFor, type MissingFact, type NutritionModel } from './nutritionShared'
+import { bcsChoices, bcsScaleFor, type MissingFact, type NutritionModel } from './nutritionShared'
 
 interface Props {
   animalId: string
@@ -74,8 +74,8 @@ export const MissingFactsCard: React.FC<Props> = ({ animalId, model, missing, on
         return (
           <div key={m.key}>
             <ChipSelect label={label} value={values.bodyCondition || ''} onChange={v => set('bodyCondition', v)}
-              options={Array.from({ length: scale }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }))} />
-            <p className="nutri-hint">{t(scale === 9 ? 'nutrition.body.bcsGuide9' : 'nutrition.body.bcsGuide5')}</p>
+              options={bcsChoices(scale).map(v => ({ value: String(v), label: String(v) }))} />
+            <p className="nutri-hint">{t(scale === 9 ? (model === 'equine_dm' ? 'nutrition.body.bcsGuideEquine' : 'nutrition.body.bcsGuide9') : 'nutrition.body.bcsGuide5')}</p>
           </div>
         )
       default:

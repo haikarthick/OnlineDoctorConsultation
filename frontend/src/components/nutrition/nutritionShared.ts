@@ -17,6 +17,8 @@ export interface NutritionFacts {
   weightKg: number | null
   weightRecordedAt: string | null
   bcs9: number | null
+  /** Where the latest score sits for this kind of animal - decided by the server, never worked out on the screen. */
+  bcsBand?: ConditionBand | null
   bcsRecordedAt: string | null
   muscleCondition: string | null
 }
@@ -31,6 +33,7 @@ export interface Measurement {
   bodyConditionScore: number | null
   bcsScale: number | null
   bcs9: number | null
+  band?: ConditionBand | null
   muscleCondition: string | null
   source: string
   recordedAt: string
@@ -135,20 +138,13 @@ export interface Food {
   stockPricePerKg?: number | null
 }
 
-/** The scale a body condition score is entered on for this animal: dogs and cats 1-9, farm species 1-5. */
-export const bcsScaleFor = (model: NutritionModel): 5 | 9 => (model === 'companion_energy' || model === 'guidance_only' ? 9 : 5)
+/** Dogs and cats: 1-9. Horses: Henneke 1-9. Farm ruminants and the rest: 1-5. */
+export const bcsScaleFor = (model: NutritionModel): 5 | 9 => (model === 'companion_energy' || model === 'guidance_only' || model === 'equine_dm' ? 9 : 5)
+
+/** The scores a person can pick: whole numbers on the 1-9 scales, half points on the 1-5 scale (a 0.5 drop is how a transition loss starts to show). */
+export const bcsChoices = (scale: 5 | 9): number[] => (scale === 9 ? Array.from({ length: 9 }, (_, i) => i + 1) : Array.from({ length: 9 }, (_, i) => 1 + i * 0.5))
 
 export type ConditionBand = 'very_thin' | 'thin' | 'ideal' | 'overweight' | 'obese'
-
-/** Same bands as the server engine (engine/condition.ts): outside 4-5 on the 9-point scale is a risk. */
-export function conditionBand(bcs9: number | null): ConditionBand | null {
-  if (bcs9 === null || !Number.isFinite(bcs9)) return null
-  if (bcs9 <= 2) return 'very_thin'
-  if (bcs9 < 4) return 'thin'
-  if (bcs9 <= 5) return 'ideal'
-  if (bcs9 < 8) return 'overweight'
-  return 'obese'
-}
 
 /** 0-100 for a progress bar; 100 when over target (the label says by how much). */
 export function progressPct(eaten: number, target: number | null): number {

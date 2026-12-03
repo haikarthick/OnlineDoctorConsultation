@@ -214,6 +214,9 @@ export const RationBuilderSheet: React.FC<Props> = ({ target, onClose, onSaved }
             {(preview.withdrawals || []).map((w: any) => (
               <p key={w.what} className="nutri-note is-warning">{t('nutrition.ration.withdrawal', { what: t(`nutrition.ration.withdrawalWhat.${w.what}`), date: new Date(w.until).toLocaleDateString(i18n.language) })}</p>
             ))}
+            {(preview.medicatedFeed || []).map((m: any) => (
+              <p key={m.medicine} className="nutri-note is-warning">{t('nutrition.ration.medicatedFeed', { medicine: m.medicine, date: new Date(m.lastDose).toLocaleDateString(i18n.language), count: m.daysLeft })}</p>
+            ))}
             <p className="nutri-hint">{equine
               ? t('nutrition.ration.needLineEquine', { energy: result.need.deMcal, cp: result.need.cpMinG, dmMin: result.need.dmiMinKg, dmMax: result.need.dmiMaxKg, dm: result.supplied.dmKg, conc: result.supplied.concentratePct })
               : t('nutrition.ration.needLine', { energy: result.need.nelMcal, dmMin: result.need.dmiMinKg, dmMax: result.need.dmiMaxKg, dm: result.supplied.dmKg })}</p>

@@ -2,6 +2,7 @@ import database from '../../utils/database';
 import logger from '../../utils/logger';
 import { askedBookingSql, grantingConsultationSql } from '../vetClientRule';
 import NutritionNotifier from './NutritionNotifier';
+import { conditionBand } from './engine/condition';
 import { activityScoreFrom, nutritionScoreFrom, weightStatusFrom, type WeightStatus } from './engine/wellness';
 import { detectConditions, type FoundCondition } from './engine/conditions';
 import { ValidationError, NotFoundError, ForbiddenError, CodedError } from '../../utils/errors';
@@ -160,10 +161,11 @@ class NutritionService {
       animal: { id: access.animal.id, name: access.animal.name, species: access.animal.species, enterpriseId: access.animal.enterpriseId },
       model: facts.model,
       calculatorAvailable: CALCULATOR_MODELS.has(facts.model),
-      facts,
+      // Where the latest score sits for THIS kind of animal (one rule, engine/condition.ts); screens only read it
+      facts: { ...facts, bcsBand: facts.bcs9 === null ? null : conditionBand(facts.bcs9, facts.model) },
       missingFacts: missingFacts(facts),
       canCalculate: canCalculate(facts),
-      measurements: measurements.slice(0, 20),
+      measurements: measurements.slice(0, 20).map(m => ({ ...m, band: m.bcs9 === null ? null : conditionBand(m.bcs9, facts.model) })),
       plan,
       herdPlan: herd?.plan ?? null,
       herdName: herd?.groupName ?? null,
@@ -524,7 +526,7 @@ class NutritionService {
         hasPlan: !!plan, needsPlan: CALCULATOR_MODELS.has(facts.model), hasWeight: facts.weightKg !== null, hasBcs: measurements.some(m => m.bcs9 !== null),
       }),
       activityScore: activityScoreFrom(facts.activityLevel),
-      weightStatus: weightStatusFrom(facts.bcs9),
+      weightStatus: weightStatusFrom(facts.bcs9, facts.model),
     };
   }
 

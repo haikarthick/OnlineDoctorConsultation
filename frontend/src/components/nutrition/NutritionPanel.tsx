@@ -10,7 +10,7 @@ import TodayTab from './TodayTab'
 import PlanTab from './PlanTab'
 import BodyTab from './BodyTab'
 import SafeFoodsTab from './SafeFoodsTab'
-import { conditionBand, formatKcal, formatKg, type NutritionOverview } from './nutritionShared'
+import { formatKcal, formatKg, type NutritionOverview } from './nutritionShared'
 
 type Tab = 'today' | 'plan' | 'body' | 'safe'
 
@@ -73,7 +73,7 @@ export const NutritionPanel: React.FC<Props> = ({ animalId, compact = false }) =
   }
   if (!data) return null
 
-  const band = conditionBand(data.facts.bcs9)
+  const band = data.facts.bcsBand ?? null
   const acts = data.flags.filter(f => f.severity === 'act').length
   const summary = (
     <div className="nutri-summary">

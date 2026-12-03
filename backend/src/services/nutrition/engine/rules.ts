@@ -1,5 +1,7 @@
 import type { PlanGoal } from './models';
 import type { AnimalFacts } from './facts';
+import { IDEAL_BCS9 } from './condition';
+export { IDEAL_BCS9 };
 
 /**
  * Risk flags - rules first (docs/NUTRITION_PLAN.md §5.3 item 5). A flag is "something to look at", never a
@@ -44,19 +46,6 @@ export interface RiskFlag {
 }
 
 export interface WeightPoint { kg: number; at: string }
-
-/**
- * Body condition the alerts treat as ideal, on the 9-point scale, per nutrition model (a farm cow at 3 of 5 is ideal -
- * the pet range 4-5 of 9 would call her thin). Platform defaults for the owner's vet to confirm; data, not species names.
- */
-export const IDEAL_BCS9: Record<string, { low: number; high: number }> = {
-  companion_energy: { low: 4, high: 5 },
-  ruminant_dm: { low: 4.5, high: 6.5 },   // 2.5-3.5 of 5
-  equine_dm: { low: 4, high: 6 },         // Henneke 4-6 of 9
-  monogastric_spec: { low: 4, high: 6 },
-  guidance_only: { low: 4, high: 5 },
-  aqua_biomass: { low: 4, high: 6 },
-};
 
 export interface RiskInput {
   facts: AnimalFacts;

@@ -40,6 +40,8 @@ const MedicalHistoryPanel: React.FC<MedicalHistoryPanelProps> = ({
           {/* What the farm team recorded for the group in the last 7 days - only for the vet booked for it */}
           <RecentFarmRecords groupId={groupInfo.groupId} />
           {/* Today's feed and this cycle's FCR for the flock / pond */}
+          {/* What is held back for this herd right now, beside its feeding (NUT-228) */}
+          <WithdrawalBanner groupId={groupInfo.groupId} />
           <GroupFeedingCard groupId={groupInfo.groupId} />
           <div className="group-history">
             <h4>{t('consultationRoom.group.yourRecords')} ({medicalRecords.length})</h4>
