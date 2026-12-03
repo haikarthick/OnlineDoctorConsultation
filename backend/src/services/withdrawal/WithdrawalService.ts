@@ -12,6 +12,9 @@ import {
  * typed by the vet on the prescription (or by the farmer on their own treatment). See withdrawalMath.ts for the sums.
  */
 export type Subject = { animalId?: string | null; groupId?: string | null };
+export interface MemberCourse { animalId: string; name: string; milkUntil: string | null; meatUntil: string | null; medicine: string }
+/** Animals that have left the farm's keeping: their courses stay in their history but stop showing on the farm lists (WDR-023). */
+const GONE = `('sold', 'deceased', 'transferred', 'lost')`;
 
 const todayIso = () => new Date().toISOString().slice(0, 10);
 const DAYS = (col: string) => `CASE WHEN (${col}) ~ '^[0-9]+$' THEN (${col})::int ELSE 0 END`;
@@ -28,14 +31,16 @@ function linesSql(where: { rx: string; self: string }): string {
            GREATEST(${DAYS("m->>'treatmentDays'")}, 1) AS treatment_days,
            p.last_dose_on::text AS last_dose_on,
            ${DAYS("m->>'withdrawalMilkDays'")} AS milk_days, ${DAYS("m->>'withdrawalMeatDays'")} AS meat_days,
+           (COALESCE(m->>'kind', 'medicine') IN ('medicine', 'medicated_feed') AND (m->>'withdrawalMilkDays') IS NULL AND (m->>'withdrawalMeatDays') IS NULL AND COALESCE((m->>'withdrawalNone')::text, '') <> 'true'
+             AND EXISTS (SELECT 1 FROM master_species ms2 WHERE ms2.code = COALESCE((SELECT species FROM animals WHERE id = p.animal_id), (SELECT species FROM animal_groups WHERE id = p.group_id)) AND ms2.farm_segment NOT IN ('pet', 'equine'))) AS label_missing,
            p.veterinarian_id AS by_user, p.created_at
       FROM prescriptions p
       CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(p.medications) = 'array' THEN p.medications ELSE '[]'::jsonb END) m
-     WHERE p.is_active = true AND ${where.rx}
+     WHERE (p.is_active = true OR p.last_dose_on IS NOT NULL) AND ${where.rx}
     UNION ALL
     SELECT 'self'::text, s.id, s.animal_id, s.group_id, s.medicine_name, 'medicine',
            s.started_on::text, s.treatment_days, s.last_dose_on::text, s.withdrawal_milk_days, s.withdrawal_meat_days,
-           s.entered_by, s.created_at
+           false, s.entered_by, s.created_at
       FROM self_treatments s
      WHERE s.is_active = true AND ${where.self}`;
 }
@@ -44,7 +49,7 @@ const toLine = (r: any): CourseLine => ({
   source: r.source, sourceId: r.source_id, medicine: String(r.medicine || ''), kind: r.kind,
   startedOn: String(r.started_on).slice(0, 10), treatmentDays: Number(r.treatment_days) || 1,
   lastDoseOn: r.last_dose_on ? String(r.last_dose_on).slice(0, 10) : null,
-  milkDays: Number(r.milk_days) || 0, meatDays: Number(r.meat_days) || 0,
+  milkDays: Number(r.milk_days) || 0, meatDays: Number(r.meat_days) || 0, labelDaysMissing: r.label_missing === true,
 });
 
 class WithdrawalService {
@@ -55,11 +60,39 @@ class WithdrawalService {
     const where = subject.groupId
       ? { rx: 'p.group_id = $1', self: 's.group_id = $1' }
       : {
-          rx: `(p.animal_id = $1 OR p.group_id IN (SELECT group_id FROM animal_group_memberships WHERE animal_id = $1 AND left_at IS NULL))`,
-          self: `(s.animal_id = $1 OR s.group_id IN (SELECT group_id FROM animal_group_memberships WHERE animal_id = $1 AND left_at IS NULL))`,
+          // A herd's course reaches a current member (a joiner inherits the open withdrawal) and anyone who left the herd
+          // on or after the course began (a leaver carries it with them) - WDR-022.
+          rx: `(p.animal_id = $1 OR p.group_id IN (SELECT mm.group_id FROM animal_group_memberships mm WHERE mm.animal_id = $1 AND (mm.left_at IS NULL OR mm.left_at >= COALESCE(p.course_start_on, p.created_at::date))))`,
+          self: `(s.animal_id = $1 OR s.group_id IN (SELECT mm.group_id FROM animal_group_memberships mm WHERE mm.animal_id = $1 AND (mm.left_at IS NULL OR mm.left_at >= s.started_on)))`,
         };
     const r = await database.query(linesSql(where), [id]);
-    return summarise(r.rows.map((x: any) => itemFor(toLine(x))), todayIso());
+    const summary: WithdrawalSummary & { members?: MemberCourse[] } = summarise(r.rows.map((x: any) => itemFor(toLine(x))), todayIso());
+    if (subject.groupId) summary.members = await this.memberCourses(subject.groupId);
+    return summary;
+  }
+
+  /** WDR-024: the animals of a herd that are under a course of their own (the herd answer lists them, so the two never disagree). */
+  async memberCourses(groupId: string): Promise<MemberCourse[]> {
+    const r = await database.query(linesSql({
+      rx: `p.animal_id IN (SELECT animal_id FROM animal_group_memberships WHERE group_id = $1 AND left_at IS NULL)`,
+      self: `s.animal_id IN (SELECT animal_id FROM animal_group_memberships WHERE group_id = $1 AND left_at IS NULL)`,
+    }), [groupId]);
+    const today = todayIso();
+    const byAnimal = new Map<string, MemberCourse>();
+    for (const row of r.rows) {
+      const item = itemFor(toLine(row));
+      const milk = item.milkUntil && item.milkUntil >= today ? item.milkUntil : null;
+      const meat = item.meatUntil && item.meatUntil >= today ? item.meatUntil : null;
+      if (!milk && !meat) continue;
+      const cur = byAnimal.get(row.animal_id) || { animalId: row.animal_id, name: '', milkUntil: null, meatUntil: null, medicine: item.medicine };
+      if (milk && (!cur.milkUntil || milk > cur.milkUntil)) cur.milkUntil = milk;
+      if (meat && (!cur.meatUntil || meat > cur.meatUntil)) cur.meatUntil = meat;
+      byAnimal.set(row.animal_id, cur);
+    }
+    if (!byAnimal.size) return [];
+    const names = await database.query(`SELECT id, name FROM animals WHERE id = ANY($1::uuid[])`, [[...byAnimal.keys()]]);
+    for (const n of names.rows) { const c = byAnimal.get(n.id); if (c) c.name = n.name; }
+    return [...byAnimal.values()].sort((a, b) => a.name.localeCompare(b.name));
   }
 
   /**
@@ -70,8 +103,8 @@ class WithdrawalService {
     animalId: string | null; groupId: string | null; name: string; what: 'milk' | 'meat'; until: string; inDays: number; medicine: string; source: string; sourceId: string;
   }>> {
     const r = await database.query(linesSql({
-      rx: `(p.animal_id IN (SELECT id FROM animals WHERE enterprise_id = $1) OR p.group_id IN (SELECT id FROM animal_groups WHERE enterprise_id = $1))`,
-      self: `s.enterprise_id = $1`,
+      rx: `(p.animal_id IN (SELECT id FROM animals WHERE enterprise_id = $1 AND status NOT IN ${GONE}) OR p.group_id IN (SELECT id FROM animal_groups WHERE enterprise_id = $1))`,
+      self: `s.enterprise_id = $1 AND (s.animal_id IS NULL OR s.animal_id IN (SELECT id FROM animals WHERE status NOT IN ${GONE}))`,
     }), [enterpriseId]);
     const names = await database.query(
       `SELECT id, name, 'animal' AS kind FROM animals WHERE enterprise_id = $1 UNION ALL SELECT id, name, 'group' FROM animal_groups WHERE enterprise_id = $1`, [enterpriseId]);
@@ -129,6 +162,24 @@ class WithdrawalService {
       const lastDose = x.last_dose_on ? String(x.last_dose_on).slice(0, 10) : addDays(String(x.started_on), Number(x.treatment_days) - 1);
       return { medicine: x.medicine, dosage: x.dosage || null, startedOn: String(x.started_on), lastDose, daysLeft: daysBetween(today, lastDose) + 1 };
     }).filter((c: any) => c.daysLeft > 0);
+  }
+
+  /**
+   * Cancelling a prescription must not erase doses already given (WDR-019). If the course has begun and holds something back,
+   * the caller must say when the last dose was (`lastDoseOn`) or that none was given (`noDoseGiven`); otherwise the service
+   * answers WD_CANCEL_ASK_LAST_DOSE and the screen asks. A given date keeps the withdrawal running after the cancel.
+   */
+  async prepareCancel(prescriptionId: string, input: { lastDoseOn?: string | null; noDoseGiven?: boolean }, userId: string): Promise<void> {
+    const r = await database.query(
+      `SELECT COALESCE(course_start_on, created_at::date)::text AS started, last_dose_on::text AS last_dose_on, medications FROM prescriptions WHERE id = $1`, [prescriptionId]);
+    const rx = r.rows[0];
+    if (!rx) throw new CodedError(404, 'WD_NOT_FOUND', 'We could not find this treatment. It may have been removed.');
+    const holds = (Array.isArray(rx.medications) ? rx.medications : []).some((l: any) => wholeDays(l?.withdrawalMilkDays) > 0 || wholeDays(l?.withdrawalMeatDays) > 0);
+    if (!holds || rx.started > todayIso()) return;               // nothing held back, or the course never began: nothing to keep
+    if (input.noDoseGiven === true) { await database.query(`UPDATE prescriptions SET last_dose_on = NULL, course_corrected_by = $2 WHERE id = $1`, [prescriptionId, userId]); return; }
+    if (input.lastDoseOn) { await this.correctCourse(prescriptionId, input.lastDoseOn, userId); return; }
+    if (rx.last_dose_on) return;                                  // the farmer already said when the last dose was
+    throw new CodedError(409, 'WD_CANCEL_ASK_LAST_DOSE', 'Before you cancel: when was the last dose given? Milk, eggs or meat may still have to be held back.');
   }
 
   /** The farmer's correction on a prescription's course: "stopped early" / "last dose on". null puts it back as prescribed. */
@@ -236,6 +287,31 @@ class WithdrawalService {
           i18n: { title: { code: 'NOTIF_WD_TITLE', params: { name: x.name } },
                   body: { code: s.milkUntil && s.meatUntil ? 'NOTIF_WD_MILK_MEAT' : s.milkUntil ? 'NOTIF_WD_MILK' : 'NOTIF_WD_MEAT', params: { name: x.name, milk: s.milkUntil || '', meat: s.meatUntil || '' } } } });
     }
+  }
+
+  /**
+   * WDR-072: what the admin may see - counts only, never a vet's figures or a farm's names. How complete the label days are on
+   * prescriptions for food animals, and how often a person confirmed a warning ("record anyway"), over the last 30 days.
+   */
+  async adminCounts(): Promise<{ days: number; foodLines: number; withLabelDays: number; markedNone: number; missingLabelDays: number; warningsConfirmed: number }> {
+    const lines = await database.query(
+      `WITH l AS (
+         SELECT m, ms.farm_segment
+           FROM prescriptions p
+           CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(p.medications) = 'array' THEN p.medications ELSE '[]'::jsonb END) m
+           LEFT JOIN animals a ON a.id = p.animal_id
+           LEFT JOIN animal_groups g ON g.id = p.group_id
+           JOIN master_species ms ON ms.code = COALESCE(a.species, g.species)
+          WHERE p.created_at > NOW() - INTERVAL '30 days' AND ms.farm_segment NOT IN ('pet', 'equine')
+            AND COALESCE(m->>'kind', 'medicine') IN ('medicine', 'medicated_feed'))
+       SELECT COUNT(*)::int AS food_lines,
+              COUNT(*) FILTER (WHERE (m->>'withdrawalMilkDays') IS NOT NULL AND (m->>'withdrawalMeatDays') IS NOT NULL)::int AS with_days,
+              COUNT(*) FILTER (WHERE m->>'withdrawalNone' = 'true')::int AS none_lines
+         FROM l`, []);
+    const o = await database.query(`SELECT COUNT(*)::int AS n FROM withdrawal_overrides WHERE created_at > NOW() - INTERVAL '30 days'`, []);
+    const r = lines.rows[0] || {};
+    const foodLines = Number(r.food_lines) || 0; const withLabelDays = Number(r.with_days) || 0;
+    return { days: 30, foodLines, withLabelDays, markedNone: Number(r.none_lines) || 0, missingLabelDays: Math.max(0, foodLines - withLabelDays), warningsConfirmed: Number(o.rows[0]?.n) || 0 };
   }
 
   /** Is this a food-producing animal or herd (master data: the species' farm segment), so the vet must give label days? */

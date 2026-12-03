@@ -10,6 +10,11 @@ export function isFoodSegment(segment: string | null | undefined): boolean {
   return !!segment && segment !== 'pet' && segment !== 'equine'
 }
 
+/** WDR-008: more than any ordinary label gives (treatment over 30 days, milk / eggs over 30, meat over 90) - the vet is asked to check once. */
+export function isUnusualCourse(l: { treatmentDays?: number; withdrawalMilkDays?: number; withdrawalMeatDays?: number }): boolean {
+  return (l.treatmentDays ?? 0) > 30 || (l.withdrawalMilkDays ?? 0) > 30 || (l.withdrawalMeatDays ?? 0) > 90
+}
+
 export interface PrescriptionLine {
   name: string
   dosage: string
@@ -30,6 +35,8 @@ export interface WithdrawalStatus {
   meatActive: boolean
   active: boolean
   items: Array<{ source: 'prescription' | 'self'; sourceId: string; medicine: string; startedOn: string; lastDose: string; milkUntil: string | null; meatUntil: string | null }>
+  /** A herd answer also lists its animals that have a course of their own. */
+  members?: Array<{ animalId: string; name: string; milkUntil: string | null; meatUntil: string | null; medicine: string }>
 }
 
 /** True when the server answered "please confirm" (a withdrawal warning), not a real failure. */

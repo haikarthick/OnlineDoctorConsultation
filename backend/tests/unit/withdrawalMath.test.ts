@@ -1,4 +1,4 @@
-import { addDays, daysBetween, itemFor, needsWithdrawalChoice, summarise, wholeDays, withdrawalAnswered, type CourseLine } from '../../src/services/withdrawal/withdrawalMath';
+import { lineWithdrawal, addDays, daysBetween, itemFor, needsWithdrawalChoice, summarise, wholeDays, withdrawalAnswered, type CourseLine } from '../../src/services/withdrawal/withdrawalMath';
 
 /** WDR: the platform only does the date sums; the label's days are typed by the vet or the farmer. */
 const line = (over: Partial<CourseLine> = {}): CourseLine => ({
@@ -65,5 +65,32 @@ describe('withdrawal arithmetic', () => {
     expect(withdrawalAnswered({ withdrawalMilkDays: 4 })).toBe(false);
     expect(withdrawalAnswered({})).toBe(false);
     expect(withdrawalAnswered({ withdrawalMilkDays: '', withdrawalMeatDays: 3 })).toBe(false);
+  });
+});
+
+describe('WDR-056 label days not recorded', () => {
+  it('an old line that never recorded the label days is flagged and holds nothing back', () => {
+    const i = itemFor(line({ milkDays: 0, meatDays: 0, labelDaysMissing: true }));
+    expect(i.labelDaysMissing).toBe(true);
+    expect(i.milkUntil).toBeNull();
+    expect(i.meatUntil).toBeNull();
+  });
+  it('a line that recorded zero on purpose is not flagged', () => {
+    expect(itemFor(line({ milkDays: 0, meatDays: 0 })).labelDaysMissing).toBe(false);
+  });
+});
+
+describe('WDR-070/071 lineWithdrawal (the one sum for print and every detail view)', () => {
+  it('works out the last dose and the dates a food-animal line holds back', () => {
+    const w = lineWithdrawal({ name: 'A', kind: 'medicine', treatmentDays: 3, withdrawalMilkDays: 4, withdrawalMeatDays: 28 }, '2026-11-01', null);
+    expect(w).toMatchObject({ applies: true, treatmentDays: 3, lastDose: '2026-11-03', milkUntil: '2026-11-07', meatUntil: '2026-12-01' });
+  });
+  it('a pet line or a diet gives nothing to print', () => {
+    expect(lineWithdrawal({ name: 'A', treatmentDays: 5 }, '2026-11-01', null).applies).toBe(false);
+    expect(lineWithdrawal({ name: 'D', kind: 'diet', withdrawalMilkDays: 3 }, '2026-11-01', null).applies).toBe(false);
+  });
+  it('"none" on the label is shown as none, and a last-dose correction moves the dates', () => {
+    expect(lineWithdrawal({ name: 'A', kind: 'medicine', treatmentDays: 2, withdrawalNone: true, withdrawalMilkDays: 0, withdrawalMeatDays: 0 }, '2026-11-01', null)).toMatchObject({ applies: true, milkUntil: null, meatUntil: null });
+    expect(lineWithdrawal({ name: 'A', kind: 'medicine', treatmentDays: 5, withdrawalMilkDays: 2, withdrawalMeatDays: 0 }, '2026-11-01', '2026-11-02').milkUntil).toBe('2026-11-04');
   });
 });

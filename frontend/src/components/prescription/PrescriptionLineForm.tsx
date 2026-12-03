@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChipSelect } from '../mobile/ChipSelect'
-import type { PrescriptionLine } from '../../utils/withdrawal'
+import { isUnusualCourse, type PrescriptionLine } from '../../utils/withdrawal'
 
 export interface RecentLine {
   name: string; kind: string; dosage: string; frequency: string
@@ -35,6 +35,8 @@ export const PrescriptionLineForm: React.FC<Props> = ({ foodProducing, recent, s
   const [meat, setMeat] = useState(start?.withdrawalMeatDays !== undefined ? String(start.withdrawalMeatDays) : '')
   const [none, setNone] = useState(!!start?.withdrawalNone)
   const [error, setError] = useState('')
+  // WDR-008: numbers higher than any usual label are asked about once before they are accepted
+  const [unusualOk, setUnusualOk] = useState(false)
 
   const kind = line.kind || 'medicine'
   const needsLabel = foodProducing && (kind === 'medicine' || kind === 'medicated_feed')
@@ -71,8 +73,14 @@ export const PrescriptionLineForm: React.FC<Props> = ({ foodProducing, recent, s
         out.withdrawalMilkDays = m; out.withdrawalMeatDays = e
       }
     }
+    const odd = isUnusualCourse(out)
+    if (odd && !unusualOk) {
+      setError(t('withdrawal.confirmUnusual', { days: out.treatmentDays ?? 0, milk: out.withdrawalMilkDays ?? 0, meat: out.withdrawalMeatDays ?? 0 }))
+      setUnusualOk(true)
+      return
+    }
     onAdd(out)
-    setLine(empty()); setDays(''); setMilk(''); setMeat(''); setNone(false); setError('')
+    setLine(empty()); setDays(''); setMilk(''); setMeat(''); setNone(false); setError(''); setUnusualOk(false)
   }
 
   return (
@@ -100,7 +108,7 @@ export const PrescriptionLineForm: React.FC<Props> = ({ foodProducing, recent, s
       <div className="wd-two">
         <label className="wd-field">
           <span>{t('withdrawal.treatmentDays')}</span>
-          <input className="form-input" inputMode="numeric" value={days} onChange={e => setDays(e.target.value.replace(/\D/g, '').slice(0, 3))} />
+          <input className="form-input" inputMode="numeric" value={days} onChange={e => { setDays(e.target.value.replace(/\D/g, '').slice(0, 3)); setUnusualOk(false) }} />
         </label>
         <input className="form-input" placeholder={t('prescriptionWriter.instructions')} value={line.instructions || ''} onChange={e => setLine(l => ({ ...l, instructions: e.target.value }))} />
       </div>
@@ -111,11 +119,11 @@ export const PrescriptionLineForm: React.FC<Props> = ({ foodProducing, recent, s
           <div className="wd-two">
             <label className="wd-field">
               <span>{t('withdrawal.milkDays')}</span>
-              <input className="form-input" inputMode="numeric" disabled={none} value={none ? '0' : milk} onChange={e => setMilk(e.target.value.replace(/\D/g, '').slice(0, 3))} />
+              <input className="form-input" inputMode="numeric" disabled={none} value={none ? '0' : milk} onChange={e => { setMilk(e.target.value.replace(/\D/g, '').slice(0, 3)); setUnusualOk(false) }} />
             </label>
             <label className="wd-field">
               <span>{t('withdrawal.meatDays')}</span>
-              <input className="form-input" inputMode="numeric" disabled={none} value={none ? '0' : meat} onChange={e => setMeat(e.target.value.replace(/\D/g, '').slice(0, 3))} />
+              <input className="form-input" inputMode="numeric" disabled={none} value={none ? '0' : meat} onChange={e => { setMeat(e.target.value.replace(/\D/g, '').slice(0, 3)); setUnusualOk(false) }} />
             </label>
           </div>
           <label className="wd-none">

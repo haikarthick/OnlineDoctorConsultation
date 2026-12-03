@@ -3983,6 +3983,7 @@ button.record-due-row { cursor: pointer; }
 /* ── Treatments and withdrawal (prescription line form, withdrawal banner, "Medicines and withdrawal" card) ── */
 .wd-banner { margin: 0 0 12px; }
 .wd-banner p { margin: 4px 0 0; }
+.wd-next { font-weight: 600; }
 .wd-hint { color: var(--text-secondary, #6b7280); font-size: 0.85rem; margin: 2px 0; }
 .wd-error { color: var(--danger, #b91c1c); font-size: 0.9rem; margin: 6px 0; }
 .wd-confirm p { margin: 0 0 10px; }
@@ -4051,3 +4052,5 @@ button.record-due-row { cursor: pointer; }
 :where(.trace-list) { margin: 0; padding: 0 0 0 20px; display: flex; flex-direction: column; gap: 12px; }
 :where(.trace-step) { display: flex; flex-direction: column; gap: 2px; font-size: 16px; }
 :where(.trace-meta) { font-size: 14px; color: var(--gray-600, #4b5563); }
+
+.wd-rxline { color: var(--text-secondary, #6b7280); font-size: 0.85rem; margin-top: 2px; }

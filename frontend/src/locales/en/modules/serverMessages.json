@@ -2,6 +2,7 @@
   "serverMessages": {
     "WD_CHOOSE_SUBJECT": "Choose an animal or a herd first.",
     "WD_NOT_FOUND": "We could not find this treatment. It may have been removed. Refresh the list and try again.",
+    "WD_CANCEL_ASK_LAST_DOSE": "Before you cancel: when was the last dose given? Milk, eggs or meat may still have to be held back.",
     "WD_DATE_INVALID": "That date is not valid. Choose a date from the calendar.",
     "WD_LAST_DOSE_BEFORE_START": "The last dose cannot be before the treatment started. Choose a later day.",
     "WD_LAST_DOSE_TOO_FAR": "That last dose date is too far ahead. Choose today or an earlier day.",
@@ -158,6 +159,9 @@
     "NOTIF_TRANSFER_BODY": "{{name}}'s care has moved to {{to}} in the same network. Your consent and records stay as they were.",
     "NOTIF_NUT_PLAN_OWNER_TITLE": "Feeding plan waiting for a vet: {{name}}",
     "NOTIF_NUT_PLAN_OWNER_BODY": "The new feeding plan for {{name}} is waiting for a vet to approve it. The plan already in use stays as it is until then. If you have no vet yet, book one.",
+    "NOTIF_WD_END_TITLE": "Withdrawal ends: {{name}}",
+    "NOTIF_WD_END_MILK": "{{name}}: milk and eggs can be used again from the day after {{until}}. Check the animal before you sell or use anything.",
+    "NOTIF_WD_END_MEAT": "{{name}}: meat can be used again from the day after {{until}}. Check the animal before you sell or eat anything.",
     "NOTIF_WD_APPROVED_TITLE": "Withdrawal approved",
     "NOTIF_WD_APPROVED_BODY": "Your withdrawal of {{amount}} has been approved and will be paid shortly.",
     "NOTIF_WD_REJECTED_TITLE": "Withdrawal not approved",

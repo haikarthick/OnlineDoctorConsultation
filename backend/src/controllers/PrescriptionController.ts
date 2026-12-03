@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { AuthRequest } from '../middleware/auth';
 import PrescriptionService from '../services/PrescriptionService';
+import WithdrawalService from '../services/withdrawal/WithdrawalService';
 import { ForbiddenError, ValidationError } from '../utils/errors';
 import database from '../utils/database';
 
@@ -94,6 +95,8 @@ class PrescriptionController {
       throw new ForbiddenError('Only veterinarians can deactivate prescriptions', 'RX_VET_ONLY');
     }
 
+    // A cancel must not silently erase doses already given: the withdrawal service asks "last dose on" first (WDR-019).
+    await WithdrawalService.prepareCancel(req.params.id, { lastDoseOn: req.body?.lastDoseOn ?? null, noDoseGiven: req.body?.noDoseGiven === true }, authReq.userId!);
     const prescription = await PrescriptionService.deactivatePrescription(req.params.id);
     res.json({ success: true, data: prescription });
   }

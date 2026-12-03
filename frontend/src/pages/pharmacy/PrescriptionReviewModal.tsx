@@ -1,10 +1,11 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import client from '../../services/api/client'
 import { useSettings } from '../../context/SettingsContext'
 import { useMasterData } from '../../context/MasterDataContext'
 
 import { userMessage } from '../../utils/userMessage'
+import { RxLineWithdrawal, type RxLineWithdrawalData } from '../../components/prescription/RxLineWithdrawal'
 import PrescriptionLineMatch, { type ReviewLine } from './PrescriptionLineMatch'
 import PharmacyReviewPanel from '../../components/prescription/PharmacyReviewPanel'
 interface Medication extends ReviewLine {
@@ -56,6 +57,14 @@ export default function PrescriptionReviewModal({ prescription, pharmacyId, onCl
   const [findings, setFindings] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  // Treatment days and withdrawal dates come from the server's one sum (WDR-071); a pet or an unreadable answer shows nothing
+  const [wLines, setWLines] = useState<RxLineWithdrawalData[] | undefined>((prescription as any).withdrawalLines)
+  useEffect(() => {
+    if (wLines || !(prescription as any).id) return
+    let on = true
+    client.get(`/prescriptions/${(prescription as any).id}`).then((r: any) => { if (on) setWLines(r?.data?.data?.withdrawalLines) }).catch(() => undefined)
+    return () => { on = false }
+  }, [prescription, wLines])
 
   const meds = parseMeds(prescription.medications)
   const allChecked = checks.dosage_ok && checks.allergy_ok && checks.interaction_ok && checks.stock_ok
@@ -137,6 +146,7 @@ export default function PrescriptionReviewModal({ prescription, pharmacyId, onCl
                       {med.instructions}
                     </div>
                   )}
+                  <RxLineWithdrawal w={wLines?.[i]} />
                   <PrescriptionLineMatch line={med} pharmacyId={pharmacyId || undefined} />
                 </div>
               ))}

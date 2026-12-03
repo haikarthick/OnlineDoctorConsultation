@@ -1991,6 +1991,105 @@ async function http(method, url, body, token) {
       else ok('label days on the prescription; one withdrawal answer for banner, due list, herd and movement; warn-and-confirm; strangers refused');
     }
 
+    // ── PHASE 6s: withdrawal data is always right (WP-01): cancel asks "last dose on", leaver carries the herd course,
+    // sold animals leave the farm lists, the herd lists its animals' own courses ──
+    if (serverHealthy && port) {
+      step('PHASE 6s Withdrawal data: cancel keeps given doses, leaver carries the herd course, sold animal off the farm list, herd lists its animals');
+      const apiBase = `http://127.0.0.1:${port}/api/v1`;
+      const mark = serverLog.length;
+      const problems = [];
+      const iso = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+      let seq = (Math.floor(Date.now() / 1000) % 100000000) + 83000;
+      const email = `verify.wds.${Date.now()}.${seq}@example.com`;
+      await http('POST', `${apiBase}/auth/register`, { firstName: 'Wd', lastName: 'Cancel', email, phone: `9${String(seq++).padStart(9, '0')}`, password: 'Password1', confirmPassword: 'Password1', role: 'pet_owner', acceptTerms: true });
+      psql('verifydb', `SET search_path TO ${SCHEMA}, public; UPDATE users SET role = 'admin', account_status = 'active', is_active = true WHERE email = '${email}';`);
+      const admin = (await http('POST', `${apiBase}/auth/login`, { email, password: 'Password1' })).json?.data?.token;
+      const farmer = (await http('POST', `${apiBase}/auth/login`, { email: 'tom.wilson@example.com', password: 'Demo@123' })).json?.data?.token;
+      const codeOf = (r) => r.json?.error?.code || '';
+      let ent = null; let herd = null; let tomId = null; let cow = null; let cow2 = null;
+      try {
+        ent = psqlJson('verifydb', `SELECT e.id FROM ${SCHEMA}.enterprises e JOIN ${SCHEMA}.users u ON u.id = e.owner_id WHERE u.email = 'tom.wilson@example.com' ORDER BY e.created_at LIMIT 1`)[0]?.id;
+        tomId = psqlJson('verifydb', `SELECT id FROM ${SCHEMA}.users WHERE email = 'tom.wilson@example.com'`)[0]?.id;
+        herd = psqlJson('verifydb', `SELECT id FROM ${SCHEMA}.animal_groups WHERE enterprise_id = '${ent}' AND species = 'Cattle' LIMIT 1`)[0]?.id;
+        const cows = psqlJson('verifydb', `SELECT id FROM ${SCHEMA}.animals WHERE enterprise_id = '${ent}' AND species = 'Cattle' AND is_active = true ORDER BY created_at LIMIT 2`);
+        cow = cows[0]?.id; cow2 = cows[1]?.id;
+      } catch { /* reported below */ }
+      if (!admin || !farmer || !ent || !herd || !cow || !cow2 || !tomId) problems.push('could not set up the admin, the seeded farm, its herd and two cows for the withdrawal-data journey');
+      else {
+        const rx = (body) => http('POST', `${apiBase}/prescriptions`, { petOwnerId: tomId, diagnosis: 'Verify', instructions: '', ...body }, admin);
+        const line = (extra) => ({ name: 'Verify WP01', dosage: '5 ml', frequency: 'Once daily', treatmentDays: 1, withdrawalMilkDays: 3, withdrawalMeatDays: 0, ...extra });
+        const itemOf = async (animal, id) => ((await http('GET', `${apiBase}/animals/${animal}/withdrawal`, null, farmer)).json?.data?.items || []).find(i => i.sourceId === id);
+
+        // 1. WDR-019: a cancel asks for the last dose first; a date keeps the withdrawal running, "no dose" ends it.
+        const a = (await rx({ animalId: cow, medications: [line()] })).json?.data?.id;
+        const b = (await rx({ animalId: cow, medications: [line({ name: 'Verify WP01 b' })] })).json?.data?.id;
+        if (!a || !b) problems.push('could not create the two prescriptions to cancel');
+        else {
+          const ask = await http('PUT', `${apiBase}/prescriptions/${a}/deactivate`, {}, admin);
+          if (ask.status !== 409 || codeOf(ask) !== 'WD_CANCEL_ASK_LAST_DOSE') problems.push(`cancelling a course that holds milk back must ask for the last dose (HTTP ${ask.status}, ${codeOf(ask)})`);
+          const stillThere = psqlJson('verifydb', `SELECT is_active FROM ${SCHEMA}.prescriptions WHERE id = '${a}'`)[0]?.is_active;
+          if (stillThere !== true && stillThere !== 't') problems.push('a refused cancel must leave the prescription active');
+          const kept = await http('PUT', `${apiBase}/prescriptions/${a}/deactivate`, { lastDoseOn: iso(0) }, admin);
+          if (kept.status !== 200) problems.push(`cancel with a last dose: HTTP ${kept.status}`);
+          const afterKept = await itemOf(cow, a);
+          if (!afterKept || afterKept.milkUntil !== iso(3)) problems.push(`doses already given must keep milk held back to ${iso(3)} after the cancel (${JSON.stringify(afterKept || null)})`);
+          const none = await http('PUT', `${apiBase}/prescriptions/${b}/deactivate`, { noDoseGiven: true }, admin);
+          if (none.status !== 200) problems.push(`cancel with no dose given: HTTP ${none.status}`);
+          if (await itemOf(cow, b)) problems.push('a course cancelled with no dose given must hold nothing back');
+          const badDate = await rx({ animalId: cow, medications: [line({ name: 'Verify WP01 c' })] });
+          const c = badDate.json?.data?.id;
+          if (c) {
+            const early = await http('PUT', `${apiBase}/prescriptions/${c}/deactivate`, { lastDoseOn: iso(-40) }, admin);
+            if (early.status !== 400) problems.push(`a last dose before the course began must be refused (HTTP ${early.status})`);
+          }
+        }
+
+        // WP-02: every reader of a prescription gets the days and dates from the one sum; the admin sees counts only
+        if (a) {
+          const one = await http('GET', `${apiBase}/prescriptions/${a}`, null, admin);
+          const wl = one.json?.data?.withdrawalLines?.[0];
+          if (one.status !== 200 || !wl || wl.applies !== true || wl.milkUntil !== iso(3) || wl.meatUntil !== null) problems.push(`a prescription must carry its withdrawal dates from the one sum (${one.status}: ${JSON.stringify(wl || null)})`);
+        }
+        const counts = await http('GET', `${apiBase}/admin/withdrawal/summary`, null, admin);
+        if (counts.status !== 200 || typeof counts.json?.data?.foodLines !== 'number' || typeof counts.json?.data?.warningsConfirmed !== 'number') problems.push(`the admin withdrawal counts must be numbers only (${counts.status}: ${JSON.stringify(counts.json?.data || null).slice(0, 160)})`);
+        else if (Object.keys(counts.json.data).some(k => /name|medicine|vet|farm/i.test(k))) problems.push('the admin withdrawal counts must not carry names or the vet figures');
+        const countsDenied = await http('GET', `${apiBase}/admin/withdrawal/summary`, null, farmer);
+        if (countsDenied.status !== 403) problems.push(`a farmer must not read the admin withdrawal counts (HTTP ${countsDenied.status})`);
+
+        // 2. WDR-022: a joiner inherits the herd's course; a leaver carries it only if they left on or after it began.
+        const leaverRx = (await rx({ groupId: herd, medications: [line({ name: 'Verify WP01 herd', withdrawalMilkDays: 2 })] })).json?.data?.id;
+        if (!leaverRx) problems.push('could not create the herd prescription');
+        else {
+          psql('verifydb', `SET search_path TO ${SCHEMA}, public; DELETE FROM animal_group_memberships WHERE animal_id = '${cow}' AND group_id = '${herd}'; INSERT INTO animal_group_memberships (animal_id, group_id, joined_at, left_at, exit_reason) VALUES ('${cow}', '${herd}', '${iso(-30)}', '${iso(0)}', 'transferred');`);
+          if (!(await itemOf(cow, leaverRx))) problems.push('an animal that left the herd today must still carry the herd course that began today');
+          psql('verifydb', `SET search_path TO ${SCHEMA}, public; UPDATE animal_group_memberships SET left_at = '${iso(-3)}' WHERE animal_id = '${cow}' AND group_id = '${herd}';`);
+          if (await itemOf(cow, leaverRx)) problems.push('an animal that left the herd before the course began must NOT carry it');
+          psql('verifydb', `SET search_path TO ${SCHEMA}, public; DELETE FROM animal_group_memberships WHERE animal_id = '${cow}' AND group_id = '${herd}';`);
+
+          // 3. WDR-024: the herd answer lists the members that have a course of their own.
+          const self = await http('POST', `${apiBase}/enterprises/${ent}/treatments`, { animalId: cow2, medicineName: 'Verify WP01 own', treatmentDays: 1, withdrawalMilkDays: 0, withdrawalMeatDays: 5 }, farmer);
+          if (self.status !== 201) problems.push(`the farmer's own treatment: HTTP ${self.status}`);
+          psql('verifydb', `SET search_path TO ${SCHEMA}, public; INSERT INTO animal_group_memberships (animal_id, group_id) SELECT '${cow2}', '${herd}' WHERE NOT EXISTS (SELECT 1 FROM animal_group_memberships WHERE animal_id = '${cow2}' AND group_id = '${herd}' AND left_at IS NULL);`);
+          const hst = await http('GET', `${apiBase}/animal-groups/${herd}/withdrawal`, null, farmer);
+          const members = hst.json?.data?.members || [];
+          if (!members.some(m => m.animalId === cow2 && m.meatUntil === iso(5))) problems.push(`the herd answer must list the animal with its own course (${JSON.stringify(members).slice(0, 200)})`);
+
+          // 4. WDR-023: a sold animal leaves the farm's lists but keeps its history.
+          psql('verifydb', `SET search_path TO ${SCHEMA}, public; UPDATE animals SET status = 'sold' WHERE id = '${cow2}';`);
+          const sold = (await http('GET', `${apiBase}/enterprises/${ent}/treatments`, null, farmer)).json?.data || {};
+          if ((sold.underWithdrawal || []).some(u => u.animalId === cow2)) problems.push('a sold animal must not show on the farm\'s "under withdrawal" list');
+          if (!(sold.history || []).some(h => h.medicine === 'Verify WP01 own')) problems.push('a sold animal\'s treatment must stay in the history');
+          if ((sold.history || []).some(h => typeof h.labelDaysMissing !== 'boolean')) problems.push('every history row must say whether its label days were recorded');
+          psql('verifydb', `SET search_path TO ${SCHEMA}, public; UPDATE animals SET status = 'active' WHERE id = '${cow2}';`);
+        }
+      }
+      const sqlErrs = serverLog.slice(mark).split('\n')
+        .filter(l => /syntax error|does not exist|violates|invalid input syntax|there is no unique|could not determine|DATABASE_ERROR|statusCode":5\d\d/i.test(l))
+        .map(l => l.replace(/\x1b\[[0-9;]*m/g, '').slice(-240));
+      if (problems.length || sqlErrs.length) fail('Withdrawal data misbehaves on the real schema.', [...problems, ...sqlErrs]);
+      else ok('cancel asks the last dose and keeps it; leaver carries the herd course; sold animals leave the farm list; herd lists its animals');
+    }
+
     // ── PHASE 6j: withdrawal follow-ups (migration 068): course start day, "record anyway" log, own-treatment idempotency,
     // farm treatments on the animal's timeline, "bought on", and the pharmacy's product kind / label days / line matches ──
     if (serverHealthy && port) {

@@ -5,6 +5,7 @@ import apiService from '../../services/api'
 import { AdminDashboardStats } from '../../types'
 import '../../styles/modules.css'
 import { useAutoRefresh } from '../../hooks/useAutoRefresh'
+import { WithdrawalCounts } from '../../components/treatments/WithdrawalCounts'
 
 import { userMessage } from '../../utils/userMessage'
 import { appLocale } from '../../utils/appLocale'
@@ -107,6 +108,8 @@ setError(userMessage(err))
           <button className="btn btn-outline" onClick={loadStats}>🔄 {t('adminDashboard.refresh')}</button>
         </div>
       </div>
+
+      <WithdrawalCounts />
 
       {/* Stats Grid */}
       <div className="stats-grid si-019485cb">

@@ -52,8 +52,8 @@ export const medicalRecordsApi = {
     return response.data
   },
 
-  async deactivatePrescription(id: string) {
-    const response = await sharedClient.put(`/prescriptions/${id}/deactivate`)
+  async deactivatePrescription(id: string, body?: { lastDoseOn?: string | null; noDoseGiven?: boolean }) {
+    const response = await sharedClient.put(`/prescriptions/${id}/deactivate`, body || {})
     return response.data
   },
 

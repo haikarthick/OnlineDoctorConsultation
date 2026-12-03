@@ -5,6 +5,7 @@ import logger from '../utils/logger';
 import VaccineProtocolService from './VaccineProtocolService';
 import BodyMeasurementService from './BodyMeasurementService';
 import { liveBookingSql, grantingConsultationSql } from './vetClientRule';
+import { lineWithdrawal, itemFor } from './withdrawal/withdrawalMath';
 
 // ─── Interfaces ─────────────────────────────────────────────
 export interface MedicalRecord {
@@ -154,6 +155,8 @@ export interface MedicalTimeline {
   status?: string;
   createdBy?: string;
   createdByName?: string;
+  /** What a prescription or the farm's own treatment holds back (milk / eggs and meat through these dates), from the one withdrawal sum. */
+  withdrawal?: { milkUntil: string | null; meatUntil: string | null } | null;
   metadata?: any;
 }
 
@@ -227,7 +230,14 @@ const RECORD_FROM = `
 `;
 
 // ─── Service ────────────────────────────────────────────────
-export class MedicalRecordService {
+export /** The latest milk / meat dates among a prescription's lines, or null when nothing is held back (WDR-015). */
+function heldBack(lines: Array<{ applies: boolean; milkUntil: string | null; meatUntil: string | null }>): { milkUntil: string | null; meatUntil: string | null } | null {
+  const latest = (pick: (l: { milkUntil: string | null; meatUntil: string | null }) => string | null) => lines.map(pick).filter((d): d is string => !!d).sort().pop() || null;
+  const milkUntil = latest(l => l.milkUntil); const meatUntil = latest(l => l.meatUntil);
+  return milkUntil || meatUntil ? { milkUntil, meatUntil } : null;
+}
+
+class MedicalRecordService {
 
   // ═══ MEDICAL RECORDS CRUD ═════════════════════════════════
 
@@ -820,6 +830,7 @@ export class MedicalRecordService {
         if (filters?.dateTo) { params.push(filters.dateTo); dateClause += ` AND p.created_at <= $${params.length}`; }
         queries.push(database.query(`
           SELECT p.id, p.medications, p.instructions, p.created_at as date, p.is_active,
+                 COALESCE(p.course_start_on, p.created_at::date)::text AS course_start, p.last_dose_on::text AS last_dose_on,
                  COALESCE(u.first_name || ' ' || u.last_name, '') as "createdByName"
           FROM prescriptions p LEFT JOIN users u ON u.id = p.veterinarian_id
           WHERE p.animal_id = $1${dateClause} ORDER BY p.created_at DESC LIMIT $2
@@ -835,6 +846,7 @@ export class MedicalRecordService {
         if (filters?.dateTo) { params.push(filters.dateTo); dateClause += ` AND s.started_on <= $${params.length}`; }
         queries.push(database.query(`
           SELECT s.id, s.medicine_name, s.treatment_days, s.started_on as date, s.is_active,
+                 s.started_on::text AS course_start, s.last_dose_on::text AS last_dose_on, s.withdrawal_milk_days, s.withdrawal_meat_days,
                  COALESCE(u.first_name || ' ' || u.last_name, '') as "createdByName"
           FROM self_treatments s LEFT JOIN users u ON u.id = s.entered_by
           WHERE s.animal_id = $1${dateClause} ORDER BY s.started_on DESC LIMIT $2
@@ -933,7 +945,9 @@ export class MedicalRecordService {
               timeline.push({
                 id: r.id, type: 'prescription', title: `Prescription: ${meds || 'Medications'}`,
                 description: r.instructions || '', date: r.date,
-                status: r.is_active ? 'active' : 'expired', createdByName: r.createdByName
+                status: r.is_active ? 'active' : 'expired', createdByName: r.createdByName,
+                // What this prescription holds back, from the one withdrawal sum (WDR-015); nothing for a pet or a diet
+                withdrawal: heldBack((Array.isArray(r.medications) ? r.medications : []).map((m: any) => lineWithdrawal(m, String(r.course_start).slice(0, 10), r.last_dose_on ? String(r.last_dose_on).slice(0, 10) : null))),
               });
               break;
             }
@@ -941,7 +955,8 @@ export class MedicalRecordService {
               timeline.push({
                 id: r.id, type: 'self_treatment', title: `Treated by the farm: ${r.medicine_name}`,
                 description: `${r.treatment_days} day${Number(r.treatment_days) === 1 ? '' : 's'}`, date: r.date,
-                status: r.is_active ? 'active' : 'expired', createdByName: r.createdByName
+                status: r.is_active ? 'active' : 'expired', createdByName: r.createdByName,
+                withdrawal: heldBack([(() => { const i = itemFor({ source: 'self', sourceId: String(r.id), medicine: String(r.medicine_name), kind: 'medicine', startedOn: String(r.course_start).slice(0, 10), treatmentDays: Number(r.treatment_days) || 1, lastDoseOn: r.last_dose_on ? String(r.last_dose_on).slice(0, 10) : null, milkDays: Number(r.withdrawal_milk_days) || 0, meatDays: Number(r.withdrawal_meat_days) || 0 }); return { applies: true, treatmentDays: null, lastDose: i.lastDose, milkDays: 0, meatDays: 0, milkUntil: i.milkUntil, meatUntil: i.meatUntil }; })()]),
               });
               break;
             case 'weight':

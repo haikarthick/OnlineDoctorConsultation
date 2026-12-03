@@ -5,12 +5,14 @@ import { BottomSheet } from '../mobile/BottomSheet'
 import { userMessage } from '../../utils/userMessage'
 import { appLocale } from '../../utils/appLocale'
 import type { Medication } from '../../types/medicalRecords'
+import { RxLineWithdrawal, type RxLineWithdrawalData } from '../prescription/RxLineWithdrawal'
 import './GroupPrescriptionsSheet.css'
 
 interface GroupPrescription {
   id: string
   veterinarianName?: string
   medications: Medication[]
+  withdrawalLines?: RxLineWithdrawalData[]
   instructions?: string
   validUntil?: string | null
   isActive: boolean
@@ -75,8 +77,7 @@ export function GroupPrescriptionsSheet({ open, groupId, groupName, onClose, onW
                 {(p.medications || []).map((m, i) => (
                   <li key={i}>
                     <strong>{m.name}</strong> {[m.dosage, m.frequency, m.duration].filter(Boolean).join(' · ')}
-                    {Number(m.withdrawalMilkDays) > 0 && <div className="gp-hold">{t('groupPrescriptions.holdMilk', { count: Number(m.withdrawalMilkDays) })}</div>}
-                    {Number(m.withdrawalMeatDays) > 0 && <div className="gp-hold">{t('groupPrescriptions.holdMeat', { count: Number(m.withdrawalMeatDays) })}</div>}
+                    <RxLineWithdrawal w={p.withdrawalLines?.[i]} className="gp-hold" />
                   </li>
                 ))}
               </ul>

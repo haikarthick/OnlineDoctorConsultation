@@ -103,3 +103,53 @@ describe('WithdrawalService.correctCourse', () => {
     expect(updates.map(c => c[1][1])).toEqual([today, null]);
   });
 });
+
+describe('WDR-019 cancelling a prescription keeps the doses already given', () => {
+  const rx = (over: Record<string, unknown> = {}) => ({ started: '2020-01-01', last_dose_on: null, medications: [{ name: 'A', withdrawalMilkDays: 3, withdrawalMeatDays: 0 }], ...over });
+  it('asks "last dose on" when the course began and holds something back', async () => {
+    query.mockResolvedValueOnce({ rows: [rx()] });
+    const err = await WithdrawalService.prepareCancel('p1', {}, 'u1').catch(e => e);
+    expect(err.errorCode).toBe('WD_CANCEL_ASK_LAST_DOSE');
+    expect(err.statusCode).toBe(409);
+  });
+  it('lets a cancel through when the label held nothing back', async () => {
+    query.mockResolvedValueOnce({ rows: [rx({ medications: [{ name: 'A', withdrawalMilkDays: 0, withdrawalMeatDays: 0 }] })] });
+    await expect(WithdrawalService.prepareCancel('p1', {}, 'u1')).resolves.toBeUndefined();
+  });
+  it('records the given last dose so the withdrawal keeps running after the cancel', async () => {
+    query.mockResolvedValueOnce({ rows: [rx()] }).mockResolvedValueOnce({ rows: [{ started: '2020-01-01' }] }).mockResolvedValueOnce({ rows: [] });
+    await WithdrawalService.prepareCancel('p1', { lastDoseOn: today }, 'u1');
+    expect(query.mock.calls[2][0]).toMatch(/UPDATE prescriptions SET last_dose_on = \$2/);
+    expect(query.mock.calls[2][1]).toEqual(['p1', today, 'u1']);
+  });
+  it('clears the last dose when the person says no dose was given', async () => {
+    query.mockResolvedValueOnce({ rows: [rx()] }).mockResolvedValueOnce({ rows: [] });
+    await WithdrawalService.prepareCancel('p1', { noDoseGiven: true }, 'u1');
+    expect(query.mock.calls[1][0]).toMatch(/last_dose_on = NULL/);
+  });
+  it('the withdrawal query still reads a cancelled prescription once a last dose is on it', async () => {
+    query.mockResolvedValue({ rows: [] });
+    await WithdrawalService.status({ animalId: 'a1' });
+    expect(query.mock.calls[0][0]).toMatch(/p\.is_active = true OR p\.last_dose_on IS NOT NULL/);
+  });
+});
+
+describe('WDR-022 / 023 / 024 herd, leaver, sold animals', () => {
+  it('an animal that left the herd after the course began still carries the herd course', async () => {
+    query.mockResolvedValue({ rows: [] });
+    await WithdrawalService.status({ animalId: 'a1' });
+    expect(query.mock.calls[0][0]).toMatch(/mm\.left_at IS NULL OR mm\.left_at >= COALESCE\(p\.course_start_on/);
+  });
+  it('the herd answer lists the members that have a course of their own', async () => {
+    query.mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [rxRow({ animal_id: 'a9', milk_days: 4 })] })
+      .mockResolvedValueOnce({ rows: [{ id: 'a9', name: 'Gauri' }] });
+    const s: any = await WithdrawalService.status({ groupId: 'g1' });
+    expect(s.members).toEqual([{ animalId: 'a9', name: 'Gauri', milkUntil: plus(4), meatUntil: null, medicine: 'Product A' }]);
+  });
+  it('the farm list leaves out sold, dead, transferred and lost animals (their history keeps the course)', async () => {
+    query.mockResolvedValue({ rows: [] });
+    await WithdrawalService.listForFarm('e1');
+    expect(query.mock.calls[0][0]).toMatch(/status NOT IN \('sold', 'deceased', 'transferred', 'lost'\)/);
+  });
+});

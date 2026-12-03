@@ -48,6 +48,7 @@ beforeEach(() => {
   loadRecordType.mockImplementation(async (code: string) => ({ code, kind: 'event', unit: null, fields: [] }));
   shape.mockImplementation((_f: unknown, i: any) => ({ quantity: i.quantity ?? null, session: 'day', detail: { ...(i.detail || {}) } }));
   query.mockImplementation(async (sql: string) => {
+    if (/FROM prescriptions p/.test(sql)) return { rows: [] }; // the withdrawal lines query (its sub-selects also read animals)
     if (/FROM animals WHERE id/.test(sql)) return { rows: [animalRow] };
     if (/status = 'delivered'/.test(sql)) return { rows: deliveredToday ? [{ x: 1 }] : [] };
     if (/SELECT sire_id FROM breeding_records/.test(sql)) return { rows: [{ sire_id: 'bull1' }] };

@@ -1,5 +1,5 @@
 import WithdrawalService from './withdrawal/WithdrawalService';
-import { needsWithdrawalChoice, withdrawalAnswered, wholeDays } from './withdrawal/withdrawalMath';
+import { needsWithdrawalChoice, withdrawalAnswered, wholeDays, lineWithdrawal } from './withdrawal/withdrawalMath';
 import { v4 as uuidv4 } from 'uuid';
 import database from '../utils/database';
 import { Prescription, CreatePrescriptionDTO, Medication } from '../models/types';
@@ -266,7 +266,9 @@ class PrescriptionService {
        p.cycle_id as "cycleId", p.head_count_treated as "headCountTreated",
        p.medications, p.instructions,
        p.valid_until as "validUntil", p.is_active as "isActive",
+       COALESCE(p.course_start_on, p.created_at::date)::text as "courseStartOn", p.last_dose_on::text as "lastDoseOn",
        p.created_at as "createdAt", p.updated_at as "updatedAt",
+       COALESCE(p.course_start_on, p.created_at::date)::text as "courseStartOn", p.last_dose_on::text as "lastDoseOn",
        COALESCE(v.first_name || ' ' || v.last_name, 'Unknown') as "vetName",
        COALESCE(o.first_name || ' ' || o.last_name, 'Unknown') as "petOwnerName",
        a.name as "animalName", a.species as "animalSpecies", a.breed as "animalBreed",
@@ -301,6 +303,13 @@ class PrescriptionService {
     if (typeof row.medications === 'string') {
       row.medications = JSON.parse(row.medications);
     }
+    return this.withLines(row);
+  }
+
+  /** The days and the dates each line holds back, worked out once (withdrawalMath) for print and every detail view (WDR-070/071). */
+  private withLines(row: any): any {
+    const lines = Array.isArray(row.medications) ? row.medications : [];
+    if (row.courseStartOn) row.withdrawalLines = lines.map((l: any) => lineWithdrawal(l, String(row.courseStartOn).slice(0, 10), row.lastDoseOn ? String(row.lastDoseOn).slice(0, 10) : null));
     return row;
   }
 
@@ -311,6 +320,7 @@ class PrescriptionService {
        p.cycle_id as "cycleId", p.head_count_treated as "headCountTreated",
        p.medications, p.instructions,
        p.valid_until as "validUntil", p.is_active as "isActive",
+       COALESCE(p.course_start_on, p.created_at::date)::text as "courseStartOn", p.last_dose_on::text as "lastDoseOn",
        p.created_at as "createdAt", p.updated_at as "updatedAt",
        COALESCE(v.first_name || ' ' || v.last_name, 'Unknown') as "vetName",
        COALESCE(o.first_name || ' ' || o.last_name, 'Unknown') as "petOwnerName",
@@ -327,7 +337,7 @@ class PrescriptionService {
     );
     return result.rows.map((row: any) => {
       if (typeof row.medications === 'string') row.medications = JSON.parse(row.medications);
-      return row;
+      return this.withLines(row);
     });
   }
 
@@ -341,6 +351,7 @@ class PrescriptionService {
        p.cycle_id as "cycleId", p.head_count_treated as "headCountTreated",
        p.medications, p.instructions,
        p.valid_until as "validUntil", p.is_active as "isActive",
+       COALESCE(p.course_start_on, p.created_at::date)::text as "courseStartOn", p.last_dose_on::text as "lastDoseOn",
        p.review_status as "reviewStatus",
        p.is_network_coordinated as "isNetworkCoordinated",
        p.reviewed_at as "reviewedAt", p.review_notes as "reviewNotes",
@@ -372,7 +383,7 @@ class PrescriptionService {
     );
     return result.rows.map((row: any) => {
       if (typeof row.medications === 'string') row.medications = JSON.parse(row.medications);
-      return row;
+      return this.withLines(row);
     });
   }
 
@@ -386,6 +397,7 @@ class PrescriptionService {
        p.cycle_id as "cycleId", p.head_count_treated as "headCountTreated",
        p.medications, p.instructions,
        p.valid_until as "validUntil", p.is_active as "isActive",
+       COALESCE(p.course_start_on, p.created_at::date)::text as "courseStartOn", p.last_dose_on::text as "lastDoseOn",
        p.review_status as "reviewStatus",
        p.is_network_coordinated as "isNetworkCoordinated",
        p.reviewed_at as "reviewedAt", p.review_notes as "reviewNotes",
@@ -416,7 +428,7 @@ class PrescriptionService {
     );
     return result.rows.map((row: any) => {
       if (typeof row.medications === 'string') row.medications = JSON.parse(row.medications);
-      return row;
+      return this.withLines(row);
     });
   }
 
@@ -430,6 +442,7 @@ class PrescriptionService {
        p.cycle_id as "cycleId", p.head_count_treated as "headCountTreated",
        p.medications, p.instructions,
        p.valid_until as "validUntil", p.is_active as "isActive",
+       COALESCE(p.course_start_on, p.created_at::date)::text as "courseStartOn", p.last_dose_on::text as "lastDoseOn",
        p.review_status as "reviewStatus", p.is_network_coordinated as "isNetworkCoordinated",
        p.created_at as "createdAt", p.updated_at as "updatedAt",
        COALESCE(u.first_name || ' ' || u.last_name, 'Unknown') as "veterinarianName",
@@ -454,7 +467,7 @@ class PrescriptionService {
     return {
       prescriptions: result.rows.map((row: any) => {
         if (typeof row.medications === 'string') row.medications = JSON.parse(row.medications);
-        return row;
+        return this.withLines(row);
       }),
             total: parseInt(countResult.rows[0]?.count || '0', 10),
     };
@@ -470,6 +483,7 @@ class PrescriptionService {
        p.cycle_id as "cycleId", p.head_count_treated as "headCountTreated",
        p.medications, p.instructions,
        p.valid_until as "validUntil", p.is_active as "isActive",
+       COALESCE(p.course_start_on, p.created_at::date)::text as "courseStartOn", p.last_dose_on::text as "lastDoseOn",
        p.review_status as "reviewStatus", p.is_network_coordinated as "isNetworkCoordinated",
        p.created_at as "createdAt", p.updated_at as "updatedAt",
        COALESCE(u.first_name || ' ' || u.last_name, 'Unknown') as "veterinarianName",
@@ -495,7 +509,7 @@ class PrescriptionService {
     return {
       prescriptions: result.rows.map((row: any) => {
         if (typeof row.medications === 'string') row.medications = JSON.parse(row.medications);
-        return row;
+        return this.withLines(row);
       }),
       total: parseInt(countResult.rows[0]?.count || '0', 10),
     };
@@ -511,6 +525,7 @@ class PrescriptionService {
        p.cycle_id as "cycleId", p.head_count_treated as "headCountTreated",
        p.medications, p.instructions,
        p.valid_until as "validUntil", p.is_active as "isActive",
+       COALESCE(p.course_start_on, p.created_at::date)::text as "courseStartOn", p.last_dose_on::text as "lastDoseOn",
        p.created_at as "createdAt", p.updated_at as "updatedAt",
        COALESCE(v.first_name || ' ' || v.last_name, 'Unknown') as "vetName",
        COALESCE(o.first_name || ' ' || o.last_name, 'Unknown') as "petOwnerName",
@@ -532,7 +547,7 @@ class PrescriptionService {
     );
     return result.rows.map((row: any) => {
       if (typeof row.medications === 'string') row.medications = JSON.parse(row.medications);
-      return row;
+      return this.withLines(row);
     });
   }
 

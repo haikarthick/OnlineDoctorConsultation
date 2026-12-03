@@ -19,6 +19,7 @@ import { useVetGroups, type VetGroup } from '../hooks/useVetGroups'
 import { emptyGroupForm, purposeLabel, groupToFormData, buildGroupPayload, type GroupFormData } from '../components/animalGroups/groupShared'
 
 import { userMessage } from '../utils/userMessage'
+import { WithdrawalBanner } from '../components/treatments/WithdrawalBanner'
 interface SimpleAnimal { id: string; name: string; species: string; breed?: string; uniqueId?: string; groupId?: string; groupName?: string }
 
 /** One group's colour as a CSS variable on its card (the colour is the farmer's pick, so it is dynamic). */
@@ -73,7 +74,6 @@ const AnimalGroups: React.FC = () => {
   // ── Group health (flock health as RATES) modal state ──
   const [healthGroup, setHealthGroup] = useState<AnimalGroup | null>(null)
   const [healthMetrics, setHealthMetrics] = useState<any>(null)
-  const [withdrawal, setWithdrawal] = useState<any>(null)
   const [healthLoading, setHealthLoading] = useState(false)
   const [healthError, setHealthError] = useState('')
 
@@ -227,16 +227,11 @@ const AnimalGroups: React.FC = () => {
     setHealthGroup(group)
     setHealthError('')
     setHealthMetrics(null)
-    setWithdrawal(null)
     setHealthLoading(true)
     try {
-      const [metricsRes, withdrawalRes] = await Promise.allSettled([
-        apiService.getGroupHealthMetrics(group.id),
-        apiService.getGroupWithdrawal(group.id),
-      ])
+      const [metricsRes] = await Promise.allSettled([apiService.getGroupHealthMetrics(group.id)])
       if (metricsRes.status === 'fulfilled') setHealthMetrics(metricsRes.value.data)
       else setHealthError(t('animalGroups.health.loadFailed'))
-      if (withdrawalRes.status === 'fulfilled') setWithdrawal(withdrawalRes.value.data)
     } catch { setHealthError(t('animalGroups.health.loadFailed')) }
     finally { setHealthLoading(false) }
   }
@@ -525,14 +520,7 @@ const AnimalGroups: React.FC = () => {
               <button onClick={() => setHealthGroup(null)} className="si-2d49037b">✕</button>
             </div>
 
-            {withdrawal && (withdrawal.milkActive || withdrawal.meatActive) && (
-              <div className="alert alert-error si-2bef5018">
-                ⚠️ {t('animalGroups.health.withdrawalBanner', {
-                  kind: withdrawal.meatActive ? t('animalGroups.health.meat') : t('animalGroups.health.milk'),
-                  date: withdrawal.meatActive ? withdrawal.meatUntil : withdrawal.milkUntil,
-                })}
-              </div>
-            )}
+            <WithdrawalBanner groupId={healthGroup.id} />
 
             {healthError && <div className="alert alert-error si-2bef5018">{healthError}</div>}
 
