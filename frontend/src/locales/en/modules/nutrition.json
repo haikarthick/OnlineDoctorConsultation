@@ -250,6 +250,11 @@
         "next": "Weigh again in a week. If it keeps changing, adjust the plan.",
         "short": "Weight drift"
       },
+      "growth_stalled": {
+        "short": "Not growing",
+        "title": "Has not gained weight in {{days}} days while still growing",
+        "next": "Check the amount and quality of food and ask a vet - a growing animal that does not gain weight may be underfed or unwell."
+      },
       "no_recent_weight": {
         "title": "No weight in the last {{days}} days",
         "next": "Weigh now - plans work best with a recent weight.",
@@ -269,7 +274,7 @@
       "transition_condition_loss": {
         "short": "Condition lost after birth",
         "title": "Lost about {{drop5}} body condition point since giving birth ({{days}} days ago)",
-        "next": "Give more energy-rich feed and ask a vet - losing condition after giving birth can lead to ketosis and poor fertility."
+        "next": "Give more energy-rich feed and ask a vet - losing condition after giving birth is a health risk for the mother and her young."
       },
       "feed_below_need": {
         "short": "Fed below the table",
@@ -607,6 +612,7 @@
       "caution": "{{feed}}: {{note}}",
       "withdrawal": "Medicine withdrawal: do not use the {{what}} until {{date}}.",
       "medicatedFeed": "Medicated feed from your vet is still running: {{medicine}}, last day {{date}} ({{count}} day(s) left). Keep giving it as prescribed; do not swap it for ordinary feed.",
+      "unpriced": "No price for {{feeds}}: the cost shown is not complete. Add the price in Feed Inventory.",
       "withdrawalWhat": {
         "milk": "milk",
         "meat": "meat"
@@ -637,6 +643,9 @@
       "cycleFeed": "Feed this cycle: {{kg}} kg",
       "fcr": "FCR {{fcr}} (kg feed per kg gained)",
       "fcrEggs": "FCR {{fcr}} (kg feed per kg eggs)",
+      "costPerKgGain": "Feed cost ₹{{cost}} per kg gained",
+      "costPerKgEggs": "Feed cost ₹{{cost}} per kg of eggs",
+      "costPerEgg": "₹{{cost}} of feed per egg",
       "fcrNeedsWeights": "Record sample weights in Daily records to see FCR.",
       "fcrNeedsEggs": "Record eggs in Daily records to see FCR.",
       "basedOn": "Based on: {{title}}",

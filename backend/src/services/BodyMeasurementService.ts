@@ -69,12 +69,17 @@ class BodyMeasurementService {
   }
 
   async record(input: MeasurementInput, client?: any): Promise<MeasurementRow> {
-    const weight = input.weight === undefined || input.weight === null || (input.weight as unknown) === '' ? null : Number(input.weight);
+    let weight = input.weight === undefined || input.weight === null || (input.weight as unknown) === '' ? null : Number(input.weight);
+    let unit = (input.unit || 'kg').toLowerCase();
+    // A quintal (100 kg, how many farmers weigh large stock) is stored as kg, so every reader of the weight stays right.
+    if (unit === 'quintal' || unit === 'q') {
+      if (weight !== null && Number.isFinite(weight)) weight = Math.round(weight * 100 * 1000) / 1000;
+      unit = 'kg';
+    }
     if (weight !== null && (!Number.isFinite(weight) || weight <= 0 || weight > 20000)) {
       throw new ValidationError('Weight must be a number above zero.');
     }
-    const unit = (input.unit || 'kg').toLowerCase();
-    if (!(unit in TO_KG)) throw new ValidationError('Weight unit must be kg, g or lbs.');
+    if (!(unit in TO_KG)) throw new ValidationError('Weight unit must be kg, g, lbs or quintal.');
 
     let bcs: number | null = input.bodyConditionScore === undefined || input.bodyConditionScore === null ? null : Number(input.bodyConditionScore);
     let scale: 5 | 9 | null = input.bcsScale ?? null;

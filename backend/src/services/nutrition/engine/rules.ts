@@ -1,6 +1,8 @@
 import type { PlanGoal } from './models';
 import type { AnimalFacts } from './facts';
 import { IDEAL_BCS9 } from './condition';
+import { ageInMonths } from './facts';
+import { growthEndMonths } from './companionEnergy';
 export { IDEAL_BCS9 };
 
 /**
@@ -35,7 +37,7 @@ export const RULE_LIMITS = {
 export type FlagType =
   | 'bcs_high' | 'bcs_low' | 'muscle_loss' | 'rapid_weight_loss' | 'weight_drift'
   | 'no_recent_weight' | 'treats_over_limit' | 'unsafe_food_logged'
-  | 'transition_condition_loss' | 'feed_below_need' | 'feed_above_need';
+  | 'transition_condition_loss' | 'feed_below_need' | 'feed_above_need' | 'growth_stalled';
 
 export type FlagSeverity = 'info' | 'watch' | 'act';
 
@@ -99,6 +101,15 @@ export function evaluateRisks(input: RiskInput): RiskFlag[] {
       const lossPctPerWeek = ((base.kg - latest.kg) / base.kg) * 100 / weeks;
       if (lossPctPerWeek > RULE_LIMITS.rapidLossPctPerWeek) {
         flags.push({ type: 'rapid_weight_loss', severity: 'act', params: { pctPerWeek: pct(lossPctPerWeek), weeks: pct(weeks) } });
+      }
+    }
+    // NUT-077: a young pet (still in its growth age) that has not gained over two weeks or more is underfed or unwell.
+    if (facts.model === 'companion_energy' && !flags.some(f => f.type === 'rapid_weight_loss')) {
+      const age = ageInMonths(facts.dateOfBirth, now);
+      if (age !== null && age < growthEndMonths(facts)) {
+        const latestT = new Date(latest.at).getTime();
+        const prior = [...series].reverse().find(w => { const d = (latestT - new Date(w.at).getTime()) / DAY; return d >= 14 && d <= 60; });
+        if (prior && latest.kg <= prior.kg) flags.push({ type: 'growth_stalled', severity: 'watch', params: { days: Math.round((latestT - new Date(prior.at).getTime()) / DAY) } });
       }
     }
     // Drift while the goal is to hold weight steady - needs a plan that says so (a growing animal with no plan gains weight).

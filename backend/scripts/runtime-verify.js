@@ -2144,6 +2144,13 @@ async function http(method, url, body, token) {
           const card = await http('GET', `${apiBase}/nutrition/groups/${flock}/feeding`, null, farmer);
           const age = card.json?.data?.inputs?.ageDays;
           if (card.status !== 200 || age === undefined || age === null || Number(age) < 126) problems.push(`the flock's age must count from hatch, not from placement (HTTP ${card.status}, card status ${card.json?.data?.status}, ageDays ${age})`);
+          // NUT-143: cost per kg gained comes from the cost stored on the SAME feed entries the FCR counts
+          const dd = (n) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
+          psql('verifydb', `SET search_path TO ${SCHEMA}, public; UPDATE group_cycles SET started_at = CURRENT_DATE - 12 WHERE group_id = '${flock}'`);
+          psql('verifydb', `SET search_path TO ${SCHEMA}, public; INSERT INTO farm_daily_records (enterprise_id, group_id, record_type, record_date, detail) VALUES ('${ent}', '${flock}', 'sample_weight', '${dd(10)}', '{"averageWeight":20000}'), ('${ent}', '${flock}', 'sample_weight', '${dd(1)}', '{"averageWeight":25000}')`);
+          for (let d = 10; d >= 1; d--) psql('verifydb', `SET search_path TO ${SCHEMA}, public; INSERT INTO farm_daily_records (enterprise_id, group_id, record_type, record_date, quantity, unit, cost) VALUES ('${ent}', '${flock}', 'feed', '${dd(d)}', 5, 'kg', 100)`);
+          const card2 = (await http('GET', `${apiBase}/nutrition/groups/${flock}/feeding`, null, farmer)).json?.data;
+          if (!card2 || Number(card2.cycle?.feedCost) !== 1000 || Number(card2.cycle?.costPerKg) !== 5) problems.push(`[143 cost per kg gained] 50 kg of feed costing 1000 for 200 kg gained must show feedCost 1000 and costPerKg 5, got ${JSON.stringify(card2?.cycle)}`);
         }
       }
       const sqlErrs = serverLog.slice(mark).split('\n')
@@ -3694,6 +3701,11 @@ async function http(method, url, body, token) {
               const ok2 = (await http('GET', `${apiBase}/nutrition/animals/${mc}`, null, tom.token)).json?.data;
               if ((ok2?.flags || []).some(f => f.type === 'feed_below_need' || f.type === 'feed_above_need')) problems.push('[9 adherence] fed exactly to the ration for 5 days must close the feeding alert');
             }
+            // NUT-127: two people saving a ration for the same animal - the newest is the only active one, the older one is kept as history with its author
+            const again = await http('POST', `${apiBase}/nutrition/animals/${mc}/ration`, { ...noMilkBody, milkLitresPerDay: 12 }, tom.token);
+            const plans = rows(`SELECT status, created_by FROM ${S}.nutrition_plans WHERE animal_id = '${mc}' ORDER BY created_at`);
+            const activeNow = plans.filter(x => x.status === 'active').length;
+            if (again.status >= 300 || activeNow !== 1 || plans.length < 2 || plans[plans.length - 1].status !== 'active' || !plans.slice(0, -1).every(x => x.status === 'superseded' && x.created_by)) problems.push(`[9 two savers] the newest ration must be the only active one and older ones kept as superseded with their author: HTTP ${again.status}, plans ${JSON.stringify(plans.map(x => x.status))}`);
           }
         }
       }

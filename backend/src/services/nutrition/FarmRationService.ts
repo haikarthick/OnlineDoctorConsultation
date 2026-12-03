@@ -210,7 +210,7 @@ class FarmRationService {
          LEFT JOIN master_species ms ON ms.code = g.species
          LEFT JOIN LATERAL (
            SELECT COUNT(*) AS members,
-                  AVG(NULLIF(COALESCE(a.current_weight, CASE WHEN lower(COALESCE(a.weight_unit, 'kg')) LIKE 'lb%' THEN a.weight * 0.45359237 ELSE a.weight END), 0)) AS avg_weight,
+                  AVG(NULLIF(CASE WHEN lower(COALESCE(a.weight_unit, 'kg')) LIKE 'lb%' THEN COALESCE(a.current_weight, a.weight) * 0.45359237 WHEN lower(COALESCE(a.weight_unit, 'kg')) = 'g' THEN COALESCE(a.current_weight, a.weight) * 0.001 ELSE COALESCE(a.current_weight, a.weight) END, 0)) AS avg_weight,
                   AVG(a.avg_daily_milk_litres) FILTER (WHERE a.avg_daily_milk_litres > 0) AS avg_milk,
                   MIN(a.expected_due_date)::text AS due,
                   AVG(EXTRACT(EPOCH FROM (NOW() - a.date_of_birth::timestamp)) / (86400 * 30.4)) AS avg_age_months,
@@ -366,7 +366,7 @@ class FarmRationService {
       const reproState = subject.breedingStatus === 'lactating' ? 'lactating' as const : (dueMonths !== null && dueMonths >= 0 && dueMonths <= 3 ? 'pregnant' as const : null);
       const { feeds, cautions } = await this.equineFeeds(subject, input.feeds);
       const result = balanceEquineRation({ bodyWeightKg: weightKg, work, reproState, requirements: reqs.req, feeds });
-      return { model: 'equine_dm' as const, weightKg, weightSource, milk: 0, fat: null, state: reproState === 'lactating' ? 'lactating' : 'maintenance', work, monthsToCalving: null, reqs, result, cautions, stage: { ageMonths: subject.ageMonths, growing: false, firstLactation: false }, milkSource: null as 'recorded' | 'profile' | null };
+      return { model: 'equine_dm' as const, weightKg, weightSource, milk: 0, fat: null, state: reproState === 'lactating' ? 'lactating' : 'maintenance', work, monthsToCalving: null, reqs, result, cautions, unpriced: feeds.filter(f => !(f.pricePerKgAsFed > 0)).map(f => f.label), stage: { ageMonths: subject.ageMonths, growing: false, firstLactation: false }, milkSource: null as 'recorded' | 'profile' | null };
     }
 
     const milk = num(input.milkLitresPerDay) ?? subject.avgDailyMilkLitres ?? 0;
@@ -400,6 +400,8 @@ class FarmRationService {
     });
     return {
       model: 'ruminant_dm' as const, weightKg, weightSource, milk, fat, state, work: null, monthsToCalving, reqs, result, cautions,
+      // A feed with no price still solves (it counts as free); the screen says which, so the cost shown is not mistaken for a full one.
+      unpriced: feeds.filter(f => !(f.pricePerKgAsFed > 0)).map(f => f.label),
       stage: { ageMonths: age, growing: state === 'growing', firstLactation }, milkSource: subject.milkSource,
     };
   }
@@ -447,6 +449,7 @@ class FarmRationService {
       weightKg: c.weightKg, weightSource: c.weightSource, stage: c.stage, milkSource: c.milkSource,
       // Feeds on the species' caution list (e.g. groundnut cake: check it is dry and not mouldy).
       cautions: c.cautions,
+      unpriced: c.unpriced,
       requirementSet: { id: c.reqs.setId, title: c.reqs.title, status: c.reqs.status },
       result: c.result,
       herd: this.herd(subject, c.result as any, c.state),

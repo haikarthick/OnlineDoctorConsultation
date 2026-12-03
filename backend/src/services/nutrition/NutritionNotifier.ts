@@ -23,6 +23,7 @@ const FLAG_WORDS: Record<string, string> = {
   transition_condition_loss: 'lost body condition after giving birth',
   feed_below_need: 'is being fed less than the table amount',
   feed_above_need: 'is being fed more than the table amount',
+  growth_stalled: 'is still growing but is not gaining weight',
 };
 
 /** The code each alert type is told with (the app says it in the person's language; `what` is the English fallback). */
@@ -30,7 +31,7 @@ const FLAG_CODES: Record<string, string> = {
   bcs_high: 'NOTIF_NUT_FLAG_BCS_HIGH', bcs_low: 'NOTIF_NUT_FLAG_BCS_LOW', muscle_loss: 'NOTIF_NUT_FLAG_MUSCLE_LOSS',
   rapid_weight_loss: 'NOTIF_NUT_FLAG_RAPID_WEIGHT_LOSS', weight_drift: 'NOTIF_NUT_FLAG_WEIGHT_DRIFT', no_recent_weight: 'NOTIF_NUT_FLAG_NO_RECENT_WEIGHT',
   treats_over_limit: 'NOTIF_NUT_FLAG_TREATS_OVER_LIMIT', unsafe_food_logged: 'NOTIF_NUT_FLAG_UNSAFE_FOOD', transition_condition_loss: 'NOTIF_NUT_FLAG_TRANSITION_LOSS',
-  feed_below_need: 'NOTIF_NUT_FLAG_FEED_BELOW', feed_above_need: 'NOTIF_NUT_FLAG_FEED_ABOVE',
+  feed_below_need: 'NOTIF_NUT_FLAG_FEED_BELOW', feed_above_need: 'NOTIF_NUT_FLAG_FEED_ABOVE', growth_stalled: 'NOTIF_NUT_FLAG_GROWTH_STALLED',
 };
 
 export interface Subject { animalId?: string | null; groupId?: string | null }

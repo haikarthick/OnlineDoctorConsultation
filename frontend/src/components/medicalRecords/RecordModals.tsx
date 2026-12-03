@@ -119,7 +119,7 @@ const RecordModals: React.FC<Props> = ({
             <ModalField label={t('medicalRecords.modals.weightValue')}><input type="number" inputMode="decimal" step="0.01" value={modalData.weight || ''} onChange={(e) => setModalData({ ...modalData, weight: e.target.value })} className="mr-field" placeholder={t('medicalRecords.modals.weightPlaceholder')} /></ModalField>
             <ModalField label={t('medicalRecords.modals.unit')}>
               <select value={modalData.unit || 'kg'} onChange={(e) => setModalData({ ...modalData, unit: e.target.value })} className="mr-field">
-                <option value="kg">kg</option><option value="lbs">lbs</option><option value="g">g</option>
+                <option value="kg">kg</option><option value="lbs">lbs</option><option value="g">g</option><option value="quintal">quintal (100 kg)</option>
               </select>
             </ModalField>
             <ModalField label={t('medicalRecords.modals.notes')}><textarea value={modalData.notes || ''} onChange={(e) => setModalData({ ...modalData, notes: e.target.value })} className="mr-field mr-field--h60" placeholder={t('medicalRecords.modals.notesPlaceholder')} /></ModalField>
