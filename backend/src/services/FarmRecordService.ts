@@ -88,9 +88,9 @@ class FarmRecordService {
       };
     }
     if (!!input.animalId === !!input.groupId) {
-      throw new ValidationError(allowFarm
-        ? 'Say who was fed: one animal, one group, or all your animals.'
-        : 'A record is about one animal or one group - choose which.');
+      throw allowFarm
+        ? new ValidationError('Say who was fed: one animal, one group, or all your animals.', undefined, 'FM_WHO_FED')
+        : new ValidationError('A record is about one animal or one group - choose which.', undefined, 'FM_RECORD_ONE_SUBJECT');
     }
     if (input.animalId) {
       const r = await database.query(
@@ -103,7 +103,7 @@ class FarmRecordService {
       );
       const a = r.rows[0];
       if (!a) throw new NotFoundError('Animal not found');
-      if (!a.enterprise_id) throw new ValidationError('This animal is not on a farm yet. Put it on a farm first, then record against it.');
+      if (!a.enterprise_id) throw new ValidationError('This animal is not on a farm yet. Put it on a farm first, then record against it.', undefined, 'FM_ANIMAL_NOT_ON_FARM');
       if (!skipFarmAccess) await this.assertFarmAccess(a.enterprise_id, caller, write);
       return {
         enterpriseId: a.enterprise_id, kind: 'animal', id: a.id, speciesCode: a.species || null,
@@ -132,11 +132,11 @@ class FarmRecordService {
       `SELECT code, kind, unit, fields FROM master_record_types WHERE code = $1 AND is_active = true`, [code]
     );
     const rt = r.rows[0];
-    if (!rt) throw new ValidationError(`'${code}' is not a record type you can use.`);
+    if (!rt) throw new ValidationError(`'${code}' is not a record type you can use.`, undefined, 'FM_RECORD_TYPE_UNKNOWN', { code: String(code) });
     if (rt.kind !== kind) {
-      throw new ValidationError(kind === 'daily'
-        ? `'${code}' is an event, not a daily record. Record it as an event.`
-        : `'${code}' is a daily record, not an event. Record it as a daily record.`);
+      throw kind === 'daily'
+        ? new ValidationError(`'${code}' is an event, not a daily record. Record it as an event.`, undefined, 'FM_IS_EVENT', { code: String(code) })
+        : new ValidationError(`'${code}' is a daily record, not an event. Record it as a daily record.`, undefined, 'FM_IS_DAILY', { code: String(code) });
     }
     return { code: rt.code, kind: rt.kind, unit: rt.unit || null, fields: Array.isArray(rt.fields) ? rt.fields : [] };
   }
@@ -159,25 +159,25 @@ class FarmRecordService {
       const v = raw[f.key];
       const blank = v === undefined || v === null || v === '';
       if (blank) {
-        if (f.required) throw new ValidationError(`${this.labelOf(f.key)} is needed for this record.`);
+        if (f.required) throw new ValidationError(`${this.labelOf(f.key)} is needed for this record.`, undefined, 'FM_FIELD_NEEDED', { field: this.labelOf(f.key), fieldKey: f.key });
         continue;
       }
       let value: unknown = v;
       if (f.type === 'number') {
         const n = typeof v === 'number' ? v : Number(String(v).trim());
-        if (!Number.isFinite(n) || n < 0) throw new ValidationError(`${this.labelOf(f.key)} must be a number, zero or more.`);
-        if (n > 1e9) throw new ValidationError(`${this.labelOf(f.key)} is too large. Check the number.`);
+        if (!Number.isFinite(n) || n < 0) throw new ValidationError(`${this.labelOf(f.key)} must be a number, zero or more.`, undefined, 'FM_FIELD_NUMBER', { field: this.labelOf(f.key), fieldKey: f.key });
+        if (n > 1e9) throw new ValidationError(`${this.labelOf(f.key)} is too large. Check the number.`, undefined, 'FM_FIELD_TOO_LARGE', { field: this.labelOf(f.key), fieldKey: f.key });
         value = n;
       } else if (f.type === 'stock') {
         continue; // the stock item travels as input.feedId and is checked against the farm's stock in save()
       } else if (f.type === 'choice') {
         if (!f.options || !f.options.includes(String(v))) {
-          throw new ValidationError(`${this.labelOf(f.key)} must be one of: ${(f.options || []).join(', ')}.`);
+          throw new ValidationError(`${this.labelOf(f.key)} must be one of: ${(f.options || []).join(', ')}.`, undefined, 'FM_FIELD_ONE_OF', { field: this.labelOf(f.key), fieldKey: f.key, options: (f.options || []).join(', ') });
         }
         value = String(v);
       } else {
         const s = String(v).trim();
-        if (s.length > 500) throw new ValidationError(`${this.labelOf(f.key)} is too long (500 characters at most).`);
+        if (s.length > 500) throw new ValidationError(`${this.labelOf(f.key)} is too long (500 characters at most).`, undefined, 'FM_FIELD_TOO_LONG', { field: this.labelOf(f.key), fieldKey: f.key });
         value = s;
       }
       if (f.key === 'quantity') quantity = value as number;
@@ -216,12 +216,12 @@ class FarmRecordService {
 
   checkDate(date?: string): string {
     const d = date || todayIso();
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || Number.isNaN(Date.parse(d))) throw new ValidationError('That date is not valid.');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || Number.isNaN(Date.parse(d))) throw new ValidationError('That date is not valid.', undefined, 'FM_DATE_INVALID');
     // A day of slack covers a farmer in a timezone ahead of the server.
     const latest = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
-    if (d > latest) throw new ValidationError('That date is in the future. Choose today or an earlier day.');
+    if (d > latest) throw new ValidationError('That date is in the future. Choose today or an earlier day.', undefined, 'FM_DATE_FUTURE');
     const earliest = new Date(Date.now() - 400 * 86400000).toISOString().slice(0, 10);
-    if (d < earliest) throw new ValidationError('That date is more than a year back. Check the date.');
+    if (d < earliest) throw new ValidationError('That date is more than a year back. Check the date.', undefined, 'FM_DATE_TOO_OLD');
     return d;
   }
 
@@ -234,7 +234,7 @@ class FarmRecordService {
     const usesStock = rt.fields.some(f => f.type === 'stock');
     const subject = await this.loadSubject(input, caller, true, false, usesStock);
     if (input.enterpriseId && input.enterpriseId !== subject.enterpriseId) {
-      throw new ValidationError('That animal or group is not on the selected farm.');
+      throw new ValidationError('That animal or group is not on the selected farm.', undefined, 'FM_NOT_ON_FARM_SELECTED');
     }
     const recordDate = this.checkDate(input.recordDate);
 
@@ -250,16 +250,16 @@ class FarmRecordService {
       await WithdrawalService.guard(subject.kind === 'group' ? { groupId: subject.id } : { animalId: subject.id }, 'milk', input.confirmWithdrawal, { userId: caller.userId, action: rt.code === 'eggs' ? 'egg_entry' : 'milk_entry' });
     }
     const feedId = usesStock && input.feedId ? String(input.feedId) : null;
-    if (feedId && !/^[0-9a-f-]{36}$/i.test(feedId)) throw new ValidationError('Choose the feed from the list.');
+    if (feedId && !/^[0-9a-f-]{36}$/i.test(feedId)) throw new ValidationError('Choose the feed from the list.', undefined, 'FM_FEED_FROM_LIST');
 
     const { quantity, session, detail } = this.shape(rt.fields, input);
     const notes = input.notes ? String(input.notes).trim().slice(0, 1000) : null;
 
     // Deaths change the head count, which the population ledger owns.
     if (rt.code === LEDGER_RECORD_TYPE) {
-      if (subject.kind !== 'group') throw new ValidationError('Deaths are recorded against a group. For one animal, record its death as an event.');
+      if (subject.kind !== 'group') throw new ValidationError('Deaths are recorded against a group. For one animal, record its death as an event.', undefined, 'FM_DEATH_NEEDS_GROUP');
       const n = Math.round(quantity || 0);
-      if (n <= 0) throw new ValidationError('How many died? Enter a number above zero.');
+      if (n <= 0) throw new ValidationError('How many died? Enter a number above zero.', undefined, 'FM_HOW_MANY_DIED');
       const done = await BatchManagementService.recordPopulationEvent({
         groupId: subject.id, cycleId: subject.cycleId, eventType: 'mortality', quantity: n, eventDate: recordDate,
         reason: [detail.cause, notes].filter(Boolean).join(' - ') || undefined, userId: caller.userId,
@@ -320,7 +320,7 @@ class FarmRecordService {
     from?: string; to?: string; limit?: number; wholeFarm?: boolean | string;
   }, caller: Caller): Promise<any[]> {
     if (!filter.enterpriseId && !filter.animalId && !filter.groupId) {
-      throw new ValidationError('Say which farm, animal or group to list records for.');
+      throw new ValidationError('Say which farm, animal or group to list records for.', undefined, 'FM_LIST_WHICH');
     }
     if (filter.animalId || filter.groupId) {
       const subjectRef = { animalId: filter.animalId, groupId: filter.groupId };

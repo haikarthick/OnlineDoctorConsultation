@@ -25,16 +25,16 @@ class FeedInventoryService {
 
   // ── Stock items ──
   private checkItem(data: any, creating: boolean) {
-    if (creating && !String(data.feedName || '').trim()) throw new ValidationError('Give the feed a name, as you call it on the farm.');
+    if (creating && !String(data.feedName || '').trim()) throw new ValidationError('Give the feed a name, as you call it on the farm.', undefined, 'FM_FEED_NAME');
     const unit = data.unit === undefined ? undefined : String(data.unit || 'kg').toLowerCase();
     const perUnit = num(data.kgPerUnit);
-    if (perUnit !== null && perUnit <= 0) throw new ValidationError('How many kg one unit weighs must be more than zero.');
+    if (perUnit !== null && perUnit <= 0) throw new ValidationError('How many kg one unit weighs must be more than zero.', undefined, 'FM_FEED_KG_PER_UNIT_ZERO');
     if (unit && !WEIGHT_KG[unit] && creating && perUnit === null) {
-      throw new ValidationError(`Say how many kg one ${unit} weighs, so feed recorded in kg can be taken out of stock.`);
+      throw new ValidationError(`Say how many kg one ${unit} weighs, so feed recorded in kg can be taken out of stock.`, undefined, 'FM_FEED_SAY_KG', { unit: String(unit) });
     }
     for (const [key, label] of [['currentStock', 'Stock'], ['minimumStock', 'Minimum stock'], ['costPerUnit', 'Price']] as const) {
       const v = num(data[key]);
-      if (v !== null && v < 0) throw new ValidationError(`${label} cannot be below zero.`);
+      if (v !== null && v < 0) throw new ValidationError(`${label} cannot be below zero.`, undefined, 'FM_FEED_BELOW_ZERO', { label: String(label) });
     }
   }
 
@@ -81,14 +81,14 @@ class FeedInventoryService {
     if (!id) return null;
     const r = await database.query(
       `SELECT id FROM nutrition_ingredients WHERE id = $1 AND is_active = true AND owner_id IS NULL AND enterprise_id IS NULL`, [id]);
-    if (!r.rows[0]) throw new ValidationError('Choose what the feed is from the list.');
+    if (!r.rows[0]) throw new ValidationError('Choose what the feed is from the list.', undefined, 'FM_FEED_KIND');
     return r.rows[0].id;
   }
 
   /** The farm an item belongs to (for the access check), or not found. */
   async enterpriseOf(id: string): Promise<string> {
     const r = await database.query(`SELECT enterprise_id FROM feed_inventory WHERE id = $1 AND is_active = true`, [id]);
-    if (!r.rows[0]) throw new NotFoundError('Feed');
+    if (!r.rows[0]) throw new NotFoundError('Feed', undefined, 'FM_FEED_GONE');
     return r.rows[0].enterprise_id;
   }
 
@@ -99,7 +99,7 @@ class FeedInventoryService {
          LEFT JOIN locations l ON l.id = fi.location_id
          LEFT JOIN nutrition_ingredients ni ON ni.id = fi.ingredient_id
         WHERE fi.id = $1`, [id]);
-    if (!r.rows[0]) throw new NotFoundError('Feed');
+    if (!r.rows[0]) throw new NotFoundError('Feed', undefined, 'FM_FEED_GONE');
     return this.mapFeed(r.rows[0]);
   }
 
@@ -136,9 +136,9 @@ class FeedInventoryService {
    */
   async restock(id: string, input: { quantity: number; pricePerUnit?: number | null; supplier?: string | null }, userId: string): Promise<any> {
     const qty = num(input.quantity);
-    if (qty === null || qty <= 0) throw new ValidationError('How much did you buy? Enter a number above zero.');
+    if (qty === null || qty <= 0) throw new ValidationError('How much did you buy? Enter a number above zero.', undefined, 'FM_BUY_QTY');
     const price = num(input.pricePerUnit);
-    if (price !== null && price < 0) throw new ValidationError('The price cannot be below zero.');
+    if (price !== null && price < 0) throw new ValidationError('The price cannot be below zero.', undefined, 'FM_PRICE_BELOW_ZERO');
     await database.transaction(async (client: any) => {
       const r = await client.query(
         `UPDATE feed_inventory SET current_stock = current_stock + $2, cost_per_unit = COALESCE($3, cost_per_unit),
@@ -147,7 +147,7 @@ class FeedInventoryService {
         [id, qty, price, input.supplier || null]
       );
       const f = r.rows[0];
-      if (!f) throw new NotFoundError('Feed');
+      if (!f) throw new NotFoundError('Feed', undefined, 'FM_FEED_GONE');
       if (price !== null && price > 0) {
         const cur = await client.query(`SELECT value FROM system_settings WHERE key = 'payment.currency'`);
         await client.query(
@@ -175,9 +175,9 @@ class FeedInventoryService {
       `SELECT id, feed_name, unit, kg_per_unit, cost_per_unit, current_stock FROM feed_inventory
         WHERE id = $1 AND enterprise_id = $2 AND is_active = true FOR UPDATE`, [feedId, enterpriseId]);
     const f = r.rows[0];
-    if (!f) throw new ValidationError('That feed is not in this farm\'s stock any more. Choose it again.');
+    if (!f) throw new ValidationError('That feed is not in this farm\'s stock any more. Choose it again.', undefined, 'FM_FEED_NOT_IN_STOCK');
     const per = kgPerUnit(f);
-    if (!per) throw new ValidationError(`Say how many kg one ${f.unit} of ${f.feed_name} weighs (Feed Inventory > Edit), so it can be taken out of stock.`);
+    if (!per) throw new ValidationError(`Say how many kg one ${f.unit} of ${f.feed_name} weighs (Feed Inventory > Edit), so it can be taken out of stock.`, undefined, 'FM_FEED_SAY_KG_STOCK', { unit: String(f.unit), feed: String(f.feed_name) });
     const wanted = Math.round((kg / per) * 10000) / 10000;
     const delta = wanted - previouslyTaken;
     // The farm may have fed from a bag that was never entered into stock: the entry is still saved (the animals were fed),

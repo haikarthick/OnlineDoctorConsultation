@@ -77,24 +77,24 @@ class BodyMeasurementService {
       unit = 'kg';
     }
     if (weight !== null && (!Number.isFinite(weight) || weight <= 0 || weight > 20000)) {
-      throw new ValidationError('Weight must be a number above zero.');
+      throw new ValidationError('Weight must be a number above zero.', undefined, 'FM_WEIGHT_NUMBER');
     }
-    if (!(unit in TO_KG)) throw new ValidationError('Weight unit must be kg, g, lbs or quintal.');
+    if (!(unit in TO_KG)) throw new ValidationError('Weight unit must be kg, g, lbs or quintal.', undefined, 'FM_WEIGHT_UNIT');
 
     let bcs: number | null = input.bodyConditionScore === undefined || input.bodyConditionScore === null ? null : Number(input.bodyConditionScore);
     let scale: 5 | 9 | null = input.bcsScale ?? null;
     if (bcs !== null) {
-      if (!Number.isFinite(bcs)) throw new ValidationError('Body condition score must be a number.');
+      if (!Number.isFinite(bcs)) throw new ValidationError('Body condition score must be a number.', undefined, 'FM_BCS_NUMBER');
       if (!scale) scale = inferBcsScale(await this.modelFor(input.animalId), bcs);
-      if (bcs < 1 || bcs > scale) throw new ValidationError(`Body condition score must be between 1 and ${scale}.`);
+      if (bcs < 1 || bcs > scale) throw new ValidationError(`Body condition score must be between 1 and ${scale}.`, undefined, 'FM_BCS_RANGE', { scale: Number(scale) });
       bcs = Math.round(bcs * 2) / 2; // half points are the finest anyone scores
     }
     const muscle = input.muscleCondition ?? null;
     if (muscle !== null && !(MUSCLE_CONDITIONS as readonly string[]).includes(muscle)) {
-      throw new ValidationError('Muscle condition must be normal, mild, moderate or marked loss.');
+      throw new ValidationError('Muscle condition must be normal, mild, moderate or marked loss.', undefined, 'FM_MUSCLE');
     }
     if (weight === null && bcs === null && muscle === null) {
-      throw new ValidationError('Enter a weight, a body condition score or a muscle condition.');
+      throw new ValidationError('Enter a weight, a body condition score or a muscle condition.', undefined, 'FM_MEASUREMENT_EMPTY');
     }
 
     const q = client ? client.query.bind(client) : database.query.bind(database);

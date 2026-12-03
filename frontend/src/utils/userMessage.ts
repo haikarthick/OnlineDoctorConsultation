@@ -73,6 +73,8 @@ export function userMessage(err: unknown, fallbackKey?: string, defaultText?: st
   if (typeof params.facts === 'string') {
     params.facts = params.facts.split('|').map(f => (i18n.exists(`serverMessages.${f}`) ? i18n.t(`serverMessages.${f}`) : f)).join(', ')
   }
+  // A record field arrives with its key, so its name is said in the person's language too (the English label is the fallback).
+  if (typeof params.fieldKey === 'string' && i18n.exists(`farmRecords.fields.${params.fieldKey}`)) params.field = i18n.t(`farmRecords.fields.${params.fieldKey}`)
   // A farm role arrives as its code (e.g. "worker") and is said as the translated role name.
   if (typeof params.role === 'string' && i18n.exists(`farmTeam.roles.${params.role}`)) params.role = i18n.t(`farmTeam.roles.${params.role}`)
   if (typeof key === 'string' && i18n.exists(`serverMessages.${key}`)) return i18n.t(`serverMessages.${key}`, params)
