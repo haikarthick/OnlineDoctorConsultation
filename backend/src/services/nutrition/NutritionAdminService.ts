@@ -309,7 +309,7 @@ class NutritionAdminService {
 
   async usage(days: number): Promise<any> {
     const span = Math.min(Math.max(Math.floor(days) || 30, 1), 365);
-    const [byEvent, users, plans, alerts] = await Promise.all([
+    const [byEvent, users, plans, alerts, coverage, reviews] = await Promise.all([
       database.query(
         `SELECT event, COALESCE(user_role, 'unknown') AS role, COUNT(*) AS n FROM nutrition_usage_events
           WHERE created_at >= NOW() - ($1::int * INTERVAL '1 day') GROUP BY event, role ORDER BY event, role`, [span]),
@@ -331,10 +331,30 @@ class NutritionAdminService {
                         FROM nutrition_outcomes WHERE created_at >= NOW() - ($1::int * INTERVAL '1 day') GROUP BY flag_type) o ON o.flag_type = t.flag_type
            LEFT JOIN (SELECT flag_type, COUNT(*) AS open FROM nutrition_risk_flags WHERE status = 'open' GROUP BY flag_type) f ON f.flag_type = t.flag_type
           ORDER BY t.flag_type`, [span]),
+      // Completeness: of the animals whose kind has a calculator (pets, ruminants, horses), how many have a plan in use (their own or their herd's).
+      database.query(
+        `SELECT COUNT(*) AS total,
+                COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM nutrition_plans p WHERE p.status = 'active' AND p.animal_id = a.id)
+                                    OR EXISTS (SELECT 1 FROM animal_group_memberships m JOIN nutrition_plans p ON p.group_id = m.group_id AND p.status = 'active'
+                                                WHERE m.animal_id = a.id AND m.left_at IS NULL)) AS covered
+           FROM animals a JOIN master_species ms ON ms.code = a.species
+          WHERE a.is_active = true AND COALESCE(a.status, 'active') = 'active' AND ms.nutrition_model IN ('companion_energy', 'ruminant_dm', 'equine_dm')`),
+      // Override rate: of the plans a vet reviewed in the period, how many had the amount changed.
+      database.query(
+        `SELECT COUNT(*) AS reviewed, COUNT(*) FILTER (WHERE vet_override_kcal IS NOT NULL) AS changed
+           FROM nutrition_plans WHERE validation = 'vet_reviewed' AND reviewed_at >= NOW() - ($1::int * INTERVAL '1 day')`, [span]),
     ]);
+    const total = Number(coverage.rows[0]?.total) || 0;
+    const covered = Number(coverage.rows[0]?.covered) || 0;
+    const reviewed = Number(reviews.rows[0]?.reviewed) || 0;
+    const changed = Number(reviews.rows[0]?.changed) || 0;
     return {
       days: span,
       activeUsers: Number(users.rows[0]?.n) || 0,
+      quality: {
+        animals: total, withPlan: covered, coveragePct: total > 0 ? Math.round((covered / total) * 100) : null,
+        reviewedPlans: reviewed, changedPlans: changed, overridePct: reviewed > 0 ? Math.round((changed / reviewed) * 100) : null,
+      },
       events: byEvent.rows.map((x: any) => ({ event: x.event, role: x.role, count: Number(x.n) })),
       activePlans: plans.rows.map((x: any) => ({ model: x.nutrition_model, validation: x.validation, count: Number(x.n) })),
       alerts: alerts.rows.map((x: any) => {

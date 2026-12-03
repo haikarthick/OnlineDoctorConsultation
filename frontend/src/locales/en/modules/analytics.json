@@ -249,6 +249,7 @@
       "open": "⏳ Open"
     },
     "resolve": "Resolve",
+    "openNutrition": "See feeding and alerts",
     "emptyObservations": "No observations recorded yet.",
     "allObservations": "📋 All Observations",
     "errors": {

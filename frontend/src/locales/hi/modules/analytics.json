@@ -249,6 +249,7 @@
       "open": "⏳ खुला"
     },
     "resolve": "हल करें",
+    "openNutrition": "भोजन और अलर्ट देखें",
     "emptyObservations": "अभी कोई अवलोकन दर्ज नहीं।",
     "allObservations": "📋 सभी अवलोकन",
     "errors": {

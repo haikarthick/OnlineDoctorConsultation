@@ -496,6 +496,8 @@ const Usage: React.FC = () => {
       {data && (
         <>
           <p className="nutri-big">{t('nutrition.admin.activeUsers', { count: data.activeUsers })}</p>
+          {data.quality?.coveragePct !== null && data.quality?.coveragePct !== undefined && <p className="nutri-hint">{t('nutrition.admin.coverageLine', { covered: data.quality.withPlan, total: data.quality.animals, pct: data.quality.coveragePct })}</p>}
+          {data.quality?.overridePct !== null && data.quality?.overridePct !== undefined && <p className="nutri-hint">{t('nutrition.admin.overrideLine', { changed: data.quality.changedPlans, reviewed: data.quality.reviewedPlans, pct: data.quality.overridePct })}</p>}
           {data.events.length === 0 ? <p className="nutri-empty">{t('nutrition.admin.noUsage')}</p> : (
             <ul className="nutri-list">
               {data.events.map((e: any) => (

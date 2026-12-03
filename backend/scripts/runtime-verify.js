@@ -1111,6 +1111,8 @@ async function http(method, url, body, token) {
           if (aTok) {
             const usage = await http('GET', `${apiBase}/nutrition/admin/usage?days=30`, null, aTok);
             if (usage.status !== 200 || !Array.isArray(usage.json?.data?.alerts)) problems.push(`admin usage with alert quality: HTTP ${usage.status}`);
+            const q = usage.json?.data?.quality;
+            if (!q || typeof q.animals !== 'number' || typeof q.withPlan !== 'number' || q.withPlan > q.animals || typeof q.reviewedPlans !== 'number' || q.changedPlans > q.reviewedPlans) problems.push(`admin usage must carry plan coverage and override rate (NUT-004): ${JSON.stringify(q)}`);
           }
 
           // Explain: gated like the plan; with AI off it answers "unavailable" (the screen shows its own summary).

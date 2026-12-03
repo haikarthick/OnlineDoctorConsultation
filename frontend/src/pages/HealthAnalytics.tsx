@@ -5,6 +5,7 @@ import { useScrollToForm } from '../hooks/useScrollToForm'
 import { useAutoRefresh } from '../hooks/useAutoRefresh'
 import { Enterprise, HealthObservation, HealthDashboard } from '../types'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router-dom'
 import { useMasterData } from '../context/MasterDataContext'
 import SearchSelect, { SearchSelectOption } from '../components/SearchSelect'
 
@@ -293,7 +294,7 @@ const HealthAnalytics: React.FC = () => {
                     {observations.map(o => (
                       <tr key={o.id}>
                         <td>{o.title}</td>
-                        <td>{o.observationType}</td>
+                        <td>{o.observationType}{o.observationType === 'nutritional' && o.animalId && <> · <Link to={`/nutrition?animal=${o.animalId}`}>{t('healthAnalytics.openNutrition')}</Link></>}</td>
                         <td><span className="badge" style={{ background: SEVERITY_COLORS[o.severity] }}>{o.severity}</span></td>
                         <td>{o.animalName || '-'}</td>
                         <td>{o.isResolved ? t('healthAnalytics.headers.resolved') : t('healthAnalytics.headers.open')}</td>
