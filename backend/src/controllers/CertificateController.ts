@@ -6,7 +6,7 @@ import { ForbiddenError, ValidationError, NotFoundError } from '../utils/errors'
 // message>) rather than AppError subclasses - translate to the right status/shape here so
 // asyncHandler's generic 500 fallback doesn't swallow the real message.
 function rethrowServiceError(err: any): never {
-  if (err instanceof Error && err.message === 'Certificate not found') throw new NotFoundError('Certificate');
+  if (err instanceof Error && err.message === 'Certificate not found') throw new NotFoundError('Certificate', undefined, 'MD_CERT_NOT_FOUND');
   if (err instanceof Error && err.message === 'Unauthorized') throw new ForbiddenError(err.message, 'CERT_NOT_YOURS');
   throw new ValidationError(err?.message || 'Certificate operation failed');
 }
@@ -67,7 +67,7 @@ class CertificateController {
 
     const cert = await CertificateService.getById(id);
     if (!cert) {
-      throw new NotFoundError('Certificate', id);
+      throw new NotFoundError('Certificate', id, 'MD_CERT_NOT_FOUND');
     }
 
     // Access control: vet who created it, owner it was issued to, or admin
@@ -120,7 +120,7 @@ class CertificateController {
     }
     const { reason } = req.body;
     if (!reason) {
-      throw new ValidationError('Revocation reason is required');
+      throw new ValidationError('Revocation reason is required', undefined, 'MD_REVOKE_REASON');
     }
     try {
       const cert = await CertificateService.revoke(id, vetId, role, reason);

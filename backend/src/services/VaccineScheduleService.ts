@@ -160,7 +160,7 @@ class VaccineScheduleService {
       `SELECT 1 FROM vaccine_schedule vs JOIN vaccination_records vr ON vr.animal_id = vs.animal_id
        WHERE vs.id = $1 AND vr.id = $2 AND vr.entered_by_mistake_at IS NULL`, [scheduleId, vaccinationRecordId]);
     if (same.rows.length === 0) {
-      throw new ValidationError('That vaccination entry does not belong to this animal, so the dose was not marked as given. Save the dose again from this animal\'s plan.');
+      throw new ValidationError('That vaccination entry does not belong to this animal, so the dose was not marked as given. Save the dose again from this animal\'s plan.', undefined, 'MD_DOSE_OTHER_ANIMAL');
     }
     await database.query(
       `UPDATE vaccine_schedule

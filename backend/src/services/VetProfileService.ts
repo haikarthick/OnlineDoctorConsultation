@@ -86,7 +86,7 @@ export class VetProfileService {
         WHERE vp.user_id = $1
       `;
       const result = await database.query(query, [userId]);
-      if (result.rows.length === 0) throw new NotFoundError('VetProfile', userId);
+      if (result.rows.length === 0) throw new NotFoundError('VetProfile', userId, 'MD_VET_NOT_FOUND');
       return result.rows[0];
     } catch (error) {
       if (error instanceof NotFoundError) throw error;
@@ -293,7 +293,7 @@ export class VetProfileService {
       const photoBefore: string | null = photoAfter === undefined ? null
         : (await database.query('SELECT profile_image FROM vet_profiles WHERE user_id = $1', [userId])).rows[0]?.profile_image || null;
       const result = await database.query(query, [userId, ...values]);
-      if (result.rows.length === 0) throw new NotFoundError('VetProfile', userId);
+      if (result.rows.length === 0) throw new NotFoundError('VetProfile', userId, 'MD_VET_NOT_FOUND');
       // A replaced or removed profile photo is deleted, once nothing else shows it.
       if (photoBefore && photoBefore !== (photoAfter || '')) await UploadedFileService.release([photoBefore], userId);
       return result.rows[0];

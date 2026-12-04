@@ -26,7 +26,7 @@ export class ConsultationController {
       const { veterinarianId, animalType, symptomDescription, scheduledAt, animalId, bookingId, petOwnerId } = req.body;
 
       if (!veterinarianId || !animalType || !symptomDescription) {
-        throw new ValidationError('Missing required fields');
+        throw new ValidationError('Missing required fields', undefined, 'GEN_MISSING');
       }
 
       // H15: a booking opens a consultation only for the two people on it, and an animal typed into the request must be one

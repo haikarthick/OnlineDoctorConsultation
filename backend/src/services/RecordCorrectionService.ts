@@ -60,9 +60,9 @@ class RecordCorrectionService {
 
   async addAddendum(recordId: string, actor: Actor, note: string): Promise<any> {
     const text = (note || '').trim();
-    if (text.length < 3) throw new ValidationError('Write the correction before saving it.');
+    if (text.length < 3) throw new ValidationError('Write the correction before saving it.', undefined, 'MD_CORRECTION_EMPTY');
     const exists = await database.query(`SELECT 1 FROM medical_records WHERE id = $1`, [recordId]);
-    if (!exists.rows.length) throw new NotFoundError('Record', recordId);
+    if (!exists.rows.length) throw new NotFoundError('Record', recordId, 'MD_RECORD_NOT_FOUND');
     const name = await actorName(actor.userId);
     const id = uuidv4();
     await database.query(
@@ -81,12 +81,12 @@ class RecordCorrectionService {
   async markMistake(table: MistakeTable, id: string, actor: Actor, reason: string): Promise<any> {
     const meta = MISTAKE_META[table];
     const why = (reason || '').trim();
-    if (why.length < 3) throw new ValidationError('Say why this entry was a mistake (for example "wrong animal" or "wrong date").');
+    if (why.length < 3) throw new ValidationError('Say why this entry was a mistake (for example "wrong animal" or "wrong date").', undefined, 'MD_MISTAKE_REASON');
     const found = await database.query(
       `SELECT animal_id, group_id, ${meta.authorColumn} AS author_id, entered_by_mistake_at FROM ${table} WHERE id = $1`, [id]);
     const row = found.rows[0];
-    if (!row) throw new NotFoundError(meta.label, id);
-    if (row.entered_by_mistake_at) throw new ValidationError('This entry is already marked as entered by mistake.');
+    if (!row) throw new NotFoundError(meta.label, id, 'MD_RECORD_NOT_FOUND');
+    if (row.entered_by_mistake_at) throw new ValidationError('This entry is already marked as entered by mistake.', undefined, 'MD_ALREADY_MISTAKE');
 
     // Who may: the author, the owner, the farm team (write), an admin. A booked vet or a network member who did not enter it adds a
     // correction note instead.

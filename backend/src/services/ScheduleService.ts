@@ -38,7 +38,7 @@ class ScheduleService {
       [veterinarianId, data.dayOfWeek]
     );
     if (existing.rows.length > 0) {
-      throw new ConflictError(`Schedule already exists for ${data.dayOfWeek}`);
+      throw new ConflictError(`Schedule already exists for ${data.dayOfWeek}`, undefined, 'MD_SCHEDULE_EXISTS');
     }
 
     const result = await database.query(
@@ -98,7 +98,7 @@ class ScheduleService {
       params
     );
 
-    if (result.rows.length === 0) throw new NotFoundError('Schedule', id);
+    if (result.rows.length === 0) throw new NotFoundError('Schedule', id, 'MD_SCHEDULE_NOT_FOUND');
     return result.rows[0];
   }
 
@@ -107,7 +107,7 @@ class ScheduleService {
       `DELETE FROM vet_schedules WHERE id = $1 AND veterinarian_id = $2`,
       [id, veterinarianId]
     );
-    if (result.rowCount === 0) throw new NotFoundError('Schedule', id);
+    if (result.rowCount === 0) throw new NotFoundError('Schedule', id, 'MD_SCHEDULE_NOT_FOUND');
   }
 
   async getAvailability(veterinarianId: string, date: string): Promise<VetAvailability> {
@@ -255,7 +255,7 @@ class ScheduleService {
   async deleteDateOverride(id: string, veterinarianId: string | null): Promise<void> {
     const result = await database.query(
       `DELETE FROM vet_date_overrides WHERE id = $1 AND ($2::uuid IS NULL OR veterinarian_id = $2::uuid)`, [id, veterinarianId]);
-    if (result.rowCount === 0) throw new NotFoundError('Date override', id);
+    if (result.rowCount === 0) throw new NotFoundError('Date override', id, 'MD_SCHEDULE_NOT_FOUND');
   }
 
   // ── Blocked Slots ───────────────────────────────────────────
@@ -293,7 +293,7 @@ class ScheduleService {
   async deleteBlockedSlot(id: string, veterinarianId: string | null): Promise<void> {
     const result = await database.query(
       `DELETE FROM vet_blocked_slots WHERE id = $1 AND ($2::uuid IS NULL OR veterinarian_id = $2::uuid)`, [id, veterinarianId]);
-    if (result.rowCount === 0) throw new NotFoundError('Blocked slot', id);
+    if (result.rowCount === 0) throw new NotFoundError('Blocked slot', id, 'MD_SCHEDULE_NOT_FOUND');
   }
 
   /**
@@ -306,7 +306,7 @@ class ScheduleService {
       `SELECT 1 FROM vet_date_overrides WHERE veterinarian_id = $1 AND override_date = $2 AND override_type = 'unavailable'`,
       [veterinarianId, day]
     );
-    if (off.rows.length) throw new ValidationError(VET_DAY_OFF_MESSAGE);
+    if (off.rows.length) throw new ValidationError(VET_DAY_OFF_MESSAGE, undefined, 'MD_VET_DAY_OFF');
     const blocks = await database.query(
       `SELECT start_time as "startTime", end_time as "endTime" FROM vet_blocked_slots WHERE veterinarian_id = $1
          AND ((is_recurring = false AND block_date = $2) OR (is_recurring = true AND recurring_day = $3))`,
@@ -315,7 +315,7 @@ class ScheduleService {
     const from = this.parseTime(start);
     const to = end ? this.parseTime(end) : from + 1;
     if (blocks.rows.some((b: any) => from < this.parseTime(b.endTime) && to > this.parseTime(b.startTime))) {
-      throw new ValidationError(VET_TIME_BLOCKED_MESSAGE);
+      throw new ValidationError(VET_TIME_BLOCKED_MESSAGE, undefined, 'MD_VET_TIME_BLOCKED');
     }
   }
 

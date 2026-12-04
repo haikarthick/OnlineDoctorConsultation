@@ -13,7 +13,7 @@ export class MedicalRecordController {
   async createRecord(req: AuthRequest, res: Response): Promise<void> {
     const { recordType, title, content } = req.body;
     if (!recordType || !title || !content) {
-      throw new ValidationError('recordType, title, and content are required');
+      throw new ValidationError('recordType, title, and content are required', undefined, 'GEN_MISSING');
     }
     const userName = req.body._userName || '';
 
@@ -114,10 +114,10 @@ export class MedicalRecordController {
     // ONE subject: an animal or a group. A batch group is vaccinated as a single population, so
     // a 5,000-bird flock produces one record rather than 5,000.
     if ((!animalId && !groupId) || !vaccineName || !dateAdministered) {
-      throw new ValidationError('animalId or groupId, plus vaccineName and dateAdministered, are required');
+      throw new ValidationError('animalId or groupId, plus vaccineName and dateAdministered, are required', undefined, 'GEN_MISSING');
     }
     if (animalId && groupId) {
-      throw new ValidationError('A vaccination belongs to either an animal or a group, not both');
+      throw new ValidationError('A vaccination belongs to either an animal or a group, not both', undefined, 'MD_ANIMAL_OR_GROUP');
     }
     // A caller must actually be able to reach the group they are recording against.
     if (groupId) {
@@ -143,7 +143,7 @@ export class MedicalRecordController {
 
   async listVaccinations(req: AuthRequest, res: Response): Promise<void> {
     const animalId = req.params.animalId;
-    if (!animalId) throw new ValidationError('animalId is required');
+    if (!animalId) throw new ValidationError('animalId is required', undefined, 'GEN_MISSING');
     const limit = Math.min(parseInt(req.query.limit as string) || 50, 100);
     const offset = parseInt(req.query.offset as string) || 0;
     const result = await MedicalRecordService.listVaccinations(animalId, limit, offset);
@@ -155,7 +155,7 @@ export class MedicalRecordController {
   async addWeight(req: AuthRequest, res: Response): Promise<void> {
     const { animalId, weight, unit } = req.body;
     if (!animalId || weight === undefined) {
-      throw new ValidationError('animalId and weight are required');
+      throw new ValidationError('animalId and weight are required', undefined, 'GEN_MISSING');
     }
     const record = await MedicalRecordService.addWeight(animalId, parseFloat(weight), unit || 'kg', req.userId!, req.body.notes);
     res.status(201).json({ success: true, data: record });
@@ -163,7 +163,7 @@ export class MedicalRecordController {
 
   async listWeightHistory(req: AuthRequest, res: Response): Promise<void> {
     const animalId = req.params.animalId;
-    if (!animalId) throw new ValidationError('animalId is required');
+    if (!animalId) throw new ValidationError('animalId is required', undefined, 'GEN_MISSING');
     const limit = Math.min(parseInt(req.query.limit as string) || 50, 100);
     const records = await MedicalRecordService.listWeightHistory(animalId, limit);
     res.json({ success: true, data: records });
@@ -174,7 +174,7 @@ export class MedicalRecordController {
   async createAllergy(req: AuthRequest, res: Response): Promise<void> {
     const { animalId, allergen } = req.body;
     if (!animalId || !allergen) {
-      throw new ValidationError('animalId and allergen are required');
+      throw new ValidationError('animalId and allergen are required', undefined, 'GEN_MISSING');
     }
     const record = await MedicalRecordService.createAllergy(animalId, req.body, req.userId!);
     res.status(201).json({ success: true, data: record });
@@ -182,7 +182,7 @@ export class MedicalRecordController {
 
   async listAllergies(req: AuthRequest, res: Response): Promise<void> {
     const animalId = req.params.animalId;
-    if (!animalId) throw new ValidationError('animalId is required');
+    if (!animalId) throw new ValidationError('animalId is required', undefined, 'GEN_MISSING');
     const records = await MedicalRecordService.listAllergies(animalId);
     res.json({ success: true, data: records });
   }
@@ -213,7 +213,7 @@ export class MedicalRecordController {
   async createLabResult(req: AuthRequest, res: Response): Promise<void> {
     const { animalId, testName, testDate } = req.body;
     if (!animalId || !testName || !testDate) {
-      throw new ValidationError('animalId, testName, and testDate are required');
+      throw new ValidationError('animalId, testName, and testDate are required', undefined, 'GEN_MISSING');
     }
     const record = await MedicalRecordService.createLabResult(animalId, req.body, req.userId!);
     res.status(201).json({ success: true, data: record });
@@ -221,7 +221,7 @@ export class MedicalRecordController {
 
   async listLabResults(req: AuthRequest, res: Response): Promise<void> {
     const animalId = req.params.animalId;
-    if (!animalId) throw new ValidationError('animalId is required');
+    if (!animalId) throw new ValidationError('animalId is required', undefined, 'GEN_MISSING');
     const limit = Math.min(parseInt(req.query.limit as string) || 50, 100);
     const offset = parseInt(req.query.offset as string) || 0;
     const result = await MedicalRecordService.listLabResults(animalId, limit, offset);
@@ -240,7 +240,7 @@ export class MedicalRecordController {
 
   async getTimeline(req: AuthRequest, res: Response): Promise<void> {
     const animalId = req.params.animalId;
-    if (!animalId) throw new ValidationError('animalId is required');
+    if (!animalId) throw new ValidationError('animalId is required', undefined, 'GEN_MISSING');
     const limit = Math.min(parseInt(req.query.limit as string) || 100, 500);
     const filters: { types?: string[]; dateFrom?: string; dateTo?: string } = {};
     if (req.query.types) {
@@ -294,7 +294,7 @@ export class MedicalRecordController {
 
   async getConsultationsByAnimal(req: AuthRequest, res: Response): Promise<void> {
     const animalId = req.params.animalId;
-    if (!animalId) throw new ValidationError('animalId is required');
+    if (!animalId) throw new ValidationError('animalId is required', undefined, 'GEN_MISSING');
     const limit = Math.min(parseInt(req.query.limit as string) || 50, 100);
     const offset = parseInt(req.query.offset as string) || 0;
     const result = await MedicalRecordService.getConsultationsByAnimal(animalId, limit, offset);

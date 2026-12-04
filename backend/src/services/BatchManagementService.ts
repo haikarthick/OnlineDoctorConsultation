@@ -43,7 +43,7 @@ export class BatchManagementService {
     ageAtPlacementDays?: number | null;
   }) {
     if (!Number.isInteger(data.placedCount) || data.placedCount < 0) {
-      throw new ValidationError('placedCount must be a non-negative whole number');
+      throw new ValidationError('placedCount must be a non-negative whole number', undefined, 'FMG_HEAD_COUNT');
     }
     try {
       // The id is returned from the transaction and re-read AFTER commit: getCycle() goes
@@ -52,9 +52,9 @@ export class BatchManagementService {
       const grp = await client.query(
         `SELECT id, management_mode FROM animal_groups WHERE id = $1 FOR UPDATE`, [data.groupId]
       );
-      if (!grp.rows.length) throw new NotFoundError('Animal group not found');
+      if (!grp.rows.length) throw new NotFoundError('Animal group not found', undefined, 'FMG_GROUP_NOT_FOUND');
       if (grp.rows[0].management_mode !== 'batch') {
-        throw new ValidationError('Cycles apply to batch-managed groups only. Switch the group to batch mode first.');
+        throw new ValidationError('Cycles apply to batch-managed groups only. Switch the group to batch mode first.', undefined, 'FMG_BATCH_MODE');
       }
 
       // The partial unique index enforces this too; checking here gives a usable message
@@ -63,7 +63,7 @@ export class BatchManagementService {
         `SELECT id FROM group_cycles WHERE group_id = $1 AND status = 'active'`, [data.groupId]
       );
       if (open.rows.length) {
-        throw new ValidationError('This group already has an open cycle. Close it before placing a new batch.');
+        throw new ValidationError('This group already has an open cycle. Close it before placing a new batch.', undefined, 'FMG_CYCLE_OPEN');
       }
 
       const nextNumber = await client.query(
@@ -112,9 +112,9 @@ export class BatchManagementService {
       const cyc = await client.query(
         `SELECT id, group_id, current_count, status FROM group_cycles WHERE id = $1 FOR UPDATE`, [cycleId]
       );
-      if (!cyc.rows.length) throw new NotFoundError('Cycle not found');
+      if (!cyc.rows.length) throw new NotFoundError('Cycle not found', undefined, 'FMG_CYCLE_NOT_FOUND');
       const cycle = cyc.rows[0];
-      if (cycle.status === 'closed') throw new ValidationError('This cycle is already closed');
+      if (cycle.status === 'closed') throw new ValidationError('This cycle is already closed', undefined, 'FMG_CYCLE_CLOSED');
 
       const remaining = Number(cycle.current_count);
       if (remaining > 0) {
@@ -157,7 +157,7 @@ export class BatchManagementService {
          FROM group_cycles gc JOIN animal_groups ag ON ag.id = gc.group_id
         WHERE gc.id = $1`, [cycleId]
     );
-    if (!r.rows.length) throw new NotFoundError('Cycle not found');
+    if (!r.rows.length) throw new NotFoundError('Cycle not found', undefined, 'FMG_CYCLE_NOT_FOUND');
     return this.mapCycle(r.rows[0]);
   }
 
@@ -204,14 +204,14 @@ export class BatchManagementService {
     quantity: number; eventDate?: string; reason?: string; sourceRef?: string; userId: string;
   }) {
     if (!POPULATION_EVENT_TYPES.includes(data.eventType)) {
-      throw new ValidationError('That kind of head-count change is not recognised.');
+      throw new ValidationError('That kind of head-count change is not recognised.', undefined, 'FMG_CHANGE_KIND');
     }
     if (!Number.isInteger(data.quantity) || data.quantity === 0) {
-      throw new ValidationError('quantity must be a non-zero whole number');
+      throw new ValidationError('quantity must be a non-zero whole number', undefined, 'FMG_HEAD_COUNT');
     }
     // A correction changes the count with no animal arriving or leaving, so it must say why (it is what an auditor reads later).
     if (data.eventType === 'adjustment' && !String(data.reason || '').trim()) {
-      throw new ValidationError('Say why you are correcting the count, for example "recounted the shed".');
+      throw new ValidationError('Say why you are correcting the count, for example "recounted the shed".', undefined, 'FMG_COUNT_REASON');
     }
     const magnitude = Math.abs(data.quantity);
     const signed = NEGATIVE_EVENTS.includes(data.eventType) ? -magnitude
@@ -223,13 +223,13 @@ export class BatchManagementService {
       const grp = await client.query(
         `SELECT id, current_count FROM animal_groups WHERE id = $1 FOR UPDATE`, [data.groupId]
       );
-      if (!grp.rows.length) throw new NotFoundError('Animal group not found');
+      if (!grp.rows.length) throw new NotFoundError('Animal group not found', undefined, 'FMG_GROUP_NOT_FOUND');
 
       let cycleId = data.cycleId ?? null;
       if (cycleId) {
         // A cycle named by the request must be THIS group's own: its count is changed below.
         const own = await client.query(`SELECT 1 FROM group_cycles WHERE id = $1 AND group_id = $2`, [cycleId, data.groupId]);
-        if (!own.rows.length) throw new ValidationError('That batch does not belong to this group.');
+        if (!own.rows.length) throw new ValidationError('That batch does not belong to this group.', undefined, 'FMG_BATCH_OTHER_GROUP');
       } else {
         const active = await client.query(
           `SELECT id FROM group_cycles WHERE group_id = $1 AND status = 'active' LIMIT 1`, [data.groupId]
@@ -241,7 +241,7 @@ export class BatchManagementService {
       // flock of 150 is a data-entry error, and silently recording 150 would hide it.
       if (signed < 0 && Number(grp.rows[0].current_count) + signed < 0) {
         throw new ValidationError(
-          `Cannot remove ${magnitude} - the group only has ${grp.rows[0].current_count}.`
+          `Cannot remove ${magnitude} - the group only has ${grp.rows[0].current_count}.`, undefined, 'FMG_NOT_ENOUGH', { count: magnitude, current: grp.rows[0].current_count }
         );
       }
 
@@ -300,7 +300,7 @@ export class BatchManagementService {
               COALESCE((SELECT SUM(quantity) FROM group_population_events WHERE group_id = ag.id), 0) AS from_ledger
          FROM animal_groups ag WHERE ag.id = $1`, [groupId]
     );
-    if (!r.rows.length) throw new NotFoundError('Animal group not found');
+    if (!r.rows.length) throw new NotFoundError('Animal group not found', undefined, 'FMG_GROUP_NOT_FOUND');
     const stored = Number(r.rows[0].stored);
     const fromLedger = Number(r.rows[0].from_ledger);
     return { groupId, stored, fromLedger, reconciles: stored === fromLedger, drift: stored - fromLedger };
@@ -313,7 +313,7 @@ export class BatchManagementService {
    * Consulted before movement and before issuing slaughter/export certificates (Phase 2).
    */
   async getWithdrawalStatus(subject: { animalId?: string; groupId?: string }) {
-    if (!subject.animalId && !subject.groupId) throw new ValidationError('An animalId or groupId is required');
+    if (!subject.animalId && !subject.groupId) throw new ValidationError('An animalId or groupId is required', undefined, 'GEN_MISSING');
     // One answer for every screen: WithdrawalService (prescriptions + the farmer's own treatments).
     return WithdrawalService.status(subject);
   }
@@ -337,7 +337,7 @@ export class BatchManagementService {
     const until = blockingMeat ? status.meatUntil : status.milkUntil;
     throw new ValidationError(
       `This ${subject.groupId ? 'group' : 'animal'} is under a ${what} withdrawal until ${until}, so this cannot go ahead yet. ` +
-      `Treated animals must not enter the food chain before the withdrawal ends. Try again after that date, or ask your vet.`
+      `Treated animals must not enter the food chain before the withdrawal ends. Try again after that date, or ask your vet.`, undefined, 'FMG_UNDER_WITHDRAWAL', { until: String(until) }
     );
   }
 
@@ -520,7 +520,7 @@ export class BatchManagementService {
       let cycleId = data.cycleId ?? null;
       if (cycleId) {
         const own = await client.query(`SELECT 1 FROM group_cycles WHERE id = $1 AND group_id = $2`, [cycleId, data.groupId]);
-        if (!own.rows.length) throw new ValidationError('That batch does not belong to this group.');
+        if (!own.rows.length) throw new ValidationError('That batch does not belong to this group.', undefined, 'FMG_BATCH_OTHER_GROUP');
       } else {
         const active = await client.query(
           `SELECT id FROM group_cycles WHERE group_id = $1 AND status = 'active' LIMIT 1`, [data.groupId]

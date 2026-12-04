@@ -70,7 +70,7 @@ export class MovementService {
   /** The farm a movement belongs to (so the caller can check the person's role on it). */
   async farmOf(id: string): Promise<string> {
     const found = await database.query(`SELECT enterprise_id FROM movement_records WHERE id = $1`, [id]);
-    if (found.rows.length === 0) throw new NotFoundError('We could not find that movement. It may have been removed.');
+    if (found.rows.length === 0) throw new NotFoundError('We could not find that movement. It may have been removed.', undefined, 'FMG_MOVEMENT_NOT_FOUND');
     return found.rows[0].enterprise_id;
   }
 
@@ -81,7 +81,7 @@ export class MovementService {
       `UPDATE movement_records SET status = $1, approved_by = $2 WHERE id = $3 AND status = 'pending' RETURNING id`,
       [status, decidedBy, id]
     );
-    if (r.rows.length === 0) throw new ValidationError('This movement has already been decided. Refresh the list to see what was decided.');
+    if (r.rows.length === 0) throw new ValidationError('This movement has already been decided. Refresh the list to see what was decided.', undefined, 'FMG_MOVEMENT_DECIDED');
     return status;
   }
 

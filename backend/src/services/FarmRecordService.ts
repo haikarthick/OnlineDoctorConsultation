@@ -103,7 +103,7 @@ class FarmRecordService {
         [input.animalId]
       );
       const a = r.rows[0];
-      if (!a) throw new NotFoundError('Animal not found');
+      if (!a) throw new NotFoundError('Animal not found', undefined, 'AN_NOT_FOUND');
       if (!a.enterprise_id) throw new ValidationError('This animal is not on a farm yet. Put it on a farm first, then record against it.', undefined, 'FM_ANIMAL_NOT_ON_FARM');
       if (!skipFarmAccess) await this.assertFarmAccess(a.enterprise_id, caller, write);
       return {
@@ -120,7 +120,7 @@ class FarmRecordService {
       [input.groupId]
     );
     const g = r.rows[0];
-    if (!g) throw new NotFoundError('Group not found');
+    if (!g) throw new NotFoundError('Group not found', undefined, 'FMG_GROUP_NOT_FOUND');
     if (!skipFarmAccess) await this.assertFarmAccess(g.enterprise_id, caller, write);
     return {
       enterpriseId: g.enterprise_id, kind: 'group', id: g.id, speciesCode: g.species || null, animalClass: null,

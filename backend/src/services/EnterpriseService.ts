@@ -122,7 +122,7 @@ export class EnterpriseService {
        WHERE e.id = $1`,
       [id]
     );
-    if (result.rows.length === 0) throw new NotFoundError('Enterprise not found');
+    if (result.rows.length === 0) throw new NotFoundError('Enterprise not found', undefined, 'FMG_FARM_NOT_FOUND');
     return this.mapRow(result.rows[0]);
   }
 
@@ -245,13 +245,13 @@ export class EnterpriseService {
   async transferOwnership(enterpriseId: string, newOwnerId: string): Promise<{ previousOwnerId: string; newOwnerId: string }> {
     return database.transaction(async (client: any) => {
       const e = await client.query(`SELECT owner_id FROM enterprises WHERE id = $1 FOR UPDATE`, [enterpriseId]);
-      if (!e.rows.length) throw new NotFoundError('Farm not found');
+      if (!e.rows.length) throw new NotFoundError('Farm not found', undefined, 'FMG_FARM_NOT_FOUND');
       const previousOwnerId: string = e.rows[0].owner_id;
-      if (previousOwnerId === newOwnerId) throw new ValidationError('That person already owns this farm.');
+      if (previousOwnerId === newOwnerId) throw new ValidationError('That person already owns this farm.', undefined, 'FMG_ALREADY_OWNS');
       const m = await client.query(
         `SELECT role FROM enterprise_members WHERE enterprise_id = $1 AND user_id = $2 AND is_active = true`, [enterpriseId, newOwnerId]);
       if (!m.rows.length || m.rows[0].role !== 'manager') {
-        throw new ValidationError('A farm can only be handed to one of its managers. Make the person a manager first.');
+        throw new ValidationError('A farm can only be handed to one of its managers. Make the person a manager first.', undefined, 'FMG_CHOOSE_MANAGER');
       }
       await client.query(`UPDATE enterprises SET owner_id = $2, updated_at = NOW() WHERE id = $1`, [enterpriseId, newOwnerId]);
       await client.query(`UPDATE enterprise_members SET role = 'owner', updated_at = NOW() WHERE enterprise_id = $1 AND user_id = $2`, [enterpriseId, newOwnerId]);
@@ -286,7 +286,7 @@ export class EnterpriseService {
        WHERE em.enterprise_id = $1 AND em.user_id = $2`,
       [enterpriseId, userId]
     );
-    if (result.rows.length === 0) throw new NotFoundError('Member not found');
+    if (result.rows.length === 0) throw new NotFoundError('Member not found', undefined, 'FMG_MEMBER_NOT_FOUND');
     return this.mapMemberRow(result.rows[0]);
   }
 

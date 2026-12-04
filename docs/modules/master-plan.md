@@ -85,3 +85,4 @@ Classification below is proposed by the team and can be changed by the owner; mo
 - 2026-12-04: TEC-12 Done (one business date, India time, setting; runtime check passed). Next: WP-08 payments, wallet and referral messages (TEC-02).
 - 2026-12-04: WP-08 batch 2 (payments, referrals, doctor payouts, wallet withdrawals: 56 refusal sites coded in 6 languages; admin queue messages stay English). Next: grooming customer messages, then farm invitations.
 - 2026-12-04: WP-08 batch 3 (farm invitations, grooming customer refusals and closed-day reasons: 54 sites plus join-page and calendar reasons). Next: medical records, farm management, hospital and reviews/schedule messages; groomer console messages after those.
+- 2026-12-04: WP-08 batch 4 (medical records, farm management, certificates, reviews, schedule, video, prescriptions: 94 sites). Next: hospital and network, groomer console, then the rest outside admin screens.

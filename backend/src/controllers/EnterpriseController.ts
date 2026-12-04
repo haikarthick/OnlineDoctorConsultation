@@ -14,7 +14,7 @@ class EnterpriseController {
   // ─── Enterprise CRUD ───────────────────────────────────────
   async createEnterprise(req: AuthRequest, res: Response): Promise<void> {
     const { name, enterpriseType } = req.body;
-    if (!name || !enterpriseType) throw new ValidationError('Name and enterprise type are required');
+    if (!name || !enterpriseType) throw new ValidationError('Name and enterprise type are required', undefined, 'GEN_MISSING');
     const enterprise = await EnterpriseService.createEnterprise(req.userId!, req.body);
     res.status(201).json({ success: true, data: enterprise });
   }
@@ -59,7 +59,7 @@ class EnterpriseController {
   async updateMember(req: AuthRequest, res: Response): Promise<void> {
     const actorRole = await FarmAccessService.assert(req.params.enterpriseId, { userId: req.userId!, role: req.userRole }, 'manage_team');
     const { role, title } = req.body;
-    if (!role) throw new ValidationError('role is required');
+    if (!role) throw new ValidationError('role is required', undefined, 'GEN_MISSING');
     const target = await EnterpriseService.getMember(req.params.enterpriseId, req.params.userId);
     FarmAccessService.assertTeamChange(actorRole, { kind: 'change_role', targetRole: target.role as FarmRole, newRole: role });
     const member = await EnterpriseService.updateMemberRole(req.params.enterpriseId, req.params.userId, role, title);
@@ -69,7 +69,7 @@ class EnterpriseController {
   async transferOwnership(req: AuthRequest, res: Response): Promise<void> {
     await FarmAccessService.assert(req.params.id, { userId: req.userId!, role: req.userRole }, 'change_roles'); // owner / admin only
     const { userId } = req.body;
-    if (!userId) throw new ValidationError('Choose which manager the farm goes to.');
+    if (!userId) throw new ValidationError('Choose which manager the farm goes to.', undefined, 'FMG_CHOOSE_MANAGER');
     const r = await EnterpriseService.transferOwnership(req.params.id, userId);
     logger.info('Farm ownership transferred', { enterpriseId: req.params.id, by: req.userId, ...r });
     try {
@@ -92,7 +92,7 @@ class EnterpriseController {
   // ─── Animal Groups ────────────────────────────────────────
   async createGroup(req: AuthRequest, res: Response): Promise<void> {
     const { enterpriseId, name, groupType } = req.body;
-    if (!enterpriseId || !name || !groupType) throw new ValidationError('enterpriseId, name, and groupType are required');
+    if (!enterpriseId || !name || !groupType) throw new ValidationError('enterpriseId, name, and groupType are required', undefined, 'GEN_MISSING');
     await this.ensureEnterpriseAccess(enterpriseId, req.userId!, req.userRole!, ['owner', 'manager', 'supervisor']);
     const group = await AnimalGroupService.createGroup(req.body);
     res.status(201).json({ success: true, data: group });
@@ -123,7 +123,7 @@ class EnterpriseController {
 
   async assignAnimalToGroup(req: AuthRequest, res: Response): Promise<void> {
     const { animalId } = req.body;
-    if (!animalId) throw new ValidationError('animalId is required');
+    if (!animalId) throw new ValidationError('animalId is required', undefined, 'GEN_MISSING');
     const group = await AnimalGroupService.getGroup(req.params.id);
     await this.ensureEnterpriseAccess(group.enterpriseId, req.userId!, req.userRole!, ['owner', 'manager', 'supervisor', 'worker']);
     await AnimalGroupService.assignAnimal(req.params.id, animalId);
@@ -140,7 +140,7 @@ class EnterpriseController {
   // ─── Locations ─────────────────────────────────────────────
   async createLocation(req: AuthRequest, res: Response): Promise<void> {
     const { enterpriseId, name, locationType } = req.body;
-    if (!enterpriseId || !name || !locationType) throw new ValidationError('enterpriseId, name, and locationType are required');
+    if (!enterpriseId || !name || !locationType) throw new ValidationError('enterpriseId, name, and locationType are required', undefined, 'GEN_MISSING');
     await this.ensureEnterpriseAccess(enterpriseId, req.userId!, req.userRole!, ['owner', 'manager']);
     const location = await LocationService.createLocation(req.body);
     res.status(201).json({ success: true, data: location });
@@ -179,7 +179,7 @@ class EnterpriseController {
   // ─── Movements ─────────────────────────────────────────────
   async createMovement(req: AuthRequest, res: Response): Promise<void> {
     const { enterpriseId, movementType } = req.body;
-    if (!enterpriseId || !movementType) throw new ValidationError('enterpriseId and movementType are required');
+    if (!enterpriseId || !movementType) throw new ValidationError('enterpriseId and movementType are required', undefined, 'GEN_MISSING');
     await this.ensureEnterpriseAccess(enterpriseId, req.userId!, req.userRole!, ['owner', 'manager', 'supervisor', 'worker']);
     const movement = await MovementService.createMovement(req.userId!, req.body);
     res.status(201).json({ success: true, data: movement });
@@ -197,7 +197,7 @@ class EnterpriseController {
   /** Approve or reject a pending movement: the farm's owner or a manager (or an admin) - nobody else changes the record of what moved. */
   async decideMovement(req: AuthRequest, res: Response): Promise<void> {
     const action = req.body?.action;
-    if (action !== 'approve' && action !== 'reject') throw new ValidationError('Choose approve or reject.');
+    if (action !== 'approve' && action !== 'reject') throw new ValidationError('Choose approve or reject.', undefined, 'FMG_APPROVE_OR_REJECT');
     const enterpriseId = await MovementService.farmOf(req.params.id);
     await FarmAccessService.assert(enterpriseId, { userId: req.userId!, role: req.userRole }, 'manage_farm');
     const status = await MovementService.setDecision(req.params.id, action, req.userId!);
@@ -207,7 +207,7 @@ class EnterpriseController {
   // ─── Treatment Campaigns ──────────────────────────────────
   async createCampaign(req: AuthRequest, res: Response): Promise<void> {
     const { enterpriseId, campaignType, name } = req.body;
-    if (!enterpriseId || !campaignType || !name) throw new ValidationError('enterpriseId, campaignType, and name are required');
+    if (!enterpriseId || !campaignType || !name) throw new ValidationError('enterpriseId, campaignType, and name are required', undefined, 'GEN_MISSING');
     await this.ensureEnterpriseAccess(enterpriseId, req.userId!, req.userRole!, ['owner', 'manager', 'supervisor', 'farm_vet']);
     const campaign = await TreatmentCampaignService.createCampaign(req.body);
     res.status(201).json({ success: true, data: campaign });

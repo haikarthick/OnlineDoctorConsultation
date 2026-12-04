@@ -31,7 +31,7 @@ class VideoSessionController {
     const { consultationId, participantUserId } = req.body;
 
     if (!consultationId || !participantUserId) {
-      throw new ValidationError('consultationId and participantUserId are required');
+      throw new ValidationError('consultationId and participantUserId are required', undefined, 'GEN_MISSING');
     }
 
     // Prevent duplicate sessions: return existing active/waiting session
@@ -97,7 +97,7 @@ class VideoSessionController {
     const authReq = req as AuthRequest;
     const { message, messageType } = req.body;
 
-    if (!message) throw new ValidationError('Message is required');
+    if (!message) throw new ValidationError('Message is required', undefined, 'GEN_MISSING');
 
     // Look up actual user name from DB
     let senderName = 'User';
@@ -130,7 +130,7 @@ class VideoSessionController {
     const authReq = req as AuthRequest;
     const { type, data } = req.body;
     if (!type || !data) {
-      throw new ValidationError('type and data are required');
+      throw new ValidationError('type and data are required', undefined, 'GEN_MISSING');
     }
     VideoSessionService.sendSignal(req.params.id, authReq.userId!, type, data);
     res.json({ success: true });

@@ -298,7 +298,7 @@ class PrescriptionService {
       [id]
     );
 
-    if (result.rows.length === 0) throw new NotFoundError('Prescription', id);
+    if (result.rows.length === 0) throw new NotFoundError('Prescription', id, 'MD_RX_NOT_FOUND');
     
     const row = result.rows[0];
     if (typeof row.medications === 'string') {
@@ -559,7 +559,7 @@ class PrescriptionService {
        created_at as "createdAt", updated_at as "updatedAt"`,
       [false, new Date(), id]
     );
-    if (result.rows.length === 0) throw new NotFoundError('Prescription', id);
+    if (result.rows.length === 0) throw new NotFoundError('Prescription', id, 'MD_RX_NOT_FOUND');
     return result.rows[0];
   }
 }

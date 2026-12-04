@@ -43,7 +43,7 @@ class ScheduleController {
 
   async getAvailability(req: Request, res: Response) {
     const { vetId, date } = req.params;
-    if (!date) throw new ValidationError('Date parameter is required (YYYY-MM-DD)');
+    if (!date) throw new ValidationError('Date parameter is required (YYYY-MM-DD)', undefined, 'GEN_MISSING');
     
     const availability = await ScheduleService.getAvailability(vetId, date);
     res.json({ success: true, data: availability });
@@ -53,7 +53,7 @@ class ScheduleController {
     const { date, timeFrom, timeTo, specialization, language, acceptsEmergency,
             minRating, maxFee, search, limit, offset } = req.query as Record<string, string>;
 
-    if (!date) throw new ValidationError('date parameter is required (YYYY-MM-DD)');
+    if (!date) throw new ValidationError('date parameter is required (YYYY-MM-DD)', undefined, 'GEN_MISSING');
 
     const result = await ScheduleService.searchVetsByAvailability({
       date,
@@ -146,11 +146,11 @@ class ScheduleController {
     const requested = req.params.vetId;
     const vetId = !requested || requested === 'me' ? (req as AuthRequest).userId! : requested;
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(vetId)) {
-      throw new ValidationError('That veterinarian could not be found. Go back and pick the veterinarian again.');
+      throw new ValidationError('That veterinarian could not be found. Go back and pick the veterinarian again.', undefined, 'MD_VET_NOT_FOUND');
     }
     const year = Number(req.query.year);
     const month = Number(req.query.month);
-    if (!year || !month) throw new ValidationError('year and month query params are required');
+    if (!year || !month) throw new ValidationError('year and month query params are required', undefined, 'GEN_MISSING');
     const summary = await ScheduleService.getMonthlyAvailabilitySummary(vetId, year, month);
     const me = req as AuthRequest;
     const mayReadReasons = vetId === me.userId || me.userRole === 'admin';

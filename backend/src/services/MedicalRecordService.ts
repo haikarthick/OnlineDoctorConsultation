@@ -295,7 +295,7 @@ class MedicalRecordService {
     try {
       const query = `SELECT ${RECORD_SELECT} ${RECORD_FROM} WHERE mr.id = $1`;
       const result = await database.query(query, [recordId]);
-      if (result.rows.length === 0) throw new NotFoundError('MedicalRecord', recordId);
+      if (result.rows.length === 0) throw new NotFoundError('MedicalRecord', recordId, 'MD_RECORD_NOT_FOUND');
       return result.rows[0];
     } catch (error) {
       if (error instanceof NotFoundError) throw error;
@@ -501,7 +501,7 @@ class MedicalRecordService {
         WHERE vr.id = $1
       `;
       const result = await database.query(query, [id]);
-      if (result.rows.length === 0) throw new NotFoundError('VaccinationRecord', id);
+      if (result.rows.length === 0) throw new NotFoundError('VaccinationRecord', id, 'MD_RECORD_NOT_FOUND');
       return result.rows[0];
     } catch (error) {
       if (error instanceof NotFoundError) throw error;
@@ -610,7 +610,7 @@ class MedicalRecordService {
                COALESCE(u.first_name || ' ' || u.last_name, '') as "reportedByName"
         FROM allergy_records ar LEFT JOIN users u ON u.id = ar.reported_by WHERE ar.id = $1
       `, [id]);
-      if (result.rows.length === 0) throw new NotFoundError('AllergyRecord', id);
+      if (result.rows.length === 0) throw new NotFoundError('AllergyRecord', id, 'MD_RECORD_NOT_FOUND');
       return result.rows[0];
     } catch (error) {
       if (error instanceof NotFoundError) throw error;
@@ -684,7 +684,7 @@ class MedicalRecordService {
         LEFT JOIN animals a ON a.id = lr.animal_id
         WHERE lr.id = $1
       `, [id]);
-      if (result.rows.length === 0) throw new NotFoundError('LabResult', id);
+      if (result.rows.length === 0) throw new NotFoundError('LabResult', id, 'MD_RECORD_NOT_FOUND');
       return result.rows[0];
     } catch (error) {
       if (error instanceof NotFoundError) throw error;
@@ -732,7 +732,7 @@ class MedicalRecordService {
       // MEDIUM FIX-9: Check rowCount to return 404 instead of 500 for missing records
       const result = await database.query(`UPDATE lab_results SET ${sets.join(', ')}, updated_at = NOW() WHERE id = $1`, [id, ...vals]);
       if (result.rowCount === 0) {
-        throw new NotFoundError(`Lab result ${id} not found`);
+        throw new NotFoundError(`Lab result ${id} not found`, undefined, 'MD_RECORD_NOT_FOUND');
       }
       await logMedicalAudit(id, 'lab_result', 'UPDATE', updatedBy, updatedByName, null, updates);
       return this.getLabResult(id);

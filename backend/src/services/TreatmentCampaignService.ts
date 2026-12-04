@@ -54,7 +54,7 @@ export class TreatmentCampaignService {
    */
   private async groupCountOnFarm(groupId: string, enterpriseId: string): Promise<number> {
     const g = await database.query(`SELECT current_count FROM animal_groups WHERE id = $1 AND enterprise_id = $2`, [groupId, enterpriseId]);
-    if (g.rows.length === 0) throw new ValidationError('That group is not on this farm. Choose a group from this farm.');
+    if (g.rows.length === 0) throw new ValidationError('That group is not on this farm. Choose a group from this farm.', undefined, 'FMG_GROUP_OTHER_FARM');
     return Number(g.rows[0].current_count || 0);
   }
 
@@ -93,7 +93,7 @@ export class TreatmentCampaignService {
        WHERE tc.id = $1`,
       [id]
     );
-    if (result.rows.length === 0) throw new NotFoundError('Treatment campaign not found');
+    if (result.rows.length === 0) throw new NotFoundError('Treatment campaign not found', undefined, 'FMG_CAMPAIGN_NOT_FOUND');
     return this.mapRow(result.rows[0]);
   }
 

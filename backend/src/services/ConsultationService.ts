@@ -55,7 +55,7 @@ export class ConsultationService {
 
       const result = await database.query(query, [consultationId]);
       if (result.rows.length === 0) {
-        throw new NotFoundError('Consultation', consultationId);
+        throw new NotFoundError('Consultation', consultationId, 'MD_CONSULT_NOT_FOUND');
       }
       return result.rows[0];
     } catch (error) {
