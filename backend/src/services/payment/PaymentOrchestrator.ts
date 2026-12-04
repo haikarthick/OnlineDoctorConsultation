@@ -71,7 +71,7 @@ class PaymentOrchestrator {
       [booking.veterinarianId]
     );
     if (vp.rows.length === 0) {
-      throw new ValidationError('This doctor has no fee configured. Please contact support.');
+      throw new ValidationError('This doctor has no fee configured. Please contact support.', undefined, 'PY_DOCTOR_NO_FEE');
     }
     const row = vp.rows[0];
     if (booking.priority === 'emergency' && row.emergency_consultation_fee) {
@@ -79,7 +79,7 @@ class PaymentOrchestrator {
     }
     const standard = parseFloat(String(row.consultation_fee || 0));
     if (standard <= 0) {
-      throw new ValidationError('This doctor has not set a consultation fee yet. Please choose another doctor.');
+      throw new ValidationError('This doctor has not set a consultation fee yet. Please choose another doctor.', undefined, 'PY_DOCTOR_NO_FEE');
     }
     return standard;
   }
@@ -141,19 +141,19 @@ class PaymentOrchestrator {
    */
   async initiateCheckout(userId: string, bookingId: string, useWallet: boolean): Promise<CheckoutBreakdown> {
     if (!(await PaymentModuleConfig.isEnabled())) {
-      throw new ValidationError('Payments are not enabled on this platform.');
+      throw new ValidationError('Payments are not enabled on this platform.', undefined, 'PY_DISABLED');
     }
     const bookingRes = await database.query(
       `SELECT id, pet_owner_id, veterinarian_id, hospital_id, priority, status FROM bookings WHERE id = $1`,
       [bookingId]
     );
-    if (bookingRes.rows.length === 0) throw new NotFoundError('Booking', bookingId);
+    if (bookingRes.rows.length === 0) throw new NotFoundError('Booking', bookingId, 'BK_NOT_FOUND');
     const booking = bookingRes.rows[0];
     if (booking.pet_owner_id !== userId) {
       throw new ForbiddenError('You can only pay for your own bookings', 'PAY_BOOKING_NOT_YOURS');
     }
     if (booking.status !== 'payment_pending') {
-      throw new ValidationError(`This booking is not awaiting payment (status: ${booking.status}).`);
+      throw new ValidationError(`This booking is not awaiting payment (status: ${booking.status}).`, undefined, 'PY_NOT_AWAITING');
     }
 
     const payRes = await database.query(
@@ -163,12 +163,12 @@ class PaymentOrchestrator {
       [bookingId]
     );
     if (payRes.rows.length === 0) {
-      throw new NotFoundError('Payment hold for booking', bookingId);
+      throw new NotFoundError('Payment hold for booking', bookingId, 'PY_WINDOW_EXPIRED');
     }
     const payment = payRes.rows[0];
     if (payment.expires_at && new Date(payment.expires_at) < new Date()) {
       // Let the expiry job clean up; tell the patient clearly
-      throw new ValidationError('The payment window for this booking has expired. Please book again.');
+      throw new ValidationError('The payment window for this booking has expired. Please book again.', undefined, 'PY_WINDOW_EXPIRED');
     }
 
     const amount = parseFloat(String(payment.amount));
@@ -228,19 +228,19 @@ class PaymentOrchestrator {
   async completeDemoCheckout(userId: string, paymentId: string): Promise<void> {
     const gateway = await getActiveGateway();
     if (gateway.mode !== 'demo') {
-      throw new ValidationError('Demo checkout completion is only valid in demo gateway mode.');
+      throw new ValidationError('Demo checkout completion is only valid in demo gateway mode.', undefined, 'PY_NOT_AVAILABLE');
     }
     const payRes = await database.query(
       `SELECT id, user_id, booking_id, amount, wallet_amount_used, gateway_order_id, status
        FROM payments WHERE id = $1`,
       [paymentId]
     );
-    if (payRes.rows.length === 0) throw new NotFoundError('Payment', paymentId);
+    if (payRes.rows.length === 0) throw new NotFoundError('Payment', paymentId, 'PY_NOT_FOUND');
     const p = payRes.rows[0];
     if (p.user_id !== userId) throw new ForbiddenError('Not your payment', 'PAYMENT_NOT_YOURS');
     if (p.status === 'completed') return; // idempotent
     if (p.status !== 'pending') {
-      throw new ValidationError(`Payment cannot be completed from status '${p.status}'.`);
+      throw new ValidationError(`Payment cannot be completed from status '${p.status}'.`, undefined, 'PY_ALREADY_HANDLED');
     }
     const payable = round2(parseFloat(String(p.amount)) - parseFloat(String(p.wallet_amount_used || 0)));
     const captured = demoGateway.capturePayment(p.gateway_order_id, payable);
@@ -260,31 +260,31 @@ class PaymentOrchestrator {
   async completeRazorpayCheckout(userId: string, paymentId: string, gatewayOrderId: string, gatewayPaymentId: string, signature: string): Promise<void> {
     const gateway = await getActiveGateway();
     if (gateway.mode === 'demo') {
-      throw new ValidationError('Razorpay verification is not valid in demo gateway mode.');
+      throw new ValidationError('Razorpay verification is not valid in demo gateway mode.', undefined, 'PY_NOT_AVAILABLE');
     }
     const payRes = await database.query(
       `SELECT id, user_id, gateway_order_id, status, amount, wallet_amount_used FROM payments WHERE id = $1`,
       [paymentId]
     );
-    if (payRes.rows.length === 0) throw new NotFoundError('Payment', paymentId);
+    if (payRes.rows.length === 0) throw new NotFoundError('Payment', paymentId, 'PY_NOT_FOUND');
     const p = payRes.rows[0];
     if (p.user_id !== userId) throw new ForbiddenError('Not your payment', 'PAYMENT_NOT_YOURS');
     if (p.status === 'completed') return; // idempotent (webhook may have won the race)
     if (p.gateway_order_id !== gatewayOrderId) {
-      throw new ValidationError('Order mismatch for this payment.');
+      throw new ValidationError('Order mismatch for this payment.', undefined, 'PY_VERIFY_FAILED');
     }
     if (!gateway.verifyCheckoutSignature(gatewayOrderId, gatewayPaymentId, signature)) {
       await this.logEvent(paymentId, 'checkout_signature_invalid', p.status, null, userId, { gatewayOrderId, gatewayPaymentId });
-      throw new ValidationError('Payment signature verification failed.');
+      throw new ValidationError('Payment signature verification failed.', undefined, 'PY_VERIFY_FAILED');
     }
     const gwPayment = await gateway.fetchPayment(gatewayPaymentId);
     if (gwPayment.status !== 'captured' && gwPayment.status !== 'authorized') {
-      throw new ValidationError(`Payment is not captured at the gateway (status: ${gwPayment.status}).`);
+      throw new ValidationError(`Payment is not captured at the gateway (status: ${gwPayment.status}).`, undefined, 'PY_NOT_RECEIVED');
     }
     const payable = round2(parseFloat(String(p.amount)) - parseFloat(String(p.wallet_amount_used || 0)));
     if (Math.abs(gwPayment.amount - payable) > 0.01) {
       await this.logEvent(paymentId, 'amount_mismatch', p.status, null, userId, { expected: payable, got: gwPayment.amount });
-      throw new ValidationError('Paid amount does not match the order amount. Please contact support.');
+      throw new ValidationError('Paid amount does not match the order amount. Please contact support.', undefined, 'PY_AMOUNT_MISMATCH');
     }
     await this.completeCapturedPayment(paymentId, {
       gatewayPaymentId,
@@ -464,11 +464,11 @@ class PaymentOrchestrator {
       const payRes = await client.query(
         `SELECT * FROM payments WHERE id = $1 FOR UPDATE`, [paymentId]
       );
-      if (payRes.rows.length === 0) throw new NotFoundError('Payment', paymentId);
+      if (payRes.rows.length === 0) throw new NotFoundError('Payment', paymentId, 'PY_NOT_FOUND');
       const p = payRes.rows[0];
       if (p.status === 'completed') { await client.query('ROLLBACK'); return; } // idempotent
       if (!['created', 'pending'].includes(p.status)) {
-        throw new ValidationError(`Payment cannot complete from status '${p.status}'.`);
+        throw new ValidationError(`Payment cannot complete from status '${p.status}'.`, undefined, 'PY_ALREADY_HANDLED');
       }
 
       const walletUsed = parseFloat(String(p.wallet_amount_used || 0));
@@ -477,12 +477,12 @@ class PaymentOrchestrator {
           `SELECT id, balance, bonus_credits FROM wallets WHERE user_id = $1 FOR UPDATE`,
           [p.user_id]
         );
-        if (wRes.rows.length === 0) throw new ValidationError('Wallet not found for wallet payment');
+        if (wRes.rows.length === 0) throw new ValidationError('Wallet not found for wallet payment', undefined, 'PY_NO_WALLET');
         const w = wRes.rows[0];
         const balance = parseFloat(String(w.balance));
         const bonus = parseFloat(String(w.bonus_credits));
         if (round2(balance + bonus) < walletUsed) {
-          throw new ValidationError('Insufficient wallet balance. Please retry the payment.');
+          throw new ValidationError('Insufficient wallet balance. Please retry the payment.', undefined, 'PY_WALLET_LOW');
         }
         const fromBalance = round2(Math.min(balance, walletUsed));
         const fromBonus = round2(walletUsed - fromBalance);
@@ -913,7 +913,7 @@ class PaymentOrchestrator {
        WHERE p.id = $1`,
       [paymentId]
     );
-    if (res.rows.length === 0) throw new NotFoundError('Payment', paymentId);
+    if (res.rows.length === 0) throw new NotFoundError('Payment', paymentId, 'PY_NOT_FOUND');
     const receipt = res.rows[0];
     if (receipt.userId !== requesterId && receipt.payeeId !== requesterId && requesterRole !== 'admin') {
       throw new ForbiddenError('You do not have access to this receipt', 'RECEIPT_NOT_YOURS');

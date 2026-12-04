@@ -30,10 +30,10 @@ class ReferralService {
     toVetId: string | null; reason: string; bookingId?: string; consultationId?: string;
   }): Promise<any> {
     if (!params.reason || !params.reason.trim()) {
-      throw new ValidationError('A reason for the referral is required.');
+      throw new ValidationError('A reason for the referral is required.', undefined, 'RF_REASON');
     }
     if (params.toVetId && params.toVetId === fromVetId) {
-      throw new ValidationError('You cannot refer a patient to yourself.');
+      throw new ValidationError('You cannot refer a patient to yourself.', undefined, 'HOSP_REFERRAL_SELF');
     }
     if (params.toVetId) {
       const target = await database.query(
@@ -41,7 +41,7 @@ class ReferralService {
          WHERE u.id = $1 AND u.role = 'veterinarian' AND u.is_active = true`,
         [params.toVetId]
       );
-      if (target.rows.length === 0) throw new NotFoundError('Target veterinarian', params.toVetId);
+      if (target.rows.length === 0) throw new NotFoundError('Target veterinarian', params.toVetId, 'RF_VET_NOT_FOUND');
     }
 
     if (params.bookingId) {
@@ -50,7 +50,7 @@ class ReferralService {
     if (params.consultationId) {
       return this.createPostConsultReferral(fromVetId, params.toVetId, params.reason, params.consultationId);
     }
-    throw new ValidationError('Either bookingId (pre-consultation) or consultationId (post-consultation) is required.');
+    throw new ValidationError('Either bookingId (pre-consultation) or consultationId (post-consultation) is required.', undefined, 'RF_CHOOSE_VISIT');
   }
 
   private async createPreConsultReferral(fromVetId: string, toVetId: string | null, reason: string, bookingId: string): Promise<any> {
@@ -59,30 +59,30 @@ class ReferralService {
        FROM bookings WHERE id = $1`,
       [bookingId]
     );
-    if (bRes.rows.length === 0) throw new NotFoundError('Booking', bookingId);
+    if (bRes.rows.length === 0) throw new NotFoundError('Booking', bookingId, 'BK_NOT_FOUND');
     const booking = bRes.rows[0];
     if (booking.veterinarian_id !== fromVetId) {
       throw new ForbiddenError('Only the booked doctor can refer this booking.', 'REFERRAL_BOOKED_DOCTOR_ONLY');
     }
     if (!['pending', 'confirmed'].includes(booking.status)) {
-      throw new ValidationError(`Only pending or confirmed bookings can be referred (status: ${booking.status}).`);
+      throw new ValidationError(`Only pending or confirmed bookings can be referred (status: ${booking.status}).`, undefined, 'RF_BOOKING_STATUS');
     }
     if (!(await PaymentModuleConfig.isEnabled())) {
-      throw new ValidationError('Referral transfers require the payment module to be enabled.');
+      throw new ValidationError('Referral transfers require the payment module to be enabled.', undefined, 'PY_DISABLED');
     }
     const pRes = await database.query(
       `SELECT id FROM payments WHERE booking_id = $1 AND status = 'completed' ORDER BY created_at DESC LIMIT 1`,
       [bookingId]
     );
     if (pRes.rows.length === 0) {
-      throw new ValidationError('This booking has no completed payment to transfer.');
+      throw new ValidationError('This booking has no completed payment to transfer.', undefined, 'RF_NO_PAYMENT');
     }
     const existing = await database.query(
       `SELECT id FROM referrals WHERE booking_id = $1 AND transfer_status IN ('offered', 'accepted', 'rechosen') LIMIT 1`,
       [bookingId]
     );
     if (existing.rows.length > 0) {
-      throw new ValidationError('An active referral already exists for this booking.');
+      throw new ValidationError('An active referral already exists for this booking.', undefined, 'RF_ALREADY_ACTIVE');
     }
 
     const windowHours = await PaymentModuleConfig.getReferralActionWindowHours();
@@ -110,18 +110,18 @@ class ReferralService {
   }
 
   private async createPostConsultReferral(fromVetId: string, toVetId: string | null, reason: string, consultationId: string): Promise<any> {
-    if (!toVetId) throw new ValidationError('Post-consultation referrals need a target doctor.');
+    if (!toVetId) throw new ValidationError('Post-consultation referrals need a target doctor.', undefined, 'RF_NEEDS_DOCTOR');
     const cRes = await database.query(
       `SELECT id, user_id, veterinarian_id, animal_id, status FROM consultations WHERE id = $1`,
       [consultationId]
     );
-    if (cRes.rows.length === 0) throw new NotFoundError('Consultation', consultationId);
+    if (cRes.rows.length === 0) throw new NotFoundError('Consultation', consultationId, 'RF_CONSULT_NOT_FOUND');
     const c = cRes.rows[0];
     if (c.veterinarian_id !== fromVetId) {
       throw new ForbiddenError('Only the consulting doctor can refer this consultation.', 'REFERRAL_CONSULTING_DOCTOR_ONLY');
     }
     if (c.status !== 'completed') {
-      throw new ValidationError('Post-consultation referrals require a completed consultation.');
+      throw new ValidationError('Post-consultation referrals require a completed consultation.', undefined, 'RF_CONSULT_NOT_DONE');
     }
     const id = uuidv4();
     await database.query(
@@ -152,14 +152,14 @@ class ReferralService {
   }): Promise<any> {
     const referral = await this.getActionableReferral(patientId, referralId);
     const targetVetId = params.veterinarianId || referral.to_vet_id;
-    if (!targetVetId) throw new ValidationError('Choose a doctor to continue.');
+    if (!targetVetId) throw new ValidationError('Choose a doctor to continue.', undefined, 'RF_NEEDS_DOCTOR');
     if (targetVetId === referral.from_vet_id) {
-      throw new ValidationError('The referring doctor is unavailable - please choose a different doctor.');
+      throw new ValidationError('The referring doctor is unavailable - please choose a different doctor.', undefined, 'RF_DOCTOR_UNAVAILABLE');
     }
     const rechosen = !!(params.veterinarianId && params.veterinarianId !== referral.to_vet_id);
 
     const original = await database.query('SELECT status FROM payments WHERE id = $1', [referral.payment_id]);
-    if (original.rows[0]?.status !== 'completed') throw new ValidationError('The original payment is no longer transferable.');
+    if (original.rows[0]?.status !== 'completed') throw new ValidationError('The original payment is no longer transferable.', undefined, 'RF_NOT_TRANSFERABLE');
 
     // Accept, decline and expiry can arrive together: only the one that claims the open offer goes on.
     await this.claimOffer(referralId, rechosen ? 'rechosen' : 'accepted');
@@ -221,7 +221,7 @@ class ReferralService {
         referral.booking_id, patientId, 'veterinarian', 'Referral declined - original doctor unavailable', destination
       );
       // Never tell anyone a refund happened when none did.
-      if (!outcome) throw new ValidationError('We could not refund this payment, so the referral was left as it was. Please contact support.');
+      if (!outcome) throw new ValidationError('We could not refund this payment, so the referral was left as it was. Please contact support.', undefined, 'RF_REFUND_FAILED');
     } catch (err) {
       await this.releaseOffer(referralId);
       throw err;
@@ -377,14 +377,14 @@ class ReferralService {
        WHERE r.id = $1 AND r.referral_type = 'platform'`,
       [referralId]
     );
-    if (res.rows.length === 0) throw new NotFoundError('Referral', referralId);
+    if (res.rows.length === 0) throw new NotFoundError('Referral', referralId, 'RF_NOT_FOUND');
     const r = res.rows[0];
     if (r.pet_owner_id !== patientId) throw new ForbiddenError('This referral is not yours.', 'PAY_REFERRAL_NOT_YOURS');
     if (r.transfer_status !== 'offered') {
-      throw new ValidationError(`This referral is no longer actionable (status: ${r.transfer_status}).`);
+      throw new ValidationError(`This referral is no longer actionable (status: ${r.transfer_status}).`, undefined, 'RF_ANSWERED');
     }
     if (r.action_deadline && new Date(r.action_deadline) < new Date()) {
-      throw new ValidationError('The action window for this referral has expired.');
+      throw new ValidationError('The action window for this referral has expired.', undefined, 'RF_EXPIRED');
     }
     return r;
   }
@@ -395,7 +395,7 @@ class ReferralService {
       `UPDATE referrals SET transfer_status = $2, updated_at = NOW() WHERE id = $1 AND transfer_status = 'offered' RETURNING id`,
       [referralId, to]
     );
-    if (!r.rows.length) throw new ValidationError('This referral was already answered, so nothing changed. Refresh Referrals to see where it stands.');
+    if (!r.rows.length) throw new ValidationError('This referral was already answered, so nothing changed. Refresh Referrals to see where it stands.', undefined, 'RF_ANSWERED');
   }
 
   private async releaseOffer(referralId: string): Promise<void> {
@@ -412,7 +412,7 @@ class ReferralService {
         [referral.payment_id]
       );
       if (pay.rows.length === 0 || pay.rows[0].status !== 'completed') {
-        throw new ValidationError('The original payment is no longer transferable.');
+        throw new ValidationError('The original payment is no longer transferable.', undefined, 'RF_NOT_TRANSFERABLE');
       }
       const amount = parseFloat(String(pay.rows[0].amount));
       await client.query(

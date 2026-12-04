@@ -50,27 +50,27 @@ class WalletWithdrawalService {
     accountName?: string; accountNumber?: string; ifsc?: string; upiId?: string;
   }): Promise<any> {
     const amount = +(Number(data.amount) || 0).toFixed(2);
-    if (!(amount > 0)) throw new ValidationError('Enter an amount greater than zero.');
+    if (!(amount > 0)) throw new ValidationError('Enter an amount greater than zero.', undefined, 'WW_AMOUNT');
 
     const min = await this.getMinAmount();
-    if (amount < min) throw new ValidationError(`The minimum withdrawal is ${min}.`);
+    if (amount < min) throw new ValidationError(`The minimum withdrawal is ${min}.`, undefined, 'WW_MINIMUM', { min });
 
     const method = data.method || 'bank_transfer';
     if (method === 'upi') {
-      if (!data.upiId?.trim()) throw new ValidationError('A UPI ID is required for a UPI payout.');
+      if (!data.upiId?.trim()) throw new ValidationError('A UPI ID is required for a UPI payout.', undefined, 'WW_UPI');
     } else {
       if (!data.accountName?.trim() || !data.accountNumber?.trim() || !data.ifsc?.trim())
-        throw new ValidationError('Account name, account number and IFSC are required for a bank transfer.');
+        throw new ValidationError('Account name, account number and IFSC are required for a bank transfer.', undefined, 'WW_BANK');
     }
 
     return database.transaction(async (client: any) => {
       const w = await client.query(
         `SELECT id, balance, currency FROM wallets WHERE user_id = $1 FOR UPDATE`, [userId]);
-      if (w.rows.length === 0) throw new ValidationError('You do not have a wallet balance to withdraw.');
+      if (w.rows.length === 0) throw new ValidationError('You do not have a wallet balance to withdraw.', undefined, 'WW_NO_BALANCE');
       const wallet = w.rows[0];
       const balance = Number(wallet.balance) || 0;
       if (amount > balance)
-        throw new ValidationError(`You can withdraw at most ${balance.toFixed(2)}. Bonus credits cannot be withdrawn.`);
+        throw new ValidationError(`You can withdraw at most ${balance.toFixed(2)}. Bonus credits cannot be withdrawn.`, undefined, 'WW_AT_MOST', { max: balance.toFixed(2) });
 
       await client.query(
         `UPDATE wallets SET balance = balance - $1, updated_at = NOW() WHERE id = $2`, [amount, wallet.id]);
@@ -108,10 +108,10 @@ class WalletWithdrawalService {
       const r = await client.query(
         `SELECT id, wallet_id, amount, status FROM wallet_withdrawal_requests
          WHERE id = $1 AND user_id = $2 FOR UPDATE`, [id, userId]);
-      if (r.rows.length === 0) throw new NotFoundError('WalletWithdrawalRequest', id);
+      if (r.rows.length === 0) throw new NotFoundError('WalletWithdrawalRequest', id, 'WW_NOT_FOUND');
       const req = r.rows[0];
       if (req.status !== 'requested')
-        throw new ValidationError('Only a request that has not been reviewed yet can be cancelled.');
+        throw new ValidationError('Only a request that has not been reviewed yet can be cancelled.', undefined, 'WW_CANCEL_UNREVIEWED');
       await this.returnToWallet(client, req, 'Withdrawal cancelled - amount returned');
       await client.query(
         `UPDATE wallet_withdrawal_requests SET status = 'cancelled', updated_at = NOW() WHERE id = $1`, [id]);

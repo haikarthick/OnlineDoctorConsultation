@@ -27,7 +27,7 @@ class WithdrawalService {
   /** Doctor requests withdrawal of the full available balance. */
   async requestWithdrawal(doctorId: string): Promise<any> {
     if (!(await PaymentModuleConfig.isEnabled())) {
-      throw new ValidationError('Payments are not enabled on this platform.');
+      throw new ValidationError('Payments are not enabled on this platform.', undefined, 'PY_DISABLED');
     }
 
     // Payout details must exist before money can be sent anywhere (§10 doctor)
@@ -37,7 +37,7 @@ class WithdrawalService {
     );
     const prof = profile.rows[0];
     if (!prof || (!(prof.payout_account_number && prof.payout_ifsc) && !prof.payout_upi)) {
-      throw new ValidationError('Please add your payout bank account (or UPI) details before requesting a withdrawal.');
+      throw new ValidationError('Please add your payout bank account (or UPI) details before requesting a withdrawal.', undefined, 'PO_NEEDS_BANK');
     }
 
     const open = await database.query(
@@ -45,7 +45,7 @@ class WithdrawalService {
       [doctorId]
     );
     if (open.rows.length > 0) {
-      throw new ValidationError('You already have a withdrawal request in progress.');
+      throw new ValidationError('You already have a withdrawal request in progress.', undefined, 'PO_IN_PROGRESS');
     }
 
     const minAmount = await PaymentModuleConfig.getMinWithdrawalAmount();
@@ -63,10 +63,10 @@ class WithdrawalService {
       );
       const available = round2(rows.rows.reduce((s: number, r: any) => s + parseFloat(String(r.net_amount)), 0));
       if (available <= 0) {
-        throw new ValidationError('No positive available balance to withdraw.');
+        throw new ValidationError('No positive available balance to withdraw.', undefined, 'PO_NO_BALANCE');
       }
       if (available < minAmount) {
-        throw new ValidationError(`Minimum withdrawal amount is ${minAmount}. Your available balance is ${available}.`);
+        throw new ValidationError(`Minimum withdrawal amount is ${minAmount}. Your available balance is ${available}.`, undefined, 'PO_MINIMUM', { min: minAmount, available });
       }
 
       const withdrawalId = uuidv4();
@@ -103,7 +103,7 @@ class WithdrawalService {
       [withdrawalId, doctorId]
     );
     if (res.rows.length === 0) {
-      throw new ValidationError('Only your own pending requests can be cancelled.');
+      throw new ValidationError('Only your own pending requests can be cancelled.', undefined, 'PO_CANCEL_PENDING_ONLY');
     }
     await this.unlockRows(withdrawalId);
     logger.info('Withdrawal cancelled by doctor', { withdrawalId, doctorId });
