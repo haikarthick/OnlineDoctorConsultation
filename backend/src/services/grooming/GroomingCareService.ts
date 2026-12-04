@@ -11,7 +11,7 @@ class GroomingCareService {
   private async loadOrder(orderId: string): Promise<any> {
     const r = await database.query(
       `SELECT id, pet_owner_id, provider_id, animal_id, status FROM grooming_orders WHERE id = $1`, [orderId]);
-    if (r.rows.length === 0) throw new NotFoundError('GroomingOrder', orderId);
+    if (r.rows.length === 0) throw new NotFoundError('GroomingOrder', orderId, 'GR_ORDER_NOT_FOUND');
     return r.rows[0];
   }
 
@@ -27,7 +27,7 @@ class GroomingCareService {
   async raiseEscalation(userId: string, orderId: string, data: any): Promise<any> {
     const order = await this.loadOrder(orderId);
     await this.requireProvider(userId, order);
-    if (!data.issueType?.trim()) throw new ValidationError('issueType is required');
+    if (!data.issueType?.trim()) throw new ValidationError('issueType is required', undefined, 'GR_ISSUE_TYPE');
     const r = await database.query(
       `INSERT INTO grooming_safety_escalations (order_id, raised_by, issue_type, description, photos, status)
        VALUES ($1,$2,$3,$4,$5,'open') RETURNING id`,

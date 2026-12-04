@@ -43,6 +43,7 @@ export interface GroomingAvailability {
   capacity: number;
   /** Populated when the day yields no slots, so the UI can say WHY rather than "none". */
   closedReason?: string;
+  closedCode?: string;
 }
 
 function parseTime(t: string): number {
@@ -269,9 +270,9 @@ class GroomingScheduleService {
       `SELECT verification_status, is_paused FROM grooming_providers WHERE id = $1`, [providerId]);
     if (prov.rows.length === 0) throw new NotFoundError('GroomingProvider', providerId);
     if (prov.rows[0].verification_status !== 'verified')
-      return { ...base, closedReason: 'This provider is not open for bookings yet.' };
+      return { ...base, closedReason: 'This provider is not open for bookings yet.', closedCode: 'GR_PROVIDER_NOT_OPEN' };
     if (prov.rows[0].is_paused)
-      return { ...base, closedReason: 'This provider is not accepting bookings at the moment.' };
+      return { ...base, closedReason: 'This provider is not accepting bookings at the moment.', closedCode: 'GR_PROVIDER_PAUSED' };
 
     // How long the booking will actually occupy a station. Without a service we still need a
     // footprint to test against capacity, so fall back to the interval grid itself.
@@ -282,7 +283,7 @@ class GroomingScheduleService {
          WHERE id = $1 AND provider_id = $2`, [opts.serviceId, providerId]);
       if (svc.rows.length === 0) throw new NotFoundError('GroomingService', opts.serviceId);
       if (!svc.rows[0].is_active || svc.rows[0].is_paused)
-        return { ...base, closedReason: 'This service is not available.' };
+        return { ...base, closedReason: 'This service is not available.', closedCode: 'GR_SERVICE_UNAVAILABLE' };
       serviceDuration = Number(svc.rows[0].duration_minutes) || 60;
     }
 
@@ -297,7 +298,7 @@ class GroomingScheduleService {
       [providerId, date, locationId]);
     const override = ovr.rows[0];
     if (override?.overrideType === 'closed')
-      return { ...base, closedReason: override.reason || 'Closed on this date.' };
+      return { ...base, closedReason: override.reason || 'Closed on this date.', closedCode: override.reason ? undefined : 'GR_CLOSED_DATE' };
 
     let openTime: string, closeTime: string, interval: number, capacity: number;
     if (override?.overrideType === 'custom_hours') {
@@ -313,7 +314,7 @@ class GroomingScheduleService {
            AND location_id IS NOT DISTINCT FROM $3`,
         [providerId, dow, locationId]);
       if (sched.rows.length === 0)
-        return { ...base, closedReason: 'Closed on this day of the week.' };
+        return { ...base, closedReason: 'Closed on this day of the week.', closedCode: 'GR_CLOSED_WEEKDAY' };
       openTime = sched.rows[0].openTime; closeTime = sched.rows[0].closeTime;
       interval = Number(sched.rows[0].slotIntervalMinutes) || 30;
       capacity = Number(sched.rows[0].capacity) || 1;
@@ -375,11 +376,11 @@ class GroomingScheduleService {
    */
   async getMonthAvailability(providerId: string, year: number, month: number, opts: {
     serviceId?: string; locationId?: string | null;
-  } = {}): Promise<Array<{ date: string; hasAvailability: boolean; closedReason?: string }>> {
+  } = {}): Promise<Array<{ date: string; hasAvailability: boolean; closedReason?: string; closedCode?: string }>> {
     if (!(month >= 1 && month <= 12)) throw new ValidationError('month must be 1-12');
     if (!(year >= 2000 && year <= 2100)) throw new ValidationError('year is out of range');
     const days = new Date(year, month, 0).getDate();
-    const out: Array<{ date: string; hasAvailability: boolean; closedReason?: string }> = [];
+    const out: Array<{ date: string; hasAvailability: boolean; closedReason?: string; closedCode?: string }> = [];
     for (let d = 1; d <= days; d++) {
       const date = `${year}-${String(month).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
       try {
@@ -387,7 +388,7 @@ class GroomingScheduleService {
         out.push({
           date,
           hasAvailability: a.slots.some(s => s.isAvailable),
-          ...(a.closedReason ? { closedReason: a.closedReason } : {}),
+          ...(a.closedReason ? { closedReason: a.closedReason, closedCode: a.closedCode } : {}),
         });
       } catch (err: any) {
         // One unparseable day must not blank the whole calendar.
@@ -409,14 +410,14 @@ class GroomingScheduleService {
     serviceId?: string; locationId?: string | null;
   } = {}): Promise<number> {
     const availability = await this.getAvailability(providerId, date, opts);
-    if (availability.closedReason) throw new ValidationError(availability.closedReason);
+    if (availability.closedReason) throw new ValidationError(availability.closedReason, undefined, availability.closedCode);
 
     const normalized = formatTime(parseTime(startTime));
     const slot = availability.slots.find(s => s.startTime === normalized);
     if (!slot)
-      throw new ValidationError(`${normalized} is not a bookable start time on ${date}.`);
+      throw new ValidationError(`${normalized} is not a bookable start time on ${date}.`, undefined, 'GR_NOT_A_START_TIME', { time: normalized, date });
     if (!slot.isAvailable)
-      throw new ValidationError(`${normalized} on ${date} is fully booked. Please choose another time.`);
+      throw new ValidationError(`${normalized} on ${date} is fully booked. Please choose another time.`, undefined, 'GR_FULLY_BOOKED', { time: normalized, date });
 
     return parseTime(slot.endTime) - parseTime(slot.startTime);
   }

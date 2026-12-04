@@ -16,7 +16,7 @@ const DISPUTE_SELECT = `
 class GroomingDisputeService {
   private async loadOrder(orderId: string): Promise<any> {
     const r = await database.query(`SELECT id, pet_owner_id, provider_id, status, amount_paid FROM grooming_orders WHERE id = $1`, [orderId]);
-    if (r.rows.length === 0) throw new NotFoundError('GroomingOrder', orderId);
+    if (r.rows.length === 0) throw new NotFoundError('GroomingOrder', orderId, 'GR_ORDER_NOT_FOUND');
     return r.rows[0];
   }
 
@@ -30,11 +30,11 @@ class GroomingDisputeService {
     const order = await this.loadOrder(orderId);
     if (order.pet_owner_id !== userId) throw new ForbiddenError('Only the customer can raise a dispute', 'GROOMING_DISPUTE_CUSTOMER');
     if (!['completed', 'closed', 'ready_for_pickup'].includes(order.status))
-      throw new ValidationError('Disputes can only be raised on a completed order');
-    if (!data.reason?.trim()) throw new ValidationError('reason is required');
+      throw new ValidationError('Disputes can only be raised on a completed order', undefined, 'GR_DISPUTE_COMPLETED_ONLY');
+    if (!data.reason?.trim()) throw new ValidationError('reason is required', undefined, 'GR_DISPUTE_REASON');
     const existing = await database.query(
       `SELECT 1 FROM grooming_disputes WHERE order_id = $1 AND status IN ('open','under_review')`, [orderId]);
-    if (existing.rows.length > 0) throw new ValidationError('An open dispute already exists for this order');
+    if (existing.rows.length > 0) throw new ValidationError('An open dispute already exists for this order', undefined, 'GR_DISPUTE_OPEN');
     const r = await database.query(
       `INSERT INTO grooming_disputes (order_id, raised_by, reason, comments, images, requested_resolution, status)
        VALUES ($1,$2,$3,$4,$5,$6,'open') RETURNING id`,

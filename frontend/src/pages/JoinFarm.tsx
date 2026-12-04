@@ -9,7 +9,7 @@ import './ModulePage.css'
 
 interface Preview {
   farmName: string; role: string; inviterName: string | null; inviteeName: string | null
-  problem: string | null; hasAccount: boolean; sentTo: string | null; byPhone: boolean; byEmail: boolean
+  problem: string | null; problemCode?: string | null; hasAccount: boolean; sentTo: string | null; byPhone: boolean; byEmail: boolean
 }
 
 /**
@@ -109,7 +109,7 @@ const JoinFarm: React.FC = () => {
 
             {preview.problem ? (
               <>
-                <p role="alert">{preview.problem}</p>
+                <p role="alert">{preview.problemCode ? t(`serverMessages.${preview.problemCode}`) : preview.problem}</p>
                 <button type="button" className="btn btn-secondary" onClick={goHome}>{t('farmTeam.join.home')}</button>
               </>
             ) : (

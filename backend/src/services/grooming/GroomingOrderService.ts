@@ -45,28 +45,28 @@ class GroomingOrderService {
   /** Owner of the order, or staff of its provider. */
   private async resolveOrderAccess(userId: string, orderId: string): Promise<{ order: any; isOwner: boolean; providerRole: string | null }> {
     const r = await database.query(`SELECT ${ORDER_SELECT} FROM grooming_orders o WHERE o.id = $1`, [orderId]);
-    if (r.rows.length === 0) throw new NotFoundError('GroomingOrder', orderId);
+    if (r.rows.length === 0) throw new NotFoundError('GroomingOrder', orderId, 'GR_ORDER_NOT_FOUND');
     const order = r.rows[0];
     const isOwner = order.petOwnerId === userId;
     const providerRole = isOwner ? null : await GroomingProviderService.resolveProviderAccess(userId, order.providerId);
-    if (!isOwner && !providerRole) throw new NotFoundError('GroomingOrder', orderId);
+    if (!isOwner && !providerRole) throw new NotFoundError('GroomingOrder', orderId, 'GR_ORDER_NOT_FOUND');
     return { order, isOwner, providerRole };
   }
 
   async createOrder(userId: string, data: any): Promise<any> {
-    if (!data.providerId || !data.serviceId) throw new ValidationError('providerId and serviceId are required');
-    if (!data.scheduledDate || !data.timeSlotStart) throw new ValidationError('scheduledDate and timeSlotStart are required');
+    if (!data.providerId || !data.serviceId) throw new ValidationError('providerId and serviceId are required', undefined, 'GR_CHOOSE_SERVICE');
+    if (!data.scheduledDate || !data.timeSlotStart) throw new ValidationError('scheduledDate and timeSlotStart are required', undefined, 'GR_CHOOSE_TIME');
 
     const provider = await GroomingProviderService.getProviderById(data.providerId);
-    if (provider.verificationStatus !== 'verified' || provider.isPaused) throw new ValidationError('Provider is not available for booking');
+    if (provider.verificationStatus !== 'verified' || provider.isPaused) throw new ValidationError('Provider is not available for booking', undefined, 'GR_PROVIDER_UNAVAILABLE');
 
     const svcRes = await database.query(
       `SELECT id, base_price, tax_percent, payment_rule, deposit_amount, currency, is_active, is_paused, name
        FROM grooming_services WHERE id = $1 AND provider_id = $2`,
       [data.serviceId, data.providerId]);
-    if (svcRes.rows.length === 0) throw new NotFoundError('GroomingService', data.serviceId);
+    if (svcRes.rows.length === 0) throw new NotFoundError('GroomingService', data.serviceId, 'GR_SERVICE_UNAVAILABLE');
     const svc = svcRes.rows[0];
-    if (!svc.is_active || svc.is_paused) throw new ValidationError('Service is not available');
+    if (!svc.is_active || svc.is_paused) throw new ValidationError('Service is not available', undefined, 'GR_SERVICE_UNAVAILABLE');
 
     // Animal (optional) must belong to the customer
     if (data.animalId) {
@@ -143,7 +143,7 @@ class GroomingOrderService {
 
   async getOrderById(orderId: string): Promise<any> {
     const r = await database.query(`SELECT ${ORDER_SELECT} FROM grooming_orders o WHERE o.id = $1`, [orderId]);
-    if (r.rows.length === 0) throw new NotFoundError('GroomingOrder', orderId);
+    if (r.rows.length === 0) throw new NotFoundError('GroomingOrder', orderId, 'GR_ORDER_NOT_FOUND');
     const order = r.rows[0];
     const items = await database.query(
       `SELECT id, item_type as "itemType", name, quantity, unit_price as "unitPrice",
@@ -186,7 +186,7 @@ class GroomingOrderService {
     // declined_by_provider is terminal AND already refunded. Omitting it here let a customer
     // "cancel" a declined booking and run the refund engine a second time on the same payment.
     if (['completed', 'closed', 'cancelled_by_customer', 'cancelled_by_provider', 'declined_by_provider'].includes(order.status))
-      throw new ValidationError('Order can no longer be cancelled');
+      throw new ValidationError('Order can no longer be cancelled', undefined, 'GR_CANNOT_CANCEL');
     const newStatus = isOwner ? 'cancelled_by_customer' : 'cancelled_by_provider';
     void providerRole;
 
@@ -560,13 +560,13 @@ class GroomingOrderService {
   async respondVariableItem(userId: string, orderId: string, itemId: string, approve: boolean): Promise<any> {
     const { order, isOwner } = await this.resolveOrderAccess(userId, orderId);
     if (!isOwner) throw new ForbiddenError('Only the customer can approve extra work', 'GROOMING_EXTRA_CUSTOMER');
-    if (order.status !== 'awaiting_approval') throw new ValidationError('There is no pending approval on this order');
+    if (order.status !== 'awaiting_approval') throw new ValidationError('There is no pending approval on this order', undefined, 'GR_NO_APPROVAL');
     const itemRes = await database.query(
       `SELECT id, unit_price, tax_percent, line_total, approval_status
        FROM grooming_order_items WHERE id = $1 AND order_id = $2 AND item_type = 'variable'`, [itemId, orderId]);
-    if (itemRes.rows.length === 0) throw new NotFoundError('GroomingOrderItem', itemId);
+    if (itemRes.rows.length === 0) throw new NotFoundError('GroomingOrderItem', itemId, 'GR_ITEM_NOT_FOUND');
     const item = itemRes.rows[0];
-    if (item.approval_status !== 'requested') throw new ValidationError('This item has already been answered');
+    if (item.approval_status !== 'requested') throw new ValidationError('This item has already been answered', undefined, 'GR_ITEM_ANSWERED');
 
     return database.transaction(async (client: any) => {
       if (approve) {

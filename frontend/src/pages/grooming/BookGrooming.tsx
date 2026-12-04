@@ -70,7 +70,7 @@ const BookGrooming: React.FC<Props> = ({ onNavigate }) => {
         if (cancelled) return
         const list: Slot[] = res.data?.slots || []
         setSlots(list)
-        setClosedReason(res.data?.closedReason || '')
+        setClosedReason(res.data?.closedCode ? t(`serverMessages.${res.data.closedCode}`) : res.data?.closedReason || '')
         setTime(prev => (list.some(s => s.startTime === prev && s.isAvailable) ? prev : ''))
       } catch (e: any) {
         if (!cancelled) { setSlots([]); setClosedReason(userMessage(e)) }
