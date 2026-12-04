@@ -33,6 +33,7 @@ Classification below is proposed by the team and can be changed by the owner; mo
 | WP-09 | Technical hardening and verification | - | Blocked (owner) | TEC-03 to TEC-07 (no ledger rows). Closes Phase 1: all gates green, full browser suite clean, plan rows all Done. | WP-01 to WP-08 |
 
 ## Phase 2 - Enhancements (only after Phase 1 is Done)
+User journeys, awaiting the owner's approval before any build: `docs/modules/phase2-journeys.md`.
 | WP | Title | Ledger rows | Status | Next step / acceptance | Depends on |
 |---|---|---|---|---|---|
 | EN-01 | Buyer view of batch traceability | ORPH-136 | Enhancement | Not critical and does not affect users' functions today (owner decision 2026-12-03). Plan purpose, pros and cons for end users first. | Phase 1 done |
@@ -61,9 +62,10 @@ Classification below is proposed by the team and can be changed by the owner; mo
 | TEC-06 | WP-09 | Confirm CI runs the real-database runtime check on every push to develop and that it gates the deploy; the local pre-push skips it. Verified 2026-12-03: .github/workflows/ci-cd.yml runs runtime-verify on push to develop and demo, and deploy depends on it. | Done |
 | TEC-07 | WP-09 | Farm management leftovers (due items through notifications, calf on birth, pregnancy-check and dry-off reminders): re-verify the current state first - the notes may be out of date - then build what is really missing. Verified 2026-12-03: newborns are created on a birth entry and due items are notified daily. Only pregnancy-check and dry-off reminders are absent, deliberately: they need vet-confirmed values (OG-01). | Done |
 | TEC-08 | WP-08 | Marketplace search for Indic scripts (it uses the English text-search configuration). Verified 2026-12-03: part of a Tamil and a Hindi word is found, signed-in and public (backend/scripts/runtime-verify.js PHASE 6d). | Done |
-| TEC-09 | EN-05 | Marketplace map view and near-me search. | Not started |
+| TEC-09 | EN-05 | Marketplace map view and near-me search. Found already built on 2026-12-04 (commit 02dc9b7; frontend/src/components/marketplace/nearMeAndMap.test.tsx). | Done |
 | TEC-12 | WP-09 | 'Today' is taken from the UTC date in many backend and frontend places, so between 00:00 and 05:30 IST an entry, withdrawal date or due item can be one day behind (found 2026-12-04: the runtime check fails on an India-time machine after midnight and passes on UTC). Use one business-date helper everywhere, make the check independent of the machine's time zone, and verify at an early-morning clock. Done 2026-12-04, owner decision: one business date, India time by default, changeable at Admin > System Settings (display.businessTimezone); app_today() in SQL (migration 083), businessDate.ts on both sides; runtime PHASE 6u and fixed 00:30 IST unit tests. | Done |
-| TEC-10 | EN-05 | Marketplace video: transcode on the device and automated moderation. | Not started |
+| TEC-10 | EN-05 | Marketplace video: transcode on the device (built: frontend/src/utils/videoCompress.ts) and automated moderation (not built). | Not started |
+| TEC-13 | WP-09 | Defect (found 2026-12-04): creating a product batch has no medicine-withdrawal check (backend/src/services/SupplyChainService.ts createBatch), unlike sale, listing and milk or egg entries. Awaits the owner's go-ahead (docs/modules/phase2-journeys.md D1). | Not started |
 | TEC-11 | OG-03 | RENDER_DEPLOY_HOOK_DEV secret: owner parked it; set it only if Render auto-deploy of the dev service stalls. | Not started |
 
 ## Resume log (append one line per work session; newest last)
@@ -91,3 +93,4 @@ Classification below is proposed by the team and can be changed by the owner; mo
 - 2026-12-04: full runtime check passed on rerun (first run: one transient script-load failure and a timeout, not reproduced). Phase 1 open: TEC-02 remainder (WP-08), TEC-04 phone test (owner).
 - 2026-12-04: TEC-02 and WP-08 Done (form refusals name the fields in 6 languages; last route sentences coded). Phase 1 left: TEC-04 phone hand-test (owner).
 - 2026-12-04: the full browser run found a defect from TEC-12: app_timezone() read the whole zone list on every row (due list and medical statistics took over a minute). Fixed by migration 084; runtime PHASE 6u now times it.
+- 2026-12-04: Phase 2 user journeys drafted (docs/modules/phase2-journeys.md). Found TEC-09 and video transcode already built; found TEC-13 (batch withdrawal check). Next: owner decisions D1-D5.
