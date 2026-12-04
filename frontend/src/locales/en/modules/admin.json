@@ -198,6 +198,8 @@
     "timeFormatDesc": "Choose 12-hour or 24-hour clock",
     "dateFormat": "Date Format",
     "dateFormatDesc": "Select date display format",
+    "businessTimezone": "Business time zone",
+    "businessTimezoneDesc": "Decides what \"today\" is for records, due dates and expiry, for everyone.",
     "consultationSettings": "Consultation Settings",
     "joinWindow": "Join Window (minutes)",
     "joinWindowDesc": "Minutes before start that joining is allowed",

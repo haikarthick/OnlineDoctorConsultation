@@ -80,7 +80,7 @@ import type { NetworkDashboard, AccessLogEntry } from './types';
       // Today's queue (if hospital assigned)
       hospital_id ? database.query(
         `SELECT COUNT(*) as count FROM appointment_queue 
-         WHERE hospital_id = $1 AND created_at::date = CURRENT_DATE`,
+         WHERE hospital_id = $1 AND app_date(created_at) = app_today()`,
         [hospital_id]
       ) : Promise.resolve({ rows: [{ count: '0' }] }),
       // Active inpatients

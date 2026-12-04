@@ -34,6 +34,9 @@
  * Genuine emergency override: SKIP_RUNTIME_VERIFY=1 (say so in the commit message).
  */
 
+// The app's business date (TEC-12): India time, whatever zone this machine is in.
+const bizDay = (n) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(Date.now() + n * 86400000));
+
 const { execFileSync, spawn } = require('child_process');
 const fs = require('fs');
 const os = require('os');
@@ -758,6 +761,26 @@ async function http(method, url, body, token) {
       }
     }
 
+    // ── PHASE 6u: one business date (TEC-12, migration 083) - "today" does not depend on the database session's time zone ──
+    if (serverHealthy && port) {
+      step('PHASE 6u Business date: India time by default, whatever the session zone, and it follows the setting');
+      const q = (zone, setting) => psql('verifydb', `SET search_path TO ${SCHEMA}, public; SET TIME ZONE '${zone}'; BEGIN;${setting ? ` UPDATE system_settings SET value = '${setting}' WHERE key = 'display.businessTimezone';` : ''} SELECT 'DAY=' || app_today()::text; ROLLBACK;`);
+      const got = (out) => (String(out).match(/DAY=([0-9]{4}-[0-9]{2}-[0-9]{2})/) || [])[1];
+      const inZone = (z) => new Intl.DateTimeFormat('en-CA', { timeZone: z, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+      const bad = [];
+      for (const zone of ['UTC', 'Pacific/Kiritimati', 'Pacific/Pago_Pago']) {
+        const day = got(q(zone));
+        if (day !== bizDay(0)) bad.push(`session ${zone}: app_today() = ${day}, India date = ${bizDay(0)}`);
+      }
+      for (const z of ['Pacific/Kiritimati', 'Pacific/Pago_Pago']) {
+        const day = got(q('UTC', z));
+        if (day !== inZone(z)) bad.push(`setting ${z}: app_today() = ${day}, expected ${inZone(z)}`);
+      }
+      const pub = await http('GET', `http://127.0.0.1:${port}/api/v1/settings/public`);
+      if (!(pub.json?.data || []).some((x) => x.key === 'display.businessTimezone')) bad.push('the public settings do not carry display.businessTimezone');
+      if (bad.length) fail('The business date is wrong.', bad); else ok();
+    }
+
     // ── PHASE 6c: the AI assistant can read the user's own data ──
     // buildUserContext() swallowed its own SQL errors, so a wrong column name left the assistant
     // knowing NOTHING about the user's animals while every static check and every screen stayed green
@@ -1172,7 +1195,7 @@ async function http(method, url, body, token) {
               if (sv.status !== 403) problems.push(`a stranger worked out another farm's herd ration (HTTP ${sv.status})`);
 
               // WP-04: withdrawal and a running medicated feed are shown beside the herd ration; groundnut cake carries the aflatoxin caution.
-              const wpDay = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+              const wpDay = (n) => bizDay(n);
               const tomOwner = psqlJson('verifydb', `SELECT id FROM ${SCHEMA}.users WHERE email = 'tom.wilson@example.com'`)[0]?.id;
               if (aTok && tomOwner) {
                 const feedRx = await http('POST', `${apiBase}/prescriptions`, { petOwnerId: tomOwner, groupId: herdId, diagnosis: 'Verify', medications: [{ name: 'Verify WP04 feed', dosage: '100 g/head', frequency: 'Once daily', kind: 'medicated_feed', treatmentDays: 5, withdrawalMilkDays: 2, withdrawalMeatDays: 7 }] }, aTok);
@@ -1353,7 +1376,7 @@ async function http(method, url, body, token) {
         const aid = mk.json?.data?.id;
         if (!aid) problems.push(`could not create the probe animal (HTTP ${mk.status})`);
         else {
-          psql('verifydb', `SET search_path TO ${SCHEMA}, public; INSERT INTO bookings (pet_owner_id, veterinarian_id, animal_id, scheduled_date, time_slot_start, time_slot_end, status) VALUES ('${owner.id}', '${bookedVet.id}', '${aid}', CURRENT_DATE, '07:00', '07:30', 'confirmed');`);
+          psql('verifydb', `SET search_path TO ${SCHEMA}, public; INSERT INTO bookings (pet_owner_id, veterinarian_id, animal_id, scheduled_date, time_slot_start, time_slot_end, status) VALUES ('${owner.id}', '${bookedVet.id}', '${aid}', (now() AT TIME ZONE $tz$Asia/Kolkata$tz$)::date, '07:00', '07:30', 'confirmed');`);
           const NOBODY = '00000000-0000-4000-8000-0000000000aa';
           const words = (r) => r.json?.message || r.json?.error?.message || '';
 
@@ -1582,7 +1605,7 @@ async function http(method, url, body, token) {
           const r5 = await rec({ groupId: herd, quantity: 30 });
           const sHay = await stockOf(hayId);
           if (r4.status >= 300 || r5.status >= 300 || sHay?.currentStock !== 480) problems.push(`a second feed and home-grown fodder the same day: HTTP ${r4.status}/${r5.status}, hay stock ${sHay?.currentStock} (want 480)`);
-          const today = (await http('GET', `${apiBase}/farm-records?groupId=${herd}&recordType=feed&from=${new Date().toISOString().slice(0, 10)}&to=${new Date().toISOString().slice(0, 10)}`, null, farmer)).json?.data?.items || [];
+          const today = (await http('GET', `${apiBase}/farm-records?groupId=${herd}&recordType=feed&from=${bizDay(0)}&to=${bizDay(0)}`, null, farmer)).json?.data?.items || [];
           if (today.length < 3) problems.push(`the herd's feed entries for today should be 3 (bag, hay, home-grown), got ${today.length}`);
           // Deleting the 150 kg entry puts its 3 bags back.
           const del = await http('DELETE', `${apiBase}/farm-records/${r2.json?.data?.id}`, null, farmer);
@@ -1647,7 +1670,7 @@ async function http(method, url, body, token) {
           if (id && kg) await http('POST', `${apiBase}/nutrition/animals/${id}/measurements`, { weight: kg, unit: 'kg' }, owner);
           return id;
         };
-        const daysAgo = (n) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
+        const daysAgo = (n) => bizDay(-n);
         const calfId = await mk({ name: 'Verify Calf', species: 'Cattle', gender: 'female', dateOfBirth: daysAgo(150) }, 100);
         const babyId = await mk({ name: 'Verify Baby', species: 'Cattle', gender: 'female', dateOfBirth: daysAgo(30) }, 45);
         const sheepId = await mk({ name: 'Verify Sheep', species: 'Sheep', gender: 'female', dateOfBirth: '2022-03-01' }, 40);
@@ -1827,12 +1850,12 @@ async function http(method, url, body, token) {
             const herdKg = Number(psqlJson('verifydb', `SELECT COALESCE(SUM((l->>'kgAsFedPerDay')::numeric), 0) AS n FROM ${SCHEMA}.nutrition_plans p, jsonb_array_elements(p.result->'herd'->'lines') l WHERE p.group_id = '${herd}' AND p.status = 'active'`)[0]?.n);
             if (!(herdKg > 0)) problems.push('[herd adherence] the saved herd ration has no herd total, so the adherence check cannot run');
             else {
-              for (let d = 1; d <= 5; d++) await http('POST', `${apiBase}/farm-records`, { enterpriseId: ent, recordType: 'feed', groupId: herd, quantity: Math.round(herdKg * 0.3 * 10) / 10, recordDate: new Date(Date.now() - d * 86400000).toISOString().slice(0, 10) }, farmer);
+              for (let d = 1; d <= 5; d++) await http('POST', `${apiBase}/farm-records`, { enterpriseId: ent, recordType: 'feed', groupId: herd, quantity: Math.round(herdKg * 0.3 * 10) / 10, recordDate: bizDay(-d) }, farmer);
               await http('GET', `${apiBase}/nutrition/groups/${herd}/feeding`, null, farmer);
               const open1 = psqlJson('verifydb', `SELECT flag_type FROM ${SCHEMA}.nutrition_risk_flags WHERE group_id = '${herd}' AND status = 'open'`).map(r => r.flag_type);
               if (!open1.includes('feed_below_need')) problems.push(`[herd adherence] 5 days at 30% of the herd ration (${herdKg} kg/day) must raise feed_below_need, open flags: ${JSON.stringify(open1)}`);
               psql('verifydb', `DELETE FROM ${SCHEMA}.farm_daily_records WHERE group_id = '${herd}' AND record_type = 'feed'`);
-              for (let d = 1; d <= 5; d++) await http('POST', `${apiBase}/farm-records`, { enterpriseId: ent, recordType: 'feed', groupId: herd, quantity: herdKg, recordDate: new Date(Date.now() - d * 86400000).toISOString().slice(0, 10) }, farmer);
+              for (let d = 1; d <= 5; d++) await http('POST', `${apiBase}/farm-records`, { enterpriseId: ent, recordType: 'feed', groupId: herd, quantity: herdKg, recordDate: bizDay(-d) }, farmer);
               await http('GET', `${apiBase}/nutrition/groups/${herd}/feeding`, null, farmer);
               const open2 = psqlJson('verifydb', `SELECT flag_type FROM ${SCHEMA}.nutrition_risk_flags WHERE group_id = '${herd}' AND status = 'open'`).map(r => r.flag_type);
               if (open2.includes('feed_below_need') || open2.includes('feed_above_need')) problems.push('[herd adherence] feeding the herd to its ration must close the feeding alert');
@@ -1842,9 +1865,9 @@ async function http(method, url, body, token) {
 
         // 5b. Finance: feed cost is entered once (Feed Inventory restock), and finance / compliance rows belong to their farm.
         if (ent) {
-          const typedFeed = await http('POST', `${apiBase}/enterprises/${ent}/financial`, { enterpriseId: ent, recordType: 'expense', category: 'feed', amount: 100, transactionDate: new Date().toISOString().slice(0, 10) }, farmer);
+          const typedFeed = await http('POST', `${apiBase}/enterprises/${ent}/financial`, { enterpriseId: ent, recordType: 'expense', category: 'feed', amount: 100, transactionDate: bizDay(0) }, farmer);
           if (typedFeed.status !== 400 || !/Feed Inventory/.test(msgOf(typedFeed))) problems.push(`a hand-typed feed expense must be refused with a pointer to Feed Inventory (HTTP ${typedFeed.status}: ${msgOf(typedFeed).slice(0, 80)})`);
-          const vet = await http('POST', `${apiBase}/enterprises/${ent}/financial`, { enterpriseId: ent, recordType: 'expense', category: 'veterinary', amount: 250, transactionDate: new Date().toISOString().slice(0, 10) }, farmer);
+          const vet = await http('POST', `${apiBase}/enterprises/${ent}/financial`, { enterpriseId: ent, recordType: 'expense', category: 'veterinary', amount: 250, transactionDate: bizDay(0) }, farmer);
           const finId = vet.json?.data?.id;
           if (vet.status !== 201 || !finId) problems.push(`a veterinary expense on the farm's own finance: HTTP ${vet.status} ${msgOf(vet).slice(0, 100)}`);
           else {
@@ -1853,7 +1876,7 @@ async function http(method, url, body, token) {
             const fakeDel = await http('DELETE', `${apiBase}/financial/00000000-0000-4000-8000-000000000002`, null, stranger);
             if (strangerPut.status !== 404 || strangerDel.status !== 404 || msgOf(strangerDel) !== msgOf(fakeDel)) problems.push(`a stranger could change another farm's finance entry, or got a different answer than for a made-up id (HTTP ${strangerPut.status} / ${strangerDel.status})`);
           }
-          const strangerFin = await http('POST', `${apiBase}/enterprises/${ent}/financial`, { enterpriseId: ent, recordType: 'expense', category: 'veterinary', amount: 1, transactionDate: new Date().toISOString().slice(0, 10) }, stranger);
+          const strangerFin = await http('POST', `${apiBase}/enterprises/${ent}/financial`, { enterpriseId: ent, recordType: 'expense', category: 'veterinary', amount: 1, transactionDate: bizDay(0) }, stranger);
           if (strangerFin.status !== 403) problems.push(`a stranger added a finance entry to another farm (HTTP ${strangerFin.status})`);
         }
 
@@ -1912,7 +1935,7 @@ async function http(method, url, body, token) {
       const apiBase = `http://127.0.0.1:${port}/api/v1`;
       const mark = serverLog.length;
       const problems = [];
-      const iso = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+      const iso = (n) => bizDay(n);
       let seq = (Math.floor(Date.now() / 1000) % 100000000) + 61000;
       const signUp = async (role) => {
         const email = `verify.wd.${role}.${Date.now()}.${seq}@example.com`;
@@ -2045,7 +2068,7 @@ async function http(method, url, body, token) {
       const apiBase = `http://127.0.0.1:${port}/api/v1`;
       const mark = serverLog.length;
       const problems = [];
-      const iso = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+      const iso = (n) => bizDay(n);
       let seq = (Math.floor(Date.now() / 1000) % 100000000) + 83000;
       const email = `verify.wds.${Date.now()}.${seq}@example.com`;
       await http('POST', `${apiBase}/auth/register`, { firstName: 'Wd', lastName: 'Cancel', email, phone: `9${String(seq++).padStart(9, '0')}`, password: 'Password1', confirmPassword: 'Password1', role: 'pet_owner', acceptTerms: true });
@@ -2159,8 +2182,8 @@ async function http(method, url, body, token) {
           const age = card.json?.data?.inputs?.ageDays;
           if (card.status !== 200 || age === undefined || age === null || Number(age) < 126) problems.push(`the flock's age must count from hatch, not from placement (HTTP ${card.status}, card status ${card.json?.data?.status}, ageDays ${age})`);
           // NUT-143: cost per kg gained comes from the cost stored on the SAME feed entries the FCR counts
-          const dd = (n) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
-          psql('verifydb', `SET search_path TO ${SCHEMA}, public; UPDATE group_cycles SET started_at = CURRENT_DATE - 12 WHERE group_id = '${flock}'`);
+          const dd = (n) => bizDay(-n);
+          psql('verifydb', `SET search_path TO ${SCHEMA}, public; UPDATE group_cycles SET started_at = (now() AT TIME ZONE $tz$Asia/Kolkata$tz$)::date - 12 WHERE group_id = '${flock}'`);
           psql('verifydb', `SET search_path TO ${SCHEMA}, public; INSERT INTO farm_daily_records (enterprise_id, group_id, record_type, record_date, detail) VALUES ('${ent}', '${flock}', 'sample_weight', '${dd(10)}', '{"averageWeight":20000}'), ('${ent}', '${flock}', 'sample_weight', '${dd(1)}', '{"averageWeight":25000}')`);
           for (let d = 10; d >= 1; d--) psql('verifydb', `SET search_path TO ${SCHEMA}, public; INSERT INTO farm_daily_records (enterprise_id, group_id, record_type, record_date, quantity, unit, cost) VALUES ('${ent}', '${flock}', 'feed', '${dd(d)}', 5, 'kg', 100)`);
           const card2 = (await http('GET', `${apiBase}/nutrition/groups/${flock}/feeding`, null, farmer)).json?.data;
@@ -2181,7 +2204,7 @@ async function http(method, url, body, token) {
       const apiBase = `http://127.0.0.1:${port}/api/v1`;
       const mark = serverLog.length;
       const problems = [];
-      const iso = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+      const iso = (n) => bizDay(n);
       let seq = (Math.floor(Date.now() / 1000) % 100000000) + 71000;
       const msgOf = (r) => r.json?.message || r.json?.error?.message || '';
       const codeOf = (r) => r.json?.error?.code || '';
@@ -2238,7 +2261,7 @@ async function http(method, url, body, token) {
         const cowTomorrow = await newCow('Verify Wf Tomorrow');
         if (!cowToday || !cowTomorrow) problems.push('could not add the cows for the course-start check');
         else {
-          sql(`INSERT INTO bookings (pet_owner_id, veterinarian_id, animal_id, enterprise_id, scheduled_date, time_slot_start, time_slot_end, status) VALUES ('${tomId}', '${bookedVet.id}', '${cowToday}', '${ent}', CURRENT_DATE, '10:00', '10:30', 'confirmed');`);
+          sql(`INSERT INTO bookings (pet_owner_id, veterinarian_id, animal_id, enterprise_id, scheduled_date, time_slot_start, time_slot_end, status) VALUES ('${tomId}', '${bookedVet.id}', '${cowToday}', '${ent}', (now() AT TIME ZONE $tz$Asia/Kolkata$tz$)::date, '10:00', '10:30', 'confirmed');`);
           const same = await rx({ animalId: cowToday, medications: [line()] });
           const later = await rx({ animalId: cowTomorrow, courseStartOn: iso(1), medications: [line()] });
           if (same.status !== 201) problems.push(`a same-day cow prescription: HTTP ${same.status} ${msgOf(same).slice(0, 100)}`);
@@ -2346,7 +2369,7 @@ async function http(method, url, body, token) {
         if (Number(rows(`SELECT COUNT(*) AS n FROM ${S}.self_treatments WHERE medicine_name = 'Verify Wf Nope'`)[0]?.n) !== 0) problems.push('a refused person still created a treatment row');
 
         // ── 5. The animal's timeline carries the farm's own treatment ──
-        sql(`INSERT INTO bookings (pet_owner_id, veterinarian_id, animal_id, enterprise_id, scheduled_date, time_slot_start, time_slot_end, status) VALUES ('${tomId}', '${bookedVet.id}', '${cowSelf}', '${ent}', CURRENT_DATE, '11:00', '11:30', 'confirmed');`);
+        sql(`INSERT INTO bookings (pet_owner_id, veterinarian_id, animal_id, enterprise_id, scheduled_date, time_slot_start, time_slot_end, status) VALUES ('${tomId}', '${bookedVet.id}', '${cowSelf}', '${ent}', (now() AT TIME ZONE $tz$Asia/Kolkata$tz$)::date, '11:00', '11:30', 'confirmed');`);
         await rx({ animalId: cowSelf, medications: [line({ name: 'Verify Wf Timeline Rx' })] });
         for (const [who, tok] of [['farm owner', farmer], ['farm worker', worker.token], ['admin', admin.token], ['booked vet', bookedVet.token]]) {
           const all = await http('GET', `${apiBase}/timeline/animal/${cowSelf}`, null, tok);
@@ -2489,7 +2512,7 @@ async function http(method, url, body, token) {
       const apiBase = `http://127.0.0.1:${port}/api/v1`;
       const mark = serverLog.length;
       const problems = [];
-      const iso = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+      const iso = (n) => bizDay(n);
       let seq = (Math.floor(Date.now() / 1000) % 100000000) + 81000;
       const msgOf = (r) => r.json?.message || r.json?.error?.message || '';
       const codeOf = (r) => r.json?.error?.code || '';
@@ -2532,7 +2555,7 @@ async function http(method, url, body, token) {
         const line = (extra) => ({ name: 'Verify Hd Product', dosage: '5 ml', frequency: 'Once daily', treatmentDays: 2, withdrawalMilkDays: 3, withdrawalMeatDays: 10, ...extra });
         const newCow = async (name) => (await http('POST', `${apiBase}/animals`, { name, species: 'Cattle', gender: 'female', enterpriseId: ent }, farmer)).json?.data?.id;
         let slotN = 0; // a vet has one booking per start time
-        const book = (who, subjectCol, subjectId) => { const m = 8 * 60 + 5 * slotN++; const t = String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); sql(`INSERT INTO bookings (pet_owner_id, veterinarian_id, ${subjectCol}, enterprise_id, scheduled_date, time_slot_start, time_slot_end, status) VALUES ('${tomId}', '${who}', '${subjectId}', '${ent}', CURRENT_DATE, '${t}', '23:59', 'confirmed');`); };
+        const book = (who, subjectCol, subjectId) => { const m = 8 * 60 + 5 * slotN++; const t = String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); sql(`INSERT INTO bookings (pet_owner_id, veterinarian_id, ${subjectCol}, enterprise_id, scheduled_date, time_slot_start, time_slot_end, status) VALUES ('${tomId}', '${who}', '${subjectId}', '${ent}', (now() AT TIME ZONE $tz$Asia/Kolkata$tz$)::date, '${t}', '23:59', 'confirmed');`); };
         sql(`INSERT INTO enterprise_members (enterprise_id, user_id, role) VALUES ('${ent}', '${worker.id}', 'worker'), ('${ent}', '${viewer.id}', 'viewer') ON CONFLICT DO NOTHING;`);
 
         // fixtures: a herd (batch mode), a network with a primary pharmacy and a pharmacist, another network with its own pharmacist
@@ -2926,7 +2949,7 @@ async function http(method, url, body, token) {
 
         // ── 3. Pharmacist review shown to the prescribing vet ──
         if (dogA) {
-          sql(`INSERT INTO bookings (pet_owner_id, veterinarian_id, animal_id, scheduled_date, time_slot_start, time_slot_end, status) VALUES ('${ownerP.id}', '${rxVet.id}', '${dogA}', CURRENT_DATE, '08:05', '23:59', 'confirmed');`);
+          sql(`INSERT INTO bookings (pet_owner_id, veterinarian_id, animal_id, scheduled_date, time_slot_start, time_slot_end, status) VALUES ('${ownerP.id}', '${rxVet.id}', '${dogA}', (now() AT TIME ZONE $tz$Asia/Kolkata$tz$)::date, '08:05', '23:59', 'confirmed');`);
           const rx = await http('POST', `${apiBase}/prescriptions`, { petOwnerId: ownerP.id, animalId: dogA, networkId: net1, diagnosis: 'Verify', instructions: '',
             medications: [{ name: 'Verify Hn Drug', dosage: '5 ml', frequency: 'Once daily', treatmentDays: 2, withdrawalMilkDays: 0, withdrawalMeatDays: 0 }] }, rxVet.token);
           const rid = rx.json?.data?.id;
@@ -3046,7 +3069,7 @@ async function http(method, url, body, token) {
       const sql = (q) => psql('verifydb', `SET search_path TO ${S}, public; ${q}`);
       const rows = (q) => psqlJson('verifydb', q);
       const uuid = () => require('crypto').randomUUID();
-      const iso = (d) => new Date(Date.now() + d * 86400000).toISOString().slice(0, 10);
+      const iso = (d) => bizDay(d);
       const msgOf = (r) => r.json?.message || r.json?.error?.message || (typeof r.json?.error === 'string' ? r.json.error : '') || '';
       const codeOf = (r) => r.json?.error?.code || '';
       const plain = (r) => { const m = msgOf(r); return m.length >= 12 && !/status code|\bHTTP\b|\b[45]\d\d\b|\bat .+\(|undefined|\[object|Error:|violates|syntax/i.test(m); };
@@ -3114,7 +3137,7 @@ async function http(method, url, body, token) {
         const book = (vetId, ownerId, col, id, withEnt) => {
           const m = 8 * 60 + 5 * slotN++;
           const t = String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
-          sql(`INSERT INTO bookings (pet_owner_id, veterinarian_id, ${col}, ${withEnt ? 'enterprise_id, ' : ''}scheduled_date, time_slot_start, time_slot_end, status) VALUES ('${ownerId}', '${vetId}', '${id}', ${withEnt ? `'${ent}', ` : ''}CURRENT_DATE, '${t}', '23:59', 'confirmed');`);
+          sql(`INSERT INTO bookings (pet_owner_id, veterinarian_id, ${col}, ${withEnt ? 'enterprise_id, ' : ''}scheduled_date, time_slot_start, time_slot_end, status) VALUES ('${ownerId}', '${vetId}', '${id}', ${withEnt ? `'${ent}', ` : ''}(now() AT TIME ZONE $tz$Asia/Kolkata$tz$)::date, '${t}', '23:59', 'confirmed');`);
         };
         const mk = async (tok, body, kg) => {
           const a = await http('POST', `${apiBase}/animals`, body, tok);
@@ -3280,7 +3303,7 @@ async function http(method, url, body, token) {
           const group = (name, species, type, startedDaysAgo, placementAge) => {
             const g = uuid();
             sql(`INSERT INTO animal_groups (id, enterprise_id, name, species, group_type, current_count) VALUES ('${g}', '${ent}', '${name}', '${species}', ${type ? `'${type}'` : 'NULL'}, 10);
-                 INSERT INTO group_cycles (group_id, cycle_number, species, placed_count, current_count, started_at, status${placementAge ? ', age_at_placement_days' : ''}) VALUES ('${g}', 1, '${species}', 10, 10, CURRENT_DATE - ${startedDaysAgo}, 'active'${placementAge ? `, ${placementAge}` : ''});`);
+                 INSERT INTO group_cycles (group_id, cycle_number, species, placed_count, current_count, started_at, status${placementAge ? ', age_at_placement_days' : ''}) VALUES ('${g}', 1, '${species}', 10, 10, (now() AT TIME ZONE $tz$Asia/Kolkata$tz$)::date - ${startedDaysAgo}, 'active'${placementAge ? `, ${placementAge}` : ''});`);
             return g;
           };
           try {
@@ -3349,7 +3372,7 @@ async function http(method, url, body, token) {
           if (cowL) {
             const fm = await foodMap(`animalId=${cowL}`, ownerP.token);
             const first = await http('POST', `${apiBase}/nutrition/animals/${cowL}/ration`, cowBody(fm, 10), ownerP.token);
-            sql(`INSERT INTO lab_results (animal_id, test_name, test_date, result_value, normal_range, unit, is_abnormal, status) VALUES ('${cowL}', 'BHB (beta-hydroxybutyrate)', CURRENT_DATE, '3.4', '< 1.2', 'mmol/L', true, 'completed');`);
+            sql(`INSERT INTO lab_results (animal_id, test_name, test_date, result_value, normal_range, unit, is_abnormal, status) VALUES ('${cowL}', 'BHB (beta-hydroxybutyrate)', (now() AT TIME ZONE $tz$Asia/Kolkata$tz$)::date, '3.4', '< 1.2', 'mmol/L', true, 'completed');`);
             const second = await http('POST', `${apiBase}/nutrition/animals/${cowL}/ration`, cowBody(fm, 12), ownerP.token);
             if (first.status !== 201 || second.json?.data?.status !== 'draft' || !(second.json?.data?.conditions || []).includes('metabolic')) problems.push(`[5 metabolic] an abnormal BHB lab result should send the new ration to a vet (draft, metabolic), got status ${second.json?.data?.status} conditions ${JSON.stringify(second.json?.data?.conditions)} (HTTP ${second.status} ${msgOf(second).slice(0, 80)})`);
           }
@@ -3533,7 +3556,7 @@ async function http(method, url, body, token) {
           const itemId = item.json?.data?.id;
           const pigs = uuid();
           sql(`INSERT INTO animal_groups (id, enterprise_id, name, species, current_count) VALUES ('${pigs}', '${ent}', 'Verify M8 Pigs', 'Pig', 10);
-               INSERT INTO group_cycles (group_id, cycle_number, species, placed_count, current_count, started_at, status) VALUES ('${pigs}', 1, 'Pig', 10, 10, CURRENT_DATE - 90, 'active');`);
+               INSERT INTO group_cycles (group_id, cycle_number, species, placed_count, current_count, started_at, status) VALUES ('${pigs}', 1, 'Pig', 10, 10, (now() AT TIME ZONE $tz$Asia/Kolkata$tz$)::date - 90, 'active');`);
           if (!itemId) problems.push(`[8 connections] could not create a stock item: HTTP ${item.status} ${msgOf(item).slice(0, 100)}`);
           else {
             const before = Number((await http('GET', `${apiBase}/nutrition/summary`, null, tom.token)).json?.data?.feedCostToday || 0);
@@ -3700,7 +3723,7 @@ async function http(method, url, body, token) {
             if (Math.abs((typedOver?.milkLitresPerDay || 0) - 20) > 0.1) problems.push(`[9 milk] a yield typed in the ration form (20 L) should be used for that calculation, got ${typedOver?.milkLitresPerDay}`);
             notes.push(`MILK YIELD: profile avg typed 5 L; ration preview with no recorded milk used ${typed?.milkLitresPerDay} L (source ${typed?.milkSource}); after ${recMilk} L of milk recorded in Daily records over 3 days (9 L/day) the preview used ${afterRec?.milkLitresPerDay} L (source ${afterRec?.milkSource}); a typed 20 L in the ration form was used as ${typedOver?.milkLitresPerDay} L; the profile avg_daily_milk_litres stayed ${profileNow} until the ration was SAVED with 20 L, then became ${profileAfterSave} (the typed value is written back to the profile, so the profile can drift from the recorded 9 L/day)`);
             // NUT-200: a cow dried off yesterday is no longer fed for milk, even with milk recorded in the last 7 days
-            psql('verifydb', `UPDATE ${S}.animals SET dry_off_date = CURRENT_DATE - 1 WHERE id = '${mc}'`);
+            psql('verifydb', `UPDATE ${S}.animals SET dry_off_date = (now() AT TIME ZONE $tz$Asia/Kolkata$tz$)::date - 1 WHERE id = '${mc}'`);
             const dried = (await http('POST', `${apiBase}/nutrition/animals/${mc}/ration/preview`, noMilkBody, tom.token)).json?.data;
             if (Number(dried?.milkLitresPerDay || 0) !== 0) problems.push(`[9 milk] a cow dried off yesterday must be fed as dry (0 L), got ${dried?.milkLitresPerDay} L (source ${dried?.milkSource})`);
             // NUT-179: feed recorded well below the saved ration over 5 days raises the alert on the animal, and closes it when fed to the ration
@@ -3958,7 +3981,7 @@ async function http(method, url, body, token) {
             const recId = require('crypto').randomUUID();
             psql('verifydb', `SET search_path TO ${SCHEMA}, public;
               INSERT INTO bookings (veterinarian_id, pet_owner_id, animal_id, scheduled_date, time_slot_start, time_slot_end, status)
-                VALUES ('${vet.id}', '${owner.id}', '${animalId}', CURRENT_DATE, '10:00', '10:30', 'confirmed');`);
+                VALUES ('${vet.id}', '${owner.id}', '${animalId}', (now() AT TIME ZONE $tz$Asia/Kolkata$tz$)::date, '10:00', '10:30', 'confirmed');`);
             const made = await http('POST', `${apiBase}/medical-records`, { animalId, recordType: 'diagnosis', title: 'Vet wrote this', content: 'Skin check' }, vet.token);
             const madeId = made.json?.data?.id;
             if (!madeId) problems.push(`the booked vet could not write a record (HTTP ${made.status}: ${msgOf(made).slice(0, 100)})`);
@@ -4072,7 +4095,7 @@ async function http(method, url, body, token) {
       const slot = () => { const m = 6 * 60 + 5 * slotN++; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
       const bookRow = (owner, vet, col, subject, ent) => {
         const id = uuid();
-        sql(`INSERT INTO bookings (id, pet_owner_id, veterinarian_id, ${col}, enterprise_id, scheduled_date, time_slot_start, time_slot_end, status) VALUES ('${id}', '${owner}', '${vet}', '${subject}', ${ent ? `'${ent}'` : 'NULL'}, CURRENT_DATE, '${slot()}', '23:59', 'confirmed');`);
+        sql(`INSERT INTO bookings (id, pet_owner_id, veterinarian_id, ${col}, enterprise_id, scheduled_date, time_slot_start, time_slot_end, status) VALUES ('${id}', '${owner}', '${vet}', '${subject}', ${ent ? `'${ent}'` : 'NULL'}, (now() AT TIME ZONE $tz$Asia/Kolkata$tz$)::date, '${slot()}', '23:59', 'confirmed');`);
         return id;
       };
       let secondProc = null;
@@ -4251,7 +4274,7 @@ async function http(method, url, body, token) {
         const dog = idOf(await works('victim registers a dog', 'POST', '/animals', victim.token, { name: 'Q Victim Dog', species: 'Dog', gender: 'female' }));
         const dog2 = idOf(await works('victim registers a second dog', 'POST', '/animals', victim.token, { name: 'Q Victim Dog Two', species: 'Dog', gender: 'male' }));
         const strangerDog = idOf(await works('stranger registers a dog', 'POST', '/animals', stranger.token, { name: 'Q Stranger Dog', species: 'Dog', gender: 'male' }));
-        const tomorrow = new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 10);
+        const tomorrow = bizDay(3);
         const bookingBody = (vet, animalId, start) => ({ veterinarianId: vet, animalId, scheduledDate: tomorrow, timeSlotStart: start, timeSlotEnd: '23:59', bookingType: 'video_call', reasonForVisit: 'Routine check' });
         const rec = (animalId) => ({ animalId, recordType: 'diagnosis', title: 'Q record', content: 'Checked' });
         journey('A4 a stranger cannot create anything on another person\'s animal');
@@ -4610,7 +4633,7 @@ async function http(method, url, body, token) {
         const mkVet = async () => signUp('veterinarian');
         const book = (owner, vet, col, subject, status = 'confirmed', daysAgo = 0, ent = null) => {
           const id = uuid();
-          sql(`INSERT INTO bookings (id, pet_owner_id, veterinarian_id, ${col}, enterprise_id, scheduled_date, time_slot_start, time_slot_end, status, booking_type, created_at, updated_at) VALUES ('${id}', '${owner}', '${vet}', '${subject}', ${ent ? `'${ent}'` : 'NULL'}, CURRENT_DATE - ${daysAgo}, '${slot()}', '23:59', '${status}', 'video_call', NOW() - INTERVAL '${daysAgo} days', NOW() - INTERVAL '${daysAgo} days')`);
+          sql(`INSERT INTO bookings (id, pet_owner_id, veterinarian_id, ${col}, enterprise_id, scheduled_date, time_slot_start, time_slot_end, status, booking_type, created_at, updated_at) VALUES ('${id}', '${owner}', '${vet}', '${subject}', ${ent ? `'${ent}'` : 'NULL'}, (now() AT TIME ZONE $tz$Asia/Kolkata$tz$)::date - ${daysAgo}, '${slot()}', '23:59', '${status}', 'video_call', NOW() - INTERVAL '${daysAgo} days', NOW() - INTERVAL '${daysAgo} days')`);
           return id;
         };
         const cons = (vet, extra) => ({ veterinarianId: vet, animalType: 'Dog', symptomDescription: 'Round two follow-up visit', ...extra });
@@ -4689,7 +4712,7 @@ async function http(method, url, body, token) {
         {
           const d = await newDog('Q Resched Dog');
           const docA = await mkVet(); const docB = await mkVet(); const docC = await mkVet(); const docD = await mkVet();
-          const when = (k) => ({ scheduledDate: new Date(Date.now() + k * 86400000).toISOString().slice(0, 10), timeSlotStart: `13:${10 + k}`, timeSlotEnd: '23:59' });
+          const when = (k) => ({ scheduledDate: bizDay(k), timeSlotStart: `13:${10 + k}`, timeSlotEnd: '23:59' });
           const first = idOf(await works('owner books', 'POST', '/bookings', victim.token, bookingBody(docA.id, d, '13:00')));
           const moved = await works('owner reschedules and changes the doctor', 'PUT', `/bookings/${first}/reschedule`, victim.token, { ...when(5), veterinarianId: docB.id });
           let id = idOf(moved);
@@ -4891,8 +4914,8 @@ async function http(method, url, body, token) {
         }
 
         // ═════════ ROUND 3: the screens' own payloads through the new gates, then the gates themselves ═════════
-        const today = new Date().toISOString().slice(0, 10);
-        const inDays = (k) => new Date(Date.now() + k * 86400000).toISOString().slice(0, 10);
+        const today = bizDay(0);
+        const inDays = (k) => bizDay(k);
         const dataOf = (r) => r.json?.data;
         const unchanged = async (label, stateFn, method, url, tok, body, statuses = [403]) => {
           const before = stateFn();
@@ -5776,7 +5799,7 @@ async function http(method, url, body, token) {
           sql(`CREATE TABLE IF NOT EXISTS hospital_holidays (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), hospital_id UUID, holiday_date DATE NOT NULL, name VARCHAR(255) NOT NULL, holiday_type VARCHAR(30) NOT NULL DEFAULT 'general', is_full_day BOOLEAN DEFAULT true, start_time VARCHAR(10), end_time VARCHAR(10), created_by UUID REFERENCES users(id), created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);`);
           const mv = await mkVet(); const mv2 = await mkVet(); await allWeek(mv); await allWeek(mv2);
           const ins = (day, full, by, name) => sql(`INSERT INTO hospital_holidays (holiday_date, name, is_full_day, start_time, end_time, created_by) VALUES (${day}, '${name}', ${full}, ${full ? 'NULL, NULL' : "'09:00', '12:00'"}, '${by}')`);
-          ins(`'${inDays(45)}'`, true, mv.id, 'QMIG-moved'); ins(`'${inDays(46)}'`, false, mv.id, 'QMIG-partial'); ins('CURRENT_DATE - 10', true, mv.id, 'QMIG-past'); ins(`'${inDays(47)}'`, true, admin.id, 'QMIG-admin');
+          ins(`'${inDays(45)}'`, true, mv.id, 'QMIG-moved'); ins(`'${inDays(46)}'`, false, mv.id, 'QMIG-partial'); ins('(now() AT TIME ZONE $tz$Asia/Kolkata$tz$)::date - 10', true, mv.id, 'QMIG-past'); ins(`'${inDays(47)}'`, true, admin.id, 'QMIG-admin');
           const runMig = () => { const tmp = path.join(DATA_DIR, 'jt079.sql'); fs.writeFileSync(tmp, `SET search_path TO ${SCHEMA}, public;\n` + fs.readFileSync(path.join(MIGRATIONS_DIR, '079_vet_own_holidays.sql'), 'utf8')); psql('verifydb', tmp, { file: true, singleTx: true }); };
           runMig();
           const ov = rows(`SELECT override_date::text AS d, override_type, reason FROM ${S}.vet_date_overrides WHERE veterinarian_id = '${mv.id}'`);
@@ -7379,9 +7402,9 @@ async function http(method, url, body, token) {
         journey('H4 a vet is connected only by a confirmed appointment (or one completed in the last 30 days)');
         {
           const bk = uuid();
-          sql(`INSERT INTO bookings (id, pet_owner_id, veterinarian_id, animal_id, scheduled_date, time_slot_start, time_slot_end, status) VALUES ('${bk}', '${ownerP.id}', '${doc.id}', '${P}', CURRENT_DATE, '06:05', '23:59', 'pending');`);
+          sql(`INSERT INTO bookings (id, pet_owner_id, veterinarian_id, animal_id, scheduled_date, time_slot_start, time_slot_end, status) VALUES ('${bk}', '${ownerP.id}', '${doc.id}', '${P}', (now() AT TIME ZONE $tz$Asia/Kolkata$tz$)::date, '06:05', '23:59', 'pending');`);
           // (an UPDATE would reset updated_at through the table's trigger, so a completed booking of a given age is inserted)
-          const fresh = (status, ageDays) => `DELETE FROM bookings WHERE id = '${bk}'; INSERT INTO bookings (id, pet_owner_id, veterinarian_id, animal_id, scheduled_date, time_slot_start, time_slot_end, status, updated_at) VALUES ('${bk}', '${ownerP.id}', '${doc.id}', '${P}', CURRENT_DATE, '06:05', '23:59', '${status}', NOW() - INTERVAL '${ageDays} days');`;
+          const fresh = (status, ageDays) => `DELETE FROM bookings WHERE id = '${bk}'; INSERT INTO bookings (id, pet_owner_id, veterinarian_id, animal_id, scheduled_date, time_slot_start, time_slot_end, status, updated_at) VALUES ('${bk}', '${ownerP.id}', '${doc.id}', '${P}', (now() AT TIME ZONE $tz$Asia/Kolkata$tz$)::date, '06:05', '23:59', '${status}', NOW() - INTERVAL '${ageDays} days');`;
           const opens = async (state, set, want) => {
             sql(set.startsWith('DELETE') ? set : `UPDATE bookings SET ${set} WHERE id = '${bk}';`);
             const r = await call('GET', `/animals/${P}/hospital-visits`, doc.token);

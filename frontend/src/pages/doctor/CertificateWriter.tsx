@@ -14,6 +14,7 @@ import '../../styles/modules.css'
 import './CertificateWriter.css'
 
 import { userMessage } from '../../utils/userMessage'
+import { businessToday } from '../../utils/businessDate'
 interface CertificateWriterProps {
   onNavigate: (path: string) => void
 }
@@ -50,7 +51,7 @@ const CertificateWriter: React.FC<CertificateWriterProps> = ({ onNavigate }) => 
   const [selectedConsultationId, setSelectedConsultationId] = useState(urlConsultationId)
   const [loadingOwners, setLoadingOwners] = useState(false)
   const [loadingAnimals, setLoadingAnimals] = useState(false)
-  const [examinationDate, setExaminationDate] = useState(new Date().toISOString().slice(0, 10))
+  const [examinationDate, setExaminationDate] = useState(businessToday())
 
   // Enterprise (farmer/admin)
   const [enterpriseOptions, setEnterpriseOptions] = useState<{ id: string; name: string }[]>([])
@@ -125,7 +126,7 @@ const CertificateWriter: React.FC<CertificateWriterProps> = ({ onNavigate }) => 
         if (cert.groupId) setSelectedGroup(cert.herdDetails?.groupName ? { id: cert.groupId, name: cert.herdDetails.groupName } : { id: cert.groupId, name: cert.herdDetails?.groupName || 'Group' })
         setSelectedOwnerId(cert.petOwnerId || '')
         setSelectedConsultationId(cert.consultationId || '')
-        setExaminationDate(cert.examinationDate ? cert.examinationDate.slice(0, 10) : new Date().toISOString().slice(0, 10))
+        setExaminationDate(cert.examinationDate ? cert.examinationDate.slice(0, 10) : businessToday())
         setClinicalFindings(cert.clinicalFindings || '')
         setDiagnosis(cert.diagnosis || '')
         setTreatmentSummary(cert.treatmentSummary || '')

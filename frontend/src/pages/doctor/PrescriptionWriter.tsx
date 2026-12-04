@@ -13,6 +13,7 @@ import { DateQuick, localIsoDate } from '../../components/mobile/DateQuick'
 import '../../styles/modules.css'
 
 import { userMessage } from '../../utils/userMessage'
+import { businessToday } from '../../utils/businessDate'
 interface PrescriptionWriterProps {
   consultationId?: string
   onNavigate: (path: string) => void
@@ -432,7 +433,7 @@ const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({ consultationId,
                     type="date"
                     value={followUpDate}
                     onChange={e => setFollowUpDate(e.target.value)}
-                    min={new Date().toISOString().split('T')[0]}
+                    min={businessToday()}
                   />
                 </div>
               </div>

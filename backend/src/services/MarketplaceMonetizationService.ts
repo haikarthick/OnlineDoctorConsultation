@@ -155,7 +155,7 @@ class MarketplaceMonetizationService {
       // Check daily free limit
       const today = await pool.query(
         `SELECT COUNT(*) as cnt FROM marketplace_inquiries
-         WHERE buyer_id = $1 AND created_at >= CURRENT_DATE`,
+         WHERE buyer_id = $1 AND app_date(created_at) >= app_today()`,
         [buyerId]
       );
       if (parseInt(today.rows[0].cnt) >= feeConfig.free_daily_limit) {

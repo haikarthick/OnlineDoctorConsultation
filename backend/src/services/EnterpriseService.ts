@@ -362,8 +362,8 @@ export class EnterpriseService {
       database.query(`SELECT COUNT(*) as count FROM enterprise_members WHERE enterprise_id = $1 AND is_active = true`, [enterpriseId]),
       database.query(
         `SELECT COUNT(*) as total,
-                COUNT(CASE WHEN vr.next_due_date < CURRENT_DATE THEN 1 END) as overdue,
-                COUNT(CASE WHEN vr.next_due_date BETWEEN CURRENT_DATE AND CURRENT_DATE + INTERVAL '30 days' THEN 1 END) as upcoming
+                COUNT(CASE WHEN vr.next_due_date < app_today() THEN 1 END) as overdue,
+                COUNT(CASE WHEN vr.next_due_date BETWEEN app_today() AND app_today() + INTERVAL '30 days' THEN 1 END) as upcoming
          FROM vaccination_records vr
          LEFT JOIN animals a ON a.id = vr.animal_id
          LEFT JOIN animal_groups ag ON ag.id = vr.group_id
@@ -375,7 +375,7 @@ export class EnterpriseService {
       ),
       database.query(
         `SELECT COUNT(*) as total,
-                COUNT(CASE WHEN mr.created_at >= CURRENT_DATE - INTERVAL '30 days' THEN 1 END) as recent
+                COUNT(CASE WHEN app_date(mr.created_at) >= app_today() - INTERVAL '30 days' THEN 1 END) as recent
          FROM medical_records mr
          LEFT JOIN animals a ON a.id = mr.animal_id
          LEFT JOIN animal_groups ag ON ag.id = mr.group_id

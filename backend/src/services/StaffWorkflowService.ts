@@ -221,7 +221,7 @@ class StaffWorkflowService {
       const dupCheck = await database.query(
         `SELECT queue_number, status FROM appointment_queue
          WHERE hospital_id = $1 AND animal_id = $2
-           AND DATE(checked_in_at) = CURRENT_DATE
+           AND app_date(checked_in_at) = app_today()
            AND status NOT IN ('discharged', 'no_show')
          LIMIT 1`,
         [data.hospitalId, data.animalId]
@@ -235,7 +235,7 @@ class StaffWorkflowService {
     // Get next queue number for today
     const countResult = await database.query(
       `SELECT COALESCE(MAX(queue_number), 0) + 1 AS next_num
-       FROM appointment_queue WHERE hospital_id = $1 AND DATE(checked_in_at) = CURRENT_DATE`,
+       FROM appointment_queue WHERE hospital_id = $1 AND app_date(checked_in_at) = app_today()`,
       [data.hospitalId]
     );
     const queueNumber = countResult.rows[0].next_num;
@@ -351,9 +351,9 @@ class StaffWorkflowService {
         COUNT(*) FILTER (WHERE priority = 'emergency' AND status NOT IN ('discharged','no_show')) AS emergency_count,
         AVG(EXTRACT(EPOCH FROM (COALESCE(called_at, CURRENT_TIMESTAMP) - checked_in_at))/60)
           FILTER (WHERE status NOT IN ('discharged','no_show')) AS avg_wait_minutes,
-        COUNT(*) FILTER (WHERE DATE(checked_in_at) = CURRENT_DATE) AS today_total
+        COUNT(*) FILTER (WHERE app_date(checked_in_at) = app_today()) AS today_total
       FROM appointment_queue
-      WHERE hospital_id = $1 AND DATE(checked_in_at) = CURRENT_DATE
+      WHERE hospital_id = $1 AND app_date(checked_in_at) = app_today()
     `, [hospitalId]);
     return result.rows[0];
   }
@@ -536,17 +536,17 @@ class StaffWorkflowService {
     const todayResult = await database.query(`
       SELECT
         COUNT(*) FILTER (WHERE status = 'active')::int AS active_cases,
-        COUNT(*) FILTER (WHERE status = 'completed' AND DATE(completed_at) = CURRENT_DATE)::int AS completed_today,
+        COUNT(*) FILTER (WHERE status = 'completed' AND app_date(completed_at) = app_today())::int AS completed_today,
         COUNT(*)::int AS total_today
       FROM workflow_cases
-      WHERE hospital_id = $1 AND DATE(started_at) = CURRENT_DATE
+      WHERE hospital_id = $1 AND app_date(started_at) = app_today()
     `, [hospitalId]);
 
     const avgDuration = await database.query(`
       SELECT AVG(EXTRACT(EPOCH FROM (completed_at - started_at))/60)::int AS avg_minutes
       FROM workflow_cases
       WHERE hospital_id = $1 AND status = 'completed' AND completed_at IS NOT NULL
-        AND DATE(completed_at) >= CURRENT_DATE - INTERVAL '7 days'
+        AND app_date(completed_at) >= app_today() - INTERVAL '7 days'
     `, [hospitalId]);
 
     return {
@@ -779,7 +779,7 @@ class StaffWorkflowService {
         COUNT(*) FILTER (WHERE status = 'recovering')::int AS recovering,
         COUNT(*) FILTER (WHERE status = 'ready_to_discharge')::int AS ready_to_discharge,
         COUNT(*) FILTER (WHERE admission_type = 'icu' AND status != 'discharged')::int AS icu_count,
-        COUNT(*) FILTER (WHERE status = 'discharged' AND DATE(discharged_at) = CURRENT_DATE)::int AS discharged_today
+        COUNT(*) FILTER (WHERE status = 'discharged' AND app_date(discharged_at) = app_today())::int AS discharged_today
       FROM inpatient_admissions
       WHERE hospital_id = $1
     `, [hospitalId]);

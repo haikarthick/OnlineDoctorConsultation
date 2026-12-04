@@ -4,6 +4,7 @@ import { CodedError, WithdrawalConfirmError } from '../../utils/errors';
 import {
   CourseLine, WithdrawalItem, WithdrawalSummary, addDays, daysBetween, itemFor, summarise, wholeDays,
 } from './withdrawalMath';
+import { businessToday } from '../../utils/businessDate';
 
 /**
  * "Is this animal or herd under a milk / egg or meat withdrawal, until when?" - the ONE answer every screen reads
@@ -16,7 +17,7 @@ export interface MemberCourse { animalId: string; name: string; milkUntil: strin
 /** Animals that have left the farm's keeping: their courses stay in their history but stop showing on the farm lists (WDR-023). */
 const GONE = `('sold', 'deceased', 'transferred', 'lost')`;
 
-const todayIso = () => new Date().toISOString().slice(0, 10);
+const todayIso = () => businessToday();
 const DAYS = (col: string) => `CASE WHEN (${col}) ~ '^[0-9]+$' THEN (${col})::int ELSE 0 END`;
 
 /**

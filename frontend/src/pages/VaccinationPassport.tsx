@@ -15,6 +15,7 @@ import { PrintPreviewModal } from '../components/vaccinationPassport/PrintPrevie
 
 import { userMessage } from '../utils/userMessage'
 import { appLocale } from '../utils/appLocale'
+import { businessToday } from '../utils/businessDate'
 interface VaccinationPassportProps {
   onNavigate: (path: string) => void
 }
@@ -188,7 +189,7 @@ const VaccinationPassport: React.FC<VaccinationPassportProps> = ({ onNavigate: _
     if (animal.protocols.length === 0) return
     setDownloadingAnimal(animal.animalId)
     try {
-      const stamp = new Date().toISOString().slice(0, 10)
+      const stamp = businessToday()
       const fileName = `VaxPassport_${animal.animalName}_${stamp}.html`
 
       const protocolRows = animal.protocols

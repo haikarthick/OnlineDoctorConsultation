@@ -321,7 +321,7 @@ router.get('/pharmacies/:pharmacyId/inventory', authMiddleware, asyncHandler(asy
   const result = await database.query(
     `SELECT pi.*, pm.name AS med_name, pm.generic_name, pm.form, pm.strength, pm.unit AS med_unit,
             pm.reorder_point, pm.min_stock_level,
-            (pi.expiry_date - CURRENT_DATE) AS days_until_expiry
+            (pi.expiry_date - app_today()) AS days_until_expiry
      FROM pharmacy_inventory pi
      JOIN pharmacy_medications pm ON pi.med_id = pm.id
      WHERE pi.pharmacy_id = $1 AND pi.is_active = true
@@ -355,11 +355,11 @@ router.get('/pharmacies/:pharmacyId/expiry-alerts', authMiddleware, asyncHandler
   if (!await guardPharmacy(req, res, req.params.pharmacyId)) return;
   const result = await database.query(
     `SELECT pi.*, pm.name AS med_name, pm.form, pm.strength,
-            (pi.expiry_date - CURRENT_DATE) AS days_until_expiry
+            (pi.expiry_date - app_today()) AS days_until_expiry
      FROM pharmacy_inventory pi
      JOIN pharmacy_medications pm ON pi.med_id = pm.id
      WHERE pi.pharmacy_id = $1 AND pi.is_active = true
-       AND pi.expiry_date IS NOT NULL AND pi.expiry_date <= CURRENT_DATE + INTERVAL '90 days'
+       AND pi.expiry_date IS NOT NULL AND pi.expiry_date <= app_today() + INTERVAL '90 days'
      ORDER BY pi.expiry_date ASC`,
     [req.params.pharmacyId]
   );
@@ -871,7 +871,7 @@ router.get('/pharmacies/:pharmacyId/analytics', authMiddleware, asyncHandler(asy
     database.query(
       `SELECT COUNT(*) AS expiring_count FROM pharmacy_inventory
        WHERE pharmacy_id = $1 AND is_active = true AND expiry_date IS NOT NULL
-         AND expiry_date <= CURRENT_DATE + INTERVAL '90 days'`,
+         AND expiry_date <= app_today() + INTERVAL '90 days'`,
       [req.params.pharmacyId]
     ),
   ]);
@@ -909,7 +909,7 @@ router.get('/admin/pharmacy-overview', authMiddleware, roleMiddleware(['admin'])
   const [dispensing, pendingReview, lowStock, revenue] = await Promise.all([
     database.query(
       `SELECT
-         COUNT(*) FILTER (WHERE created_at >= CURRENT_DATE) AS today,
+         COUNT(*) FILTER (WHERE app_date(created_at) >= app_today()) AS today,
          COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL '7 days') AS this_week
        FROM dispensing_records`
     ),
@@ -1008,9 +1008,9 @@ router.get('/pharmacies/:pharmacyId/dashboard', authMiddleware, asyncHandler(asy
       `SELECT COUNT(*) FROM (SELECT pm.id FROM pharmacy_medications pm LEFT JOIN pharmacy_inventory pi ON pi.med_id = pm.id AND pi.pharmacy_id = $1 AND pi.is_active = true WHERE pm.network_id = $2 AND pm.is_active = true GROUP BY pm.id, pm.reorder_point HAVING COALESCE(SUM(pi.quantity), 0) <= pm.reorder_point) t`,
       [pid, networkId]
     ),
-    database.query(`SELECT COUNT(*) FROM pharmacy_inventory WHERE pharmacy_id = $1 AND is_active = true AND expiry_date IS NOT NULL AND expiry_date <= CURRENT_DATE + INTERVAL '90 days'`, [pid]),
+    database.query(`SELECT COUNT(*) FROM pharmacy_inventory WHERE pharmacy_id = $1 AND is_active = true AND expiry_date IS NOT NULL AND expiry_date <= app_today() + INTERVAL '90 days'`, [pid]),
     database.query(`SELECT COUNT(*) FROM pharmacy_reorder_requests WHERE pharmacy_id = $1 AND status IN ('pending','sent_to_supplier')`, [pid]),
-    database.query(`SELECT COALESCE(SUM(total_cost),0) AS revenue, COUNT(*) AS dispensed FROM dispensing_records WHERE pharmacy_id = $1 AND DATE(created_at) = CURRENT_DATE`, [pid]),
+    database.query(`SELECT COALESCE(SUM(total_cost),0) AS revenue, COUNT(*) AS dispensed FROM dispensing_records WHERE pharmacy_id = $1 AND app_date(created_at) = app_today()`, [pid]),
   ]);
   res.json({
     pending_reviews: parseInt(pending.rows[0].count),

@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { useScrollToForm } from '../hooks/useScrollToForm'
 
 import { userMessage } from '../utils/userMessage'
+import { businessToday } from '../utils/businessDate'
 const TYPE_COLORS: Record<string, string> = { income: '#22c55e', expense: '#ef4444' }
 
 const CATEGORIES = {
@@ -31,7 +32,7 @@ const FinancialAnalytics: React.FC = () => {
   const [formData, setFormData] = useState({
     recordType: 'expense' as 'income' | 'expense', category: 'veterinary',
     amount: '', description: '', referenceNumber: '',
-    transactionDate: new Date().toISOString().split('T')[0], notes: ''
+    transactionDate: businessToday(), notes: ''
   })
   const [error, setError] = useState('')
   const [successMsg, setSuccessMsg] = useState('')
@@ -88,7 +89,7 @@ const FinancialAnalytics: React.FC = () => {
     }
   }
 
-  const resetForm = () => setFormData({ recordType: 'expense', category: 'veterinary', amount: '', description: '', referenceNumber: '', transactionDate: new Date().toISOString().split('T')[0], notes: '' })
+  const resetForm = () => setFormData({ recordType: 'expense', category: 'veterinary', amount: '', description: '', referenceNumber: '', transactionDate: businessToday(), notes: '' })
 
   const handleDelete = async (id: string) => {
     if (!window.confirm(t('financialAnalytics.deleteConfirm'))) return

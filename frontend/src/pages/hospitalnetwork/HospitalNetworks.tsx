@@ -38,6 +38,7 @@ import LeaveManagementTab from '../../components/hospitalNetwork/LeaveManagement
 import AnalyticsTab from '../../components/hospitalNetwork/AnalyticsTab'
 
 import { userMessage } from '../../utils/userMessage'
+import { businessToday } from '../../utils/businessDate'
 // ─── Main Component ───────────────────────────────────────────────────────────
 const HospitalNetworks: React.FC = () => {
   const { t } = useTranslation()
@@ -824,7 +825,7 @@ const HospitalNetworks: React.FC = () => {
         const url = window.URL.createObjectURL(blob)
         const a = document.createElement('a')
         a.href = url
-        a.download = `audit-log-${new Date().toISOString().slice(0, 10)}.csv`
+        a.download = `audit-log-${businessToday()}.csv`
         a.click()
         window.URL.revokeObjectURL(url)
         return

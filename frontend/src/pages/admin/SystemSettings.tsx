@@ -8,6 +8,7 @@ import SettingsNav from '../../components/systemSettings/SettingsNav'
 import AddSettingModal from '../../components/systemSettings/AddSettingModal'
 import MaintenanceCard from '../../components/systemSettings/MaintenanceCard'
 import DisplayCard from '../../components/systemSettings/DisplayCard'
+import { DEFAULT_BUSINESS_TZ } from '../../utils/businessDate'
 import ConsultationCard from '../../components/systemSettings/ConsultationCard'
 import BookingCard from '../../components/systemSettings/BookingCard'
 import CurrencyCard from '../../components/systemSettings/CurrencyCard'
@@ -28,6 +29,7 @@ interface SystemSettingsProps {
 const MANAGED_KEYS = new Set([
   'display.timeFormat',
   'display.dateFormat',
+  'display.businessTimezone',
   'consultation.joinWindowMinutes',
   'consultation.maxDurationMinutes',
   'booking.maxReschedules',
@@ -112,6 +114,7 @@ const SystemSettings: React.FC<SystemSettingsProps> = ({ onNavigate }) => {
 
   // Additional managed settings state (loaded from DB)
   const [dateFormat, setDateFormat] = useState('MMM d, yyyy')
+  const [businessTimezone, setBusinessTimezone] = useState(DEFAULT_BUSINESS_TZ)
   const [maxDurationMinutes, setMaxDurationMinutes] = useState(60)
   const [advanceBookingDays, setAdvanceBookingDays] = useState(60)
   const [cancellationWindowHours, setCancellationWindowHours] = useState(24)
@@ -189,6 +192,7 @@ const SystemSettings: React.FC<SystemSettingsProps> = ({ onNavigate }) => {
       // Hydrate additional card-managed settings from DB
       const find = (k: string) => list.find(s => s.key === k)?.value
       if (find('display.dateFormat')) setDateFormat(find('display.dateFormat')!)
+      if (find('display.businessTimezone')) setBusinessTimezone(find('display.businessTimezone')!)
       if (find('consultation.maxDurationMinutes')) setMaxDurationMinutes(parseInt(find('consultation.maxDurationMinutes')!, 10) || 60)
       if (find('booking.advanceBookingDays')) setAdvanceBookingDays(parseInt(find('booking.advanceBookingDays')!, 10) || 60)
       if (find('booking.cancellationWindowHours')) setCancellationWindowHours(parseInt(find('booking.cancellationWindowHours')!, 10) || 24)
@@ -554,6 +558,8 @@ const SystemSettings: React.FC<SystemSettingsProps> = ({ onNavigate }) => {
         timeFormatSaved={timeFormatSaved}
         dateFormat={dateFormat}
         setDateFormat={setDateFormat}
+        businessTimezone={businessTimezone}
+        setBusinessTimezone={setBusinessTimezone}
         savingInline={savingInline}
         savedInline={savedInline}
         onSaveInline={saveInlineSetting}

@@ -15,6 +15,7 @@ import VacationModal from '../../components/manageSchedule/VacationModal'
 import BlockModal from '../../components/manageSchedule/BlockModal'
 
 import { userMessage } from '../../utils/userMessage'
+import { businessToday } from '../../utils/businessDate'
 interface ManageScheduleProps {
   onNavigate: (path: string) => void
 }
@@ -174,7 +175,7 @@ const ManageSchedule: React.FC<ManageScheduleProps> = (_props) => {
     try { await apiService.deleteBlockedSlot(id); loadAll(); msg(t('manageSchedule.blockRemoved')) } catch { msg(t('manageSchedule.failedToRemove'), true) }
   }
 
-  const todayStr = new Date().toISOString().split('T')[0]
+  const todayStr = businessToday()
 
   if (loading) {
     return (

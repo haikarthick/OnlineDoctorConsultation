@@ -10,6 +10,7 @@ import { NumberStepper } from '../mobile/NumberStepper'
 import { SpeciesPicker } from '../mobile/SpeciesPicker'
 import { SaveState } from '../mobile/SaveState'
 import { StepForm, type FormStep } from '../mobile/StepForm'
+import { businessToday } from '../../utils/businessDate'
 
 interface SpeciesCategory { label: string; species: string[] }
 
@@ -42,7 +43,7 @@ interface Props {
   t: TFunction
 }
 
-const today = () => new Date().toISOString().split('T')[0]
+const today = () => businessToday()
 
 /** Adds `days` to an ISO date, in local calendar terms. */
 function addDays(isoDate: string, days: number): string {

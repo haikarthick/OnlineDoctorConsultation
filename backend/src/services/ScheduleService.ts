@@ -3,6 +3,7 @@ import database from '../utils/database';
 import { VetSchedule, TimeSlot, VetAvailability, DayOfWeek } from '../models/types';
 import { NotFoundError, ValidationError, ConflictError } from '../utils/errors';
 import logger from '../utils/logger';
+import { businessToday, businessMinutesNow } from '../utils/businessDate';
 
 interface DateOverride {
   id: string; veterinarianId: string; overrideDate: string;
@@ -454,12 +455,9 @@ class ScheduleService {
             });
           }
 
-          // Filter out past slots when searching for today's date (IST = UTC+5:30)
-          const istOffsetMs = 5.5 * 60 * 60 * 1000;
-          const istNow = new Date(Date.now() + istOffsetMs);
-          const istTodayStr = istNow.toISOString().split('T')[0];
-          if (date === istTodayStr) {
-            const nowMinutes = istNow.getUTCHours() * 60 + istNow.getUTCMinutes() + 15;
+          // Filter out past slots when searching for today's date (business time zone)
+          if (date === businessToday()) {
+            const nowMinutes = businessMinutesNow() + 15;
             slots = slots.filter(slot => this.parseTime(slot.startTime) > nowMinutes);
           }
 

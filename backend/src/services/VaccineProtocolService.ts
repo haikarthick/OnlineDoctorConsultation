@@ -1,5 +1,6 @@
 import database from '../utils/database';
 import logger from '../utils/logger';
+import { businessToday } from '../utils/businessDate';
 
 // ─── Interfaces ──────────────────────────────────────────────────────────────
 
@@ -313,7 +314,7 @@ class VaccineProtocolService {
         input.protocolId, input.changedField,
         input.oldValue ?? null, input.newValue,
         input.changeReason ?? null, input.regulatoryStandard ?? null,
-        input.effectiveDate ?? new Date().toISOString().split('T')[0],
+        input.effectiveDate ?? businessToday(),
         input.changedBy ?? null,
       ]
     );

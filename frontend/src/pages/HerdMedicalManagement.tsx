@@ -19,6 +19,7 @@ import ViewRecordModal from '../components/herdMedical/ViewRecordModal'
 import type { Enterprise, Animal, AnimalGroup, Tab, ModalType } from '../components/herdMedical/herdMedicalShared'
 
 import { userMessage } from '../utils/userMessage'
+import { businessToday } from '../utils/businessDate'
 const HerdMedicalManagement: React.FC = () => {
   const { t } = useTranslation()
   const { formatDate } = useSettings()
@@ -69,10 +70,10 @@ const HerdMedicalManagement: React.FC = () => {
   // Form states
   // subjectType decides whether this record belongs to ONE animal or to a whole group. A batch
   // group is treated as a single subject - a 5,000-bird flock produces one record, not 5,000.
-  const [recordForm, setRecordForm] = useState({ subjectType: 'animal', animalId: '', groupId: '', recordType: 'diagnosis', title: '', content: '', severity: 'normal', followUpDate: '', medications: '', eventDate: new Date().toISOString().slice(0, 10), headCountTreated: '', affectedCount: '', mortalityCount: '' })
-  const [vaccForm, setVaccForm] = useState({ subjectType: 'animal', animalId: '', groupId: '', vaccineName: '', vaccineType: '', dateAdministered: new Date().toISOString().slice(0, 10), nextDueDate: '', batchNumber: '', manufacturer: '', dosage: '', certificateNumber: '', headCountTreated: '' })
+  const [recordForm, setRecordForm] = useState({ subjectType: 'animal', animalId: '', groupId: '', recordType: 'diagnosis', title: '', content: '', severity: 'normal', followUpDate: '', medications: '', eventDate: businessToday(), headCountTreated: '', affectedCount: '', mortalityCount: '' })
+  const [vaccForm, setVaccForm] = useState({ subjectType: 'animal', animalId: '', groupId: '', vaccineName: '', vaccineType: '', dateAdministered: businessToday(), nextDueDate: '', batchNumber: '', manufacturer: '', dosage: '', certificateNumber: '', headCountTreated: '' })
   const [allergyForm, setAllergyForm] = useState({ animalId: '', allergen: '', reaction: '', severity: 'normal', notes: '' })
-  const [labForm, setLabForm] = useState({ animalId: '', testName: '', testDate: new Date().toISOString().slice(0, 10), testCategory: '', resultValue: '', normalRange: '', unit: '', status: 'pending', interpretation: '', labName: '', notes: '' })
+  const [labForm, setLabForm] = useState({ animalId: '', testName: '', testDate: businessToday(), testCategory: '', resultValue: '', normalRange: '', unit: '', status: 'pending', interpretation: '', labName: '', notes: '' })
 
   // Load protocols when vaccForm.animalId changes
   useEffect(() => {
@@ -87,7 +88,7 @@ const HerdMedicalManagement: React.FC = () => {
   const handleVaccineProtocolSelect = (name: string) => {
     const proto = vaccineProtocols.find((p: any) => p.name === name)
     if (!proto) { setVaccForm(f => ({ ...f, vaccineName: name })); return }
-    const adminDate = vaccForm.dateAdministered || new Date().toISOString().slice(0, 10)
+    const adminDate = vaccForm.dateAdministered || businessToday()
     let nextDue = ''
     if (proto.boosterIntervalDays) {
       const d = new Date(adminDate)
@@ -247,7 +248,7 @@ const HerdMedicalManagement: React.FC = () => {
         } : {}),
       })
       setSuccess(t('herdMedical.success.recordCreated')); setModal(null)
-      setRecordForm({ subjectType: 'animal', animalId: '', groupId: '', recordType: 'diagnosis', title: '', content: '', severity: 'normal', followUpDate: '', medications: '', eventDate: new Date().toISOString().slice(0, 10), headCountTreated: '', affectedCount: '', mortalityCount: '' })
+      setRecordForm({ subjectType: 'animal', animalId: '', groupId: '', recordType: 'diagnosis', title: '', content: '', severity: 'normal', followUpDate: '', medications: '', eventDate: businessToday(), headCountTreated: '', affectedCount: '', mortalityCount: '' })
       loadRecords(); loadStats()
     } catch (err: any) { setError(userMessage(err, 'herdMedical.error.failedToCreateRecord')) }
     finally { setModalSaving(false) }
@@ -271,7 +272,7 @@ const HerdMedicalManagement: React.FC = () => {
         certificateNumber: vaccForm.certificateNumber || undefined,
       })
       setSuccess(t('herdMedical.success.vaccinationRecorded')); setModal(null)
-      setVaccForm({ subjectType: 'animal', animalId: '', groupId: '', vaccineName: '', vaccineType: '', dateAdministered: new Date().toISOString().slice(0, 10), nextDueDate: '', batchNumber: '', manufacturer: '', dosage: '', certificateNumber: '', headCountTreated: '' })
+      setVaccForm({ subjectType: 'animal', animalId: '', groupId: '', vaccineName: '', vaccineType: '', dateAdministered: businessToday(), nextDueDate: '', batchNumber: '', manufacturer: '', dosage: '', certificateNumber: '', headCountTreated: '' })
       loadVaccinations(); loadStats()
     } catch (err: any) { setError(userMessage(err, 'herdMedical.error.failedToRecordVaccination')) }
     finally { setModalSaving(false) }
@@ -307,7 +308,7 @@ const HerdMedicalManagement: React.FC = () => {
         labName: labForm.labName || undefined, notes: labForm.notes || undefined,
       })
       setSuccess(t('herdMedical.success.labRecorded')); setModal(null)
-      setLabForm({ animalId: '', testName: '', testDate: new Date().toISOString().slice(0, 10), testCategory: '', resultValue: '', normalRange: '', unit: '', status: 'pending', interpretation: '', labName: '', notes: '' })
+      setLabForm({ animalId: '', testName: '', testDate: businessToday(), testCategory: '', resultValue: '', normalRange: '', unit: '', status: 'pending', interpretation: '', labName: '', notes: '' })
       loadLabResults(); loadStats()
     } catch (err: any) { setError(userMessage(err, 'herdMedical.error.failedToRecordLabResult')) }
     finally { setModalSaving(false) }
@@ -389,7 +390,7 @@ const HerdMedicalManagement: React.FC = () => {
               onSeverityFilterChange={v => { setSeverityFilter(v); setPage(0) }}
               onGroupFilterChange={v => { setGroupFilter(v); setPage(0) }}
               onPageChange={setPage}
-              onAddRecord={() => { setRecordForm({ subjectType: 'animal', animalId: '', groupId: '', recordType: 'diagnosis', title: '', content: '', severity: 'normal', followUpDate: '', medications: '', eventDate: new Date().toISOString().slice(0, 10), headCountTreated: '', affectedCount: '', mortalityCount: '' }); setModal('add-record') }}
+              onAddRecord={() => { setRecordForm({ subjectType: 'animal', animalId: '', groupId: '', recordType: 'diagnosis', title: '', content: '', severity: 'normal', followUpDate: '', medications: '', eventDate: businessToday(), headCountTreated: '', affectedCount: '', mortalityCount: '' }); setModal('add-record') }}
               onViewRecord={handleViewRecord}
               onDeleteRecord={handleDeleteRecord}
             />
@@ -401,7 +402,7 @@ const HerdMedicalManagement: React.FC = () => {
               onChanged={() => { loadVaccinations(); loadStats() }}
               onVaccFilterChange={setVaccFilter}
               onGroupFilterChange={setGroupFilter}
-              onAddVaccination={() => { setVaccForm({ subjectType: 'animal', animalId: '', groupId: '', vaccineName: '', vaccineType: '', dateAdministered: new Date().toISOString().slice(0, 10), nextDueDate: '', batchNumber: '', manufacturer: '', dosage: '', certificateNumber: '', headCountTreated: '' }); setModal('add-vaccination') }}
+              onAddVaccination={() => { setVaccForm({ subjectType: 'animal', animalId: '', groupId: '', vaccineName: '', vaccineType: '', dateAdministered: businessToday(), nextDueDate: '', batchNumber: '', manufacturer: '', dosage: '', certificateNumber: '', headCountTreated: '' }); setModal('add-vaccination') }}
             />
           )}
           {tab === 'allergies' && (
@@ -414,7 +415,7 @@ const HerdMedicalManagement: React.FC = () => {
           {tab === 'lab_results' && (
             <LabResultsTab
               labResults={labResults} animals={animals} canCreate={canCreate} canManage={canManage} fmtDate={fmtDate} speciesLabel={speciesLabel}
-              onAddLab={() => { setLabForm({ animalId: '', testName: '', testDate: new Date().toISOString().slice(0, 10), testCategory: '', resultValue: '', normalRange: '', unit: '', status: 'pending', interpretation: '', labName: '', notes: '' }); setModal('add-lab') }}
+              onAddLab={() => { setLabForm({ animalId: '', testName: '', testDate: businessToday(), testCategory: '', resultValue: '', normalRange: '', unit: '', status: 'pending', interpretation: '', labName: '', notes: '' }); setModal('add-lab') }}
               onUpdateLabStatus={handleUpdateLabStatus}
             />
           )}

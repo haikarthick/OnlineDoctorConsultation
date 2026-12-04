@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react'
 import { appLocale } from '../utils/appLocale'
+import { setBusinessTimeZone } from '../utils/businessDate'
 
 // ─── Types ───────────────────────────────────────────────────
 export type TimeFormatType = '12h' | '24h'
@@ -88,6 +89,7 @@ export const SettingsProvider: React.FC<{ children: ReactNode }> = ({ children }
         const pnEntry = list.find(s => s.key === 'booking.patientNoShowRescheduleLimit')
         const gmEntry = list.find(s => s.key === 'payment.gatewayMode')
         const curEntry = list.find(s => s.key === 'payment.currency')
+        setBusinessTimeZone(list.find(s => s.key === 'display.businessTimezone')?.value)
         const findCancellation = (k: string) => list.find(s => s.key === `cancellation.${k}`)?.value
         setSettings({
           timeFormat: (tfEntry?.value === '24h' ? '24h' : '12h') as TimeFormatType,

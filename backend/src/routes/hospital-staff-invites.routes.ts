@@ -9,6 +9,7 @@ import logger from '../utils/logger';
 import { checkSeatLimit } from './network-subscriptions.routes';
 import { acceptStaffInviteSchema } from '../middleware/validation';
 import { assertNetworkHospital } from '../services/hospitalNetwork/networkHospitals';
+import { businessToday } from '../utils/businessDate';
 
 const router = Router();
 
@@ -291,7 +292,7 @@ router.get('/hospital-networks/:id/audit-logs/export', authMiddleware, asyncHand
   ).join('\n');
 
   res.setHeader('Content-Type', 'text/csv');
-  res.setHeader('Content-Disposition', `attachment; filename=audit-log-${networkId.slice(0,8)}-${new Date().toISOString().slice(0,10)}.csv`);
+  res.setHeader('Content-Disposition', `attachment; filename=audit-log-${networkId.slice(0,8)}-${businessToday()}.csv`);
   res.send(headers + rows);
 }));
 

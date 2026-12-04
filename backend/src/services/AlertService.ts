@@ -148,7 +148,7 @@ class AlertService {
         // Check for campaigns due soon
         const campaigns = await database.query(
           `SELECT * FROM treatment_campaigns WHERE enterprise_id = $1 AND status = 'planned'
-           AND scheduled_date BETWEEN CURRENT_DATE AND CURRENT_DATE + ${conditions.daysBefore || 7}`,
+           AND scheduled_date BETWEEN app_today() AND app_today() + ${conditions.daysBefore || 7}`,
           [enterpriseId]
         );
         for (const c of campaigns.rows) {
@@ -164,7 +164,7 @@ class AlertService {
         const due = await database.query(
           `SELECT br.*, d.name as dam_name FROM breeding_records br LEFT JOIN animals d ON d.id = br.dam_id
            WHERE br.enterprise_id = $1 AND br.status IN ('bred', 'confirmed')
-           AND br.expected_due_date BETWEEN CURRENT_DATE AND CURRENT_DATE + ${conditions.daysBefore || 14}`,
+           AND br.expected_due_date BETWEEN app_today() AND app_today() + ${conditions.daysBefore || 14}`,
           [enterpriseId]
         );
         for (const b of due.rows) {
@@ -193,7 +193,7 @@ class AlertService {
       case 'document_expiry': {
         const expiring = await database.query(
           `SELECT * FROM compliance_documents WHERE enterprise_id = $1 AND is_active = true
-           AND expiry_date BETWEEN CURRENT_DATE AND CURRENT_DATE + ${conditions.daysBefore || 30}`,
+           AND expiry_date BETWEEN app_today() AND app_today() + ${conditions.daysBefore || 30}`,
           [enterpriseId]
         );
         for (const d of expiring.rows) {

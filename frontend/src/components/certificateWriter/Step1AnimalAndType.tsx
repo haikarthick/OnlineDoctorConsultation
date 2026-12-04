@@ -2,6 +2,7 @@ import React from 'react'
 import { TFunction } from 'i18next'
 import { useMasterData } from '../../context/MasterDataContext'
 import { CERT_TYPES_PET, CERT_TYPES_FARM, certTypeLabel } from './certificateWriterShared'
+import { businessToday } from '../../utils/businessDate'
 
 interface Owner { id: string; name: string; email: string }
 interface Animal { id: string; name: string; species: string; breed?: string; uniqueId?: string }
@@ -207,7 +208,7 @@ const Step1AnimalAndType: React.FC<Step1AnimalAndTypeProps> = ({
         type="date"
         value={examinationDate}
         onChange={e => setExaminationDate(e.target.value)}
-        max={new Date().toISOString().slice(0, 10)}
+        max={businessToday()}
       />
     </div>
 

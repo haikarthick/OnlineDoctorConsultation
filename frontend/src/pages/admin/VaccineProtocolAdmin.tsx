@@ -13,6 +13,7 @@ import '../../styles/modules.css'
 import './VaccineProtocolAdmin.css'
 
 import { userMessage } from '../../utils/userMessage'
+import { businessToday } from '../../utils/businessDate'
 interface VaccineProtocolAdminProps {
   onNavigate: (path: string) => void
 }
@@ -45,7 +46,7 @@ const VaccineProtocolAdmin: React.FC<VaccineProtocolAdminProps> = ({ onNavigate:
   const [loadingChanges, setLoadingChanges] = useState(false)
   const [showAddChange, setShowAddChange] = useState(false)
   const [changeForm, setChangeForm] = useState({
-    changedField: '', oldValue: '', newValue: '', changeReason: '', regulatoryStandard: '', effectiveDate: new Date().toISOString().split('T')[0],
+    changedField: '', oldValue: '', newValue: '', changeReason: '', regulatoryStandard: '', effectiveDate: businessToday(),
   })
   const [savingChange, setSavingChange] = useState(false)
 
@@ -142,7 +143,7 @@ const VaccineProtocolAdmin: React.FC<VaccineProtocolAdminProps> = ({ onNavigate:
       const res = await apiService.getVaccineProtocolChanges(historyProtocol.id)
       setChanges(res.data || [])
       setShowAddChange(false)
-      setChangeForm({ changedField: '', oldValue: '', newValue: '', changeReason: '', regulatoryStandard: '', effectiveDate: new Date().toISOString().split('T')[0] })
+      setChangeForm({ changedField: '', oldValue: '', newValue: '', changeReason: '', regulatoryStandard: '', effectiveDate: businessToday() })
     } catch (e: any) {
       setError(userMessage(e, 'common.errorSaving'))
     } finally {

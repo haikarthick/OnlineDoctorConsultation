@@ -1,3 +1,4 @@
+import { businessDate } from './businessDate'
 import i18n from 'i18next'
 
 export interface AppNotification {
@@ -60,5 +61,5 @@ export function dayKey(iso: string, now = new Date()): 'today' | 'yesterday' | s
   const diff = Math.round((start(now) - start(d)) / 86400000)
   if (diff <= 0) return 'today'
   if (diff === 1) return 'yesterday'
-  return d.toISOString().slice(0, 10)
+  return businessDate(d)
 }

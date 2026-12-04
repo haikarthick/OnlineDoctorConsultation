@@ -91,7 +91,7 @@ class BreedingService {
         const newlyDelivered = !isBirthStatus(previousStatus);
         await database.query(
           `UPDATE animals
-              SET last_birth_date = COALESCE($1::date, last_birth_date, CURRENT_DATE),
+              SET last_birth_date = COALESCE($1::date, last_birth_date, app_today()),
                   parity = CASE WHEN $3 THEN COALESCE(parity, 0) + 1 ELSE parity END,
                   dry_off_date = CASE WHEN $3 THEN NULL ELSE dry_off_date END,
                   expected_due_date = NULL,
@@ -145,7 +145,7 @@ class BreedingService {
       `SELECT br.*, d.name as dam_name, d.species as dam_species
        FROM breeding_records br LEFT JOIN animals d ON d.id = br.dam_id
        WHERE br.enterprise_id = $1 AND br.status IN ('bred', 'confirmed')
-         AND br.expected_due_date BETWEEN CURRENT_DATE AND CURRENT_DATE + $2::int
+         AND br.expected_due_date BETWEEN app_today() AND app_today() + $2::int
        ORDER BY br.expected_due_date`, [enterpriseId, days]
     );
     return result.rows.map((r: any) => this.mapRow(r));

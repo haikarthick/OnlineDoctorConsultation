@@ -7,6 +7,7 @@ import FarmAccessService, { VET_NOT_BOOKED_MESSAGE, NO_ACCESS_MESSAGE } from './
 import { logClinicalAccess } from '../middleware/hospitalDataIsolation';
 import BatchManagementService from './BatchManagementService';
 import FeedInventoryService from './FeedInventoryService';
+import { businessToday, businessDaysFromToday } from '../utils/businessDate';
 
 /**
  * Farm daily records (migration 045): milk, eggs, feed, sample weight, water quality - one row per
@@ -65,7 +66,7 @@ interface Subject {
 
 interface FieldDef { key: string; type: string; required?: boolean; options?: string[] }
 
-const todayIso = (): string => new Date().toISOString().slice(0, 10);
+const todayIso = (): string => businessToday();
 
 class FarmRecordService {
 
@@ -220,7 +221,7 @@ class FarmRecordService {
     // A day of slack covers a farmer in a timezone ahead of the server.
     const latest = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
     if (d > latest) throw new ValidationError('That date is in the future. Choose today or an earlier day.', undefined, 'FM_DATE_FUTURE');
-    const earliest = new Date(Date.now() - 400 * 86400000).toISOString().slice(0, 10);
+    const earliest = businessDaysFromToday(-400);
     if (d < earliest) throw new ValidationError('That date is more than a year back. Check the date.', undefined, 'FM_DATE_TOO_OLD');
     return d;
   }
@@ -368,7 +369,7 @@ class FarmRecordService {
     const r = await database.query(
       `SELECT record_type, record_date::text AS record_date, SUM(quantity) AS total, COUNT(*) AS entries
          FROM farm_daily_records
-        WHERE enterprise_id = $1 AND record_date >= CURRENT_DATE - ($2::int - 1)
+        WHERE enterprise_id = $1 AND record_date >= app_today() - ($2::int - 1)
         GROUP BY record_type, record_date
         ORDER BY record_date DESC, record_type`,
       [enterpriseId, span]

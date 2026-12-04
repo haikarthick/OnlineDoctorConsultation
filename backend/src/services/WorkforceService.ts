@@ -180,7 +180,7 @@ class WorkforceService {
     const todayShifts = await database.query(
       `SELECT ss.*, u.first_name || ' ' || u.last_name as user_name
        FROM shift_schedules ss JOIN users u ON u.id = ss.user_id
-       WHERE ss.enterprise_id = $1 AND ss.shift_date = CURRENT_DATE
+       WHERE ss.enterprise_id = $1 AND ss.shift_date = app_today()
        ORDER BY ss.start_time`, [enterpriseId]
     );
 

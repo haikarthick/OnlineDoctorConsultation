@@ -326,7 +326,7 @@ export class HospitalDocumentService {
         FROM hospital_documents d
         JOIN vet_hospitals h ON h.id = d.hospital_id
         WHERE d.expiry_date IS NOT NULL
-          AND d.expiry_date = CURRENT_DATE + INTERVAL '30 days'
+          AND d.expiry_date = app_today() + INTERVAL '30 days'
           AND d.status = 'approved'
           AND h.verification_status = 'approved'
       `);
@@ -351,7 +351,7 @@ export class HospitalDocumentService {
         FROM hospital_documents d
         JOIN vet_hospitals h ON h.id = d.hospital_id
         WHERE d.expiry_date IS NOT NULL
-          AND d.expiry_date < CURRENT_DATE
+          AND d.expiry_date < app_today()
           AND d.status = 'approved'
           AND h.verification_status = 'approved'
           AND h.is_active = true

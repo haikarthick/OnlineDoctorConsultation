@@ -7,6 +7,7 @@ import { groupDailyFeed, fcr, type FeedingCurveRow, type TemperatureFactor } fro
 import { evaluateGroupFeed, evaluateRationFeed, type RiskFlag } from './engine/rules';
 import { RULE_VERSION } from './engine/models';
 import { recordOutcome } from './NutritionService';
+import { businessDaysFromToday } from '../../utils/businessDate';
 
 /**
  * Daily feed and FCR for a flock, pig batch or pond (docs/NUTRITION_PLAN.md Phase 2). Everything it reads is OWNED
@@ -71,7 +72,7 @@ class GroupFeedingService {
     // A pond's count is what was STOCKED; once the farmer records deaths the count is live and no survival is assumed on top.
     const headCountIsLive = num(grp.placed_count) !== null && (num(grp.cycle_count) ?? 0) < (num(grp.placed_count) ?? 0);
 
-    const since = grp.started_at || new Date(Date.now() - 365 * 86400000).toISOString().slice(0, 10);
+    const since = grp.started_at || businessDaysFromToday(-365);
     // Feed given is counted in kg only (a migrated "Log use" row kept in bags has no kg figure - migration 063).
     const recs = await database.query(
       `SELECT record_type, record_date::text AS record_date, quantity, detail, cost
@@ -173,7 +174,7 @@ class GroupFeedingService {
     if (planned > 0) {
       const rec = await database.query(
         `SELECT record_date::text AS date, SUM(quantity) AS kg FROM farm_daily_records
-          WHERE group_id = $1 AND record_type = 'feed' AND record_date >= CURRENT_DATE - 7 AND quantity IS NOT NULL GROUP BY record_date`, [groupId]);
+          WHERE group_id = $1 AND record_type = 'feed' AND record_date >= app_today() - 7 AND quantity IS NOT NULL GROUP BY record_date`, [groupId]);
       flagged = evaluateRationFeed({ plannedKgPerDay: planned, recorded: rec.rows.map((r: any) => ({ date: String(r.date), kg: num(r.kg) || 0 })) });
     }
     await this.syncFeedFlags(groupId, flagged);

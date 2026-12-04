@@ -9,6 +9,7 @@ import animalService from '../services/AnimalService';
 import enterpriseService from '../services/EnterpriseService';
 import FarmAccessService from '../services/FarmAccessService';
 import { AppError } from '../utils/errors';
+import { businessToday } from '../utils/businessDate';
 
 const router = Router();
 
@@ -192,7 +193,7 @@ router.post('/animals/bulk-import', authMiddleware, roleMiddleware(['admin', 'fa
   const isRealDate = (v: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
   const GENDERS = ['male', 'female', 'unknown'];
   const STATUSES = ['not_bred', 'bred', 'pregnant', 'not_pregnant'];
-  const today = new Date().toISOString().slice(0, 10);
+  const today = businessToday();
   for (const [index, row] of animals.entries()) {
     const label = row?.name ? String(row.name) : `Row ${index + 2}`;
     const fail = (code: string, sentence: string, extra: { field?: string; value?: string; message?: string } = {}) => {

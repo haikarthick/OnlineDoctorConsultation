@@ -6,6 +6,7 @@ import { ChipSelect } from '../mobile/ChipSelect'
 import { NumberStepper, parseStepperValue } from '../mobile/NumberStepper'
 import { SaveState } from '../mobile/SaveState'
 import { bcsChoices, bcsScaleFor, type MissingFact, type NutritionModel } from './nutritionShared'
+import { businessToday } from '../../utils/businessDate'
 
 interface Props {
   animalId: string
@@ -42,7 +43,7 @@ export const MissingFactsCard: React.FC<Props> = ({ animalId, model, missing, on
   }, t('nutrition.errors.saveFacts'))
 
   const answered = missing.some(m => (m.key === 'weight' ? parseStepperValue(values.weight || '') !== null : !!values[m.key]))
-  const today = new Date().toISOString().slice(0, 10)
+  const today = businessToday()
 
   const field = (m: MissingFact) => {
     const label = `${t(`nutrition.facts.${m.key}`)}${m.required ? '' : ` ${t('nutrition.facts.optional')}`}`

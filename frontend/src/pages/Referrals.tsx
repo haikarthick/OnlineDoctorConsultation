@@ -7,6 +7,7 @@ import PaymentCheckout from '../components/PaymentCheckout'
 import '../styles/modules.css'
 
 import { userMessage } from '../utils/userMessage'
+import { businessToday } from '../utils/businessDate'
 /**
  * Referrals (docs/PAYMENT_MODULE_PLAN.md §4.4, D10).
  * Patients: act on offered referrals (accept / choose another doctor / refund)
@@ -296,7 +297,7 @@ const Referrals: React.FC<{ onNavigate?: (path: string) => void }> = ({ onNaviga
             <input
               type="date"
               value={slotDate}
-              min={new Date().toISOString().split('T')[0]}
+              min={businessToday()}
               onChange={(e) => { setSlotDate(e.target.value); loadSlots(targetVetIdFor(accepting), e.target.value) }}
               className="si-a01c8879"
             />

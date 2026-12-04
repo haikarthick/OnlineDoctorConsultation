@@ -1,5 +1,6 @@
 import { TFunction } from 'i18next'
 import { TimeOfDay, getDateChips, formatDateLabel } from './findDoctorShared'
+import { businessToday } from '../../utils/businessDate'
 
 interface AvailabilityPanelProps {
   selectedDate: string
@@ -50,7 +51,7 @@ export default function AvailabilityPanel({ selectedDate, timeOfDay, t, onSelect
         <input
           type="date"
           value={selectedDate}
-          min={new Date().toISOString().split('T')[0]}
+          min={businessToday()}
           onChange={e => onSelectDate(e.target.value)}
           className="si-4efb60c9"
         />

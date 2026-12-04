@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { useSettings } from '../../context/SettingsContext'
 import { userMessage } from '../../utils/userMessage'
+import { businessToday } from '../../utils/businessDate'
 
 interface Doctor { userId: string; firstName?: string; lastName?: string; clinicName?: string }
 interface DayOff { id: string; overrideDate: string; overrideType: 'unavailable' | 'custom_hours'; reason?: string }
@@ -46,7 +47,7 @@ export default function HolidayManagement() {
     if (!doctorId) { setDaysOff([]); return }
     setLoading(true)
     try {
-      const today = new Date().toISOString().split('T')[0]
+      const today = businessToday()
       const res: any = await apiService.listDateOverrides(doctorId, today)
       setDaysOff((res?.data || []).filter((d: DayOff) => d.overrideType === 'unavailable'))
     } catch (err) {

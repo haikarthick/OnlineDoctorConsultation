@@ -1,3 +1,4 @@
+import { businessToday, businessDaysFromToday } from '../../utils/businessDate'
 export interface Animal {
   id: string
   name: string
@@ -67,13 +68,11 @@ export function speciesEmoji(species: string): string {
 }
 
 export function todayISO(): string {
-  return new Date().toISOString().split('T')[0]
+  return businessToday()
 }
 
 export function tomorrowISO(): string {
-  const d = new Date()
-  d.setDate(d.getDate() + 1)
-  return d.toISOString().split('T')[0]
+  return businessDaysFromToday(1)
 }
 
 export const DEFAULT_FORM: ConsentFormState = {

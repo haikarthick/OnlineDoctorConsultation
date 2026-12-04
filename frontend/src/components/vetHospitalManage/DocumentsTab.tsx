@@ -2,6 +2,7 @@ import React from 'react'
 import type { HospitalDocument } from '../../types'
 import { DOC_LABELS, REQUIRED_DOC_TYPES, EXPIRY_DOC_TYPES } from '../../types'
 import type { DocType } from '../../types/hospital'
+import { businessToday } from '../../utils/businessDate'
 
 interface Props {
   userRole: string | undefined
@@ -92,7 +93,7 @@ const DocumentsTab: React.FC<Props> = ({ userRole, documents, docUploading, docE
                       type="date"
                       className="doc-expiry-input"
                       value={expiryDates[dt] || ''}
-                      min={new Date().toISOString().split('T')[0]}
+                      min={businessToday()}
                       onChange={e => onExpiryChange(dt, e.target.value)}
                     />
                   </div>

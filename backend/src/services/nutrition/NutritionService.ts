@@ -19,6 +19,7 @@ import { missingFacts, canCalculate, type AnimalFacts } from './engine/facts';
 import { companionEnergy, EnergyInputError, type EnergyFactorRow, type CompanionEnergyResult } from './engine/companionEnergy';
 import { portions, type PortionFood, type PortionResult } from './engine/portions';
 import { evaluateRisks, evaluateRationFeed, matchesUnsafe, type RiskFlag } from './engine/rules';
+import { businessToday, businessDaysFromToday } from '../../utils/businessDate';
 
 /**
  * The nutrition module's business logic (docs/NUTRITION_PLAN.md). Rules it keeps:
@@ -48,7 +49,7 @@ export interface PlanInput {
 const FACT_KEYS = ['dateOfBirth', 'gender', 'isNeutered', 'activityLevel', 'housing'] as const;
 type FactKey = typeof FACT_KEYS[number];
 
-const todayIso = (): string => new Date().toISOString().slice(0, 10);
+const todayIso = (): string => businessToday();
 const num = (v: unknown): number | null => (v === null || v === undefined || v === '' ? null : Number.isFinite(Number(v)) ? Number(v) : null);
 
 class NutritionService {
@@ -290,7 +291,7 @@ class NutritionService {
           WHERE animal_id = $1 AND record_type = 'diagnosis' AND status = 'active' ORDER BY created_at DESC LIMIT 100`, [animalId]),
       database.query(
         `SELECT test_name, is_abnormal FROM lab_results
-          WHERE animal_id = $1 AND is_abnormal = true AND test_date >= CURRENT_DATE - 180 ORDER BY test_date DESC LIMIT 100`, [animalId]),
+          WHERE animal_id = $1 AND is_abnormal = true AND test_date >= app_today() - 180 ORDER BY test_date DESC LIMIT 100`, [animalId]),
     ]);
     return detectConditions({
       diagnoses: dx.rows.map((r: any) => ({ title: r.title, content: r.content, tags: r.tags, severity: r.severity })),
@@ -472,7 +473,7 @@ class NutritionService {
       groupId: p.group_id || undefined,
       medications,
       instructions: note ? `${summary}\n${note}` : summary,
-      validUntil: new Date(Date.now() + days * 86400000).toISOString().slice(0, 10),
+      validUntil: businessDaysFromToday(days),
     } as any, isVet ? 'veterinarian' : 'admin');
     if (p.status === 'draft') await database.transaction(async (client: any) => this.activateDraft(client, p));
     await database.query(
@@ -620,7 +621,7 @@ class NutritionService {
     const fedOn = input.fedOn || todayIso();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(fedOn)) throw new CodedError(400, 'NUT_THAT_DATE_IS_NOT_VALID', 'That date is not valid.');
     const latest = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
-    const earliest = new Date(Date.now() - 31 * 86400000).toISOString().slice(0, 10);
+    const earliest = businessDaysFromToday(-31);
     if (fedOn > latest) throw new CodedError(400, 'NUT_THAT_DATE_IS_IN_THE', 'That date is in the future. Choose today or an earlier day.');
     if (fedOn < earliest) throw new CodedError(400, 'NUT_FEEDING_CAN_BE_RECORDED_FOR', 'Feeding can be recorded for the last 30 days only.');
 
@@ -689,7 +690,7 @@ class NutritionService {
       `SELECT l.id, l.label, l.kind, l.amount_g, l.kcal, l.fed_on::text AS fed_on, l.fed_at, l.recorded_by,
               COALESCE(u.first_name || ' ' || u.last_name, '') AS recorded_by_name
          FROM nutrition_feeding_logs l LEFT JOIN users u ON u.id = l.recorded_by
-        WHERE l.animal_id = $1 AND l.fed_on >= CURRENT_DATE - ($2::int - 1)
+        WHERE l.animal_id = $1 AND l.fed_on >= app_today() - ($2::int - 1)
         ORDER BY l.fed_on DESC, l.fed_at DESC LIMIT 500`,
       [animalId, span]
     );
@@ -703,13 +704,13 @@ class NutritionService {
   async feedingSummary(animalId: string): Promise<{ today: { mealKcal: number; treatKcal: number; entries: number }; last7: { mealKcal: number; treatKcal: number; days: number } }> {
     const r = await database.query(
       `SELECT
-         COALESCE(SUM(kcal) FILTER (WHERE fed_on = CURRENT_DATE AND kind = 'meal'), 0)  AS today_meal,
-         COALESCE(SUM(kcal) FILTER (WHERE fed_on = CURRENT_DATE AND kind = 'treat'), 0) AS today_treat,
-         COUNT(*) FILTER (WHERE fed_on = CURRENT_DATE)                                    AS today_entries,
+         COALESCE(SUM(kcal) FILTER (WHERE fed_on = app_today() AND kind = 'meal'), 0)  AS today_meal,
+         COALESCE(SUM(kcal) FILTER (WHERE fed_on = app_today() AND kind = 'treat'), 0) AS today_treat,
+         COUNT(*) FILTER (WHERE fed_on = app_today())                                    AS today_entries,
          COALESCE(SUM(kcal) FILTER (WHERE kind = 'meal'), 0)                              AS week_meal,
          COALESCE(SUM(kcal) FILTER (WHERE kind = 'treat'), 0)                             AS week_treat,
          COUNT(DISTINCT fed_on)                                                           AS week_days
-       FROM nutrition_feeding_logs WHERE animal_id = $1 AND fed_on >= CURRENT_DATE - 6`,
+       FROM nutrition_feeding_logs WHERE animal_id = $1 AND fed_on >= app_today() - 6`,
       [animalId]
     );
     const x = r.rows[0] || {};
@@ -851,7 +852,7 @@ class NutritionService {
     if (!planned || planned <= 0) return [];
     const rec = await database.query(
       `SELECT record_date::text AS date, SUM(quantity) AS kg FROM farm_daily_records
-        WHERE animal_id = $1 AND record_type = 'feed' AND record_date >= CURRENT_DATE - 7 AND quantity IS NOT NULL GROUP BY record_date`, [animalId]);
+        WHERE animal_id = $1 AND record_type = 'feed' AND record_date >= app_today() - 7 AND quantity IS NOT NULL GROUP BY record_date`, [animalId]);
     return evaluateRationFeed({ plannedKgPerDay: planned, recorded: rec.rows.map((r: any) => ({ date: String(r.date), kg: num(r.kg) || 0 })) });
   }
 
@@ -939,7 +940,7 @@ class NutritionService {
       this.listAnimals(caller, { filter: 'no_plan', limit: 1 }),
       database.query(
         `SELECT SUM(r.cost) AS cost, COUNT(*) AS n FROM farm_daily_records r
-          WHERE r.record_type = 'feed' AND r.record_date = CURRENT_DATE
+          WHERE r.record_type = 'feed' AND r.record_date = app_today()
             AND r.enterprise_id IN (SELECT id FROM enterprises WHERE owner_id = $1
                                     UNION SELECT enterprise_id FROM enterprise_members WHERE user_id = $1 AND is_active = true)`, [caller.userId]),
     ]);

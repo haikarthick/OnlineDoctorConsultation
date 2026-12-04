@@ -4,6 +4,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { NotFoundError, ValidationError } from '../utils/errors';
 import { SECRET_KEYS as SECRET_SETTING_KEYS } from './sms/SmsConfig';
 import logger from '../utils/logger';
+import { BUSINESS_TZ_KEY, isTimeZone, setBusinessTimeZone } from '../utils/businessDate';
 
 class AdminService {
   async getDashboardStats(): Promise<AdminDashboardStats> {
@@ -420,6 +421,9 @@ class AdminService {
     if (SECRET_SETTING_KEYS.includes(key)) {
       throw new ValidationError('This value is a secret. Change it in Admin > SMS Settings.');
     }
+    if (key === BUSINESS_TZ_KEY && !isTimeZone(value)) {
+      throw new ValidationError('Choose a time zone from the list.');
+    }
     const now = new Date();
     // Try update first
     let result = await database.query(
@@ -439,6 +443,7 @@ class AdminService {
       );
     }
 
+    if (key === BUSINESS_TZ_KEY) setBusinessTimeZone(value);
     logger.info('System setting updated', { key, updatedBy });
     return result.rows[0];
   }

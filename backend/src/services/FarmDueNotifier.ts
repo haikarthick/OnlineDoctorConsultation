@@ -4,6 +4,7 @@ import FarmDueService, { DueItem } from './FarmDueService';
 import NotificationService from './NotificationService';
 import { isFarmRecordsEnabled } from './farmRecords/FarmRecordsConfig';
 import WithdrawalService from './withdrawal/WithdrawalService';
+import { businessToday } from '../utils/businessDate';
 
 /**
  * Daily reminder to the people who run a farm: what is coming up in the next few days (expected births,
@@ -68,7 +69,7 @@ class FarmDueNotifier {
     for (const w of endingTomorrow) sent += await this.remindWithdrawalEnd(w, people.rows.map((p: any) => p.user_id));
     if (urgent.length === 0) return sent;
     const { title, message } = summarise(urgent);
-    const key = `farm-due:${enterpriseId}:${new Date().toISOString().slice(0, 10)}`;
+    const key = `farm-due:${enterpriseId}:${businessToday()}`;
     for (const p of people.rows) {
       // Once per person per farm per day, however often the job runs.
       const already = await database.query(

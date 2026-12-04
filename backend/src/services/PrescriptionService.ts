@@ -6,6 +6,7 @@ import { Prescription, CreatePrescriptionDTO, Medication } from '../models/types
 import { CodedError, NotFoundError } from '../utils/errors';
 import logger from '../utils/logger';
 import { vetClientSql, liveBookingSql, grantingConsultationSql } from './vetClientRule';
+import { businessToday, businessDaysFromToday } from '../utils/businessDate';
 
 class PrescriptionService {
   async createPrescription(veterinarianId: string, data: CreatePrescriptionDTO, vetRole?: string): Promise<Prescription> {
@@ -126,13 +127,13 @@ class PrescriptionService {
     if (data.courseStartOn) {
       const t = Date.parse(data.courseStartOn);
       if (Number.isNaN(t)) throw new CodedError(400, 'RX_START_INVALID', 'The course start day is not a valid date.');
-      const days = Math.round((t - Date.parse(new Date().toISOString().slice(0, 10))) / 86400000);
+      const days = Math.round((t - Date.parse(businessToday())) / 86400000);
       if (days < -30 || days > 14) throw new CodedError(400, 'RX_START_RANGE', 'The course start day must be within the last 30 days or the next 14 days.');
       courseStartOn = data.courseStartOn;
     }
 
     // Default validUntil to 30 days from now if not provided
-    const validUntil = data.validUntil || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+    const validUntil = data.validUntil || businessDaysFromToday(30);
 
     // Auto-assign primary pharmacy if network prescription
     let targetPharmacyId: string | null = null;

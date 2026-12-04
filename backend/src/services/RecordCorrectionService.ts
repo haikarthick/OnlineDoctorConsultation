@@ -113,7 +113,7 @@ class RecordCorrectionService {
       // The dose this entry satisfied is owed again: the schedule row reopens (overdue when its date has passed).
       const re = await database.query(
         `UPDATE vaccine_schedule
-            SET status = CASE WHEN due_date < CURRENT_DATE THEN 'overdue' ELSE 'pending' END,
+            SET status = CASE WHEN due_date < app_today() THEN 'overdue' ELSE 'pending' END,
                 vaccination_record_id = NULL, administered_at = NULL, reminder_sent = false, updated_at = NOW()
           WHERE vaccination_record_id = $1 AND status = 'administered'`,
         [id]

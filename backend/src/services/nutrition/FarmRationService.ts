@@ -12,6 +12,7 @@ import { ageInMonths } from './engine/facts';
 import { matchesUnsafe } from './engine/rules';
 import { balanceRuminantRation, type FeedOption, type RuminantRequirements, type RuminantState } from './engine/ruminantRation';
 import { balanceEquineRation, type EquineFeedOption, type EquineRequirements, type EquineWork } from './engine/equineRation';
+import { businessToday } from '../../utils/businessDate';
 
 /**
  * Farm rations (docs/NUTRITION_PLAN.md Phase 2) - least-cost mixes of the farm's own feeds, for:
@@ -170,12 +171,12 @@ class FarmRationService {
       database.query(
         `SELECT AVG(day_total) AS litres FROM (
            SELECT record_date, SUM(quantity) AS day_total FROM farm_daily_records
-            WHERE animal_id = $1 AND record_type = 'milk' AND record_date >= CURRENT_DATE - 7 AND quantity IS NOT NULL
+            WHERE animal_id = $1 AND record_type = 'milk' AND record_date >= app_today() - 7 AND quantity IS NOT NULL
             GROUP BY record_date) d`, [animalId]),
       database.query(`SELECT dry_off_date::text AS dry_off FROM animals WHERE id = $1`, [animalId]),
     ]);
     const recorded = num(milk.rows[0]?.litres);
-    const driedOff = !!prof.rows[0]?.dry_off && prof.rows[0].dry_off <= new Date().toISOString().slice(0, 10);
+    const driedOff = !!prof.rows[0]?.dry_off && prof.rows[0].dry_off <= businessToday();
     const dueMonths = facts.expectedDueDate ? (new Date(facts.expectedDueDate).getTime() - Date.now()) / (30.4 * 86400000) : null;
     return {
       kind: 'animal', id: animalId, name: access.animal.name, model: facts.model, speciesCode: facts.speciesCode,
@@ -214,17 +215,17 @@ class FarmRationService {
                   AVG(a.avg_daily_milk_litres) FILTER (WHERE a.avg_daily_milk_litres > 0) AS avg_milk,
                   MIN(a.expected_due_date)::text AS due,
                   AVG(EXTRACT(EPOCH FROM (NOW() - a.date_of_birth::timestamp)) / (86400 * 30.4)) AS avg_age_months,
-                  COUNT(*) FILTER (WHERE a.expected_due_date BETWEEN CURRENT_DATE - 15 AND CURRENT_DATE + 62) AS near_calving,
-                  COUNT(*) FILTER (WHERE a.dry_off_date IS NOT NULL AND a.dry_off_date <= CURRENT_DATE) AS dried,
+                  COUNT(*) FILTER (WHERE a.expected_due_date BETWEEN app_today() - 15 AND app_today() + 62) AS near_calving,
+                  COUNT(*) FILTER (WHERE a.dry_off_date IS NOT NULL AND a.dry_off_date <= app_today()) AS dried,
                   COUNT(*) FILTER (WHERE a.avg_daily_milk_litres > 0 OR a.id IN (
-                    SELECT animal_id FROM farm_daily_records WHERE record_type = 'milk' AND record_date >= CURRENT_DATE - 7 AND quantity > 0 AND animal_id IS NOT NULL)) AS milking
+                    SELECT animal_id FROM farm_daily_records WHERE record_type = 'milk' AND record_date >= app_today() - 7 AND quantity > 0 AND animal_id IS NOT NULL)) AS milking
              FROM animals a WHERE a.group_id = g.id AND a.is_active = true
          ) m ON true
          LEFT JOIN LATERAL (
            SELECT AVG(per_animal) AS recorded_milk FROM (
              SELECT AVG(day_total) AS per_animal FROM (
                SELECT animal_id, record_date, SUM(quantity) AS day_total FROM farm_daily_records
-                WHERE record_type = 'milk' AND record_date >= CURRENT_DATE - 7 AND quantity IS NOT NULL
+                WHERE record_type = 'milk' AND record_date >= app_today() - 7 AND quantity IS NOT NULL
                   AND animal_id IN (SELECT id FROM animals WHERE group_id = g.id AND is_active = true)
                 GROUP BY animal_id, record_date) d
              GROUP BY animal_id) p

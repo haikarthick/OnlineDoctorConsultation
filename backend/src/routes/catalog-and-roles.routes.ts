@@ -24,6 +24,7 @@ import {
   createMasterMarketplaceCategorySchema, updateMasterMarketplaceCategorySchema,
   createMasterMarketplaceConditionSchema, updateMasterMarketplaceConditionSchema,
 } from '../middleware/validation';
+import { businessToday } from '../utils/businessDate';
 
 const router = Router();
 
@@ -311,7 +312,7 @@ router.patch('/vaccine-schedule/:scheduleId/administer', authMiddleware, require
   const { vaccinationRecordId, administeredAt } = req.body;
   if (!vaccinationRecordId) return res.status(400).json({ success: false, message: 'vaccinationRecordId required' });
   await VaccineScheduleService.markDoseAdministered(
-    req.params.scheduleId, vaccinationRecordId, administeredAt || new Date().toISOString().split('T')[0]
+    req.params.scheduleId, vaccinationRecordId, administeredAt || businessToday()
   );
   res.json({ success: true, message: 'Dose marked administered' });
 }));

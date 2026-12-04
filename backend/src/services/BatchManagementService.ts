@@ -73,7 +73,7 @@ export class BatchManagementService {
       await client.query(
         `INSERT INTO group_cycles (id, group_id, cycle_number, name, species, breed,
                                    placed_count, current_count, started_at, notes, created_by, age_at_placement_days)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$7,COALESCE($8::date, CURRENT_DATE),$9,$10,$11)`,
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$7,COALESCE($8::date, app_today()),$9,$10,$11)`,
         [cycleId, data.groupId, nextNumber.rows[0].n, data.name || null, data.species || null,
          data.breed || null, data.placedCount, data.startedAt || null, data.notes || null, data.userId,
          Number.isFinite(Number(data.ageAtPlacementDays)) && Number(data.ageAtPlacementDays) >= 0 ? Math.round(Number(data.ageAtPlacementDays)) : null]
@@ -82,7 +82,7 @@ export class BatchManagementService {
       if (data.placedCount > 0) {
         await client.query(
           `INSERT INTO group_population_events (group_id, cycle_id, event_type, quantity, event_date, reason, recorded_by)
-           VALUES ($1,$2,'placement',$3,COALESCE($4::date, CURRENT_DATE),$5,$6)`,
+           VALUES ($1,$2,'placement',$3,COALESCE($4::date, app_today()),$5,$6)`,
           [data.groupId, cycleId, data.placedCount, data.startedAt || null, 'Cycle opened', data.userId]
         );
         await client.query(
@@ -120,7 +120,7 @@ export class BatchManagementService {
       if (remaining > 0) {
         await client.query(
           `INSERT INTO group_population_events (group_id, cycle_id, event_type, quantity, event_date, reason, recorded_by)
-           VALUES ($1,$2,'transfer_out',$3,CURRENT_DATE,$4,$5)`,
+           VALUES ($1,$2,'transfer_out',$3,app_today(),$4,$5)`,
           [cycle.group_id, cycleId, -remaining, reason || 'Cycle closed', userId]
         );
         await client.query(
@@ -130,7 +130,7 @@ export class BatchManagementService {
       }
 
       await client.query(
-        `UPDATE group_cycles SET status = 'closed', ended_at = CURRENT_DATE, current_count = 0, updated_at = NOW()
+        `UPDATE group_cycles SET status = 'closed', ended_at = app_today(), current_count = 0, updated_at = NOW()
           WHERE id = $1`, [cycleId]
       );
       // A cycle-bound sharing with a hospital network ends with the cycle (the next cycle needs a new code from the owner).
@@ -138,7 +138,7 @@ export class BatchManagementService {
 
       // Everyone still in the batch stops being a member when the population leaves.
       await client.query(
-        `UPDATE animal_group_memberships SET left_at = CURRENT_DATE, exit_reason = 'cycle_closed'
+        `UPDATE animal_group_memberships SET left_at = app_today(), exit_reason = 'cycle_closed'
           WHERE cycle_id = $1 AND left_at IS NULL`, [cycleId]
       );
 
@@ -248,7 +248,7 @@ export class BatchManagementService {
       await client.query(
         `INSERT INTO group_population_events
            (group_id, cycle_id, event_type, quantity, event_date, reason, source_ref, recorded_by)
-         VALUES ($1,$2,$3,$4,COALESCE($5::date, CURRENT_DATE),$6,$7,$8)`,
+         VALUES ($1,$2,$3,$4,COALESCE($5::date, app_today()),$6,$7,$8)`,
         [data.groupId, cycleId, data.eventType, signed, data.eventDate || null,
          data.reason || null, data.sourceRef || null, data.userId]
       );
@@ -441,7 +441,7 @@ export class BatchManagementService {
          JOIN animal_group_memberships m
            ON m.cycle_id = mr.cycle_id
           AND m.animal_id = $1
-          AND mr.event_date BETWEEN m.joined_at AND COALESCE(m.left_at, CURRENT_DATE)
+          AND mr.event_date BETWEEN m.joined_at AND COALESCE(m.left_at, app_today())
          JOIN animal_groups ag ON ag.id = mr.group_id
         WHERE mr.group_id IS NOT NULL
 
@@ -489,7 +489,7 @@ export class BatchManagementService {
 
     await database.query(
       `INSERT INTO animal_group_memberships (animal_id, group_id, cycle_id, joined_at)
-       VALUES ($1,$2,$3,COALESCE($4::date, CURRENT_DATE))`,
+       VALUES ($1,$2,$3,COALESCE($4::date, app_today()))`,
       [animalId, groupId, cycleId, start]
     );
     logger.info('Batch membership opened', { animalId, groupId, cycleId });
@@ -541,13 +541,13 @@ export class BatchManagementService {
         );
         await client.query(
           `INSERT INTO animal_group_memberships (animal_id, group_id, cycle_id, joined_at)
-           VALUES ($1,$2,$3,COALESCE($4::date, CURRENT_DATE))`,
+           VALUES ($1,$2,$3,COALESCE($4::date, app_today()))`,
           [data.animalId, data.groupId, cycleId, start.rows[0]?.started_at || null]
         );
       }
       await client.query(
         `UPDATE animal_group_memberships
-            SET left_at = CURRENT_DATE, exit_reason = 'promoted'
+            SET left_at = app_today(), exit_reason = 'promoted'
           WHERE animal_id = $1 AND group_id = $2 AND left_at IS NULL`,
         [data.animalId, data.groupId]
       );
@@ -561,7 +561,7 @@ export class BatchManagementService {
       await client.query(
         `INSERT INTO group_population_events
            (group_id, cycle_id, event_type, quantity, event_date, reason, source_ref, recorded_by)
-         VALUES ($1,$2,'promotion',-1,CURRENT_DATE,$3,$4,$5)`,
+         VALUES ($1,$2,'promotion',-1,app_today(),$3,$4,$5)`,
         [data.groupId, cycleId, data.reason || 'Promoted to individual tracking',
          `animal:${data.animalId}`, data.userId]
       );

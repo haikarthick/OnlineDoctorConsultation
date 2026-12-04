@@ -2,6 +2,7 @@ import { v4 as uuidv4 } from 'uuid';
 import database from '../utils/database';
 import { DatabaseError, NotFoundError, ValidationError } from '../utils/errors';
 import logger from '../utils/logger';
+import { businessToday, businessDate } from '../utils/businessDate';
 
 // ─── Interfaces ──────────────────────────────────────────────
 export interface TreatmentCampaign {
@@ -198,8 +199,8 @@ export class TreatmentCampaignService {
       );
       const cycleId = cycle.rows[0]?.id || null;
       const head = camp.completed_count || camp.target_count || null;
-      const when = camp.completed_at ? new Date(camp.completed_at).toISOString().slice(0, 10)
-                                     : new Date().toISOString().slice(0, 10);
+      const when = camp.completed_at ? businessDate(camp.completed_at)
+                                     : businessToday();
 
       if (isVaccination) {
         await database.query(

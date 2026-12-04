@@ -1,5 +1,6 @@
 import database from '../utils/database';
 import logger from '../utils/logger';
+import { businessToday } from '../utils/businessDate';
 
 class FinancialService {
 
@@ -10,7 +11,7 @@ class FinancialService {
         payment_method, vendor, invoice_number, tags, notes)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING *`,
       [data.enterpriseId, data.recordType, data.category, data.description || null,
-       data.amount, data.currency || 'USD', data.transactionDate || new Date().toISOString().split('T')[0],
+       data.amount, data.currency || 'USD', data.transactionDate || businessToday(),
        data.referenceId || null, data.referenceType || null,
        data.animalId || null, data.groupId || null, data.recordedBy,
        data.paymentMethod || null, data.vendor || null, data.invoiceNumber || null,

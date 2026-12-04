@@ -282,7 +282,7 @@ async function runPharmacyStockAlerts(): Promise<void> {
          SELECT pharmacy_id, COUNT(*) AS expiring_count
          FROM pharmacy_inventory
          WHERE is_active = true AND expiry_date IS NOT NULL
-           AND expiry_date <= CURRENT_DATE + INTERVAL '30 days' AND expiry_date >= CURRENT_DATE
+           AND expiry_date <= app_today() + INTERVAL '30 days' AND expiry_date >= app_today()
          GROUP BY pharmacy_id
        )
        SELECT hp.id AS pharmacy_id, hp.network_id, hp.pharmacy_name,

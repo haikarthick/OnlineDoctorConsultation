@@ -153,7 +153,7 @@ class FeedInventoryService {
         await client.query(
           `INSERT INTO financial_records (enterprise_id, record_type, category, description, amount, currency, transaction_date,
                                           reference_id, reference_type, recorded_by, vendor)
-           VALUES ($1, 'expense', 'feed', $2, $3, $4, CURRENT_DATE, $5, 'feed_restock', $6, $7)`,
+           VALUES ($1, 'expense', 'feed', $2, $3, $4, app_today(), $5, 'feed_restock', $6, $7)`,
           [f.enterprise_id, `${f.feed_name}: ${qty} ${f.unit}`.slice(0, 500), Math.round(qty * price * 100) / 100,
            String(cur.rows[0]?.value || 'INR').slice(0, 3), id, userId, input.supplier || null]
         );
@@ -209,19 +209,19 @@ class FeedInventoryService {
       database.query(
         `SELECT COALESCE(fi.feed_type, 'home_grown') AS feed_type, SUM(CASE WHEN r.unit = 'kg' THEN r.quantity ELSE 0 END) AS total_kg, SUM(COALESCE(r.cost, 0)) AS total_cost
            FROM farm_daily_records r LEFT JOIN feed_inventory fi ON fi.id = r.feed_id
-          WHERE r.enterprise_id = $1 AND r.record_type = 'feed' AND r.record_date > CURRENT_DATE - 30
+          WHERE r.enterprise_id = $1 AND r.record_type = 'feed' AND r.record_date > app_today() - 30
           GROUP BY 1 ORDER BY total_cost DESC, total_kg DESC`, [enterpriseId]),
       database.query(
         `SELECT r.record_date::text AS day, SUM(CASE WHEN r.unit = 'kg' THEN r.quantity ELSE 0 END) AS total_kg, SUM(COALESCE(r.cost, 0)) AS total_cost
            FROM farm_daily_records r
-          WHERE r.enterprise_id = $1 AND r.record_type = 'feed' AND r.record_date > CURRENT_DATE - 30
+          WHERE r.enterprise_id = $1 AND r.record_type = 'feed' AND r.record_date > app_today() - 30
           GROUP BY r.record_date ORDER BY r.record_date`, [enterpriseId]),
       database.query(
         `SELECT COALESCE(SUM(current_stock * cost_per_unit), 0) AS total_value FROM feed_inventory WHERE enterprise_id = $1 AND is_active = true`, [enterpriseId]),
       // Feed recorded in a unit that is not a weight (an old log in bags with no kg per bag): never dropped from the report, listed by its own unit.
       database.query(
         `SELECT r.unit, SUM(r.quantity) AS quantity FROM farm_daily_records r
-          WHERE r.enterprise_id = $1 AND r.record_type = 'feed' AND r.unit IS NOT NULL AND r.unit <> 'kg' AND r.record_date > CURRENT_DATE - 30
+          WHERE r.enterprise_id = $1 AND r.record_type = 'feed' AND r.unit IS NOT NULL AND r.unit <> 'kg' AND r.record_date > app_today() - 30
           GROUP BY r.unit ORDER BY r.unit`, [enterpriseId]),
     ]);
     return {
