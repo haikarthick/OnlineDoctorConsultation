@@ -13,6 +13,7 @@ import StaffWorkflowController from '../controllers/StaffWorkflowController';
 import Tier2Controller from '../controllers/Tier2Controller';
 import Tier3Controller from '../controllers/Tier3Controller';
 import Tier4Controller from '../controllers/Tier4Controller';
+import { sendCaughtError } from '../utils/errorHandler';
 import {
   updateNetworkRolePermissionSchema, resetNetworkRolePermissionsSchema,
   createObservationSchema, resolveObservationSchema,
@@ -69,7 +70,7 @@ router.get('/hospital-networks/:id/roles', authMiddleware, requireNetworkAccess(
     const roles = await NetworkRolePermissionService.getNetworkRoles(req.params.id);
     res.json({ success: true, data: roles });
   } catch (err: any) {
-    res.status(500).json({ success: false, error: err.message });
+    sendCaughtError(res, err);
   }
 }));
 
@@ -106,7 +107,7 @@ router.put('/hospital-networks/:id/roles/:roleKey', authMiddleware, requireNetwo
     });
     res.json({ success: true, message: 'Custom role updated' });
   } catch (err: any) {
-    res.status(500).json({ success: false, error: err.message });
+    sendCaughtError(res, err);
   }
 }));
 
@@ -117,7 +118,7 @@ router.delete('/hospital-networks/:id/roles/:roleKey', authMiddleware, requireNe
     await NetworkRolePermissionService.deactivateCustomRole(req.params.id, req.params.roleKey);
     res.json({ success: true, message: 'Custom role deactivated' });
   } catch (err: any) {
-    res.status(500).json({ success: false, error: err.message });
+    sendCaughtError(res, err);
   }
 }));
 

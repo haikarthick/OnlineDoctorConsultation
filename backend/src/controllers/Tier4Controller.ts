@@ -16,6 +16,7 @@ import enterpriseService from '../services/EnterpriseService';
 import FarmAccessService from '../services/FarmAccessService';
 import { ForbiddenError } from '../utils/errors';
 import logger from '../utils/logger';
+import { sendCaughtError } from '../utils/errorHandler';
 
 async function ensureAccess(req: Request, res: Response, enterpriseId: string): Promise<boolean> {
   // One rule for every farm screen (services/FarmAccessService.ts): a viewer only looks.
@@ -40,7 +41,7 @@ class Tier4Controller {
       const userId = (req as any).userId;
       const data = await aiCopilotService.listSessions(userId, req.query);
       res.json({ data });
-    } catch (err: any) { logger.error('listChatSessions failed', { error: err.message, userId: (req as any).userId }); res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { logger.error('listChatSessions failed', { error: err.message, userId: (req as any).userId }); sendCaughtError(res, err); }
   }
 
   async createChatSession(req: Request, res: Response) {
@@ -48,7 +49,7 @@ class Tier4Controller {
       const userId = (req as any).userId;
       const data = await aiCopilotService.createSession({ ...req.body, userId });
       res.status(201).json({ data });
-    } catch (err: any) { logger.error('createChatSession failed', { error: err.message, userId: (req as any).userId, body: req.body }); res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { logger.error('createChatSession failed', { error: err.message, userId: (req as any).userId, body: req.body }); sendCaughtError(res, err); }
   }
 
   async getChatSession(req: Request, res: Response) {
@@ -56,21 +57,21 @@ class Tier4Controller {
       const data = await aiCopilotService.getSession(req.params.id);
       if (!data) return res.status(404).json({ error: { message: 'Session not found' } });
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async deleteChatSession(req: Request, res: Response) {
     try {
       await aiCopilotService.deleteSession(req.params.id);
       res.json({ data: { success: true } });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async listChatMessages(req: Request, res: Response) {
     try {
       const data = await aiCopilotService.listMessages(req.params.sessionId);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async sendChatMessage(req: Request, res: Response) {
@@ -78,21 +79,21 @@ class Tier4Controller {
       const userId = (req as any).userId;
       const data = await aiCopilotService.sendMessage(req.params.sessionId, userId, req.body.content);
       res.status(201).json({ data });
-    } catch (err: any) { logger.error('sendChatMessage failed', { error: err.message, sessionId: req.params.sessionId }); res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { logger.error('sendChatMessage failed', { error: err.message, sessionId: req.params.sessionId }); sendCaughtError(res, err); }
   }
 
   async checkDrugInteractions(req: Request, res: Response) {
     try {
       const data = await aiCopilotService.checkDrugInteractions(req.body.drugs || []);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async analyzeSymptoms(req: Request, res: Response) {
     try {
       const data = await aiCopilotService.analyzeSymptoms(req.body.symptoms || [], req.body.species);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async analyzeScan(req: Request, res: Response) {
@@ -111,7 +112,7 @@ class Tier4Controller {
       };
       const data = await aiCopilotService.analyzeScan(imageBase64, mimeType, context);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   // ═══════════════════ Digital Twin & Simulator ═══════════════════
@@ -122,7 +123,7 @@ class Tier4Controller {
       if (!await ensureAccess(req, res, enterpriseId)) return;
       const data = await digitalTwinService.listTwins(enterpriseId, req.query);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async createDigitalTwin(req: Request, res: Response) {
@@ -130,21 +131,21 @@ class Tier4Controller {
       const userId = (req as any).userId;
       const data = await digitalTwinService.createTwin({ ...req.body, enterpriseId: req.params.enterpriseId, createdBy: userId });
       res.status(201).json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async updateDigitalTwin(req: Request, res: Response) {
     try {
       const data = await digitalTwinService.updateTwin(req.params.id, req.body);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async deleteDigitalTwin(req: Request, res: Response) {
     try {
       await digitalTwinService.deleteTwin(req.params.id);
       res.json({ data: { success: true } });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async listSimulations(req: Request, res: Response) {
@@ -153,7 +154,7 @@ class Tier4Controller {
       if (!await ensureAccess(req, res, enterpriseId)) return;
       const data = await digitalTwinService.listSimulations(enterpriseId, req.query);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async runSimulation(req: Request, res: Response) {
@@ -161,7 +162,7 @@ class Tier4Controller {
       const userId = (req as any).userId;
       const data = await digitalTwinService.runSimulation({ ...req.body, enterpriseId: req.params.enterpriseId, createdBy: userId });
       res.status(201).json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async getSimulation(req: Request, res: Response) {
@@ -169,14 +170,14 @@ class Tier4Controller {
       const data = await digitalTwinService.getSimulation(req.params.id);
       if (!data) return res.status(404).json({ error: { message: 'Simulation not found' } });
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async deleteSimulation(req: Request, res: Response) {
     try {
       await digitalTwinService.deleteSimulation(req.params.id);
       res.json({ data: { success: true } });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async getDigitalTwinDashboard(req: Request, res: Response) {
@@ -185,7 +186,7 @@ class Tier4Controller {
       if (!await ensureAccess(req, res, enterpriseId)) return;
       const data = await digitalTwinService.getDashboard(enterpriseId);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   // ═══════════════════ Public Marketplace (no auth) ═══════════════════
@@ -194,7 +195,7 @@ class Tier4Controller {
     try {
       const data = await marketplaceService.listPublicListings(req.query);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async publicGetMarketplaceListing(req: Request, res: Response) {
@@ -202,14 +203,14 @@ class Tier4Controller {
       const data = await marketplaceService.getPublicListing(req.params.id);
       if (!data) return res.status(404).json({ error: { message: 'Listing not found' } });
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async publicGetMarketplaceStats(req: Request, res: Response) {
     try {
       const data = await marketplaceService.getPublicStats();
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   // ═══════════════════ Marketplace & Auctions ═══════════════════
@@ -222,7 +223,7 @@ class Tier4Controller {
       const { includeUnapproved: _ignored, ...filters } = req.query as any;
       const data = await marketplaceService.listListings(filters, userId, isAdmin);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async getMarketplaceListing(req: Request, res: Response) {
@@ -232,7 +233,7 @@ class Tier4Controller {
       const data = await marketplaceService.getListing(req.params.id, userId, isAdmin);
       if (!data) return res.status(404).json({ error: { message: 'Listing not found' } });
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async createMarketplaceListing(req: Request, res: Response) {
@@ -243,7 +244,7 @@ class Tier4Controller {
     } catch (err: any) {
       // A withdrawal warning is answered in words (the screen asks the seller to confirm), not as a server error.
       if (err instanceof WithdrawalConfirmError) { res.status(409).json({ success: false, message: err.message, error: { message: err.message, code: err.errorCode, params: err.params } }); return; }
-      res.status(500).json({ error: { message: err.message } });
+      sendCaughtError(res, err);
     }
   }
 
@@ -275,7 +276,7 @@ class Tier4Controller {
     try {
       const data = await marketplaceService.listBids(req.params.listingId);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async placeMarketplaceBid(req: Request, res: Response) {
@@ -283,7 +284,7 @@ class Tier4Controller {
       const userId = (req as any).userId;
       const data = await marketplaceService.placeBid({ ...req.body, listingId: req.params.listingId, bidderId: userId });
       res.status(201).json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async listMarketplaceOrders(req: Request, res: Response) {
@@ -292,7 +293,7 @@ class Tier4Controller {
       const role = (req.query.role as string) || 'buyer';
       const data = await marketplaceService.listOrders(userId, role as any);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async createMarketplaceOrder(req: Request, res: Response) {
@@ -300,7 +301,7 @@ class Tier4Controller {
       const userId = (req as any).userId;
       const data = await marketplaceService.createOrder({ ...req.body, buyerId: userId });
       res.status(201).json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   // ── Deal handshake (free classifieds - settlement happens off-platform) ──
@@ -331,7 +332,7 @@ class Tier4Controller {
     try {
       const data = await marketplaceService.getDashboard(req.query);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   // ── Admin Marketplace Controls ──
@@ -340,49 +341,49 @@ class Tier4Controller {
     try {
       const data = await marketplaceService.adminListAllListings(req.query);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async adminApproveMarketplaceListing(req: Request, res: Response) {
     try {
       const data = await marketplaceService.adminApproveListing(req.params.id, req.body.notes);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async adminRejectMarketplaceListing(req: Request, res: Response) {
     try {
       const data = await marketplaceService.adminRejectListing(req.params.id, req.body.reason);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async adminToggleHotDeal(req: Request, res: Response) {
     try {
       const data = await marketplaceService.adminToggleHotDeal(req.params.id, req.body.isHotDeal);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async adminToggleFeatured(req: Request, res: Response) {
     try {
       const data = await marketplaceService.adminToggleFeatured(req.params.id, req.body.featured);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async getMarketplaceStats(req: Request, res: Response) {
     try {
       const data = await marketplaceService.getMarketplaceStats();
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async getMarketPrices(req: Request, res: Response) {
     try {
       const data = await marketplaceService.getMarketPrices(req.query);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   // ═══════════════════ Marketplace Engagement (Phase 3) ═══════════════════
@@ -410,7 +411,7 @@ class Tier4Controller {
     try {
       const data = await engagementService.listThreads((req as any).userId);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async getMarketplaceThreadMessages(req: Request, res: Response) {
@@ -431,7 +432,7 @@ class Tier4Controller {
     try {
       const unread = await engagementService.getUnreadCount((req as any).userId);
       res.json({ data: { unread } });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   // ── Favorites ──
@@ -446,21 +447,21 @@ class Tier4Controller {
     try {
       const data = await engagementService.removeFavorite((req as any).userId, req.params.listingId);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async listMarketplaceFavorites(req: Request, res: Response) {
     try {
       const data = await engagementService.listFavorites((req as any).userId);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async getMarketplaceFavoriteIds(req: Request, res: Response) {
     try {
       const ids = await engagementService.getFavoriteIds((req as any).userId);
       res.json({ data: { ids } });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   // ── Saved searches ──
@@ -468,7 +469,7 @@ class Tier4Controller {
     try {
       const data = await engagementService.listSavedSearches((req as any).userId);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async createMarketplaceSavedSearch(req: Request, res: Response) {
@@ -490,7 +491,7 @@ class Tier4Controller {
     try {
       const data = await engagementService.deleteSavedSearch(req.params.id, (req as any).userId);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   // ── Reports (trust & safety) ──
@@ -540,7 +541,7 @@ class Tier4Controller {
     try {
       const data = await engagementService.adminListReports(req.query);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async adminResolveMarketplaceReport(req: Request, res: Response) {
@@ -556,7 +557,7 @@ class Tier4Controller {
     try {
       const data = await engagementService.getConfig();
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   // ═══════════════════ Sustainability & Carbon ═══════════════════
@@ -567,7 +568,7 @@ class Tier4Controller {
       if (!await ensureAccess(req, res, enterpriseId)) return;
       const data = await sustainabilityService.listMetrics(enterpriseId, req.query);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async createSustainabilityMetric(req: Request, res: Response) {
@@ -575,21 +576,21 @@ class Tier4Controller {
       const userId = (req as any).userId;
       const data = await sustainabilityService.createMetric({ ...req.body, enterpriseId: req.params.enterpriseId, recordedBy: userId });
       res.status(201).json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async updateSustainabilityMetric(req: Request, res: Response) {
     try {
       const data = await sustainabilityService.updateMetric(req.params.id, req.body);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async deleteSustainabilityMetric(req: Request, res: Response) {
     try {
       await sustainabilityService.deleteMetric(req.params.id);
       res.json({ data: { success: true } });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async listSustainabilityGoals(req: Request, res: Response) {
@@ -598,7 +599,7 @@ class Tier4Controller {
       if (!await ensureAccess(req, res, enterpriseId)) return;
       const data = await sustainabilityService.listGoals(enterpriseId);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async createSustainabilityGoal(req: Request, res: Response) {
@@ -606,21 +607,21 @@ class Tier4Controller {
       const userId = (req as any).userId;
       const data = await sustainabilityService.createGoal({ ...req.body, enterpriseId: req.params.enterpriseId, createdBy: userId });
       res.status(201).json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async updateSustainabilityGoal(req: Request, res: Response) {
     try {
       const data = await sustainabilityService.updateGoal(req.params.id, req.body);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async deleteSustainabilityGoal(req: Request, res: Response) {
     try {
       await sustainabilityService.deleteGoal(req.params.id);
       res.json({ data: { success: true } });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async getCarbonFootprint(req: Request, res: Response) {
@@ -629,7 +630,7 @@ class Tier4Controller {
       if (!await ensureAccess(req, res, enterpriseId)) return;
       const data = await sustainabilityService.estimateCarbonFootprint(enterpriseId);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async getSustainabilityDashboard(req: Request, res: Response) {
@@ -638,7 +639,7 @@ class Tier4Controller {
       if (!await ensureAccess(req, res, enterpriseId)) return;
       const data = await sustainabilityService.getDashboard(enterpriseId);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   // ═══════════════════ Client Portal & Wellness ═══════════════════
@@ -648,7 +649,7 @@ class Tier4Controller {
       const userId = (req as any).userId;
       const data = await wellnessService.listScorecards(userId, req.query);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async createWellnessScorecard(req: Request, res: Response) {
@@ -656,7 +657,7 @@ class Tier4Controller {
       const userId = (req as any).userId;
       const data = await wellnessService.createScorecard({ ...req.body, ownerId: userId, assessedBy: userId });
       res.status(201).json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async listWellnessReminders(req: Request, res: Response) {
@@ -664,7 +665,7 @@ class Tier4Controller {
       const userId = (req as any).userId;
       const data = await wellnessService.listReminders(userId, req.query);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async createWellnessReminder(req: Request, res: Response) {
@@ -672,28 +673,28 @@ class Tier4Controller {
       const userId = (req as any).userId;
       const data = await wellnessService.createReminder({ ...req.body, ownerId: userId });
       res.status(201).json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async completeReminder(req: Request, res: Response) {
     try {
       const data = await wellnessService.completeReminder(req.params.id);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async snoozeReminder(req: Request, res: Response) {
     try {
       const data = await wellnessService.snoozeReminder(req.params.id, req.body.until);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async deleteWellnessReminder(req: Request, res: Response) {
     try {
       await wellnessService.deleteReminder(req.params.id);
       res.json({ data: { success: true } });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async getWellnessDashboard(req: Request, res: Response) {
@@ -701,7 +702,7 @@ class Tier4Controller {
       const userId = (req as any).userId;
       const data = await wellnessService.getDashboard(userId);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   // ═══════════════════ Geospatial Analytics ═══════════════════
@@ -712,7 +713,7 @@ class Tier4Controller {
       if (!await ensureAccess(req, res, enterpriseId)) return;
       const data = await geospatialService.listZones(enterpriseId, req.query);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async createGeofenceZone(req: Request, res: Response) {
@@ -720,21 +721,21 @@ class Tier4Controller {
       const userId = (req as any).userId;
       const data = await geospatialService.createZone({ ...req.body, enterpriseId: req.params.enterpriseId, createdBy: userId });
       res.status(201).json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async updateGeofenceZone(req: Request, res: Response) {
     try {
       const data = await geospatialService.updateZone(req.params.id, req.body);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async deleteGeofenceZone(req: Request, res: Response) {
     try {
       await geospatialService.deleteZone(req.params.id);
       res.json({ data: { success: true } });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async listGeospatialEvents(req: Request, res: Response) {
@@ -743,14 +744,14 @@ class Tier4Controller {
       if (!await ensureAccess(req, res, enterpriseId)) return;
       const data = await geospatialService.listEvents(enterpriseId, req.query);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async createGeospatialEvent(req: Request, res: Response) {
     try {
       const data = await geospatialService.createEvent({ ...req.body, enterpriseId: req.params.enterpriseId });
       res.status(201).json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async getHeatmapData(req: Request, res: Response) {
@@ -759,14 +760,14 @@ class Tier4Controller {
       if (!await ensureAccess(req, res, enterpriseId)) return;
       const data = await geospatialService.getHeatmapData(enterpriseId, req.query);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async getMovementTrail(req: Request, res: Response) {
     try {
       const data = await geospatialService.getMovementTrail(req.params.animalId, req.query);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async getGeospatialDashboard(req: Request, res: Response) {
@@ -775,7 +776,7 @@ class Tier4Controller {
       if (!await ensureAccess(req, res, enterpriseId)) return;
       const data = await geospatialService.getDashboard(enterpriseId);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   // ═══════════════════ Marketplace Monetization ═══════════════════
@@ -784,7 +785,7 @@ class Tier4Controller {
     try {
       const data = await monetizationService.getAllSettings();
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async updateMonetizationSetting(req: Request, res: Response) {
@@ -792,7 +793,7 @@ class Tier4Controller {
       const userId = (req as any).userId;
       const data = await monetizationService.updateSetting(req.params.key, req.body, userId);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async listMarketplacePlans(req: Request, res: Response) {
@@ -800,28 +801,28 @@ class Tier4Controller {
       const includeInactive = (req as any).userRole === 'admin';
       const data = await monetizationService.listPlans(includeInactive);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async createMarketplacePlan(req: Request, res: Response) {
     try {
       const data = await monetizationService.createPlan(req.body);
       res.status(201).json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async updateMarketplacePlan(req: Request, res: Response) {
     try {
       const data = await monetizationService.updatePlan(req.params.id, req.body);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async deleteMarketplacePlan(req: Request, res: Response) {
     try {
       const data = await monetizationService.deletePlan(req.params.id);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async createMarketplaceInquiry(req: Request, res: Response) {
@@ -829,7 +830,7 @@ class Tier4Controller {
       const userId = (req as any).userId;
       const data = await monetizationService.createInquiry(req.params.listingId, userId, req.body.message || '');
       res.status(201).json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async listMarketplaceInquiries(req: Request, res: Response) {
@@ -838,7 +839,7 @@ class Tier4Controller {
       const role = req.query.role === 'seller' ? 'seller' : 'buyer';
       const data = await monetizationService.listInquiries(userId, role as 'buyer' | 'seller');
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async respondToMarketplaceInquiry(req: Request, res: Response) {
@@ -848,14 +849,14 @@ class Tier4Controller {
       // Someone else's inquiry and a made-up id are refused the same way: the person is told what to do, not whether it exists.
       if (!data) return res.status(403).json({ success: false, error: { code: 'MP_INQUIRY_NOT_YOURS', message: 'This inquiry is not on one of your listings, so it cannot be answered from your account.' } });
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async getMonetizationDashboard(req: Request, res: Response) {
     try {
       const data = await monetizationService.getRevenueDashboard();
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   // ── Auction Feature Toggle ──
@@ -864,7 +865,7 @@ class Tier4Controller {
     try {
       const enabled = await marketplaceService.getAuctionEnabled();
       res.json({ data: { enabled } });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async setAuctionEnabled(req: Request, res: Response) {
@@ -872,7 +873,7 @@ class Tier4Controller {
       const enabled = req.body.enabled === true;
       await marketplaceService.setAuctionEnabled(enabled);
       res.json({ data: { enabled } });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 }
 

@@ -20,6 +20,7 @@ import {
 } from '../middleware/validation';
 
 import { assertNetworkHospital } from '../services/hospitalNetwork/networkHospitals';
+import { sendCaughtError } from '../utils/errorHandler';
 
 const router = Router();
 const WALKIN_FAILED_MESSAGE = 'We could not register this patient just now, so nothing was saved. Check the details and try again.';
@@ -334,7 +335,7 @@ router.get('/hospital-networks/:id/security-audit', authMiddleware, requireNetwo
     );
     res.json({ success: true, data: result.rows });
   } catch (err: any) {
-    res.status(500).json({ success: false, error: err.message });
+    sendCaughtError(res, err);
   }
 }));
 
@@ -448,7 +449,7 @@ router.get('/animals/:animalId/referrals', authMiddleware, requireAnimalAccess('
 
     res.json({ success: true, data: { referrals, total: referrals.length } });
   } catch (err: any) {
-    res.status(500).json({ success: false, error: err.message });
+    sendCaughtError(res, err);
   }
 }));
 
@@ -572,7 +573,7 @@ router.get('/hospital-networks/:id/analytics', authMiddleware, asyncHandler(asyn
     res.json({ success: true, data: { ...analytics, enrollmentTrend: trend } });
   } catch (err: any) {
     logger.error('Analytics route error', { error: err.message });
-    res.status(500).json({ success: false, message: err.message });
+    sendCaughtError(res, err);
   }
 }));
 
@@ -598,7 +599,7 @@ router.get('/hospital-networks/:id/compliance-report', authMiddleware, asyncHand
     res.json({ success: true, data: report });
   } catch (err: any) {
     logger.error('Compliance report error', { error: err.message });
-    res.status(500).json({ success: false, message: err.message });
+    sendCaughtError(res, err);
   }
 }));
 

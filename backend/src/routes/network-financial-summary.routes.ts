@@ -10,6 +10,7 @@ import enterpriseService from '../services/EnterpriseService';
 import FarmAccessService from '../services/FarmAccessService';
 import { AppError } from '../utils/errors';
 import { businessToday } from '../utils/businessDate';
+import { sendCaughtError } from '../utils/errorHandler';
 
 const router = Router();
 
@@ -163,7 +164,7 @@ router.get('/admin/revenue-trends', authMiddleware, roleMiddleware(['admin']), a
     );
     res.json({ success: true, data: { daily: daily.rows, topVets: topVets.rows } });
   } catch (err: any) {
-    res.status(500).json({ success: false, error: err.message });
+    sendCaughtError(res, err);
   }
 }));
 
