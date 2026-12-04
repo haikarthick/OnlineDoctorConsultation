@@ -80,14 +80,14 @@ class GroomingDisputeService {
     const d = await database.query(
       `SELECT d.id, d.status, d.order_id, o.provider_id FROM grooming_disputes d
        JOIN grooming_orders o ON o.id = d.order_id WHERE d.id = $1`, [disputeId]);
-    if (d.rows.length === 0) throw new NotFoundError('GroomingDispute', disputeId);
+    if (d.rows.length === 0) throw new NotFoundError('GroomingDispute', disputeId, 'GR_DISPUTE_NOT_FOUND');
     const dispute = d.rows[0];
     if (!isAdmin) { const role = await GroomingProviderService.resolveProviderAccess(userId, dispute.provider_id);
-      if (role !== 'owner' && role !== 'manager') throw new NotFoundError('GroomingDispute', disputeId); }
+      if (role !== 'owner' && role !== 'manager') throw new NotFoundError('GroomingDispute', disputeId, 'GR_DISPUTE_NOT_FOUND'); }
     const valid = ['under_review', 'resolved', 'partially_refunded', 'rejected'];
-    if (!valid.includes(data.status)) throw new ValidationError('Invalid dispute status');
+    if (!valid.includes(data.status)) throw new ValidationError('Invalid dispute status', undefined, 'ADM_STATUS');
     const refund = Number(data.refundAmount) || 0;
-    if (refund < 0) throw new ValidationError('refundAmount cannot be negative');
+    if (refund < 0) throw new ValidationError('refundAmount cannot be negative', undefined, 'ADM_AMOUNT_NEGATIVE');
 
     const result = await database.transaction(async (client: any) => {
       // $2 is cast explicitly at BOTH uses. Assigned to a varchar column and compared against

@@ -351,18 +351,18 @@ class GroomingProviderService {
     return this.getProviderById(providerId);
   }
   async adminReject(providerId: string, adminId: string, reason: string): Promise<any> {
-    if (!reason?.trim()) throw new ValidationError('Rejection reason is required');
+    if (!reason?.trim()) throw new ValidationError('Rejection reason is required', undefined, 'ADM_REASON');
     const r = await database.query(
       `UPDATE grooming_providers SET verification_status = 'rejected', verified_by = $2, verified_at = NOW(),
               rejection_reason = $3, updated_at = NOW() WHERE id = $1 RETURNING id`, [providerId, adminId, reason.trim()]);
-    if (r.rows.length === 0) throw new NotFoundError('GroomingProvider', providerId);
+    if (r.rows.length === 0) throw new NotFoundError('GroomingProvider', providerId, 'GR_PROVIDER_NOT_FOUND');
     return this.getProviderById(providerId);
   }
   async adminSuspend(providerId: string, adminId: string, reason: string): Promise<any> {
     const r = await database.query(
       `UPDATE grooming_providers SET verification_status = 'suspended', rejection_reason = $3, updated_at = NOW()
        WHERE id = $1 RETURNING id`, [providerId, adminId, reason?.trim() || null]);
-    if (r.rows.length === 0) throw new NotFoundError('GroomingProvider', providerId);
+    if (r.rows.length === 0) throw new NotFoundError('GroomingProvider', providerId, 'GR_PROVIDER_NOT_FOUND');
     return this.getProviderById(providerId);
   }
 }

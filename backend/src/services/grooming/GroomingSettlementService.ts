@@ -156,7 +156,7 @@ class GroomingSettlementService {
        FROM grooming_settlements gs
        JOIN grooming_providers gp ON gp.id = gs.provider_id
        WHERE gs.id = $1`, [settlementId]);
-    if (s.rows.length === 0) throw new NotFoundError('GroomingSettlement', settlementId);
+    if (s.rows.length === 0) throw new NotFoundError('GroomingSettlement', settlementId, 'ADM_ITEM_NOT_FOUND');
     const statement = s.rows[0];
     if (!isAdmin) await this.requireProviderView(userId, statement.providerId);
 
@@ -180,13 +180,13 @@ class GroomingSettlementService {
    */
   async adminSettle(adminId: string, providerId: string, data: { method?: string; reference?: string; tdsAmount?: number; notes?: string }): Promise<any> {
     if (!data.reference?.trim())
-      throw new ValidationError('A payment reference (UTR/transaction ID) is required so the provider has evidence of payment.');
+      throw new ValidationError('A payment reference (UTR/transaction ID) is required so the provider has evidence of payment.', undefined, 'ADM_PAYMENT_REFERENCE');
     await this.releaseMatured(providerId);
     const settlement = await database.transaction(async (client: any) => {
       const avail = await client.query(
         `SELECT id, net_amount, created_at FROM grooming_earnings
          WHERE provider_id = $1 AND status = 'available' FOR UPDATE`, [providerId]);
-      if (avail.rows.length === 0) throw new ValidationError('No available earnings to settle');
+      if (avail.rows.length === 0) throw new ValidationError('No available earnings to settle', undefined, 'ADM_NOTHING_TO_SETTLE');
       const amount = +avail.rows.reduce((s: number, r: any) => s + Number(r.net_amount), 0).toFixed(2);
       // TDS defaults to the configured grooming rate rather than 0 - an admin who forgets to type
       // a figure was previously paying out gross and under-withholding. An explicit tdsAmount

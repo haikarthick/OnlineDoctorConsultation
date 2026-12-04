@@ -67,7 +67,7 @@ export function userMessage(err: unknown, fallbackKey?: string, defaultText?: st
   const data = e.response?.data
   // A refusal that carries a code we have a translation for is said in the person's own language (values like a medicine name
   // come from the server's params); the server's English sentence below is only the fallback.
-  const code = data?.error?.code
+  const code = data?.error?.code ?? data?.code
   const params: Record<string, string | number | boolean | null> = { ...(serverErrorParams(err) || {}) }
   // "Needs a vet" keeps its code (the screen offers to find a vet); params.reason names the sentence. A list of missing facts arrives as
   // codes joined by '|' and is said word by word in the person's language.

@@ -69,7 +69,7 @@ export class PaymentService {
                    created_at as "createdAt", updated_at as "updatedAt"`,
         [amount, reason, paymentId]
       );
-      if (result.rows.length === 0) throw new NotFoundError('Payment (completed)', paymentId);
+      if (result.rows.length === 0) throw new NotFoundError('Payment (completed)', paymentId, 'PY_NOT_FOUND');
       logger.info(`Refund processed (${gatewayMode})`, { paymentId, amount, reason });
       return result.rows[0];
     } catch (error) {

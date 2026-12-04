@@ -71,7 +71,7 @@ class AdminController {
   async rejectUser(req: Request, res: Response) {
     const authReq = this.assertAdmin(req);
     const { reason } = req.body;
-    if (!reason?.trim()) throw new ValidationError('reason is required');
+    if (!reason?.trim()) throw new ValidationError('reason is required', undefined, 'ADM_REASON');
     const user = await AdminService.rejectUser(req.params.id, authReq.userId!, reason);
     await AdminService.createAuditLog({
       userId: authReq.userId!, action: 'REJECT_USER', resource: 'users',
@@ -97,7 +97,7 @@ class AdminController {
   async freezeUser(req: Request, res: Response) {
     const authReq = this.assertAdmin(req);
     const { reason } = req.body;
-    if (!reason?.trim()) throw new ValidationError('reason is required');
+    if (!reason?.trim()) throw new ValidationError('reason is required', undefined, 'ADM_REASON');
     const user = await AdminService.freezeUser(req.params.id, authReq.userId!, reason);
     await AdminService.createAuditLog({
       userId: authReq.userId!, action: 'FREEZE_USER', resource: 'users',
@@ -168,7 +168,7 @@ class AdminController {
   async changeUserRole(req: Request, res: Response) {
     const authReq = this.assertAdmin(req);
     const { role, profile } = req.body;
-    if (!role) throw new ValidationError('role field is required');
+    if (!role) throw new ValidationError('role field is required', undefined, 'GEN_MISSING');
 
     const user = await AdminService.changeUserRole(req.params.id, role, profile);
 
@@ -209,7 +209,7 @@ class AdminController {
   async processRefund(req: Request, res: Response) {
     const authReq = this.assertAdmin(req);
     const { amount, reason } = req.body;
-    if (!amount || !reason) throw new ValidationError('amount and reason are required');
+    if (!amount || !reason) throw new ValidationError('amount and reason are required', undefined, 'GEN_MISSING');
 
     const payment = await AdminService.processRefund(req.params.id, amount, reason);
 
@@ -240,7 +240,7 @@ class AdminController {
     const authReq = this.assertAdmin(req);
     const { action } = req.body;
     if (!action || !['approve', 'hide', 'remove', 'flag', 'unflag'].includes(action)) {
-      throw new ValidationError('action must be one of: approve, hide, remove, flag, unflag');
+      throw new ValidationError('action must be one of: approve, hide, remove, flag, unflag', undefined, 'GEN_MISSING');
     }
 
     const review = await AdminService.moderateReview(req.params.id, action);
@@ -266,7 +266,7 @@ class AdminController {
   async updateSystemSetting(req: Request, res: Response) {
     const authReq = this.assertAdmin(req);
     const { key, value } = req.body;
-    if (!key || value === undefined) throw new ValidationError('key and value are required');
+    if (!key || value === undefined) throw new ValidationError('key and value are required', undefined, 'GEN_MISSING');
 
     const setting = await AdminService.updateSystemSetting(key, value, authReq.userId!);
     res.json({ success: true, data: setting });
@@ -320,7 +320,7 @@ class AdminController {
   async revokeUserSessions(req: Request, res: Response) {
     const authReq = this.assertAdmin(req);
     const reason = String(req.body?.reason || '').trim().slice(0, 500);
-    if (reason.length < 3) throw new ValidationError('Say why you are signing this person out, in a few words. It is kept in the audit log.');
+    if (reason.length < 3) throw new ValidationError('Say why you are signing this person out, in a few words. It is kept in the audit log.', undefined, 'ADM_REASON');
     await AuditService.revokeUserSessions(req.params.userId);
     // The part that actually ends a visit: every access token issued before now stops working, and no refresh token can make a new one.
     await database.query(`UPDATE users SET sessions_revoked_at = NOW() WHERE id = $1`, [req.params.userId]);

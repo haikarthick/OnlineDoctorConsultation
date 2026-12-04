@@ -59,7 +59,7 @@ export async function addApprovalEvent(
   notes?: string
 ): Promise<void> {
   const allowed = ['submitted','under_review','info_requested','info_provided','approved','rejected','suspended','reactivated'];
-  if (!allowed.includes(eventType)) throw new ValidationError(`Invalid event_type: ${eventType}`);
+  if (!allowed.includes(eventType)) throw new ValidationError(`Invalid event_type: ${eventType}`, undefined, 'ADM_STATUS');
   try {
     await database.query(
       `INSERT INTO network_approval_events (network_id, actor_id, actor_role, event_type, notes)

@@ -46,9 +46,9 @@ class NutritionAdminService {
   }
 
   async setSpeciesModel(code: string, model: string): Promise<void> {
-    if (!isNutritionModel(model)) throw new ValidationError('Choose a nutrition model from the list.');
+    if (!isNutritionModel(model)) throw new ValidationError('Choose a nutrition model from the list.', undefined, 'ADM_NUT_MODEL');
     const r = await database.query(`UPDATE master_species SET nutrition_model = $2, updated_at = NOW() WHERE code = $1`, [code, model]);
-    if (r.rowCount === 0) throw new NotFoundError('Species');
+    if (r.rowCount === 0) throw new NotFoundError('Species', undefined, 'ADM_ITEM_NOT_FOUND');
   }
 
   // ─── Energy factors ──────────────────────────────────────────────────────
@@ -66,7 +66,7 @@ class NutritionAdminService {
 
   async createEnergyFactor(input: any, adminId: string): Promise<any> {
     if (blank(input.speciesCode) || blank(input.factorKey) || blank(input.factor) || blank(input.source)) {
-      throw new ValidationError('Species, factor name, factor and source are all needed.');
+      throw new ValidationError('Species, factor name, factor and source are all needed.', undefined, 'GEN_MISSING');
     }
     try {
       await database.query(
@@ -76,7 +76,7 @@ class NutritionAdminService {
          input.status === 'vet_validated' ? adminId : null, input.status === 'vet_validated' ? new Date() : null]
       );
     } catch (e: any) {
-      if (e.code === '23505') throw new ConflictError('That species already has a factor with this name. Edit the existing one.');
+      if (e.code === '23505') throw new ConflictError('That species already has a factor with this name. Edit the existing one.', undefined, 'ADM_CODE_EXISTS');
       throw e;
     }
     return this.listEnergyFactors();
@@ -86,9 +86,9 @@ class NutritionAdminService {
     const [sets, values] = buildSets(input, { factor: 'factor', source: 'source', licence: 'licence', status: 'status' });
     if (input.status === 'vet_validated') { values.push(adminId); sets.push(`validated_by = $${values.length + 1}`, 'validated_at = NOW()'); }
     if (input.status && input.status !== 'vet_validated') sets.push('validated_by = NULL', 'validated_at = NULL');
-    if (sets.length === 0) throw new ValidationError('Nothing to change.');
+    if (sets.length === 0) throw new ValidationError('Nothing to change.', undefined, 'ADM_NOTHING_TO_CHANGE');
     const r = await database.query(`UPDATE nutrition_energy_factors SET ${sets.join(', ')}, updated_at = NOW() WHERE id = $1`, [id, ...values]);
-    if (r.rowCount === 0) throw new NotFoundError('Energy factor');
+    if (r.rowCount === 0) throw new NotFoundError('Energy factor', undefined, 'ADM_ITEM_NOT_FOUND');
   }
 
   // ─── Shared food library ─────────────────────────────────────────────────
@@ -108,7 +108,7 @@ class NutritionAdminService {
   }
 
   async createFood(input: any, adminId: string): Promise<any> {
-    if (blank(input.label) || blank(input.kind)) throw new ValidationError('A food needs a name and a kind.');
+    if (blank(input.label) || blank(input.kind)) throw new ValidationError('A food needs a name and a kind.', undefined, 'GEN_MISSING');
     try {
       const r = await database.query(
         `INSERT INTO nutrition_ingredients (code, label, label_hi, label_kn, label_ml, label_ta, label_te, kind, models,
@@ -120,15 +120,15 @@ class NutritionAdminService {
       );
       return NutritionService.mapFood(r.rows[0]);
     } catch (e: any) {
-      if (e.code === '23505') throw new ConflictError('A food with this code already exists. Use another code or edit that food.');
+      if (e.code === '23505') throw new ConflictError('A food with this code already exists. Use another code or edit that food.', undefined, 'ADM_CODE_EXISTS');
       throw e;
     }
   }
 
   async updateFood(id: string, input: any): Promise<void> {
     const owned = await database.query(`SELECT owner_id, enterprise_id FROM nutrition_ingredients WHERE id = $1`, [id]);
-    if (!owned.rows[0]) throw new NotFoundError('Food');
-    if (owned.rows[0].owner_id || owned.rows[0].enterprise_id) throw new ValidationError('This food belongs to a pet owner or farm and is edited by them.');
+    if (!owned.rows[0]) throw new NotFoundError('Food', undefined, 'ADM_ITEM_NOT_FOUND');
+    if (owned.rows[0].owner_id || owned.rows[0].enterprise_id) throw new ValidationError('This food belongs to a pet owner or farm and is edited by them.', undefined, 'ADM_FOOD_NOT_YOURS');
     const prepared: Record<string, unknown> = { ...input };
     if (input.kcalPer100g !== undefined) prepared.kcalPer100g = numOrNull(input.kcalPer100g);
     if (input.dryMatterPct !== undefined) prepared.dryMatterPct = numOrNull(input.dryMatterPct);
@@ -137,7 +137,7 @@ class NutritionAdminService {
       ...LABEL_MAP, code: 'code', kind: 'kind', models: 'models', kcalPer100g: 'energy_kcal_per_100g', dryMatterPct: 'dry_matter_pct',
       composition: 'composition', source: 'source', licence: 'licence', status: 'status', isActive: 'is_active',
     });
-    if (sets.length === 0) throw new ValidationError('Nothing to change.');
+    if (sets.length === 0) throw new ValidationError('Nothing to change.', undefined, 'ADM_NOTHING_TO_CHANGE');
     await database.query(`UPDATE nutrition_ingredients SET ${sets.join(', ')}, updated_at = NOW() WHERE id = $1`, [id, ...values]);
   }
 
@@ -154,7 +154,7 @@ class NutritionAdminService {
 
   async createUnsafe(input: any): Promise<void> {
     if (blank(input.code) || blank(input.speciesCode) || blank(input.label) || blank(input.source)) {
-      throw new ValidationError('Code, species, name and source are all needed.');
+      throw new ValidationError('Code, species, name and source are all needed.', undefined, 'GEN_MISSING');
     }
     try {
       await database.query(
@@ -164,7 +164,7 @@ class NutritionAdminService {
          input.labelTa || null, input.labelTe || null, input.matchTerms || [], input.severity || 'danger', input.source, input.status || 'unvalidated']
       );
     } catch (e: any) {
-      if (e.code === '23505') throw new ConflictError('This species already has an unsafe food with this code.');
+      if (e.code === '23505') throw new ConflictError('This species already has an unsafe food with this code.', undefined, 'ADM_CODE_EXISTS');
       throw e;
     }
   }
@@ -173,9 +173,9 @@ class NutritionAdminService {
     const [sets, values] = buildSets(input, {
       ...LABEL_MAP, matchTerms: 'match_terms', severity: 'severity', source: 'source', status: 'status', isActive: 'is_active',
     });
-    if (sets.length === 0) throw new ValidationError('Nothing to change.');
+    if (sets.length === 0) throw new ValidationError('Nothing to change.', undefined, 'ADM_NOTHING_TO_CHANGE');
     const r = await database.query(`UPDATE nutrition_unsafe_foods SET ${sets.join(', ')}, updated_at = NOW() WHERE id = $1`, [id, ...values]);
-    if (r.rowCount === 0) throw new NotFoundError('Unsafe food');
+    if (r.rowCount === 0) throw new NotFoundError('Unsafe food', undefined, 'ADM_ITEM_NOT_FOUND');
   }
 
   // ─── Requirement sets ────────────────────────────────────────────────────
@@ -189,7 +189,7 @@ class NutritionAdminService {
 
   async getRequirementSet(id: string): Promise<any> {
     const r = await database.query(`SELECT * FROM nutrition_requirement_sets WHERE id = $1`, [id]);
-    if (!r.rows[0]) throw new NotFoundError('Requirement set');
+    if (!r.rows[0]) throw new NotFoundError('Requirement set', undefined, 'ADM_ITEM_NOT_FOUND');
     const q = await database.query(`SELECT * FROM nutrition_requirements WHERE set_id = $1 ORDER BY nutrient, basis`, [id]);
     return {
       ...this.mapSet(r.rows[0]),
@@ -204,7 +204,7 @@ class NutritionAdminService {
       let sid = id;
       if (!sid) {
         if (blank(input.code) || blank(input.nutritionModel) || blank(input.title) || blank(input.source)) {
-          throw new ValidationError('Code, model, title and source are all needed.');
+          throw new ValidationError('Code, model, title and source are all needed.', undefined, 'GEN_MISSING');
         }
         try {
           const ins = await client.query(
@@ -215,7 +215,7 @@ class NutritionAdminService {
           );
           sid = ins.rows[0].id;
         } catch (e: any) {
-          if (e.code === '23505') throw new ConflictError('A requirement set with this code already exists.');
+          if (e.code === '23505') throw new ConflictError('A requirement set with this code already exists.', undefined, 'ADM_CODE_EXISTS');
           throw e;
         }
       } else {
@@ -227,7 +227,7 @@ class NutritionAdminService {
         if (Array.isArray(input.requirements)) sets.push('version = version + 1');
         if (sets.length) {
           const u = await client.query(`UPDATE nutrition_requirement_sets SET ${sets.join(', ')}, updated_at = NOW() WHERE id = $1`, [sid, ...values]);
-          if (u.rowCount === 0) throw new NotFoundError('Requirement set');
+          if (u.rowCount === 0) throw new NotFoundError('Requirement set', undefined, 'ADM_ITEM_NOT_FOUND');
         }
       }
       if (Array.isArray(input.requirements)) {
@@ -235,11 +235,11 @@ class NutritionAdminService {
         const seen = new Set<string>();
         for (const q of input.requirements) {
           const k = `${q.nutrient}|${q.basis}`;
-          if (seen.has(k)) throw new ValidationError(`${q.nutrient} is listed twice for the same basis.`);
+          if (seen.has(k)) throw new ValidationError(`${q.nutrient} is listed twice for the same basis.`, undefined, 'ADM_NUT_TWICE', { nutrient: q.nutrient });
           seen.add(k);
-          if (blank(q.minValue) && blank(q.maxValue)) throw new ValidationError(`${q.nutrient} needs a minimum, a maximum or both.`);
+          if (blank(q.minValue) && blank(q.maxValue)) throw new ValidationError(`${q.nutrient} needs a minimum, a maximum or both.`, undefined, 'ADM_NUT_NEEDS_LIMIT', { nutrient: q.nutrient });
           if (!blank(q.minValue) && !blank(q.maxValue) && Number(q.minValue) > Number(q.maxValue)) {
-            throw new ValidationError(`${q.nutrient}: the minimum is above the maximum.`);
+            throw new ValidationError(`${q.nutrient}: the minimum is above the maximum.`, undefined, 'ADM_NUT_MIN_OVER_MAX', { nutrient: q.nutrient });
           }
           await client.query(
             `INSERT INTO nutrition_requirements (set_id, nutrient, basis, min_value, max_value, unit, notes) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
@@ -279,9 +279,9 @@ class NutritionAdminService {
       gramsPerHeadDay: 'grams_per_head_day', ratePctBiomass: 'rate_pct_biomass', feedsPerDay: 'feeds_per_day',
       feedType: 'feed_type', source: 'source', status: 'status',
     });
-    if (sets.length === 0) throw new ValidationError('Nothing to change.');
+    if (sets.length === 0) throw new ValidationError('Nothing to change.', undefined, 'ADM_NOTHING_TO_CHANGE');
     const r = await database.query(`UPDATE nutrition_feeding_curves SET ${sets.join(', ')}, updated_at = NOW() WHERE id = $1`, [id, ...values]);
-    if (r.rowCount === 0) throw new NotFoundError('Feeding curve row');
+    if (r.rowCount === 0) throw new NotFoundError('Feeding curve row', undefined, 'ADM_ITEM_NOT_FOUND');
   }
 
   /**

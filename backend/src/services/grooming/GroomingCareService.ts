@@ -57,12 +57,12 @@ class GroomingCareService {
     const e = await database.query(
       `SELECT e.id, e.status, o.pet_owner_id, o.provider_id
        FROM grooming_safety_escalations e JOIN grooming_orders o ON o.id = e.order_id WHERE e.id = $1`, [escalationId]);
-    if (e.rows.length === 0) throw new NotFoundError('GroomingEscalation', escalationId);
+    if (e.rows.length === 0) throw new NotFoundError('GroomingEscalation', escalationId, 'GR_ISSUE_NOT_FOUND');
     const esc = e.rows[0];
     const isOwner = esc.pet_owner_id === userId;
-    if (!isOwner) { const role = await GroomingProviderService.resolveProviderAccess(userId, esc.provider_id); if (!role) throw new NotFoundError('GroomingEscalation', escalationId); }
+    if (!isOwner) { const role = await GroomingProviderService.resolveProviderAccess(userId, esc.provider_id); if (!role) throw new NotFoundError('GroomingEscalation', escalationId, 'GR_ISSUE_NOT_FOUND'); }
     const valid = ['owner_notified', 'consult_booked', 'resolved', 'dismissed'];
-    if (!valid.includes(data.status)) throw new ValidationError('Invalid escalation status');
+    if (!valid.includes(data.status)) throw new ValidationError('Invalid escalation status', undefined, 'ADM_STATUS');
     await database.query(
       `UPDATE grooming_safety_escalations SET status = $2, consultation_booking_id = COALESCE($3, consultation_booking_id), updated_at = NOW() WHERE id = $1`,
       [escalationId, data.status, data.consultationBookingId || null]);
