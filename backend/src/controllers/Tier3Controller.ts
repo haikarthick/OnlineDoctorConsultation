@@ -228,7 +228,7 @@ class Tier3Controller {
 
   async createBatch(req: Request, res: Response) {
     try {
-      const data = await supplyChainService.createBatch(req.body);
+      const data = await supplyChainService.createBatch(req.body, (req as any).userId);
       res.status(201).json({ data });
     } catch (err: any) { sendCaughtError(res, err); }
   }

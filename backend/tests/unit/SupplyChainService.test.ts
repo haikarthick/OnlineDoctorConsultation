@@ -10,7 +10,7 @@ describe('SupplyChainService', () => {
     it('should create a batch', async () => {
       const batch = { id: 'b1', enterprise_id: 'e1', product_name: 'Milk', status: 'active' };
       (database.query as jest.Mock).mockResolvedValue({ rows: [batch] });
-      const result = await supplyChainService.createBatch({ enterprise_id: 'e1', product_name: 'Milk' });
+      const result = await supplyChainService.createBatch({ enterpriseId: 'e1', productType: 'wool' });
       expect(result).toEqual(batch);
     });
   });

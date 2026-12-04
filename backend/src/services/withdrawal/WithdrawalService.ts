@@ -332,29 +332,74 @@ class WithdrawalService {
    */
   async guard(subject: Subject, what: 'milk' | 'meat', confirmed: boolean | undefined, ctx: { userId: string; action: string }): Promise<void> {
     if (!subject.animalId && !subject.groupId) return;
-    const s = await this.status(subject);
-    const until = what === 'milk' ? s.milkUntil : s.meatUntil;
-    if (!until) return;
-    const item = s.items.find(i => (what === 'milk' ? i.milkUntil : i.meatUntil) === until);
-    const row = subject.animalId
-      ? (await database.query(`SELECT name, enterprise_id FROM animals WHERE id = $1`, [subject.animalId])).rows[0]
-      : (await database.query(`SELECT name, enterprise_id FROM animal_groups WHERE id = $1`, [subject.groupId])).rows[0];
-    const name = row?.name;
+    await this.guardSources({ animalIds: subject.groupId ? [] : [subject.animalId!], groupIds: subject.groupId ? [subject.groupId] : [] }, [what], confirmed, ctx);
+  }
+
+  /**
+   * The same warn-and-confirm for produce from several sources (a product batch). A herd counts its own course AND each
+   * member's own course (TRC-004). With `onDate` (the day the produce was collected) a course counts when it had started and
+   * had not ended on that day, even if it has ended since (TRC-003); without it, anything still held back today.
+   */
+  async guardSources(sources: { animalIds: string[]; groupIds: string[] }, whats: Array<'milk' | 'meat'>, confirmed: boolean | undefined,
+    ctx: { userId: string; action: string }, onDate?: string): Promise<void> {
+    const { animalIds, groupIds } = sources;
+    if (!whats.length || (!animalIds.length && !groupIds.length)) return;
+    const day = onDate || todayIso();
+    let members: string[] = [];
+    if (groupIds.length) {
+      const m = await database.query(
+        `SELECT DISTINCT animal_id FROM animal_group_memberships WHERE group_id = ANY($1::uuid[]) AND joined_at <= $2::date AND (left_at IS NULL OR left_at >= $2::date)`, [groupIds, day]);
+      members = m.rows.map((x: any) => x.animal_id).filter(Boolean);
+    }
+    const animals = [...new Set([...animalIds, ...members])];
+    // An animal also carries the courses of any herd it was in once the course had begun (WDR-022). $1 animals, $2 herds.
+    const left = (start: string, mm: string) => `(${mm}.left_at IS NULL OR ${mm}.left_at >= ${start})`;
+    const r = await database.query(linesSql({
+      rx: `(p.animal_id = ANY($1::uuid[]) OR p.group_id = ANY($2::uuid[]) OR p.group_id IN (SELECT mm.group_id FROM animal_group_memberships mm WHERE mm.animal_id = ANY($1::uuid[]) AND ${left('COALESCE(p.course_start_on, p.created_at::date)', 'mm')}))`,
+      self: `(s.animal_id = ANY($1::uuid[]) OR s.group_id = ANY($2::uuid[]) OR s.group_id IN (SELECT mm.group_id FROM animal_group_memberships mm WHERE mm.animal_id = ANY($1::uuid[]) AND ${left('s.started_on', 'mm')}))`,
+    }), [animals, groupIds]);
+
+    for (const what of whats) {
+      const held: Array<{ row: any; until: string; medicine: string }> = [];
+      for (const row of r.rows) {
+        const item = itemFor(toLine(row));
+        const until = what === 'milk' ? item.milkUntil : item.meatUntil;
+        if (!until || until < day || (onDate && item.startedOn > day)) continue;
+        held.push({ row, until, medicine: item.medicine });
+      }
+      if (!held.length) continue;
+      held.sort((a, b) => b.until.localeCompare(a.until));
+      await this.answerHeld(held, what, confirmed, ctx);
+    }
+  }
+
+  /** Says who is held back (or, once confirmed, keeps who confirmed what). `held` is newest-ending first. */
+  private async answerHeld(held: Array<{ row: any; until: string; medicine: string }>, what: 'milk' | 'meat', confirmed: boolean | undefined,
+    ctx: { userId: string; action: string }): Promise<void> {
+    const latest = held[0];
+    const idOf = (row: any): string => row.animal_id || row.group_id;
+    const ids = [...new Set(held.map(h => idOf(h.row)))];
+    const found = await database.query(
+      `SELECT id, name, enterprise_id FROM animals WHERE id = ANY($1::uuid[]) UNION ALL SELECT id, name, enterprise_id FROM animal_groups WHERE id = ANY($1::uuid[])`, [ids]);
+    const rowFor = (id: string) => found.rows.find((x: any) => x.id === id) || (ids.length === 1 ? found.rows[0] : undefined);
+    const names = ids.map(id => rowFor(id)?.name).filter(Boolean) as string[];
+    const name = names.length ? names.slice(0, 3).join(', ') + (names.length > 3 ? ` +${names.length - 3}` : '') : null;
+    const isGroup = ids.length === 1 && !latest.row.animal_id;
     // "Record anyway": the person has read the warning and confirmed. Keep who, when, what and until when - for a buyer or inspector.
     if (confirmed === true) {
       await database.query(
         `INSERT INTO withdrawal_overrides (user_id, enterprise_id, animal_id, group_id, action, withheld, until_date, medicine)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-        [ctx.userId || null, row?.enterprise_id || null, subject.animalId || null, subject.groupId || null, ctx.action, what, until, item?.medicine || null]
+        [ctx.userId || null, rowFor(idOf(latest.row))?.enterprise_id || null, latest.row.animal_id || null, latest.row.animal_id ? null : latest.row.group_id, ctx.action, what, latest.until, latest.medicine || null]
       ).catch((e: any) => logger.warn('Could not record a withdrawal confirmation', { error: e?.message }));
       return;
     }
     const thing = what === 'milk' ? 'Milk and eggs' : 'Meat';
     throw new WithdrawalConfirmError(
-      `${name || (subject.groupId ? 'This group' : 'This animal')} is under a ${what === 'milk' ? 'milk / egg' : 'meat'} withdrawal until ${until}${item?.medicine ? ` because of ${item.medicine}` : ''}. ` +
-      `${thing} from ${subject.groupId ? 'this group' : 'this animal'} must not be sold or eaten before then. Save anyway only if you are sure.`,
+      `${name || (isGroup ? 'This group' : 'This animal')} is under a ${what === 'milk' ? 'milk / egg' : 'meat'} withdrawal until ${latest.until}${latest.medicine ? ` because of ${latest.medicine}` : ''}. ` +
+      `${thing} from ${isGroup ? 'this group' : 'this animal'} must not be sold or eaten before then. Save anyway only if you are sure.`,
       // The screen builds the same warning in the person's own language from these values.
-      { what, name: name || null, group: !!subject.groupId, until, medicine: item?.medicine || null, action: ctx.action }
+      { what, name, group: isGroup, until: latest.until, medicine: latest.medicine || null, action: ctx.action }
     );
   }
 }

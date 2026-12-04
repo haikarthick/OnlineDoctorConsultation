@@ -504,5 +504,25 @@
     "ORPH-242",
     "ORPH-243",
     "ORPH-244"
+  ],
+  "traceability-ledger.md": [
+    "TRC-001",
+    "TRC-002",
+    "TRC-003",
+    "TRC-004",
+    "TRC-005",
+    "TRC-006",
+    "TRC-007",
+    "TRC-008",
+    "TRC-009",
+    "TRC-010",
+    "TRC-011",
+    "TRC-012",
+    "TRC-013",
+    "TRC-014",
+    "TRC-015",
+    "TRC-016",
+    "TRC-017",
+    "TRC-018"
   ]
 }

@@ -7338,3 +7338,6 @@ CREATE TRIGGER trg_business_timezone BEFORE INSERT OR UPDATE ON system_settings
 CREATE OR REPLACE FUNCTION app_timezone() RETURNS text LANGUAGE sql STABLE AS $fn$
   SELECT COALESCE((SELECT s.value FROM system_settings s WHERE s.key = 'display.businessTimezone'), 'Asia/Kolkata')
 $fn$;
+
+-- 085: a product batch can say it came from all the farm's milking / laying animals (TEC-13, TRC-001).
+ALTER TABLE product_batches ADD COLUMN IF NOT EXISTS source_all_animals BOOLEAN NOT NULL DEFAULT false;

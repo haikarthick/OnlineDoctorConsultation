@@ -36,6 +36,18 @@ export interface WithdrawalItem {
   labelDaysMissing: boolean;
 }
 
+/**
+ * Which withdrawal figures a product batch has to respect, by its product type (TRC-005). Eggs follow the milk / egg days.
+ * An unknown or mixed type (honey, other) is checked against both, so a new type is never silently unchecked.
+ */
+export function productHolds(productType: string | null | undefined): Array<'milk' | 'meat'> {
+  const t = String(productType || '').toLowerCase();
+  if (['milk', 'raw_milk', 'dairy', 'cheese', 'eggs'].includes(t)) return ['milk'];
+  if (['meat', 'fish', 'shrimp'].includes(t)) return ['meat'];
+  if (['wool', 'semen', 'embryo', 'feed', 'medicine'].includes(t)) return [];
+  return ['milk', 'meat'];
+}
+
 export function addDays(iso: string, days: number): string {
   const d = new Date(`${iso.slice(0, 10)}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);

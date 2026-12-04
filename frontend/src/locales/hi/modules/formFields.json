@@ -1,5 +1,6 @@
 {
   "formFields": {
+    "sourceAll": "सभी दूध / अंडा देने वाले पशु",
     "acceptTerms": "शर्तें स्वीकार करें",
     "acceptedSpecies": "स्वीकार किए जाने वाले पशु",
     "acceptsEmergency": "आपातकालीन स्वीकार करता है",

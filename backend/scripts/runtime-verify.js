@@ -2160,6 +2160,22 @@ async function http(method, url, body, token) {
           const members = hst.json?.data?.members || [];
           if (!members.some(m => m.animalId === cow2 && m.meatUntil === iso(5))) problems.push(`the herd answer must list the animal with its own course (${JSON.stringify(members).slice(0, 200)})`);
 
+          // TEC-13 / TRC-001..005: a product batch from a herd with a treated member warns, names it, and logs a confirmation.
+          const batchOf = (extra) => http('POST', `${apiBase}/enterprises/${ent}/supply-chain/batches`, { enterpriseId: ent, batchNumber: `WD-${Date.now()}-${Math.random()}`.slice(0, 40), productType: 'meat', sourceGroupId: herd, ...extra }, farmer);
+          const held = await batchOf({});
+          if (held.status !== 409 || codeOf(held) !== 'WITHDRAWAL_CONFIRM') problems.push(`a meat batch from a herd with a treated animal must ask first (HTTP ${held.status}, ${codeOf(held)})`);
+          const anyway = await batchOf({ confirmWithdrawal: true });
+          if (anyway.status !== 201) problems.push(`a confirmed batch must be saved (HTTP ${anyway.status}: ${JSON.stringify(anyway.json || {}).slice(0, 160)})`);
+          if (!psqlJson('verifydb', `SELECT 1 AS n FROM ${SCHEMA}.withdrawal_overrides WHERE action = 'product_batch' AND enterprise_id = '${ent}'`).length) problems.push('the confirmed batch must leave a record of who confirmed it');
+          const noSource = await batchOf({ sourceGroupId: undefined });
+          if (noSource.status !== 400 || codeOf(noSource) !== 'SC_SOURCE_REQUIRED') problems.push(`a meat batch must name its source (HTTP ${noSource.status}, ${codeOf(noSource)})`);
+          const future = await batchOf({ productionDate: iso(3) });
+          if (future.status !== 400 || codeOf(future) !== 'SC_DATE_FUTURE') problems.push(`a batch dated in the future must be refused (HTTP ${future.status}, ${codeOf(future)})`);
+          const before = await batchOf({ productionDate: iso(-20) });
+          if (before.status !== 201) problems.push(`produce collected before the treatment began must not warn (HTTP ${before.status}, ${codeOf(before)})`);
+          const everyone = await batchOf({ productType: 'milk', sourceGroupId: undefined, sourceAll: true });
+          if (everyone.status !== 201 && everyone.status !== 409) problems.push(`an all-milking-animals batch must save or warn (HTTP ${everyone.status}: ${JSON.stringify(everyone.json || {}).slice(0, 160)})`);
+
           // 4. WDR-023: a sold animal leaves the farm's lists but keeps its history.
           psql('verifydb', `SET search_path TO ${SCHEMA}, public; UPDATE animals SET status = 'sold' WHERE id = '${cow2}';`);
           const sold = (await http('GET', `${apiBase}/enterprises/${ent}/treatments`, null, farmer)).json?.data || {};

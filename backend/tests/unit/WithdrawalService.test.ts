@@ -1,6 +1,7 @@
 import database from '../../src/utils/database';
 import WithdrawalService from '../../src/services/withdrawal/WithdrawalService';
 import { WithdrawalConfirmError } from '../../src/utils/errors';
+import { productHolds } from '../../src/services/withdrawal/withdrawalMath';
 
 jest.mock('../../src/utils/database');
 const query = database.query as jest.Mock;
@@ -151,5 +152,38 @@ describe('WDR-022 / 023 / 024 herd, leaver, sold animals', () => {
     query.mockResolvedValue({ rows: [] });
     await WithdrawalService.listForFarm('e1');
     expect(query.mock.calls[0][0]).toMatch(/status NOT IN \('sold', 'deceased', 'transferred', 'lost'\)/);
+  });
+});
+
+describe('WithdrawalService.guardSources (TEC-13: produce from several sources)', () => {
+  const batch = { userId: 'u1', action: 'product_batch' };
+  const herdSources = { animalIds: [] as string[], groupIds: ['g1'] };
+
+  it("a herd with one treated member is held back, and the warning names that animal (TRC-004)", async () => {
+    query
+      .mockResolvedValueOnce({ rows: [{ animal_id: 'a1' }] })
+      .mockResolvedValueOnce({ rows: [rxRow()] })
+      .mockResolvedValueOnce({ rows: [{ id: 'a1', name: 'Gauri', enterprise_id: 'e1' }] });
+    const err = await WithdrawalService.guardSources(herdSources, ['milk'], undefined, batch, today).catch(e => e);
+    expect(err).toBeInstanceOf(WithdrawalConfirmError);
+    expect(err.params).toEqual(expect.objectContaining({ name: 'Gauri', group: false, what: 'milk' }));
+  });
+
+  it('checks the day of collection: a course that has since ended still counts, a later one does not (TRC-003)', async () => {
+    query.mockResolvedValueOnce({ rows: [rxRow({ started_on: plus(-20) })] }).mockResolvedValueOnce({ rows: [{ id: 'a1', name: 'Gauri' }] });
+    await expect(WithdrawalService.guardSources({ animalIds: ['a1'], groupIds: [] }, ['milk'], undefined, batch, plus(-18))).rejects.toBeInstanceOf(WithdrawalConfirmError);
+    query.mockResolvedValueOnce({ rows: [rxRow()] });
+    await expect(WithdrawalService.guardSources({ animalIds: ['a1'], groupIds: [] }, ['milk'], undefined, batch, plus(-3))).resolves.toBeUndefined();
+  });
+});
+
+describe('productHolds (TRC-005)', () => {
+  it('maps the product type to the figures it must respect', () => {
+    expect(productHolds('milk')).toEqual(['milk']);
+    expect(productHolds('eggs')).toEqual(['milk']);
+    expect(productHolds('meat')).toEqual(['meat']);
+    expect(productHolds('wool')).toEqual([]);
+    expect(productHolds('honey')).toEqual(['milk', 'meat']);
+    expect(productHolds('something new')).toEqual(['milk', 'meat']);
   });
 });

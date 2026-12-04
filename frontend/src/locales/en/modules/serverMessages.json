@@ -1,5 +1,7 @@
 {
   "serverMessages": {
+    "SC_DATE_FUTURE": "The production date cannot be in the future. Choose today or an earlier day.",
+    "SC_SOURCE_REQUIRED": "Choose the herd or the animals this came from.",
     "MD_CERT_NOT_DRAFT": "This certificate is already issued, so it cannot be changed or deleted.",
     "MD_CERT_REVOKED": "This certificate is already cancelled.",
     "FM_FEED_NOT_ON_FARM": "This feed is not in your farm's stock. It may have been removed. Open Feed Inventory to see your feeds.",

@@ -420,6 +420,7 @@
     "noFeedGiven": "No feed recorded from stock in the last 30 days."
   },
   "supplyChain": {
+    "source": {"title":"Where did it come from?","group":"One herd","animals":"Chosen animals","all":"All milking / laying animals","chooseGroup":"Choose the herd","find":"Find an animal","none":"No animals found on this farm.","chosen":"{{count}} chosen"},
     "pageTitle": "🔗 Supply Chain & Traceability (Farm-to-Fork)",
     "subtitle": "Full birth-to-sale traceability, QR code generation, and blockchain-style audit trail",
     "selectEnterprise": "Select Enterprise:",

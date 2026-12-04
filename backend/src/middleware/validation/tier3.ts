@@ -126,6 +126,8 @@ export const createBatchSchema = Joi.object({
   unit: shortText(20).optional(),
   sourceAnimalIds: Joi.array().items(uuid).optional(),
   sourceGroupId: uuid.optional(),
+  sourceAll: Joi.boolean().optional(),
+  confirmWithdrawal: Joi.boolean().optional(),
   productionDate: Joi.string().optional().allow('', null),
   expiryDate: Joi.string().optional().allow('', null),
   qualityGrade: shortText(50).optional().allow('', null),

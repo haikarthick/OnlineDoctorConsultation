@@ -10,6 +10,9 @@ import { userMessage } from '../utils/userMessage'
 import { appLocale } from '../utils/appLocale'
 import { EditFieldsSheet, textOrEmpty, textOrNull, numOrUndefined, type SheetField } from '../components/mobile/RowActions'
 import { BatchTraceSheet } from '../components/supplyChain/BatchTraceSheet'
+import { BatchSourcePicker, EMPTY_SOURCE, sourcePayload, type BatchSource } from '../components/supplyChain/BatchSourcePicker'
+import { sendWithWithdrawalConfirm } from '../utils/withdrawal'
+import { businessToday } from '../utils/businessDate'
 import { useMyFarmRole } from '../hooks/useMyFarmRole'
 import { pickField, dateInput, fieldText, mayChangeFarmRecords } from '../utils/recordForm'
 const STATUS_COLORS: Record<string, string> = {
@@ -53,6 +56,7 @@ const SupplyChainPage: React.FC = () => {
     batchNumber: '', productType: '', description: '', quantity: '', unit: 'kg',
     productionDate: '', expiryDate: '', qualityGrade: '', currentHolder: ''
   })
+  const [source, setSource] = useState<BatchSource>(EMPTY_SOURCE)
   const [eventForm, setEventForm] = useState({
     batchId: '', eventType: 'production', title: '', description: '', location: '',
     gpsLat: '', gpsLng: ''
@@ -88,19 +92,22 @@ const SupplyChainPage: React.FC = () => {
     finally { setLoading(false) }
   }
 
-  useEffect(() => { fetchData() }, [selectedEnterpriseId])
+  useEffect(() => { setSource(EMPTY_SOURCE); fetchData() }, [selectedEnterpriseId])
 
   const handleCreateBatch = async (e: React.FormEvent) => {
     e.preventDefault()
     setError(''); setSuccessMsg('')
     try {
-      await apiService.createBatch(selectedEnterpriseId, {
+      const payload = {
+        ...sourcePayload(source, formData.productType),
         enterpriseId: selectedEnterpriseId, batchNumber: formData.batchNumber,
         productType: formData.productType, description: formData.description || undefined,
         quantity: parseFloat(formData.quantity) || 0, unit: formData.unit || 'kg',
         productionDate: formData.productionDate || undefined, expiryDate: formData.expiryDate || undefined,
         qualityGrade: formData.qualityGrade || undefined, currentHolder: formData.currentHolder || undefined,
-      })
+      }
+      await sendWithWithdrawalConfirm(confirmWithdrawal => apiService.createBatch(selectedEnterpriseId, confirmWithdrawal ? { ...payload, confirmWithdrawal } : payload), t)
+      setSource(EMPTY_SOURCE)
       setSuccessMsg(t('supplyChain.batchCreated'))
       setShowForm(false)
       setFormData({ batchNumber: '', productType: '', description: '', quantity: '', unit: 'kg', productionDate: '', expiryDate: '', qualityGrade: '', currentHolder: '' })
@@ -258,12 +265,14 @@ const SupplyChainPage: React.FC = () => {
                     </div>
                     <div className="form-group"><label>{t('supplyChain.quantity')}</label><input type="number" inputMode="decimal" step="0.01" value={formData.quantity} onChange={e => setFormData({ ...formData, quantity: e.target.value })} /></div>
                     <div className="form-group"><label>{t('sustainability.unit')}</label><input value={formData.unit} onChange={e => setFormData({ ...formData, unit: e.target.value })} /></div>
-                    <div className="form-group"><label>{t('supplyChain.productionDate')}</label><input type="date" value={formData.productionDate} onChange={e => setFormData({ ...formData, productionDate: e.target.value })} /></div>
+                    <div className="form-group"><label>{t('supplyChain.productionDate')}</label><input type="date" max={businessToday()} value={formData.productionDate || businessToday()} onChange={e => setFormData({ ...formData, productionDate: e.target.value })} /></div>
                     <div className="form-group"><label>{t('supplyChain.expiryDate')}</label><input type="date" value={formData.expiryDate} onChange={e => setFormData({ ...formData, expiryDate: e.target.value })} /></div>
                     <div className="form-group"><label>{t('supplyChain.qualityGrade')}</label><input value={formData.qualityGrade} onChange={e => setFormData({ ...formData, qualityGrade: e.target.value })} /></div>
                     <div className="form-group"><label>{t('supplyChain.currentHolder')}</label><input value={formData.currentHolder} onChange={e => setFormData({ ...formData, currentHolder: e.target.value })} /></div>
                     <div className="form-group full-width"><label>{t('common.description')}</label><textarea onChange={e => setFormData({ ...formData, description: e.target.value })} /></div>
                   </div>
+                  <BatchSourcePicker enterpriseId={selectedEnterpriseId} productType={formData.productType} value={source} onChange={setSource} />
+                  {error && <div className="alert alert-error" role="alert">{error}</div>}
                   <button type="submit" className="btn-primary">{t('supplyChain.createBatch')}</button>
                 </form>
                 </div>
