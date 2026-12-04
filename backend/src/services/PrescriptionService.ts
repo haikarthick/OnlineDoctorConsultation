@@ -119,7 +119,7 @@ class PrescriptionService {
 
     // For standalone prescriptions (no consultation), petOwnerId must be supplied directly
     if (!petOwnerId && !data.petOwnerId) {
-      throw new NotFoundError('petOwnerId is required for prescriptions not linked to a consultation', data.consultationId || 'standalone');
+      throw new NotFoundError('petOwnerId is required for prescriptions not linked to a consultation', data.consultationId || 'standalone', 'GEN_MISSING');
     }
 
     // The vet may start the course on another day (a course that began yesterday, or starts tomorrow) - within reason.

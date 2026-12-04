@@ -14,7 +14,7 @@ class VetHospitalController {
       throw new ForbiddenError('Only veterinarians can create a vet hospital', 'VET_HOSPITAL_CREATE_VET_ONLY');
     }
     const { name, hospitalType } = req.body;
-    if (!name || !hospitalType) throw new ValidationError('name and hospitalType are required');
+    if (!name || !hospitalType) throw new ValidationError('name and hospitalType are required', undefined, 'GEN_MISSING');
     const hospital = await VetHospitalService.createHospital(req.userId!, req.body);
     res.status(201).json({ success: true, data: hospital });
   }
@@ -85,7 +85,7 @@ class VetHospitalController {
   async addDoctor(req: AuthRequest, res: Response): Promise<void> {
     await this.ensureHospitalAccess(req.params.id, req.userId!, req.userRole!);
     const { doctorId, departmentId, hospitalRole, title, employmentType, isPrimaryHospital, consultationFee } = req.body;
-    if (!doctorId) throw new ValidationError('doctorId is required');
+    if (!doctorId) throw new ValidationError('doctorId is required', undefined, 'GEN_MISSING');
     const member = await VetHospitalService.addDoctor(req.params.id, {
       doctorId, departmentId, hospitalRole, title, employmentType, isPrimaryHospital, consultationFee
     });
@@ -114,7 +114,7 @@ class VetHospitalController {
   async createDepartment(req: AuthRequest, res: Response): Promise<void> {
     await this.ensureHospitalAccess(req.params.id, req.userId!, req.userRole!);
     const { name } = req.body;
-    if (!name) throw new ValidationError('Department name is required');
+    if (!name) throw new ValidationError('Department name is required', undefined, 'GEN_MISSING');
     const dept = await VetHospitalService.createDepartment(req.params.id, req.body);
     res.status(201).json({ success: true, data: dept });
   }
@@ -122,7 +122,7 @@ class VetHospitalController {
   async updateDepartment(req: AuthRequest, res: Response): Promise<void> {
     const dept = await VetHospitalService.listDepartments(req.params.id, req.userId, req.userRole);
     const thisDept = dept.find(d => d.id === req.params.deptId);
-    if (!thisDept) throw new NotFoundError('Department not found');
+    if (!thisDept) throw new NotFoundError('Department not found', undefined, 'HSP_DEPARTMENT_NOT_FOUND');
     await this.ensureHospitalAccess(req.params.id, req.userId!, req.userRole!);
     const updated = await VetHospitalService.updateDepartment(req.params.deptId, req.body);
     res.json({ success: true, data: updated });
@@ -144,7 +144,7 @@ class VetHospitalController {
   async addService(req: AuthRequest, res: Response): Promise<void> {
     await this.ensureHospitalAccess(req.params.id, req.userId!, req.userRole!);
     const { serviceName, category } = req.body;
-    if (!serviceName || !category) throw new ValidationError('serviceName and category are required');
+    if (!serviceName || !category) throw new ValidationError('serviceName and category are required', undefined, 'GEN_MISSING');
     const service = await VetHospitalService.addService(req.params.id, req.body);
     res.status(201).json({ success: true, data: service });
   }
@@ -179,7 +179,7 @@ class VetHospitalController {
   async inviteDoctor(req: AuthRequest, res: Response): Promise<void> {
     await this.ensureHospitalAccess(req.params.id, req.userId!, req.userRole!);
     const { email } = req.body;
-    if (!email) throw new ValidationError('email is required');
+    if (!email) throw new ValidationError('email is required', undefined, 'GEN_MISSING');
     const invite = await VetHospitalService.inviteDoctor(req.params.id, req.body, req.userId!);
     const frontendUrl = getFrontendUrl();
     res.status(201).json({ success: true, data: { ...invite, inviteUrl: `${frontendUrl}/accept-invite?token=${invite.invite_token}` } });
@@ -206,8 +206,8 @@ class VetHospitalController {
 
   async acceptInvite(req: AuthRequest, res: Response): Promise<void> {
     const { token, password } = req.body;
-    if (!token || !password) throw new ValidationError('token and password are required');
-    if (password.length < 8) throw new ValidationError('Password must be at least 8 characters');
+    if (!token || !password) throw new ValidationError('token and password are required', undefined, 'GEN_MISSING');
+    if (password.length < 8) throw new ValidationError('Password must be at least 8 characters', undefined, 'HSP_PASSWORD_SHORT');
     const result = await VetHospitalService.acceptInvite(token, password);
     res.json({ success: true, data: result });
   }

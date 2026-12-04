@@ -30,7 +30,7 @@ import { assertNetworkHospital, networkHospitalIdsSql } from './networkHospitals
          FROM animals a JOIN users u ON a.owner_id = u.id
          WHERE a.id = $1 AND a.is_active = true`, [data.animalId]
       );
-      if (!animalRes.rows[0]) throw new ValidationError('We could not find this animal, so nothing was sent. Check the animal and try again.');
+      if (!animalRes.rows[0]) throw new ValidationError('We could not find this animal, so nothing was sent. Check the animal and try again.', undefined, 'AN_NOT_FOUND');
       const animal = animalRes.rows[0];
 
       // Ownership / consent check: only the owner, or a network admin with consent, can enroll
@@ -171,7 +171,7 @@ import { assertNetworkHospital, networkHospitalIdsSql } from './networkHospitals
          WHERE acc.id = $1 AND a.owner_id = $2 AND acc.enrollment_status = 'pending_consent'`,
         [contextId, ownerId]
       );
-      if (!check.rows[0]) throw new ConflictError('This enrolment request was already answered or is no longer open. Refresh the list to see where it stands.');
+      if (!check.rows[0]) throw new ConflictError('This enrolment request was already answered or is no longer open. Refresh the list to see where it stands.', undefined, 'HSP_ENROL_ANSWERED');
       const ctx = check.rows[0];
 
       await database.query(
@@ -208,7 +208,7 @@ import { assertNetworkHospital, networkHospitalIdsSql } from './networkHospitals
          RETURNING acc.id`,
         [contextId, ownerId]
       );
-      if (!result.rows[0]) throw new ConflictError('This enrolment request was already answered or is no longer open. Refresh the list to see where it stands.');
+      if (!result.rows[0]) throw new ConflictError('This enrolment request was already answered or is no longer open. Refresh the list to see where it stands.', undefined, 'HSP_ENROL_ANSWERED');
     } catch (err: any) {
       if (err instanceof AppError) throw err;
       throw new DatabaseError(`Decline enrollment failed: ${err.message}`);

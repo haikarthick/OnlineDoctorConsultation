@@ -22,7 +22,7 @@ class GroomingDisputeService {
 
   async getDispute(id: string): Promise<any> {
     const r = await database.query(`SELECT ${DISPUTE_SELECT} FROM grooming_disputes d WHERE d.id = $1`, [id]);
-    if (r.rows.length === 0) throw new NotFoundError('GroomingDispute', id);
+    if (r.rows.length === 0) throw new NotFoundError('GroomingDispute', id, 'GR_DISPUTE_NOT_FOUND');
     return r.rows[0];
   }
 
@@ -55,7 +55,7 @@ class GroomingDisputeService {
 
   async listProviderDisputes(userId: string, providerId: string): Promise<any[]> {
     const role = await GroomingProviderService.resolveProviderAccess(userId, providerId);
-    if (role !== 'owner' && role !== 'manager') throw new NotFoundError('GroomingProvider', providerId);
+    if (role !== 'owner' && role !== 'manager') throw new NotFoundError('GroomingProvider', providerId, 'GR_PROVIDER_NOT_FOUND');
     const r = await database.query(
       `SELECT ${DISPUTE_SELECT}, o.order_number as "orderNumber"
        FROM grooming_disputes d JOIN grooming_orders o ON o.id = d.order_id

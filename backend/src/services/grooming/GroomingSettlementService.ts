@@ -37,7 +37,7 @@ class GroomingSettlementService {
 
   private async requireProviderView(userId: string, providerId: string): Promise<void> {
     const role = await GroomingProviderService.resolveProviderAccess(userId, providerId);
-    if (role !== 'owner' && role !== 'manager') throw new NotFoundError('GroomingProvider', providerId);
+    if (role !== 'owner' && role !== 'manager') throw new NotFoundError('GroomingProvider', providerId, 'GR_PROVIDER_NOT_FOUND');
   }
 
   async getEarnings(userId: string, providerId: string): Promise<any> {

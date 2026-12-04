@@ -70,14 +70,14 @@ class GroomingScheduleService {
   /** Owner/manager may edit the schedule; plain staff may not. */
   private async requireScheduleAdmin(userId: string, providerId: string): Promise<void> {
     const role = await GroomingProviderService.resolveProviderAccess(userId, providerId);
-    if (role !== 'owner' && role !== 'manager') throw new NotFoundError('GroomingProvider', providerId);
+    if (role !== 'owner' && role !== 'manager') throw new NotFoundError('GroomingProvider', providerId, 'GR_PROVIDER_NOT_FOUND');
   }
 
   private validateWindow(open: string, close: string): void {
     if (!/^\d{1,2}:\d{2}$/.test(open || '') || !/^\d{1,2}:\d{2}$/.test(close || ''))
-      throw new ValidationError('Times must be in HH:MM format');
+      throw new ValidationError('Times must be in HH:MM format', undefined, 'GR_TIME_FORMAT');
     if (parseTime(close) <= parseTime(open))
-      throw new ValidationError('Closing time must be after opening time');
+      throw new ValidationError('Closing time must be after opening time', undefined, 'GR_CLOSE_AFTER_OPEN');
   }
 
   // ── Weekly working hours ───────────────────────────────────────
@@ -101,7 +101,7 @@ class GroomingScheduleService {
     slotIntervalMinutes?: number; capacity?: number; isActive?: boolean;
   }): Promise<any> {
     await this.requireScheduleAdmin(userId, providerId);
-    if (!(data.dayOfWeek >= 0 && data.dayOfWeek <= 6)) throw new ValidationError('dayOfWeek must be 0-6');
+    if (!(data.dayOfWeek >= 0 && data.dayOfWeek <= 6)) throw new ValidationError('dayOfWeek must be 0-6', undefined, 'GEN_MISSING');
     this.validateWindow(data.openTime, data.closeTime);
 
     const locationId = data.locationId || null;
@@ -141,7 +141,7 @@ class GroomingScheduleService {
     await this.requireScheduleAdmin(userId, providerId);
     const r = await database.query(
       `DELETE FROM grooming_schedules WHERE id = $1 AND provider_id = $2`, [id, providerId]);
-    if (r.rowCount === 0) throw new NotFoundError('GroomingSchedule', id);
+    if (r.rowCount === 0) throw new NotFoundError('GroomingSchedule', id, 'MD_SCHEDULE_NOT_FOUND');
   }
 
   // ── Date overrides (closures / one-off hours) ──────────────────
@@ -164,10 +164,10 @@ class GroomingScheduleService {
     openTime?: string; closeTime?: string; slotIntervalMinutes?: number; capacity?: number; reason?: string;
   }): Promise<any> {
     await this.requireScheduleAdmin(userId, providerId);
-    if (!isValidDate(data.overrideDate)) throw new ValidationError('overrideDate must be YYYY-MM-DD');
+    if (!isValidDate(data.overrideDate)) throw new ValidationError('overrideDate must be YYYY-MM-DD', undefined, 'GEN_MISSING');
     if (data.overrideType === 'custom_hours') {
       if (!data.openTime || !data.closeTime)
-        throw new ValidationError('Custom hours need both an opening and a closing time');
+        throw new ValidationError('Custom hours need both an opening and a closing time', undefined, 'GR_CUSTOM_HOURS');
       this.validateWindow(data.openTime, data.closeTime);
     }
     const locationId = data.locationId || null;
@@ -204,7 +204,7 @@ class GroomingScheduleService {
     await this.requireScheduleAdmin(userId, providerId);
     const r = await database.query(
       `DELETE FROM grooming_date_overrides WHERE id = $1 AND provider_id = $2`, [id, providerId]);
-    if (r.rowCount === 0) throw new NotFoundError('GroomingDateOverride', id);
+    if (r.rowCount === 0) throw new NotFoundError('GroomingDateOverride', id, 'MD_SCHEDULE_NOT_FOUND');
   }
 
   // ── Blocked ranges (breaks) ────────────────────────────────────
@@ -229,9 +229,9 @@ class GroomingScheduleService {
     // Mirrors grooming_blocked_slots_when_check so the caller gets a readable error rather than
     // a raw constraint violation.
     if (recurring && !(typeof data.recurringDay === 'number' && data.recurringDay >= 0 && data.recurringDay <= 6))
-      throw new ValidationError('A recurring block needs recurringDay (0-6)');
+      throw new ValidationError('A recurring block needs recurringDay (0-6)', undefined, 'GEN_MISSING');
     if (!recurring && !isValidDate(data.blockDate || ''))
-      throw new ValidationError('A one-off block needs blockDate (YYYY-MM-DD)');
+      throw new ValidationError('A one-off block needs blockDate (YYYY-MM-DD)', undefined, 'GEN_MISSING');
 
     const r = await database.query(
       `INSERT INTO grooming_blocked_slots
@@ -249,7 +249,7 @@ class GroomingScheduleService {
     await this.requireScheduleAdmin(userId, providerId);
     const r = await database.query(
       `DELETE FROM grooming_blocked_slots WHERE id = $1 AND provider_id = $2`, [id, providerId]);
-    if (r.rowCount === 0) throw new NotFoundError('GroomingBlockedSlot', id);
+    if (r.rowCount === 0) throw new NotFoundError('GroomingBlockedSlot', id, 'MD_SCHEDULE_NOT_FOUND');
   }
 
   // ── Bookable slots (public: customers browse this before booking) ──
@@ -262,13 +262,13 @@ class GroomingScheduleService {
   async getAvailability(providerId: string, date: string, opts: {
     serviceId?: string; locationId?: string | null;
   } = {}): Promise<GroomingAvailability> {
-    if (!isValidDate(date)) throw new ValidationError('date must be YYYY-MM-DD');
+    if (!isValidDate(date)) throw new ValidationError('date must be YYYY-MM-DD', undefined, 'GEN_MISSING');
     const locationId = opts.locationId || null;
     const base: GroomingAvailability = { providerId, locationId, date, slots: [], capacity: 0 };
 
     const prov = await database.query(
       `SELECT verification_status, is_paused FROM grooming_providers WHERE id = $1`, [providerId]);
-    if (prov.rows.length === 0) throw new NotFoundError('GroomingProvider', providerId);
+    if (prov.rows.length === 0) throw new NotFoundError('GroomingProvider', providerId, 'GR_PROVIDER_NOT_FOUND');
     if (prov.rows[0].verification_status !== 'verified')
       return { ...base, closedReason: 'This provider is not open for bookings yet.', closedCode: 'GR_PROVIDER_NOT_OPEN' };
     if (prov.rows[0].is_paused)
@@ -281,7 +281,7 @@ class GroomingScheduleService {
       const svc = await database.query(
         `SELECT duration_minutes, is_active, is_paused FROM grooming_services
          WHERE id = $1 AND provider_id = $2`, [opts.serviceId, providerId]);
-      if (svc.rows.length === 0) throw new NotFoundError('GroomingService', opts.serviceId);
+      if (svc.rows.length === 0) throw new NotFoundError('GroomingService', opts.serviceId, 'GR_SERVICE_UNAVAILABLE');
       if (!svc.rows[0].is_active || svc.rows[0].is_paused)
         return { ...base, closedReason: 'This service is not available.', closedCode: 'GR_SERVICE_UNAVAILABLE' };
       serviceDuration = Number(svc.rows[0].duration_minutes) || 60;
@@ -377,8 +377,8 @@ class GroomingScheduleService {
   async getMonthAvailability(providerId: string, year: number, month: number, opts: {
     serviceId?: string; locationId?: string | null;
   } = {}): Promise<Array<{ date: string; hasAvailability: boolean; closedReason?: string; closedCode?: string }>> {
-    if (!(month >= 1 && month <= 12)) throw new ValidationError('month must be 1-12');
-    if (!(year >= 2000 && year <= 2100)) throw new ValidationError('year is out of range');
+    if (!(month >= 1 && month <= 12)) throw new ValidationError('month must be 1-12', undefined, 'GEN_MISSING');
+    if (!(year >= 2000 && year <= 2100)) throw new ValidationError('year is out of range', undefined, 'GEN_MISSING');
     const days = new Date(year, month, 0).getDate();
     const out: Array<{ date: string; hasAvailability: boolean; closedReason?: string; closedCode?: string }> = [];
     for (let d = 1; d <= days; d++) {

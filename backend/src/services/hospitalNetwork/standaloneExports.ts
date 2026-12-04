@@ -31,7 +31,7 @@ export async function updateBranchHospital(hospitalId: string, networkId: string
       hospitalId, networkId
     ]
   );
-  if (result.rows.length === 0) throw new NotFoundError('Branch hospital not found in this network');
+  if (result.rows.length === 0) throw new NotFoundError('Branch hospital not found in this network', undefined, 'HSP_BRANCH_NOT_FOUND');
   return result.rows[0];
 }
 
@@ -41,7 +41,7 @@ export async function deleteBranchHospital(hospitalId: string, networkId: string
     `SELECT id FROM vet_hospitals WHERE id = $1 AND branch_network_id = $2 AND is_network_branch = true`,
     [hospitalId, networkId]
   );
-  if (check.rows.length === 0) throw new NotFoundError('Branch hospital not found in this network');
+  if (check.rows.length === 0) throw new NotFoundError('Branch hospital not found in this network', undefined, 'HSP_BRANCH_NOT_FOUND');
   // Remove from junction table
   await database.query(`DELETE FROM hospital_network_hospitals WHERE hospital_id = $1 AND network_id = $2`, [hospitalId, networkId]);
   // Mark hospital as inactive rather than hard delete
@@ -141,7 +141,7 @@ export async function updateNetworkBranding(networkId: string, data: {
         data.emergencyServices !== undefined ? data.emergencyServices : null,
       ]
     );
-    if (result.rows.length === 0) throw new NotFoundError('Network not found');
+    if (result.rows.length === 0) throw new NotFoundError('Network not found', undefined, 'HSP_NETWORK_NOT_FOUND');
     return result.rows[0];
   } catch (err: any) {
     if (err instanceof NotFoundError) throw err;

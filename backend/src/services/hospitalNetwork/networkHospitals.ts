@@ -16,5 +16,5 @@ export const NOT_NETWORK_HOSPITAL_MESSAGE =
 export async function assertNetworkHospital(networkId: string, hospitalId: string): Promise<void> {
   const ok = /^[0-9a-f-]{36}$/i.test(String(hospitalId))
     && (await database.query(`SELECT 1 WHERE $2::uuid IN ${networkHospitalIdsSql('$1')}`, [networkId, hospitalId])).rows.length > 0;
-  if (!ok) throw new ValidationError(NOT_NETWORK_HOSPITAL_MESSAGE);
+  if (!ok) throw new ValidationError(NOT_NETWORK_HOSPITAL_MESSAGE, undefined, 'HSP_NOT_NETWORK_HOSPITAL');
 }

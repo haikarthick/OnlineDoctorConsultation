@@ -40,7 +40,7 @@ class GroomingCareService {
 
   async getEscalation(id: string): Promise<any> {
     const r = await database.query(`SELECT ${this.escSelect} FROM grooming_safety_escalations WHERE id = $1`, [id]);
-    if (r.rows.length === 0) throw new NotFoundError('GroomingEscalation', id);
+    if (r.rows.length === 0) throw new NotFoundError('GroomingEscalation', id, 'GR_ISSUE_NOT_FOUND');
     return r.rows[0];
   }
 

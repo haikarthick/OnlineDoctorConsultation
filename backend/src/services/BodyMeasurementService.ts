@@ -99,7 +99,7 @@ class BodyMeasurementService {
 
     const q = client ? client.query.bind(client) : database.query.bind(database);
     const exists = await q(`SELECT id FROM animals WHERE id = $1`, [input.animalId]);
-    if (exists.rows.length === 0) throw new NotFoundError('Animal');
+    if (exists.rows.length === 0) throw new NotFoundError('Animal', undefined, 'AN_NOT_FOUND');
 
     const ins = await q(
       `INSERT INTO weight_history (animal_id, weight, unit, body_condition_score, bcs_scale, muscle_condition,

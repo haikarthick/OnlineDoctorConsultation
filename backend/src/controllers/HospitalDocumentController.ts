@@ -29,7 +29,7 @@ class HospitalDocumentController {
 
     if (!docType || !REQUIRED_DOC_TYPES.includes(docType)) {
       throw new ValidationError(
-        `docType must be one of: ${REQUIRED_DOC_TYPES.join(', ')}`
+        `docType must be one of: ${REQUIRED_DOC_TYPES.join(', ')}`, undefined, 'GEN_MISSING'
       );
     }
 
@@ -49,7 +49,7 @@ class HospitalDocumentController {
       fileUrl = req.body.fileUrl;
       fileName = req.body.fileName || 'document';
     } else {
-      throw new ValidationError('Provide a file (multipart) or a fileUrl in the body');
+      throw new ValidationError('Provide a file (multipart) or a fileUrl in the body', undefined, 'GEN_MISSING');
     }
 
     const doc = await HospitalDocumentService.uploadDocument(
@@ -77,7 +77,7 @@ class HospitalDocumentController {
     const { docId } = req.params;
     const { status, rejectionReason } = req.body;
     if (!['approved', 'rejected'].includes(status)) {
-      throw new ValidationError('status must be "approved" or "rejected"');
+      throw new ValidationError('status must be "approved" or "rejected"', undefined, 'GEN_MISSING');
     }
     const doc = await HospitalDocumentService.reviewDocument(docId, req.userId!, {
       status, rejectionReason,

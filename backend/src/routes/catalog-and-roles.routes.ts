@@ -297,7 +297,7 @@ router.post('/animals/:animalId/vaccine-assignments', authMiddleware, requireAni
 router.patch('/animals/:animalId/vaccine-assignments/:protocolId/waive', authMiddleware, requireAnimal('params:animalId'), asyncHandler(async (req: Request, res: Response) => {
   // Skipping a plan is a health decision: the reason is required and kept (it shows on the passport).
   const reason = String(req.body?.reason || '').trim();
-  if (reason.length < 3) throw new ValidationError('Say why this plan is being skipped (for example "not needed on this farm" or "vet advised against it").');
+  if (reason.length < 3) throw new ValidationError('Say why this plan is being skipped (for example "not needed on this farm" or "vet advised against it").', undefined, 'HSP_SKIP_REASON');
   await VaccineProtocolService.waiverProtocol(req.params.animalId, req.params.protocolId, reason);
   res.json({ success: true, message: 'Protocol waived' });
 }));

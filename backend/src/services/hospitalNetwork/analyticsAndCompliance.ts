@@ -93,7 +93,7 @@ import { resolveNetworkAccess } from '../../middleware/networkAccess';
         `SELECT id, name FROM hospital_networks WHERE id = $1`,
         [networkId]
       );
-      if (!netRes.rows.length) throw new NotFoundError('Network not found');
+      if (!netRes.rows.length) throw new NotFoundError('Network not found', undefined, 'HSP_NETWORK_NOT_FOUND');
       const network = netRes.rows[0];
 
       const auditRes = await database.query(

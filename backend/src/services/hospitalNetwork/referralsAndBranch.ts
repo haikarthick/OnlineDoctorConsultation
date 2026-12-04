@@ -23,7 +23,7 @@ import AnimalAccessService from '../AnimalAccessService';
       [networkId, animalId]
     );
     if (!linked.rows.length && !(await isOwnConsultationPatient(animalId, consultationId, callerId, callerRole))) {
-      throw new ValidationError("This animal has no record with your network, so nothing was sent. Choose a patient from the network's patient list, or enrol the animal first.");
+      throw new ValidationError("This animal has no record with your network, so nothing was sent. Choose a patient from the network's patient list, or enrol the animal first.", undefined, 'HSP_NOT_NETWORK_PATIENT');
     }
   }
 
@@ -55,7 +55,7 @@ import AnimalAccessService from '../AnimalAccessService';
     await assertNetworkHospital(data.networkId, data.fromHospitalId);
     await assertNetworkHospital(data.networkId, data.toHospitalId);
     if (data.fromHospitalId === data.toHospitalId) {
-      throw new ValidationError('The sending and receiving hospital are the same. Choose a different receiving hospital.');
+      throw new ValidationError('The sending and receiving hospital are the same. Choose a different receiving hospital.', undefined, 'HSP_SAME_HOSPITAL');
     }
 
     // Verify caller is a member of this network
@@ -98,7 +98,7 @@ import AnimalAccessService from '../AnimalAccessService';
        FROM network_referrals r WHERE r.id = $1`,
       [referralId]
     );
-    if (referralCheck.rows.length === 0) throw new NotFoundError('Network referral');
+    if (referralCheck.rows.length === 0) throw new NotFoundError('Network referral', undefined, 'RF_NOT_FOUND');
 
     const referral = referralCheck.rows[0];
     // Verify caller is a member of this network
@@ -121,7 +121,7 @@ import AnimalAccessService from '../AnimalAccessService';
        RETURNING *`,
       [status, responseNotes || null, referralId]
     );
-    if (result.rows.length === 0) throw new NotFoundError('Network referral');
+    if (result.rows.length === 0) throw new NotFoundError('Network referral', undefined, 'RF_NOT_FOUND');
     return result.rows[0];
   }
 
@@ -262,11 +262,11 @@ import AnimalAccessService from '../AnimalAccessService';
       `SELECT id, created_by FROM hospital_networks WHERE id = $1`,
       [networkId]
     );
-    if (netCheck.rows.length === 0) throw new NotFoundError('Hospital network not found');
+    if (netCheck.rows.length === 0) throw new NotFoundError('Hospital network not found', undefined, 'HSP_NETWORK_NOT_FOUND');
 
     // Verify requester has access to this network (admin bypasses)
     const userCheck = await database.query(`SELECT role FROM users WHERE id = $1`, [createdById]);
-    if (userCheck.rows.length === 0) throw new ValidationError('Invalid requester');
+    if (userCheck.rows.length === 0) throw new ValidationError('Invalid requester', undefined, 'GEN_MISSING');
     if (userCheck.rows[0].role !== 'admin') {
       const accessCheck = await database.query(
         // Current membership only: having created the network gives nothing once the person is removed.
@@ -283,7 +283,7 @@ import AnimalAccessService from '../AnimalAccessService';
       `SELECT id FROM vet_hospitals WHERE branch_network_id = $1 AND LOWER(name) = LOWER($2) LIMIT 1`,
       [networkId, data.name]
     );
-    if (dupCheck.rows.length > 0) throw new ConflictError(`A branch hospital named "${data.name}" already exists in this network`);
+    if (dupCheck.rows.length > 0) throw new ConflictError(`A branch hospital named "${data.name}" already exists in this network`, undefined, 'HSP_BRANCH_EXISTS');
 
     const client = await database.getPool().connect();
     try {
@@ -319,8 +319,8 @@ import AnimalAccessService from '../AnimalAccessService';
     } catch (error: any) {
       await client.query('ROLLBACK');
       logger.error('Failed to create branch hospital', { error: error.message, stack: error.stack });
-      if (error.code === '23505') throw new ConflictError('A branch hospital with this name already exists');
-      if (error.code === '23503') throw new ValidationError('Invalid reference: check that the network and user exist');
+      if (error.code === '23505') throw new ConflictError('A branch hospital with this name already exists', undefined, 'HSP_BRANCH_EXISTS');
+      if (error.code === '23503') throw new ValidationError('Invalid reference: check that the network and user exist', undefined, 'GEN_MISSING');
       throw new DatabaseError(`Failed to create branch hospital: ${error.message}`);
     } finally {
       client.release();

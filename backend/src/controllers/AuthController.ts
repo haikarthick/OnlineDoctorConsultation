@@ -250,7 +250,7 @@ export class AuthController {
   async refreshToken(req: AuthRequest, res: Response): Promise<void> {
     const { refreshToken } = req.body;
     if (!refreshToken) {
-      throw new ValidationError('refreshToken is required');
+      throw new ValidationError('refreshToken is required', undefined, 'GEN_MISSING');
     }
 
     const result = await RefreshTokenService.rotateToken(refreshToken, {

@@ -18,7 +18,7 @@ import type { HospitalNetwork, NetworkMember, PatientConsent } from './types';
        WHERE id = $1 RETURNING id, name, is_active AS "isActive"`,
       [networkId]
     );
-    if (result.rows.length === 0) throw new NotFoundError('Hospital network');
+    if (result.rows.length === 0) throw new NotFoundError('Hospital network', undefined, 'HSP_NETWORK_NOT_FOUND');
     return result.rows[0];
   }
 

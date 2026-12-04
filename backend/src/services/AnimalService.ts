@@ -120,7 +120,7 @@ export class AnimalService {
     const refused = present.filter(rule => profile.fields[rule.field as keyof typeof profile.fields] === 'hidden');
     if (refused.length > 0) {
       throw new ValidationError(
-        `${refused.map(r => r.label).join(', ')} cannot be set for this animal (${species || 'unknown species'}${data.animalClass ?? existing?.animalClass ? `, ${data.animalClass ?? existing?.animalClass}` : ''}). Check the species and class.`
+        `${refused.map(r => r.label).join(', ')} cannot be set for this animal (${species || 'unknown species'}${data.animalClass ?? existing?.animalClass ? `, ${data.animalClass ?? existing?.animalClass}` : ''}). Check the species and class.`, undefined, 'FMG_FIELD_NOT_ALLOWED'
       );
     }
   }

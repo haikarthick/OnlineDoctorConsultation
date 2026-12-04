@@ -216,7 +216,7 @@ class FarmAccessService {
   ): void {
     const actor: FarmRole = actorRole ?? 'owner';
     if (change.newRole !== undefined && change.newRole !== null && !isFarmRole(change.newRole)) {
-      throw new ValidationError('That is not a role on this farm. Choose owner, manager, supervisor, worker, farm vet or viewer.');
+      throw new ValidationError('That is not a role on this farm. Choose owner, manager, supervisor, worker, farm vet or viewer.', undefined, 'FMG_UNKNOWN_ROLE');
     }
     if (change.newRole === 'owner') {
       throw new ForbiddenError('A farm has one owner. To hand the farm to someone else, transfer ownership instead.', 'FARM_ONE_OWNER');

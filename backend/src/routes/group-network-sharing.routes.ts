@@ -23,7 +23,7 @@ async function assertOwnerOfGroup(req: Request): Promise<string> {
   const authReq = req as any;
   const groupId = req.params.groupId;
   const g = await database.query(`SELECT enterprise_id FROM animal_groups WHERE id = $1 AND is_active = true`, [groupId]);
-  if (g.rows.length === 0) throw new NotFoundError('We could not find that group. It may have been removed.');
+  if (g.rows.length === 0) throw new NotFoundError('We could not find that group. It may have been removed.', undefined, 'FMG_GROUP_NOT_FOUND');
   if (authReq.userRole !== 'admin') {
     const role = await FarmAccessService.roleOf(g.rows[0].enterprise_id, authReq.userId);
     if (role === null) throw new ForbiddenError("You don't have access to this farm. Only the farm owner can add people. Please ask them to invite you.", 'FARM_NO_ACCESS');

@@ -394,7 +394,7 @@ class BookingService {
     if ((booking.status as string) === 'referred' && cancellerRole !== 'admin') {
       throw new ConflictError(cancellerRole === 'veterinarian'
         ? 'You referred this appointment, so it cannot be cancelled here. The patient now answers the referral; you can follow it in Referrals.'
-        : 'This appointment was referred, so it cannot be cancelled here. Open Referrals to accept another doctor or take the full refund.');
+        : 'This appointment was referred, so it cannot be cancelled here. Open Referrals to accept another doctor or take the full refund.', undefined, cancellerRole === 'veterinarian' ? 'BK_REFERRED_BY_YOU' : 'BK_REFERRED');
     }
 
     // Determine cancellation details

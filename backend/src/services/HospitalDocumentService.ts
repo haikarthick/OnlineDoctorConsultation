@@ -227,7 +227,7 @@ export class HospitalDocumentService {
     const existing = await database.query(
       `SELECT * FROM hospital_documents WHERE id = $1`, [docId],
     );
-    if (!existing.rows[0]) throw new NotFoundError('Document not found');
+    if (!existing.rows[0]) throw new NotFoundError('Document not found', undefined, 'HSP_DOCUMENT_NOT_FOUND');
 
     const result = await database.query(
       `UPDATE hospital_documents
@@ -473,7 +473,7 @@ export class HospitalDocumentService {
     const res = await database.query(
       `SELECT owner_id FROM vet_hospitals WHERE id = $1`, [hospitalId],
     );
-    if (!res.rows[0]) throw new NotFoundError('Hospital not found');
+    if (!res.rows[0]) throw new NotFoundError('Hospital not found', undefined, 'HSP_NOT_FOUND');
     if (res.rows[0].owner_id !== userId) {
       throw new ForbiddenError('Only the hospital owner can upload documents', 'HOSP_DOC_UPLOAD_ROLE');
     }

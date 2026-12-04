@@ -12,7 +12,7 @@ import { mapNetworkRow } from './rowMappersAndDeactivate';
         [data.idPrefix]
       );
       if (prefixCheck.rows.length > 0) {
-        throw new ConflictError('Network ID prefix is already in use by another network. Please choose a different prefix.');
+        throw new ConflictError('Network ID prefix is already in use by another network. Please choose a different prefix.', undefined, 'HSP_PREFIX_TAKEN');
       }
     }
 
@@ -128,7 +128,7 @@ import { mapNetworkRow } from './rowMappersAndDeactivate';
        WHERE hn.id = $1`,
       [id]
     );
-    if (result.rows.length === 0) throw new NotFoundError('Hospital network not found');
+    if (result.rows.length === 0) throw new NotFoundError('Hospital network not found', undefined, 'HSP_NETWORK_NOT_FOUND');
     return mapNetworkRow(result.rows[0]);
   }
 
@@ -178,7 +178,7 @@ import { mapNetworkRow } from './rowMappersAndDeactivate';
       }
     }
 
-    if (setClauses.length === 0) throw new ValidationError('No fields to update');
+    if (setClauses.length === 0) throw new ValidationError('No fields to update', undefined, 'HSP_NOTHING_CHANGED');
     params.push(id);
 
     await database.query(
@@ -195,7 +195,7 @@ import { mapNetworkRow } from './rowMappersAndDeactivate';
       `SELECT created_by FROM hospital_networks WHERE id = $1`,
       [id]
     );
-    if (networkCheck.rows.length === 0) throw new NotFoundError('Hospital network not found');
+    if (networkCheck.rows.length === 0) throw new NotFoundError('Hospital network not found', undefined, 'HSP_NETWORK_NOT_FOUND');
     if (networkCheck.rows[0].created_by === approverId) {
       throw new ForbiddenError('Network creators cannot approve their own network. Platform admin approval required.', 'NET_SELF_APPROVE');
     }
@@ -206,7 +206,7 @@ import { mapNetworkRow } from './rowMappersAndDeactivate';
        WHERE id = $1`,
       [id, approverId]
     );
-    if (result.rowCount === 0) throw new NotFoundError('Hospital network not found');
+    if (result.rowCount === 0) throw new NotFoundError('Hospital network not found', undefined, 'HSP_NETWORK_NOT_FOUND');
     logger.info(`Hospital network approved`, { networkId: id, approverId });
   }
 

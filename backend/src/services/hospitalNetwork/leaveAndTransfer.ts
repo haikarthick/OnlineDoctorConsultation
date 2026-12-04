@@ -11,7 +11,7 @@ import { networkHospitalIdsSql } from './networkHospitals';
       `SELECT id FROM hospital_network_members WHERE network_id = $1 AND user_id = $2 AND is_active = true AND (valid_until IS NULL OR valid_until > NOW())`,
       [data.networkId, data.userId]
     );
-    if (member.rows.length === 0) throw new ValidationError('Not a member of this network');
+    if (member.rows.length === 0) throw new ValidationError('Not a member of this network', undefined, 'HSP_NOT_IN_NETWORK');
 
     const result = await database.query(
       `INSERT INTO staff_leave_requests (network_id, hospital_id, user_id, leave_type, start_date, end_date, reason)
@@ -82,7 +82,7 @@ import { networkHospitalIdsSql } from './networkHospitals';
         ? [status, rejectionReason || null, requestId, networkId, userId]
         : [status, rejectionReason || null, requestId, networkId]
     );
-    if (result.rows.length === 0) throw new NotFoundError('Leave request');
+    if (result.rows.length === 0) throw new NotFoundError('Leave request', undefined, 'HSP_LEAVE_NOT_FOUND');
     return result.rows[0];
   }
 

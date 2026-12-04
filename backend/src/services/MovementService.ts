@@ -59,7 +59,7 @@ export class MovementService {
     const check = async (table: 'animals' | 'animal_groups' | 'locations', id: string | undefined, message: string) => {
       if (!id) return;
       const r = await database.query(`SELECT 1 FROM ${table} WHERE id = $1 AND enterprise_id = $2`, [id, data.enterpriseId]);
-      if (r.rows.length === 0) throw new ValidationError(message);
+      if (r.rows.length === 0) throw new ValidationError(message, undefined, 'FMG_NOT_ON_FARM');
     };
     await check('animals', data.animalId, 'That animal is not on this farm. Add it to the farm first, or choose another animal.');
     await check('animal_groups', data.groupId, 'That group is not on this farm. Choose a group from this farm.');
