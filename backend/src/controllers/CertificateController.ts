@@ -6,6 +6,7 @@ import { ForbiddenError, ValidationError, NotFoundError } from '../utils/errors'
 // message>) rather than AppError subclasses - translate to the right status/shape here so
 // asyncHandler's generic 500 fallback doesn't swallow the real message.
 function rethrowServiceError(err: any): never {
+  if (err instanceof ValidationError) throw err;
   if (err instanceof Error && err.message === 'Certificate not found') throw new NotFoundError('Certificate', undefined, 'MD_CERT_NOT_FOUND');
   if (err instanceof Error && err.message === 'Unauthorized') throw new ForbiddenError(err.message, 'CERT_NOT_YOURS');
   throw new ValidationError(err?.message || 'Certificate operation failed');

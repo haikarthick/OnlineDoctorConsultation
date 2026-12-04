@@ -42,7 +42,7 @@ async function ensureFeedAccess(req: Request, res: Response, feedId: string): Pr
       if (!(err instanceof ForbiddenError)) throw err;
     }
   }
-  if (!canSee || !enterpriseId) { res.status(404).json({ success: false, message: FEED_NOT_AVAILABLE_MESSAGE, error: { message: FEED_NOT_AVAILABLE_MESSAGE } }); return false; }
+  if (!canSee || !enterpriseId) { res.status(404).json({ success: false, message: FEED_NOT_AVAILABLE_MESSAGE, error: { message: FEED_NOT_AVAILABLE_MESSAGE, code: 'FM_FEED_NOT_ON_FARM' } }); return false; }
   // The person can see this farm: now the normal rule (a viewer only looks) answers in its own words.
   return ensureAccess(req, res, enterpriseId);
 }
@@ -64,7 +64,7 @@ async function ensureFarmRecordAccess(req: Request, res: Response, table: keyof 
   }
   if (!canSee || !enterpriseId) {
     const message = `We could not find this ${FARM_RECORD_TABLES[table]} on your farm. It may have been removed, or it may belong to another farm.`;
-    res.status(404).json({ success: false, message, error: { message } });
+    res.status(404).json({ success: false, message, error: { message, code: 'FM_RECORD_NOT_ON_FARM' } });
     return false;
   }
   return ensureAccess(req, res, enterpriseId);
@@ -104,7 +104,7 @@ class Tier2Controller {
     ])).every(r => r === null || r.rows.length > 0);
     if (!belongs) {
       const message = "That animal or herd is not part of this farm, so a health note cannot be added for it. Choose one of this farm's animals.";
-      res.status(400).json({ success: false, message, error: { message } });
+      res.status(400).json({ success: false, message, error: { message, code: 'FM_SUBJECT_NOT_ON_FARM' } });
       return;
     }
     res.status(201).json({ data: await healthAnalyticsService.createObservation({ ...req.body, enterpriseId, observerId: userId }) });
@@ -121,7 +121,7 @@ class Tier2Controller {
     }
     if (!canSee || !enterpriseId) {
       const message = 'We could not find this health note on your farm. It may have been removed, or it may belong to another farm.';
-      res.status(404).json({ success: false, message, error: { message } });
+      res.status(404).json({ success: false, message, error: { message, code: 'FM_RECORD_NOT_ON_FARM' } });
       return;
     }
     if (!await ensureAccess(req, res, enterpriseId)) return;

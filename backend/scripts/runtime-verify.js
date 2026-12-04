@@ -691,6 +691,14 @@ async function http(method, url, body, token) {
         };
         if (role === 'veterinarian') body.licenseNumber = 'VERIFY-LIC-1';
 
+        // A refused form names the fields to fix by key (utils/formRefusal), never the validator's technical text.
+        if (role === 'pet_owner') {
+          const bad = await http('POST', `${base}/auth/register`, { ...body, lastName: undefined });
+          if (bad.status !== 400 || bad.json?.error?.code !== 'FORM_MISSING' || bad.json?.error?.params?.fields !== 'lastName') {
+            problems.push(`a registration without a last name must answer FORM_MISSING for lastName (got ${bad.status} ${JSON.stringify(bad.json?.error)})`);
+          }
+        }
+
         const reg = await http('POST', `${base}/auth/register`, body);
         if (reg.status >= 400 || !reg.json?.success) {
           const detail = reg.json?.error?.details?.originalError || reg.json?.message || `HTTP ${reg.status}`;
@@ -778,6 +786,14 @@ async function http(method, url, body, token) {
       }
       const pub = await http('GET', `http://127.0.0.1:${port}/api/v1/settings/public`);
       if (!(pub.json?.data || []).some((x) => x.key === 'display.businessTimezone')) bad.push('the public settings do not carry display.businessTimezone');
+      // app_today() runs once per row in due lists and statistics, so it must stay cheap (migration 084).
+      const started = Date.now();
+      psql('verifydb', `SET search_path TO ${SCHEMA}, public; SELECT count(*) FROM generate_series(1, 500) g WHERE current_date + g > app_today();`);
+      if (Date.now() - started > 10000) bad.push(`500 rows compared with app_today() took ${Date.now() - started} ms`);
+      // A value that is not a time zone is refused where it is written.
+      let accepted = true;
+      try { accepted = !/Not a time zone/.test(String(q('UTC', 'Nowhere/Nothing'))); } catch { accepted = false; }
+      if (accepted) bad.push('the database accepted a business time zone that does not exist');
       if (bad.length) fail('The business date is wrong.', bad); else ok();
     }
 

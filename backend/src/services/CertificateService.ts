@@ -1,3 +1,4 @@
+import { ValidationError } from '../utils/errors';
 import database from '../utils/database';
 import logger from '../utils/logger';
 import BatchManagementService from './BatchManagementService';
@@ -68,7 +69,7 @@ class CertificateService {
 
   async create(vetId: string, data: CertificateData): Promise<any> {
     if (!VALID_CERT_TYPES.includes(data.certificateType)) {
-      throw new Error(`Invalid certificate type: ${data.certificateType}`);
+      throw new ValidationError(`Invalid certificate type: ${data.certificateType}`, undefined, 'FORM_INVALID');
     }
     // A certificate declaring an animal fit for slaughter or export is precisely the document
     // that must not exist while a meat withdrawal is running. Refuse rather than warn.
@@ -123,7 +124,7 @@ class CertificateService {
     );
     if (!existing.rows.length) throw new Error('Certificate not found');
     const cert = existing.rows[0];
-    if (cert.status !== 'draft') throw new Error('Only draft certificates can be edited');
+    if (cert.status !== 'draft') throw new ValidationError('Only draft certificates can be edited', undefined, 'MD_CERT_NOT_DRAFT');
     if (role !== 'admin' && cert.veterinarian_id !== vetId) throw new Error('Unauthorized');
 
     const fields: string[] = [];
@@ -171,7 +172,7 @@ class CertificateService {
     );
     if (!existing.rows.length) throw new Error('Certificate not found');
     const cert = existing.rows[0];
-    if (cert.status !== 'draft') throw new Error('Only draft certificates can be issued');
+    if (cert.status !== 'draft') throw new ValidationError('Only draft certificates can be issued', undefined, 'MD_CERT_NOT_DRAFT');
     if (role !== 'admin' && cert.veterinarian_id !== vetId) throw new Error('Unauthorized');
 
     const certNumber = await this.generateCertNumber();
@@ -190,7 +191,7 @@ class CertificateService {
     );
     if (!existing.rows.length) throw new Error('Certificate not found');
     const cert = existing.rows[0];
-    if (cert.status === 'revoked') throw new Error('Certificate is already revoked');
+    if (cert.status === 'revoked') throw new ValidationError('Certificate is already revoked', undefined, 'MD_CERT_REVOKED');
     if (role !== 'admin' && cert.veterinarian_id !== vetId) throw new Error('Unauthorized');
 
     const result = await database.query(
@@ -208,7 +209,7 @@ class CertificateService {
     );
     if (!existing.rows.length) throw new Error('Certificate not found');
     const cert = existing.rows[0];
-    if (cert.status !== 'draft') throw new Error('Only draft certificates can be deleted');
+    if (cert.status !== 'draft') throw new ValidationError('Only draft certificates can be deleted', undefined, 'MD_CERT_NOT_DRAFT');
     if (role !== 'admin' && cert.veterinarian_id !== vetId) throw new Error('Unauthorized');
 
     await database.query(`DELETE FROM vet_certificates WHERE id = $1`, [id]);

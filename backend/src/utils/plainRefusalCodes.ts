@@ -43,11 +43,28 @@ const EXACT: Record<string, string> = {
   'Cycle not found': 'FMG_CYCLE_NOT_FOUND',
   'Prescription not found': 'MD_RX_NOT_FOUND',
   'User not found': 'ADM_USER_NOT_FOUND',
+  'Not found': 'ADM_ITEM_NOT_FOUND',
+  'Secondary role not found for this user': 'ADM_ITEM_NOT_FOUND',
+  'Cannot remove the primary role': 'ADM_PRIMARY_ROLE',
+  'Invalid folder name': 'FORM_INVALID',
+  'Invalid signature': 'FORM_INVALID',
+  'Invalid review_status': 'FORM_INVALID',
+  "environment must be 'test' or 'live'": 'FORM_INVALID',
+  'from/to must be YYYY-MM-DD': 'VAL_DATE',
+  'ratePercent must be between 0 and 100': 'ADM_PERCENT',
+  'commissionPercentOverride must be between 0 and 100': 'ADM_PERCENT',
+  'commissionFlatOverride must be a non-negative amount': 'ADM_AMOUNT',
+  'Enter a valid mobile number, for example 98765 43210.': 'VAL_PHONE',
+  "Enter the patient's name and email so the invitation can reach them.": 'HSP_WALKIN_DETAILS',
+  'Network hospitals register walk-ins through their own hospital-network workflow.': 'HSP_WALKIN_NETWORK',
 };
 
 export function codeForPlainRefusal(status: number, message: unknown): string | undefined {
   if (status < 400 || status >= 500 || status === 403 || typeof message !== 'string') return undefined;
   if (EXACT[message]) return EXACT[message];
+  // A choice outside the allowed list: the screen offers only allowed ones, so the general form sentence is enough.
+  if (/ must be one of: |^Invalid network role\. Allowed: /.test(message)) return 'FORM_INVALID';
+  if (/^Invite has been \w+$/.test(message)) return 'HSP_INVITE_INVALID';
   if (/^[\w ,'()\/.-]{0,80}\b(is|are) required\.?$|^[\w ]{1,30} required$/.test(message)) return 'GEN_MISSING';
   if (/^([A-Z][\w-]*)( [\w-]+){0,3} not found$/.test(message)) return 'ADM_ITEM_NOT_FOUND';
   return undefined;

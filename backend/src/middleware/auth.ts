@@ -4,6 +4,7 @@ import config from '../config';
 import database from '../utils/database';
 import { UnauthorizedError } from '../utils/errors';
 import logger from '../utils/logger';
+import { formRefusal } from '../utils/formRefusal';
 
 export interface AuthRequest extends Request {
   userId?: string;
@@ -121,8 +122,10 @@ export const validateBody = (schema: any) => {
     try {
       const { error, value } = schema.validate(req.body, { abortEarly: false, stripUnknown: true });
       if (error) {
-        const messages = error.details.map((d: any) => d.message).join(', ');
-        return res.status(400).json({ message: messages });
+        // Never Joi's technical text: the person is told which fields to fix, in their own language (utils/formRefusal.ts).
+        const refusal = formRefusal(error.details);
+        logger.info('Form refused', { path: req.path, details: error.details.map((d: any) => d.message) });
+        return res.status(400).json({ success: false, message: refusal.message, error: refusal });
       }
       req.body = value;
       next();

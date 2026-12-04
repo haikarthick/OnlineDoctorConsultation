@@ -477,7 +477,7 @@ class Tier4Controller {
       const { name, filters, alertsEnabled } = req.body;
       const data = await engagementService.createSavedSearch((req as any).userId, name, filters || {}, alertsEnabled ?? true);
       res.status(201).json({ data });
-    } catch (err: any) { res.status(400).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async updateMarketplaceSavedSearch(req: Request, res: Response) {

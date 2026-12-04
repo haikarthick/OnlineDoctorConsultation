@@ -77,6 +77,11 @@ export function userMessage(err: unknown, fallbackKey?: string, defaultText?: st
   }
   // A record field arrives with its key, so its name is said in the person's language too (the English label is the fallback).
   if (typeof params.fieldKey === 'string' && i18n.exists(`farmRecords.fields.${params.fieldKey}`)) params.field = i18n.t(`farmRecords.fields.${params.fieldKey}`)
+  // A rejected form names its fields by key; say them as the words on the screen. A key without a label is left out.
+  if (typeof params.fields === 'string') {
+    params.fields = params.fields.split('|').map(f => f.replace(/\./g, '_')).filter(f => i18n.exists(`formFields.${f}`)).map(f => i18n.t(`formFields.${f}`)).join(', ')
+    if (!params.fields && typeof code === 'string' && code.startsWith('FORM_')) return i18n.t('serverMessages.FORM_INVALID')
+  }
   // A farm role arrives as its code (e.g. "worker") and is said as the translated role name.
   if (typeof params.role === 'string' && i18n.exists(`farmTeam.roles.${params.role}`)) params.role = i18n.t(`farmTeam.roles.${params.role}`)
   if (typeof key === 'string' && i18n.exists(`serverMessages.${key}`)) return i18n.t(`serverMessages.${key}`, params)
