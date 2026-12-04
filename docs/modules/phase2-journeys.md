@@ -156,8 +156,8 @@ Seller uploads as today. A clean video shows with no extra step. A doubtful one 
 |---|---|---|
 | D1 | Build the batch withdrawal check now? | Yes |
 | D2 | Public batch page: opt in per batch, "Recorded by the farm", district only? | Yes |
-| D3 | May photo and voice features send images or audio to a paid AI service, with the person's consent? | Decide after a cost estimate |
-| D4 | Is Phase 2 allowed to start before the Android phone hand-test (WP-09)? | Run the test first |
+| D3 | Photo body condition, label photo, speak-to-fill and the vet summary (J2.1, J2.2, J2.4) send a photo, voice or records to an outside AI service. The AI Copilot already uses one (Groq free tier, or OpenAI if that key is set). May these features use it too, asking the person first? | Yes, free tier first; test accuracy before switching on |
+| D4 | Is Phase 2 allowed to start before the Android phone hand-test (WP-09)? | **Decided 2026-12-04: yes, do not wait.** The hand-test stays open. |
 | D5 | Approve the order above? | Yes |
 
 ## Before any journey is built

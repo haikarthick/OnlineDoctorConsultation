@@ -5,7 +5,7 @@
 > 2. Find the first package in Phase 1 whose Status is not `Done`. If one is `In progress`, continue it; the Resume log at the bottom says where it stopped.
 > 3. Before touching code: re-read the package's ledger rows in `docs/modules/*-ledger.md`, trace every consumer (all modules, roles, screens, farm types) and write the finding in the Resume log.
 > 4. After the work: follow the Definition of Done below, set the row(s) to Built with file and test evidence, set the package Status here, add a Resume log line, commit and push to `origin/develop` - in ONE commit.
-> 5. Never start Phase 2 until every Phase 1 package is `Done`. Phase 3 items wait for the owner.
+> 5. Never start Phase 2 until every Phase 1 package is `Done` (owner decision 2026-12-04: the WP-09 Android hand-test does not hold Phase 2 back; it stays open). Phase 3 items wait for the owner.
 > 6. `frontend/src/guards/masterPlan.guard.test.ts` fails the build if an open ledger row is missing from this plan, a package says `Done` while a row is still Planned, or a package has no next step. A row cannot be forgotten.
 
 Owner rule (2026-12-03): first finish every open item, defect, issue and must-have; only then enhancements and nice-to-haves.
