@@ -753,6 +753,16 @@
         "feed": "Record today's food",
         "ok": "All done - view"
       }
+    },
+    "print": {
+      "open": "Print or save PDF",
+      "title": "Feeding plan for {{name}}",
+      "save": "Print / Save as PDF",
+      "food": "Food",
+      "perDay": "Each day",
+      "perMeal": "Each meal",
+      "herd": "For the whole herd ({{count}} animals), each day",
+      "notChecked": "Suggested plan - not yet checked by a vet."
     }
   }
 }

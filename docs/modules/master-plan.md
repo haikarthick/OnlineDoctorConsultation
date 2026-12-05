@@ -100,3 +100,4 @@ User journeys, awaiting the owner's approval before any build: `docs/modules/pha
 - 2026-12-05: EN-06 started: NUT-102 offline pet feeding Built (jest 1129, vitest 486, full runtime check and browser suite green). Next: NUT-120 vet review filters, diff and decline; NUT-121 pet cards.
 - 2026-12-05: NUT-120 Built (decline with reason, migration 086, old/new comparison, queue filters); all gates and full runtime check green. Next: NUT-121 pet cards.
 - 2026-12-05: NUT-121 Built (pet cards on the pet owner dashboard); all gates and full runtime check green. Next: NUT-146 feeding plan PDF, then EN-01 farm to fork.
+- 2026-12-05: NUT-146 Built (printable feeding plan); vitest, builds and full runtime check green. Next: EN-01 farm to fork (TRC-006 to 018).

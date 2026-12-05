@@ -1,0 +1,18 @@
+/* The printable feeding plan (NUT-146). Every rule is scoped to its own root. */
+.nutri-print { position: fixed; inset: 0; z-index: 9990; overflow-y: auto; padding: 12px; background: rgba(0, 0, 0, 0.65); }
+.nutri-print .nutri-print-bar { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-bottom: 12px; }
+.nutri-print .nutri-print-bar button { min-height: var(--tap-min); }
+.nutri-print .nutri-print-page { max-width: 210mm; margin: 0 auto; padding: 20px; background: #fff; color: #111; font-size: 18px; line-height: 1.5; overflow-wrap: anywhere; }
+.nutri-print .nutri-print-page h1 { margin: 0 0 8px; font-size: 26px; }
+.nutri-print .nutri-print-page h2 { margin: 18px 0 6px; font-size: 21px; }
+.nutri-print .nutri-print-lead { font-weight: 600; }
+.nutri-print table { width: 100%; border-collapse: collapse; }
+.nutri-print th, .nutri-print td { padding: 8px 6px; border: 1px solid #555; text-align: left; vertical-align: top; }
+
+@media print {
+  /* Only this page goes to paper. The ids outrank the other print views, which hide every other body child. */
+  body:has(> #nutri-print-root) > *:not(#nutri-print-root) { display: none !important; }
+  body:has(> #nutri-print-root) > #nutri-print-root { display: block !important; position: static; padding: 0; overflow: visible; background: none; }
+  .nutri-print .nutri-print-bar { display: none; }
+  .nutri-print .nutri-print-page { max-width: none; padding: 0; }
+}

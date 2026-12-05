@@ -6,6 +6,7 @@ import { BottomSheet } from '../mobile/BottomSheet'
 import { NumberStepper, parseStepperValue } from '../mobile/NumberStepper'
 import { SaveState } from '../mobile/SaveState'
 import { formatAmount, formatKcal, planItemName, type NutritionPlan } from './nutritionShared'
+import PlanPrintView from './PlanPrintView'
 
 interface Props {
   plan: NutritionPlan
@@ -25,6 +26,7 @@ export const PlanVetActions: React.FC<Props> = ({ plan, name, canReview, onChang
   const { t, i18n } = useTranslation()
   const [sheet, setSheet] = useState<'review' | 'prescribe' | 'decline' | null>(null)
   const [shared, setShared] = useState<'' | 'copied' | 'failed'>('')
+  const [printing, setPrinting] = useState(false)
   const [explained, setExplained] = useState<{ text: string; ai: boolean } | null>(null)
   const [explaining, setExplaining] = useState(false)
   const isPet = !plan.ration
@@ -86,6 +88,10 @@ export const PlanVetActions: React.FC<Props> = ({ plan, name, canReview, onChang
         </div>
       )}
       <div className="nutri-actions">
+        {/* A plan still waiting for a vet is not in use, so it is not put on paper. */}
+        {plan.status !== 'draft' && (
+          <button type="button" className="btn btn-secondary" onClick={() => setPrinting(true)}>{t('nutrition.print.open')}</button>
+        )}
         {!explained && (
           <button type="button" className="btn btn-secondary" disabled={explaining} onClick={() => { void explain() }}>
             {explaining ? t('nutrition.explain.working') : t('nutrition.explain.button')}
@@ -112,6 +118,7 @@ export const PlanVetActions: React.FC<Props> = ({ plan, name, canReview, onChang
         <DeclineSheet planId={plan.id} name={name} inUse={plan.status === 'active'}
           onClose={() => setSheet(null)} onSaved={() => { setSheet(null); onChanged() }} />
       )}
+      {printing && <PlanPrintView plan={plan} name={name} onClose={() => setPrinting(false)} />}
       {sheet === 'prescribe' && (
         <PrescribeSheet planId={plan.id} name={name} onClose={() => setSheet(null)} onSaved={() => { setSheet(null); onChanged() }} />
       )}
