@@ -44,6 +44,11 @@ router.get('/nutrition/enabled', authMiddleware, asyncHandler(async (_req: Reque
 
 const gate = [authMiddleware, nutritionEnabled];
 
+// ─── The pet owner's cards (NUT-121): the caller's own pets only, decided in the service.
+router.get('/nutrition/pet-cards', ...gate, asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await NutritionService.petCards(caller(req)) });
+}));
+
 // ─── Dashboard numbers (counts follow the same access as the animal list) ───
 router.get('/nutrition/summary', ...gate, asyncHandler(async (req: Request, res: Response) => {
   res.json({ success: true, data: await NutritionService.summary(caller(req)) });

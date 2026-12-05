@@ -734,6 +734,25 @@
       "under1": "Under 1 year",
       "over1": "1 year or more",
       "kind": "Animal type"
+    },
+    "petCards": {
+      "title": "My pets today",
+      "noWeight": "No weight yet",
+      "weight": "Weight {{kg}} kg",
+      "more": "See {{count}} more pets",
+      "trend": {
+        "up": "going up",
+        "down": "going down",
+        "steady": "steady"
+      },
+      "next": {
+        "alerts": "See what needs attention",
+        "waiting": "Waiting for the vet",
+        "plan": "Make a feeding plan",
+        "weigh": "Record weight",
+        "feed": "Record today's food",
+        "ok": "All done - view"
+      }
     }
   }
 }

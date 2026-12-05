@@ -1814,6 +1814,11 @@ async function http(method, url, body, token, extra) {
           // 3. Dashboard numbers follow the same access as the animal list.
           const sum = await http('GET', `${apiBase}/nutrition/summary`, null, owner);
           if (sum.status !== 200 || !(sum.json?.data?.total >= 1) || !(sum.json?.data?.attention >= 1)) problems.push(`dashboard summary: HTTP ${sum.status} ${JSON.stringify(sum.json?.data || {})}`);
+          const cards = await http('GET', `${apiBase}/nutrition/pet-cards`, null, owner);
+          const card = (cards.json?.data?.items || []).find(x => x.id === dog);
+          if (cards.status !== 200 || !card || !(card.targetKcal > 0) || card.next !== 'alerts' || card.weightKg === null) problems.push(`pet cards: HTTP ${cards.status} ${JSON.stringify(card || {}).slice(0, 160)} ${msgOf(cards).slice(0, 80)}`);
+          const cardsOther = await http('GET', `${apiBase}/nutrition/pet-cards`, null, stranger);
+          if ((cardsOther.json?.data?.items || []).some(x => x.id === dog)) problems.push('a stranger sees another owner\'s pet card');
           const sumOther = await http('GET', `${apiBase}/nutrition/summary`, null, stranger);
           if (sumOther.json?.data?.total !== 0) problems.push(`a stranger's dashboard counts another owner's animals (total ${sumOther.json?.data?.total})`);
 

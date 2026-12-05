@@ -3941,6 +3941,12 @@ button.record-due-row { cursor: pointer; }
 .nutri-progress-fill { display: block; height: 100%; width: var(--fill, 0%); background: var(--success); border-radius: 999px; transition: width 0.3s ease; }
 .nutri-progress-fill.is-over { background: var(--warning); }
 @media (prefers-reduced-motion: reduce) { .nutri-progress-fill { transition: none; } }
+.nutri-pet-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.nutri-ring { width: 56px; height: 56px; flex: none; }
+.nutri-ring-track, .nutri-ring-fill { fill: none; stroke-width: 3.5; }
+.nutri-ring-track { stroke: var(--gray-100); }
+.nutri-ring-fill { stroke: var(--success); }
+.nutri-ring-text { font-size: 9px; text-anchor: middle; fill: currentColor; }
 .nutri-quick { display: flex; flex-direction: column; gap: 8px; }
 .nutri-quick-btn { min-height: var(--tap-min); text-align: left; white-space: normal; }
 .nutri-subsection { display: flex; flex-direction: column; gap: 10px; padding-top: 4px; border-top: 1px solid var(--gray-100); }

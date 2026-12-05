@@ -664,7 +664,7 @@ class NutritionService {
     const access = await NutritionAccess.forAnimal(animalId, caller, 'write');
     // This log is for pets (kcal of meals and treats). Feed for a farm animal is recorded in ONE place: Daily records.
     const model = (await this.loadFacts(animalId)).facts.model;
-    if (['ruminant_dm', 'equine_dm', 'monogastric_spec', 'aqua_biomass'].includes(model)) {
+    if (FARM_FEED_MODELS.includes(model)) {
       throw new CodedError(400, 'NUT_FEED_FOR_FARM_ANIMALS_IS', 'Feed for farm animals is recorded in Daily records - open Daily records, choose this animal or group, and tap Feed.');
     }
     const kind = input.kind === 'treat' ? 'treat' : 'meal';
@@ -1000,6 +1000,31 @@ class NutritionService {
     };
   }
 
+  /**
+   * One card per pet for the pet owner's home screen (NUT-121): today's food against the plan, which way the weight is
+   * going and the one next thing to do. Only the caller's own pets, found through listAnimals so access has one rule.
+   */
+  async petCards(caller: Caller): Promise<{ items: any[]; more: number }> {
+    const all = await this.listAnimals(caller, { limit: 100 });
+    const pets = all.items.filter((a: any) => a.isMine && !a.enterpriseId && !FARM_FEED_MODELS.includes(a.model));
+    const items = await Promise.all(pets.slice(0, 10).map(async (a: any) => {
+      const [feeding, measurements] = await Promise.all([this.feedingSummary(a.id), BodyMeasurementService.list(a.id, { limit: 10 })]);
+      const weights = measurements.filter(m => m.weightKg !== null);
+      const change = weights.length > 1 ? Number(weights[0].weightKg) - Number(weights[1].weightKg) : null;
+      const trend = change === null ? null : Math.abs(change) < Number(weights[1].weightKg) * 0.01 ? 'steady' : change > 0 ? 'up' : 'down';
+      const eatenKcal = feeding.today.mealKcal + feeding.today.treatKcal;
+      const targetKcal: number | null = a.plan && !a.plan.waitingForVet && a.plan.kcal ? Number(a.plan.kcal) : null;
+      const next = a.actFlags > 0 || a.watchFlags > 0 ? 'alerts'
+        : a.plan?.waitingForVet ? 'waiting'
+        : !a.plan && a.model === 'companion_energy' ? 'plan'
+        : !weights.length ? 'weigh'
+        : a.plan && !feeding.today.entries ? 'feed'
+        : 'ok';
+      return { id: a.id, name: a.name, species: a.species, eatenKcal, targetKcal, weightKg: weights[0]?.weightKg ?? null, trend, next };
+    }));
+    return { items, more: Math.max(pets.length - items.length, 0) };
+  }
+
   async listAnimals(caller: Caller, params: { search?: string; filter?: string; species?: string; age?: string; risk?: string; limit?: number; offset?: number }): Promise<{ items: any[]; total: number; species?: string[] }> {
     const limit = Math.min(Math.max(Number(params.limit) || 20, 1), 100);
     const offset = Math.max(Number(params.offset) || 0, 0);
@@ -1108,6 +1133,9 @@ export async function recordOutcome(
      JSON.stringify(flag.params || {}), caller?.userId || null, caller?.role || null]
   ).catch((err: any) => logger.error('nutrition outcome not recorded', { flagId: flag.id, error: err.message }));
 }
+
+/** Kinds of animal whose feed is recorded in Daily records, never in the pet feeding log. */
+const FARM_FEED_MODELS = ['ruminant_dm', 'equine_dm', 'monogastric_spec', 'aqua_biomass'];
 
 const ENERGY_CODES: Record<string, string> = {
   no_weight: 'NUT_ENERGY_NO_WEIGHT', needs_target_weight: 'NUT_ENERGY_NEEDS_TARGET_WEIGHT', no_factor: 'NUT_ENERGY_NO_FACTOR',
