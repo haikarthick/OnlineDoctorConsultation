@@ -39,21 +39,23 @@ const PetFeedingCards: React.FC = () => {
   const { enabled } = useNutritionEnabled(!!user)
   const [data, setData] = useState<{ items: PetCard[]; more: number } | null>(null)
 
+  const [failed, setFailed] = useState(false)
   const load = useCallback(() => {
-    apiService.nutritionPetCards().then((res: any) => setData(res?.data || null)).catch(() => setData(null))
+    apiService.nutritionPetCards().then((res: any) => { setData(res?.data || null); setFailed(false) }).catch(() => setFailed(true))
   }, [])
   const { outbox } = useFeedingLog(load)
   useEffect(() => { if (enabled) load() }, [enabled, load])
 
-  if (!enabled || !data?.items?.length) return null
+  if (!enabled || (!data?.items?.length && !failed && !outbox.items.length)) return null
   return (
     <section className="dashboard-section">
       <div className="section-header">
         <h2 className="section-title">{t('nutrition.petCards.title')}</h2>
       </div>
       <FarmOutboxBanner items={outbox.items} waiting={outbox.waiting} onSendNow={() => { void outbox.flush() }} onDiscard={outbox.discard} onRetry={outbox.retry} />
+      {failed && <p className="nutri-note is-warning" role="status">{t('nutrition.petCards.loadFailed')}</p>}
       <ul className="nutri-pet-cards">
-        {data.items.map(p => (
+        {(data?.items || []).map(p => (
           <li key={p.id} className="nutri-card">
             <div className="nutri-card-head">
               <h3 className="nutri-card-title"><span aria-hidden="true">{speciesIcon(p.species)}</span> {p.name}</h3>
@@ -75,7 +77,7 @@ const PetFeedingCards: React.FC = () => {
           </li>
         ))}
       </ul>
-      {data.more > 0 && (
+      {!!data && data.more > 0 && (
         <button type="button" className="btn btn-secondary nutri-wide-btn" onClick={() => navigate('/nutrition')}>
           {t('nutrition.petCards.more', { count: data.more })}
         </button>

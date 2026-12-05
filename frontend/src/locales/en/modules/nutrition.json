@@ -752,7 +752,8 @@
         "weigh": "Record weight",
         "feed": "Record today's food",
         "ok": "All done - view"
-      }
+      },
+      "loadFailed": "Your pets could not be loaded just now. Check your signal and open this page again."
     },
     "print": {
       "open": "Print or save PDF",
@@ -775,7 +776,8 @@
       "noOutput": "Record feed, and milk or eggs, in Daily records to see cost per unit.",
       "noScores": "No body condition scores yet ({{count}} animals)",
       "condition": "Body condition: {{thin}} thin, {{good}} good, {{heavy}} heavy, {{notScored}} not scored",
-      "open": "Open this farm"
+      "open": "Open this farm",
+      "unpriced": "{{count}} feed entries have no price, so the real cost is higher."
     },
     "photo": {
       "consent": "I agree to send this photo to an outside AI service. It is not kept.",

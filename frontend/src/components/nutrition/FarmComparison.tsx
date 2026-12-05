@@ -7,7 +7,7 @@ import { useNutritionEnabled } from '../../hooks/useNutritionEnabled'
 
 interface Farm {
   id: string; name: string; feedCost: number | null; milkLitres: number; eggs: number
-  costPerLitre: number | null; costPerEgg: number | null; mixedOutput: boolean; animals: number
+  unpricedFeed: number; costPerLitre: number | null; costPerEgg: number | null; mixedOutput: boolean; animals: number
   condition: { thin: number; good: number; heavy: number; notScored: number }
 }
 
@@ -36,6 +36,7 @@ export const FarmComparison: React.FC<{ onOpen: (farmId: string) => void }> = ({
           <li key={f.id} className="nutri-card">
             <h3 className="nutri-card-title">{f.name}</h3>
             <p className="nutri-big">{f.feedCost === null ? t('nutrition.compare.noFeed') : t('nutrition.compare.feedCost', { cost: formatCurrency(f.feedCost) })}</p>
+            {f.unpricedFeed > 0 && <p className="nutri-hint">{t('nutrition.compare.unpriced', { count: f.unpricedFeed })}</p>}
             {f.costPerLitre !== null && <p>{t('nutrition.compare.perLitre', { cost: formatCurrency(f.costPerLitre), litres: f.milkLitres })}</p>}
             {f.costPerEgg !== null && <p>{t('nutrition.compare.perEgg', { cost: formatCurrency(f.costPerEgg), eggs: f.eggs })}</p>}
             {f.mixedOutput && <p className="nutri-hint">{t('nutrition.compare.mixed')}</p>}

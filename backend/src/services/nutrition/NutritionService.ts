@@ -1010,7 +1010,7 @@ class NutritionService {
    */
   async petCards(caller: Caller): Promise<{ items: any[]; more: number }> {
     const all = await this.listAnimals(caller, { limit: 100 });
-    const pets = all.items.filter((a: any) => a.isMine && !a.enterpriseId && !FARM_FEED_MODELS.includes(a.model));
+    const pets = all.items.filter((a: any) => a.isMine && !a.enterpriseId);
     const items = await Promise.all(pets.slice(0, 10).map(async (a: any) => {
       const [feeding, measurements] = await Promise.all([this.feedingSummary(a.id), BodyMeasurementService.list(a.id, { limit: 10 })]);
       const weights = measurements.filter(m => m.weightKg !== null);
@@ -1022,7 +1022,8 @@ class NutritionService {
         : a.plan?.waitingForVet ? 'waiting'
         : !a.plan && a.model === 'companion_energy' ? 'plan'
         : !weights.length ? 'weigh'
-        : a.plan && !feeding.today.entries ? 'feed'
+        // Feed for a ration animal is recorded in Daily records, not as a pet meal.
+        : a.plan && !feeding.today.entries && !FARM_FEED_MODELS.includes(a.model) ? 'feed'
         : 'ok';
       return { id: a.id, name: a.name, species: a.species, eatenKcal, targetKcal, weightKg: weights[0]?.weightKg ?? null, trend, next };
     }));

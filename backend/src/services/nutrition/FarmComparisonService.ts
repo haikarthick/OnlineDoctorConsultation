@@ -21,6 +21,7 @@ class FarmComparisonService {
       const [totals, scores] = await Promise.all([
         database.query(
           `SELECT SUM(cost) FILTER (WHERE record_type = 'feed') AS feed_cost,
+                  COUNT(*) FILTER (WHERE record_type = 'feed' AND cost IS NULL) AS unpriced,
                   SUM(quantity) FILTER (WHERE record_type = 'milk') AS milk,
                   SUM(quantity) FILTER (WHERE record_type = 'eggs') AS eggs
              FROM farm_daily_records WHERE enterprise_id = $1 AND record_date > app_today() - ${DAYS}`, [f.id]),
@@ -49,7 +50,7 @@ class FarmComparisonService {
       const eggs = Number(t.eggs) || 0;
       const per = (output: number, other: number) => (feedCost && output > 0 && other === 0 ? round(feedCost / output) : null);
       return {
-        id: f.id, name: f.name, feedCost, milkLitres: round(milk), eggs: Math.round(eggs),
+        id: f.id, name: f.name, feedCost, unpricedFeed: Number(t.unpriced) || 0, milkLitres: round(milk), eggs: Math.round(eggs),
         costPerLitre: per(milk, eggs), costPerEgg: per(eggs, milk), mixedOutput: milk > 0 && eggs > 0,
         animals: scores.rows.length, condition,
       };

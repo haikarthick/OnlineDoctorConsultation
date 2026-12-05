@@ -37,7 +37,7 @@ export function readDraft(text: string | null, feedIds: string[]): { feedId: str
 
 const ASK = (names: string[]) => `These are the feeds in a farm store, numbered:
 ${names.map((n, i) => `${i + 1}. ${n}`).join('\n') || '(none)'}
-Reply with ONLY JSON like {"feed": 2, "quantityKg": 5}. "feed" is the number of the feed meant, or null when none clearly matches. "quantityKg" is the amount of feed given, in kilograms, only when it is clearly stated, else null. Never guess.`;
+Reply with ONLY one JSON object with the keys "feed" and "quantityKg". "feed" is the number of the feed meant, or null when none clearly matches. "quantityKg" is the amount of feed given, in kilograms, only when it is clearly stated, else null. Never guess.`;
 
 class FeedDraftService {
   async draft(input: { enterpriseId: string; kind: 'label' | 'speech'; data: string; mimeType: string; language: string }): Promise<FeedDraft> {
@@ -54,7 +54,7 @@ class FeedDraftService {
     }
     const heard = await AiCopilotService.transcribe(Buffer.from(input.data, 'base64'), input.mimeType, input.language);
     if (!heard) throw failed();
-    const answer = await AiCopilotService.completeOnce(ASK(names), heard, { maxTokens: 100, temperature: 0 });
+    const answer = await AiCopilotService.completeOnce(ASK(names), heard, { maxTokens: 600, temperature: 0 });
     return { ...readDraft(answer, ids), heard: heard.slice(0, 300) };
   }
 }

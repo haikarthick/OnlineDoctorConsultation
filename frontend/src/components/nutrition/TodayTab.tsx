@@ -46,8 +46,8 @@ export const TodayTab: React.FC<Props> = ({ data, onChanged }) => {
       .catch((err: unknown) => setLoadError(userMessage(err, 'nutrition.errors.loadFeeding')))
   }, [data.animal.id])
   useEffect(() => { load() }, [load])
-  const feeding = useFeedingLog(() => { load(); onChanged() })
   const [queued, setQueued] = useState(false)
+  const feeding = useFeedingLog(() => { setQueued(false); load(); onChanged() })
 
   const quick = useSaveAction(async (planItemId: string, amountG: number | null) => {
     const food = data.plan?.items.find(i => i.id === planItemId)?.label || ''
@@ -150,7 +150,7 @@ export const TodayTab: React.FC<Props> = ({ data, onChanged }) => {
 
       {logging && (
         <LogFoodSheet animalId={data.animal.id} animalName={data.animal.name} log={feeding.log} onQueued={() => { setLogging(null); setQueued(true) }} kind={logging} onClose={() => setLogging(null)}
-          onSaved={(w) => { setLogging(null); setWarning(w); load(); onChanged() }} />
+          onSaved={(w) => { setLogging(null); setQueued(false); setWarning(w); load(); onChanged() }} />
       )}
     </div>
   )

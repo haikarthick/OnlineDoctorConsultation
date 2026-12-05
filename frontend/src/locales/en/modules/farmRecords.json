@@ -139,7 +139,7 @@
     "allAnimals": "All my animals",
     "allAnimalsHint": "Feed given to all the animals together, from one stock",
     "assist": {
-      "consent": "I agree to send the photo or voice note to an outside AI service. It is not kept.",
+      "consent": "I agree to send the photo or voice note, with the names of my feeds, to an outside AI service. It is not kept.",
       "scan": "Scan label",
       "speak": "Speak",
       "stop": "Stop",

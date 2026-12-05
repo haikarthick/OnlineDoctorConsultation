@@ -91,7 +91,7 @@ class NutritionNotifier {
       await this.send(people, `nutrition-flag:${flag.id}`,
         flag.severity === 'act' ? `Feeding alert: ${info.name}` : `Feeding watch: ${info.name}`,
         `${info.name} ${what}. Open Nutrition to see what to do.`,
-        { type: 'nutrition_flag', animalId: subject.animalId || null, groupId: subject.groupId || null, flagType: flag.type,
+        { type: 'nutrition_flag', animalId: subject.animalId || null, groupId: subject.groupId || null, enterpriseId: info.enterpriseId || null, flagType: flag.type,
           i18n: { title: { code: flag.severity === 'act' ? 'NOTIF_NUT_FLAG_ACT_TITLE' : 'NOTIF_NUT_FLAG_WATCH_TITLE', params: { name: info.name } },
                   body: { code: FLAG_CODES[flag.type] || 'NOTIF_NUT_FLAG_OTHER', params: { name: info.name } } } });
     } catch (err: any) { logger.warn('Nutrition alert notification failed', { error: err.message }); }
@@ -108,7 +108,7 @@ class NutritionNotifier {
         wasInUse
           ? `Stop following the plan for ${info.name}. Open Nutrition to read the vet's reason and make a new plan.`
           : `The new plan for ${info.name} was not approved. The earlier plan stays. Open Nutrition to read the vet's reason.`,
-        { type: 'nutrition_plan_declined', animalId: subject.animalId || null, groupId: subject.groupId || null, planId,
+        { type: 'nutrition_plan_declined', animalId: subject.animalId || null, groupId: subject.groupId || null, enterpriseId: info.enterpriseId || null, planId,
           i18n: { title: { code: 'NOTIF_NUT_PLAN_DECLINED_TITLE', params: { name: info.name } }, body: { code, params: { name: info.name } } } });
     } catch (err: any) { logger.warn('Nutrition plan notification failed', { error: err.message }); }
   }
@@ -122,12 +122,12 @@ class NutritionNotifier {
       await this.send([...(info.ownerId ? [info.ownerId] : []), ...(await this.farmPeople(info.enterpriseId))], `nutrition-plan-owner:${planId}`,
         `Feeding plan waiting for a vet: ${info.name}`,
         `The new feeding plan for ${info.name} is waiting for a vet to approve it. The plan already in use stays as it is until then. If you have no vet yet, book one.`,
-        { type: 'nutrition_plan_waiting', animalId: subject.animalId || null, groupId: subject.groupId || null, planId,
+        { type: 'nutrition_plan_waiting', animalId: subject.animalId || null, groupId: subject.groupId || null, enterpriseId: info.enterpriseId || null, planId,
           i18n: { title: { code: 'NOTIF_NUT_PLAN_OWNER_TITLE', params: { name: info.name } }, body: { code: 'NOTIF_NUT_PLAN_OWNER_BODY', params: { name: info.name } } } });
       await this.send(await this.vets(subject), `nutrition-plan:${planId}`,
         `Feeding plan to check: ${info.name}`,
         `A new feeding plan for ${info.name} is waiting for a vet to check it. Open Nutrition and use Review.`,
-        { type: 'nutrition_plan_review', animalId: subject.animalId || null, groupId: subject.groupId || null, planId,
+        { type: 'nutrition_plan_review', animalId: subject.animalId || null, groupId: subject.groupId || null, enterpriseId: info.enterpriseId || null, planId,
           i18n: { title: { code: 'NOTIF_NUT_PLAN_TITLE', params: { name: info.name } }, body: { code: 'NOTIF_NUT_PLAN_BODY', params: { name: info.name } } } });
     } catch (err: any) { logger.warn('Nutrition plan notification failed', { error: err.message }); }
   }

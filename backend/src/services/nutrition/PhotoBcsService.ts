@@ -31,7 +31,7 @@ export function readSuggestion(text: string | null, scale: 5 | 9): PhotoBcsResul
   try {
     const v = JSON.parse(json);
     const score = v.score;
-    if (typeof score !== 'number' || score < 1 || score > scale || (score * 2) % 1 !== 0) return none;
+    if (typeof score !== 'number' || score < 1 || score > scale || (score * (scale === 5 ? 2 : 1)) % 1 !== 0) return none;
     if (!['low', 'medium', 'high'].includes(v.confidence)) return none;
     return { score, scale, confidence: v.confidence };
   } catch { return none; }

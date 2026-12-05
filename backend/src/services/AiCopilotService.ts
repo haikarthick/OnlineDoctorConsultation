@@ -29,6 +29,12 @@ interface AiClient {
 
 // Lazy-initialised after dotenv has loaded
 let _ai: AiClient | null | undefined;
+/** The answer without a reasoning model's thinking. An unfinished thought means there is no answer. */
+export function answerText(content: string | null | undefined): string | null {
+  const text = (content ?? '').replace(/<think>[\s\S]*?<\/think>/g, '');
+  return text.includes('<think>') ? null : text.trim() || null;
+}
+
 function getAI(): AiClient | null {
   if (_ai === undefined) {
     const groqKey = process.env.GROQ_API_KEY?.trim();
@@ -387,7 +393,7 @@ class AiCopilotService {
           temperature: opts.temperature ?? 0.2,
         }, { timeout: 20000 });
         if (model !== ai.model) ai.model = model;
-        return completion.choices[0]?.message?.content?.trim() || null;
+        return answerText(completion.choices[0]?.message?.content);
       } catch (e: any) {
         const gone = e?.status === 404 || e?.code === 'model_not_found' || e?.code === 'model_decommissioned';
         if (!gone) { logger.warn('AI completion failed', { provider: ai.provider, status: e?.status, error: e?.message }); return null; }
@@ -418,7 +424,7 @@ class AiCopilotService {
           max_tokens: 600,
           temperature: 0,
         }, { timeout: 30000 });
-        return completion.choices[0]?.message?.content?.trim() || null;
+        return answerText(completion.choices[0]?.message?.content);
       } catch (e: any) {
         logger.warn('AI picture request failed', { provider: ai.provider, model, status: e?.status, error: e?.message });
         if (e?.status !== 400 && e?.status !== 404) return null;

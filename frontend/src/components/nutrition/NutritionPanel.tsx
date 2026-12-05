@@ -39,7 +39,7 @@ export const NutritionPanel: React.FC<Props> = ({ animalId, compact = false }) =
   const [forbidden, setForbidden] = useState(false)
   const [loading, setLoading] = useState(true)
   const [open, setOpen] = useState(!compact)
-  const [tab, setTab] = useState<Tab>('today')
+  const [tab, setTab] = useState<Tab>(() => (!compact && new URLSearchParams(window.location.search).get('tab') === 'plan' ? 'plan' : 'today'))
 
   const load = useCallback(async () => {
     try {

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import apiService from '../services/api'
 import GroupFeedingCard from '../components/nutrition/GroupFeedingCard'
 import './ModulePage.css'
@@ -76,6 +76,10 @@ const AnimalGroups: React.FC = () => {
   const [healthMetrics, setHealthMetrics] = useState<any>(null)
   const [healthLoading, setHealthLoading] = useState(false)
   const [healthError, setHealthError] = useState('')
+  // A notice about a herd links here (?enterprise=&group=): that farm is chosen and the herd's health sheet opened, once.
+  const [linkParams, setLinkParams] = useSearchParams()
+  const linkedFarm = linkParams.get('enterprise')
+  const linkedGroup = linkParams.get('group')
 
   useEffect(() => {
     const fetchEnterprises = async () => {
@@ -83,7 +87,8 @@ const AnimalGroups: React.FC = () => {
         const res = await apiService.listEnterprises({ limit: 100 })
         const items = res.data?.items || []
         setEnterprises(items)
-        if (items.length === 1) setSelectedEnterpriseId(items[0].id)
+        if (items.some((e: Enterprise) => e.id === linkedFarm)) setSelectedEnterpriseId(linkedFarm as string)
+        else if (items.length === 1) setSelectedEnterpriseId(items[0].id)
       } catch { setEnterprises([]) }
     }
     fetchEnterprises()
@@ -219,6 +224,13 @@ const AnimalGroups: React.FC = () => {
       setAnimalError(userMessage(err, 'animalGroups.manage.removeFailed'))
     }
   }
+
+  useEffect(() => {
+    const group = linkedGroup ? groups.find(g => g.id === linkedGroup) : undefined
+    if (!group) return
+    setLinkParams({}, { replace: true })
+    void openGroupHealth(group)
+  }, [groups, linkedGroup]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ══════════════════════════════════════════════════════════
   // GROUP HEALTH AS RATES (batch/flock)
