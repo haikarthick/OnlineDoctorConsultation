@@ -354,7 +354,7 @@
 }
 
 /* Responsive Design */
-:where(.auth-page) @media (max-width: 1200px) {
+@media (max-width: 1200px) {
   .auth-container {
     max-width: 500px;
   }
@@ -828,7 +828,7 @@
 }
 
 /* ── Register responsive ── */
-:where(.auth-page) @media (max-width: 1200px) {
+@media (max-width: 1200px) {
   .register-brand {
     width: 260px;
     min-width: 260px;
@@ -1154,7 +1154,7 @@
 }
 
 /* ── Login responsive ── */
-:where(.auth-page) @media (max-width: 1200px) {
+@media (max-width: 1200px) {
   .login-brand {
     width: 300px;
     min-width: 300px;

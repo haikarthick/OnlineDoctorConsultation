@@ -90,6 +90,13 @@ export const nutritionPrescribeSchema = Joi.object({
 });
 
 // "Explain this plan" (migration 062): the reader's language.
+export const nutritionPhotoBcsSchema = Joi.object({
+  imageBase64: Joi.string().base64().max(2_000_000).required(),
+  mimeType: Joi.string().valid('image/jpeg', 'image/png', 'image/webp').required(),
+  // The person agreed to send this photo to an outside AI service.
+  consent: Joi.boolean().valid(true).required(),
+});
+
 export const nutritionExplainSchema = Joi.object({
   language: Joi.string().valid('en', 'hi', 'kn', 'ml', 'ta', 'te').optional(),
 });

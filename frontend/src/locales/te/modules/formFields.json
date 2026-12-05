@@ -113,7 +113,7 @@
     "confidence": "విశ్వాసం",
     "config": "సెట్టింగ్‌లు",
     "confirmPassword": "పాస్‌వర్డ్ నిర్ధారించండి",
-    "consent": "సమ్మతి",
+    "consent": "ఫోటో పంపడానికి అంగీకారం",
     "consentScope": "అనుమతి పరిధి",
     "consultationBookingId": "అపాయింట్‌మెంట్",
     "consultationFee": "సంప్రదింపు ఫీజు",
@@ -605,6 +605,9 @@
     "work": "జంతువు చేసే పని",
     "yearsOfExperience": "అనుభవ సంవత్సరాలు",
     "zoneId": "ప్రాంతం",
-    "zoneType": "జోన్ రకం"
+    "zoneType": "జోన్ రకం",
+    "imageBase64": "ఫోటో",
+    "mimeType": "ఫోటో రకం",
+    "data": "ఫోటో లేదా వాయిస్"
   }
 }

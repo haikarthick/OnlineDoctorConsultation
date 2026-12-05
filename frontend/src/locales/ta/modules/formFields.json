@@ -113,7 +113,7 @@
     "confidence": "நம்பிக்கை",
     "config": "அமைப்புகள்",
     "confirmPassword": "கடவுச்சொல்லை உறுதிசெய்",
-    "consent": "ஒப்புதல்",
+    "consent": "படம் அனுப்ப ஒப்புதல்",
     "consentScope": "சம்மத வரம்பு",
     "consultationBookingId": "சந்திப்பு",
     "consultationFee": "ஆலோசனை கட்டணம்",
@@ -605,6 +605,9 @@
     "work": "விலங்கு செய்யும் வேலை",
     "yearsOfExperience": "அனுபவ ஆண்டுகள்",
     "zoneId": "பகுதி",
-    "zoneType": "மண்டல வகை"
+    "zoneType": "மண்டல வகை",
+    "imageBase64": "படம்",
+    "mimeType": "பட வகை",
+    "data": "படம் அல்லது குரல்"
   }
 }

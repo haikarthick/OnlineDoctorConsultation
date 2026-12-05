@@ -5,6 +5,7 @@ import { useSaveAction } from '../../hooks/useSaveAction'
 import { ChipSelect } from '../mobile/ChipSelect'
 import { NumberStepper, parseStepperValue } from '../mobile/NumberStepper'
 import { SaveState } from '../mobile/SaveState'
+import PhotoBcs from './PhotoBcs'
 import { bcsChoices, bcsScaleFor, formatKg, type NutritionOverview } from './nutritionShared'
 
 interface Props {
@@ -49,6 +50,7 @@ export const BodyTab: React.FC<Props> = ({ data, onSaved }) => {
             <ChipSelect label={t('nutrition.body.bcs', { scale })} value={bcs} allowClear onClear={() => setBcs('')} onChange={setBcs}
               options={bcsChoices(scale).map(v => ({ value: String(v), label: String(v) }))} />
             <p className="nutri-hint">{t(scale === 9 ? (data.model === 'equine_dm' ? 'nutrition.body.bcsGuideEquine' : 'nutrition.body.bcsGuide9') : 'nutrition.body.bcsGuide5')}</p>
+            {data.photoBcs && <PhotoBcs animalId={data.animal.id} onUse={score => setBcs(String(score))} />}
             {showMuscle && (
               <ChipSelect label={t('nutrition.body.muscle')} value={muscle} allowClear onClear={() => setMuscle('')} onChange={setMuscle}
                 options={['normal', 'mild', 'moderate', 'marked'].map(v => ({ value: v, label: t(`nutrition.muscle.${v}`) }))} />

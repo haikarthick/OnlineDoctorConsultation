@@ -113,7 +113,7 @@
     "confidence": "ആത്മവിശ്വാസം",
     "config": "ക്രമീകരണങ്ങൾ",
     "confirmPassword": "പാസ്‌വേഡ് സ്ഥിരീകരിക്കുക",
-    "consent": "സമ്മതം",
+    "consent": "ഫോട്ടോ അയയ്ക്കാനുള്ള സമ്മതം",
     "consentScope": "സമ്മതത്തിന്റെ വ്യാപ്തി",
     "consultationBookingId": "അപ്പോയിന്റ്മെന്റ്",
     "consultationFee": "കൺസൾട്ടേഷൻ ഫീ",
@@ -605,6 +605,9 @@
     "work": "മൃഗം ചെയ്യുന്ന ജോലി",
     "yearsOfExperience": "അനുഭവ വർഷങ്ങൾ",
     "zoneId": "മേഖല",
-    "zoneType": "മേഖല തരം"
+    "zoneType": "മേഖല തരം",
+    "imageBase64": "ഫോട്ടോ",
+    "mimeType": "ഫോട്ടോ തരം",
+    "data": "ഫോട്ടോയോ ശബ്ദമോ"
   }
 }

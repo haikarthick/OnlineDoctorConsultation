@@ -25,6 +25,14 @@ export const nutritionApi = {
     const response = await sharedClient.get('/nutrition/summary')
     return response.data
   },
+  async suggestBcsFromPhoto(animalId: string, imageBase64: string, mimeType: string) {
+    const response = await sharedClient.post(`/nutrition/animals/${animalId}/photo-bcs`, { imageBase64, mimeType, consent: true })
+    return response.data
+  },
+  async nutritionVetSummary(animalId: string, language: string) {
+    const response = await sharedClient.post(`/nutrition/animals/${animalId}/vet-summary`, { language })
+    return response.data
+  },
   async nutritionFarmComparison() {
     const response = await sharedClient.get('/nutrition/farm-comparison')
     return response.data

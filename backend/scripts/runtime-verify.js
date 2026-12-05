@@ -1826,6 +1826,24 @@ async function http(method, url, body, token, extra) {
             const sus = await http('GET', `${apiBase}/enterprises/${farmId}/sustainability/dashboard`, null, admin);
             if (sus.status !== 200 || !('feedGivenKg30d' in (sus.json?.data || sus.json || {}))) problems.push(`sustainability dashboard with feed given: HTTP ${sus.status} ${msgOf(sus).slice(0, 100)}`);
           }
+          // NUT-079: off by default - refused in words, nothing written, and the screen is told not to offer it.
+          const photo = await http('POST', `${apiBase}/nutrition/animals/${dog}/photo-bcs`, { imageBase64: 'aGVsbG8=', mimeType: 'image/jpeg', consent: true }, owner);
+          if (photo.status !== 403 || photo.json?.error?.code !== 'NUT_PHOTO_OFF') problems.push(`photo scoring while switched off: HTTP ${photo.status} ${msgOf(photo).slice(0, 100)}`);
+          const photoOther = await http('POST', `${apiBase}/nutrition/animals/${dog}/photo-bcs`, { imageBase64: 'aGVsbG8=', mimeType: 'image/jpeg', consent: true }, stranger);
+          if (photoOther.status !== 403 || photoOther.json?.error?.code === 'NUT_PHOTO_OFF') problems.push(`a stranger asking to score another animal from a photo: HTTP ${photoOther.status} ${msgOf(photoOther).slice(0, 100)}`);
+          const noConsent = await http('POST', `${apiBase}/nutrition/animals/${dog}/photo-bcs`, { imageBase64: 'aGVsbG8=', mimeType: 'image/jpeg' }, owner);
+          if (noConsent.status !== 400) problems.push(`photo scoring without agreement: HTTP ${noConsent.status}`);
+          const ovPhoto = await http('GET', `${apiBase}/nutrition/animals/${dog}`, null, owner);
+          if (ovPhoto.json?.data?.photoBcs !== false) problems.push('the screen is offered photo scoring while it is switched off');
+          // NUT-081: scan/speak is off by default and says so.
+          const draftOff = await http('GET', `${apiBase}/farm-records/feed-draft/available`, null, owner);
+          if (draftOff.json?.data?.available !== false) problems.push(`feed scan/speak should be off by default: HTTP ${draftOff.status}`);
+          // NUT-082: the vet summary is for a vet, off by default, and never offered while off.
+          const vs = await http('POST', `${apiBase}/nutrition/animals/${dog}/vet-summary`, { language: 'en' }, owner);
+          if (vs.status !== 403 || vs.json?.error?.code !== 'NUT_SUMMARY_VET_ONLY') problems.push(`an owner asking for the vet summary: HTTP ${vs.status} ${msgOf(vs).slice(0, 100)}`);
+          const vsOther = await http('POST', `${apiBase}/nutrition/animals/${dog}/vet-summary`, { language: 'en' }, stranger);
+          if (vsOther.status !== 403) problems.push(`a stranger asking for a feeding summary: HTTP ${vsOther.status}`);
+          if (ovPhoto.json?.data?.vetSummary !== false) problems.push('the owner is offered the vet summary');
           const sumOther = await http('GET', `${apiBase}/nutrition/summary`, null, stranger);
           if (sumOther.json?.data?.total !== 0) problems.push(`a stranger's dashboard counts another owner's animals (total ${sumOther.json?.data?.total})`);
 

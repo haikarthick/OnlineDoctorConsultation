@@ -113,7 +113,7 @@
     "confidence": "Confidence",
     "config": "Settings",
     "confirmPassword": "Confirm Password",
-    "consent": "Consent",
+    "consent": "Agreement to send the photo",
     "consentScope": "Consent Scope",
     "consultationBookingId": "Appointment",
     "consultationFee": "Consultation Fee",
@@ -605,6 +605,9 @@
     "work": "Work done by the animal",
     "yearsOfExperience": "Years of Experience",
     "zoneId": "Zone",
-    "zoneType": "Zone type"
+    "zoneType": "Zone type",
+    "imageBase64": "Photo",
+    "mimeType": "Photo type",
+    "data": "Photo or voice note"
   }
 }

@@ -21,6 +21,20 @@ export const saveFarmRecordSchema = Joi.object({
 });
 
 // A batch-group event (placement, cull, sale, harvest, clear-out) - see FarmEventService.
+export const feedDraftSchema = Joi.object({
+  enterpriseId: Joi.string().uuid().required(),
+  kind: Joi.string().valid('label', 'speech').required(),
+  data: Joi.string().base64().max(2_000_000).required(),
+  mimeType: Joi.when('kind', {
+    is: 'label',
+    then: Joi.string().valid('image/jpeg', 'image/png', 'image/webp').required(),
+    otherwise: Joi.string().valid('audio/webm', 'audio/mp4', 'audio/ogg').required(),
+  }),
+  language: Joi.string().valid('en', 'hi', 'kn', 'ml', 'ta', 'te').required(),
+  // The person agreed to send this to an outside AI service.
+  consent: Joi.boolean().valid(true).required(),
+});
+
 export const groupEventSchema = Joi.object({
   groupId: Joi.string().uuid().optional(),
   animalId: Joi.string().uuid().optional(),

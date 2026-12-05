@@ -1,4 +1,5 @@
 import WithdrawalBanner from '../treatments/WithdrawalBanner'
+import FeedAssist from './FeedAssist'
 import { sendWithWithdrawalConfirm } from '../../utils/withdrawal'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -224,6 +225,13 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({ subject, dat
           <>
             {types.length > 1 && (
               <ChipSelect label={t('farmRecords.whatToRecord')} options={typeOptions} value={typeCode} onChange={code => { save.reset(); setTypeCode(code) }} />
+            )}
+
+            {stockField && (
+              <FeedAssist enterpriseId={subject.enterpriseId} onDraft={d => {
+                if (d.feedId && stock.some(s => s.id === d.feedId)) set('feedId', d.feedId)
+                if (d.quantityKg) set('quantity', String(d.quantityKg))
+              }} />
             )}
 
             {fields.map(f => {

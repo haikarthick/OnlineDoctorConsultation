@@ -1,6 +1,8 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { authMiddleware, validateBody } from '../middleware/auth';
-import { saveFarmRecordSchema, groupEventSchema } from '../middleware/validation';
+import { saveFarmRecordSchema, groupEventSchema, feedDraftSchema } from '../middleware/validation';
+import FeedDraftService, { isFeedDraftAvailable } from '../services/FeedDraftService';
+import { requireBodyFarm } from '../middleware/recordAccess';
 import { asyncHandler } from '../utils/errorHandler';
 import { idempotentWrite } from '../utils/idempotentWrite';
 import FarmRecordService from '../services/FarmRecordService';
@@ -28,6 +30,15 @@ async function farmRecordsEnabled(_req: Request, res: Response, next: NextFuncti
 // The client asks this first so it can hide the Record entry points while the module is dark.
 router.get('/farm-records/enabled', authMiddleware, asyncHandler(async (_req: Request, res: Response) => {
   res.json({ success: true, data: { enabled: await isFarmRecordsEnabled() } });
+}));
+
+// "Scan label" / "Speak" on the feed entry (NUT-081): suggests only, writes nothing.
+router.get('/farm-records/feed-draft/available', authMiddleware, farmRecordsEnabled, asyncHandler(async (_req: Request, res: Response) => {
+  res.json({ success: true, data: { available: await isFeedDraftAvailable() } });
+}));
+
+router.post('/farm-records/feed-draft', authMiddleware, farmRecordsEnabled, validateBody(feedDraftSchema), requireBodyFarm(), asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await FeedDraftService.draft(req.body) });
 }));
 
 router.get('/farm-records', authMiddleware, farmRecordsEnabled, asyncHandler(async (req: Request, res: Response) => {

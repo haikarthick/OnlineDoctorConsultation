@@ -16,7 +16,7 @@ dotenv.config({ path: path.join(__dirname, '../../.env') });
 import pool from '../utils/database';
 import logger from '../utils/logger';
 import { v4 as uuidv4 } from 'uuid';
-import OpenAI from 'openai';
+import OpenAI, { toFile } from 'openai';
 import NutritionService from './nutrition/NutritionService';
 import { isNutritionEnabled } from './nutrition/NutritionConfig';
 import { matchKnowledgeTopic, AI_UNAVAILABLE_MESSAGE, AI_BUSY_MESSAGE } from './aiCopilot/offlineAnswers';
@@ -396,6 +396,52 @@ class AiCopilotService {
     return null;
   }
 
+  /** Models that can look at pictures, best first - one list for scan analysis and body scoring. */
+  private visionChain(ai: AiClient): string[] {
+    // qwen3.6-27b is Groq's current multimodal model; llama-4-scout is kept as a fallback only.
+    // Text-only models always reject image payloads, so they are not listed.
+    return ai.provider.includes('Groq') ? ['qwen/qwen3.6-27b', 'meta-llama/llama-4-scout-17b-16e-instruct'] : [ai.model];
+  }
+
+  /** One short answer about one picture, through the same provider. Null when it cannot be done or every model fails. */
+  async completeVision(system: string, user: string, imageBase64: string, mimeType: string): Promise<string | null> {
+    const ai = getAI();
+    if (!ai) return null;
+    for (const model of this.visionChain(ai)) {
+      try {
+        const completion = await ai.client.chat.completions.create({
+          model,
+          messages: [
+            { role: 'system', content: system },
+            { role: 'user', content: [{ type: 'text', text: user }, { type: 'image_url', image_url: { url: `data:${mimeType};base64,${imageBase64}` } }] },
+          ],
+          max_tokens: 600,
+          temperature: 0,
+        }, { timeout: 30000 });
+        return completion.choices[0]?.message?.content?.trim() || null;
+      } catch (e: any) {
+        logger.warn('AI picture request failed', { provider: ai.provider, model, status: e?.status, error: e?.message });
+        if (e?.status !== 400 && e?.status !== 404) return null;
+      }
+    }
+    return null;
+  }
+
+  /** The words in a short voice note. Null when it cannot be done or the call fails. */
+  async transcribe(audio: Buffer, mimeType: string, language: string): Promise<string | null> {
+    const ai = getAI();
+    if (!ai) return null;
+    try {
+      const file = await toFile(audio, `note.${mimeType.split('/')[1] || 'webm'}`, { type: mimeType });
+      const out = await ai.client.audio.transcriptions.create(
+        { file, model: ai.provider.includes('Groq') ? 'whisper-large-v3' : 'whisper-1', language }, { timeout: 30000 });
+      return out.text?.trim() || null;
+    } catch (e: any) {
+      logger.warn('AI voice request failed', { provider: ai.provider, status: e?.status, error: e?.message });
+      return null;
+    }
+  }
+
   // Models to try, best first: the one in use, then GROQ_MODEL (set on Render to switch without a deploy),
   // then known Groq text models.
   private modelChain(ai: AiClient): string[] {
@@ -482,12 +528,7 @@ IMPORTANT: Always include a disclaimer that this is AI-assisted analysis and sho
 
     try {
       // Try vision models in order - fallback chain so deprecations don't break the feature.
-      // qwen3.6-27b is Groq's current multimodal model (llama-4-scout is decommissioned
-      // 2026-07-17 for free tier, kept as a fallback only; llama-3.3-70b was removed from
-      // this chain - it is text-only and always rejects image payloads).
-      const visionModels = ai.provider.includes('Groq')
-        ? ['qwen/qwen3.6-27b', 'meta-llama/llama-4-scout-17b-16e-instruct']
-        : [ai.model];
+      const visionModels = this.visionChain(ai);
 
       let lastError: any = null;
       for (const visionModel of visionModels) {

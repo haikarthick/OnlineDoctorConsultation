@@ -1,7 +1,7 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { authMiddleware, roleMiddleware, validateBody } from '../middleware/auth';
 import {
-  nutritionFactsSchema, nutritionMeasurementSchema, nutritionPlanSchema, nutritionPlanReviewSchema, nutritionPlanDeclineSchema,
+  nutritionFactsSchema, nutritionMeasurementSchema, nutritionPlanSchema, nutritionPlanReviewSchema, nutritionPlanDeclineSchema, nutritionPhotoBcsSchema,
   nutritionFeedingSchema, nutritionFoodSchema, nutritionFlagStatusSchema, nutritionSpeciesModelSchema,
   nutritionEnergyFactorSchema, nutritionAdminFoodSchema, nutritionUnsafeFoodSchema, nutritionRequirementSetSchema,
   nutritionRationSchema, nutritionCurveSchema, nutritionPrescribeSchema, nutritionExplainSchema,
@@ -13,6 +13,8 @@ import { asyncHandler } from '../utils/errorHandler';
 import { idempotentWrite } from '../utils/idempotentWrite';
 import { isNutritionEnabled } from '../services/nutrition/NutritionConfig';
 import NutritionService from '../services/nutrition/NutritionService';
+import VetSummaryService from '../services/nutrition/VetSummaryService';
+import PhotoBcsService from '../services/nutrition/PhotoBcsService';
 import FarmComparisonService from '../services/nutrition/FarmComparisonService';
 import NutritionAdminService from '../services/nutrition/NutritionAdminService';
 
@@ -138,6 +140,16 @@ router.post('/nutrition/plans/:planId/prescribe', ...gate, validateBody(nutritio
 // Plain-language explanation (AI, animal facts only, numbers checked). Gate: the plan's own animal / herd, read.
 router.post('/nutrition/plans/:planId/explain', ...gate, validateBody(nutritionExplainSchema), asyncHandler(async (req: Request, res: Response) => {
   res.json({ success: true, data: await NutritionExplainService.explain(req.params.planId, req.body.language || 'en', caller(req)) });
+}));
+
+// A body condition suggestion from a photo (NUT-079). Writes nothing. Gate: the animal, write, in the service.
+router.post('/nutrition/animals/:animalId/photo-bcs', ...gate, validateBody(nutritionPhotoBcsSchema), asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await PhotoBcsService.suggest(req.params.animalId, req.body.imageBase64, req.body.mimeType, caller(req)) });
+}));
+
+// AI feeding summary for the vet (NUT-082). Writes nothing. Gate: the animal, and the vet, in the service.
+router.post('/nutrition/animals/:animalId/vet-summary', ...gate, validateBody(nutritionExplainSchema), asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await VetSummaryService.summarise(req.params.animalId, req.body.language || 'en', caller(req)) });
 }));
 
 // ─── Feeding log ───

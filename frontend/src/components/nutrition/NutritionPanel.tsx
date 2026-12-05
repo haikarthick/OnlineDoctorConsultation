@@ -10,6 +10,7 @@ import TodayTab from './TodayTab'
 import PlanTab from './PlanTab'
 import BodyTab from './BodyTab'
 import SafeFoodsTab from './SafeFoodsTab'
+import VetSummary from './VetSummary'
 import { formatKcal, formatKg, type NutritionOverview } from './nutritionShared'
 
 type Tab = 'today' | 'plan' | 'body' | 'safe'
@@ -118,6 +119,7 @@ export const NutritionPanel: React.FC<Props> = ({ animalId, compact = false }) =
         <MissingFactsCard animalId={data.animal.id} model={data.model} missing={data.missingFacts} onSaved={() => { void load() }} />
       )}
 
+      {data.vetSummary && <VetSummary key={animalId} animalId={animalId} />}
       <ChipSelect label={t('nutrition.tabs.label')} variant="segmented" value={tab} onChange={setTab} options={tabs} />
 
       {tab === 'today' && <TodayTab data={data} onChanged={() => { void load() }} />}

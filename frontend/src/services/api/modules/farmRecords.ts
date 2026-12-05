@@ -21,6 +21,14 @@ export const farmRecordsApi = {
     return response.data
   },
   /** Saving the same animal/group, type, day and session again corrects the earlier entry. */
+  async feedDraftAvailable() {
+    const response = await sharedClient.get('/farm-records/feed-draft/available')
+    return response.data
+  },
+  async feedDraft(input: { enterpriseId: string; kind: 'label' | 'speech'; data: string; mimeType: string; language: string }) {
+    const response = await sharedClient.post('/farm-records/feed-draft', { ...input, consent: true })
+    return response.data
+  },
   async saveFarmRecord(data: {
     enterpriseId?: string; animalId?: string; groupId?: string; recordType: string; recordDate?: string
     session?: string; quantity?: number | null; detail?: Record<string, unknown>; notes?: string

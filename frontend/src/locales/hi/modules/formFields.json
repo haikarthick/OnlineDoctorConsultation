@@ -113,7 +113,7 @@
     "confidence": "विश्वास",
     "config": "सेटिंग्स",
     "confirmPassword": "पासवर्ड की पुष्टि करें",
-    "consent": "सहमति",
+    "consent": "फ़ोटो भेजने की सहमति",
     "consentScope": "सहमति का दायरा",
     "consultationBookingId": "अपॉइंटमेंट",
     "consultationFee": "परामर्श शुल्क",
@@ -605,6 +605,9 @@
     "work": "पशु से लिया काम",
     "yearsOfExperience": "अनुभव के वर्ष",
     "zoneId": "क्षेत्र",
-    "zoneType": "क्षेत्र का प्रकार"
+    "zoneType": "क्षेत्र का प्रकार",
+    "imageBase64": "फ़ोटो",
+    "mimeType": "फ़ोटो का प्रकार",
+    "data": "फ़ोटो या आवाज़"
   }
 }

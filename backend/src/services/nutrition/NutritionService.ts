@@ -10,6 +10,8 @@ import AnimalService from '../AnimalService';
 import AnimalAccessService, { ANIMAL_NO_ACCESS_MESSAGE } from '../AnimalAccessService';
 import BodyMeasurementService, { type MeasurementRow } from '../BodyMeasurementService';
 import NutritionAccess, { type Caller, type AnimalAccess, REVIEW_ONLY_VET_MESSAGE } from './NutritionAccess';
+import { isPhotoBcsAvailable } from './PhotoBcsService';
+import { isVetSummaryAvailable } from './VetSummaryService';
 import { isEntitled, type NutritionFeature } from './NutritionConfig';
 import {
   CALCULATOR_MODELS, ENGINE_VERSION, RULE_VERSION, PLAN_GOALS, ACTIVITY_LEVELS, HOUSING_TYPES,
@@ -180,6 +182,8 @@ class NutritionService {
       unsafeFoods: unsafe,
       permissions: { canWrite: access.canWrite, canReview: access.canReview, via: access.via },
       engineVersion: ENGINE_VERSION,
+      photoBcs: access.canWrite && await isPhotoBcsAvailable(),
+      vetSummary: access.canReview && await isVetSummaryAvailable(),
     };
   }
 

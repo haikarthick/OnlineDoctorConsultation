@@ -113,7 +113,7 @@
     "confidence": "ವಿಶ್ವಾಸಾರ್ಹತೆ",
     "config": "ಸೆಟ್ಟಿಂಗ್‌ಗಳು",
     "confirmPassword": "ಪಾಸ್‌ವರ್ಡ್ ಖಚಿತಪಡಿಸಿ",
-    "consent": "ಒಪ್ಪಿಗೆ",
+    "consent": "ಫೋಟೋ ಕಳುಹಿಸಲು ಒಪ್ಪಿಗೆ",
     "consentScope": "ಒಪ್ಪಿಗೆಯ ವ್ಯಾಪ್ತಿ",
     "consultationBookingId": "ಭೇಟಿ ನಿಗದಿ",
     "consultationFee": "ಸಮಾಲೋಚನೆ ಶುಲ್ಕ",
@@ -605,6 +605,9 @@
     "work": "ಪ್ರಾಣಿ ಮಾಡುವ ಕೆಲಸ",
     "yearsOfExperience": "ಅನುಭವ ವರ್ಷಗಳು",
     "zoneId": "ವಲಯ",
-    "zoneType": "ವಲಯ ಪ್ರಕಾರ"
+    "zoneType": "ವಲಯ ಪ್ರಕಾರ",
+    "imageBase64": "ಫೋಟೋ",
+    "mimeType": "ಫೋಟೋ ಬಗೆ",
+    "data": "ಫೋಟೋ ಅಥವಾ ಧ್ವನಿ"
   }
 }

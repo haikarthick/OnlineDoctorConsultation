@@ -124,6 +124,10 @@ export interface NutritionOverview {
   /** A plan saved for an animal with a recorded condition: it waits for a vet and the plan in use stays unchanged. */
   pendingPlan?: NutritionPlan | null
   previousPlan?: NutritionPlan | null
+  /** An admin has switched photo scoring on and this person may record for the animal. */
+  photoBcs?: boolean
+  /** An admin has switched the AI feeding summary on and this person is a vet reviewing the animal. */
+  vetSummary?: boolean
   declined?: DeclinedPlan | null
   /** The ration of the herd this animal belongs to (read-only here; change it on the herd), and the herd's name. */
   herdPlan?: NutritionPlan | null
