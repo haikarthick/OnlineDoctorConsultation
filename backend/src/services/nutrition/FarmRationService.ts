@@ -506,12 +506,15 @@ class FarmRationService {
   async groupOverview(groupId: string, caller: Caller) {
     const subject = await this.groupSubject(groupId, caller, 'read');
     const p = await database.query(`SELECT id FROM nutrition_plans WHERE group_id = $1 AND status = 'active' LIMIT 1`, [groupId]);
+    const plan = p.rows[0] ? await NutritionService.planById(p.rows[0].id) : null;
     return {
+      previousPlan: await NutritionService.planBefore(plan),
+      declined: await NutritionService.declinedPlan({ groupId }),
       group: { id: subject.id, name: subject.name, species: subject.speciesCode, headCount: subject.headCount, enterpriseId: subject.enterpriseId },
       model: subject.model,
       rationAvailable: RATION_MODELS.has(subject.model),
       facts: { avgWeightKg: subject.weightKg, avgDailyMilkLitres: subject.avgDailyMilkLitres },
-      plan: p.rows[0] ? await NutritionService.planById(p.rows[0].id) : null,
+      plan,
       permissions: { canWrite: subject.canWrite, canReview: subject.canReview },
     };
   }

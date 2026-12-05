@@ -1769,7 +1769,7 @@ async function http(method, url, body, token, extra) {
           const ownerId = psqlJson('verifydb', `SELECT owner_id FROM ${SCHEMA}.animals WHERE id = '${dog}'`)[0]?.owner_id;
           psql('verifydb', `SET search_path TO ${SCHEMA}, public; INSERT INTO medical_records (user_id, animal_id, record_type, title, content, status) VALUES ('${ownerId}', '${dog}', 'diagnosis', 'Chronic kidney disease', 'stage 2', 'active');`);
           const second = await http('POST', `${apiBase}/nutrition/animals/${dog}/plan`, { ...plan, mealsPerDay: 3 }, owner);
-          const draftId = second.json?.data?.id;
+          let draftId = second.json?.data?.id;
           if (second.status !== 201 || second.json?.data?.status !== 'draft' || !(second.json?.data?.conditions || []).includes('kidney')) {
             problems.push(`a plan for a dog with kidney disease on record must wait for a vet (HTTP ${second.status}, status ${second.json?.data?.status}, conditions ${JSON.stringify(second.json?.data?.conditions)})`);
           }
@@ -1778,6 +1778,27 @@ async function http(method, url, body, token, extra) {
           if (!draftId || ov.json?.data?.pendingPlan?.id !== draftId) problems.push('the waiting plan is not shown as pending on the animal');
           const ownerReview = await http('POST', `${apiBase}/nutrition/plans/${draftId}/review`, { note: 'x' }, owner);
           if (ownerReview.status < 400) problems.push(`the owner could review a waiting plan as a vet (HTTP ${ownerReview.status})`);
+          // NUT-120: the queue narrows, the owner cannot decline, a reason is needed, and a decline keeps the plan in use.
+          const queue = await http('GET', `${apiBase}/nutrition/animals?filter=to_review&species=Dog&age=over_1&search=Verify%20Kidney`, null, admin);
+          if (queue.status !== 200 || !(queue.json?.data?.items || []).some(x => x.id === dog) || !(queue.json?.data?.species || []).includes('Dog')) problems.push(`review queue filtered by type and age: HTTP ${queue.status} ${msgOf(queue).slice(0, 100)}`);
+          const young = await http('GET', `${apiBase}/nutrition/animals?filter=to_review&age=under_1&risk=flagged&search=Verify%20Kidney`, null, admin);
+          if (young.status !== 200 || (young.json?.data?.items || []).some(x => x.id === dog)) problems.push(`an adult dog is listed under "under 1 year" (HTTP ${young.status})`);
+          const ownerNo = await http('POST', `${apiBase}/nutrition/plans/${draftId}/decline`, { reason: 'x' }, owner);
+          if (ownerNo.status < 400) problems.push(`the owner could decline a plan as a vet (HTTP ${ownerNo.status})`);
+          const noWhy = await http('POST', `${apiBase}/nutrition/plans/${draftId}/decline`, { reason: '  ' }, admin);
+          if (noWhy.status !== 400) problems.push(`a decline with no reason: HTTP ${noWhy.status}`);
+          const no = await http('POST', `${apiBase}/nutrition/plans/${draftId}/decline`, { reason: 'Too much protein' }, admin);
+          if (no.status >= 300) problems.push(`a vet declining a waiting plan: HTTP ${no.status} ${msgOf(no).slice(0, 100)}`);
+          const after = await http('GET', `${apiBase}/nutrition/animals/${dog}`, null, owner);
+          if (after.json?.data?.plan?.id !== first.json?.data?.id || after.json?.data?.pendingPlan || after.json?.data?.declined?.reason !== 'Too much protein') problems.push('after a decline the plan in use must stay and the owner must see the reason');
+          const told = psqlJson('verifydb', `SELECT COUNT(*) AS n FROM ${SCHEMA}.notifications WHERE user_id = '${ownerId}' AND metadata->>'type' = 'nutrition_plan_declined'`)[0]?.n;
+          if (Number(told) !== 1) problems.push(`the owner must be told once about the decline (got ${told})`);
+          const twice = await http('POST', `${apiBase}/nutrition/plans/${draftId}/decline`, { reason: 'again' }, admin);
+          if (twice.status !== 400) problems.push(`declining the same plan twice: HTTP ${twice.status}`);
+          const redo = await http('POST', `${apiBase}/nutrition/animals/${dog}/plan`, { ...plan, mealsPerDay: 3 }, owner);
+          draftId = redo.json?.data?.id;
+          const again = await http('GET', `${apiBase}/nutrition/animals/${dog}`, null, owner);
+          if (again.json?.data?.declined || again.json?.data?.previousPlan?.id !== first.json?.data?.id) problems.push('a newer plan must clear the decline notice and be compared with the plan in use');
           const big = await http('POST', `${apiBase}/nutrition/plans/${draftId}/review`, { overrideKcal: 3000 }, admin);
           if (big.status !== 400 || !/reason/i.test(msgOf(big))) problems.push(`a number far from the calculated one with no reason must be refused in words (HTTP ${big.status}: ${msgOf(big).slice(0, 80)})`);
           const rev = await http('POST', `${apiBase}/nutrition/plans/${draftId}/review`, { note: 'Checked with the owner' }, admin);

@@ -98,3 +98,4 @@ User journeys, awaiting the owner's approval before any build: `docs/modules/pha
 - 2026-12-04: owner approved TEC-13 and EN-01 J1.1-J1.3; requirements and domain review done, docs/modules/traceability-ledger.md created (TRC-001 to 018, all Planned). Next: WP-10, then EN-01.
 - 2026-12-04: WP-10 Done (jest 1129, vitest 484, full runtime check green). Next: EN-06 (J6.5, J6.2, J6.4), then PDF and farm to fork (EN-01), per phase2-journeys.md order.
 - 2026-12-05: EN-06 started: NUT-102 offline pet feeding Built (jest 1129, vitest 486, full runtime check and browser suite green). Next: NUT-120 vet review filters, diff and decline; NUT-121 pet cards.
+- 2026-12-05: NUT-120 Built (decline with reason, migration 086, old/new comparison, queue filters); all gates and full runtime check green. Next: NUT-121 pet cards.

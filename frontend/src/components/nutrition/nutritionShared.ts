@@ -57,6 +57,8 @@ export interface PlanItem {
   kcalPer100g: number | null
 }
 
+export interface DeclinedPlan { reason: string; byName: string; at: string }
+
 export interface NutritionPlan {
   id: string
   status: string
@@ -121,6 +123,8 @@ export interface NutritionOverview {
   plan: NutritionPlan | null
   /** A plan saved for an animal with a recorded condition: it waits for a vet and the plan in use stays unchanged. */
   pendingPlan?: NutritionPlan | null
+  previousPlan?: NutritionPlan | null
+  declined?: DeclinedPlan | null
   /** The ration of the herd this animal belongs to (read-only here; change it on the herd), and the herd's name. */
   herdPlan?: NutritionPlan | null
   herdName?: string | null

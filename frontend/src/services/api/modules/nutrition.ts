@@ -25,7 +25,7 @@ export const nutritionApi = {
     const response = await sharedClient.get('/nutrition/summary')
     return response.data
   },
-  async listNutritionAnimals(params: { search?: string; filter?: 'attention' | 'no_plan' | 'to_review'; limit?: number; offset?: number } = {}) {
+  async listNutritionAnimals(params: { search?: string; filter?: 'attention' | 'no_plan' | 'to_review'; species?: string; age?: 'under_1' | 'over_1'; risk?: 'flagged'; limit?: number; offset?: number } = {}) {
     const response = await sharedClient.get('/nutrition/animals', { params })
     return response.data
   },
@@ -95,6 +95,10 @@ export const nutritionApi = {
   },
   async reviewNutritionPlan(planId: string, data: { overrideKcal?: number | null; note?: string | null }) {
     const response = await sharedClient.post(`/nutrition/plans/${planId}/review`, data)
+    return response.data
+  },
+  async declineNutritionPlan(planId: string, reason: string) {
+    const response = await sharedClient.post(`/nutrition/plans/${planId}/decline`, { reason })
     return response.data
   },
   /** A vet prescribes a plan or ration as a diet - it becomes an ordinary prescription (migration 061). */

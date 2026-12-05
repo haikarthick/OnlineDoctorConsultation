@@ -46,6 +46,10 @@ export const nutritionPlanReviewSchema = Joi.object({
   note: Joi.string().max(2000).allow('', null).optional(),
 });
 
+export const nutritionPlanDeclineSchema = Joi.object({
+  reason: Joi.string().trim().max(2000).required(),
+});
+
 export const nutritionFeedingSchema = Joi.object({
   planItemId: Joi.string().uuid().allow(null, '').optional(),
   ingredientId: Joi.string().uuid().allow(null, '').optional(),

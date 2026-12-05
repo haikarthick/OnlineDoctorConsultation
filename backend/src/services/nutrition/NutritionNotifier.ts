@@ -97,6 +97,22 @@ class NutritionNotifier {
     } catch (err: any) { logger.warn('Nutrition alert notification failed', { error: err.message }); }
   }
 
+  /** A vet declined a plan: the owner / farm team are told, and what to do next. Never blocks the decline. */
+  async planDeclined(subject: Subject, planId: string, wasInUse: boolean): Promise<void> {
+    try {
+      const info = await this.subjectInfo(subject);
+      if (!info) return;
+      const code = wasInUse ? 'NOTIF_NUT_PLAN_DECLINED_BODY' : 'NOTIF_NUT_PLAN_DECLINED_WAITING_BODY';
+      await this.send([...(info.ownerId ? [info.ownerId] : []), ...(await this.farmPeople(info.enterpriseId))], `nutrition-plan-declined:${planId}`,
+        `Vet declined the feeding plan: ${info.name}`,
+        wasInUse
+          ? `Stop following the plan for ${info.name}. Open Nutrition to read the vet's reason and make a new plan.`
+          : `The new plan for ${info.name} was not approved. The earlier plan stays. Open Nutrition to read the vet's reason.`,
+        { type: 'nutrition_plan_declined', animalId: subject.animalId || null, groupId: subject.groupId || null, planId,
+          i18n: { title: { code: 'NOTIF_NUT_PLAN_DECLINED_TITLE', params: { name: info.name } }, body: { code, params: { name: info.name } } } });
+    } catch (err: any) { logger.warn('Nutrition plan notification failed', { error: err.message }); }
+  }
+
   /** A plan that needs a vet before it is followed: the connected vets are asked to check it, and the owner / farm team are told it is waiting. Each once. */
   async planWaitingForVet(subject: Subject, planId: string): Promise<void> {
     try {

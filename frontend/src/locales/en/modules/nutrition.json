@@ -706,6 +706,34 @@
       "toReview": "Plans to check",
       "noPlan": "No food plan",
       "feedCostToday": "Feed cost today: {{cost}}"
+    },
+    "diff": {
+      "title": "What changed",
+      "same": "Nothing changed in the food, meals or goal.",
+      "energy": "Energy a day",
+      "meals": "Meals a day",
+      "goal": "Goal",
+      "grams": "{{grams}} g",
+      "none": "not included",
+      "wasNow": "Before: {{was}} → Now: {{now}}"
+    },
+    "decline": {
+      "button": "Decline",
+      "title": "Decline the plan for {{name}}",
+      "helpInUse": "This plan is in use. If you decline it, it stops and the owner is asked to make a new one.",
+      "helpWaiting": "The new plan will not be used. The plan already in use stays.",
+      "reason": "Why? The owner will read this.",
+      "confirm": "Decline plan",
+      "noticeTitle": "{{name}} did not approve a plan ({{date}})",
+      "nextKeep": "Keep following the plan shown below. Make a new plan when you are ready.",
+      "nextNew": "Do not follow the declined plan. Make a new one, or ask the vet."
+    },
+    "queue": {
+      "risk": "Health alerts",
+      "age": "Age",
+      "under1": "Under 1 year",
+      "over1": "1 year or more",
+      "kind": "Animal type"
     }
   }
 }

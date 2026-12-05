@@ -1,7 +1,7 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { authMiddleware, roleMiddleware, validateBody } from '../middleware/auth';
 import {
-  nutritionFactsSchema, nutritionMeasurementSchema, nutritionPlanSchema, nutritionPlanReviewSchema,
+  nutritionFactsSchema, nutritionMeasurementSchema, nutritionPlanSchema, nutritionPlanReviewSchema, nutritionPlanDeclineSchema,
   nutritionFeedingSchema, nutritionFoodSchema, nutritionFlagStatusSchema, nutritionSpeciesModelSchema,
   nutritionEnergyFactorSchema, nutritionAdminFoodSchema, nutritionUnsafeFoodSchema, nutritionRequirementSetSchema,
   nutritionRationSchema, nutritionCurveSchema, nutritionPrescribeSchema, nutritionExplainSchema,
@@ -52,7 +52,7 @@ router.get('/nutrition/summary', ...gate, asyncHandler(async (req: Request, res:
 // ─── Animals ───
 router.get('/nutrition/animals', ...gate, asyncHandler(async (req: Request, res: Response) => {
   const q = req.query as Record<string, string | undefined>;
-  res.json({ success: true, data: await NutritionService.listAnimals(caller(req), { search: q.search, filter: q.filter, limit: Number(q.limit), offset: Number(q.offset) }) });
+  res.json({ success: true, data: await NutritionService.listAnimals(caller(req), { search: q.search, filter: q.filter, species: q.species, age: q.age, risk: q.risk, limit: Number(q.limit), offset: Number(q.offset) }) });
 }));
 
 router.get('/nutrition/animals/:animalId', ...gate, asyncHandler(async (req: Request, res: Response) => {
@@ -111,6 +111,11 @@ router.get('/nutrition/groups/:groupId/feeding', ...gate, asyncHandler(async (re
 
 router.post('/nutrition/plans/:planId/review', ...gate, validateBody(nutritionPlanReviewSchema), asyncHandler(async (req: Request, res: Response) => {
   res.json({ success: true, data: await NutritionService.reviewPlan(req.params.planId, req.body, caller(req)) });
+}));
+
+// A vet declines a plan that waits for a check, saying why (NUT-120). Gate: the same as review, in the service.
+router.post('/nutrition/plans/:planId/decline', ...gate, validateBody(nutritionPlanDeclineSchema), asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await NutritionService.declinePlan(req.params.planId, req.body.reason, caller(req)) });
 }));
 
 // A vet turns a plan into a prescribed diet (Phase 3). Gate: the plan's own animal / herd (NutritionAccess 'review'

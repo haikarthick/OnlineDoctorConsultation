@@ -23,7 +23,7 @@ interface Props {
  */
 export const PlanVetActions: React.FC<Props> = ({ plan, name, canReview, onChanged }) => {
   const { t, i18n } = useTranslation()
-  const [sheet, setSheet] = useState<'review' | 'prescribe' | null>(null)
+  const [sheet, setSheet] = useState<'review' | 'prescribe' | 'decline' | null>(null)
   const [shared, setShared] = useState<'' | 'copied' | 'failed'>('')
   const [explained, setExplained] = useState<{ text: string; ai: boolean } | null>(null)
   const [explaining, setExplaining] = useState(false)
@@ -95,6 +95,9 @@ export const PlanVetActions: React.FC<Props> = ({ plan, name, canReview, onChang
         {canReview && plan.validation !== 'vet_reviewed' && (
           <button type="button" className="btn btn-secondary" onClick={() => setSheet('review')}>{t('nutrition.plan.review')}</button>
         )}
+        {canReview && plan.validation !== 'vet_reviewed' && !plan.prescriptionId && (
+          <button type="button" className="btn btn-secondary" onClick={() => setSheet('decline')}>{t('nutrition.decline.button')}</button>
+        )}
         {canReview && !plan.prescriptionId && (
           <button type="button" className="btn btn-primary" onClick={() => setSheet('prescribe')}>{t('nutrition.vet.prescribe')}</button>
         )}
@@ -103,6 +106,10 @@ export const PlanVetActions: React.FC<Props> = ({ plan, name, canReview, onChang
       {shared === 'failed' && <p className="nutri-note is-warning" role="status">{t('nutrition.share.failed')}</p>}
       {sheet === 'review' && (
         <ReviewSheet planId={plan.id} kcal={isPet ? plan.effectiveKcal : null} name={name}
+          onClose={() => setSheet(null)} onSaved={() => { setSheet(null); onChanged() }} />
+      )}
+      {sheet === 'decline' && (
+        <DeclineSheet planId={plan.id} name={name} inUse={plan.status === 'active'}
           onClose={() => setSheet(null)} onSaved={() => { setSheet(null); onChanged() }} />
       )}
       {sheet === 'prescribe' && (
@@ -135,6 +142,29 @@ const ReviewSheet: React.FC<{ planId: string; kcal: number | null; name: string;
         <div className="record-sheet-actions">
           <button type="button" className="btn btn-secondary" onClick={onClose}>{t('common.cancel')}</button>
           <button type="button" className="btn btn-primary" disabled={save.status === 'saving'} onClick={async () => { if (await save.run()) onSaved() }}>{t('nutrition.plan.confirmReview')}</button>
+        </div>
+      </div>
+    </BottomSheet>
+  )
+}
+
+/** A vet says no, and why. The reason is what the owner reads, so it is asked for before anything is sent. */
+const DeclineSheet: React.FC<{ planId: string; name: string; inUse: boolean; onClose: () => void; onSaved: () => void }> = ({ planId, name, inUse, onClose, onSaved }) => {
+  const { t } = useTranslation()
+  const [reason, setReason] = useState('')
+  const save = useSaveAction(async () => { await apiService.declineNutritionPlan(planId, reason.trim()) }, t('nutrition.errors.review'))
+  return (
+    <BottomSheet open title={t('nutrition.decline.title', { name })} onClose={onClose}>
+      <div className="record-sheet">
+        <p className="nutri-hint">{t(inUse ? 'nutrition.decline.helpInUse' : 'nutrition.decline.helpWaiting')}</p>
+        <label className="nutri-field">
+          <span className="nutri-field-label">{t('nutrition.decline.reason')}</span>
+          <textarea className="form-input" rows={3} maxLength={2000} value={reason} onChange={e => setReason(e.target.value)} />
+        </label>
+        <SaveState status={save.status} error={save.error} offline={save.offline} onRetry={save.retry} />
+        <div className="record-sheet-actions">
+          <button type="button" className="btn btn-secondary" onClick={onClose}>{t('common.cancel')}</button>
+          <button type="button" className="btn btn-primary" disabled={!reason.trim() || save.status === 'saving'} onClick={async () => { if (await save.run()) onSaved() }}>{t('nutrition.decline.confirm')}</button>
         </div>
       </div>
     </BottomSheet>

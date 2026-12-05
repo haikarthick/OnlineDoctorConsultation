@@ -593,6 +593,10 @@
     "NET_DIRECTOR_OWN_BRANCH": "A hospital director can edit only the members of their own branch hospital.",
     "NET_DIRECTOR_NO_CORPORATE": "A hospital director cannot make someone a corporate admin. Ask the network's corporate admin.",
     "NET_INVITES_ADMIN": "Only corporate admins and hospital directors can send, see or manage staff invites. Ask one of them.",
-    "BOOKING_NOT_YOURS": "This booking is not yours, so nothing was changed. Open one of your own bookings."
+    "BOOKING_NOT_YOURS": "This booking is not yours, so nothing was changed. Open one of your own bookings.",
+    "NUT_DECLINE_ALREADY_REVIEWED": "A vet has already approved this plan. Make a new plan if the food should change.",
+    "NOTIF_NUT_PLAN_DECLINED_TITLE": "Vet declined the feeding plan: {{name}}",
+    "NOTIF_NUT_PLAN_DECLINED_BODY": "Stop following the plan for {{name}}. Open Nutrition to read the vet's reason and make a new plan.",
+    "NOTIF_NUT_PLAN_DECLINED_WAITING_BODY": "The new plan for {{name}} was not approved. The earlier plan stays. Open Nutrition to read the vet's reason."
   }
 }

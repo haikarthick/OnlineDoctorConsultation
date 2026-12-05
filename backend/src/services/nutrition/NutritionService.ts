@@ -172,6 +172,9 @@ class NutritionService {
       herdPlan: herd?.plan ?? null,
       herdName: herd?.groupName ?? null,
       pendingPlan,
+      // What a vet compares a waiting or unchecked plan with, and a decline the owner still has to act on (NUT-120).
+      previousPlan: pendingPlan ? plan : await this.planBefore(plan),
+      declined: await this.declinedPlan({ animalId }),
       feeding,
       flags,
       unsafeFoods: unsafe,
@@ -387,6 +390,53 @@ class NutritionService {
     });
     this.track(caller, 'plan_reviewed', p.nutrition_model).catch(() => {});
     return this.planById(planId);
+  }
+
+  /**
+   * A vet declines a plan nobody has checked yet. A waiting plan is dropped and the one in use stays; a plan already in
+   * use stops being followed. The people who run the animal are told why and what to do next.
+   */
+  async declinePlan(planId: string, reason: string, caller: Caller): Promise<any> {
+    const p = await this.planRow(planId);
+    await this.assertMayReview(p, caller);
+    if (p.status !== 'active' && p.status !== 'draft') throw new CodedError(400, 'NUT_THIS_PLAN_HAS_BEEN_REPLACED', 'This plan has been replaced by a newer one. Review the current plan instead.');
+    if (p.validation === 'vet_reviewed') throw new CodedError(400, 'NUT_DECLINE_ALREADY_REVIEWED', 'A vet has already approved this plan. Make a new plan if the food should change.');
+    const done = await database.query(
+      `UPDATE nutrition_plans SET status = 'archived', declined_at = NOW(), declined_by = $2, decline_reason = $3, updated_at = NOW()
+        WHERE id = $1 AND status IN ('active', 'draft') AND validation = 'suggested' RETURNING id`,
+      [planId, caller.userId, String(reason).trim().slice(0, 2000)]
+    );
+    if (!done.rows.length) throw new CodedError(400, 'NUT_THIS_PLAN_HAS_BEEN_REPLACED', 'This plan has been replaced by a newer one. Review the current plan instead.');
+    this.track(caller, 'plan_declined', p.nutrition_model).catch(() => {});
+    await NutritionNotifier.planDeclined({ animalId: p.animal_id, groupId: p.group_id }, planId, p.status === 'active');
+    if (p.animal_id) await this.evaluateFlags(p.animal_id).catch(err => logger.error('Nutrition flag evaluation failed', { animalId: p.animal_id, error: err.message }));
+    return this.planById(planId);
+  }
+
+  /** The vet's decline the owner still needs to act on: shown until a newer plan is saved. */
+  async declinedPlan(subject: { animalId?: string; groupId?: string }): Promise<{ reason: string; byName: string; at: string } | null> {
+    const col = subject.animalId ? 'animal_id' : 'group_id';
+    const r = await database.query(
+      `SELECT p.decline_reason, p.declined_at, COALESCE(u.first_name || ' ' || u.last_name, '') AS by_name
+         FROM nutrition_plans p LEFT JOIN users u ON u.id = p.declined_by
+        WHERE p.${col} = $1 AND p.declined_at IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM nutrition_plans n WHERE n.${col} = $1 AND n.created_at > p.declined_at)
+        ORDER BY p.declined_at DESC LIMIT 1`,
+      [subject.animalId || subject.groupId]
+    );
+    const x = r.rows[0];
+    return x ? { reason: x.decline_reason, byName: x.by_name, at: x.declined_at } : null;
+  }
+
+  /** The plan an unchecked one replaced, so a vet sees only what changed. */
+  async planBefore(plan: { id: string; validation: string } | null): Promise<any | null> {
+    if (!plan || plan.validation === 'vet_reviewed') return null;
+    const r = await database.query(
+      `SELECT o.id FROM nutrition_plans p
+         JOIN nutrition_plans o ON COALESCE(o.animal_id, o.group_id) = COALESCE(p.animal_id, p.group_id)
+          AND o.status = 'superseded' AND o.created_at < p.created_at
+        WHERE p.id = $1 ORDER BY o.created_at DESC LIMIT 1`, [plan.id]);
+    return r.rows[0] ? this.planById(r.rows[0].id) : null;
   }
 
   /** A vet's review makes a waiting draft the plan in use; the plan it replaces is kept as history. */
@@ -950,7 +1000,7 @@ class NutritionService {
     };
   }
 
-  async listAnimals(caller: Caller, params: { search?: string; filter?: string; limit?: number; offset?: number }): Promise<{ items: any[]; total: number }> {
+  async listAnimals(caller: Caller, params: { search?: string; filter?: string; species?: string; age?: string; risk?: string; limit?: number; offset?: number }): Promise<{ items: any[]; total: number; species?: string[] }> {
     const limit = Math.min(Math.max(Number(params.limit) || 20, 1), 100);
     const offset = Math.max(Number(params.offset) || 0, 0);
     const values: unknown[] = [caller.userId];
@@ -983,6 +1033,21 @@ class NutritionService {
     } else if (params.filter === 'no_plan') {
       where.push(`NOT EXISTS (SELECT 1 FROM nutrition_plans p WHERE p.animal_id = a.id AND p.status IN ('active', 'draft'))`);
     }
+    // The review queue narrows by risk, age and animal type. The types offered are those waiting, before narrowing.
+    let queueSpecies: string[] | undefined;
+    if (params.filter === 'to_review') {
+      const waiting = await database.query(`SELECT DISTINCT a.species FROM animals a WHERE ${where.join(' AND ')} ORDER BY a.species`, values);
+      queueSpecies = waiting.rows.map((x: any) => x.species).filter(Boolean);
+      if (params.risk === 'flagged') {
+        where.push(`EXISTS (SELECT 1 FROM nutrition_risk_flags f WHERE f.animal_id = a.id AND f.status = 'open' AND f.severity IN ('act', 'watch'))`);
+      }
+      if (params.age === 'under_1') where.push(`a.date_of_birth > app_today() - INTERVAL '1 year'`);
+      else if (params.age === 'over_1') where.push(`a.date_of_birth <= app_today() - INTERVAL '1 year'`);
+      if (params.species) {
+        values.push(String(params.species).slice(0, 60));
+        where.push(`a.species = $${values.length}`);
+      }
+    }
     const base = `FROM animals a
                   LEFT JOIN master_species ms ON ms.code = a.species
                   LEFT JOIN master_animal_classes mc ON mc.value = a.animal_class AND mc.species_id = ms.id
@@ -1005,6 +1070,7 @@ class NutritionService {
     ]);
     return {
       total: Number(count.rows[0]?.n) || 0,
+      species: queueSpecies,
       items: rows.rows.map((x: any) => ({
         id: x.id, name: x.name, species: x.species, uniqueId: x.unique_id, enterpriseId: x.enterprise_id,
         enterpriseName: x.enterprise_name, isMine: x.owner_id === caller.userId, model: x.model, plan: x.plan || null,

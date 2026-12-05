@@ -37,6 +37,10 @@ const Nutrition: React.FC = () => {
   const [filter, setFilter] = useState<Filter>(fromLink === 'attention' || fromLink === 'no_plan' || fromLink === 'to_review' ? fromLink : 'all')
   const [search, setSearch] = useState('')
   const [query, setQuery] = useState('')
+  const [age, setAge] = useState<'' | 'under_1' | 'over_1'>('')
+  const [risk, setRisk] = useState<'' | 'flagged'>('')
+  const [kind, setKind] = useState('')
+  const [kinds, setKinds] = useState<string[]>([])
   const [rows, setRows] = useState<Row[]>([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -51,7 +55,9 @@ const Nutrition: React.FC = () => {
   const load = useCallback(async (offset: number) => {
     setLoading(true)
     try {
-      const res: any = await apiService.listNutritionAnimals({ search: query || undefined, filter: filter === 'all' ? undefined : filter, limit: PAGE, offset })
+      const res: any = await apiService.listNutritionAnimals({ search: query || undefined, filter: filter === 'all' ? undefined : filter, limit: PAGE, offset,
+        ...(filter === 'to_review' ? { species: kind || undefined, age: age || undefined, risk: risk || undefined } : {}) })
+      if (res?.data?.species) setKinds(res.data.species)
       const items: Row[] = res?.data?.items || []
       setRows(prev => (offset === 0 ? items : [...prev, ...items]))
       setTotal(res?.data?.total || 0)
@@ -61,7 +67,7 @@ const Nutrition: React.FC = () => {
     } finally {
       setLoading(false)
     }
-  }, [query, filter])
+  }, [query, filter, kind, age, risk])
 
   useEffect(() => { if (enabled) void load(0) }, [enabled, load])
 
@@ -96,6 +102,25 @@ const Nutrition: React.FC = () => {
         { value: 'no_plan', label: t('nutrition.page.noPlan') },
         { value: 'to_review', label: t('nutrition.page.toReview') },
       ]} />
+      {filter === 'to_review' && (
+        <>
+          <ChipSelect label={t('nutrition.queue.risk')} value={risk} onChange={setRisk} options={[
+            { value: '', label: t('nutrition.page.all') },
+            { value: 'flagged', label: t('nutrition.page.attention') },
+          ]} />
+          <ChipSelect label={t('nutrition.queue.age')} value={age} onChange={setAge} options={[
+            { value: '', label: t('nutrition.page.all') },
+            { value: 'under_1', label: t('nutrition.queue.under1') },
+            { value: 'over_1', label: t('nutrition.queue.over1') },
+          ]} />
+          {kinds.length > 1 && (
+            <ChipSelect label={t('nutrition.queue.kind')} value={kind} onChange={setKind} options={[
+              { value: '', label: t('nutrition.page.all') },
+              ...kinds.map(k => ({ value: k, label: speciesLabel(k, t) })),
+            ]} />
+          )}
+        </>
+      )}
       {error && <div className="alert alert-error" role="alert">{error}</div>}
       {!loading && rows.length === 0 && !error && (
         <div className="empty-state">
