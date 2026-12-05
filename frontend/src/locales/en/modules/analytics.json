@@ -525,7 +525,10 @@
     "annualCO2kg": "Annual CO2 (kg)",
     "annualCO2tons": "Annual CO2 (tons)",
     "calculatingCarbon": "Calculating carbon footprint...",
-    "selectForCarbon": "Select an animal group to calculate its carbon footprint"
+    "selectForCarbon": "Select an animal group to calculate its carbon footprint",
+    "feedWasteMeasured": "This is a figure you measured: enter what you weighed as left over.",
+    "feedGiven": "Feed recorded as given in the last 30 days: {{kg}} kg.",
+    "feedNotRecorded": "Record feed in Daily records to see it beside this figure."
   },
   "wellnessPortal": {
     "pageTitle": "💚 Wellness Portal",

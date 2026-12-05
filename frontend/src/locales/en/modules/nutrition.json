@@ -763,6 +763,19 @@
       "perMeal": "Each meal",
       "herd": "For the whole herd ({{count}} animals), each day",
       "notChecked": "Suggested plan - not yet checked by a vet."
+    },
+    "compare": {
+      "title": "Your farms compared",
+      "period": "Last {{days}} days, from your daily records",
+      "noFeed": "No feed cost recorded",
+      "feedCost": "Feed cost {{cost}}",
+      "perLitre": "{{cost}} of feed for each litre ({{litres}} L)",
+      "perEgg": "{{cost}} of feed for each egg ({{eggs}} eggs)",
+      "mixed": "Milk and eggs are both recorded here, so see each herd card for cost per litre or egg.",
+      "noOutput": "Record feed, and milk or eggs, in Daily records to see cost per unit.",
+      "noScores": "No body condition scores yet ({{count}} animals)",
+      "condition": "Body condition: {{thin}} thin, {{good}} good, {{heavy}} heavy, {{notScored}} not scored",
+      "open": "Open this farm"
     }
   }
 }

@@ -13,6 +13,7 @@ import { asyncHandler } from '../utils/errorHandler';
 import { idempotentWrite } from '../utils/idempotentWrite';
 import { isNutritionEnabled } from '../services/nutrition/NutritionConfig';
 import NutritionService from '../services/nutrition/NutritionService';
+import FarmComparisonService from '../services/nutrition/FarmComparisonService';
 import NutritionAdminService from '../services/nutrition/NutritionAdminService';
 
 // ═══════════════════════════════════════════════════════════════════
@@ -43,6 +44,11 @@ router.get('/nutrition/enabled', authMiddleware, asyncHandler(async (_req: Reque
 }));
 
 const gate = [authMiddleware, nutritionEnabled];
+
+// ─── The caller's own farms side by side (NUT-021): which farms is decided in the service.
+router.get('/nutrition/farm-comparison', ...gate, asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await FarmComparisonService.compare(caller(req).userId) });
+}));
 
 // ─── The pet owner's cards (NUT-121): the caller's own pets only, decided in the service.
 router.get('/nutrition/pet-cards', ...gate, asyncHandler(async (req: Request, res: Response) => {

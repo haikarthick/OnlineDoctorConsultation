@@ -25,6 +25,10 @@ export const nutritionApi = {
     const response = await sharedClient.get('/nutrition/summary')
     return response.data
   },
+  async nutritionFarmComparison() {
+    const response = await sharedClient.get('/nutrition/farm-comparison')
+    return response.data
+  },
   async nutritionPetCards() {
     const response = await sharedClient.get('/nutrition/pet-cards')
     return response.data

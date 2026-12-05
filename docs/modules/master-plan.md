@@ -102,3 +102,4 @@ User journeys, awaiting the owner's approval before any build: `docs/modules/pha
 - 2026-12-05: NUT-121 Built (pet cards on the pet owner dashboard); all gates and full runtime check green. Next: NUT-146 feeding plan PDF, then EN-01 farm to fork.
 - 2026-12-05: NUT-146 Built (printable feeding plan); vitest, builds and full runtime check green. Next: EN-01 farm to fork (TRC-006 to 018).
 - 2026-12-05: EN-01 farm to fork Built (batch_shares 087, public page /b/:code, QR, stop; old unused QR codes feature removed); jest 1126, vitest 495, full runtime green. Next: NUT-021 farm comparison, NUT-185 feed waste.
+- 2026-12-05: NUT-021 farms compared and NUT-185 feed waste labelled as measured; jest 1127, vitest 497, full runtime green. NUT-022, 096, 098 wait (formula, measurements). Next: EN-02 photo and label assists (switched off until tested).

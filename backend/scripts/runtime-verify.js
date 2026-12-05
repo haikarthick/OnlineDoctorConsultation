@@ -1819,6 +1819,13 @@ async function http(method, url, body, token, extra) {
           if (cards.status !== 200 || !card || !(card.targetKcal > 0) || card.next !== 'alerts' || card.weightKg === null) problems.push(`pet cards: HTTP ${cards.status} ${JSON.stringify(card || {}).slice(0, 160)} ${msgOf(cards).slice(0, 80)}`);
           const cardsOther = await http('GET', `${apiBase}/nutrition/pet-cards`, null, stranger);
           if ((cardsOther.json?.data?.items || []).some(x => x.id === dog)) problems.push('a stranger sees another owner\'s pet card');
+          const cmp = await http('GET', `${apiBase}/nutrition/farm-comparison`, null, owner);
+          if (cmp.status !== 200 || cmp.json?.data?.days !== 30 || !Array.isArray(cmp.json?.data?.farms)) problems.push(`farm comparison: HTTP ${cmp.status} ${msgOf(cmp).slice(0, 100)}`);
+          const farmId = psqlJson('verifydb', `SELECT id, owner_id FROM ${SCHEMA}.enterprises LIMIT 1`)[0]?.id;
+          if (farmId) {
+            const sus = await http('GET', `${apiBase}/enterprises/${farmId}/sustainability/dashboard`, null, admin);
+            if (sus.status !== 200 || !('feedGivenKg30d' in (sus.json?.data || sus.json || {}))) problems.push(`sustainability dashboard with feed given: HTTP ${sus.status} ${msgOf(sus).slice(0, 100)}`);
+          }
           const sumOther = await http('GET', `${apiBase}/nutrition/summary`, null, stranger);
           if (sumOther.json?.data?.total !== 0) problems.push(`a stranger's dashboard counts another owner's animals (total ${sumOther.json?.data?.total})`);
 

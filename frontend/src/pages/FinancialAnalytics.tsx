@@ -5,6 +5,7 @@ import { useSettings } from '../context/SettingsContext'
 import { Enterprise, FinancialRecord, FinancialDashboard } from '../types'
 import { useTranslation } from 'react-i18next'
 import { useScrollToForm } from '../hooks/useScrollToForm'
+import FarmComparison from '../components/nutrition/FarmComparison'
 
 import { userMessage } from '../utils/userMessage'
 import { businessToday } from '../utils/businessDate'
@@ -120,6 +121,8 @@ const FinancialAnalytics: React.FC = () => {
 
       {error && <div className="alert alert-error">{error}</div>}
       {successMsg && <div className="alert alert-success">{successMsg}</div>}
+
+      <FarmComparison onOpen={setSelectedEnterpriseId} />
 
       <div className="enterprise-selector">
         <label>{t('financialAnalytics.selectEnterprise')}</label>

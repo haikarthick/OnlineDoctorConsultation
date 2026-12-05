@@ -211,6 +211,14 @@ const Sustainability: React.FC = () => {
           {showMetricForm && (
             <div className="module-card si-478be2e9">
               <h3>{t('sustainability.recordSustainabilityMetric')}</h3>
+              {metricForm.metricType === 'feed_waste' && (
+                <p role="note">
+                  {t('sustainability.feedWasteMeasured')}{' '}
+                  {dashboard?.feedGivenKg30d === null || dashboard?.feedGivenKg30d === undefined
+                    ? t('sustainability.feedNotRecorded')
+                    : t('sustainability.feedGiven', { kg: dashboard.feedGivenKg30d })}
+                </p>
+              )}
               <div className="module-form">
                 <div className="si-c3866b40">
                   <div className="si-6acd75e8"><label className="module-label">{t('sustainability.metricType')}</label>

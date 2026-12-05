@@ -155,12 +155,14 @@ class SustainabilityService {
 
   // ── Dashboard ──
   async getDashboard(enterpriseId: string) {
-    const [metricSummary, goals, recentMetrics, carbonEst] = await Promise.all([
+    const [metricSummary, goals, recentMetrics, carbonEst, feedGiven] = await Promise.all([
       pool.query(`SELECT metric_type, COUNT(*) as entries, SUM(value) as total_value, AVG(value) as avg_value, unit
                   FROM sustainability_metrics WHERE enterprise_id = $1 GROUP BY metric_type, unit`, [enterpriseId]),
       pool.query(`SELECT * FROM sustainability_goals WHERE enterprise_id = $1 ORDER BY progress_pct DESC`, [enterpriseId]),
       pool.query(`SELECT * FROM sustainability_metrics WHERE enterprise_id = $1 ORDER BY created_at DESC LIMIT 10`, [enterpriseId]),
       this.estimateCarbonFootprint(enterpriseId),
+      // The feed recorded as given (Daily records owns it) - shown beside the waste a person measured (NUT-185).
+      pool.query(`SELECT SUM(quantity) AS kg FROM farm_daily_records WHERE enterprise_id = $1 AND record_type = 'feed' AND record_date > app_today() - 30`, [enterpriseId]),
     ]);
 
     const activeGoals = goals.rows.filter((g: any) => g.status === 'active');
@@ -178,6 +180,7 @@ class SustainabilityService {
       goals: goals.rows,
       recentMetrics: recentMetrics.rows,
       carbonEstimate: carbonEst,
+      feedGivenKg30d: feedGiven.rows[0]?.kg === null || feedGiven.rows[0]?.kg === undefined ? null : Math.round(Number(feedGiven.rows[0].kg) * 10) / 10,
     };
   }
 }
