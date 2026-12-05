@@ -1,0 +1,106 @@
+import React, { useCallback, useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import apiService from '../../services/api'
+import { userMessage } from '../../utils/userMessage'
+import { BottomSheet } from '../mobile/BottomSheet'
+import { BatchPublicCard, type PublicBatch } from './BatchPublicCard'
+import './batchShare.css'
+
+interface Share { published: boolean; code: string | null; blocked: string | null; needsDistrict: boolean; district: string | null; mayPublish: boolean; preview: PublicBatch }
+
+const linkFor = (code: string) => `${window.location.origin}/b/${code}`
+
+/** "Share with buyer" (J1.2): see what the buyer will see, publish, then print the code or send the link, or stop. */
+export const ShareBatchSheet: React.FC<{ batchId: string | null; onClose: () => void; onChanged: () => void }> = ({ batchId, onClose, onChanged }) => {
+  const { t } = useTranslation()
+  const [share, setShare] = useState<Share | null>(null)
+  const [district, setDistrict] = useState('')
+  const [qr, setQr] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [copied, setCopied] = useState(false)
+
+  const take = useCallback((data: Share) => { setShare(data); setDistrict(data.district || '') }, [])
+
+  useEffect(() => {
+    setShare(null); setError(''); setCopied(false); setQr('')
+    if (!batchId) return
+    let active = true
+    apiService.getBatchShare(batchId)
+      .then((res: any) => { if (active && res?.data) take(res.data) })
+      .catch((err: unknown) => { if (active) setError(userMessage(err, 'supplyChain.share.failed')) })
+    return () => { active = false }
+  }, [batchId, take])
+
+  useEffect(() => {
+    if (!share?.code) { setQr(''); return }
+    let active = true
+    // Loaded only when a code is actually shown.
+    import('qrcode').then(m => m.toDataURL(linkFor(share.code!), { width: 480, margin: 2 }))
+      .then(url => { if (active) setQr(url) }).catch(() => { if (active) setQr('') })
+    return () => { active = false }
+  }, [share?.code])
+
+  const act = async (call: () => Promise<any>) => {
+    setBusy(true); setError('')
+    try {
+      const res = await call()
+      take(res.data)
+      onChanged()
+    } catch (err) { setError(userMessage(err, 'supplyChain.share.failed')) } finally { setBusy(false) }
+  }
+
+  const send = async () => {
+    const url = linkFor(share!.code!)
+    try {
+      if (typeof (navigator as any).share === 'function') await (navigator as any).share({ url })
+      else { await navigator.clipboard.writeText(url); setCopied(true) }
+    } catch { /* closing the share sheet is not a failure; the link stays on screen */ }
+  }
+
+  return (
+    <BottomSheet open={!!batchId} title={t('supplyChain.share.title')} onClose={onClose}>
+      <div className="record-sheet">
+        {error && <div className="record-sheet-error" role="alert">{error}</div>}
+        {!share && !error && <p className="record-sheet-text" role="status">{t('recordActions.loading')}</p>}
+        {share && (
+          <>
+            {share.published && share.code ? (
+              <>
+                <p className="record-sheet-text">{t('supplyChain.share.isShared')}</p>
+                {share.blocked && <p className="batch-share-blocked" role="status">{t('supplyChain.share.hidden')}</p>}
+                {qr && <img className="batch-share-qr" src={qr} alt={t('supplyChain.share.qrAlt')} />}
+                <p className="batch-share-link">{linkFor(share.code)}</p>
+                <div className="record-sheet-actions">
+                  {qr && <a className="btn btn-secondary" href={qr} download={`${share.preview.batchNumber}.png`}>{t('supplyChain.share.saveQr')}</a>}
+                  <button type="button" className="btn btn-primary" onClick={() => { void send() }}>{t('supplyChain.share.sendLink')}</button>
+                </div>
+                {copied && <p className="record-sheet-text" role="status">{t('supplyChain.share.copied')}</p>}
+              </>
+            ) : (
+              <p className="record-sheet-text">{t('supplyChain.share.previewHelp')}</p>
+            )}
+            {share.blocked && <p className="batch-share-blocked" role="status">{t(`serverMessages.${share.blocked}`)}</p>}
+            <div className="batch-share-preview"><BatchPublicCard batch={{ ...share.preview, district: district || share.preview.district }} /></div>
+            {!share.mayPublish && <p className="record-sheet-text">{t('serverMessages.TRC_PUBLISH_ROLE')}</p>}
+            {share.mayPublish && !share.published && !share.blocked && (
+              <label className="batch-share-district">
+                <span>{t('supplyChain.share.district')}</span>
+                <input className="form-input" maxLength={100} value={district} onChange={e => setDistrict(e.target.value)} />
+              </label>
+            )}
+            <div className="record-sheet-actions">
+              <button type="button" className="btn btn-secondary" onClick={onClose}>{t('common.close')}</button>
+              {share.mayPublish && share.published && (
+                <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => { void act(() => apiService.stopBatchShare(batchId!)) }}>{t('supplyChain.share.stop')}</button>
+              )}
+              {share.mayPublish && !share.published && !share.blocked && (
+                <button type="button" className="btn btn-primary" disabled={busy || !district.trim()} onClick={() => { void act(() => apiService.publishBatchShare(batchId!, district.trim())) }}>{t('supplyChain.share.publish')}</button>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+    </BottomSheet>
+  )
+}

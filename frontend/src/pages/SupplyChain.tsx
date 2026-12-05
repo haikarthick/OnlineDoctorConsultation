@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react'
 import apiService from '../services/api'
 import './ModulePage.css'
 import { useScrollToForm } from '../hooks/useScrollToForm'
-import { Enterprise, ProductBatch, TraceabilityEvent, QRCode as QRCodeType } from '../types'
+import { Enterprise, ProductBatch, TraceabilityEvent } from '../types'
 import MapView from '../components/MapView'
 import { useTranslation } from 'react-i18next'
 
@@ -10,6 +10,7 @@ import { userMessage } from '../utils/userMessage'
 import { appLocale } from '../utils/appLocale'
 import { EditFieldsSheet, textOrEmpty, textOrNull, numOrUndefined, type SheetField } from '../components/mobile/RowActions'
 import { BatchTraceSheet } from '../components/supplyChain/BatchTraceSheet'
+import { ShareBatchSheet } from '../components/supplyChain/ShareBatchSheet'
 import { BatchSourcePicker, EMPTY_SOURCE, sourcePayload, type BatchSource } from '../components/supplyChain/BatchSourcePicker'
 import { sendWithWithdrawalConfirm } from '../utils/withdrawal'
 import { businessToday } from '../utils/businessDate'
@@ -26,10 +27,10 @@ const SupplyChainPage: React.FC = () => {
   const [selectedEnterpriseId, setSelectedEnterpriseId] = useState('')
   const [batches, setBatches] = useState<ProductBatch[]>([])
   const [events, setEvents] = useState<TraceabilityEvent[]>([])
-  const [qrCodes, setQrCodes] = useState<QRCodeType[]>([])
+  const [sharingBatchId, setSharingBatchId] = useState<string | null>(null)
   const [dashboard, setDashboard] = useState<any>(null)
   const [loading, setLoading] = useState(false)
-  const [tab, setTab] = useState<'dashboard' | 'batches' | 'events' | 'qrcodes'>('dashboard')
+  const [tab, setTab] = useState<'dashboard' | 'batches' | 'events'>('dashboard')
   const [showForm, setShowForm] = useState(false)
   const formRef = useScrollToForm(showForm)
   const [showEventForm, setShowEventForm] = useState(false)
@@ -53,7 +54,7 @@ const SupplyChainPage: React.FC = () => {
   })
 
   const [formData, setFormData] = useState({
-    batchNumber: '', productType: '', description: '', quantity: '', unit: 'kg',
+    productType: '', description: '', quantity: '', unit: 'kg',
     productionDate: '', expiryDate: '', qualityGrade: '', currentHolder: ''
   })
   const [source, setSource] = useState<BatchSource>(EMPTY_SOURCE)
@@ -78,16 +79,14 @@ const SupplyChainPage: React.FC = () => {
     if (!selectedEnterpriseId) return
     try {
       setLoading(true)
-      const [dashRes, batchRes, eventRes, qrRes] = await Promise.all([
+      const [dashRes, batchRes, eventRes] = await Promise.all([
         apiService.getSupplyChainDashboard(selectedEnterpriseId),
         apiService.listBatches(selectedEnterpriseId),
-        apiService.listTraceabilityEvents(selectedEnterpriseId),
-        apiService.listQRCodes(selectedEnterpriseId)
+        apiService.listTraceabilityEvents(selectedEnterpriseId)
       ])
       setDashboard(dashRes.data || null)
       setBatches(batchRes.data?.items || [])
       setEvents(eventRes.data?.items || [])
-      setQrCodes(qrRes.data?.items || [])
     } catch { /* fail silently */ }
     finally { setLoading(false) }
   }
@@ -100,7 +99,7 @@ const SupplyChainPage: React.FC = () => {
     try {
       const payload = {
         ...sourcePayload(source, formData.productType),
-        enterpriseId: selectedEnterpriseId, batchNumber: formData.batchNumber,
+        enterpriseId: selectedEnterpriseId,
         productType: formData.productType, description: formData.description || undefined,
         quantity: parseFloat(formData.quantity) || 0, unit: formData.unit || 'kg',
         productionDate: formData.productionDate || undefined, expiryDate: formData.expiryDate || undefined,
@@ -110,7 +109,7 @@ const SupplyChainPage: React.FC = () => {
       setSource(EMPTY_SOURCE)
       setSuccessMsg(t('supplyChain.batchCreated'))
       setShowForm(false)
-      setFormData({ batchNumber: '', productType: '', description: '', quantity: '', unit: 'kg', productionDate: '', expiryDate: '', qualityGrade: '', currentHolder: '' })
+      setFormData({ productType: '', description: '', quantity: '', unit: 'kg', productionDate: '', expiryDate: '', qualityGrade: '', currentHolder: '' })
       fetchData()
     } catch (err: any) { setError(userMessage(err, 'common.failedToSave')) }
   }
@@ -136,16 +135,6 @@ const SupplyChainPage: React.FC = () => {
   const handleVerifyEvent = async (id: string) => {
     try { await apiService.verifyTraceabilityEvent(id); setSuccessMsg(t('supplyChain.eventVerified')); fetchData() }
     catch { setError(t('supplyChain.failedVerify')) }
-  }
-
-  const handleGenerateQR = async (batchId: string) => {
-    try {
-      await apiService.generateQRCode(selectedEnterpriseId, {
-        enterpriseId: selectedEnterpriseId, entityType: 'batch', entityId: batchId
-      })
-      setSuccessMsg(t('supplyChain.qrGenerated'))
-      fetchData()
-    } catch { setError(t('supplyChain.failedQR')) }
   }
 
   return (
@@ -176,7 +165,6 @@ const SupplyChainPage: React.FC = () => {
             <button className={tab === 'dashboard' ? 'tab-active' : ''} onClick={() => setTab('dashboard')}>{t('supplyChain.tabs.dashboard')}</button>
             <button className={tab === 'batches' ? 'tab-active' : ''} onClick={() => setTab('batches')}>{t('supplyChain.tabs.batches')}</button>
             <button className={tab === 'events' ? 'tab-active' : ''} onClick={() => setTab('events')}>{t('supplyChain.tabs.events')}</button>
-            <button className={tab === 'qrcodes' ? 'tab-active' : ''} onClick={() => setTab('qrcodes')}>{t('supplyChain.tabs.qrCodes')}</button>
           </div>
 
           {tab === 'dashboard' && dashboard && (
@@ -194,8 +182,8 @@ const SupplyChainPage: React.FC = () => {
                 <div className="stat-label">{t('supplyChain.stats.expiring30d')}</div>
               </div>
               <div className="stat-card accent-purple">
-                <div className="stat-value">{qrCodes.length}</div>
-                <div className="stat-label">{t('supplyChain.tabs.qrCodes')}</div>
+                <div className="stat-value">{batches.filter(b => (b as any).shared).length}</div>
+                <div className="stat-label">{t('supplyChain.share.stat')}</div>
               </div>
 
               {dashboard.batchStatusDistribution?.length > 0 && (
@@ -254,12 +242,11 @@ const SupplyChainPage: React.FC = () => {
                 <div ref={formRef} className="edit-form-panel">
                 <form className="module-form" onSubmit={handleCreateBatch}>
                   <div className="form-grid">
-                    <div className="form-group"><label>{t('supplyChain.batchNumber')} *</label><input required value={formData.batchNumber} onChange={e => setFormData({ ...formData, batchNumber: e.target.value })} /></div>
                     <div className="form-group"><label>{t('supplyChain.productType')} *</label>
                       <select value={formData.productType} onChange={e => setFormData({ ...formData, productType: e.target.value })}>
                         <option value="">{t('common.selectOption')}</option>
                         {['milk', 'meat', 'eggs', 'wool', 'honey', 'feed', 'medicine', 'semen', 'embryo', 'other'].map(tt => (
-                          <option key={tt} value={tt}>{tt}</option>
+                          <option key={tt} value={tt}>{t(`supplyChain.products.${tt}`)}</option>
                         ))}
                       </select>
                     </div>
@@ -284,13 +271,13 @@ const SupplyChainPage: React.FC = () => {
                   {batches.map(b => (
                     <tr key={b.id}>
                       <td><strong>{b.batchNumber || (b as any).batch_number}</strong></td>
-                      <td>{b.productType || (b as any).product_type}</td>
+                      <td>{t(`supplyChain.products.${b.productType || (b as any).product_type}`, { defaultValue: b.productType || (b as any).product_type })}</td>
                       <td>{b.quantity} {b.unit}</td>
                       <td>{b.qualityGrade || (b as any).quality_grade || '-'}</td>
                       <td><span className="badge" style={{ backgroundColor: STATUS_COLORS[b.status] || '#6b7280' }}>{b.status?.replace(/_/g, ' ')}</span></td>
                       <td>{(b.expiryDate || (b as any).expiry_date) ? new Date(b.expiryDate || (b as any).expiry_date).toLocaleDateString(appLocale()) : '-'}</td>
                       <td>
-                        <button className="btn-sm" onClick={() => handleGenerateQR(b.id)}>🔲 QR</button>
+                        <button className="btn-sm" onClick={() => setSharingBatchId(b.id)}>{(b as any).shared ? t('supplyChain.share.shared') : t('supplyChain.share.title')}</button>
                         <button className="btn-sm" onClick={() => setTracingBatchId(b.id)}>{t('recordActions.supplyChain.trace')}</button>
                         {mayChange && <button className="btn-sm" onClick={() => setEditingBatch(b)} aria-label={t('recordActions.editItem', { name: b.batchNumber || (b as any).batch_number })}>{t('recordActions.edit')}</button>}
                       </td>
@@ -414,28 +401,6 @@ const SupplyChainPage: React.FC = () => {
             </div>
           )}
 
-          {tab === 'qrcodes' && (
-            <div>
-              <div className="cards-grid">
-                {qrCodes.map(qr => (
-                  <div key={qr.id} className="card">
-                    <h3>🔲 QR Code</h3>
-                    <div className="card-stats">
-                      <div>Type: <strong>{qr.entityType || (qr as any).entity_type}</strong></div>
-                      <div>Scans: <strong>{qr.scanCount || (qr as any).scan_count || 0}</strong></div>
-                    </div>
-                    <div className="card-footer">
-                      <small>Created {(qr.createdAt || (qr as any).created_at) ? new Date(qr.createdAt || (qr as any).created_at).toLocaleDateString(appLocale()) : '-'}</small>
-                      <span className={`badge badge-${(qr.isActive || (qr as any).is_active) ? 'active' : 'inactive'}`}>
-                        {(qr.isActive || (qr as any).is_active) ? 'Active' : 'Inactive'}
-                      </span>
-                    </div>
-                  </div>
-                ))}
-                {!qrCodes.length && <div className="empty-state">{t('supplyChain.noQRCodes')}</div>}
-              </div>
-            </div>
-          )}
         </>
       )}
       <EditFieldsSheet
@@ -451,7 +416,9 @@ const SupplyChainPage: React.FC = () => {
         onClose={() => setEditingBatch(null)}
         onDone={() => { setSuccessMsg(t('recordActions.saved')); fetchData() }}
       />
-      <BatchTraceSheet open={!!tracingBatchId} batchId={tracingBatchId} onClose={() => setTracingBatchId(null)} />
+      <BatchTraceSheet open={!!tracingBatchId} batchId={tracingBatchId} enterpriseId={selectedEnterpriseId} mayRecord={mayChange}
+        onClose={() => setTracingBatchId(null)} onRecorded={() => { void fetchData() }} />
+      <ShareBatchSheet batchId={sharingBatchId} onClose={() => setSharingBatchId(null)} onChanged={() => { void fetchData() }} />
     </div>
   )
 }

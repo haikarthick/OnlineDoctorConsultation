@@ -12,6 +12,7 @@ import MedicalRecordController from '../controllers/MedicalRecordController';
 import StaffWorkflowController from '../controllers/StaffWorkflowController';
 import Tier2Controller from '../controllers/Tier2Controller';
 import Tier3Controller from '../controllers/Tier3Controller';
+import BatchShareService from '../services/BatchShareService';
 import Tier4Controller from '../controllers/Tier4Controller';
 import { sendCaughtError } from '../utils/errorHandler';
 import {
@@ -25,7 +26,7 @@ import {
   createPredictionSchema, resolvePredictionSchema, createOutbreakZoneSchema,
   createGeneticProfileSchema, updateGeneticProfileSchema, createPairRecommendationSchema,
   createSensorSchema, updateSensorSchema, recordSensorReadingSchema,
-  createBatchSchema, updateBatchSchema, createTraceabilityEventSchema, generateQRCodeSchema,
+  createBatchSchema, updateBatchSchema, createTraceabilityEventSchema, shareBatchSchema,
   createTaskSchema, updateTaskSchema, createShiftSchema, updateShiftSchema,
   createReportTemplateSchema, updateReportTemplateSchema, generateReportSchema,
   createChatSessionSchema, sendChatMessageSchema, checkDrugInteractionsSchema, analyzeSymptomsSchema,
@@ -217,8 +218,22 @@ router.get('/enterprises/:enterpriseId/supply-chain/events', authMiddleware, asy
 router.post('/enterprises/:enterpriseId/supply-chain/events', authMiddleware, requireFarm(), validateBody(createTraceabilityEventSchema), asyncHandler((req: Request, res: Response) => Tier3Controller.createTraceabilityEvent(req, res)));
 router.patch('/supply-chain/events/:id/verify', authMiddleware, requireFarmRecord('traceability_events'), asyncHandler((req: Request, res: Response) => Tier3Controller.verifyTraceabilityEvent(req, res)));
 router.get('/supply-chain/batches/:batchId/traceability', authMiddleware, requireFarmRecord('product_batches', 'batchId'), asyncHandler((req: Request, res: Response) => Tier3Controller.getBatchTraceability(req, res)));
-router.post('/enterprises/:enterpriseId/supply-chain/qr-codes', authMiddleware, requireFarm(), validateBody(generateQRCodeSchema), asyncHandler((req: Request, res: Response) => Tier3Controller.generateQRCode(req, res)));
-router.get('/enterprises/:enterpriseId/supply-chain/qr-codes', authMiddleware, asyncHandler((req: Request, res: Response) => Tier3Controller.listQRCodes(req, res)));
+// Sharing a batch with a buyer (EN-01). Reading the share needs the farm; publishing is owner / manager, in the service.
+const actor = (req: Request) => ({ userId: (req as any).userId, role: (req as any).userRole });
+router.get('/supply-chain/batches/:batchId/share', authMiddleware, requireFarmRecord('product_batches', 'batchId'), asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await BatchShareService.status(req.params.batchId, actor(req)) });
+}));
+router.post('/supply-chain/batches/:batchId/share', authMiddleware, requireFarmRecord('product_batches', 'batchId'), validateBody(shareBatchSchema), asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await BatchShareService.publish(req.params.batchId, req.body.district, actor(req)) });
+}));
+router.delete('/supply-chain/batches/:batchId/share', authMiddleware, requireFarmRecord('product_batches', 'batchId'), asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await BatchShareService.stop(req.params.batchId, actor(req)) });
+}));
+// The buyer's page: no sign-in (the code is unguessable), built from an allow list, never cached.
+router.get('/public/batches/:code', asyncHandler(async (req: Request, res: Response) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ success: true, data: await BatchShareService.publicByCode(req.params.code) });
+}));
 
 // ─── Workforce & Task Management ─────────────────────
 router.get('/enterprises/:enterpriseId/workforce/dashboard', authMiddleware, asyncHandler((req: Request, res: Response) => Tier3Controller.getWorkforceDashboard(req, res)));

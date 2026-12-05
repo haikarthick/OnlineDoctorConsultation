@@ -272,22 +272,6 @@ class Tier3Controller {
     } catch (err: any) { sendCaughtError(res, err); }
   }
 
-  async generateQRCode(req: Request, res: Response) {
-    try {
-      const data = await supplyChainService.generateQRCode(req.body);
-      res.status(201).json({ data });
-    } catch (err: any) { sendCaughtError(res, err); }
-  }
-
-  async listQRCodes(req: Request, res: Response) {
-    try {
-      const { enterpriseId } = req.params;
-      if (!await ensureAccess(req, res, enterpriseId)) return;
-      const data = await supplyChainService.listQRCodes(enterpriseId);
-      res.json({ data });
-    } catch (err: any) { sendCaughtError(res, err); }
-  }
-
   // ═══════════════════ Workforce & Tasks ═════════════════════
 
   async getWorkforceDashboard(req: Request, res: Response) {

@@ -41,18 +41,6 @@ export interface TraceabilityEvent {
   animalName?: string
 }
 
-export interface QRCode {
-  id: string
-  enterpriseId: string
-  entityType: string
-  entityId: string
-  codeData: string
-  shortUrl?: string
-  scanCount: number
-  isActive: boolean
-  createdAt: string
-}
-
 // ─── Workforce & Tasks ──────────────────────────────────────
 export interface WorkforceTask {
   id: string

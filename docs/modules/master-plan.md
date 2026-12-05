@@ -37,7 +37,7 @@ Classification below is proposed by the team and can be changed by the owner; mo
 User journeys, awaiting the owner's approval before any build: `docs/modules/phase2-journeys.md`.
 | WP | Title | Ledger rows | Status | Next step / acceptance | Depends on |
 |---|---|---|---|---|---|
-| EN-01 | Buyer view of batch traceability | ORPH-136, TRC-006, TRC-007, TRC-008, TRC-009, TRC-010, TRC-011, TRC-012, TRC-013, TRC-014, TRC-015, TRC-016, TRC-017, TRC-018 | Not started | Owner approved journeys J1.1 to J1.3 on 2026-12-04. Confirm the proposed decisions in traceability-ledger.md, then build. | WP-10 |
+| EN-01 | Buyer view of batch traceability | ORPH-136, TRC-006, TRC-007, TRC-008, TRC-009, TRC-010, TRC-011, TRC-012, TRC-013, TRC-014, TRC-015, TRC-016, TRC-017, TRC-018 | Done | Built 2026-12-05: share, stop and public page (TRC-006 to 018). Native-speaker review of the new words and a phone check stay with the owner. | WP-10 |
 | EN-02 | Nutrition AI, photo, voice and risk models | NUT-064, NUT-078, NUT-079, NUT-081, NUT-082, NUT-089, NUT-148 | Enhancement | Photo body-condition assist, label/voice extraction, vet summary, risk scorers after enough labels, recalls feed; flags nutrition.photo_bcs and nutrition.risk_ml. | Phase 1 done |
 | EN-03 | Nutrition outputs and performance | NUT-022, NUT-096, NUT-098, NUT-146, NUT-185 | Enhancement | Methane per kg milk (labelled estimate), cache by version, nightly summaries, plan PDF, derived feed waste. | Phase 1 done |
 | EN-04 | Ecosystem and research bets | NUT-150, NUT-151 | Enhancement | Price discovery, Bharat Pashudhan/INAPH interop, FPO dashboards, voice logging, digital twin, IoT feeders, barcode, fodder calendar. | Phase 1 done |
@@ -101,3 +101,4 @@ User journeys, awaiting the owner's approval before any build: `docs/modules/pha
 - 2026-12-05: NUT-120 Built (decline with reason, migration 086, old/new comparison, queue filters); all gates and full runtime check green. Next: NUT-121 pet cards.
 - 2026-12-05: NUT-121 Built (pet cards on the pet owner dashboard); all gates and full runtime check green. Next: NUT-146 feeding plan PDF, then EN-01 farm to fork.
 - 2026-12-05: NUT-146 Built (printable feeding plan); vitest, builds and full runtime check green. Next: EN-01 farm to fork (TRC-006 to 018).
+- 2026-12-05: EN-01 farm to fork Built (batch_shares 087, public page /b/:code, QR, stop; old unused QR codes feature removed); jest 1126, vitest 495, full runtime green. Next: NUT-021 farm comparison, NUT-185 feed waste.

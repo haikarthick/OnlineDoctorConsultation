@@ -14,7 +14,7 @@
   toggleAlertRuleSchema, createPredictionSchema, resolvePredictionSchema, createOutbreakZoneSchema,
   createGeneticProfileSchema, updateGeneticProfileSchema, createPairRecommendationSchema,
   createSensorSchema, updateSensorSchema, recordSensorReadingSchema, createBatchSchema,
-  updateBatchSchema, createTraceabilityEventSchema, generateQRCodeSchema, createTaskSchema,
+  updateBatchSchema, createTraceabilityEventSchema, shareBatchSchema, createTaskSchema,
   updateTaskSchema, createShiftSchema, updateShiftSchema, createReportTemplateSchema,
   updateReportTemplateSchema, generateReportSchema, createChatSessionSchema, sendChatMessageSchema,
   checkDrugInteractionsSchema, analyzeSymptomsSchema, createDigitalTwinSchema, updateDigitalTwinSchema,
@@ -261,8 +261,8 @@ describe('Extended Validation Schemas', () => {
     it('accepts valid', () => { expect(createTraceabilityEventSchema.validate({ enterpriseId: u, eventType: 'quality_check', title: 'QA', description: 'Passed' }).error).toBeUndefined(); });
   });
 
-  describe('generateQRCodeSchema', () => {
-    it('accepts valid', () => { expect(generateQRCodeSchema.validate({ enterpriseId: u, entityType: 'batch', entityId: u }).error).toBeUndefined(); });
+  describe('shareBatchSchema', () => {
+    it('accepts a district or nothing', () => { expect(shareBatchSchema.validate({ district: 'Erode' }).error).toBeUndefined(); expect(shareBatchSchema.validate({}).error).toBeUndefined(); });
   });
 
   describe('createTaskSchema', () => {

@@ -69,31 +69,6 @@ describe('SupplyChainService', () => {
     });
   });
 
-  describe('generateQRCode', () => {
-    it('should generate a QR code', async () => {
-      const qr = { id: 'qr1', batch_id: 'b1' };
-      (database.query as jest.Mock).mockResolvedValue({ rows: [qr] });
-      const result = await supplyChainService.generateQRCode({ enterprise_id: 'e1', batch_id: 'b1' });
-      expect(result).toEqual(qr);
-    });
-  });
-
-  describe('listQRCodes', () => {
-    it('should list QR codes', async () => {
-      (database.query as jest.Mock).mockResolvedValue({ rows: [{ id: 'qr1' }] });
-      const result = await supplyChainService.listQRCodes('e1');
-      expect(result.items).toHaveLength(1);
-    });
-  });
-
-  describe('incrementScan', () => {
-    it('should increment scan count', async () => {
-      (database.query as jest.Mock).mockResolvedValue({ rows: [] });
-      await supplyChainService.incrementScan('qr1');
-      expect(database.query).toHaveBeenCalled();
-    });
-  });
-
   describe('getBatchTraceability', () => {
     it('should return batch traceability', async () => {
       (database.query as jest.Mock)

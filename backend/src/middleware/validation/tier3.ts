@@ -119,7 +119,7 @@ export const recordSensorReadingSchema = Joi.object({
 // ─── Tier 3: Supply Chain ────────────────────────────────────
 export const createBatchSchema = Joi.object({
   enterpriseId: requiredUuid,
-  batchNumber: shortText(100).required(),
+  batchNumber: shortText(100).optional().allow('', null),
   productType: shortText(100).required(),
   description: longText(2000).optional().allow('', null),
   quantity: positiveNumber.optional(),
@@ -160,11 +160,8 @@ export const createTraceabilityEventSchema = Joi.object({
   eventDate: Joi.string().optional().allow('', null),
 });
 
-export const generateQRCodeSchema = Joi.object({
-  enterpriseId: requiredUuid,
-  entityType: shortText(50).required(),
-  entityId: requiredUuid,
-  shortUrl: Joi.string().uri().optional().allow('', null),
+export const shareBatchSchema = Joi.object({
+  district: shortText(100).optional().allow('', null),
 });
 
 // ─── Tier 3: Workforce ───────────────────────────────────────

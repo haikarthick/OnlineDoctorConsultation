@@ -420,7 +420,16 @@
     "noFeedGiven": "No feed recorded from stock in the last 30 days."
   },
   "supplyChain": {
-    "source": {"title":"Where did it come from?","group":"One herd","animals":"Chosen animals","all":"All milking / laying animals","chooseGroup":"Choose the herd","find":"Find an animal","none":"No animals found on this farm.","chosen":"{{count}} chosen"},
+    "source": {
+      "title": "Where did it come from?",
+      "group": "One herd",
+      "animals": "Chosen animals",
+      "all": "All milking / laying animals",
+      "chooseGroup": "Choose the herd",
+      "find": "Find an animal",
+      "none": "No animals found on this farm.",
+      "chosen": "{{count}} chosen"
+    },
     "pageTitle": "🔗 Supply Chain & Traceability (Farm-to-Fork)",
     "subtitle": "Full birth-to-sale traceability, QR code generation, and blockchain-style audit trail",
     "selectEnterprise": "Select Enterprise:",
@@ -430,14 +439,12 @@
     "tabs": {
       "dashboard": "Dashboard",
       "batches": "Product Batches",
-      "events": "Traceability Events",
-      "qrCodes": "QR Codes"
+      "events": "Traceability Events"
     },
     "stats": {
       "totalBatches": "Total Batches",
       "inProduction": "In Production",
       "expiring": "Expiring (30d)",
-      "qrCodes": "QR Codes",
       "expiring30d": "Expiring in 30 Days"
     },
     "batchStatus": "📦 Batch Status Distribution",
@@ -447,13 +454,10 @@
     "batchCreated": "Batch created!",
     "eventLogged": "Traceability event logged!",
     "eventVerified": "Event verified!",
-    "qrGenerated": "QR code generated!",
     "logEvent": "+ Log Event",
     "emptyBatches": "No batches",
     "emptyEvents": "No traceability events",
-    "emptyQR": "No QR codes generated yet, create one from a batch",
     "failedVerify": "Failed to verify event",
-    "failedQR": "Failed to generate QR code",
     "batchStatusDist": "Batch Status Distribution",
     "eventTypes90d": "Event Types (Last 90 Days)",
     "batchNum": "Batch #",
@@ -477,7 +481,50 @@
     "verified": "Verified",
     "verify": "Verify",
     "noEvents": "No events recorded",
-    "noQRCodes": "No QR codes generated yet"
+    "products": {
+      "milk": "Milk",
+      "meat": "Meat",
+      "eggs": "Eggs",
+      "wool": "Wool",
+      "honey": "Honey",
+      "feed": "Feed",
+      "medicine": "Medicine",
+      "semen": "Semen",
+      "embryo": "Embryo",
+      "other": "Other"
+    },
+    "steps": {
+      "collected": "Collected",
+      "chilled": "Chilled",
+      "processed": "Processed",
+      "packed": "Packed",
+      "dispatched": "Dispatched",
+      "delivered": "Delivered"
+    },
+    "share": {
+      "title": "Share with buyer",
+      "shared": "Shared",
+      "stat": "Shared with buyers",
+      "previewHelp": "This is exactly what a buyer will see. Nothing is shared until you tap Publish.",
+      "isShared": "Buyers can see this batch with the code or link below.",
+      "hidden": "Buyers cannot see it right now.",
+      "district": "District of your farm (buyers see this, never your address)",
+      "publish": "Publish",
+      "stop": "Stop sharing",
+      "saveQr": "Save the QR code to print",
+      "sendLink": "Send the link",
+      "copied": "Link copied.",
+      "qrAlt": "QR code for this batch",
+      "failed": "We could not open sharing. Try again."
+    },
+    "public": {
+      "batch": "Batch {{number}}",
+      "madeOn": "Collected or made on {{date}}",
+      "useBy": "Use by {{date}}",
+      "recalled": "This batch has been recalled. Do not use it. Contact the seller.",
+      "recordedBy": "Recorded by the farm.",
+      "failed": "We could not open this page. Check your connection and try again."
+    }
   },
   "genomicLineage": {
     "pageTitle": "🧬 Genomic Lineage & Genetic Diversity",

@@ -15,6 +15,7 @@ import { SocketProvider } from './context/SocketContext'
 import { Layout } from './components/Layout'
 import FloatingChatWidget from './components/FloatingChatWidget'
 import FloatingLanguageSelector from './components/FloatingLanguageSelector'
+import PublicBatch from './pages/PublicBatch'
 import { PWAPrompt } from './components/PWAPrompt'
 import ErrorAutoScroll from './components/ErrorAutoScroll'
 // Eagerly loaded public pages (needed at first paint)
@@ -283,6 +284,7 @@ function AppRoutes() {
       <Route path="/join-farm" element={<JoinFarm />} />
       <Route path="/browse-marketplace" element={<PublicMarketplace />} />
       <Route path="/policies/:docType" element={<PolicyPage />} />
+      <Route path="/b/:code" element={<PublicBatch />} />
       <Route path="/network/:id" element={<NetworkPublicProfile />} />
 
       {/* Protected pages (inside AppLayout) */}

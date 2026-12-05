@@ -2206,6 +2206,36 @@ async function http(method, url, body, token, extra) {
           const everyone = await batchOf({ productType: 'milk', sourceGroupId: undefined, sourceAll: true });
           if (everyone.status !== 201 && everyone.status !== 409) problems.push(`an all-milking-animals batch must save or warn (HTTP ${everyone.status}: ${JSON.stringify(everyone.json || {}).slice(0, 160)})`);
 
+          // EN-01 (TRC-006..018): share a clean batch; a held batch cannot be shared; the public page is an allow list.
+          const share = (b, body) => http('POST', `${apiBase}/supply-chain/batches/${b}/share`, body, farmer);
+          const cleanId = before.json?.data?.id; const heldId = anyway.json?.data?.id;
+          if (!/^B-[0-9]{6}-[0-9A-F]{6}$/.test(before.json?.data?.batch_number || '')) problems.push(`the batch number must be made by the system (${before.json?.data?.batch_number})`);
+          const heldNo = await share(heldId, { district: 'Verify District' });
+          if (heldNo.status !== 409 || codeOf(heldNo) !== 'TRC_WITHDRAWAL') problems.push(`a batch collected in a withdrawal must not be shared, even though it was saved (HTTP ${heldNo.status}, ${codeOf(heldNo)})`);
+          const peek = await http('GET', `${apiBase}/supply-chain/batches/${cleanId}/share`, null, farmer);
+          if (peek.status !== 200 || peek.json?.data?.published || peek.json?.data?.needsDistrict !== true || peek.json?.data?.blocked) problems.push(`before publishing: ${peek.status} ${JSON.stringify(peek.json?.data || {}).slice(0, 200)}`);
+          const noDistrict = await share(cleanId, {});
+          if (noDistrict.status !== 400 || codeOf(noDistrict) !== 'TRC_DISTRICT_NEEDED') problems.push(`publishing needs the farm's district (HTTP ${noDistrict.status}, ${codeOf(noDistrict)})`);
+          for (const ev of [{ eventType: 'chilled', title: 'Secret title', location: 'Secret shed' }, { eventType: 'treatment', title: 'Secret treatment' }]) {
+            const r = await http('POST', `${apiBase}/enterprises/${ent}/supply-chain/events`, { enterpriseId: ent, batchId: cleanId, ...ev }, farmer);
+            if (r.status !== 201) problems.push(`recording a step: HTTP ${r.status}`);
+          }
+          const pub = await share(cleanId, { district: 'Verify District' });
+          const code = pub.json?.data?.code;
+          if (pub.status !== 200 || !code) problems.push(`publishing a clean batch: HTTP ${pub.status} ${JSON.stringify(pub.json || {}).slice(0, 200)}`);
+          const open = await http('GET', `${apiBase}/public/batches/${code}`);
+          const seen = open.json?.data || {};
+          const allowed = ['batchNumber', 'district', 'farmName', 'product', 'productionDate', 'recalled', 'state', 'steps', 'useByDate'];
+          if (open.status !== 200 || Object.keys(seen).sort().join() !== allowed.join() || seen.district !== 'Verify District') problems.push(`the public page must answer without sign-in with only the allowed fields (HTTP ${open.status} ${Object.keys(seen)})`);
+          if (/secret|treatment|quantity/i.test(JSON.stringify(seen)) || (seen.steps || []).length !== 1 || seen.steps[0]?.type !== 'chilled') problems.push(`the public page leaked or lost a step: ${JSON.stringify(seen).slice(0, 200)}`);
+          await http('DELETE', `${apiBase}/supply-chain/batches/${cleanId}/share`, null, farmer);
+          const gone = await http('GET', `${apiBase}/public/batches/${code}`);
+          if (gone.status !== 410 || codeOf(gone) !== 'TRC_STOPPED') problems.push(`a stopped share: HTTP ${gone.status} ${codeOf(gone)}`);
+          const back = await share(cleanId, {});
+          if (back.json?.data?.code !== code) problems.push('sharing again must keep the same link');
+          const bad = await http('GET', `${apiBase}/public/batches/${'0'.repeat(24)}`);
+          if (bad.status !== 404 || codeOf(bad) !== 'TRC_UNKNOWN') problems.push(`an unknown code: HTTP ${bad.status} ${codeOf(bad)}`);
+
           // 4. WDR-023: a sold animal leaves the farm's lists but keeps its history.
           psql('verifydb', `SET search_path TO ${SCHEMA}, public; UPDATE animals SET status = 'sold' WHERE id = '${cow2}';`);
           const sold = (await http('GET', `${apiBase}/enterprises/${ent}/treatments`, null, farmer)).json?.data || {};
@@ -4021,7 +4051,7 @@ async function http(method, url, body, token, extra) {
           const ent = require('crypto').randomUUID();
           psql('verifydb', `SET search_path TO ${SCHEMA}, public; INSERT INTO enterprises (id, name, enterprise_type, owner_id) VALUES ('${ent}', 'Verify Gate Farm', 'dairy', '${farmer.id}');`);
           const posts = ['alerts/rules', 'disease-predictions', 'outbreak-zones', 'genetic-profiles', 'lineage-pairs', 'iot/sensors', 'iot/readings',
-            'supply-chain/batches', 'supply-chain/events', 'supply-chain/qr-codes', 'workforce/tasks', 'workforce/shifts', 'reports/templates',
+            'supply-chain/batches', 'supply-chain/events', 'workforce/tasks', 'workforce/shifts', 'reports/templates',
             'reports/generate', 'digital-twins', 'simulations', 'sustainability/metrics', 'sustainability/goals', 'geospatial/zones', 'geospatial/events'];
           for (const p of posts) {
             const r = await http('POST', `${apiBase}/enterprises/${ent}/${p}`, { name: 'Planted', title: 'Planted' }, stranger.token);
@@ -4205,6 +4235,18 @@ async function http(method, url, body, token, extra) {
         const missing = Object.entries({ ...a }).concat(Object.entries(b)).filter(([, v]) => !v).map(([k]) => k);
         check(missing.length === 0, `fixtures without an id: ${missing.join(', ')}`);
 
+        // EN-01: another farm's people can neither see nor change the sharing of this farm's batch.
+        for (const [method, body] of [['GET', null], ['POST', { district: 'X' }], ['DELETE', null]]) {
+          const other = await http(method, `${apiBase}/supply-chain/batches/${a.batch}/share`, body, fb.token);
+          check(other.status === 403 || other.status === 404, `another farm ${method} on a batch share: HTTP ${other.status}`);
+        }
+        const nobody = await http('GET', `${apiBase}/supply-chain/batches/${a.batch}/share`);
+        check(nobody.status === 401, `reading a share without sign-in: HTTP ${nobody.status}`);
+        const viewerPublish = await http('POST', `${apiBase}/supply-chain/batches/${a.batch}/share`, { district: 'X' }, viewer.token);
+        check(viewerPublish.status === 403, `a viewer publishing a batch: HTTP ${viewerPublish.status}`);
+        const vetPublish = await http('POST', `${apiBase}/supply-chain/batches/${a.batch}/share`, { district: 'X' }, farmVet.token);
+        check(vetPublish.status === 403, `a farm vet publishing a batch: HTTP ${vetPublish.status}`);
+
         const E = `/enterprises/${A}`;
         const day = '2026-11-20';
         // [label, table, url, valid body with OWN ids, who else may (farm vet), foreign-id variants]
@@ -4215,8 +4257,6 @@ async function http(method, url, body, token, extra) {
             { sourceGroupId: b.g1, sourceAnimalIds: [a.cow, b.cow] }],
           ['traceability event', 'traceability_events', `${E}/supply-chain/events`, { enterpriseId: A, eventType: 'harvest', title: 'Milked', batchId: a.batch, animalId: a.cow }, true,
             { batchId: b.batch, animalId: b.cow }],
-          ['QR code', 'qr_codes', `${E}/supply-chain/qr-codes`, { enterpriseId: A, entityType: 'batch', entityId: a.batch }, true,
-            { entityId: b.batch }],
           ['workforce task', 'workforce_tasks', `${E}/workforce/tasks`, { enterpriseId: A, title: 'Clean shed', locationId: a.loc, animalId: a.cow, groupId: a.g1, assignedTo: farmVet.id }, true,
             { locationId: b.loc, animalId: b.cow, groupId: b.g1, assignedTo: stranger.id }],
           ['shift', 'shift_schedules', `${E}/workforce/shifts`, { enterpriseId: A, userId: fa.id, shiftDate: day, startTime: '08:00', endTime: '12:00', locationId: a.loc }, false,

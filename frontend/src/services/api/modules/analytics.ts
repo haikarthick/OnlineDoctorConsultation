@@ -154,13 +154,20 @@ export const analyticsApi = {
     return response.data
   },
 
-  async generateQRCode(enterpriseId: string, data: Record<string, unknown>) {
-    const response = await sharedClient.post(`/enterprises/${enterpriseId}/supply-chain/qr-codes`, data)
+  async getBatchShare(batchId: string) {
+    const response = await sharedClient.get(`/supply-chain/batches/${batchId}/share`)
     return response.data
   },
-
-  async listQRCodes(enterpriseId: string) {
-    const response = await sharedClient.get(`/enterprises/${enterpriseId}/supply-chain/qr-codes`)
+  async publishBatchShare(batchId: string, district?: string) {
+    const response = await sharedClient.post(`/supply-chain/batches/${batchId}/share`, { district: district || null })
+    return response.data
+  },
+  async stopBatchShare(batchId: string) {
+    const response = await sharedClient.delete(`/supply-chain/batches/${batchId}/share`)
+    return response.data
+  },
+  async publicBatch(code: string) {
+    const response = await sharedClient.get(`/public/batches/${encodeURIComponent(code)}`)
     return response.data
   },
 

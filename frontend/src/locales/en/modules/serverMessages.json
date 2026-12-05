@@ -597,6 +597,12 @@
     "NUT_DECLINE_ALREADY_REVIEWED": "A vet has already approved this plan. Make a new plan if the food should change.",
     "NOTIF_NUT_PLAN_DECLINED_TITLE": "Vet declined the feeding plan: {{name}}",
     "NOTIF_NUT_PLAN_DECLINED_BODY": "Stop following the plan for {{name}}. Open Nutrition to read the vet's reason and make a new plan.",
-    "NOTIF_NUT_PLAN_DECLINED_WAITING_BODY": "The new plan for {{name}} was not approved. The earlier plan stays. Open Nutrition to read the vet's reason."
+    "NOTIF_NUT_PLAN_DECLINED_WAITING_BODY": "The new plan for {{name}} was not approved. The earlier plan stays. Open Nutrition to read the vet's reason.",
+    "TRC_UNKNOWN": "We could not find this batch. Check the code.",
+    "TRC_STOPPED": "The farm is no longer sharing this batch.",
+    "TRC_NO_SOURCE": "This batch does not say which animals it came from, so it cannot be shared. Make a new batch and choose its source.",
+    "TRC_WITHDRAWAL": "This batch was collected during a medicine withdrawal, so it cannot be shared with buyers.",
+    "TRC_DISTRICT_NEEDED": "Enter the district your farm is in. Buyers see the district, never your address.",
+    "TRC_PUBLISH_ROLE": "Only the farm owner or a manager can share a batch with buyers or stop sharing it."
   }
 }
