@@ -9,6 +9,8 @@ import { NumberStepper, parseStepperValue } from '../mobile/NumberStepper'
 import { SaveState } from '../mobile/SaveState'
 import { formatAmount, formatKcal, progressPct, type NutritionOverview } from './nutritionShared'
 import FlagList from './FlagList'
+import { FarmOutboxBanner } from '../farmRecords/FarmOutboxBanner'
+import { useFeedingLog } from '../../hooks/useFeedingLog'
 
 interface Entry { id: string; label: string; kind: 'meal' | 'treat'; amountG: number | null; kcal: number | null; fedOn: string; recordedByName: string }
 
@@ -44,11 +46,14 @@ export const TodayTab: React.FC<Props> = ({ data, onChanged }) => {
       .catch((err: unknown) => setLoadError(userMessage(err, 'nutrition.errors.loadFeeding')))
   }, [data.animal.id])
   useEffect(() => { load() }, [load])
+  const feeding = useFeedingLog(() => { load(); onChanged() })
+  const [queued, setQueued] = useState(false)
 
   const quick = useSaveAction(async (planItemId: string, amountG: number | null) => {
-    const res = await apiService.logFeeding(data.animal.id, { planItemId, kind: 'meal', amountG, fedOn: localToday() })
-    const w = res?.data?.warnings || []
-    setWarning(w.length ? t('nutrition.today.unsafeLogged', { food: res?.data?.label }) : '')
+    const food = data.plan?.items.find(i => i.id === planItemId)?.label || ''
+    const r = await feeding.log(data.animal.id, { planItemId, kind: 'meal', amountG, fedOn: localToday() }, `${data.animal.name} - ${food}`)
+    setQueued(r.queued)
+    setWarning((r.data?.warnings || []).length ? t('nutrition.today.unsafeLogged', { food: r.data?.label }) : '')
   }, t('nutrition.errors.logFeeding'))
 
   const remove = async (id: string) => {
@@ -58,6 +63,8 @@ export const TodayTab: React.FC<Props> = ({ data, onChanged }) => {
   return (
     <div className="nutri-tab">
       {data.flags.length > 0 && <FlagList flags={data.flags} canAct={data.permissions.canWrite} onChanged={onChanged} />}
+      <FarmOutboxBanner items={feeding.outbox.items} waiting={feeding.outbox.waiting} onSendNow={() => { void feeding.outbox.flush() }} onDiscard={feeding.outbox.discard} onRetry={feeding.outbox.retry} />
+      {queued && <p className="nutri-note is-warning" role="status">{feeding.queuedMessage}</p>}
       {warning && <p className="nutri-note is-danger" role="alert">{warning}</p>}
 
       {['ruminant_dm', 'equine_dm', 'monogastric_spec', 'aqua_biomass'].includes(data.model) ? (
@@ -106,7 +113,7 @@ export const TodayTab: React.FC<Props> = ({ data, onChanged }) => {
             ))}
           </div>
         )}
-        <SaveState status={quick.status} error={quick.error} offline={quick.offline} onRetry={quick.retry} savedMessage={t('nutrition.today.saved')} />
+        <SaveState status={quick.status} error={quick.error} offline={quick.offline} onRetry={quick.retry} savedMessage={queued ? feeding.queuedMessage : t('nutrition.today.saved')} />
         {data.permissions.canWrite && (
           <div className="record-sheet-actions">
             <button type="button" className="btn btn-secondary" onClick={() => setLogging('treat')}>🦴 {t('nutrition.today.addTreat')}</button>
@@ -142,7 +149,7 @@ export const TodayTab: React.FC<Props> = ({ data, onChanged }) => {
       </section>
 
       {logging && (
-        <LogFoodSheet animalId={data.animal.id} kind={logging} onClose={() => setLogging(null)}
+        <LogFoodSheet animalId={data.animal.id} animalName={data.animal.name} log={feeding.log} onQueued={() => { setLogging(null); setQueued(true) }} kind={logging} onClose={() => setLogging(null)}
           onSaved={(w) => { setLogging(null); setWarning(w); load(); onChanged() }} />
       )}
     </div>
@@ -150,18 +157,20 @@ export const TodayTab: React.FC<Props> = ({ data, onChanged }) => {
 }
 
 /** A treat or any other food, by name and amount. Energy is worked out from the food's label value when known. */
-const LogFoodSheet: React.FC<{ animalId: string; kind: 'meal' | 'treat'; onClose: () => void; onSaved: (warning: string) => void }> = ({ animalId, kind, onClose, onSaved }) => {
+const LogFoodSheet: React.FC<{ animalId: string; animalName: string; log: ReturnType<typeof useFeedingLog>['log']; kind: 'meal' | 'treat'; onClose: () => void; onSaved: (warning: string) => void; onQueued: () => void }> = ({ animalId, animalName, log, kind, onClose, onSaved, onQueued }) => {
   const { t } = useTranslation()
   const [mode, setMode] = useState<'meal' | 'treat'>(kind)
   const [label, setLabel] = useState('')
   const [grams, setGrams] = useState('')
   const [kcal, setKcal] = useState('')
   const result = React.useRef('')
+  const waits = React.useRef(false)
   const save = useSaveAction(async () => {
-    const res = await apiService.logFeeding(animalId, {
+    const r = await log(animalId, {
       label: label.trim(), kind: mode, amountG: parseStepperValue(grams), kcal: parseStepperValue(kcal), fedOn: localToday(),
-    })
-    result.current = (res?.data?.warnings || []).length ? t('nutrition.today.unsafeLogged', { food: label.trim() }) : ''
+    }, `${animalName} - ${label.trim()}`)
+    waits.current = r.queued
+    result.current = (r.data?.warnings || []).length ? t('nutrition.today.unsafeLogged', { food: label.trim() }) : ''
   }, t('nutrition.errors.logFeeding'))
   return (
     <BottomSheet open title={mode === 'treat' ? t('nutrition.today.addTreat') : t('nutrition.today.addOther')} onClose={onClose}>
@@ -178,7 +187,7 @@ const LogFoodSheet: React.FC<{ animalId: string; kind: 'meal' | 'treat'; onClose
         <div className="record-sheet-actions">
           <button type="button" className="btn btn-secondary" onClick={onClose}>{t('common.cancel')}</button>
           <button type="button" className="btn btn-primary" disabled={!label.trim() || save.status === 'saving'}
-            onClick={async () => { if (await save.run()) onSaved(result.current) }}>{t('nutrition.today.save')}</button>
+            onClick={async () => { if (await save.run()) { if (waits.current) onQueued(); else onSaved(result.current) } }}>{t('nutrition.today.save')}</button>
         </div>
       </div>
     </BottomSheet>

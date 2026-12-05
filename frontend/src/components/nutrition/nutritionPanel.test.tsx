@@ -67,7 +67,7 @@ describe('NutritionPanel', () => {
     expect(await screen.findByText('nutrition.titleFor:Bruno')).toBeInTheDocument()
     expect(screen.getByText('nutrition.flags.bcs_high.title')).toBeInTheDocument()
     fireEvent.click(screen.getByText(/nutrition.today.fedPortion/))
-    await waitFor(() => expect(logFeeding).toHaveBeenCalledWith('a1', expect.objectContaining({ planItemId: 'i1', kind: 'meal', amountG: 100 })))
+    await waitFor(() => expect(logFeeding).toHaveBeenCalledWith('a1', expect.objectContaining({ planItemId: 'i1', kind: 'meal', amountG: 100 }), expect.any(String)))
   })
 
   it('compact mode starts as a summary and expands in place', async () => {

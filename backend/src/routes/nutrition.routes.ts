@@ -10,6 +10,7 @@ import NutritionExplainService from '../services/nutrition/NutritionExplainServi
 import FarmRationService from '../services/nutrition/FarmRationService';
 import GroupFeedingService from '../services/nutrition/GroupFeedingService';
 import { asyncHandler } from '../utils/errorHandler';
+import { idempotentWrite } from '../utils/idempotentWrite';
 import { isNutritionEnabled } from '../services/nutrition/NutritionConfig';
 import NutritionService from '../services/nutrition/NutritionService';
 import NutritionAdminService from '../services/nutrition/NutritionAdminService';
@@ -129,7 +130,10 @@ router.get('/nutrition/animals/:animalId/feeding', ...gate, asyncHandler(async (
 }));
 
 router.post('/nutrition/animals/:animalId/feeding', ...gate, validateBody(nutritionFeedingSchema), asyncHandler(async (req: Request, res: Response) => {
-  res.status(201).json({ success: true, data: await NutritionService.logFeeding(req.params.animalId, req.body, caller(req)) });
+  const who = caller(req);
+  // The pet feeding log works offline (NUT-102): a repeat of the same entry is answered, not saved twice.
+  const { data, replayed } = await idempotentWrite(req, who.userId, () => NutritionService.logFeeding(req.params.animalId, req.body, who));
+  res.status(replayed ? 200 : 201).json({ success: true, data });
 }));
 
 router.delete('/nutrition/feeding/:id', ...gate, asyncHandler(async (req: Request, res: Response) => {

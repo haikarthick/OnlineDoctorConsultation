@@ -12,7 +12,10 @@ const EMPTY: OutboxItem[] = []
 /** Sends one waiting entry. "Reached" means the server answered at all (even to refuse it). */
 async function sendItem(item: OutboxItem): Promise<SendResult> {
   try {
-    if (item.kind === 'event') await apiService.saveGroupEvent(item.payload as any, item.id) // id = the Idempotency-Key
+    if (item.kind === 'feeding') {
+      const { animalId, body } = item.payload as { animalId: string; body: Record<string, unknown> }
+      await apiService.logFeeding(animalId, body as any, item.id)
+    } else if (item.kind === 'event') await apiService.saveGroupEvent(item.payload as any, item.id) // id = the Idempotency-Key
     else if (item.kind === 'treatment') {
       const { farmId, ...body } = item.payload as { farmId: string } & Record<string, unknown>
       await apiService.addSelfTreatment(farmId, { ...(body as any), id: item.id }) // id = the row id, so a replay makes no second row
@@ -59,7 +62,7 @@ export function useFarmOutbox(onSent?: () => void) {
     waiting: items.filter(i => !i.error).length,
     refused: items.filter(i => !!i.error).length,
     flush,
-    add: (entry: Omit<OutboxItem, 'id' | 'createdAt'>) => (userId ? enqueue(userId, entry) : null),
+    add: (entry: Omit<OutboxItem, 'id' | 'createdAt'> & { id?: string }) => (userId ? enqueue(userId, entry) : null),
     discard: (id: string) => { if (userId) discard(userId, id) },
     retry: (id: string) => { if (userId) { retryConfirmed(userId, id); void flush() } },
   }

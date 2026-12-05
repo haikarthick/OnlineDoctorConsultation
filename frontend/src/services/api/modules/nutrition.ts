@@ -114,8 +114,8 @@ export const nutritionApi = {
   async logFeeding(animalId: string, data: {
     planItemId?: string | null; ingredientId?: string | null; label?: string | null; kind?: 'meal' | 'treat'
     amountG?: number | null; kcal?: number | null; fedOn?: string | null
-  }) {
-    const response = await sharedClient.post(`/nutrition/animals/${animalId}/feeding`, data)
+  }, idempotencyKey?: string) {
+    const response = await sharedClient.post(`/nutrition/animals/${animalId}/feeding`, data, idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : undefined)
     return response.data
   },
   async deleteFeeding(id: string) {

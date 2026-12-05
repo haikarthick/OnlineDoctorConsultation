@@ -406,8 +406,8 @@ async function waitForServerQuiet(port, { needed = 3, fastMs = 1500, budgetMs = 
 }
 
 // ── HTTP helper (no external deps) ────────────────────────────────────────
-async function http(method, url, body, token) {
-  const headers = { 'Content-Type': 'application/json' };
+async function http(method, url, body, token, extra) {
+  const headers = { 'Content-Type': 'application/json', ...(extra || {}) };
   if (token) headers.Authorization = `Bearer ${token}`;
   // The server closes an idle keep-alive connection after 5 s; this script can sit that long between requests (psql calls on a slow
   // machine), and the next fetch then reuses a dead socket and fails with a bare "fetch failed" before the request reaches the server.
@@ -1003,6 +1003,10 @@ async function http(method, url, body, token) {
             const fed = await http('POST', `${apiBase}/nutrition/animals/${animalId}/feeding`, { planItemId: item.id, kind: 'meal', amountG: item.gramsPerMeal }, owner);
             if (fed.status !== 201) problems.push(`log meal: HTTP ${fed.status} ${JSON.stringify(fed.json || {}).slice(0, 200)}`);
           }
+          // NUT-102: a phone that was offline resends the same entry with the same key - it is saved once.
+          const resend = () => http('POST', `${apiBase}/nutrition/animals/${animalId}/feeding`, { label: 'offline kibble', kind: 'meal', amountG: 50 }, owner, { 'Idempotency-Key': 'verify-offline-feed-1' });
+          const first = await resend(); const second = await resend();
+          if (first.status !== 201 || second.status !== 200 || first.json?.data?.id !== second.json?.data?.id) problems.push(`a resent feeding entry must be answered, not saved twice (HTTP ${first.status} / ${second.status})`);
           const treat = await http('POST', `${apiBase}/nutrition/animals/${animalId}/feeding`, { label: 'piece of dark chocolate', kind: 'treat', amountG: 10, kcal: 55 }, owner);
           if (treat.status !== 201 || !(treat.json?.data?.warnings || []).length) problems.push(`an unsafe treat was not flagged (HTTP ${treat.status})`);
           const ov3 = await http('GET', `${apiBase}/nutrition/animals/${animalId}`, null, owner);

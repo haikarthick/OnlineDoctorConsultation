@@ -14,7 +14,7 @@
 export interface OutboxItem {
   id: string
   /** record / event: a farm entry; treatment: "I treated an animal myself"; correction: "stopped early" on a course. */
-  kind: 'record' | 'event' | 'treatment' | 'correction'
+  kind: 'record' | 'event' | 'treatment' | 'correction' | 'feeding'
   payload: Record<string, unknown>
   /** What the farmer sees: "Lakshmi - Milk". */
   label: string
@@ -60,8 +60,9 @@ export function newOutboxId(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`
 }
 
-export function enqueue(userId: string, entry: Omit<OutboxItem, 'id' | 'createdAt'>): OutboxItem {
-  const item: OutboxItem = { ...entry, id: newOutboxId(), createdAt: new Date().toISOString() }
+export function enqueue(userId: string, entry: Omit<OutboxItem, 'id' | 'createdAt'> & { id?: string }): OutboxItem {
+  // An id given by the caller is the Idempotency-Key of the attempt already made, so the retry cannot count twice.
+  const item: OutboxItem = { ...entry, id: entry.id || newOutboxId(), createdAt: new Date().toISOString() }
   write(userId, [...getOutbox(userId), item])
   return item
 }

@@ -97,3 +97,4 @@ User journeys, awaiting the owner's approval before any build: `docs/modules/pha
 - 2026-12-04: Phase 2 user journeys drafted (docs/modules/phase2-journeys.md). Found TEC-09 and video transcode already built; found TEC-13 (batch withdrawal check). Next: owner decisions D1-D5.
 - 2026-12-04: owner approved TEC-13 and EN-01 J1.1-J1.3; requirements and domain review done, docs/modules/traceability-ledger.md created (TRC-001 to 018, all Planned). Next: WP-10, then EN-01.
 - 2026-12-04: WP-10 Done (jest 1129, vitest 484, full runtime check green). Next: EN-06 (J6.5, J6.2, J6.4), then PDF and farm to fork (EN-01), per phase2-journeys.md order.
+- 2026-12-05: EN-06 started: NUT-102 offline pet feeding Built (jest 1129, vitest 486, full runtime check and browser suite green). Next: NUT-120 vet review filters, diff and decline; NUT-121 pet cards.
