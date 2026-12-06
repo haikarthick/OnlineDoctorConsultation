@@ -7,6 +7,7 @@ import { useMasterData } from '../../context/MasterDataContext'
 import { useNutritionEnabled } from '../../hooks/useNutritionEnabled'
 import { userMessage } from '../../utils/userMessage'
 import { ChipSelect } from '../../components/mobile/ChipSelect'
+import HerdReviewList from '../../components/nutrition/HerdReviewList'
 import NutritionPanel from '../../components/nutrition/NutritionPanel'
 import { formatKcal } from '../../components/nutrition/nutritionShared'
 
@@ -121,6 +122,7 @@ const Nutrition: React.FC = () => {
           )}
         </>
       )}
+      {filter === 'to_review' && <HerdReviewList />}
       {error && <div className="alert alert-error" role="alert">{error}</div>}
       {!loading && rows.length === 0 && !error && (
         <div className="empty-state">

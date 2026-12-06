@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { userMessage } from '../../utils/userMessage'
@@ -73,8 +74,16 @@ export const ShareBatchSheet: React.FC<{ batchId: string | null; onClose: () => 
                 <p className="batch-share-link">{linkFor(share.code)}</p>
                 <div className="record-sheet-actions">
                   {qr && <a className="btn btn-secondary" href={qr} download={`${share.preview.batchNumber}.png`}>{t('supplyChain.share.saveQr')}</a>}
+                  {qr && <button type="button" className="btn btn-secondary" onClick={() => window.print()}>🖨️ {t('supplyChain.share.printQr')}</button>}
                   <button type="button" className="btn btn-primary" onClick={() => { void send() }}>{t('supplyChain.share.sendLink')}</button>
                 </div>
+                {/* Only this label is printed (batchShare.css). */}
+                {qr && createPortal(
+                  <div id="batch-print-root">
+                    <img className="batch-print-qr" src={qr} alt="" />
+                    <p><strong>{share.preview.batchNumber}</strong></p>
+                    <p>{linkFor(share.code)}</p>
+                  </div>, document.body)}
                 {copied && <p className="record-sheet-text" role="status">{t('supplyChain.share.copied')}</p>}
               </>
             ) : (

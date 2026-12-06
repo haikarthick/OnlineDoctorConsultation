@@ -11,6 +11,7 @@ import AnimalAccessService, { ANIMAL_NO_ACCESS_MESSAGE } from '../AnimalAccessSe
 import BodyMeasurementService, { type MeasurementRow } from '../BodyMeasurementService';
 import NutritionAccess, { type Caller, type AnimalAccess, REVIEW_ONLY_VET_MESSAGE } from './NutritionAccess';
 import { isPhotoBcsAvailable } from './PhotoBcsService';
+import { isFeedDraftAvailable } from '../FeedDraftService';
 import { isVetSummaryAvailable } from './VetSummaryService';
 import { isEntitled, type NutritionFeature } from './NutritionConfig';
 import {
@@ -183,6 +184,7 @@ class NutritionService {
       permissions: { canWrite: access.canWrite, canReview: access.canReview, via: access.via },
       engineVersion: ENGINE_VERSION,
       photoBcs: access.canWrite && await isPhotoBcsAvailable(),
+      feedDraft: access.canWrite && await isFeedDraftAvailable(),
       vetSummary: access.canReview && await isVetSummaryAvailable(),
     };
   }
@@ -1028,6 +1030,17 @@ class NutritionService {
       return { id: a.id, name: a.name, species: a.species, eatenKcal, targetKcal, weightKg: weights[0]?.weightKg ?? null, trend, next };
     }));
     return { items, more: Math.max(pets.length - items.length, 0) };
+  }
+
+  /** Herds whose plan no vet has looked at yet, among those this vet may open. */
+  async herdReviews(caller: Caller): Promise<Array<{ groupId: string; name: string; species: string }>> {
+    const roles = [caller.role, ...(caller.roles || [])];
+    if (!roles.includes('veterinarian') && !roles.includes('admin')) return [];
+    const r = await database.query(
+      `SELECT DISTINCT g.id, g.name, g.species FROM nutrition_plans p JOIN animal_groups g ON g.id = p.group_id
+        WHERE p.status IN ('active', 'draft') AND p.validation = 'suggested' ORDER BY g.name LIMIT 200`);
+    const mine = await Promise.all(r.rows.map(async (g: any) => ((await AnimalAccessService.checkGroup(caller, g.id, 'read')).allowed ? g : null)));
+    return mine.filter(Boolean).map((g: any) => ({ groupId: g.id, name: g.name, species: g.species }));
   }
 
   async listAnimals(caller: Caller, params: { search?: string; filter?: string; species?: string; age?: string; risk?: string; limit?: number; offset?: number }): Promise<{ items: any[]; total: number; species?: string[] }> {

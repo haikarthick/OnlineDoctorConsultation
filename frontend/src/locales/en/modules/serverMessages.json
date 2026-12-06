@@ -609,6 +609,7 @@
     "NUT_SUMMARY_VET_ONLY": "The feeding summary is for the vet looking after this animal.",
     "NUT_SUMMARY_OFF": "The feeding summary is not switched on. The records are shown below.",
     "FEED_DRAFT_OFF": "Scanning and speaking are not switched on. Fill in the entry yourself.",
-    "FEED_DRAFT_FAILED": "That could not be read just now. Fill in the entry yourself, or try again."
+    "FEED_DRAFT_FAILED": "That could not be read just now. Fill in the entry yourself, or try again.",
+    "SAVE_IN_PROGRESS": "This entry is still being saved. It will be checked again shortly."
   }
 }

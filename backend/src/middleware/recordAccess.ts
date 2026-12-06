@@ -2,7 +2,7 @@ import { Response, NextFunction } from 'express';
 import database from '../utils/database';
 import { AuthRequest } from './auth';
 import AnimalAccessService, { ANIMAL_NO_ACCESS_MESSAGE, ANIMAL_READ_ONLY_MESSAGE } from '../services/AnimalAccessService';
-import FarmAccessService from '../services/FarmAccessService';
+import FarmAccessService, { FarmAction } from '../services/FarmAccessService';
 import { ForbiddenError } from '../utils/errors';
 import { findForeignRef, namesAnotherFarm, mayNameAnimal, OTHER_FARM_REF_MESSAGE } from './farmRefs';
 
@@ -192,7 +192,7 @@ export function requireNewParentRefs(...fields: Array<'sireId' | 'damId'>) {
  * The same farm rule for a route that names the farm itself (`/enterprises/:enterpriseId/...`): only people of that farm get in, a
  * viewer can look but not change, and a stranger gets the same plain refusal whether or not the farm exists.
  */
-export function requireFarm(idParam = 'enterpriseId') {
+export function requireFarm(idParam = 'enterpriseId', writeAction?: FarmAction) {
   return async (req: AuthRequest, res: Response, next: NextFunction) => {
     const userId = req.userId;
     if (!userId) return res.status(401).json({ success: false, message: 'Please sign in again.' });
@@ -203,7 +203,8 @@ export function requireFarm(idParam = 'enterpriseId') {
     const actor = { userId, role: req.userRole };
     if (!(await FarmAccessService.can(enterpriseId, actor, 'read'))) return refuse();
     try {
-      await FarmAccessService.assert(enterpriseId, actor, FarmAccessService.actionForMethod(req.method));
+      const action = FarmAccessService.actionForMethod(req.method);
+      await FarmAccessService.assert(enterpriseId, actor, action === 'read' ? action : writeAction || action);
     } catch (err: any) {
       if (err instanceof ForbiddenError) return res.status(403).json({ success: false, message: err.message, error: { message: err.message, code: err.errorCode && err.errorCode !== 'FORBIDDEN' ? err.errorCode : 'FARM_ROLE_READ_ONLY', ...(err.params && { params: err.params }) } });
       throw err;
@@ -216,7 +217,7 @@ export function requireFarm(idParam = 'enterpriseId') {
   };
 }
 
-export function requireFarmRecord(table: FarmRecordTable, idParam = 'id') {
+export function requireFarmRecord(table: FarmRecordTable, idParam = 'id', writeAction?: FarmAction) {
   if (!(FARM_RECORD_TABLES as readonly string[]).includes(table)) throw new Error(`requireFarmRecord: unknown table ${table}`);
   return async (req: AuthRequest, res: Response, next: NextFunction) => {
     const userId = req.userId;
@@ -232,7 +233,8 @@ export function requireFarmRecord(table: FarmRecordTable, idParam = 'id') {
     const actor = { userId, role: req.userRole };
     if (!(await FarmAccessService.can(enterpriseId, actor, 'read'))) return refuse();
     try {
-      await FarmAccessService.assert(enterpriseId, actor, FarmAccessService.actionForMethod(req.method));
+      const action = FarmAccessService.actionForMethod(req.method);
+      await FarmAccessService.assert(enterpriseId, actor, action === 'read' ? action : writeAction || action);
     } catch (err: any) {
       if (err instanceof ForbiddenError) return res.status(403).json({ success: false, message: err.message, error: { message: err.message, code: err.errorCode && err.errorCode !== 'FORBIDDEN' ? err.errorCode : 'FARM_ROLE_READ_ONLY', ...(err.params && { params: err.params }) } });
       throw err;

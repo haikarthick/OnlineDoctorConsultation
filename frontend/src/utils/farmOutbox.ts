@@ -82,6 +82,12 @@ export function retryConfirmed(userId: string, id: string): void {
 }
 
 let flushing = false
+const sentListeners = new Set<() => void>()
+/** Called after waiting entries reached the server, whichever screen sent them. */
+export function subscribeSent(listener: () => void): () => void {
+  sentListeners.add(listener)
+  return () => { sentListeners.delete(listener) }
+}
 
 /**
  * Sends what is waiting, oldest first. Stops at the first entry that cannot reach the server (the rest would
@@ -102,6 +108,7 @@ export async function flushOutbox(userId: string, send: Sender): Promise<{ sent:
     return { sent, offline: false }
   } finally {
     flushing = false
+    if (sent > 0) sentListeners.forEach(l => l())
   }
 }
 

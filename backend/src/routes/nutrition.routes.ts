@@ -1,7 +1,7 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { authMiddleware, roleMiddleware, validateBody } from '../middleware/auth';
 import {
-  nutritionFactsSchema, nutritionMeasurementSchema, nutritionPlanSchema, nutritionPlanReviewSchema, nutritionPlanDeclineSchema, nutritionPhotoBcsSchema,
+  nutritionFactsSchema, nutritionMeasurementSchema, nutritionPlanSchema, nutritionPlanReviewSchema, nutritionPlanDeclineSchema, nutritionPhotoBcsSchema, nutritionFeedDraftSchema,
   nutritionFeedingSchema, nutritionFoodSchema, nutritionFlagStatusSchema, nutritionSpeciesModelSchema,
   nutritionEnergyFactorSchema, nutritionAdminFoodSchema, nutritionUnsafeFoodSchema, nutritionRequirementSetSchema,
   nutritionRationSchema, nutritionCurveSchema, nutritionPrescribeSchema, nutritionExplainSchema,
@@ -14,6 +14,8 @@ import { idempotentWrite } from '../utils/idempotentWrite';
 import { isNutritionEnabled } from '../services/nutrition/NutritionConfig';
 import NutritionService from '../services/nutrition/NutritionService';
 import VetSummaryService from '../services/nutrition/VetSummaryService';
+import FeedDraftService from '../services/FeedDraftService';
+import NutritionAccess from '../services/nutrition/NutritionAccess';
 import PhotoBcsService from '../services/nutrition/PhotoBcsService';
 import FarmComparisonService from '../services/nutrition/FarmComparisonService';
 import NutritionAdminService from '../services/nutrition/NutritionAdminService';
@@ -150,6 +152,17 @@ router.post('/nutrition/animals/:animalId/photo-bcs', ...gate, validateBody(nutr
 // AI feeding summary for the vet (NUT-082). Writes nothing. Gate: the animal, and the vet, in the service.
 router.post('/nutrition/animals/:animalId/vet-summary', ...gate, validateBody(nutritionExplainSchema), asyncHandler(async (req: Request, res: Response) => {
   res.json({ success: true, data: await VetSummaryService.summarise(req.params.animalId, req.body.language || 'en', caller(req)) });
+}));
+
+// Scan label / speak on the pet feeding entry (NUT-081). Suggests only. Gate: the animal, write.
+router.post('/nutrition/animals/:animalId/feed-draft', ...gate, validateBody(nutritionFeedDraftSchema), asyncHandler(async (req: Request, res: Response) => {
+  await NutritionAccess.forAnimal(req.params.animalId, caller(req), 'write');
+  res.json({ success: true, data: await FeedDraftService.draftPet(req.body) });
+}));
+
+// Herd plans waiting for a vet (the review list holds animals; herds are listed beside it).
+router.get('/nutrition/herd-reviews', ...gate, asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: { items: await NutritionService.herdReviews(caller(req)) } });
 }));
 
 // ─── Feeding log ───

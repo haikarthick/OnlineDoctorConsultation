@@ -11,6 +11,7 @@ import { formatAmount, formatKcal, progressPct, type NutritionOverview } from '.
 import FlagList from './FlagList'
 import { FarmOutboxBanner } from '../farmRecords/FarmOutboxBanner'
 import { useFeedingLog } from '../../hooks/useFeedingLog'
+import FeedAssist from '../farmRecords/FeedAssist'
 
 interface Entry { id: string; label: string; kind: 'meal' | 'treat'; amountG: number | null; kcal: number | null; fedOn: string; recordedByName: string }
 
@@ -149,7 +150,7 @@ export const TodayTab: React.FC<Props> = ({ data, onChanged }) => {
       </section>
 
       {logging && (
-        <LogFoodSheet animalId={data.animal.id} animalName={data.animal.name} log={feeding.log} onQueued={() => { setLogging(null); setQueued(true) }} kind={logging} onClose={() => setLogging(null)}
+        <LogFoodSheet assist={!!data.feedDraft} animalId={data.animal.id} animalName={data.animal.name} log={feeding.log} onQueued={() => { setLogging(null); setQueued(true) }} kind={logging} onClose={() => setLogging(null)}
           onSaved={(w) => { setLogging(null); setQueued(false); setWarning(w); load(); onChanged() }} />
       )}
     </div>
@@ -157,12 +158,14 @@ export const TodayTab: React.FC<Props> = ({ data, onChanged }) => {
 }
 
 /** A treat or any other food, by name and amount. Energy is worked out from the food's label value when known. */
-const LogFoodSheet: React.FC<{ animalId: string; animalName: string; log: ReturnType<typeof useFeedingLog>['log']; kind: 'meal' | 'treat'; onClose: () => void; onSaved: (warning: string) => void; onQueued: () => void }> = ({ animalId, animalName, log, kind, onClose, onSaved, onQueued }) => {
+const LogFoodSheet: React.FC<{ animalId: string; animalName: string; log: ReturnType<typeof useFeedingLog>['log']; kind: 'meal' | 'treat'; onClose: () => void; onSaved: (warning: string) => void; onQueued: () => void; assist: boolean }> = ({ assist, animalId, animalName, log, kind, onClose, onSaved, onQueued }) => {
   const { t } = useTranslation()
   const [mode, setMode] = useState<'meal' | 'treat'>(kind)
   const [label, setLabel] = useState('')
   const [grams, setGrams] = useState('')
   const [kcal, setKcal] = useState('')
+  const [marks, setMarks] = useState<{ label?: 'filled' | 'missing'; grams?: 'filled' | 'missing' }>({})
+  const markNote = (mark?: 'filled' | 'missing') => mark ? <p className="record-note nutri-check-field" role="status">{t(`farmRecords.assist.${mark}`)}</p> : null
   const result = React.useRef('')
   const waits = React.useRef(false)
   const save = useSaveAction(async () => {
@@ -177,11 +180,20 @@ const LogFoodSheet: React.FC<{ animalId: string; animalName: string; log: Return
       <div className="record-sheet">
         <ChipSelect label={t('nutrition.today.whatKind')} variant="segmented" value={mode} onChange={setMode}
           options={[{ value: 'meal', label: t('nutrition.today.meal') }, { value: 'treat', label: t('nutrition.today.treat') }]} />
+        {assist && (
+          <FeedAssist available send={input => apiService.petFeedDraft(animalId, input)} onDraft={d => {
+            if (d.label) setLabel(d.label)
+            if (d.grams) setGrams(String(d.grams))
+            setMarks({ label: d.label ? 'filled' : 'missing', grams: d.grams ? 'filled' : 'missing' })
+          }} />
+        )}
         <label className="nutri-field">
           <span className="nutri-field-label">{t('nutrition.today.foodName')}</span>
-          <input className="form-input" type="text" maxLength={200} value={label} onChange={e => setLabel(e.target.value)} />
+          <input className="form-input" type="text" maxLength={200} value={label} onChange={e => { setLabel(e.target.value); setMarks(m => ({ ...m, label: undefined })) }} />
         </label>
-        <NumberStepper label={t('nutrition.today.amount')} value={grams} onChange={setGrams} step={10} unit="g" />
+        {markNote(marks.label)}
+        <NumberStepper label={t('nutrition.today.amount')} value={grams} onChange={v => { setGrams(v); setMarks(m => ({ ...m, grams: undefined })) }} step={10} unit="g" />
+        {markNote(marks.grams)}
         <NumberStepper label={t('nutrition.today.energy')} value={kcal} onChange={setKcal} step={10} unit="kcal" hint={t('nutrition.today.energyHint')} />
         <SaveState status={save.status} error={save.error} offline={save.offline} onRetry={save.retry} />
         <div className="record-sheet-actions">

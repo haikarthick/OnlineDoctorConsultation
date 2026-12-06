@@ -12,25 +12,32 @@ const base64Of = (blob: Blob) => new Promise<string>((resolve, reject) => {
 })
 const MAX_SECONDS = 30
 
+interface Input { kind: 'label' | 'speech'; data: string; mimeType: string; language: string }
+export interface Draft { feedId?: string | null; quantityKg?: number | null; label?: string | null; grams?: number | null; heard?: string | null }
+
 interface Props {
-  enterpriseId: string
+  /** Farm entry: the farm. Pet entry: leave out and give `send`. */
+  enterpriseId?: string
+  send?: (input: Input) => Promise<any>
+  /** Known already (the pet screen is told); otherwise asked from the server. */
+  available?: boolean
   /** Fills the entry. The person still checks it and taps Save. */
-  onDraft: (draft: { feedId: string | null; quantityKg: number | null }) => void
+  onDraft: (draft: Draft) => void
 }
 
 /** "Scan label" and "Speak" above the feed entry (NUT-081). Shown only when an admin has switched it on. */
-export const FeedAssist: React.FC<Props> = ({ enterpriseId, onDraft }) => {
+export const FeedAssist: React.FC<Props> = ({ enterpriseId, send: sendDraft, available: known, onDraft }) => {
   const { t, i18n } = useTranslation()
   const input = useRef<HTMLInputElement>(null)
   const recorder = useRef<MediaRecorder | null>(null)
-  const [available, setAvailable] = useState(false)
+  const [available, setAvailable] = useState(!!known)
   const [agreed, setAgreed] = useState(false)
   const [state, setState] = useState<'idle' | 'listening' | 'reading'>('idle')
   const [note, setNote] = useState('')
 
   useEffect(() => {
     let active = true
-    Promise.resolve(apiService.feedDraftAvailable?.())
+    Promise.resolve(known === undefined ? apiService.feedDraftAvailable?.() : { data: { available: known } })
       .then((res: any) => { if (active) setAvailable(!!res?.data?.available) })
       .catch(() => { /* optional helper: the entry works without it */ })
     return () => {
@@ -38,18 +45,17 @@ export const FeedAssist: React.FC<Props> = ({ enterpriseId, onDraft }) => {
       if (recorder.current?.state === 'recording') { recorder.current.onstop = null; recorder.current.stop() }
       recorder.current?.stream.getTracks().forEach(track => track.stop())
     }
-  }, [])
+  }, [known])
   if (!available) return null
 
   const send = async (kind: 'label' | 'speech', blob: Blob) => {
     setState('reading'); setNote('')
     try {
-      const res: any = await apiService.feedDraft({
-        enterpriseId, kind, data: await base64Of(blob), mimeType: blob.type.split(';')[0], language: (i18n.language || 'en').slice(0, 2),
-      })
+      const input: Input = { kind, data: await base64Of(blob), mimeType: blob.type.split(';')[0], language: (i18n.language || 'en').slice(0, 2) }
+      const res: any = await (sendDraft ? sendDraft(input) : apiService.feedDraft({ enterpriseId: enterpriseId!, ...input }))
       const d = res?.data
       if (d) onDraft(d)
-      const got = d?.feedId || d?.quantityKg
+      const got = d?.feedId || d?.quantityKg || d?.label || d?.grams
       setNote([d?.heard ? t('farmRecords.assist.heard', { words: d.heard }) : '', t(got ? 'farmRecords.assist.check' : 'farmRecords.assist.nothing')].filter(Boolean).join(' '))
     } catch (err) {
       setNote(userMessage(err, 'farmRecords.assist.nothing'))

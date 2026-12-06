@@ -126,6 +126,8 @@ export interface NutritionOverview {
   previousPlan?: NutritionPlan | null
   /** An admin has switched photo scoring on and this person may record for the animal. */
   photoBcs?: boolean
+  /** Scan label / speak is switched on and this person may record for the animal. */
+  feedDraft?: boolean
   /** An admin has switched the AI feeding summary on and this person is a vet reviewing the animal. */
   vetSummary?: boolean
   declined?: DeclinedPlan | null

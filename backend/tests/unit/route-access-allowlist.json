@@ -13,6 +13,7 @@
   "POST /nutrition/animals/:animalId/ration": "service gate NutritionAccess.forAnimal(write) in FarmRationService",
   "GET /nutrition/animals/:animalId/feeding": "service gate NutritionAccess.forAnimal(read)",
   "POST /nutrition/animals/:animalId/vet-summary": "service gate NutritionAccess.forAnimal(read) then vet only, in VetSummaryService",
+  "POST /nutrition/animals/:animalId/feed-draft": "NutritionAccess.forAnimal(write) in the handler before anything is sent",
   "POST /nutrition/animals/:animalId/photo-bcs": "service gate NutritionAccess.forAnimal(write) in PhotoBcsService",
   "POST /nutrition/animals/:animalId/feeding": "service gate NutritionAccess.forAnimal(write)",
   "POST /hospital-networks/:id/enroll-animal": "NETWORK-HOSPITAL ZONE (change-protected): service checks network membership; not modified without owner approval",

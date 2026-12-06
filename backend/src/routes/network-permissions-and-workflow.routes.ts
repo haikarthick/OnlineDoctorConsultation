@@ -210,13 +210,14 @@ router.post('/enterprises/:enterpriseId/iot/readings', authMiddleware, requireFa
 router.get('/iot/sensors/:sensorId/readings', authMiddleware, requireFarmRecord('iot_sensors', 'sensorId'), asyncHandler((req: Request, res: Response) => Tier3Controller.listSensorReadings(req, res)));
 
 // ─── Supply Chain & Traceability ─────────────────────
+// Supply chain writes need the 'record' right: a farm vet on the team looks only.
 router.get('/enterprises/:enterpriseId/supply-chain/dashboard', authMiddleware, asyncHandler((req: Request, res: Response) => Tier3Controller.getSupplyChainDashboard(req, res)));
 router.get('/enterprises/:enterpriseId/supply-chain/batches', authMiddleware, asyncHandler((req: Request, res: Response) => Tier3Controller.listBatches(req, res)));
-router.post('/enterprises/:enterpriseId/supply-chain/batches', authMiddleware, requireFarm(), validateBody(createBatchSchema), asyncHandler((req: Request, res: Response) => Tier3Controller.createBatch(req, res)));
-router.put('/supply-chain/batches/:id', authMiddleware, requireFarmRecord('product_batches'), validateBody(updateBatchSchema), asyncHandler((req: Request, res: Response) => Tier3Controller.updateBatch(req, res)));
+router.post('/enterprises/:enterpriseId/supply-chain/batches', authMiddleware, requireFarm('enterpriseId', 'record'), validateBody(createBatchSchema), asyncHandler((req: Request, res: Response) => Tier3Controller.createBatch(req, res)));
+router.put('/supply-chain/batches/:id', authMiddleware, requireFarmRecord('product_batches', 'id', 'record'), validateBody(updateBatchSchema), asyncHandler((req: Request, res: Response) => Tier3Controller.updateBatch(req, res)));
 router.get('/enterprises/:enterpriseId/supply-chain/events', authMiddleware, asyncHandler((req: Request, res: Response) => Tier3Controller.listTraceabilityEvents(req, res)));
-router.post('/enterprises/:enterpriseId/supply-chain/events', authMiddleware, requireFarm(), validateBody(createTraceabilityEventSchema), asyncHandler((req: Request, res: Response) => Tier3Controller.createTraceabilityEvent(req, res)));
-router.patch('/supply-chain/events/:id/verify', authMiddleware, requireFarmRecord('traceability_events'), asyncHandler((req: Request, res: Response) => Tier3Controller.verifyTraceabilityEvent(req, res)));
+router.post('/enterprises/:enterpriseId/supply-chain/events', authMiddleware, requireFarm('enterpriseId', 'record'), validateBody(createTraceabilityEventSchema), asyncHandler((req: Request, res: Response) => Tier3Controller.createTraceabilityEvent(req, res)));
+router.patch('/supply-chain/events/:id/verify', authMiddleware, requireFarmRecord('traceability_events', 'id', 'record'), asyncHandler((req: Request, res: Response) => Tier3Controller.verifyTraceabilityEvent(req, res)));
 router.get('/supply-chain/batches/:batchId/traceability', authMiddleware, requireFarmRecord('product_batches', 'batchId'), asyncHandler((req: Request, res: Response) => Tier3Controller.getBatchTraceability(req, res)));
 // Sharing a batch with a buyer (EN-01). Reading the share needs the farm; publishing is owner / manager, in the service.
 const actor = (req: Request) => ({ userId: (req as any).userId, role: (req as any).userRole });

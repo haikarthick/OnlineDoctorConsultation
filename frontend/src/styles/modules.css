@@ -3919,6 +3919,8 @@ button.record-due-row { cursor: pointer; }
 /* Plan actions (explain / share / review / prescribe): wrap onto a second line on a phone instead of overflowing. */
 .nutri-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .nutri-actions .btn { flex: 1 1 140px; min-height: var(--tap-min); overflow-wrap: anywhere; }
+.nutri-photo-guide { width: min(100%, 240px); height: auto; color: var(--gray-500); align-self: center; }
+.nutri-check-field { border-left: 4px solid var(--warning, #d97706); padding-left: 8px; }
 .nutri-check { display: flex; align-items: center; gap: 10px; min-height: var(--tap-min); }
 .nutri-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 14px; }
 .nutri-summary-item { white-space: nowrap; }

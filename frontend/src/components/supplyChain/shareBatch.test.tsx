@@ -27,7 +27,7 @@ describe('share a batch with a buyer (EN-01)', () => {
     fireEvent.click(button)
     await waitFor(() => expect(onChanged).toHaveBeenCalled())
     expect(publish).toHaveBeenCalledWith('b1', 'Erode')
-    expect(screen.getByText(`${window.location.origin}/b/abc`)).toBeTruthy()
+    expect(screen.getAllByText(`${window.location.origin}/b/abc`).length).toBeGreaterThan(0)
     expect(screen.getByText('supplyChain.share.stop')).toBeTruthy()
   })
 

@@ -515,7 +515,8 @@
       "sendLink": "लिंक भेजें",
       "copied": "लिंक कॉपी हो गया।",
       "qrAlt": "इस बैच का QR कोड",
-      "failed": "साझाकरण नहीं खुल सका। फिर कोशिश करें।"
+      "failed": "साझाकरण नहीं खुल सका। फिर कोशिश करें।",
+      "printQr": "कोड प्रिंट करें"
     },
     "public": {
       "batch": "बैच {{number}}",
@@ -524,6 +525,40 @@
       "recalled": "यह बैच वापस मँगाया गया है। इसका उपयोग न करें। विक्रेता से संपर्क करें।",
       "recordedBy": "फार्म द्वारा दर्ज।",
       "failed": "यह पेज नहीं खुल सका। कनेक्शन जाँचें और फिर कोशिश करें।"
+    },
+    "gpsHint": "यह कहाँ हुआ, यह बताने के लिए नीचे नक्शे पर टैप करें",
+    "clickMap": "नक्शे पर टैप करें",
+    "mapTitle": "मार्ग का नक्शा",
+    "mapCount": "जगह वाले चरण: {{count}}",
+    "newLocation": "नया चरण यहाँ",
+    "stepPlace": "जगह (वैकल्पिक)",
+    "stepNote": "टिप्पणी (वैकल्पिक)",
+    "statuses": {
+      "in_production": "उत्पादन में",
+      "quality_check": "गुणवत्ता जाँच",
+      "in_transit": "रास्ते में",
+      "delivered": "पहुँचाया गया",
+      "recalled": "वापस मँगाया"
+    },
+    "eventTypeNames": {
+      "birth": "जन्म",
+      "vaccination": "टीकाकरण",
+      "treatment": "उपचार",
+      "inspection": "निरीक्षण",
+      "transfer": "स्थानांतरण",
+      "production": "उत्पादन",
+      "quality_check": "गुणवत्ता जाँच",
+      "packaging": "पैकिंग",
+      "shipment": "ढुलाई",
+      "delivery": "डिलीवरी",
+      "recall": "वापसी",
+      "disposal": "निपटान",
+      "collected": "एकत्र किया",
+      "chilled": "ठंडा किया",
+      "processed": "संसाधित",
+      "packed": "पैक किया",
+      "dispatched": "भेजा गया",
+      "delivered": "पहुँचाया गया"
     }
   },
   "genomicLineage": {

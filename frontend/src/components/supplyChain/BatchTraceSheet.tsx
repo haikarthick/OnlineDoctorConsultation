@@ -30,15 +30,22 @@ export const BatchTraceSheet: React.FC<Props> = ({ open, batchId, onClose, enter
   const [error, setError] = useState('')
   const [added, setAdded] = useState(0)
   const [adding, setAdding] = useState(false)
+  const [place, setPlace] = useState('')
+  const [stepNote, setStepNote] = useState('')
 
   const addStep = async (type: string) => {
     setAdding(true); setError('')
     try {
-      await apiService.createTraceabilityEvent(enterpriseId!, { enterpriseId, batchId, eventType: type, title: t(`supplyChain.steps.${type}`) })
+      await apiService.createTraceabilityEvent(enterpriseId!, { enterpriseId, batchId, eventType: type, title: t(`supplyChain.steps.${type}`), location: place.trim() || undefined, description: stepNote.trim() || undefined })
+      setPlace(''); setStepNote('')
       setAdded(n => n + 1)
       onRecorded?.()
     } catch (err) { setError(userMessage(err, 'common.failedToSave')) } finally { setAdding(false) }
   }
+
+  useEffect(() => {
+    setPlace(''); setStepNote('')
+  }, [open, batchId])
 
   useEffect(() => {
     if (!open || !batchId) return
@@ -58,9 +65,19 @@ export const BatchTraceSheet: React.FC<Props> = ({ open, batchId, onClose, enter
         {loading && <p className="record-sheet-text" role="status">{t('recordActions.loading')}</p>}
         {error && <div className="record-sheet-error" role="alert">{error}</div>}
         {data && mayRecord && enterpriseId && (
-          <div className="chip-select-chips">
-            {STEPS.map(s => <button key={s} type="button" className="choice-chip" disabled={adding} onClick={() => { void addStep(s) }}>+ {t(`supplyChain.steps.${s}`)}</button>)}
-          </div>
+          <>
+            <label className="record-text-field">
+              <span>{t('supplyChain.stepPlace')}</span>
+              <input className="form-input" maxLength={500} value={place} onChange={e => setPlace(e.target.value)} />
+            </label>
+            <label className="record-text-field">
+              <span>{t('supplyChain.stepNote')}</span>
+              <input className="form-input" maxLength={2000} value={stepNote} onChange={e => setStepNote(e.target.value)} />
+            </label>
+            <div className="chip-select-chips">
+              {STEPS.map(s => <button key={s} type="button" className="choice-chip" disabled={adding} onClick={() => { void addStep(s) }}>+ {t(`supplyChain.steps.${s}`)}</button>)}
+            </div>
+          </>
         )}
         {data && !error && (
           <>
@@ -75,10 +92,11 @@ export const BatchTraceSheet: React.FC<Props> = ({ open, batchId, onClose, enter
                   <li key={ev.id || i} className="trace-step">
                     <strong>{ev.title}</strong>
                     <span className="trace-meta">
-                      {String(pickField(ev, 'eventType') || '').replace(/_/g, ' ')}
+                      {t(`supplyChain.eventTypeNames.${pickField(ev, 'eventType')}`, { defaultValue: String(pickField(ev, 'eventType') || '') })}
                       {pickField(ev, 'eventDate') ? ` · ${new Date(pickField(ev, 'eventDate')).toLocaleDateString(appLocale())}` : ''}
                       {ev.location ? ` · ${ev.location}` : ''}
                     </span>
+                    {ev.description && <span className="trace-meta">{ev.description}</span>}
                     <span className="trace-meta">
                       {pickField(ev, 'recordedByName') ? t('recordActions.supplyChain.recordedBy', { name: pickField(ev, 'recordedByName') }) : ''}
                       {' '}

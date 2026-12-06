@@ -46,6 +46,11 @@ export const PhotoBcs: React.FC<{ animalId: string; onUse: (score: number) => vo
         <input type="checkbox" checked={agreed} onChange={e => setAgreed(e.target.checked)} />
         <span>{t('nutrition.photo.consent')}</span>
       </label>
+      {/* The whole animal, side on, inside the frame. */}
+      <svg className="nutri-photo-guide" viewBox="0 0 120 70" role="img" aria-label={t('nutrition.photo.how')}>
+        <rect x="2" y="2" width="116" height="66" rx="6" fill="none" stroke="currentColor" strokeDasharray="5 4" />
+        <path fill="currentColor" opacity="0.5" d="M18 30c4-6 12-8 24-8h30c8 0 12-3 17-9l8-3 7 7-3 6-7 1c-3 7-6 12-10 14l1 20h-5l-3-17H48l-4 17h-5V41c-7-1-12-3-15-6l-4 12h-3z" />
+      </svg>
       <p className="nutri-hint">{t('nutrition.photo.how')}</p>
       <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" capture="environment" hidden aria-label={t('nutrition.photo.take')}
         onChange={e => { void send(e.target.files?.[0]) }} />

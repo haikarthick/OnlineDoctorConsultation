@@ -122,14 +122,14 @@ describe('H15 - ids carried in the request data are gated on the route', () => {
 
   it('a route that accepts a farm id checks THAT farm', () => {
     const missing = accepting('enterpriseId')
-      .filter(r => !/requireFarm\(\)|requireBodyFarm\(\)|requireFarmRecord\(/.test(head(r)) && !SERVICE_DECIDES[r.key])
+      .filter(r => !/requireFarm\((?:'enterpriseId', 'record')?\)|requireBodyFarm\(\)|requireFarmRecord\(/.test(head(r)) && !SERVICE_DECIDES[r.key])
       .map(r => `${r.key}  (${r.file})`);
     expect(missing).toEqual([]);
   });
 
   it('a route that accepts an animal id names its animal gate', () => {
     const missing = accepting('animalId')
-      .filter(r => !GATES.test(head(r)) && !/requireFarm\(\)|requireBodyFarm\(\)|requireFarmRecord\(/.test(head(r)) && !SERVICE_DECIDES[r.key])
+      .filter(r => !GATES.test(head(r)) && !/requireFarm\((?:'enterpriseId', 'record')?\)|requireBodyFarm\(\)|requireFarmRecord\(/.test(head(r)) && !SERVICE_DECIDES[r.key])
       .map(r => `${r.key}  (${r.file})`);
     expect(missing).toEqual([]);
   });

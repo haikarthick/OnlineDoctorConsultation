@@ -515,7 +515,8 @@
       "sendLink": "Send the link",
       "copied": "Link copied.",
       "qrAlt": "QR code for this batch",
-      "failed": "We could not open sharing. Try again."
+      "failed": "We could not open sharing. Try again.",
+      "printQr": "Print code"
     },
     "public": {
       "batch": "Batch {{number}}",
@@ -524,6 +525,40 @@
       "recalled": "This batch has been recalled. Do not use it. Contact the seller.",
       "recordedBy": "Recorded by the farm.",
       "failed": "We could not open this page. Check your connection and try again."
+    },
+    "gpsHint": "Tap the map below to set where this happened",
+    "clickMap": "Tap the map",
+    "mapTitle": "Route map",
+    "mapCount": "Steps with a place: {{count}}",
+    "newLocation": "New step here",
+    "stepPlace": "Place (optional)",
+    "stepNote": "Note (optional)",
+    "statuses": {
+      "in_production": "In production",
+      "quality_check": "Quality check",
+      "in_transit": "On the way",
+      "delivered": "Delivered",
+      "recalled": "Recalled"
+    },
+    "eventTypeNames": {
+      "birth": "Birth",
+      "vaccination": "Vaccination",
+      "treatment": "Treatment",
+      "inspection": "Inspection",
+      "transfer": "Transfer",
+      "production": "Production",
+      "quality_check": "Quality check",
+      "packaging": "Packaging",
+      "shipment": "Shipment",
+      "delivery": "Delivery",
+      "recall": "Recall",
+      "disposal": "Disposal",
+      "collected": "Collected",
+      "chilled": "Chilled",
+      "processed": "Processed",
+      "packed": "Packed",
+      "dispatched": "Dispatched",
+      "delivered": "Delivered"
     }
   },
   "genomicLineage": {

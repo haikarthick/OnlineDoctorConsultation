@@ -97,6 +97,18 @@ export const nutritionPhotoBcsSchema = Joi.object({
   consent: Joi.boolean().valid(true).required(),
 });
 
+export const nutritionFeedDraftSchema = Joi.object({
+  kind: Joi.string().valid('label', 'speech').required(),
+  data: Joi.string().base64().max(2_000_000).required(),
+  mimeType: Joi.when('kind', {
+    is: 'label',
+    then: Joi.string().valid('image/jpeg', 'image/png', 'image/webp').required(),
+    otherwise: Joi.string().valid('audio/webm', 'audio/mp4', 'audio/ogg').required(),
+  }),
+  language: Joi.string().valid('en', 'hi', 'kn', 'ml', 'ta', 'te').required(),
+  consent: Joi.boolean().valid(true).required(),
+});
+
 export const nutritionExplainSchema = Joi.object({
   language: Joi.string().valid('en', 'hi', 'kn', 'ml', 'ta', 'te').optional(),
 });

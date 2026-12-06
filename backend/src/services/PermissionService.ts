@@ -198,6 +198,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, string[]> = {
     // Enterprise (vet serves enterprise clients per Home page). 'enterprise_groups' and 'genomic_lineage' open the screens only;
     // what a vet sees on them is decided per farm and group by FarmAccessService (farm team or appointment).
     'enterprise_campaigns', 'herd_medical', 'enterprise_groups', 'genomic_lineage',
+    // Opens the screen only: a vet sees the batches of farms whose team they are on, and the farm role decides what they may do.
+    'supply_chain',
     // Advanced (vet needs analytics for clinical oversight)
     'health_analytics', 'alert_manage',
     // Innovation (vet-relevant modules)

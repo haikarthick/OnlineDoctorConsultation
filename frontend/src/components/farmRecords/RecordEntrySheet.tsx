@@ -79,7 +79,13 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({ subject, dat
   const [values, setValues] = useState<FieldValues>(() => initialValues(entry?.fields || [], defaultSession()))
   // A different record type asks for different fields: start that form fresh.
   useEffect(() => { setValues(initialValues(fields, defaultSession())) }, [typeCode]) // eslint-disable-line react-hooks/exhaustive-deps
-  const set = (key: string, v: string) => setValues(prev => ({ ...prev, [key]: v }))
+  // After scan or speak: 'filled' = check what was filled in, 'missing' = not understood, fill it in.
+  const [marks, setMarks] = useState<Record<string, 'filled' | 'missing'>>({})
+  const set = (key: string, v: string) => {
+    setMarks(prev => { const next = { ...prev }; delete next[key]; return next })
+    setValues(prev => ({ ...prev, [key]: v }))
+  }
+  const markNote = (key: string) => marks[key] ? <p className="record-note nutri-check-field" role="status">{t(`farmRecords.assist.${marks[key]}`)}</p> : null
 
   // A birth can also add the newborn(s) to the farm as animals (the farmer's choice, on by default).
   const [addNewborns, setAddNewborns] = useState(true)
@@ -229,8 +235,10 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({ subject, dat
 
             {stockField && (
               <FeedAssist enterpriseId={subject.enterpriseId} onDraft={d => {
-                if (d.feedId && stock.some(s => s.id === d.feedId)) set('feedId', d.feedId)
+                const feed = d.feedId && stock.some(s => s.id === d.feedId) ? d.feedId : null
+                if (feed) set('feedId', feed)
                 if (d.quantityKg) set('quantity', String(d.quantityKg))
+                setMarks({ feedId: feed ? 'filled' : 'missing', quantity: d.quantityKg ? 'filled' : 'missing' })
               }} />
             )}
 
@@ -248,6 +256,7 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({ subject, dat
                       ]}
                       onChange={v => set('feedId', v === HOME ? '' : v)}
                     />
+                    {markNote('feedId')}
                     {stock.length === 0 && <p className="record-note">{t('farmRecords.noStockYet')}</p>}
                   </div>
                 )
@@ -276,8 +285,8 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({ subject, dat
                   : range ? t('farmRecords.usualRange', { range }) : undefined
                 const quick = f.key === 'quantity' ? [suggested, last?.quantity ?? null].filter((v, i, a): v is number => v !== null && a.indexOf(v) === i) : []
                 return (
+                  <React.Fragment key={f.key}>
                   <NumberStepper
-                    key={f.key}
                     label={labelOf(f.key)}
                     value={values[f.key] || ''}
                     onChange={v => set(f.key, v)}
@@ -288,6 +297,8 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({ subject, dat
                     quickValues={quick.length ? quick : undefined}
                     hint={hint}
                   />
+                  {markNote(f.key)}
+                  </React.Fragment>
                 )
               }
               return (

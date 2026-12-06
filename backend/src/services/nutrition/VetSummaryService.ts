@@ -28,10 +28,22 @@ const SYSTEM = (language: string) => `You summarise an animal's feeding records 
 Rules:
 - Use ONLY the records given. Never invent, change or round a number or date. Where a record is missing, say it is not recorded.
 - No diagnosis and no treatment advice.
-- At most 5 short sentences. No headings, no lists, no markdown.`;
+- At most 4 lines, one per area, each starting with its tag: BODY: (weight and condition), PLAN:, FED: (last 7 days), ALERTS:.
+- One or two short sentences per line. No other headings, no markdown.`;
+
+export type SummaryArea = 'body' | 'plan' | 'fed' | 'alerts';
+export interface SummaryLine { area: SummaryArea | null; text: string }
+
+/** Each line with the records it came from. A line without a known tag is kept, with no link. */
+export function summaryLines(text: string): SummaryLine[] {
+  return text.split('\n').map(l => l.trim()).filter(Boolean).slice(0, 8).map(l => {
+    const m = l.match(/^(BODY|PLAN|FED|ALERTS)\s*[:：-]\s*(.+)$/i);
+    return m ? { area: m[1].toLowerCase() as SummaryArea, text: m[2] } : { area: null, text: l };
+  });
+}
 
 class VetSummaryService {
-  async summarise(animalId: string, language: string, caller: Caller): Promise<{ text: string | null }> {
+  async summarise(animalId: string, language: string, caller: Caller): Promise<{ lines: SummaryLine[] }> {
     const access = await NutritionAccess.forAnimal(animalId, caller, 'read');
     if (!access.canReview) throw new CodedError(403, 'NUT_SUMMARY_VET_ONLY', 'The feeding summary is for the vet looking after this animal.');
     if (!(await isVetSummaryAvailable())) throw new CodedError(403, 'NUT_SUMMARY_OFF', 'The feeding summary is not switched on. The records are shown below.');
@@ -51,14 +63,14 @@ class VetSummaryService {
     };
     const lang = EXPLAIN_LANGUAGES[language] ? language : 'en';
     const text = await AiCopilotService.completeOnce(SYSTEM(EXPLAIN_LANGUAGES[lang]), JSON.stringify(records), { maxTokens: 400, temperature: 0.1 });
-    if (!text) return { text: null };
+    if (!text) return { lines: [] };
     const check = onlyKnownNumbers(text, numbersIn(JSON.stringify(records)));
     if (!check.ok) {
       logger.warn('AI vet summary discarded: it contained numbers that are not in the records', { animalId, unknown: check.unknown.slice(0, 10) });
-      return { text: null };
+      return { lines: [] };
     }
     NutritionService.track(caller, 'vet_summary').catch(() => {});
-    return { text: text.replace(/[*#_`]/g, '').slice(0, 2000) };
+    return { lines: summaryLines(text.replace(/[*#_`]/g, '').slice(0, 2000)) };
   }
 }
 

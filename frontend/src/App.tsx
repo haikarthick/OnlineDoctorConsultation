@@ -1,4 +1,5 @@
 import WithdrawalConfirmHost from './components/treatments/WithdrawalConfirmHost'
+import OutboxSender from './components/OutboxSender'
 import React, { Suspense, lazy, useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation, useParams } from 'react-router-dom'
@@ -172,6 +173,7 @@ function AppLayout({ children }: { children: React.ReactNode }) {
     <Layout currentPath={location.pathname} onNavigate={handleNavigate}>
       <ErrorAutoScroll />
       <WithdrawalConfirmHost />
+      <OutboxSender />
       <Suspense fallback={null}>
         <PendingPolicyModal />
       </Suspense>

@@ -11,3 +11,9 @@
 .batch-share-link { margin: 0; overflow-wrap: anywhere; user-select: all; text-align: center; }
 .batch-share-district { display: flex; flex-direction: column; gap: 6px; }
 .batch-page { max-width: 560px; margin: 0 auto; padding: 24px 16px 80px; }
+#batch-print-root { display: none; }
+@media print {
+  body:has(> #batch-print-root) > *:not(#batch-print-root) { display: none !important; }
+  body > #batch-print-root { display: block; text-align: center; overflow-wrap: anywhere; }
+  .batch-print-qr { width: 70mm; }
+}

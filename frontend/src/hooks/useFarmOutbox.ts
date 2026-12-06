@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
 import apiService from '../services/api'
 import { useAuth } from '../context/AuthContext'
-import { userMessage } from '../utils/userMessage'
+import { userMessage, serverErrorCode } from '../utils/userMessage'
 import {
-  retryConfirmed, discard, enqueue, flushOutbox, getOutbox, subscribeOutbox,
+  retryConfirmed, discard, enqueue, flushOutbox, getOutbox, subscribeOutbox, subscribeSent,
   type OutboxItem, type SendResult,
 } from '../utils/farmOutbox'
 
@@ -26,7 +26,8 @@ async function sendItem(item: OutboxItem): Promise<SendResult> {
     } else await apiService.saveFarmRecord(item.payload as any)
     return { ok: true }
   } catch (err: any) {
-    return { ok: false, reached: !!err?.response, reason: userMessage(err) }
+    const stillSaving = serverErrorCode(err) === 'SAVE_IN_PROGRESS'
+    return { ok: false, reached: !!err?.response && !stillSaving, reason: userMessage(err) }
   }
 }
 
@@ -44,10 +45,10 @@ export function useFarmOutbox(onSent?: () => void) {
 
   const flush = useCallback(async () => {
     if (!userId || getOutbox(userId).length === 0) return { sent: 0, offline: false }
-    const r = await flushOutbox(userId, sendItem)
-    if (r.sent > 0) onSentRef.current?.()
-    return r
+    return flushOutbox(userId, sendItem)
   }, [userId])
+
+  useEffect(() => subscribeSent(() => onSentRef.current?.()), [])
 
   useEffect(() => {
     void flush()

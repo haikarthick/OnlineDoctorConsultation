@@ -147,7 +147,9 @@
       "check": "Check the entry below, then save.",
       "nothing": "Nothing could be filled in. Enter it yourself.",
       "heard": "Heard: \"{{words}}\".",
-      "noMic": "The microphone could not be used. Allow it for this site, or enter it yourself."
+      "noMic": "The microphone could not be used. Allow it for this site, or enter it yourself.",
+      "filled": "Filled in for you. Check it.",
+      "missing": "Not understood. Fill it in."
     }
   }
 }

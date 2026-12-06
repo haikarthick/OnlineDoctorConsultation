@@ -15,7 +15,7 @@ import { BatchSourcePicker, EMPTY_SOURCE, sourcePayload, type BatchSource } from
 import { sendWithWithdrawalConfirm } from '../utils/withdrawal'
 import { businessToday } from '../utils/businessDate'
 import { useMyFarmRole } from '../hooks/useMyFarmRole'
-import { pickField, dateInput, fieldText, mayChangeFarmRecords } from '../utils/recordForm'
+import { pickField, dateInput, fieldText, mayRecordOnFarm } from '../utils/recordForm'
 const STATUS_COLORS: Record<string, string> = {
   in_production: '#3b82f6', quality_check: '#f59e0b', in_transit: '#8b5cf6', delivered: '#22c55e', recalled: '#ef4444'
 }
@@ -39,9 +39,11 @@ const SupplyChainPage: React.FC = () => {
   const [editingBatch, setEditingBatch] = useState<ProductBatch | null>(null)
   const [tracingBatchId, setTracingBatchId] = useState<string | null>(null)
   const farmRole = useMyFarmRole(enterprises.find(en => en.id === selectedEnterpriseId))
-  const mayChange = mayChangeFarmRecords(farmRole)
+  const mayChange = mayRecordOnFarm(farmRole)
+  const statusLabel = (s: string) => t(`supplyChain.statuses.${s}`, { defaultValue: s })
+  const eventLabel = (e: string) => t(`supplyChain.eventTypeNames.${e}`, { defaultValue: e })
   const batchFields: SheetField[] = [
-    { key: 'status', label: t('common.status'), type: 'select', options: Object.keys(STATUS_COLORS).map(s => ({ value: s, label: s.replace(/_/g, ' ') })) },
+    { key: 'status', label: t('common.status'), type: 'select', options: Object.keys(STATUS_COLORS).map(s => ({ value: s, label: statusLabel(s) })) },
     { key: 'quantity', label: t('supplyChain.qty'), type: 'number' },
     { key: 'qualityGrade', label: t('supplyChain.grade'), type: 'text' },
     { key: 'currentHolder', label: t('recordActions.supplyChain.currentHolder'), type: 'text' },
@@ -192,7 +194,7 @@ const SupplyChainPage: React.FC = () => {
                   <div className="mini-chart-bar">
                     {dashboard.batchStatusDistribution.map((s: any, i: number) => (
                       <div key={i} className="bar-row">
-                        <span className="bar-label">{(s.status || '').replace(/_/g, ' ')}</span>
+                        <span className="bar-label">{statusLabel(s.status || '')}</span>
                         <div className="bar-track"><div className="bar-fill" style={{ width: `${(+s.count / Math.max(1, ...dashboard.batchStatusDistribution.map((x: any) => +x.count))) * 100}%`, backgroundColor: STATUS_COLORS[s.status] || '#6b7280' }} /></div>
                         <span className="bar-value">{s.count}</span>
                       </div>
@@ -207,7 +209,7 @@ const SupplyChainPage: React.FC = () => {
                   <div className="mini-chart-bar">
                     {dashboard.eventTypeCounts.map((et: any, i: number) => (
                       <div key={i} className="bar-row">
-                        <span className="bar-label">{et.event_type}</span>
+                        <span className="bar-label">{eventLabel(et.event_type)}</span>
                         <div className="bar-track"><div className="bar-fill" style={{ width: `${(+et.count / Math.max(1, ...dashboard.eventTypeCounts.map((x: any) => +x.count))) * 100}%` }} /></div>
                         <span className="bar-value">{et.count}</span>
                       </div>
@@ -222,7 +224,7 @@ const SupplyChainPage: React.FC = () => {
                   <table className="data-table">
                     <thead><tr><th>{t('supplyChain.batchNum')}</th><th>{t('supplyChain.product')}</th><th>{t('supplyChain.expiry')}</th><th>{t('supplyChain.qty')}</th></tr></thead>
                     <tbody>{dashboard.expiringBatches.map((b: any, i: number) => (
-                      <tr key={i}><td>{b.batch_number}</td><td>{b.product_type}</td>
+                      <tr key={i}><td>{b.batch_number}</td><td>{t(`supplyChain.products.${b.product_type}`, { defaultValue: b.product_type })}</td>
                         <td className="si-a80c554d">{b.expiry_date ? new Date(b.expiry_date).toLocaleDateString(appLocale()) : '-'}</td><td>{b.quantity} {b.unit}</td></tr>
                     ))}</tbody>
                   </table>
@@ -233,9 +235,11 @@ const SupplyChainPage: React.FC = () => {
 
           {tab === 'batches' && (
             <div>
-              <div className="section-toolbar">
-                <button className="btn-primary" onClick={() => setShowForm(!showForm)}>{showForm ? t('common.cancel') : t('supplyChain.createBatch')}</button>
-              </div>
+              {mayChange && (
+                <div className="section-toolbar">
+                  <button className="btn-primary" onClick={() => setShowForm(!showForm)}>{showForm ? t('common.cancel') : t('supplyChain.createBatch')}</button>
+                </div>
+              )}
 
               {showForm && <div className="edit-form-overlay" onClick={() => { setShowForm(false) }} />}
               {showForm && (
@@ -274,7 +278,7 @@ const SupplyChainPage: React.FC = () => {
                       <td>{t(`supplyChain.products.${b.productType || (b as any).product_type}`, { defaultValue: b.productType || (b as any).product_type })}</td>
                       <td>{b.quantity} {b.unit}</td>
                       <td>{b.qualityGrade || (b as any).quality_grade || '-'}</td>
-                      <td><span className="badge" style={{ backgroundColor: STATUS_COLORS[b.status] || '#6b7280' }}>{b.status?.replace(/_/g, ' ')}</span></td>
+                      <td><span className="badge" style={{ backgroundColor: STATUS_COLORS[b.status] || '#6b7280' }}>{statusLabel(b.status)}</span></td>
                       <td>{(b.expiryDate || (b as any).expiry_date) ? new Date(b.expiryDate || (b as any).expiry_date).toLocaleDateString(appLocale()) : '-'}</td>
                       <td>
                         <button className="btn-sm" onClick={() => setSharingBatchId(b.id)}>{(b as any).shared ? t('supplyChain.share.shared') : t('supplyChain.share.title')}</button>
@@ -291,13 +295,15 @@ const SupplyChainPage: React.FC = () => {
 
           {tab === 'events' && (
             <div>
-              <div className="section-toolbar">
-                <button className="btn-primary" onClick={() => setShowEventForm(!showEventForm)}>{showEventForm ? t('common.cancel') : t('supplyChain.logEvent')}</button>
-              </div>
+              {mayChange && (
+                <div className="section-toolbar">
+                  <button className="btn-primary" onClick={() => setShowEventForm(!showEventForm)}>{showEventForm ? t('common.cancel') : t('supplyChain.logEvent')}</button>
+                </div>
+              )}
 
               {showEventForm && (
                 <form className="module-form" onSubmit={handleCreateEvent}>
-                  <p className="si-f2fe0f46">💡 Click on the map below to set GPS location for this event</p>
+                  <p className="si-f2fe0f46">💡 {t('supplyChain.gpsHint')}</p>
                   <div className="form-grid">
                     <div className="form-group"><label>{t('supplyChain.batch')}</label>
                       <select value={eventForm.batchId} onChange={e => setEventForm({ ...eventForm, batchId: e.target.value })}>
@@ -308,14 +314,14 @@ const SupplyChainPage: React.FC = () => {
                     <div className="form-group"><label>{t('supplyChain.eventType')} *</label>
                       <select value={eventForm.eventType} onChange={e => setEventForm({ ...eventForm, eventType: e.target.value })}>
                         {['birth', 'vaccination', 'treatment', 'inspection', 'transfer', 'production', 'quality_check', 'packaging', 'shipment', 'delivery', 'recall', 'disposal'].map(tt => (
-                          <option key={tt} value={tt}>{tt.replace(/_/g, ' ')}</option>
+                          <option key={tt} value={tt}>{eventLabel(tt)}</option>
                         ))}
                       </select>
                     </div>
                     <div className="form-group"><label>{t('workforce.form.title')} *</label><input required value={eventForm.title} onChange={e => setEventForm({ ...eventForm, title: e.target.value })} /></div>
                     <div className="form-group"><label>{t('supplyChain.location')}</label><input value={eventForm.location} onChange={e => setEventForm({ ...eventForm, location: e.target.value })} /></div>
-                    <div className="form-group"><label>{t('supplyChain.gpsLat')}</label><input type="number" inputMode="decimal" step="0.000001" placeholder="Click map" value={eventForm.gpsLat} onChange={e => setEventForm({ ...eventForm, gpsLat: e.target.value })} /></div>
-                    <div className="form-group"><label>{t('supplyChain.gpsLng')}</label><input type="number" inputMode="decimal" step="0.000001" placeholder="Click map" value={eventForm.gpsLng} onChange={e => setEventForm({ ...eventForm, gpsLng: e.target.value })} /></div>
+                    <div className="form-group"><label>{t('supplyChain.gpsLat')}</label><input type="number" inputMode="decimal" step="0.000001" placeholder={t('supplyChain.clickMap')} value={eventForm.gpsLat} onChange={e => setEventForm({ ...eventForm, gpsLat: e.target.value })} /></div>
+                    <div className="form-group"><label>{t('supplyChain.gpsLng')}</label><input type="number" inputMode="decimal" step="0.000001" placeholder={t('supplyChain.clickMap')} value={eventForm.gpsLng} onChange={e => setEventForm({ ...eventForm, gpsLng: e.target.value })} /></div>
                     <div className="form-group full-width"><label>{t('common.description')}</label><textarea value={eventForm.description} onChange={e => setEventForm({ ...eventForm, description: e.target.value })} /></div>
                   </div>
                   <button type="submit" className="btn-primary">{t('supplyChain.logEvent')}</button>
@@ -328,10 +334,10 @@ const SupplyChainPage: React.FC = () => {
                 return geoEvents.length > 0 || showEventForm ? (
                   <div className="si-3f5b50f7">
                     <div className="si-be8ac8a2">
-                      <h3 className="si-44087c4b">🗺️ Traceability Route Map</h3>
+                      <h3 className="si-44087c4b">🗺️ {t('supplyChain.mapTitle')}</h3>
                       <p className="si-7438976a">
-                        {geoEvents.length} event{geoEvents.length !== 1 ? 's' : ''} with GPS coordinates
-                        {showEventForm && ' · Click map to set event location'}
+                        {t('supplyChain.mapCount', { count: geoEvents.length })}
+                        {showEventForm && ` · ${t('supplyChain.clickMap')}`}
                       </p>
                     </div>
                     <MapView
@@ -348,9 +354,9 @@ const SupplyChainPage: React.FC = () => {
                           popup: (
                             <div>
                               <strong>{ev.title}</strong><br />
-                              <span className="si-756a9f21">{ev.eventType || (ev as any).event_type}</span><br />
+                              <span className="si-756a9f21">{eventLabel(ev.eventType || (ev as any).event_type)}</span><br />
                               {ev.location && <span className="si-756a9f21">{ev.location}</span>}
-                              {ev.batchNumber && <><br /><span className="si-6af9d82f">Batch: {ev.batchNumber}</span></>}
+                              {ev.batchNumber && <><br /><span className="si-6af9d82f">{t('supplyChain.batch')}: {ev.batchNumber}</span></>}
                             </div>
                           ),
                         })),
@@ -360,7 +366,7 @@ const SupplyChainPage: React.FC = () => {
                           lng: +eventForm.gpsLng,
                           color: '#ec4899',
                           pulse: true,
-                          popup: <div><strong>New Event Location</strong></div>,
+                          popup: <div><strong>{t('supplyChain.newLocation')}</strong></div>,
                         }] : []),
                       ]}
                       polylines={geoEvents.length > 1 ? [{
@@ -387,12 +393,12 @@ const SupplyChainPage: React.FC = () => {
                   {events.map(ev => (
                     <tr key={ev.id}>
                       <td><strong>{ev.title}</strong></td>
-                      <td><span className="badge">{ev.eventType || (ev as any).event_type}</span></td>
+                      <td><span className="badge">{eventLabel(ev.eventType || (ev as any).event_type)}</span></td>
                       <td>{ev.batchNumber || (ev as any).batch_number || '-'}</td>
                       <td>{ev.location || '-'}</td>
-                      <td>{(ev.verifiedBy || (ev as any).verified_by) ? <span className="badge badge-verified">✓ Verified</span> : <span className="badge badge-pending">Unverified</span>}</td>
+                      <td>{(ev.verifiedBy || (ev as any).verified_by) ? <span className="badge badge-verified">✓ {t('supplyChain.verified')}</span> : <span className="badge badge-pending">{t('recordActions.supplyChain.unverified')}</span>}</td>
                       <td>{(ev.eventDate || (ev as any).event_date) ? new Date(ev.eventDate || (ev as any).event_date).toLocaleDateString(appLocale()) : '-'}</td>
-                      <td>{!(ev.verifiedBy || (ev as any).verified_by) && <button className="btn-sm" onClick={() => handleVerifyEvent(ev.id)}>{t('supplyChain.verify')}</button>}</td>
+                      <td>{mayChange && !(ev.verifiedBy || (ev as any).verified_by) && <button className="btn-sm" onClick={() => handleVerifyEvent(ev.id)}>{t('supplyChain.verify')}</button>}</td>
                     </tr>
                   ))}
                   {!events.length && <tr><td colSpan={7} className="empty-cell">{t('supplyChain.noEvents')}</td></tr>}

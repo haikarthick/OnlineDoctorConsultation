@@ -119,7 +119,7 @@ export const NutritionPanel: React.FC<Props> = ({ animalId, compact = false }) =
         <MissingFactsCard animalId={data.animal.id} model={data.model} missing={data.missingFacts} onSaved={() => { void load() }} />
       )}
 
-      {data.vetSummary && <VetSummary key={animalId} animalId={animalId} />}
+      {data.vetSummary && <VetSummary key={animalId} animalId={animalId} onOpen={area => setTab(area === 'body' ? 'body' : area === 'plan' ? 'plan' : 'today')} />}
       <ChipSelect label={t('nutrition.tabs.label')} variant="segmented" value={tab} onChange={setTab} options={tabs} />
 
       {tab === 'today' && <TodayTab data={data} onChanged={() => { void load() }} />}

@@ -127,7 +127,7 @@ export function buildMenuItems(t: TFunction, user: User | null): MenuItem[] {
     { id: 'iot-sensors', label: t('nav.iotSensors'), icon: '📡', path: '/iot-sensors',
       roles: ['farmer', 'admin'], section: 'Innovation' },
     { id: 'supply-chain', label: t('nav.supplyChain'), icon: '🔗', path: '/supply-chain',
-      roles: ['farmer', 'admin'], section: 'Innovation' },
+      roles: ['farmer', 'admin', 'veterinarian'], section: 'Innovation' },
     { id: 'workforce', label: t('nav.workforce'), icon: '👷', path: '/workforce',
       roles: ['farmer', 'admin'], section: 'Innovation' },
     { id: 'report-builder', label: t('nav.reportBuilder'), icon: '📊', path: '/report-builder',

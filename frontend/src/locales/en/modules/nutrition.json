@@ -733,7 +733,9 @@
       "age": "Age",
       "under1": "Under 1 year",
       "over1": "1 year or more",
-      "kind": "Animal type"
+      "kind": "Animal type",
+      "herds": "Herds waiting for a check",
+      "openHerd": "Check ration"
     },
     "petCards": {
       "title": "My pets today",
@@ -799,7 +801,13 @@
       "working": "Writing...",
       "sends": "Sends this animal's feeding records, without names, to an outside AI service.",
       "label": "Written by AI, check the records below. Not added to the medical record.",
-      "none": "No summary could be written. The records are shown below."
+      "none": "No summary could be written. The records are shown below.",
+      "see": {
+        "body": "See weight",
+        "plan": "See plan",
+        "fed": "See feeding",
+        "alerts": "See alerts"
+      }
     }
   }
 }

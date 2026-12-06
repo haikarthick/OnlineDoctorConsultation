@@ -1835,6 +1835,14 @@ async function http(method, url, body, token, extra) {
           if (noConsent.status !== 400) problems.push(`photo scoring without agreement: HTTP ${noConsent.status}`);
           const ovPhoto = await http('GET', `${apiBase}/nutrition/animals/${dog}`, null, owner);
           if (ovPhoto.json?.data?.photoBcs !== false) problems.push('the screen is offered photo scoring while it is switched off');
+          // NUT-081 / J6.4: pet scan is off by default and refused to a stranger; the herd review list is empty for a non-vet.
+          const petDraft = { kind: 'label', data: 'aGVsbG8=', mimeType: 'image/jpeg', language: 'en', consent: true };
+          const pd = await http('POST', `${apiBase}/nutrition/animals/${dog}/feed-draft`, petDraft, owner);
+          if (pd.status !== 403 || pd.json?.error?.code !== 'FEED_DRAFT_OFF') problems.push(`pet scan while switched off: HTTP ${pd.status} ${msgOf(pd).slice(0, 100)}`);
+          const pdOther = await http('POST', `${apiBase}/nutrition/animals/${dog}/feed-draft`, petDraft, stranger);
+          if (pdOther.status !== 403 || pdOther.json?.error?.code === 'FEED_DRAFT_OFF') problems.push(`a stranger asking to scan for another pet: HTTP ${pdOther.status}`);
+          const hr = await http('GET', `${apiBase}/nutrition/herd-reviews`, null, owner);
+          if (hr.status !== 200 || (hr.json?.data?.items || []).length !== 0) problems.push(`herd review list for a non-vet: HTTP ${hr.status}`);
           // NUT-081: scan/speak is off by default and says so.
           const draftOff = await http('GET', `${apiBase}/farm-records/feed-draft/available`, null, owner);
           if (draftOff.json?.data?.available !== false) problems.push(`feed scan/speak should be off by default: HTTP ${draftOff.status}`);
@@ -4278,9 +4286,9 @@ async function http(method, url, body, token, extra) {
         const creates = [
           ['genetic profile', 'genetic_profiles', `${E}/genetic-profiles`, { enterpriseId: A, animalId: a.cow, sireId: a.bull, damId: a.calf }, true,
             { animalId: b.cow, sireId: b.bull, damId: b.cow }],
-          ['supply-chain batch', 'product_batches', `${E}/supply-chain/batches`, { enterpriseId: A, batchNumber: 'QA-2', productType: 'milk', sourceGroupId: a.g1, sourceAnimalIds: [a.cow] }, true,
+          ['supply-chain batch', 'product_batches', `${E}/supply-chain/batches`, { enterpriseId: A, batchNumber: 'QA-2', productType: 'milk', sourceGroupId: a.g1, sourceAnimalIds: [a.cow] }, 'looks',
             { sourceGroupId: b.g1, sourceAnimalIds: [a.cow, b.cow] }],
-          ['traceability event', 'traceability_events', `${E}/supply-chain/events`, { enterpriseId: A, eventType: 'harvest', title: 'Milked', batchId: a.batch, animalId: a.cow }, true,
+          ['traceability event', 'traceability_events', `${E}/supply-chain/events`, { enterpriseId: A, eventType: 'harvest', title: 'Milked', batchId: a.batch, animalId: a.cow }, 'looks',
             { batchId: b.batch, animalId: b.cow }],
           ['workforce task', 'workforce_tasks', `${E}/workforce/tasks`, { enterpriseId: A, title: 'Clean shed', locationId: a.loc, animalId: a.cow, groupId: a.g1, assignedTo: farmVet.id }, true,
             { locationId: b.loc, animalId: b.cow, groupId: b.g1, assignedTo: stranger.id }],
@@ -4326,11 +4334,21 @@ async function http(method, url, body, token, extra) {
           journey(`A2 own ids still work (owner, farm vet): ${label}`);
           const mine = await works(`owner: ${label}`, 'POST', url, fa.token, label === 'supply-chain batch' ? { ...body, batchNumber: `QA-own-${n++}` } : body);
           ownIds[label] = idOf(mine);
-          if (vetMay) {
+          if (vetMay === 'looks') {
+            await refuseCreate(`${label} by the farm vet (view only)`, table, url, farmVet.token, label === 'supply-chain batch' ? { ...body, batchNumber: `QA-vet-${n++}` } : body);
+          } else if (vetMay) {
             const vetBody = label === 'supply-chain batch' ? { ...body, batchNumber: `QA-vet-${n++}` } : body;
             await works(`farm vet: ${label}`, 'POST', url, farmVet.token, vetBody);
           }
         }
+
+        journey('A2 farm vet looks at the supply chain but cannot change it');
+        const seen = await http('GET', `${apiBase}${E}/supply-chain/batches`, null, farmVet.token);
+        check(seen.status === 200, `farm vet cannot list batches: ${seen.status}`);
+        const edited = await http('PUT', `${apiBase}/supply-chain/batches/${ownIds['supply-chain batch']}`, { productType: 'meat' }, farmVet.token);
+        check(edited.status === 403, `farm vet edited a batch: ${edited.status}`);
+        const verified = await http('PATCH', `${apiBase}/supply-chain/events/${ownIds['traceability event']}/verify`, {}, farmVet.token);
+        check(verified.status === 403, `farm vet verified a trace step: ${verified.status}`);
 
         // PUT of a farm record
         const shiftId = ownIds.shift; const taskId = ownIds['workforce task']; const geneId = ownIds['genetic profile']; const feedId = ownIds['feed item'];
