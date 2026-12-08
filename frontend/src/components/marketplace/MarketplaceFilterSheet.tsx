@@ -1,7 +1,7 @@
 import React from 'react'
 import type { TFunction } from 'i18next'
 import { BottomSheet } from '../mobile/BottomSheet'
-import { INDIAN_STATES } from '../../constants/indianStates'
+import { PlaceByNamePicker } from '../places/PlacePicker'
 
 /** Age bands a farmer thinks in (years), mapped to the months the API filters on. */
 export const AGE_BANDS: Array<{ id: string; minAge?: string; maxAge?: string; labelKey: string }> = [
@@ -94,13 +94,10 @@ export const MarketplaceFilterSheet: React.FC<{
 
         <section className="mp-fsheet-section">
           <h3 className="mp-fsheet-h">{t('marketplace.filters.place')}</h3>
-          <select className="module-input" value={filters.state || ''} onChange={e => set({ state: e.target.value, district: e.target.value === filters.state ? filters.district : undefined })}>
-            <option value="">{t('marketplace.filters.anyState')}</option>
-            {INDIAN_STATES.map(s => <option key={s} value={s}>{s}</option>)}
-          </select>
+          {/* The same official list sellers and farms choose from (Master Data > Places), so "same district" matches exactly. */}
+          <PlaceByNamePicker idPrefix="mp-filter-place" state={filters.state || ''} district={filters.district || ''}
+            onChange={p => set({ state: p.state || undefined, district: p.district || undefined })} />
           <div className="mp-fsheet-row">
-            <input className="module-input" value={filters.district || ''} maxLength={80} onChange={e => set({ district: e.target.value })}
-              placeholder={t('marketplace.filters.district')} aria-label={t('marketplace.filters.district')} />
             <input className="module-input" type="text" inputMode="numeric" pattern="[0-9]*" maxLength={6} value={filters.pincode || ''}
               onChange={e => set({ pincode: e.target.value.replace(/\D/g, '') })}
               placeholder={t('marketplace.filters.pincode')} aria-label={t('marketplace.filters.pincode')} />

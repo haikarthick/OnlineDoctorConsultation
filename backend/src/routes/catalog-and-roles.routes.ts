@@ -23,7 +23,9 @@ import {
   createMasterAnimalClassSchema, updateMasterAnimalClassSchema,
   createMasterMarketplaceCategorySchema, updateMasterMarketplaceCategorySchema,
   createMasterMarketplaceConditionSchema, updateMasterMarketplaceConditionSchema,
+  createMasterDistrictSchema, updateMasterPlaceSchema,
 } from '../middleware/validation';
+import PlacesService from '../services/farm/PlacesService';
 import { businessToday } from '../utils/businessDate';
 
 const router = Router();
@@ -154,6 +156,36 @@ router.get('/master-data/marketplace/categories', asyncHandler(async (_req: Requ
 }));
 router.get('/master-data/marketplace/conditions', asyncHandler(async (_req: Request, res: Response) => {
   res.json({ success: true, data: await MasterDataService.listMarketplaceConditions(true) });
+}));
+// States and districts (official LGD list, migration 090): the one list every place picker uses.
+router.get('/master-data/places/states', asyncHandler(async (_req: Request, res: Response) => {
+  res.json({ success: true, data: await PlacesService.states(true) });
+}));
+router.get('/master-data/places/districts', asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await PlacesService.districts(Number(req.query.stateCode), true) });
+}));
+
+// ─── Admin: Places (keep the LGD list up to date) ───────────────
+router.get('/admin/master-data/places/states', authMiddleware, roleMiddleware(['admin']), asyncHandler(async (_req: Request, res: Response) => {
+  res.json({ success: true, data: await PlacesService.states(false) });
+}));
+router.get('/admin/master-data/places/districts', authMiddleware, roleMiddleware(['admin']), asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await PlacesService.districts(Number(req.query.stateCode), false) });
+}));
+router.post('/admin/master-data/places/districts', authMiddleware, roleMiddleware(['admin']), validateBody(createMasterDistrictSchema), asyncHandler(async (req: Request, res: Response) => {
+  res.status(201).json({ success: true, data: await PlacesService.addDistrict(req.body) });
+}));
+router.put('/admin/master-data/places/:kind/:code', authMiddleware, roleMiddleware(['admin']), validateBody(updateMasterPlaceSchema), asyncHandler(async (req: Request, res: Response) => {
+  const kind = req.params.kind === 'states' ? 'state' : req.params.kind === 'districts' ? 'district' : null;
+  if (!kind) throw new ValidationError('Choose a state or a district.', undefined, 'PLACE_KIND');
+  await PlacesService.updatePlace(kind, Number(req.params.code), req.body);
+  res.json({ success: true });
+}));
+router.patch('/admin/master-data/places/:kind/:code/:op', authMiddleware, roleMiddleware(['admin']), asyncHandler(async (req: Request, res: Response) => {
+  const kind = req.params.kind === 'states' ? 'state' : req.params.kind === 'districts' ? 'district' : null;
+  if (!kind || !['archive', 'restore'].includes(req.params.op)) throw new ValidationError('Choose a state or a district.', undefined, 'PLACE_KIND');
+  await PlacesService.setActive(kind, Number(req.params.code), req.params.op === 'restore');
+  res.json({ success: true });
 }));
 
 // ─── Admin CRUD: Species ───────────────────────────────────────

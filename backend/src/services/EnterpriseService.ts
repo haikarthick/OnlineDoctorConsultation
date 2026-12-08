@@ -2,6 +2,7 @@ import { v4 as uuidv4 } from 'uuid';
 import database from '../utils/database';
 import { DatabaseError, NotFoundError, ForbiddenError, ValidationError } from '../utils/errors';
 import logger from '../utils/logger';
+import PlacesService from './farm/PlacesService';
 
 // ─── Interfaces ──────────────────────────────────────────────
 export interface Enterprise {
@@ -12,6 +13,9 @@ export interface Enterprise {
   address?: string;
   city?: string;
   state?: string;
+  stateCode?: number | null;
+  district?: string | null;
+  districtCode?: number | null;
   country?: string;
   postalCode?: string;
   gpsLatitude?: number;
@@ -80,16 +84,20 @@ export class EnterpriseService {
   async createEnterprise(ownerId: string, data: EnterpriseCreateDTO): Promise<Enterprise> {
     try {
       const id = uuidv4();
+      // The place comes from the official list when chosen there (migration 090); the names follow the codes.
+      const place = (data as any).stateCode !== undefined || (data as any).districtCode !== undefined
+        ? await PlacesService.resolve((data as any).stateCode, (data as any).districtCode) : null;
+      if (place?.state) { data = { ...data, state: place.state }; }
       const result = await database.query(
         `INSERT INTO enterprises (id, name, enterprise_type, description, address, city, state, country, postal_code,
            gps_latitude, gps_longitude, total_area, area_unit, license_number, regulatory_id, tax_id,
-           phone, email, website, owner_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)
+           phone, email, website, owner_id, state_code, district_code, district)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)
          RETURNING *`,
         [id, data.name, data.enterpriseType, data.description, data.address, data.city, data.state,
-         data.country || 'US', data.postalCode, data.gpsLatitude, data.gpsLongitude, data.totalArea,
+         data.country || 'IN', data.postalCode, data.gpsLatitude, data.gpsLongitude, data.totalArea,
          data.areaUnit || 'acres', data.licenseNumber, data.regulatoryId, data.taxId,
-         data.phone, data.email, data.website, ownerId]
+         data.phone, data.email, data.website, ownerId, place?.stateCode ?? null, place?.districtCode ?? null, place?.district ?? null]
       );
 
       // Auto-add owner as enterprise member with owner role
@@ -194,7 +202,28 @@ export class EnterpriseService {
       }
     }
 
-    if (setClauses.length === 0) throw new Error('No fields to update');
+    // The place, from the official list: codes and names change together (a district must be in its state).
+    const placeSent = (data as any).stateCode !== undefined || (data as any).districtCode !== undefined;
+    const placeNow = placeSent
+      ? (await database.query(`SELECT state_code, district_code FROM enterprises WHERE id = $1`, [id])).rows[0] : null;
+    const samePlace = !!placeNow
+      && (placeNow.state_code === null ? null : Number(placeNow.state_code)) === ((data as any).stateCode ?? null)
+      && (placeNow.district_code === null ? null : Number(placeNow.district_code)) === ((data as any).districtCode ?? null);
+    // A place the farm already has stays valid even if the admin later hid that district ("farms that chose it keep it").
+    if (placeSent && !samePlace) {
+      const place = await PlacesService.resolve((data as any).stateCode, (data as any).districtCode);
+      for (const [col, val] of [['state_code', place.stateCode], ['district_code', place.districtCode], ['district', place.district]] as const) {
+        setClauses.push(`${col} = $${idx++}`); params.push(val);
+      }
+      // The state name follows the chosen code (a typed state left in the form never overrides it).
+      if (place.state !== null) {
+        const at = setClauses.findIndex(c => c.startsWith('state = '));
+        if (at >= 0) params[at] = place.state; else { setClauses.push(`state = $${idx++}`); params.push(place.state); }
+      }
+    }
+
+    // Saving a farm with nothing changed (the same place, no other edit) is fine: there is nothing to write.
+    if (setClauses.length === 0) return placeSent ? this.getEnterprise(id) : (() => { throw new Error('No fields to update') })();
     params.push(id);
 
     await database.query(
@@ -417,6 +446,9 @@ export class EnterpriseService {
       address: row.address,
       city: row.city,
       state: row.state,
+      stateCode: row.state_code === null || row.state_code === undefined ? null : Number(row.state_code),
+      district: row.district ?? null,
+      districtCode: row.district_code === null || row.district_code === undefined ? null : Number(row.district_code),
       country: row.country,
       postalCode: row.postal_code,
       gpsLatitude: row.gps_latitude ? parseFloat(row.gps_latitude) : undefined,

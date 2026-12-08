@@ -10,6 +10,7 @@ import { ChipSelect } from '../mobile/ChipSelect'
 import { NumberStepper, parseStepperValue } from '../mobile/NumberStepper'
 import { SaveState } from '../mobile/SaveState'
 import { formatAmount, type Food, type NutritionModel } from './nutritionShared'
+import { NearPrice } from '../places/NearPrice'
 
 interface Chosen { ingredientId: string; label: string; price: string; maxKg: string }
 
@@ -17,6 +18,8 @@ interface Chosen { ingredientId: string; label: string; price: string; maxKg: st
 export interface RationTarget {
   kind: 'animal' | 'group'
   id: string
+  /** The farm, for "what farms near you paid" beside each price (none for a pet). */
+  enterpriseId?: string | null
   name: string
   model: NutritionModel
   /** Recorded milk per day (the animal's, or the herd's average). */
@@ -163,6 +166,7 @@ export const RationBuilderSheet: React.FC<Props> = ({ target, onClose, onSaved }
                 {stockPrice !== null
                   ? <p className="nutri-hint">{t('nutrition.ration.priceFromStock', { price: money(stockPrice) })}</p>
                   : <NumberStepper label={t('nutrition.ration.price')} value={c.price} onChange={v => update(c.ingredientId, { price: v })} step={1} unit={`${getCurrencySymbol(settings.currency)}/kg`} hint={t('nutrition.ration.priceHint')} />}
+                {target.enterpriseId && <NearPrice enterpriseId={target.enterpriseId} ingredientId={c.ingredientId} compact />}
                 <NumberStepper label={t(herd ? 'nutrition.ration.maxKgHead' : 'nutrition.ration.maxKg')} value={c.maxKg} onChange={v => update(c.ingredientId, { maxKg: v })} step={1} unit="kg" hint={t('nutrition.ration.maxKgHint')} />
               </div>
               )

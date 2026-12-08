@@ -13,6 +13,8 @@ import { DateQuick, localIsoDate } from '../components/mobile/DateQuick'
 import RecordEntrySheet from '../components/farmRecords/RecordEntrySheet'
 import { FarmOutboxBanner } from '../components/farmRecords/FarmOutboxBanner'
 import { FarmSummaryCard } from '../components/farmRecords/FarmSummaryCard'
+import { DistrictAdviceCard } from '../components/places/DistrictAdviceCard'
+import '../components/places/farmData.css'
 import { DeleteRecordSheet } from '../components/farmRecords/DeleteRecordSheet'
 import { useFarmOutbox } from '../hooks/useFarmOutbox'
 import {
@@ -159,6 +161,16 @@ const FarmRecords: React.FC = () => {
     onClick: () => setDeleting(r),
     onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setDeleting(r) } },
   })
+  /** Marks on an entry: sent by the farm's own meter or scale, and milk saved while the animal is under a withdrawal. */
+  const recordMarks = (r: FarmRecord) => {
+    const d = (r.detail || {}) as { source?: string; device?: unknown; withdrawalHeld?: boolean }
+    return (
+      <>
+        {d.source === 'device' && <span className="fd-tag fd-tag--device">{t('devices.fromDevice')}</span>}
+        {d.withdrawalHeld && <span className="fd-tag fd-tag--held">{t('devices.withdrawalHeld')}</span>}
+      </>
+    )
+  }
   const subjectNameOf = (r: FarmRecord) => subjects.find(x => (r.animalId ? x.kind === 'animal' && x.id === r.animalId : r.groupId ? x.kind === 'group' && x.id === r.groupId : false))?.name
 
   const onSaved = (result: any) => {
@@ -263,6 +275,7 @@ const FarmRecords: React.FC = () => {
             </div>
           )}
 
+          <DistrictAdviceCard enterpriseId={farmId} />
           <FarmSummaryCard farmId={farmId} refreshKey={summaryKey} />
 
           {loading || !farmMasterLoaded ? (
@@ -313,7 +326,7 @@ const FarmRecords: React.FC = () => {
                       : recordsOf(wholeFarm).map(r => (
                         <span key={r.id} className="record-chip" {...chipTap(r)}>
                           <span aria-hidden="true">{recordTypeEntry(r.recordType)?.icon}</span> {labelFor(r.recordType)}{' '}
-                          <strong>{r.quantity !== null ? `${formatQuantity(r.quantity)}${r.unit ? ` ${r.unit}` : ''}` : '✓'}</strong>
+                          <strong>{r.quantity !== null ? `${formatQuantity(r.quantity)}${r.unit ? ` ${r.unit}` : ''}` : '✓'}</strong>{recordMarks(r)}
                         </span>
                       ))}
                   </div>
@@ -361,7 +374,7 @@ const FarmRecords: React.FC = () => {
                           <span key={r.id} className="record-chip" {...chipTap(r)}>
                             <span aria-hidden="true">{recordTypeEntry(r.recordType)?.icon}</span> {labelFor(r.recordType)}
                             {r.session !== 'day' ? ` ${t(`farmRecords.options.${r.session}`)}` : ''}{' '}
-                            <strong>{r.quantity !== null ? `${formatQuantity(r.quantity)}${r.unit ? ` ${r.unit}` : ''}` : '✓'}</strong>
+                            <strong>{r.quantity !== null ? `${formatQuantity(r.quantity)}${r.unit ? ` ${r.unit}` : ''}` : '✓'}</strong>{recordMarks(r)}
                           </span>
                         ))}
                     </div>

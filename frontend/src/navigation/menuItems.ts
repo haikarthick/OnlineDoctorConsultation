@@ -216,6 +216,8 @@ export function buildMenuItems(t: TFunction, user: User | null): MenuItem[] {
       roles: ['admin'], section: 'Administration' },
     { id: 'admin-nutrition', label: t('nav.nutritionAdmin'), icon: '🥣', path: '/admin/nutrition',
       roles: ['admin'], section: 'Administration' },
+    { id: 'admin-farm-advice', label: t('nav.farmAdvice'), icon: '🌾', path: '/admin/farm-advice',
+      roles: ['admin'], section: 'Administration' },
     { id: 'admin-certificate-settings', label: t('nav.certificateSettings'), icon: '📋', path: '/admin/certificate-settings',
       roles: ['admin'], section: 'Administration' },
     { id: 'admin-holidays', label: t('nav.doctorHolidays'), icon: '🎉', path: '/admin/holidays',

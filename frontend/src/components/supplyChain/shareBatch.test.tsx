@@ -7,7 +7,9 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({ t, i18n: { language: 
 vi.mock('qrcode', () => ({ toDataURL: () => Promise.resolve('data:image/png;base64,AA') }))
 const get = vi.fn()
 const publish = vi.fn()
-vi.mock('../../services/api', () => ({ default: { getBatchShare: (...a: unknown[]) => get(...a), publishBatchShare: (...a: unknown[]) => publish(...a), stopBatchShare: vi.fn() } }))
+vi.mock('../../services/api', () => ({ default: { getBatchShare: (...a: unknown[]) => get(...a), publishBatchShare: (...a: unknown[]) => publish(...a), stopBatchShare: vi.fn(),
+  listStates: () => Promise.resolve([{ code: 33, name: 'Tamil Nadu', labelHi: null, labelKn: null, labelMl: null, labelTa: null, labelTe: null, isActive: true, isUnionTerritory: false }]),
+  listDistricts: () => Promise.resolve([{ code: 569, stateCode: 33, name: 'Erode', labelHi: null, labelKn: null, labelMl: null, labelTa: null, labelTe: null, isActive: true }]) } }))
 
 const preview = { product: 'milk', batchNumber: 'B-1', productionDate: '2026-12-01', useByDate: null, farmName: 'Green Farm', district: null, state: 'TN', recalled: false, steps: [] }
 const base = { published: false, code: null, blocked: null, needsDistrict: true, district: null, mayPublish: true, preview }
@@ -23,10 +25,14 @@ describe('share a batch with a buyer (EN-01)', () => {
     const button = await screen.findByText('supplyChain.share.publish') as HTMLButtonElement
     expect(screen.getByText('Green Farm')).toBeTruthy()
     expect(button.disabled).toBe(true)
-    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Erode' } })
+    // The district is chosen from the official list (state first), never typed.
+    await screen.findByRole('option', { name: 'Tamil Nadu' })
+    fireEvent.change(screen.getByLabelText('places.state *'), { target: { value: '33' } })
+    await screen.findByRole('option', { name: 'Erode' })
+    fireEvent.change(screen.getByLabelText('places.district *'), { target: { value: '569' } })
     fireEvent.click(button)
     await waitFor(() => expect(onChanged).toHaveBeenCalled())
-    expect(publish).toHaveBeenCalledWith('b1', 'Erode')
+    expect(publish).toHaveBeenCalledWith('b1', { stateCode: 33, districtCode: 569 })
     expect(screen.getAllByText(`${window.location.origin}/b/abc`).length).toBeGreaterThan(0)
     expect(screen.getByText('supplyChain.share.stop')).toBeTruthy()
   })

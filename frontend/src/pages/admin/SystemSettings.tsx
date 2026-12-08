@@ -55,6 +55,12 @@ const MANAGED_KEYS = new Set([
   'email.fromAddress',
   'maintenance.enabled',
   'maintenance.message',
+  // Farm data rules live on Admin > Farm advice & rules (one place, with plain labels in six languages).
+  'farm.price.min_owners',
+  'farm.price.days',
+  'farm.device.intake.enabled',
+  'farm.device.quiet_days',
+  'farm.device.max_per_minute',
 ])
 
 const SystemSettings: React.FC<SystemSettingsProps> = ({ onNavigate }) => {
@@ -513,6 +519,7 @@ const SystemSettings: React.FC<SystemSettingsProps> = ({ onNavigate }) => {
           >
             📄 {t('systemSettings.prescriptionTemplate')}
           </button>
+          <button className="btn btn-outline" onClick={() => onNavigate('/admin/farm-advice')}>🌾 {t('farmAdvice.rulesLink')}</button>
           <button
             className="btn btn-outline si-5634b397"
             onClick={() => onNavigate('/admin/certificate-settings')}

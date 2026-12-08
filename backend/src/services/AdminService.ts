@@ -5,6 +5,7 @@ import { NotFoundError, ValidationError } from '../utils/errors';
 import { SECRET_KEYS as SECRET_SETTING_KEYS } from './sms/SmsConfig';
 import logger from '../utils/logger';
 import { BUSINESS_TZ_KEY, isTimeZone, setBusinessTimeZone } from '../utils/businessDate';
+import { checkFarmRuleValue, invalidateFarmRules } from './farm/FarmRules';
 
 class AdminService {
   async getDashboardStats(): Promise<AdminDashboardStats> {
@@ -424,6 +425,7 @@ class AdminService {
     if (key === BUSINESS_TZ_KEY && !isTimeZone(value)) {
       throw new ValidationError('Choose a time zone from the list.', undefined, 'ADM_TIME_ZONE');
     }
+    checkFarmRuleValue(key, value);
     const now = new Date();
     // Try update first
     let result = await database.query(
@@ -444,6 +446,7 @@ class AdminService {
     }
 
     if (key === BUSINESS_TZ_KEY) setBusinessTimeZone(value);
+    if (key.startsWith('farm.')) invalidateFarmRules();
     logger.info('System setting updated', { key, updatedBy });
     return result.rows[0];
   }

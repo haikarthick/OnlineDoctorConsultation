@@ -5,10 +5,11 @@ import { useMasterData } from '../../context/MasterDataContext'
 import '../../styles/modules.css'
 import './MasterDataManagement.css'
 import FarmMasterDataTabs from './masterData/FarmMasterDataTabs'
+import PlacesTab from './masterData/PlacesTab'
 import { BIRTH_EVENT_TERMS, FARM_SEGMENTS, LOCALE_LABEL_FIELDS, LocaleLabelCols, WATER_TYPES } from './masterData/farmMasterShared'
 
 import { userMessage } from '../../utils/userMessage'
-type TabKey = 'species' | 'breeds' | 'classes' | 'groupTypes' | 'recordTypes' | 'categories' | 'conditions'
+type TabKey = 'species' | 'breeds' | 'classes' | 'groupTypes' | 'recordTypes' | 'categories' | 'conditions' | 'places'
 
 interface SpeciesRow {
   id: string; code: string; label: string; labelKey: string | null;
@@ -238,10 +239,13 @@ const MasterDataManagement: React.FC = () => {
     { key: 'recordTypes', label: t('farmProfile.admin.tabs.recordTypes'), icon: '📝' },
     { key: 'categories', label: t('masterData.tabs.categories', 'Marketplace Categories'), icon: '📦' },
     { key: 'conditions', label: t('masterData.tabs.conditions', 'Marketplace Conditions'), icon: '🏷️' },
+    { key: 'places', label: t('places.admin.tab'), icon: '📍' },
   ]
 
   const needsSpeciesScope = tab === 'breeds' || tab === 'classes'
   const isFarmTab = tab === 'groupTypes' || tab === 'recordTypes'
+  /** Tabs that load and show their own rows (not the shared table below). */
+  const ownTab = isFarmTab || tab === 'places'
 
   return (
     <div className="module-page master-data-page">
@@ -275,7 +279,9 @@ const MasterDataManagement: React.FC = () => {
         <FarmMasterDataTabs tab={tab} speciesRows={speciesRows} onError={setError} onSuccess={setSuccess} clearMessages={clearMessages} />
       )}
 
-      {!isFarmTab && (
+      {tab === 'places' && <PlacesTab onError={setError} onSuccess={setSuccess} clearMessages={clearMessages} />}
+
+      {!ownTab && (
       <div className="md-toolbar md-toolbar-top">
         <button className="module-btn primary" onClick={openAdd} disabled={needsSpeciesScope && !scopeSpeciesId}>
           + {t('masterData.addNew', 'Add New')}
@@ -283,7 +289,7 @@ const MasterDataManagement: React.FC = () => {
       </div>
       )}
 
-      {isFarmTab ? null : loading ? (
+      {ownTab ? null : loading ? (
         <div className="module-loading">{t('common.loading', 'Loading...')}</div>
       ) : (
         <div className="data-table-container">

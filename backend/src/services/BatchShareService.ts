@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import database from '../utils/database';
+import PlacesService from './farm/PlacesService';
 import supplyChainService from './SupplyChainService';
 import FarmAccessService, { type Actor } from './FarmAccessService';
 import { CodedError, WithdrawalConfirmError } from '../utils/errors';
@@ -29,7 +30,7 @@ class BatchShareService {
   private async batch(batchId: string): Promise<any> {
     const r = await database.query(
       `SELECT pb.*, TO_CHAR(pb.production_date, 'YYYY-MM-DD') AS made_on, TO_CHAR(pb.expiry_date, 'YYYY-MM-DD') AS use_by,
-              e.name AS farm_name, e.district, e.state, e.is_active AS farm_active, u.is_active AS owner_active, u.account_status AS owner_status
+              e.name AS farm_name, e.district, e.district_code, e.state, e.is_active AS farm_active, u.is_active AS owner_active, u.account_status AS owner_status
          FROM product_batches pb
          JOIN enterprises e ON e.id = pb.enterprise_id
          JOIN users u ON u.id = e.owner_id
@@ -82,7 +83,7 @@ class BatchShareService {
       published: !!share && !share.stopped_at,
       code: share && !share.stopped_at ? share.public_code : null,
       blocked,
-      needsDistrict: !b.district,
+      needsDistrict: !b.district_code,
       district: b.district || null,
       mayPublish: await FarmAccessService.can(b.enterprise_id, actor, 'manage_farm'),
       preview: await this.publicView(b),
@@ -95,14 +96,20 @@ class BatchShareService {
     }
   }
 
-  async publish(batchId: string, district: string | null | undefined, actor: Actor): Promise<any> {
+  async publish(batchId: string, place: { stateCode?: number | null; districtCode?: number | null } | null | undefined, actor: Actor): Promise<any> {
     const b = await this.batch(batchId);
     await this.assertMayPublish(b.enterprise_id, actor);
     if (!this.hasSource(b)) throw new CodedError(400, 'TRC_NO_SOURCE', 'This batch does not say which animals it came from, so it cannot be shared. Make a new batch and choose its source.');
     if (await this.held(b, actor.userId)) throw new CodedError(409, 'TRC_WITHDRAWAL', 'This batch was collected during a medicine withdrawal, so it cannot be shared with buyers.');
-    const named = String(district || '').trim().slice(0, 100);
-    if (!b.district && !named) throw new CodedError(400, 'TRC_DISTRICT_NEEDED', 'Enter the district your farm is in. Buyers see the district, never your address.');
-    if (named && named !== b.district) await database.query(`UPDATE enterprises SET district = $2, updated_at = NOW() WHERE id = $1`, [b.enterprise_id, named]);
+    // The district is the farm's own, chosen from the official list (migration 090); choosing it here saves it on the farm.
+    if (place?.districtCode) {
+      const p = await PlacesService.resolve(place.stateCode ?? null, place.districtCode);
+      await database.query(
+        `UPDATE enterprises SET state_code = $2, state = $3, district_code = $4, district = $5, updated_at = NOW() WHERE id = $1`,
+        [b.enterprise_id, p.stateCode, p.state, p.districtCode, p.district]);
+    } else if (!b.district_code) {
+      throw new CodedError(400, 'TRC_DISTRICT_NEEDED', 'Enter the district your farm is in. Buyers see the district, never your address.');
+    }
     await database.query(
       `INSERT INTO batch_shares (batch_id, enterprise_id, public_code, published_by) VALUES ($1, $2, $3, $4)
        ON CONFLICT (batch_id) DO UPDATE SET stopped_at = NULL, stopped_by = NULL, published_at = NOW(), published_by = EXCLUDED.published_by`,

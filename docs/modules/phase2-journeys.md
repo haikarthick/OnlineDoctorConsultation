@@ -98,7 +98,14 @@ Summaries are prepared overnight; screens show "Updated this morning". A change 
 
 ## EN-04 Ecosystem ideas (NUT-150, 151)
 
-These are research items. Each gets its own plan and approval; none is ready to build.
+Status 2026-12-08: the owner decided the sources and scope, and these were built (ledger NUT-229 to NUT-245): feed prices
+from farms near you (district farm purchases, middle price, at least 3 other farms, 60 days), barcode learnt on the first
+scan, fodder calendar and disease advice entered by the admin with an official source, devices that send milk, feed and
+pond water temperature into Daily records with a key. The rules behind them are in ONE place: Admin > Farm advice & rules.
+FPO dashboard and insurance or lender sharing: owner said not now. Government animal ID, digital twin and shared learning:
+kept as ideas (NUT-246 to 248, OG-05). Voice entry is EN-02.
+
+The table below is the original idea list, kept for the record.
 
 | Idea | Simple journey | Needed first |
 |---|---|---|

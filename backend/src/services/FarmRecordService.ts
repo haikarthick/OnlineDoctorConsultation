@@ -279,6 +279,9 @@ class FarmRecordService {
           FOR UPDATE`,
         [subject.id, rt.code, recordDate, session, feedId]
       );
+      // NUT-242 (owner 2026-12-08): the person's figure wins; what a meter sent for the same slot stays beside it.
+      const deviceSaid = existing.rows[0]?.detail?.device;
+      if (deviceSaid) { detail.device = deviceSaid; detail.source = 'person'; }
       // Stock: take out what this entry uses now, less what the same entry had already taken.
       let cost: number | null = null;
       let taken: number | null = null;
@@ -314,6 +317,94 @@ class FarmRecordService {
 
     logger.info('Farm daily record saved', { recordType: rt.code, subject: subject.id, recordDate, replaced: row.replaced });
     return { ...this.mapRow(row.row), replaced: row.replaced };
+  }
+
+  /**
+   * NUT-241/242: a reading from a farm's own device (milk meter, feed scale). No person is there, so nothing is asked:
+   *  - readings for the same slot (subject, day, milking, feed) ADD UP into one entry marked "from device";
+   *  - if a person has entered that slot, their figure counts and the device total is only kept beside it;
+   *  - milk from an animal or herd under a withdrawal is still saved (it was produced) but marked held, and the caller
+   *    tells the owner once - it is never refused silently and never counted as sellable without a person seeing it.
+   * The subject, feed and farm come from the device's own record, never from what the device sent.
+   */
+  async saveFromDevice(device: { id: string; enterpriseId: string; animalId: string | null; groupId: string | null; feedId: string | null; recordType: 'milk' | 'feed' },
+                       amount: number, recordDate: string, session: Session): Promise<{ recordId: string; counted: boolean; withdrawalHeld: boolean; until: string | null }> {
+    const rt = await this.loadRecordType(device.recordType, 'daily');
+    let withdrawalHeld = false;
+    let until: string | null = null;
+    if (device.recordType === 'milk' && (device.animalId || device.groupId)) {
+      const w = await WithdrawalService.status(device.groupId ? { groupId: device.groupId } : { animalId: device.animalId });
+      if (w.milkActive) { withdrawalHeld = true; until = w.milkUntil; }
+    }
+    const subjectId = device.animalId || device.groupId || device.enterpriseId;
+    const feedId = device.recordType === 'feed' ? device.feedId : null;
+    const slotSession: Session = device.recordType === 'milk' ? session : 'day';
+    return database.transaction(async (client: any) => {
+      const ex = (await client.query(
+        `SELECT * FROM farm_daily_records
+          WHERE COALESCE(animal_id, group_id, enterprise_id) = $1 AND record_type = $2 AND record_date = $3 AND session = $4
+            AND COALESCE(feed_id, '00000000-0000-0000-0000-000000000000'::uuid) = COALESCE($5::uuid, '00000000-0000-0000-0000-000000000000'::uuid)
+          FOR UPDATE`, [subjectId, rt.code, recordDate, slotSession, feedId])).rows[0];
+      const prevDevice = ex?.detail?.device || null;
+      const deviceInfo = {
+        total: Math.round(((Number(prevDevice?.total) || 0) + amount) * 1000) / 1000,
+        readings: (Number(prevDevice?.readings) || 0) + 1, sensorId: device.id, lastAt: new Date().toISOString(),
+      };
+      const personOwns = !!ex && ex.detail?.source !== 'device';
+      const detail = { ...(ex?.detail || {}), device: deviceInfo, source: personOwns ? 'person' : 'device',
+        ...(withdrawalHeld || ex?.detail?.withdrawalHeld ? { withdrawalHeld: true } : {}) };
+      const quantity = personOwns ? Number(ex.quantity) : deviceInfo.total;
+      let cost: number | null = ex?.cost ?? null;
+      let taken: number | null = ex?.stock_deducted ?? null;
+      if (feedId && !personOwns) {
+        const moved = await FeedInventoryService.takeFromStock(client, feedId, device.enterpriseId, quantity, Number(ex?.stock_deducted) || 0);
+        cost = moved.cost;
+        taken = moved.taken;
+      }
+      const saved = await client.query(
+        `INSERT INTO farm_daily_records
+           (enterprise_id, animal_id, group_id, cycle_id, record_type, record_date, session, quantity, unit, detail, notes, recorded_by, updated_by, feed_id, cost, stock_deducted)
+         VALUES ($1,$2,$3,(SELECT c.id FROM group_cycles c WHERE c.group_id = $3 AND c.status = 'active' LIMIT 1),$4,$5,$6,$7,$8,$9::jsonb,NULL,NULL,NULL,$10,$11,$12)
+         ON CONFLICT ((COALESCE(animal_id, group_id, enterprise_id)), record_type, record_date, session,
+                      (COALESCE(feed_id, '00000000-0000-0000-0000-000000000000'::uuid)))
+         DO UPDATE SET quantity = EXCLUDED.quantity, detail = EXCLUDED.detail, cost = EXCLUDED.cost,
+                       stock_deducted = EXCLUDED.stock_deducted, updated_at = NOW()
+         RETURNING id`,
+        [device.enterpriseId, device.animalId, device.groupId, rt.code, recordDate, slotSession, quantity, rt.unit,
+         JSON.stringify(detail), feedId, cost, taken]);
+      return { recordId: saved.rows[0].id, counted: !personOwns, withdrawalHeld, until };
+    });
+  }
+
+  /**
+   * NUT-242: a pond thermometer's reading. Temperature is a level, not an amount: the LATEST reading of the day stands
+   * (a reading older than the one already kept is ignored). If a person typed the day's temperature, theirs counts and
+   * the thermometer's is kept beside it; the other water figures a person typed (pH, oxygen ...) are never touched.
+   */
+  async saveWaterTempFromDevice(device: { id: string; enterpriseId: string; groupId: string }, temperatureC: number, recordDate: string, at: string): Promise<{ recordId: string | null; counted: boolean }> {
+    const rt = await this.loadRecordType('water_quality', 'daily');
+    return database.transaction(async (client: any) => {
+      const ex = (await client.query(
+        `SELECT * FROM farm_daily_records
+          WHERE COALESCE(animal_id, group_id, enterprise_id) = $1 AND record_type = 'water_quality' AND record_date = $2 AND session = 'day'
+            AND feed_id IS NULL FOR UPDATE`, [device.groupId, recordDate])).rows[0];
+      const prev = ex?.detail?.device || null;
+      if (prev?.lastAt && new Date(prev.lastAt).getTime() > new Date(at).getTime()) return { recordId: ex.id, counted: false };
+      const deviceInfo = { temperatureC, readings: (Number(prev?.readings) || 0) + 1, sensorId: device.id, lastAt: at };
+      const personOwns = !!ex && ex.detail?.source !== 'device' && ex.detail?.temperatureC !== undefined && ex.detail?.temperatureC !== null;
+      const detail = { ...(ex?.detail || {}), device: deviceInfo, source: personOwns ? 'person' : 'device',
+        ...(personOwns ? {} : { temperatureC }) };
+      const saved = await client.query(
+        `INSERT INTO farm_daily_records
+           (enterprise_id, animal_id, group_id, cycle_id, record_type, record_date, session, quantity, unit, detail, notes, recorded_by, updated_by)
+         VALUES ($1,NULL,$2,(SELECT c.id FROM group_cycles c WHERE c.group_id = $2 AND c.status = 'active' LIMIT 1),'water_quality',$3,'day',NULL,$4,$5::jsonb,NULL,NULL,NULL)
+         ON CONFLICT ((COALESCE(animal_id, group_id, enterprise_id)), record_type, record_date, session,
+                      (COALESCE(feed_id, '00000000-0000-0000-0000-000000000000'::uuid)))
+         DO UPDATE SET detail = EXCLUDED.detail, updated_at = NOW()
+         RETURNING id`,
+        [device.enterpriseId, device.groupId, recordDate, rt.unit, JSON.stringify(detail)]);
+      return { recordId: saved.rows[0].id, counted: !personOwns };
+    });
   }
 
   async list(filter: {

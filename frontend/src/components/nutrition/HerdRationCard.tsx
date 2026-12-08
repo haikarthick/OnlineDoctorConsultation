@@ -9,7 +9,7 @@ import { DeclinedNotice, PlanChanges } from './PlanReviewParts'
 import type { DeclinedPlan, NutritionModel, NutritionPlan } from './nutritionShared'
 
 interface HerdOverview {
-  group: { id: string; name: string; species: string; headCount: number }
+  group: { id: string; name: string; species: string; headCount: number; enterpriseId?: string | null }
   model: NutritionModel
   rationAvailable: boolean
   facts: { avgWeightKg: number | null; avgDailyMilkLitres: number | null }
@@ -69,7 +69,7 @@ export const HerdRationCard: React.FC<{ groupId: string }> = ({ groupId }) => {
       {building && (
         <RationBuilderSheet
           target={{
-            kind: 'group', id: data.group.id, name: data.group.name, model: data.model,
+            kind: 'group', id: data.group.id, enterpriseId: data.group.enterpriseId, name: data.group.name, model: data.model,
             milk: data.facts.avgDailyMilkLitres, work: null, avgWeightKg: data.facts.avgWeightKg, headCount: data.group.headCount,
           }}
           onClose={() => setBuilding(false)}

@@ -2362,7 +2362,7 @@ async function http(method, url, body, token, extra) {
           const share = (b, body) => http('POST', `${apiBase}/supply-chain/batches/${b}/share`, body, farmer);
           const cleanId = before.json?.data?.id; const heldId = anyway.json?.data?.id;
           if (!/^B-[0-9]{6}-[0-9A-F]{6}$/.test(before.json?.data?.batch_number || '')) problems.push(`the batch number must be made by the system (${before.json?.data?.batch_number})`);
-          const heldNo = await share(heldId, { district: 'Verify District' });
+          const heldNo = await share(heldId, { stateCode: 33, districtCode: 573 });
           if (heldNo.status !== 409 || codeOf(heldNo) !== 'TRC_WITHDRAWAL') problems.push(`a batch collected in a withdrawal must not be shared, even though it was saved (HTTP ${heldNo.status}, ${codeOf(heldNo)})`);
           const peek = await http('GET', `${apiBase}/supply-chain/batches/${cleanId}/share`, null, farmer);
           if (peek.status !== 200 || peek.json?.data?.published || peek.json?.data?.needsDistrict !== true || peek.json?.data?.blocked) problems.push(`before publishing: ${peek.status} ${JSON.stringify(peek.json?.data || {}).slice(0, 200)}`);
@@ -2372,13 +2372,13 @@ async function http(method, url, body, token, extra) {
             const r = await http('POST', `${apiBase}/enterprises/${ent}/supply-chain/events`, { enterpriseId: ent, batchId: cleanId, ...ev }, farmer);
             if (r.status !== 201) problems.push(`recording a step: HTTP ${r.status}`);
           }
-          const pub = await share(cleanId, { district: 'Verify District' });
+          const pub = await share(cleanId, { stateCode: 33, districtCode: 573 });
           const code = pub.json?.data?.code;
           if (pub.status !== 200 || !code) problems.push(`publishing a clean batch: HTTP ${pub.status} ${JSON.stringify(pub.json || {}).slice(0, 200)}`);
           const open = await http('GET', `${apiBase}/public/batches/${code}`);
           const seen = open.json?.data || {};
           const allowed = ['batchNumber', 'district', 'farmName', 'product', 'productionDate', 'recalled', 'state', 'steps', 'useByDate'];
-          if (open.status !== 200 || Object.keys(seen).sort().join() !== allowed.join() || seen.district !== 'Verify District') problems.push(`the public page must answer without sign-in with only the allowed fields (HTTP ${open.status} ${Object.keys(seen)})`);
+          if (open.status !== 200 || Object.keys(seen).sort().join() !== allowed.join() || seen.district !== 'Erode') problems.push(`the public page must answer without sign-in with only the allowed fields (HTTP ${open.status} ${Object.keys(seen)})`);
           if (/secret|treatment|quantity/i.test(JSON.stringify(seen)) || (seen.steps || []).length !== 1 || seen.steps[0]?.type !== 'chilled') problems.push(`the public page leaked or lost a step: ${JSON.stringify(seen).slice(0, 200)}`);
           await http('DELETE', `${apiBase}/supply-chain/batches/${cleanId}/share`, null, farmer);
           const gone = await http('GET', `${apiBase}/public/batches/${code}`);
@@ -4392,15 +4392,15 @@ async function http(method, url, body, token, extra) {
         check(missing.length === 0, `fixtures without an id: ${missing.join(', ')}`);
 
         // EN-01: another farm's people can neither see nor change the sharing of this farm's batch.
-        for (const [method, body] of [['GET', null], ['POST', { district: 'X' }], ['DELETE', null]]) {
+        for (const [method, body] of [['GET', null], ['POST', { stateCode: 33, districtCode: 573 }], ['DELETE', null]]) {
           const other = await http(method, `${apiBase}/supply-chain/batches/${a.batch}/share`, body, fb.token);
           check(other.status === 403 || other.status === 404, `another farm ${method} on a batch share: HTTP ${other.status}`);
         }
         const nobody = await http('GET', `${apiBase}/supply-chain/batches/${a.batch}/share`);
         check(nobody.status === 401, `reading a share without sign-in: HTTP ${nobody.status}`);
-        const viewerPublish = await http('POST', `${apiBase}/supply-chain/batches/${a.batch}/share`, { district: 'X' }, viewer.token);
+        const viewerPublish = await http('POST', `${apiBase}/supply-chain/batches/${a.batch}/share`, { stateCode: 33, districtCode: 573 }, viewer.token);
         check(viewerPublish.status === 403, `a viewer publishing a batch: HTTP ${viewerPublish.status}`);
-        const vetPublish = await http('POST', `${apiBase}/supply-chain/batches/${a.batch}/share`, { district: 'X' }, farmVet.token);
+        const vetPublish = await http('POST', `${apiBase}/supply-chain/batches/${a.batch}/share`, { stateCode: 33, districtCode: 573 }, farmVet.token);
         check(vetPublish.status === 403, `a farm vet publishing a batch: HTTP ${vetPublish.status}`);
 
         const E = `/enterprises/${A}`;
@@ -4417,7 +4417,7 @@ async function http(method, url, body, token, extra) {
             { locationId: b.loc, animalId: b.cow, groupId: b.g1, assignedTo: stranger.id }],
           ['shift', 'shift_schedules', `${E}/workforce/shifts`, { enterpriseId: A, userId: fa.id, shiftDate: day, startTime: '08:00', endTime: '12:00', locationId: a.loc }, false,
             { userId: stranger.id, locationId: b.loc }],
-          ['IoT sensor', 'iot_sensors', `${E}/iot/sensors`, { enterpriseId: A, sensorName: 'Second', sensorType: 'temperature', locationId: a.loc, animalId: a.cow }, true,
+          ['IoT sensor', 'iot_sensors', `${E}/iot/sensors`, { enterpriseId: A, sensorName: 'Second', sensorType: 'temperature', locationId: a.loc, animalId: a.cow }, 'looks', // devices: owner or manager only (NUT-240)
             { locationId: b.loc, animalId: b.cow }],
           ['sensor reading', 'sensor_readings', `${E}/iot/readings`, { enterpriseId: A, sensorId: a.sensor, value: 38 }, true,
             { sensorId: b.sensor }],
@@ -7751,6 +7751,216 @@ async function http(method, url, body, token, extra) {
       if (problems.length) fail(`PHASE 6r: ${problems.length} check(s) failed.`, problems);
       else ok('hospital patient rule, desk guards, removed members, farm bulk import and my-actions behave');
       log(`\n   PHASE 6r journeys:\n     ${summary.join('\n     ')}`);
+    }
+
+    // ── PHASE 6w: EN-04 farm data (owner decisions 2026-12-08, NUT-229..245) ──
+    // Price near you never below the fewest-farms rule and never one farm; barcode lookup never crosses farms; settings
+    // refuse a bad number; a worker cannot add a device; a device key writes only its own device and reveals nothing.
+    if (serverHealthy && port) {
+      step('PHASE 6w EN-04 farm data: price near you, bag barcode, devices into Daily records, farm data rules');
+      const apiBase = `http://127.0.0.1:${port}/api/v1`;
+      const mark = serverLog.length;
+      const problems = [];
+      const codeOf = (r) => r.json?.errorCode || r.json?.error?.code || r.json?.code || '';
+      const words = (r) => r.json?.message || r.json?.error?.message || '';
+      let seq = (Math.floor(Date.now() / 1000) % 100000000) + 61000;
+      const signUp = async (tag) => {
+        const email = `verify.en04.${tag}.${Date.now()}.${seq}@example.com`;
+        await http('POST', `${apiBase}/auth/register`, { firstName: 'Farm', lastName: 'Verify', email, phone: `9${String(seq++).padStart(9, '0')}`,
+          password: 'Password1', confirmPassword: 'Password1', role: 'pet_owner', acceptTerms: true });
+        const token = (await http('POST', `${apiBase}/auth/login`, { email, password: 'Password1' })).json?.data?.token;
+        const id = psqlJson('verifydb', `SELECT id FROM ${SCHEMA}.users WHERE email = '${email}'`)[0]?.id;
+        return { email, token, id };
+      };
+      try {
+        const farmer = (await http('POST', `${apiBase}/auth/login`, { email: 'tom.wilson@example.com', password: 'Demo@123' })).json?.data?.token;
+        const admin = (await http('POST', `${apiBase}/auth/login`, { email: 'admin@vetcare.com', password: 'Admin@123' })).json?.data?.token;
+        const ent = psqlJson('verifydb', `SELECT e.id, e.owner_id FROM ${SCHEMA}.enterprises e JOIN ${SCHEMA}.users u ON u.id = e.owner_id WHERE u.email = 'tom.wilson@example.com' ORDER BY e.created_at LIMIT 1`)[0];
+        const herd = ent && psqlJson('verifydb', `SELECT id FROM ${SCHEMA}.animal_groups WHERE enterprise_id = '${ent.id}' AND species = 'Cattle' LIMIT 1`)[0]?.id;
+        const maize = psqlJson('verifydb', `SELECT id FROM ${SCHEMA}.nutrition_ingredients WHERE code = 'feed_green_maize' LIMIT 1`)[0]?.id;
+        const erode = psqlJson('verifydb', `SELECT code, state_code FROM ${SCHEMA}.master_districts WHERE name = 'Erode' LIMIT 1`)[0];
+        if (!farmer || !admin || !ent || !herd || !maize || !erode) throw new Error('could not set up the seeded farmer, admin, cattle herd, maize feed and the Erode district');
+
+        // ── The farm's place is chosen from the official list, once, on the farm (NUT-230/231) ──
+        const placed = await http('PUT', `${apiBase}/enterprises/${ent.id}`, { stateCode: erode.state_code, districtCode: erode.code }, farmer);
+        const row = psqlJson('verifydb', `SELECT state, district, district_code FROM ${SCHEMA}.enterprises WHERE id = '${ent.id}'`)[0] || {};
+        if (placed.status !== 200 || row.district !== 'Erode' || Number(row.district_code) !== Number(erode.code)) problems.push(`the farm's district from the list was not saved (HTTP ${placed.status}, ${JSON.stringify(row)})`);
+        const wrong = await http('PUT', `${apiBase}/enterprises/${ent.id}`, { stateCode: erode.state_code, districtCode: 1 }, farmer);
+        if (wrong.status !== 400 || codeOf(wrong) !== 'PLACE_DISTRICT_FROM_LIST') problems.push(`a district from another state was not refused in words (HTTP ${wrong.status} ${codeOf(wrong)})`);
+
+        // ── Farm data rules: one admin place, a bad number refused (NUT-229) ──
+        const low = await http('PUT', `${apiBase}/admin/settings`, { key: 'farm.price.min_owners', value: '2' }, admin);
+        if (low.status !== 400 || codeOf(low) !== 'ADM_FARM_RULE_RANGE') problems.push(`setting fewest farms to 2 was not refused (HTTP ${low.status} ${codeOf(low)})`);
+        const onoff = await http('PUT', `${apiBase}/admin/settings`, { key: 'farm.device.intake.enabled', value: 'perhaps' }, admin);
+        if (onoff.status !== 400 || codeOf(onoff) !== 'ADM_FARM_RULE_ONOFF') problems.push(`a device switch value that is not on/off was not refused (HTTP ${onoff.status} ${codeOf(onoff)})`);
+        const kept = psqlJson('verifydb', `SELECT value FROM ${SCHEMA}.system_settings WHERE key = 'farm.price.min_owners'`)[0]?.value;
+        if (String(kept) !== '3') problems.push(`the fewest-farms rule changed after a refused save (now ${kept})`);
+
+        // ── Price near you (NUT-232/233): other owners only, at least 3, a middle price ──
+        const feedPath = `${apiBase}/enterprises/${ent.id}/feed`;
+        const own = await http('POST', feedPath, { feedName: 'Verify EN04 maize', unit: 'kg', currentStock: 100, costPerUnit: 9, ingredientId: maize }, farmer);
+        const ownId = own.json?.data?.id;
+        if (!ownId) problems.push(`could not add the farmer's maize (HTTP ${own.status})`);
+        else {
+          const buy = await http('POST', `${apiBase}/feed/${ownId}/restock`, { quantity: 200, pricePerUnit: 99 }, farmer);
+          const bought = psqlJson('verifydb', `SELECT feed_kg, ingredient_id FROM ${SCHEMA}.financial_records WHERE reference_type = 'feed_restock' AND reference_id = '${ownId}' ORDER BY created_at DESC LIMIT 1`)[0];
+          if (buy.status !== 200 || Number(bought?.feed_kg) !== 200 || bought?.ingredient_id !== maize) problems.push(`a purchase did not keep its kg and library feed (HTTP ${buy.status}, ${JSON.stringify(bought)})`);
+        }
+        const others = [];
+        const addOtherFarm = async (price) => {
+          const u = await signUp('price');
+          const e = require('crypto').randomUUID();
+          psql('verifydb', `INSERT INTO ${SCHEMA}.enterprises (id, name, enterprise_type, owner_id, state_code, state, district_code, district, country)
+            VALUES ('${e}', 'Verify price farm', 'dairy', '${u.id}', ${erode.state_code}, 'Tamil Nadu', ${erode.code}, 'Erode', 'IN')`);
+          psql('verifydb', `INSERT INTO ${SCHEMA}.financial_records (enterprise_id, record_type, category, amount, currency, reference_type, feed_kg, ingredient_id, recorded_by, transaction_date)
+            VALUES ('${e}', 'expense', 'feed', ${price * 100}, 'INR', 'feed_restock', 100, '${maize}', '${u.id}', '${bizDay(0)}'::date)`);
+          others.push({ ...u, ent: e });
+        };
+        const priceOf = async () => (await http('GET', `${apiBase}/enterprises/${ent.id}/feed-prices?ingredientIds=${maize}`, null, farmer)).json?.data;
+        await addOtherFarm(20); await addOtherFarm(22);
+        const two = await priceOf();
+        if (!two || (two.items || []).length) problems.push(`a price was shown from only 2 other farms: ${JSON.stringify(two).slice(0, 200)}`);
+        await addOtherFarm(24);
+        const three = await priceOf();
+        const item = (three?.items || [])[0];
+        if (!item || item.owners !== 3 || item.pricePerKg !== 22) problems.push(`with 3 other farms the middle price should be 22/kg from 3 owners (the farmer's own 99 left out): ${JSON.stringify(three).slice(0, 240)}`);
+        if (item && Object.keys(item).some(k => !['ingredientId', 'pricePerKg', 'owners', 'fromMonth', 'toMonth'].includes(k))) problems.push(`the price answer carries more than the middle price: ${Object.keys(item).join(',')}`);
+        if (JSON.stringify(three || {}).match(/[0-9a-f]{8}-[0-9a-f]{4}-/g)?.some(x => others.some(o => o.ent?.startsWith(x.slice(0, 8))))) problems.push('the price answer names another farm');
+        const strangerPrice = await http('GET', `${apiBase}/enterprises/${ent.id}/feed-prices?ingredientIds=${maize}`, null, others[0].token);
+        if (![403, 404].includes(strangerPrice.status)) problems.push(`a stranger read prices through someone else's farm (HTTP ${strangerPrice.status})`);
+
+        // ── Bag barcode (NUT-238/239): learnt once per farm, never looked up across farms ──
+        const code = `VRF${Date.now() % 100000000}`;
+        const withCode = await http('POST', feedPath, { feedName: 'Verify bagged feed', unit: 'kg', currentStock: 10, barcode: code }, farmer);
+        if (withCode.status !== 201) problems.push(`a feed with a bag code was not saved (HTTP ${withCode.status} ${codeOf(withCode)})`);
+        const dup = await http('POST', feedPath, { feedName: 'Verify second bag', unit: 'kg', currentStock: 10, barcode: code }, farmer);
+        if (dup.status !== 409 || codeOf(dup) !== 'FM_BARCODE_TAKEN') problems.push(`the same bag code on a second feed was not refused (HTTP ${dup.status} ${codeOf(dup)})`);
+        const found = await http('GET', `${apiBase}/enterprises/${ent.id}/feed/by-barcode?code=${code}`, null, farmer);
+        if (found.json?.data?.feed?.id !== withCode.json?.data?.id) problems.push('scanning the learnt code on the same farm did not find its feed');
+        const otherFarm = await http('GET', `${apiBase}/enterprises/${others[0].ent}/feed/by-barcode?code=${code}`, null, others[0].token);
+        if (otherFarm.status !== 200 || otherFarm.json?.data?.feed) problems.push(`another farm's scan of the code found this farm's feed (HTTP ${otherFarm.status})`);
+        const crossed = await http('GET', `${apiBase}/enterprises/${ent.id}/feed/by-barcode?code=${code}`, null, others[0].token);
+        if (![403, 404].includes(crossed.status)) problems.push(`a stranger looked a code up on someone else's farm (HTTP ${crossed.status})`);
+
+        // ── Fodder calendar and district disease advice, entered by the admin (NUT-234..237) ──
+        const month = Number(psqlJson('verifydb', `SELECT EXTRACT(MONTH FROM '${bizDay(0)}'::date)::int AS m`)[0].m);
+        const fodderBody = { stateCode: erode.state_code, month, action: 'sow', ingredientId: maize, notes: { en: 'Verify: sow maize for green fodder.' }, source: 'Verify agriculture department' };
+        const byFarmer = await http('POST', `${apiBase}/admin/farm-advice/fodder`, fodderBody, farmer);
+        if (![401, 403].includes(byFarmer.status)) problems.push(`a farmer added a fodder calendar line (HTTP ${byFarmer.status})`);
+        const noEnglish = await http('POST', `${apiBase}/admin/farm-advice/fodder`, { ...fodderBody, notes: { hi: 'केवल हिंदी' } }, admin);
+        if (noEnglish.status !== 400 || codeOf(noEnglish) !== 'FARM_ADVICE_ENGLISH') problems.push(`a fodder line with no English was not refused (HTTP ${noEnglish.status} ${codeOf(noEnglish)})`);
+        const fodder = await http('POST', `${apiBase}/admin/farm-advice/fodder`, fodderBody, admin);
+        const fodderId = fodder.json?.data?.id;
+        const cal = (await http('GET', `${apiBase}/enterprises/${ent.id}/fodder-calendar`, null, farmer)).json?.data;
+        if (!fodderId || !(cal?.items || []).some(x => x.id === fodderId)) problems.push(`the farm in that state does not see the fodder line (HTTP ${fodder.status}, ${JSON.stringify(cal || {}).slice(0, 160)})`);
+        await http('DELETE', `${apiBase}/admin/farm-advice/fodder/${fodderId}`, null, admin);
+        const calAfter = (await http('GET', `${apiBase}/enterprises/${ent.id}/fodder-calendar`, null, farmer)).json?.data;
+        if ((calAfter?.items || []).some(x => x.id === fodderId)) problems.push('a withdrawn fodder line is still shown to farms');
+        const cattle = psqlJson('verifydb', `SELECT code FROM ${SCHEMA}.master_species WHERE lower(code) = 'cattle' LIMIT 1`)[0]?.code || 'Cattle';
+        const until = psqlJson('verifydb', `SELECT ('${bizDay(0)}'::date + 30)::text AS ends_on, '${bizDay(0)}'::date::text AS today_on`)[0];
+        const advice = await http('POST', `${apiBase}/admin/farm-advice/outbreaks`, { stateCode: erode.state_code, districtCode: erode.code, speciesCodes: [cattle],
+          titles: { en: 'Verify: foot-and-mouth disease reported' }, actions: { en: 'Keep new animals apart for 21 days and call your vet if one is unwell.' },
+          source: 'Verify district animal husbandry office', sourceDate: until.today_on, validUntil: until.ends_on }, admin);
+        const adviceId = advice.json?.data?.id;
+        if (!adviceId) problems.push(`the admin could not add district advice (HTTP ${advice.status} ${codeOf(advice)} ${words(advice).slice(0, 120)})`);
+        else {
+          const seen = (await http('GET', `${apiBase}/enterprises/${ent.id}/district-advice`, null, farmer)).json?.data;
+          const mine = (seen?.items || []).find(x => x.id === adviceId);
+          if (!mine || mine.affectsYou !== true) problems.push(`a cattle farm in the district does not see the advice as its own: ${JSON.stringify(seen || {}).slice(0, 200)}`);
+          const told = () => Number(psqlJson('verifydb', `SELECT COUNT(*)::int AS n FROM ${SCHEMA}.notifications WHERE user_id = '${ent.owner_id}' AND metadata->>'adviceId' = '${adviceId}'`)[0]?.n);
+          if (told() !== 1) problems.push(`the farm owner should be told once about the advice, was told ${told()} time(s)`);
+          await http('PUT', `${apiBase}/admin/farm-advice/outbreaks/${adviceId}`, { source: 'Verify district animal husbandry office (same)' }, admin);
+          if (told() !== 2) problems.push(`a changed advice should tell the farm again (once more), told ${told()} time(s) in all`);
+          const otherSees = await http('GET', `${apiBase}/enterprises/${ent.id}/district-advice`, null, others[0].token);
+          if (![403, 404].includes(otherSees.status)) problems.push(`a stranger read another farm's district advice (HTTP ${otherSees.status})`);
+          await http('DELETE', `${apiBase}/admin/farm-advice/outbreaks/${adviceId}`, null, admin);
+          const gone = (await http('GET', `${apiBase}/enterprises/${ent.id}/district-advice`, null, farmer)).json?.data;
+          if ((gone?.items || []).some(x => x.id === adviceId)) problems.push('withdrawn advice is still shown to farms');
+        }
+
+        // ── Devices (NUT-240..244) ──
+        const worker = await signUp('worker');
+        psql('verifydb', `INSERT INTO ${SCHEMA}.enterprise_members (enterprise_id, user_id, role, is_active) VALUES ('${ent.id}', '${worker.id}', 'worker', true)`);
+        const sensors = `${apiBase}/enterprises/${ent.id}/iot/sensors`;
+        const byWorker = await http('POST', sensors, { enterpriseId: ent.id, sensorType: 'temperature', sensorName: 'Worker thermometer' }, worker.token);
+        if (![403, 404].includes(byWorker.status)) problems.push(`a farm worker added a device (HTTP ${byWorker.status})`);
+        const noSubject = await http('POST', sensors, { enterpriseId: ent.id, sensorType: 'milk_meter', sensorName: 'Verify meter' }, farmer);
+        if (noSubject.status !== 400 || codeOf(noSubject) !== 'DEVICE_MILK_NEEDS_SUBJECT') problems.push(`a milk meter with no animal or group was not refused (HTTP ${noSubject.status} ${codeOf(noSubject)})`);
+        const meter = await http('POST', sensors, { enterpriseId: ent.id, sensorType: 'milk_meter', sensorName: 'Verify meter', unit: 'L', groupId: herd, readingKind: 'per_reading' }, farmer);
+        const other = await http('POST', sensors, { enterpriseId: ent.id, sensorType: 'temperature', sensorName: 'Verify shed thermometer', unit: '°C' }, farmer);
+        const meterId = meter.json?.data?.id; const otherId = other.json?.data?.id;
+        if (!meterId || !otherId) throw new Error(`could not add the devices (HTTP ${meter.status} / ${other.status})`);
+        if ('key_hash' in (meter.json.data || {})) problems.push('the device answer carries its key hash');
+        const workerKey = await http('POST', `${apiBase}/iot/sensors/${meterId}/key`, null, worker.token);
+        if (![403, 404].includes(workerKey.status)) problems.push(`a farm worker got a device key (HTTP ${workerKey.status})`);
+        const k1 = (await http('POST', `${apiBase}/iot/sensors/${meterId}/key`, null, farmer)).json?.data?.key;
+        const k2 = (await http('POST', `${apiBase}/iot/sensors/${otherId}/key`, null, farmer)).json?.data?.key;
+        if (!k1 || !k2) throw new Error('the owner could not get the device keys');
+        const hashKept = psqlJson('verifydb', `SELECT key_hash FROM ${SCHEMA}.iot_sensors WHERE id = '${meterId}'`)[0]?.key_hash;
+        if (!hashKept || hashKept === k1) problems.push('the device key is stored as it is, not as a hash');
+
+        const send = (key, body) => http('POST', `${apiBase}/device-readings`, body, null, { 'x-device-key': key });
+        const sent = await send(k1, { value: 4.5 });
+        if (sent.status !== 200 || sent.json?.data?.record?.counted !== true) problems.push(`a milk meter reading was not counted (HTTP ${sent.status} ${JSON.stringify(sent.json).slice(0, 160)})`);
+        await send(k1, { value: 2 });
+        const milk = psqlJson('verifydb', `SELECT quantity, session, detail->>'source' AS source FROM ${SCHEMA}.farm_daily_records WHERE group_id = '${herd}' AND record_type = 'milk' AND record_date = '${bizDay(0)}'::date AND (detail->'device'->>'sensorId') = '${meterId}'`);
+        if (milk.length !== 1 || Number(milk[0].quantity) !== 6.5 || milk[0].source !== 'device') problems.push(`two meter readings should add up to one 6.5 L "from device" entry: ${JSON.stringify(milk)}`);
+        // The key only writes its own device: whatever the message names is ignored or refused.
+        const before = psqlJson('verifydb', `SELECT COUNT(*)::int AS n FROM ${SCHEMA}.sensor_readings WHERE sensor_id = '${otherId}'`)[0]?.n;
+        const aimed = await send(k1, { value: 99, sensorId: otherId, enterpriseId: others[0].ent });
+        const after = psqlJson('verifydb', `SELECT COUNT(*)::int AS n FROM ${SCHEMA}.sensor_readings WHERE sensor_id = '${otherId}'`)[0]?.n;
+        if (after !== before) problems.push(`a key wrote a reading to another device (HTTP ${aimed.status})`);
+        const bad = await send('vk_not_a_real_key_at_all_1234567890', { value: 1 });
+        if (bad.status !== 401 || codeOf(bad) !== 'DEVICE_KEY_UNKNOWN') problems.push(`an unknown key was not refused in words (HTTP ${bad.status} ${codeOf(bad)})`);
+        if (JSON.stringify(bad.json || {}).includes(ent.id) || JSON.stringify(sent.json || {}).includes(ent.id)) problems.push('a device answer names the farm');
+        const noValue = await send(k2, { value: 'hot' });
+        if (noValue.status !== 400) problems.push(`a reading that is not a number was accepted (HTTP ${noValue.status})`);
+        const readList = await http('GET', `${apiBase}/iot/sensors/${meterId}/readings`, null, null, { 'x-device-key': k1 });
+        if (readList.status !== 401) problems.push(`a device key alone read the device's readings (HTTP ${readList.status})`);
+        const handTyped = await http('POST', `${apiBase}/enterprises/${ent.id}/iot/readings`, { enterpriseId: ent.id, sensorId: meterId, value: 3 }, farmer);
+        if (handTyped.status === 200 || handTyped.status === 201) problems.push('milk was typed on the Sensors screen - milk has one place, Daily records');
+        // A person's figure wins; the meter's stays beside it.
+        if (milk[0]) {
+          const slot = milk[0].session;
+          const typed = await http('POST', `${apiBase}/farm-records`, { enterpriseId: ent.id, groupId: herd, recordType: 'milk', session: slot, quantity: 7, confirmWithdrawal: true }, farmer);
+          if (![200, 201].includes(typed.status)) problems.push(`a person could not type the milk the meter had sent (HTTP ${typed.status} ${codeOf(typed)})`);
+          else {
+            await send(k1, { value: 1, recordedAt: new Date().toISOString() });
+            const again = psqlJson('verifydb', `SELECT quantity, detail->>'source' AS source, (detail->'device'->>'total') AS dev FROM ${SCHEMA}.farm_daily_records WHERE group_id = '${herd}' AND record_type = 'milk' AND record_date = '${bizDay(0)}'::date AND session = '${slot}'`)[0];
+            if (Number(again?.quantity) !== 7 || again?.source !== 'person' || again?.dev === null) problems.push(`after a person typed 7 L the meter changed the figure or lost its own total: ${JSON.stringify(again)}`);
+          }
+        }
+        // Stop: the key stops at once.
+        await http('POST', `${apiBase}/iot/sensors/${meterId}/stop`, null, farmer);
+        const stopped = await send(k1, { value: 1 });
+        if (stopped.status !== 401) problems.push(`a stopped device's key still writes (HTTP ${stopped.status})`);
+
+        // Pond thermometer: the pond's water temperature in Daily records (NUT-242).
+        const aquatic = psqlJson('verifydb', `SELECT code FROM ${SCHEMA}.master_species WHERE is_aquatic = true AND is_active IS NOT FALSE ORDER BY code LIMIT 1`)[0]?.code;
+        if (!aquatic) problems.push('no fish or shrimp species in master data to try the pond thermometer');
+        else {
+          const pond = require('crypto').randomUUID();
+          psql('verifydb', `INSERT INTO ${SCHEMA}.animal_groups (id, enterprise_id, name, species, current_count) VALUES ('${pond}', '${ent.id}', 'Verify pond', '${aquatic}', 1000)`);
+          const onCows = await http('POST', sensors, { enterpriseId: ent.id, sensorType: 'pond_thermometer', sensorName: 'Verify wrong pond', groupId: herd, unit: '°C' }, farmer);
+          if (onCows.status !== 400 || codeOf(onCows) !== 'DEVICE_POND_NOT_WATER') problems.push(`a pond thermometer on a cattle herd was not refused (HTTP ${onCows.status} ${codeOf(onCows)})`);
+          const th = await http('POST', sensors, { enterpriseId: ent.id, sensorType: 'pond_thermometer', sensorName: 'Verify pond thermometer', groupId: pond, unit: '°F' }, farmer);
+          const thId = th.json?.data?.id;
+          const k3 = thId && (await http('POST', `${apiBase}/iot/sensors/${thId}/key`, null, farmer)).json?.data?.key;
+          if (!k3) problems.push(`could not add or connect the pond thermometer (HTTP ${th.status} ${codeOf(th)} ${words(th).slice(0, 80)})`);
+          else {
+            await send(k3, { value: 84.2 });
+            await send(k3, { value: 86 });
+            const wq = psqlJson('verifydb', `SELECT detail FROM ${SCHEMA}.farm_daily_records WHERE group_id = '${pond}' AND record_type = 'water_quality' AND record_date = '${bizDay(0)}'::date`);
+            const d = wq[0]?.detail || {};
+            if (wq.length !== 1 || Number(d.temperatureC) !== 30 || d.source !== 'device') problems.push(`the pond's water temperature should be the latest reading, 30 °C, from device: ${JSON.stringify(wq)}`);
+          }
+        }
+      } catch (e) { problems.push(`PHASE 6w threw: ${String(e.stack || e.message).slice(0, 400)}`); }
+      const sqlErrs = serverLog.slice(mark).split('\n')
+        .filter(l => /syntax error|does not exist|violates|invalid input syntax|there is no unique|could not determine|DATABASE_ERROR|statusCode":5\d\d/i.test(l))
+        .map(l => l.replace(/\x1b\[[0-9;]*m/g, '').slice(-240));
+      if (problems.length || sqlErrs.length) fail('EN-04 farm data misbehaves on the real schema.', [...problems, ...sqlErrs]);
+      else ok('place from the list, rules refuse bad numbers, price only from 3+ other farms, barcode stays on its farm, device keys write only their device');
     }
 
     // ── PHASE 7: the browser ──

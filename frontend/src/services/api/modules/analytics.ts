@@ -158,8 +158,9 @@ export const analyticsApi = {
     const response = await sharedClient.get(`/supply-chain/batches/${batchId}/share`)
     return response.data
   },
-  async publishBatchShare(batchId: string, district?: string) {
-    const response = await sharedClient.post(`/supply-chain/batches/${batchId}/share`, { district: district || null })
+  /** The farm's district from the official list, when the farm has none yet; it is saved on the farm. */
+  async publishBatchShare(batchId: string, place?: { stateCode: number | null; districtCode: number | null }) {
+    const response = await sharedClient.post(`/supply-chain/batches/${batchId}/share`, place || {})
     return response.data
   },
   async stopBatchShare(batchId: string) {

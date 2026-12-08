@@ -81,6 +81,7 @@ const SmsSettings = lazy(() => import('./pages/admin/SmsSettings'))
 // Animal nutrition (docs/NUTRITION_PLAN.md)
 const Nutrition = lazy(() => import('./pages/nutrition/Nutrition'))
 const NutritionAdmin = lazy(() => import('./pages/admin/NutritionAdmin'))
+const FarmAdviceAdmin = lazy(() => import('./pages/admin/FarmAdviceAdmin'))
 const NotFound = lazy(() => import('./pages/NotFound'))
 
 /** An address the app has no page for: say so (inside the app shell when signed in), never redirect silently. */
@@ -390,6 +391,7 @@ function AppRoutes() {
       <Route path="/admin/vaccine-protocols" element={<RoleRoute path="/admin/vaccine-protocols"><AppLayout><RoutedPage Component={VaccineProtocolAdmin} /></AppLayout></RoleRoute>} />
       <Route path="/admin/master-data" element={<RoleRoute path="/admin/master-data"><AppLayout><RoutedPage Component={MasterDataManagement} /></AppLayout></RoleRoute>} />
       <Route path="/admin/nutrition" element={<RoleRoute path="/admin/nutrition"><AppLayout><NutritionAdmin /></AppLayout></RoleRoute>} />
+      <Route path="/admin/farm-advice" element={<RoleRoute path="/admin/farm-advice"><AppLayout><FarmAdviceAdmin /></AppLayout></RoleRoute>} />
       <Route path="/admin/certificate-settings" element={<RoleRoute path="/admin/certificate-settings"><AppLayout><RoutedPage Component={CertificateSettings} /></AppLayout></RoleRoute>} />
 
       {/* ── Hospital Workflow Module ── */}

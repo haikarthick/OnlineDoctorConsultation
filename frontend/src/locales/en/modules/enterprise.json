@@ -409,7 +409,8 @@
       "liter": "litre",
       "gallon": "gallon",
       "g": "g",
-      "pcs": "piece"
+      "pcs": "piece",
+      "quintal": "quintal (100 kg)"
     },
     "restockPrice": "Price paid per {{unit}} (optional)",
     "restockPriceHint": "With a price, the purchase is added to Finance as a feed expense - no need to enter it there again.",
@@ -516,7 +517,8 @@
       "copied": "Link copied.",
       "qrAlt": "QR code for this batch",
       "failed": "We could not open sharing. Try again.",
-      "printQr": "Print code"
+      "printQr": "Print code",
+      "districtFromFarm": "Buyers see your farm's district: {{district}} (from your farm's details)."
     },
     "public": {
       "batch": "Batch {{number}}",

@@ -203,9 +203,9 @@ router.get('/enterprises/:enterpriseId/genetic-dashboard', authMiddleware, async
 // ─── IoT Sensor Integration ─────────────────────────
 router.get('/enterprises/:enterpriseId/iot/dashboard', authMiddleware, asyncHandler((req: Request, res: Response) => Tier3Controller.getSensorDashboard(req, res)));
 router.get('/enterprises/:enterpriseId/iot/sensors', authMiddleware, asyncHandler((req: Request, res: Response) => Tier3Controller.listSensors(req, res)));
-router.post('/enterprises/:enterpriseId/iot/sensors', authMiddleware, requireFarm(), validateBody(createSensorSchema), asyncHandler((req: Request, res: Response) => Tier3Controller.createSensor(req, res)));
-router.put('/iot/sensors/:id', authMiddleware, requireFarmRecord('iot_sensors'), validateBody(updateSensorSchema), asyncHandler((req: Request, res: Response) => Tier3Controller.updateSensor(req, res)));
-router.delete('/iot/sensors/:id', authMiddleware, requireFarmRecord('iot_sensors'), asyncHandler((req: Request, res: Response) => Tier3Controller.deleteSensor(req, res)));
+router.post('/enterprises/:enterpriseId/iot/sensors', authMiddleware, requireFarm('enterpriseId', 'manage_farm'), validateBody(createSensorSchema), asyncHandler((req: Request, res: Response) => Tier3Controller.createSensor(req, res)));
+router.put('/iot/sensors/:id', authMiddleware, requireFarmRecord('iot_sensors', 'id', 'manage_farm'), validateBody(updateSensorSchema), asyncHandler((req: Request, res: Response) => Tier3Controller.updateSensor(req, res)));
+router.delete('/iot/sensors/:id', authMiddleware, requireFarmRecord('iot_sensors', 'id', 'manage_farm'), asyncHandler((req: Request, res: Response) => Tier3Controller.deleteSensor(req, res)));
 router.post('/enterprises/:enterpriseId/iot/readings', authMiddleware, requireFarm(), validateBody(recordSensorReadingSchema), asyncHandler((req: Request, res: Response) => Tier3Controller.recordSensorReading(req, res)));
 router.get('/iot/sensors/:sensorId/readings', authMiddleware, requireFarmRecord('iot_sensors', 'sensorId'), asyncHandler((req: Request, res: Response) => Tier3Controller.listSensorReadings(req, res)));
 
@@ -225,7 +225,7 @@ router.get('/supply-chain/batches/:batchId/share', authMiddleware, requireFarmRe
   res.json({ success: true, data: await BatchShareService.status(req.params.batchId, actor(req)) });
 }));
 router.post('/supply-chain/batches/:batchId/share', authMiddleware, requireFarmRecord('product_batches', 'batchId'), validateBody(shareBatchSchema), asyncHandler(async (req: Request, res: Response) => {
-  res.json({ success: true, data: await BatchShareService.publish(req.params.batchId, req.body.district, actor(req)) });
+  res.json({ success: true, data: await BatchShareService.publish(req.params.batchId, { stateCode: req.body.stateCode, districtCode: req.body.districtCode }, actor(req)) });
 }));
 router.delete('/supply-chain/batches/:batchId/share', authMiddleware, requireFarmRecord('product_batches', 'batchId'), asyncHandler(async (req: Request, res: Response) => {
   res.json({ success: true, data: await BatchShareService.stop(req.params.batchId, actor(req)) });

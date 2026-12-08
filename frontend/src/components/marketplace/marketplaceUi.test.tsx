@@ -9,7 +9,13 @@ import type { MarketplaceListing } from '../../types'
 
 // key echo (with interpolation values appended so counts are checkable)
 const t = ((key: string, opts?: Record<string, unknown>) => (opts && !opts.defaultValue ? `${key}${JSON.stringify(opts)}` : key)) as never
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k }) }))
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k, i18n: { language: 'en' } }) }))
+// The place list is the official one (Master Data > Places), shared with farms and advice.
+const place = (code: number, name: string) => ({ code, name, labelHi: null, labelKn: null, labelMl: null, labelTa: null, labelTe: null, isActive: true })
+vi.mock('../../services/api', () => ({ default: {
+  listStates: () => Promise.resolve([{ ...place(32, 'Kerala'), isUnionTerritory: false }, { ...place(29, 'Karnataka'), isUnionTerritory: false }]),
+  listDistricts: (s: number) => Promise.resolve(s === 32 ? [{ ...place(591, 'Thrissur'), stateCode: 32 }] : [{ ...place(555, 'Mysuru'), stateCode: 29 }]),
+} }))
 
 function SheetHarness({ initial = {}, onFilters = () => {} }: { initial?: Record<string, string>; onFilters?: (f: Record<string, string>) => void }) {
   const [filters, setFilters] = useState<Record<string, string>>(initial)
@@ -41,11 +47,12 @@ describe('MarketplaceFilterSheet', () => {
     expect(seen.at(-1)).toEqual({})
   })
 
-  it('changing the state forgets the old district', () => {
+  it('changing the state forgets the old district', async () => {
     const seen: Array<Record<string, string>> = []
     render(<SheetHarness initial={{ state: 'Kerala', district: 'Thrissur' }} onFilters={f => seen.push(f)} />)
-    fireEvent.change(screen.getByDisplayValue('Kerala'), { target: { value: 'Karnataka' } })
-    expect(seen.at(-1)).toEqual({ state: 'Karnataka' })
+    const state = await screen.findByDisplayValue('Kerala')
+    fireEvent.change(state, { target: { value: '29' } })
+    await waitFor(() => expect(seen.at(-1)).toEqual({ state: 'Karnataka' }))
   })
 
   it('a toggle chip turns on and off; the pincode keeps digits only', () => {

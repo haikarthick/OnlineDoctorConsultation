@@ -262,7 +262,7 @@ describe('Extended Validation Schemas', () => {
   });
 
   describe('shareBatchSchema', () => {
-    it('accepts a district or nothing', () => { expect(shareBatchSchema.validate({ district: 'Erode' }).error).toBeUndefined(); expect(shareBatchSchema.validate({}).error).toBeUndefined(); });
+    it('accepts a place from the list or nothing, never a typed district', () => { expect(shareBatchSchema.validate({ stateCode: 33, districtCode: 573 }).error).toBeUndefined(); expect(shareBatchSchema.validate({}).error).toBeUndefined(); expect(shareBatchSchema.validate({ district: 'Erode' }).error).toBeDefined(); });
   });
 
   describe('createTaskSchema', () => {

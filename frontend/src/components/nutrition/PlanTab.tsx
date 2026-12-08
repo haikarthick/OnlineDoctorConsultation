@@ -106,7 +106,7 @@ const RationPlan: React.FC<{ data: NutritionOverview; onChanged: () => void }> =
   const [building, setBuilding] = useState(false)
   const plan = data.plan && data.plan.ration ? data.plan : null
   const target: RationTarget = {
-    kind: 'animal', id: data.animal.id, name: data.animal.name, model: data.model,
+    kind: 'animal', id: data.animal.id, enterpriseId: data.animal.enterpriseId, name: data.animal.name, model: data.model,
     milk: data.facts.avgDailyMilkLitres ?? null, work: data.facts.activityLevel,
   }
   return (

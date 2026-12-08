@@ -5,6 +5,7 @@ import apiService from '../../services/api'
 import { userMessage } from '../../utils/userMessage'
 import { BottomSheet } from '../mobile/BottomSheet'
 import { BatchPublicCard, type PublicBatch } from './BatchPublicCard'
+import { PlacePicker } from '../places/PlacePicker'
 import './batchShare.css'
 
 interface Share { published: boolean; code: string | null; blocked: string | null; needsDistrict: boolean; district: string | null; mayPublish: boolean; preview: PublicBatch }
@@ -16,6 +17,7 @@ export const ShareBatchSheet: React.FC<{ batchId: string | null; onClose: () => 
   const { t } = useTranslation()
   const [share, setShare] = useState<Share | null>(null)
   const [district, setDistrict] = useState('')
+  const [place, setPlace] = useState<{ stateCode: number | null; districtCode: number | null }>({ stateCode: null, districtCode: null })
   const [qr, setQr] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -92,19 +94,22 @@ export const ShareBatchSheet: React.FC<{ batchId: string | null; onClose: () => 
             {share.blocked && <p className="batch-share-blocked" role="status">{t(`serverMessages.${share.blocked}`)}</p>}
             <div className="batch-share-preview"><BatchPublicCard batch={{ ...share.preview, district: district || share.preview.district }} /></div>
             {!share.mayPublish && <p className="record-sheet-text">{t('serverMessages.TRC_PUBLISH_ROLE')}</p>}
-            {share.mayPublish && !share.published && !share.blocked && (
-              <label className="batch-share-district">
+            {share.mayPublish && !share.published && !share.blocked && (share.needsDistrict ? (
+              <div className="batch-share-district">
                 <span>{t('supplyChain.share.district')}</span>
-                <input className="form-input" maxLength={100} value={district} onChange={e => setDistrict(e.target.value)} />
-              </label>
-            )}
+                <PlacePicker idPrefix="share-place" required stateCode={place.stateCode} districtCode={place.districtCode}
+                  onChange={p => { setPlace({ stateCode: p.stateCode, districtCode: p.districtCode }); setDistrict(p.district) }} />
+              </div>
+            ) : (
+              <p className="record-sheet-text">{t('supplyChain.share.districtFromFarm', { district: share.district })}</p>
+            ))}
             <div className="record-sheet-actions">
               <button type="button" className="btn btn-secondary" onClick={onClose}>{t('common.close')}</button>
               {share.mayPublish && share.published && (
                 <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => { void act(() => apiService.stopBatchShare(batchId!)) }}>{t('supplyChain.share.stop')}</button>
               )}
               {share.mayPublish && !share.published && !share.blocked && (
-                <button type="button" className="btn btn-primary" disabled={busy || !district.trim()} onClick={() => { void act(() => apiService.publishBatchShare(batchId!, district.trim())) }}>{t('supplyChain.share.publish')}</button>
+                <button type="button" className="btn btn-primary" disabled={busy || (share.needsDistrict && !place.districtCode)} onClick={() => { void act(() => apiService.publishBatchShare(batchId!, share.needsDistrict ? place : undefined)) }}>{t('supplyChain.share.publish')}</button>
               )}
             </div>
           </>

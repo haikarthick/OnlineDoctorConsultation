@@ -112,6 +112,7 @@ export const PERMISSION_ROUTE_MAP: Record<string, string[]> = {
   // Nutrition (docs/NUTRITION_PLAN.md)
   nutrition: ['/nutrition'],
   admin_nutrition: ['/admin/nutrition'],
+  admin_farm_advice: ['/admin/farm-advice'],
   // Vaccination
   vaccination_passport: ['/vaccination-passport'],
   admin_vaccine_protocols: ['/admin/vaccine-protocols'],
@@ -226,6 +227,7 @@ export const NAV_PERMISSION_MAP: Record<string, string> = {
   'animal-timeline': 'animal_timeline',
   'nutrition': 'nutrition',
   'admin-nutrition': 'admin_nutrition',
+  'admin-farm-advice': 'admin_farm_advice',
   // Vaccination
   'vaccination-passport': 'vaccination_passport',
   'admin-vaccine-protocols': 'admin_vaccine_protocols',

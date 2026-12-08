@@ -1,6 +1,7 @@
 import React from 'react'
 import type { TFunction } from 'i18next'
 import MapView from '../MapView'
+import { PlacePicker } from '../places/PlacePicker'
 import { Enterprise, EnterpriseType, ENTERPRISE_TYPE_LABELS } from '../../types'
 
 export interface EnterpriseFormData {
@@ -10,6 +11,9 @@ export interface EnterpriseFormData {
   address: string
   city: string
   state: string
+  /** From the official list (migration 090): the district decides feed prices near you and outbreak advice. */
+  stateCode: number | null
+  districtCode: number | null
   country: string
   postalCode: string
   totalArea: string
@@ -79,10 +83,13 @@ export const EnterpriseFormModal: React.FC<{
               <input type="text" value={formData.city} onChange={e => onChange(f => ({ ...f, city: e.target.value }))} />
             </div>
 
-            <div className="form-group">
-              <label>State</label>
-              <input type="text" value={formData.state} onChange={e => onChange(f => ({ ...f, state: e.target.value }))} />
-            </div>
+            <PlacePicker
+              idPrefix="farm-place"
+              stateCode={formData.stateCode}
+              districtCode={formData.districtCode}
+              onChange={p => onChange(f => ({ ...f, stateCode: p.stateCode, districtCode: p.districtCode, state: p.state || f.state }))}
+            />
+            {!formData.districtCode && <p className="fd-hint si-06af062a">{t('places.whyDistrict')}</p>}
 
             <div className="form-group">
               <label>Country</label>

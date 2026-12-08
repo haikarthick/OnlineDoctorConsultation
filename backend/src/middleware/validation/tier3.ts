@@ -92,6 +92,9 @@ export const createSensorSchema = Joi.object({
   batteryLevel: Joi.number().min(0).max(100).optional().allow(null),
   firmwareVersion: shortText(50).optional().allow('', null),
   metadata: Joi.object().optional(),
+  groupId: uuid.optional().allow(null),
+  feedId: uuid.optional().allow(null),
+  readingKind: Joi.string().valid('per_reading', 'running_total').optional(),
 });
 
 export const updateSensorSchema = Joi.object({
@@ -105,6 +108,10 @@ export const updateSensorSchema = Joi.object({
   readingIntervalSeconds: positiveInt.max(86400).optional(),
   batteryLevel: Joi.number().min(0).max(100).optional().allow(null),
   firmwareVersion: shortText(50).optional().allow('', null),
+  unit: shortText(20).optional(),
+  groupId: uuid.optional().allow(null),
+  feedId: uuid.optional().allow(null),
+  readingKind: Joi.string().valid('per_reading', 'running_total').optional(),
 }).min(1);
 
 export const recordSensorReadingSchema = Joi.object({
@@ -161,7 +168,8 @@ export const createTraceabilityEventSchema = Joi.object({
 });
 
 export const shareBatchSchema = Joi.object({
-  district: shortText(100).optional().allow('', null),
+  stateCode: Joi.number().integer().min(1).optional().allow(null),
+  districtCode: Joi.number().integer().min(1).optional().allow(null),
 });
 
 // ─── Tier 3: Workforce ───────────────────────────────────────

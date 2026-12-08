@@ -1,5 +1,5 @@
 import database from '../utils/database';
-import { NotFoundError, ValidationError } from '../utils/errors';
+import { CodedError, NotFoundError, ValidationError } from '../utils/errors';
 
 /**
  * Feed Inventory = what feed the farm has in store and what it costs (migration 063). It is NOT where feed given is
@@ -11,7 +11,7 @@ import { NotFoundError, ValidationError } from '../utils/errors';
  * farmer always records feed in kg.
  */
 
-const WEIGHT_KG: Record<string, number> = { kg: 1, g: 0.001, ton: 1000, lb: 0.45359237 };
+const WEIGHT_KG: Record<string, number> = { kg: 1, g: 0.001, ton: 1000, quintal: 100, lb: 0.45359237 };
 const num = (v: unknown): number | null => (v === null || v === undefined || v === '' ? null : Number.isFinite(Number(v)) ? Number(v) : null);
 
 /** kg in one stock unit: a weight unit converts itself; a bag / bale / litre needs the farmer's figure. */
@@ -19,6 +19,15 @@ export function kgPerUnit(feed: { unit?: string | null; kg_per_unit?: unknown })
   const own = num(feed.kg_per_unit);
   if (own && own > 0) return own;
   return WEIGHT_KG[String(feed.unit || '').toLowerCase()] ?? null;
+}
+
+/** The code printed on a bag: digits and letters only (EAN, UPC, Code 128 ...), or null to forget it. */
+export function cleanBarcode(v: unknown): string | null | undefined {
+  if (v === undefined) return undefined;
+  if (v === null || String(v).trim() === '') return null;
+  const s = String(v).replace(/\s+/g, '').toUpperCase();
+  if (!/^[0-9A-Z\-.]{4,64}$/.test(s)) throw new CodedError(400, 'FM_BARCODE_FORMAT', 'That code does not look like the code on a bag. Scan it again, or type the numbers under the bars.');
+  return s;
 }
 
 class FeedInventoryService {
@@ -42,20 +51,24 @@ class FeedInventoryService {
     this.checkItem(data, true);
     const ingredientId = await this.checkIngredient(data.ingredientId);
     const unit = String(data.unit || 'kg').toLowerCase();
+    const barcode = cleanBarcode(data.barcode) ?? null;
+    if (barcode) await this.assertBarcodeFree(enterpriseId, barcode, null);
     const result = await database.query(
       `INSERT INTO feed_inventory (enterprise_id, location_id, feed_name, feed_type, brand, unit, kg_per_unit,
-        current_stock, minimum_stock, cost_per_unit, supplier, batch_number, expiry_date, storage_location, ingredient_id)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING *`,
+        current_stock, minimum_stock, cost_per_unit, supplier, batch_number, expiry_date, storage_location, ingredient_id, barcode)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING *`,
       [enterpriseId, data.locationId || null, String(data.feedName).trim().slice(0, 200), data.feedType || 'grain',
        data.brand || null, unit, num(data.kgPerUnit) ?? WEIGHT_KG[unit] ?? null, num(data.currentStock) ?? 0, num(data.minimumStock) ?? 0,
        num(data.costPerUnit) ?? 0, data.supplier || null, data.batchNumber || null,
-       data.expiryDate || null, data.storageLocation || null, ingredientId]
+       data.expiryDate || null, data.storageLocation || null, ingredientId, barcode]
     );
     return this.getFeed(result.rows[0].id);
   }
 
   async updateFeed(id: string, data: any): Promise<any> {
     this.checkItem(data, false);
+    const barcode = cleanBarcode(data.barcode);
+    if (barcode) await this.assertBarcodeFree(await this.enterpriseOf(id), barcode, id);
     const ingredientId = data.ingredientId === undefined ? undefined : await this.checkIngredient(data.ingredientId);
     await database.query(
       `UPDATE feed_inventory SET
@@ -66,14 +79,37 @@ class FeedInventoryService {
         batch_number = COALESCE($11, batch_number), expiry_date = COALESCE($12, expiry_date),
         storage_location = COALESCE($13, storage_location),
         ingredient_id = CASE WHEN $14::boolean THEN $15::uuid ELSE ingredient_id END,
+        barcode = CASE WHEN $16::boolean THEN $17 ELSE barcode END,
         updated_at = NOW()
        WHERE id = $1`,
       [id, data.feedName ? String(data.feedName).trim().slice(0, 200) : null, data.feedType || null, data.brand ?? null,
        data.unit ? String(data.unit).toLowerCase() : null, num(data.kgPerUnit), num(data.currentStock), num(data.minimumStock),
        num(data.costPerUnit), data.supplier ?? null, data.batchNumber ?? null, data.expiryDate || null, data.storageLocation ?? null,
-       ingredientId !== undefined, ingredientId ?? null]
+       ingredientId !== undefined, ingredientId ?? null, barcode !== undefined, barcode ?? null]
     );
     return this.getFeed(id);
+  }
+
+  private async assertBarcodeFree(enterpriseId: string, barcode: string, exceptId: string | null): Promise<void> {
+    const r = await database.query(
+      `SELECT feed_name FROM feed_inventory WHERE enterprise_id = $1 AND barcode = $2 AND is_active = true AND ($3::uuid IS NULL OR id <> $3::uuid)`,
+      [enterpriseId, barcode, exceptId]);
+    if (r.rows[0]) {
+      throw new CodedError(409, 'FM_BARCODE_TAKEN', `This code is already saved for ${r.rows[0].feed_name}. Open that feed to change it.`, { feed: String(r.rows[0].feed_name) });
+    }
+  }
+
+  /** NUT-239: the farm's feed a scanned bag code was learned for (this farm only), or null. */
+  async findByBarcode(enterpriseId: string, code: unknown): Promise<any | null> {
+    const barcode = cleanBarcode(code);
+    if (!barcode) return null;
+    const r = await database.query(
+      `SELECT fi.*, l.name AS location_name, ni.label AS ingredient_label
+         FROM feed_inventory fi
+         LEFT JOIN locations l ON l.id = fi.location_id
+         LEFT JOIN nutrition_ingredients ni ON ni.id = fi.ingredient_id
+        WHERE fi.enterprise_id = $1 AND fi.barcode = $2 AND fi.is_active = true`, [enterpriseId, barcode]);
+    return r.rows[0] ? this.mapFeed(r.rows[0]) : null;
   }
 
   /** A shared library feed (or none). A farm can only link the shared library, not another farm's own feed. */
@@ -143,19 +179,21 @@ class FeedInventoryService {
       const r = await client.query(
         `UPDATE feed_inventory SET current_stock = current_stock + $2, cost_per_unit = COALESCE($3, cost_per_unit),
                 supplier = COALESCE($4, supplier), last_restocked_at = NOW(), updated_at = NOW()
-          WHERE id = $1 AND is_active = true RETURNING enterprise_id, feed_name, unit`,
+          WHERE id = $1 AND is_active = true RETURNING enterprise_id, feed_name, unit, kg_per_unit, ingredient_id`,
         [id, qty, price, input.supplier || null]
       );
       const f = r.rows[0];
       if (!f) throw new NotFoundError('Feed', undefined, 'FM_FEED_GONE');
       if (price !== null && price > 0) {
         const cur = await client.query(`SELECT value FROM system_settings WHERE key = 'payment.currency'`);
+        const per = kgPerUnit(f);
         await client.query(
           `INSERT INTO financial_records (enterprise_id, record_type, category, description, amount, currency, transaction_date,
-                                          reference_id, reference_type, recorded_by, vendor)
-           VALUES ($1, 'expense', 'feed', $2, $3, $4, app_today(), $5, 'feed_restock', $6, $7)`,
+                                          reference_id, reference_type, recorded_by, vendor, feed_kg, ingredient_id)
+           VALUES ($1, 'expense', 'feed', $2, $3, $4, app_today(), $5, 'feed_restock', $6, $7, $8, $9)`,
           [f.enterprise_id, `${f.feed_name}: ${qty} ${f.unit}`.slice(0, 500), Math.round(qty * price * 100) / 100,
-           String(cur.rows[0]?.value || 'INR').slice(0, 3), id, userId, input.supplier || null]
+           String(cur.rows[0]?.value || 'INR').slice(0, 3), id, userId, input.supplier || null,
+           per ? Math.round(qty * per * 1000) / 1000 : null, f.ingredient_id || null]
         );
       }
     });
@@ -245,6 +283,7 @@ class FeedInventoryService {
       costPerKg: per && num(row.cost_per_unit) ? Math.round((Number(row.cost_per_unit) / per) * 100) / 100 : null,
       supplier: row.supplier, batchNumber: row.batch_number, expiryDate: row.expiry_date,
       storageLocation: row.storage_location, ingredientId: row.ingredient_id || null, ingredientLabel: row.ingredient_label || null,
+      barcode: row.barcode || null,
       isActive: row.is_active, lastRestockedAt: row.last_restocked_at, isLow: stock <= (num(row.minimum_stock) || 0),
       createdAt: row.created_at, updatedAt: row.updated_at, locationName: row.location_name,
     };

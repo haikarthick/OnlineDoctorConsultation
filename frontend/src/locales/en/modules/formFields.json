@@ -611,6 +611,24 @@
     "data": "Photo or voice note",
     "product": "Product name",
     "batches": "Batch numbers",
-    "videoReason": "Why the video is removed"
+    "videoReason": "Why the video is removed",
+    "stateCode": "State",
+    "districtCode": "District",
+    "month": "Month",
+    "season": "Season",
+    "titles": "Title",
+    "actions": "What to do",
+    "sourceDate": "Source date",
+    "peopleRisk": "Can spread to people",
+    "speciesCodes": "Animals",
+    "barcode": "Bag code",
+    "readingKind": "How it counts",
+    "labels": "Names in other languages",
+    "en": "English",
+    "hi": "Hindi",
+    "kn": "Kannada",
+    "ml": "Malayalam",
+    "ta": "Tamil",
+    "te": "Telugu"
   }
 }

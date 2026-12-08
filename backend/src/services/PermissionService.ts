@@ -48,6 +48,7 @@ export const PERMISSION_CATEGORIES = {
       'admin_vaccine_protocols',
       'admin_master_data',
       'admin_nutrition',
+      'admin_farm_advice',
       'admin_certificates',
       'dispute_management',
       'hospital_network_subscription',
@@ -370,6 +371,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, string[]> = {
     'vaccination_passport', 'admin_vaccine_protocols', 'vet_certificates',
     // Master Data
     'admin_master_data', 'admin_nutrition', 'nutrition',
+    // Farm data: fodder calendar, outbreak advice, price and device rules (migration 090)
+    'admin_farm_advice',
     // Certificates admin
     'admin_certificates',
     // Hospital Network (full access)
@@ -520,6 +523,7 @@ export const PERMISSION_LABELS: Record<string, string> = {
   // Nutrition
   nutrition: 'Animal Nutrition',
   admin_nutrition: 'Nutrition Master Data',
+  admin_farm_advice: 'Farm Advice & Rules',
   // Dispute Management
   dispute_management: 'Dispute Management',
   // Grooming & Spa

@@ -9,11 +9,21 @@ import { userMessage } from '../utils/userMessage'
 import { appLocale } from '../utils/appLocale'
 import { RowActions, ConfirmDeleteSheet, EditFieldsSheet, textOrEmpty, numOrUndefined, type SheetField } from '../components/mobile/RowActions'
 import { useMyFarmRole } from '../hooks/useMyFarmRole'
-import { pickField, fieldText, mayChangeFarmRecords } from '../utils/recordForm'
+import { pickField, fieldText } from '../utils/recordForm'
+import { BottomSheet } from '../components/mobile/BottomSheet'
+import { API_BASE_URL } from '../services/api/core'
+import '../components/places/farmData.css'
 const SENSOR_ICONS: Record<string, string> = {
   temperature: '🌡️', humidity: '💧', weight: '⚖️', activity: '🏃', air_quality: '🌬️',
-  heart_rate: '💓', water_flow: '🚿', gps: '📍', camera: '📷', pressure: '🔵'
+  heart_rate: '💓', water_flow: '🚿', gps: '📍', camera: '📷', pressure: '🔵',
+  milk_meter: '🥛', feed_scale: '🌾', pond_thermometer: '🐟',
 }
+const SENSOR_TYPES = Object.keys(SENSOR_ICONS)
+/** These write Daily records (NUT-240..244): milk, feed, or a pond's water temperature, for what they are set to. */
+const RECORD_DEVICES = ['milk_meter', 'feed_scale', 'pond_thermometer']
+const isRecordDevice = (type: string | undefined) => RECORD_DEVICES.includes(String(type || ''))
+/** The units a record device may send (the server refuses others): never free text, or 5200 ml would be 5200 litres. */
+const DEVICE_UNITS: Record<string, string[]> = { milk_meter: ['L', 'kg', 'ml'], feed_scale: ['kg', 'g'], pond_thermometer: ['°C', '°F'] }
 
 const IoTSensorPage: React.FC = () => {
   const { t } = useTranslation()
@@ -34,10 +44,17 @@ const IoTSensorPage: React.FC = () => {
   const [editingSensor, setEditingSensor] = useState<IoTSensor | null>(null)
   const [deletingSensor, setDeletingSensor] = useState<IoTSensor | null>(null)
   const farmRole = useMyFarmRole(enterprises.find(en => en.id === selectedEnterpriseId))
-  const mayChange = mayChangeFarmRecords(farmRole)
+  // Devices belong to the farm: its owner or a manager adds, changes, connects or stops one (manage_farm on the server).
+  const mayChange = farmRole === 'owner' || farmRole === 'manager'
+  const [animals, setAnimals] = useState<Array<{ id: string; name: string }>>([])
+  const [groups, setGroups] = useState<Array<{ id: string; name: string }>>([])
+  const [feeds, setFeeds] = useState<Array<{ id: string; feedName: string }>>([])
+  const [keyShown, setKeyShown] = useState<{ sensorName: string; key: string; address: string } | null>(null)
+  const [stopping, setStopping] = useState<IoTSensor | null>(null)
+  const [busyId, setBusyId] = useState('')
   const sensorFields: SheetField[] = [
     { key: 'sensorName', label: t('iotSensors.sensorName'), type: 'text', required: true },
-    { key: 'sensorType', label: t('iotSensors.sensorType'), type: 'select', options: Object.keys(SENSOR_ICONS).map(st => ({ value: st, label: `${SENSOR_ICONS[st]} ${st.replace(/_/g, ' ')}` })) },
+    { key: 'sensorType', label: t('iotSensors.sensorType'), type: 'select', options: SENSOR_TYPES.map(st => ({ value: st, label: `${SENSOR_ICONS[st]} ${t('devices.types.' + st, { defaultValue: st.replace(/_/g, ' ') })}` })) },
     { key: 'status', label: t('common.status'), type: 'select', options: ['active', 'inactive', 'maintenance', 'offline'].map(s => ({ value: s, label: s })) },
     { key: 'minThreshold', label: t('iotSensors.minThreshold'), type: 'number' },
     { key: 'maxThreshold', label: t('iotSensors.maxThreshold'), type: 'number' },
@@ -51,7 +68,8 @@ const IoTSensorPage: React.FC = () => {
 
   const [formData, setFormData] = useState({
     sensorType: 'temperature', sensorName: '', serialNumber: '', manufacturer: '',
-    unit: '°C', minThreshold: '', maxThreshold: '', readingIntervalSeconds: '300'
+    unit: '°C', minThreshold: '', maxThreshold: '', readingIntervalSeconds: '300',
+    animalId: '', groupId: '', feedId: '', readingKind: 'per_reading',
   })
   const [readingForm, setReadingForm] = useState({ sensorId: '', value: '', unit: '' })
 
@@ -82,6 +100,41 @@ const IoTSensorPage: React.FC = () => {
   }
 
   useEffect(() => { fetchData() }, [selectedEnterpriseId])
+  useEffect(() => {
+    if (!selectedEnterpriseId) return
+    apiService.listEnterpriseAnimals(selectedEnterpriseId, { limit: 500 })
+      .then((r: any) => setAnimals((r?.data?.items || r?.data || []).map((a: any) => ({ id: a.id, name: a.name || a.tagNumber || a.tag_number || a.id }))))
+      .catch(() => setAnimals([]))
+    apiService.listAnimalGroups(selectedEnterpriseId, { limit: 200 })
+      .then((r: any) => setGroups((r?.data?.items || r?.data || []).map((g: any) => ({ id: g.id, name: g.name }))))
+      .catch(() => setGroups([]))
+    apiService.listFeeds(selectedEnterpriseId)
+      .then((r: any) => setFeeds((r?.data?.items || []).map((f: any) => ({ id: f.id, feedName: f.feedName }))))
+      .catch(() => setFeeds([]))
+  }, [selectedEnterpriseId])
+
+  const [replacing, setReplacing] = useState<IoTSensor | null>(null)
+  const connect = async (s: IoTSensor) => {
+    setReplacing(null)
+    setError(''); setSuccessMsg(''); setBusyId(s.id)
+    try {
+      const res = await apiService.issueDeviceKey(s.id)
+      setKeyShown({ sensorName: (s as any).sensor_name || s.sensorName, key: res.key, address: `${window.location.origin}${API_BASE_URL}/device-readings` })
+      fetchData()
+    } catch (err: any) { setError(userMessage(err, 'common.failedToSave')) }
+    finally { setBusyId('') }
+  }
+  const stopDevice = async () => {
+    if (!stopping) return
+    setError(''); setBusyId(stopping.id)
+    try {
+      await apiService.stopDevice(stopping.id)
+      setSuccessMsg(t('devices.stopped'))
+      setStopping(null)
+      fetchData()
+    } catch (err: any) { setError(userMessage(err, 'common.failedToSave')) }
+    finally { setBusyId('') }
+  }
 
   const fetchReadings = async (sensorId: string) => {
     setSelectedSensor(sensorId)
@@ -103,10 +156,16 @@ const IoTSensorPage: React.FC = () => {
         minThreshold: formData.minThreshold ? parseFloat(formData.minThreshold) : undefined,
         maxThreshold: formData.maxThreshold ? parseFloat(formData.maxThreshold) : undefined,
         readingIntervalSeconds: parseInt(formData.readingIntervalSeconds) || 300,
+        ...(isRecordDevice(formData.sensorType) ? {
+          animalId: formData.sensorType === 'milk_meter' ? formData.animalId || undefined : undefined,
+          groupId: formData.groupId || undefined,
+          feedId: formData.sensorType === 'feed_scale' ? formData.feedId || undefined : undefined,
+          readingKind: formData.sensorType === 'milk_meter' ? formData.readingKind : 'per_reading',
+        } : {}),
       })
       setSuccessMsg(t('iotSensors.sensorRegistered'))
       setShowForm(false)
-      setFormData({ sensorType: 'temperature', sensorName: '', serialNumber: '', manufacturer: '', unit: '°C', minThreshold: '', maxThreshold: '', readingIntervalSeconds: '300' })
+      setFormData({ sensorType: 'temperature', sensorName: '', serialNumber: '', manufacturer: '', unit: '°C', minThreshold: '', maxThreshold: '', readingIntervalSeconds: '300', animalId: '', groupId: '', feedId: '', readingKind: 'per_reading' })
       fetchData()
     } catch (err: any) { setError(userMessage(err, 'common.failedToSave')) }
   }
@@ -245,9 +304,12 @@ const IoTSensorPage: React.FC = () => {
           {tab === 'sensors' && (
             <div>
               <div className="section-toolbar">
-                <button className="btn-primary" onClick={() => setShowForm(!showForm)}>{showForm ? t('common.cancel') : t('iotSensors.registerSensor')}</button>
-                <button className="btn-secondary" onClick={() => setShowReadingForm(!showReadingForm)}>{showReadingForm ? t('common.cancel') : t('iotSensors.recordReading')}</button>
+                {mayChange && <button className="btn-primary" onClick={() => setShowForm(!showForm)}>{showForm ? t('common.cancel') : t('iotSensors.registerSensor')}</button>}
+                {sensors.some(s => !isRecordDevice((s as any).sensor_type || s.sensorType)) && (
+                  <button className="btn-secondary" onClick={() => setShowReadingForm(!showReadingForm)}>{showReadingForm ? t('common.cancel') : t('iotSensors.recordReading')}</button>
+                )}
               </div>
+              <p className="fd-hint">{mayChange ? t('devices.intro') : t('devices.ownerOnly')}</p>
 
               {showForm && <div className="edit-form-overlay" onClick={() => { setShowForm(false) }} />}
               {showForm && (
@@ -255,20 +317,75 @@ const IoTSensorPage: React.FC = () => {
                 <form className="module-form" onSubmit={handleCreateSensor}>
                   <div className="form-grid">
                     <div className="form-group"><label>{t('iotSensors.sensorType')} *</label>
-                      <select value={formData.sensorType} onChange={e => setFormData({ ...formData, sensorType: e.target.value })}>
-                        {['temperature', 'humidity', 'weight', 'activity', 'air_quality', 'heart_rate', 'water_flow', 'gps', 'camera', 'pressure'].map(st => (
-                          <option key={st} value={st}>{SENSOR_ICONS[st]} {st.replace(/_/g, ' ')}</option>
+                      <select value={formData.sensorType} onChange={e => setFormData({ ...formData, sensorType: e.target.value, unit: DEVICE_UNITS[e.target.value]?.[0] ?? (e.target.value === 'temperature' ? '°C' : ''), readingKind: 'per_reading' })}>
+                        {SENSOR_TYPES.map(st => (
+                          <option key={st} value={st}>{SENSOR_ICONS[st]} {t('devices.types.' + st, { defaultValue: st.replace(/_/g, ' ') })}</option>
                         ))}
                       </select>
                     </div>
                     <div className="form-group"><label>{t('iotSensors.sensorName')} *</label><input required value={formData.sensorName} onChange={e => setFormData({ ...formData, sensorName: e.target.value })} /></div>
                     <div className="form-group"><label>{t('iotSensors.serialNumber')}</label><input value={formData.serialNumber} onChange={e => setFormData({ ...formData, serialNumber: e.target.value })} /></div>
                     <div className="form-group"><label>{t('iotSensors.manufacturer')}</label><input value={formData.manufacturer} onChange={e => setFormData({ ...formData, manufacturer: e.target.value })} /></div>
-                    <div className="form-group"><label>{t('iotSensors.unit')}</label><input value={formData.unit} onChange={e => setFormData({ ...formData, unit: e.target.value })} /></div>
+                    <div className="form-group"><label htmlFor="dev-unit">{t('iotSensors.unit')}</label>
+                      {DEVICE_UNITS[formData.sensorType]
+                        ? <select id="dev-unit" value={formData.unit} onChange={e => setFormData({ ...formData, unit: e.target.value })}>
+                            {DEVICE_UNITS[formData.sensorType].map(u => <option key={u} value={u}>{u}</option>)}
+                          </select>
+                        : <input id="dev-unit" value={formData.unit} onChange={e => setFormData({ ...formData, unit: e.target.value })} />}
+                    </div>
                     <div className="form-group"><label>{t('iotSensors.minThreshold')}</label><input type="number" inputMode="decimal" step="0.01" value={formData.minThreshold} onChange={e => setFormData({ ...formData, minThreshold: e.target.value })} /></div>
                     <div className="form-group"><label>{t('iotSensors.maxThreshold')}</label><input type="number" inputMode="decimal" step="0.01" value={formData.maxThreshold} onChange={e => setFormData({ ...formData, maxThreshold: e.target.value })} /></div>
                     <div className="form-group"><label>{t('iotSensors.readingInterval')}</label><input type="number" inputMode="decimal" value={formData.readingIntervalSeconds} onChange={e => setFormData({ ...formData, readingIntervalSeconds: e.target.value })} /></div>
+                    {formData.sensorType === 'milk_meter' && (
+                      <>
+                        <div className="form-group"><label htmlFor="dev-animal">{t('devices.whichAnimal')}</label>
+                          <select id="dev-animal" value={formData.animalId} onChange={e => setFormData({ ...formData, animalId: e.target.value, groupId: e.target.value ? '' : formData.groupId })}>
+                            <option value="">{t('devices.noneChosen')}</option>
+                            {animals.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+                          </select>
+                        </div>
+                        <div className="form-group"><label htmlFor="dev-group">{t('devices.orWhichGroup')}</label>
+                          <select id="dev-group" value={formData.groupId} onChange={e => setFormData({ ...formData, groupId: e.target.value, animalId: e.target.value ? '' : formData.animalId })}>
+                            <option value="">{t('devices.noneChosen')}</option>
+                            {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
+                          </select>
+                        </div>
+                      </>
+                    )}
+                    {formData.sensorType === 'feed_scale' && (
+                      <>
+                        <div className="form-group"><label htmlFor="dev-feed">{t('devices.whichFeed')} *</label>
+                          <select id="dev-feed" required value={formData.feedId} onChange={e => setFormData({ ...formData, feedId: e.target.value })}>
+                            <option value="">{t('devices.noneChosen')}</option>
+                            {feeds.map(f => <option key={f.id} value={f.id}>{f.feedName}</option>)}
+                          </select>
+                        </div>
+                        <div className="form-group"><label htmlFor="dev-feed-group">{t('devices.feedForGroup')}</label>
+                          <select id="dev-feed-group" value={formData.groupId} onChange={e => setFormData({ ...formData, groupId: e.target.value })}>
+                            <option value="">{t('devices.wholeFarm')}</option>
+                            {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
+                          </select>
+                        </div>
+                      </>
+                    )}
+                    {formData.sensorType === 'pond_thermometer' && (
+                      <div className="form-group"><label htmlFor="dev-pond">{t('devices.whichPond')} *</label>
+                        <select id="dev-pond" required value={formData.groupId} onChange={e => setFormData({ ...formData, groupId: e.target.value })}>
+                          <option value="">{t('devices.noneChosen')}</option>
+                          {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
+                        </select>
+                      </div>
+                    )}
+                    {formData.sensorType === 'milk_meter' && (
+                      <div className="form-group"><label htmlFor="dev-kind">{t('devices.readingKind')}</label>
+                        <select id="dev-kind" value={formData.readingKind} onChange={e => setFormData({ ...formData, readingKind: e.target.value })}>
+                          <option value="per_reading">{t('devices.kinds.per_reading')}</option>
+                          <option value="running_total">{t('devices.kinds.running_total')}</option>
+                        </select>
+                      </div>
+                    )}
                   </div>
+                  {isRecordDevice(formData.sensorType) && <p className="fd-hint">{t(formData.sensorType === 'pond_thermometer' ? 'devices.pondHint' : 'devices.recordsHint')}</p>}
                   <button type="submit" className="btn-primary">{t('iotSensors.registerSensor')}</button>
                 </form>
                 </div>
@@ -280,7 +397,7 @@ const IoTSensorPage: React.FC = () => {
                     <div className="form-group"><label>{t('iotSensors.sensor')} *</label>
                       <select required value={readingForm.sensorId} onChange={e => setReadingForm({ ...readingForm, sensorId: e.target.value })}>
                         <option value="">{t('iotSensors.selectSensor')}</option>
-                        {sensors.map(s => <option key={s.id} value={s.id}>{(s as any).sensor_name || s.sensorName} ({(s as any).sensor_type || s.sensorType})</option>)}
+                        {sensors.filter(s => !isRecordDevice((s as any).sensor_type || s.sensorType)).map(s => <option key={s.id} value={s.id}>{(s as any).sensor_name || s.sensorName} ({(s as any).sensor_type || s.sensorType})</option>)}
                       </select>
                     </div>
                     <div className="form-group"><label>{t('iotSensors.value')} *</label><input required type="number" inputMode="decimal" step="0.01" value={readingForm.value} onChange={e => setReadingForm({ ...readingForm, value: e.target.value })} /></div>
@@ -306,10 +423,20 @@ const IoTSensorPage: React.FC = () => {
                       <div className="card-stats">
                         {(s as any).serial_number && <div>SN: {(s as any).serial_number}</div>}
                         {sBat != null && <div>🔋 {sBat}%</div>}
+                        {isRecordDevice(sType) && (
+                          <div>{t('devices.measures', { what: (s as any).animal_name || (s as any).group_name || (s as any).feed_name || '-' })}{(s as any).feed_name && (s as any).group_name ? ` · ${(s as any).group_name}` : ''}</div>
+                        )}
+                        {(s as any).has_key && <div><span className="fd-tag fd-tag--device">{t('devices.connected')}</span></div>}
                         {((s as any).last_reading_at || s.lastReadingAt) && <div>Last: {new Date((s as any).last_reading_at || s.lastReadingAt!).toLocaleString(appLocale())}</div>}
                       </div>
                       <div className="card-footer">
                         <button className="btn-sm" onClick={() => fetchReadings(s.id)}>{t('iotSensors.viewReadings')}</button>
+                        {mayChange && (
+                          <button className="btn-sm" disabled={busyId === s.id} onClick={() => ((s as any).has_key ? setReplacing(s) : connect(s))}>
+                            {(s as any).has_key ? t('devices.replaceKey') : t('devices.connect')}
+                          </button>
+                        )}
+                        {mayChange && (s as any).has_key && <button className="btn-sm" disabled={busyId === s.id} onClick={() => setStopping(s)}>{t('devices.stop')}</button>}
                         {mayChange && <RowActions name={sName} onEdit={() => setEditingSensor(s)} onDelete={() => setDeletingSensor(s)} />}
                       </div>
                     </div>
@@ -350,6 +477,26 @@ const IoTSensorPage: React.FC = () => {
         </>
       )}
 
+      <BottomSheet open={!!keyShown} title={t('devices.keyTitle', { name: keyShown?.sensorName || '' })} onClose={() => setKeyShown(null)}>
+        <p>{t('devices.keyOnce')}</p>
+        <p><strong>{t('devices.keyLabel')}</strong></p>
+        <div className="fd-key">{keyShown?.key}</div>
+        <p><strong>{t('devices.addressLabel')}</strong></p>
+        <div className="fd-key">{keyShown?.address}</div>
+        <p className="fd-hint">{t('devices.howToSend')}</p>
+        <div className="fd-row">
+          <button type="button" className="btn btn-secondary" onClick={() => { void navigator.clipboard?.writeText(keyShown?.key || ''); setSuccessMsg(t('devices.copied')) }}>{t('devices.copyKey')}</button>
+          <button type="button" className="btn btn-primary" onClick={() => setKeyShown(null)}>{t('devices.done')}</button>
+        </div>
+      </BottomSheet>
+      <BottomSheet open={!!replacing} title={t('devices.replaceTitle', { name: (replacing as any)?.sensor_name || replacing?.sensorName || '' })} onClose={() => setReplacing(null)}>
+        <p>{t('devices.replaceBody')}</p>
+        <button type="button" className="btn btn-primary" disabled={!!busyId} onClick={() => replacing && connect(replacing)}>{t('devices.replaceKey')}</button>
+      </BottomSheet>
+      <BottomSheet open={!!stopping} title={t('devices.stopTitle', { name: (stopping as any)?.sensor_name || stopping?.sensorName || '' })} onClose={() => setStopping(null)}>
+        <p>{t('devices.stopBody')}</p>
+        <button type="button" className="btn btn-danger" disabled={!!busyId} onClick={stopDevice}>{t('devices.stop')}</button>
+      </BottomSheet>
       <EditFieldsSheet
         open={!!editingSensor}
         title={t('recordActions.iot.editSensor')}
