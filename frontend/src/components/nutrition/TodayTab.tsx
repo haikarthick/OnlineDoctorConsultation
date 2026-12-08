@@ -181,7 +181,7 @@ const LogFoodSheet: React.FC<{ animalId: string; animalName: string; log: Return
         <ChipSelect label={t('nutrition.today.whatKind')} variant="segmented" value={mode} onChange={setMode}
           options={[{ value: 'meal', label: t('nutrition.today.meal') }, { value: 'treat', label: t('nutrition.today.treat') }]} />
         {assist && (
-          <FeedAssist available send={input => apiService.petFeedDraft(animalId, input)} onDraft={d => {
+          <FeedAssist available consent={t('nutrition.today.assistConsent')} send={input => apiService.petFeedDraft(animalId, input)} onDraft={d => {
             if (d.label) setLabel(d.label)
             if (d.grams) setGrams(String(d.grams))
             setMarks({ label: d.label ? 'filled' : 'missing', grams: d.grams ? 'filled' : 'missing' })

@@ -23,10 +23,12 @@ interface Props {
   available?: boolean
   /** Fills the entry. The person still checks it and taps Save. */
   onDraft: (draft: Draft) => void
+  /** What the person agrees to send; the pet screen sends no farm feed names. */
+  consent?: string
 }
 
 /** "Scan label" and "Speak" above the feed entry (NUT-081). Shown only when an admin has switched it on. */
-export const FeedAssist: React.FC<Props> = ({ enterpriseId, send: sendDraft, available: known, onDraft }) => {
+export const FeedAssist: React.FC<Props> = ({ enterpriseId, send: sendDraft, available: known, onDraft, consent }) => {
   const { t, i18n } = useTranslation()
   const input = useRef<HTMLInputElement>(null)
   const recorder = useRef<MediaRecorder | null>(null)
@@ -91,7 +93,7 @@ export const FeedAssist: React.FC<Props> = ({ enterpriseId, send: sendDraft, ava
     <div className="record-sheet">
       <label className="newborn-toggle">
         <input type="checkbox" checked={agreed} onChange={e => setAgreed(e.target.checked)} />
-        <span>{t('farmRecords.assist.consent')}</span>
+        <span>{consent || t('farmRecords.assist.consent')}</span>
       </label>
       <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" capture="environment" hidden aria-label={t('farmRecords.assist.scan')}
         onChange={async e => {

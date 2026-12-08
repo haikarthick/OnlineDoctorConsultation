@@ -1748,6 +1748,7 @@ async function http(method, url, body, token, extra) {
         await http('POST', `${apiBase}/auth/register`, { firstName: 'Conn', lastName: 'Verify', email, phone: `9${String(seq++).padStart(9, '0')}`,
           password: 'Password1', confirmPassword: 'Password1', role: 'pet_owner', acceptTerms: true });
         if (role === 'admin') psql('verifydb', `SET search_path TO ${SCHEMA}, public; UPDATE users SET role = 'admin', account_status = 'active', is_active = true WHERE email = '${email}';`);
+        if (role === 'veterinarian') psql('verifydb', `SET search_path TO ${SCHEMA}, public; UPDATE users SET role = 'veterinarian', account_status = 'active', is_active = true WHERE email = '${email}';`);
         return (await http('POST', `${apiBase}/auth/login`, { email, password: 'Password1' })).json?.data?.token;
       };
       const msgOf = (r) => r.json?.message || r.json?.error?.message || '';
@@ -1923,6 +1924,17 @@ async function http(method, url, body, token, extra) {
             const saved = await http('POST', `${apiBase}/nutrition/groups/${herd}/ration`, { milkLitresPerDay: 8, avgWeightKg: 400,
               feeds: feeds.map((c, i) => ({ ingredientId: code[c], pricePerKg: [2, 6, 25, 45, 80][i] })) }, farmer);
             if (saved.status >= 300) problems.push(`save the herd ration: HTTP ${saved.status} ${msgOf(saved).slice(0, 100)}`);
+            // J6.4: a waiting herd is listed for its farm vet and the admin, not for an unrelated vet, and not once deleted.
+            const farmVet = await signUp('veterinarian'); const otherVet = await signUp('veterinarian');
+            const claim = JSON.parse(Buffer.from(String(farmVet).split('.')[1], 'base64url').toString());
+            psql('verifydb', `SET search_path TO ${SCHEMA}, public; INSERT INTO enterprise_members (enterprise_id, user_id, role) VALUES ('${ent}', '${claim.userId || claim.id || claim.sub}', 'farm_vet');`);
+            const lists = async (tok) => ((await http('GET', `${apiBase}/nutrition/herd-reviews`, null, tok)).json?.data?.items || []).some(x => x.groupId === herd);
+            if (!(await lists(farmVet))) problems.push('the farm vet does not see the herd waiting for a check');
+            if (!(await lists(admin))) problems.push('the admin does not see the herd waiting for a check');
+            if (await lists(otherVet)) problems.push('an unrelated vet sees another farm\'s herd');
+            psql('verifydb', `SET search_path TO ${SCHEMA}, public; UPDATE animal_groups SET is_active = false WHERE id = '${herd}';`);
+            if (await lists(farmVet)) problems.push('a deleted herd is still listed for a check');
+            psql('verifydb', `SET search_path TO ${SCHEMA}, public; UPDATE animal_groups SET is_active = true WHERE id = '${herd}'; DELETE FROM enterprise_members WHERE enterprise_id = '${ent}' AND user_id = '${claim.userId || claim.id || claim.sub}';`);
             const member = await http('GET', `${apiBase}/nutrition/animals/${cow}`, null, farmer);
             if (!member.json?.data?.herdPlan?.id || !member.json?.data?.herdName) problems.push(`the herd's ration is not shown on a member animal (HTTP ${member.status})`);
             // NUT-179: feed recorded for the herd well below its saved ration raises the herd alert; feeding to the ration closes it

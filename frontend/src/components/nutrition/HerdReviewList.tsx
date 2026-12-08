@@ -8,7 +8,7 @@ import HerdRationCard from './HerdRationCard'
 interface Herd { groupId: string; name: string; species: string }
 
 /** The herd half of the vet's review list (J6.4): each opens the same herd ration card used everywhere else. */
-const HerdReviewList: React.FC = () => {
+const HerdReviewList: React.FC<{ search: string; kind: string; onCount: (n: number) => void }> = ({ search, kind, onCount }) => {
   const { t } = useTranslation()
   const { speciesIcon } = useMasterData()
   const [herds, setHerds] = useState<Herd[]>([])
@@ -19,12 +19,16 @@ const HerdReviewList: React.FC = () => {
   }, [])
   useEffect(() => { load() }, [load])
 
-  if (!herds.length && !open) return null
+  const shown = herds.filter(h => (!kind || h.species === kind) && h.name.toLowerCase().includes(search.toLowerCase()))
+  useEffect(() => { onCount(shown.length) }, [shown.length, onCount])
+  useEffect(() => () => onCount(0), [onCount])
+
+  if (!shown.length && !open) return null
   return (
     <section aria-label={t('nutrition.queue.herds')}>
       <h3 className="nutri-card-title">{t('nutrition.queue.herds')}</h3>
       <ul className="nutri-list">
-        {herds.map(h => (
+        {shown.map(h => (
           <li key={h.groupId} className="nutri-list-row">
             <span className="nutri-list-main"><span aria-hidden="true">{speciesIcon(h.species)}</span> {h.name}</span>
             <button type="button" className="btn btn-secondary btn-sm" onClick={() => setOpen(h)}>{t('nutrition.queue.openHerd')}</button>

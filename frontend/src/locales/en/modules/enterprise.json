@@ -559,7 +559,9 @@
       "packed": "Packed",
       "dispatched": "Dispatched",
       "delivered": "Delivered"
-    }
+    },
+    "noFarm": "You are not on any farm yet. Ask a farm owner or manager to invite you to their farm team. A farm you own shows here once you add it.",
+    "farmsFailed": "We could not load your farms. Check your connection and reload the page."
   },
   "genomicLineage": {
     "pageTitle": "🧬 Genomic Lineage & Genetic Diversity",

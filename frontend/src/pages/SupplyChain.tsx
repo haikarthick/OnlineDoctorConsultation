@@ -25,6 +25,7 @@ const SupplyChainPage: React.FC = () => {
 
   const [enterprises, setEnterprises] = useState<Enterprise[]>([])
   const [selectedEnterpriseId, setSelectedEnterpriseId] = useState('')
+  const [noFarm, setNoFarm] = useState(false)
   const [batches, setBatches] = useState<ProductBatch[]>([])
   const [events, setEvents] = useState<TraceabilityEvent[]>([])
   const [sharingBatchId, setSharingBatchId] = useState<string | null>(null)
@@ -71,8 +72,9 @@ const SupplyChainPage: React.FC = () => {
         const res = await apiService.listEnterprises({ limit: 100 })
         const items = res.data?.items || []
         setEnterprises(items)
+        setNoFarm(items.length === 0)
         if (items.length === 1) setSelectedEnterpriseId(items[0].id)
-      } catch { setEnterprises([]) }
+      } catch (err) { setError(userMessage(err, 'supplyChain.farmsFailed')) }
     }
     f()
   }, [])
@@ -158,7 +160,7 @@ const SupplyChainPage: React.FC = () => {
       </div>
 
       {!selectedEnterpriseId ? (
-        <div className="empty-state">{t('supplyChain.selectEnterprise')}</div>
+        <div className="empty-state">{t(noFarm ? 'supplyChain.noFarm' : 'supplyChain.selectEnterprise')}</div>
       ) : loading ? (
         <div className="loading-spinner">{t('supplyChain.loading')}</div>
       ) : (

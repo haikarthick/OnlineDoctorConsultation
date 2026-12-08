@@ -42,6 +42,7 @@ const Nutrition: React.FC = () => {
   const [risk, setRisk] = useState<'' | 'flagged'>('')
   const [kind, setKind] = useState('')
   const [kinds, setKinds] = useState<string[]>([])
+  const [herdCount, setHerdCount] = useState(0)
   const [rows, setRows] = useState<Row[]>([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -122,9 +123,9 @@ const Nutrition: React.FC = () => {
           )}
         </>
       )}
-      {filter === 'to_review' && <HerdReviewList />}
+      {filter === 'to_review' && !age && !risk && <HerdReviewList search={query} kind={kind} onCount={setHerdCount} />}
       {error && <div className="alert alert-error" role="alert">{error}</div>}
-      {!loading && rows.length === 0 && !error && (
+      {!loading && rows.length === 0 && herdCount === 0 && !error && (
         <div className="empty-state">
           <div className="empty-icon">🐾</div>
           <p>{query || filter !== 'all' ? t('nutrition.page.noMatch') : t(user?.role === 'veterinarian' ? 'nutrition.page.emptyVet' : 'nutrition.page.empty')}</p>

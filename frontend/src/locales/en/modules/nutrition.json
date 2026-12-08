@@ -220,7 +220,8 @@
       "amount": "Amount",
       "energy": "Energy (if known)",
       "energyHint": "Leave empty if you don't know - we work it out when the food has a known value.",
-      "save": "Save"
+      "save": "Save",
+      "assistConsent": "I agree to send this photo or voice note to an AI service, to fill in this entry."
     },
     "flags": {
       "title": "Needs attention",

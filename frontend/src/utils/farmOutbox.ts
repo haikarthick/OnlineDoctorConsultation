@@ -81,6 +81,15 @@ export function retryConfirmed(userId: string, id: string): void {
   write(userId, getOutbox(userId).map(i => (i.id === id ? { ...i, error: undefined, payload: { ...i.payload, confirmWithdrawal: true } } : i)))
 }
 
+// Another tab changed a queue: forget the copy held here, so this tab never writes an older list over a newer one.
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', e => {
+    if (e.key !== null && !e.key.startsWith('farmOutbox:v1:')) return
+    cache = null
+    listeners.forEach(l => l())
+  })
+}
+
 let flushing = false
 const sentListeners = new Set<() => void>()
 /** Called after waiting entries reached the server, whichever screen sent them. */

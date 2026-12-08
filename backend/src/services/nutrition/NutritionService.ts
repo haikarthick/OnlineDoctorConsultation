@@ -989,7 +989,7 @@ class NutritionService {
    * one access rule - no second scope. Feed cost today is the cost stored on today's feed records of the caller's farms.
    */
   async summary(caller: Caller): Promise<{ total: number; attention: number; toReview: number; noPlan: number; feedCostToday: number | null }> {
-    const [all, attention, toReview, noPlan, cost] = await Promise.all([
+    const [all, attention, toReview, noPlan, cost, herds] = await Promise.all([
       this.listAnimals(caller, { limit: 1 }),
       this.listAnimals(caller, { filter: 'attention', limit: 1 }),
       this.listAnimals(caller, { filter: 'to_review', limit: 1 }),
@@ -999,9 +999,10 @@ class NutritionService {
           WHERE r.record_type = 'feed' AND r.record_date = app_today()
             AND r.enterprise_id IN (SELECT id FROM enterprises WHERE owner_id = $1
                                     UNION SELECT enterprise_id FROM enterprise_members WHERE user_id = $1 AND is_active = true)`, [caller.userId]),
+      this.herdReviews(caller),
     ]);
     return {
-      total: all.total, attention: attention.total, toReview: toReview.total, noPlan: noPlan.total,
+      total: all.total, attention: attention.total, toReview: toReview.total + herds.length, noPlan: noPlan.total,
       feedCostToday: Number(cost.rows[0]?.n) > 0 ? Math.round(Number(cost.rows[0].cost || 0) * 100) / 100 : null,
     };
   }
@@ -1036,9 +1037,16 @@ class NutritionService {
   async herdReviews(caller: Caller): Promise<Array<{ groupId: string; name: string; species: string }>> {
     const roles = [caller.role, ...(caller.roles || [])];
     if (!roles.includes('veterinarian') && !roles.includes('admin')) return [];
+    // Narrowed to this person's possible herds BEFORE the limit, so other farms' herds cannot push theirs off the list.
     const r = await database.query(
       `SELECT DISTINCT g.id, g.name, g.species FROM nutrition_plans p JOIN animal_groups g ON g.id = p.group_id
-        WHERE p.status IN ('active', 'draft') AND p.validation = 'suggested' ORDER BY g.name LIMIT 200`);
+        WHERE p.status IN ('active', 'draft') AND p.validation = 'suggested' AND g.is_active = true
+          AND ($2::boolean
+               OR g.enterprise_id IN (SELECT id FROM enterprises WHERE owner_id = $1
+                                      UNION SELECT enterprise_id FROM enterprise_members WHERE user_id = $1 AND is_active = true)
+               OR g.id IN (SELECT group_id FROM bookings WHERE veterinarian_id = $1 AND group_id IS NOT NULL
+                           UNION SELECT group_id FROM consultations WHERE veterinarian_id = $1 AND group_id IS NOT NULL))
+        ORDER BY g.name LIMIT 200`, [caller.userId, roles.includes('admin')]);
     const mine = await Promise.all(r.rows.map(async (g: any) => ((await AnimalAccessService.checkGroup(caller, g.id, 'read')).allowed ? g : null)));
     return mine.filter(Boolean).map((g: any) => ({ groupId: g.id, name: g.name, species: g.species }));
   }
