@@ -200,32 +200,7 @@ router.put('/auth/profile', authMiddleware, asyncHandler(async (req: Request, re
 router.post('/consultations', authMiddleware, validateBody(createConsultationSchema), asyncHandler(async (req: Request, res: Response) => {
   res.on('finish', () => { if (res.statusCode < 300) { const r = req as AuthRequest; if (r.userId) emitDataRefresh(r.userId, 'consultations'); emitRoleRefresh('admin', 'consultations') } })
 
-  // Payment enforcement (§4.2 rule 4): booking-linked consultations require a
-  // completed payment when the payment module is enabled. Replaces the old
-  // fail-open 'failed'-only check.
-  if (req.body.bookingId) {
-    try {
-      const PaymentModuleConfig = (await import('../services/payment/PaymentModuleConfig')).default;
-      if (await PaymentModuleConfig.isEnabled()) {
-        const PaymentOrchestrator = (await import('../services/payment/PaymentOrchestrator')).default;
-        const paid = await PaymentOrchestrator.isBookingPaid(req.body.bookingId);
-        if (!paid) {
-          return res.status(402).json({ success: false, error: 'Payment for this booking has not been completed. Please complete payment before starting the consultation.' });
-        }
-      } else {
-        const paymentCheck = await database.query(
-          `SELECT id, status FROM payments WHERE booking_id = $1 ORDER BY created_at DESC LIMIT 1`,
-          [req.body.bookingId]
-        );
-        if (paymentCheck.rows.length > 0 && paymentCheck.rows[0].status === 'failed') {
-          return res.status(402).json({ success: false, error: 'Payment for this booking has failed. Please complete payment before starting the consultation.' });
-        }
-      }
-    } catch (payErr) {
-      logger.warn('Payment check failed (non-blocking)', { bookingId: req.body.bookingId, error: payErr });
-    }
-  }
-
+  // Payment for a booking-linked consultation is checked inside createConsultation, after the appointment checks.
   await ConsultationController.createConsultation(req, res)
 }));
 router.get('/consultations', authMiddleware, asyncHandler((req: Request, res: Response) => ConsultationController.listConsultations(req, res)));

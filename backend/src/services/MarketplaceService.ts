@@ -39,7 +39,10 @@ function stripSensitive(row: any, requestingUserId?: string, isAdmin = false) {
     row.map_lat = Math.round(+row.latitude * 100) / 100;
     row.map_lng = Math.round(+row.longitude * 100) / 100;
   }
+  // TEC-10: a reported video waits for an admin; buyers see the listing without it.
+  if (row.video_checking && !isOwner && !isAdmin) row.video_url = null;
   if (!isOwner && !isAdmin) {
+    delete row.video_checking;
     delete row.admin_notes;
     delete row.rejection_reason;
     delete row.latitude;
@@ -395,10 +398,18 @@ class MarketplaceService {
     if (isAdmin && data.breederVerified !== undefined) { sets.push(`breeder_verified = $${idx++}`); vals.push(data.breederVerified); }
     if (data.images) { sets.push(`images = $${idx++}`); vals.push(JSON.stringify(data.images)); }
     if (data.tags) { sets.push(`tags = $${idx++}`); vals.push(JSON.stringify(data.tags)); }
+    // A new or removed video ends a check of the old one (TEC-10); a new video is checked again only if it is reported.
+    const videoChanged = data.videoUrl !== undefined && (data.videoUrl || null) !== (existing.rows[0].video_url || null);
     if (data.videoUrl !== undefined) { sets.push(`video_url = $${idx++}`); vals.push(data.videoUrl || null); }
+    if (videoChanged) sets.push('video_checking = false');
     if (sets.length === 0) return null;
     sets.push('updated_at = NOW()'); vals.push(id);
     await pool.query(`UPDATE marketplace_listings SET ${sets.join(', ')} WHERE id = $${idx}`, vals);
+    if (videoChanged) {
+      await pool.query(
+        `UPDATE marketplace_reports SET status = 'dismissed', resolution = 'The seller replaced the video', resolved_at = NOW(), updated_at = NOW()
+          WHERE listing_id = $1 AND reason = 'video' AND status IN ('open', 'reviewing')`, [id]);
+    }
     const result = await pool.query('SELECT * FROM marketplace_listings WHERE id = $1', [id]);
 
     // Clean up Cloudinary assets dropped by this edit (removed photos, a replaced/removed
@@ -880,7 +891,7 @@ class MarketplaceService {
                  l.species, l.breed, l.animal_age_months, l.animal_weight_kg, l.gender, l.animal_class,
                  l.lactation_number, l.daily_milk_yield, l.pregnancy_status, l.pregnancy_month,
                  l.vaccination_status, l.health_certificate, l.listing_tier, l.is_hot_deal,
-                 l.video_url, l.auction_end_time, l.views_count, l.created_at, l.status,
+                 CASE WHEN l.video_checking THEN NULL ELSE l.video_url END AS video_url, l.auction_end_time, l.views_count, l.created_at, l.status,
                  l.seller_type, l.breeder_verified, l.welfare_attestation,
                  u.first_name as seller_name, l.location as seller_location,
                  a.unique_id as animal_unique_id,
@@ -919,7 +930,7 @@ class MarketplaceService {
               l.species, l.breed, l.animal_age_months, l.animal_weight_kg, l.gender,
               l.lactation_number, l.daily_milk_yield, l.pregnancy_status, l.pregnancy_month,
               l.vaccination_status, l.health_certificate, l.listing_tier, l.is_hot_deal,
-              l.video_url, l.auction_end_time, l.reserve_price, l.views_count, l.created_at, l.status,
+              CASE WHEN l.video_checking THEN NULL ELSE l.video_url END AS video_url, l.auction_end_time, l.reserve_price, l.views_count, l.created_at, l.status,
               l.seller_type, l.breeder_verified, l.welfare_attestation,
               l.state, l.district,
               ROUND(l.latitude::numeric, 2) as map_lat, ROUND(l.longitude::numeric, 2) as map_lng,

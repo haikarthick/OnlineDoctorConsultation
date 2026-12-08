@@ -63,6 +63,13 @@ export const TodayTab: React.FC<Props> = ({ data, onChanged }) => {
 
   return (
     <div className="nutri-tab">
+      {(data.recalls || []).map(r => (
+        <div key={r.id} className="alert alert-error" role="alert">
+          <strong>{t('nutrition.recall.title', { product: r.product })}</strong>
+          <p>{t(r.batches ? 'nutrition.recall.batchBody' : 'nutrition.recall.body', { product: r.product, batches: r.batches, date: r.lastFedOn })}</p>
+          <p>{t('nutrition.recall.why', { reason: r.reason })}</p>
+        </div>
+      ))}
       {data.flags.length > 0 && <FlagList flags={data.flags} canAct={data.permissions.canWrite} onChanged={onChanged} />}
       <FarmOutboxBanner items={feeding.outbox.items} waiting={feeding.outbox.waiting} onSendNow={() => { void feeding.outbox.flush() }} onDiscard={feeding.outbox.discard} onRetry={feeding.outbox.retry} />
       {queued && <p className="nutri-note is-warning" role="status">{feeding.queuedMessage}</p>}

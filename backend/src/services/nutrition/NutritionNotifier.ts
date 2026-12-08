@@ -97,6 +97,20 @@ class NutritionNotifier {
     } catch (err: any) { logger.warn('Nutrition alert notification failed', { error: err.message }); }
   }
 
+  /** A pet food the animal was fed is recalled (NUT-089): the owner and farm team are told once per recall and animal. */
+  async recallFound(animalId: string, recall: { id: string; product: string; batches: string | null }): Promise<number> {
+    try {
+      const info = await this.subjectInfo({ animalId });
+      if (!info) return 0;
+      const params = { name: info.name, product: recall.product, batches: recall.batches || '-' };
+      return await this.send([...(info.ownerId ? [info.ownerId] : []), ...(await this.farmPeople(info.enterpriseId))], `nutrition-recall:${recall.id}:${animalId}`,
+        `Food recall: ${recall.product}`,
+        `${info.name} was fed ${recall.product}, which is recalled${recall.batches ? ` (batch ${recall.batches})` : ''}. Stop feeding it and contact the shop or your vet. Open Nutrition for details.`,
+        { type: 'nutrition_recall', animalId, enterpriseId: info.enterpriseId || null, recallId: recall.id,
+          i18n: { title: { code: 'NOTIF_NUT_RECALL_TITLE', params }, body: { code: recall.batches ? 'NOTIF_NUT_RECALL_BATCH_BODY' : 'NOTIF_NUT_RECALL_BODY', params } } });
+    } catch (err: any) { logger.warn('Recall notification failed', { error: err.message }); return 0; }
+  }
+
   /** A vet declined a plan: the owner / farm team are told, and what to do next. Never blocks the decline. */
   async planDeclined(subject: Subject, planId: string, wasInUse: boolean): Promise<void> {
     try {

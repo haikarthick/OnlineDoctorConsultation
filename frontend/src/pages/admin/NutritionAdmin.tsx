@@ -10,7 +10,7 @@ import { BottomSheet } from '../../components/mobile/BottomSheet'
 import { ChipSelect } from '../../components/mobile/ChipSelect'
 import { SaveState } from '../../components/mobile/SaveState'
 
-type Tab = 'species' | 'factors' | 'foods' | 'unsafe' | 'sets' | 'curves' | 'usage'
+type Tab = 'species' | 'factors' | 'foods' | 'unsafe' | 'recalls' | 'sets' | 'curves' | 'usage'
 const MODELS = ['companion_energy', 'ruminant_dm', 'monogastric_spec', 'aqua_biomass', 'equine_dm', 'guidance_only'] as const
 const STATUSES = ['unvalidated', 'owner_approved', 'vet_validated', 'retired'] as const
 const FOOD_KINDS = ['commercial_food', 'home_food', 'treat', 'forage', 'concentrate', 'mineral', 'supplement', 'compound_feed', 'aqua_feed'] as const
@@ -53,6 +53,7 @@ const NutritionAdmin: React.FC = () => {
         { value: 'factors', label: t('nutrition.admin.tabs.factors') },
         { value: 'foods', label: t('nutrition.admin.tabs.foods') },
         { value: 'unsafe', label: t('nutrition.admin.tabs.unsafe') },
+        { value: 'recalls', label: t('nutrition.admin.tabs.recalls') },
         { value: 'sets', label: t('nutrition.admin.tabs.sets') },
         { value: 'curves', label: t('nutrition.admin.tabs.curves') },
         { value: 'usage', label: t('nutrition.admin.tabs.usage') },
@@ -64,6 +65,7 @@ const NutritionAdmin: React.FC = () => {
         {tab === 'factors' && <EnergyFactors />}
         {tab === 'foods' && <Foods />}
         {tab === 'unsafe' && <UnsafeFoods />}
+        {tab === 'recalls' && <Recalls />}
         {tab === 'sets' && <RequirementSets />}
         {tab === 'usage' && <Usage />}
       </div>
@@ -336,6 +338,55 @@ const UnsafeFoods: React.FC = () => {
   )
 }
 
+// ─── Recalls (NUT-089) ───────────────────────────────────────────────────────
+
+const Recalls: React.FC = () => {
+  const { t } = useTranslation()
+  const list = useList<any>(() => apiService.nutritionAdminRecalls(), r => r?.data?.items || [])
+  const [editing, setEditing] = useState<{ product: string; matchTerms: string; batches: string; reason: string } | null>(null)
+  const [note, setNote] = useState('')
+  const [rowError, setRowError] = useState('')
+  const withdraw = async (id: string) => {
+    try { await apiService.nutritionAdminWithdrawRecall(id); setRowError(''); list.reload() } catch (err) { setRowError(userMessage(err, 'nutrition.errors.adminSave')) }
+  }
+  return (
+    <section className="nutri-card">
+      <div className="nutri-card-head">
+        <p className="nutri-hint">{t('nutrition.admin.recallHelp')}</p>
+        <button type="button" className="btn btn-primary btn-sm" onClick={() => { setNote(''); setEditing({ product: '', matchTerms: '', batches: '', reason: '' }) }}>{t('nutrition.admin.add')}</button>
+      </div>
+      {note && <p className="nutri-note" role="status">{note}</p>}
+      {(list.error || rowError) && <div className="alert alert-error" role="alert">{list.error || rowError}</div>}
+      {!list.loading && list.items.length === 0 && <p className="nutri-empty">{t('nutrition.admin.noRecalls')}</p>}
+      <ul className="nutri-list">
+        {list.items.map(r => (
+          <li key={r.id} className="nutri-list-row">
+            <span className="nutri-list-main"><strong>{r.product}</strong>{r.batches ? ` · ${t('nutrition.admin.recallBatches', { batches: r.batches })}` : ''}</span>
+            <span className="nutri-list-meta">{r.withdrawnAt ? t('nutrition.admin.recallWithdrawn') : t('nutrition.admin.recallAnimals', { count: r.animals })} · {r.reason}</span>
+            {!r.withdrawnAt && <button type="button" className="btn btn-secondary btn-sm" onClick={() => { void withdraw(r.id) }}>{t('nutrition.admin.recallWithdraw')}</button>}
+          </li>
+        ))}
+      </ul>
+      {editing && (
+        <EditSheet title={t('nutrition.admin.addRecall')} onClose={() => setEditing(null)}
+          onSave={async () => {
+            const res: any = await apiService.nutritionAdminAddRecall({
+              product: editing.product, reason: editing.reason, batches: editing.batches || undefined,
+              matchTerms: editing.matchTerms.split(',').map(s => s.trim()).filter(Boolean),
+            })
+            setNote(t('nutrition.admin.recallTold', { count: res?.data?.told || 0 }))
+          }}
+          onSaved={() => { setEditing(null); list.reload() }}>
+          <Field label={t('nutrition.admin.recallProduct')}><input className="form-input" maxLength={200} value={editing.product} onChange={e => setEditing({ ...editing, product: e.target.value })} /></Field>
+          <Field label={t('nutrition.admin.recallOtherNames')}><input className="form-input" value={editing.matchTerms} onChange={e => setEditing({ ...editing, matchTerms: e.target.value })} /></Field>
+          <Field label={t('nutrition.admin.recallBatchField')}><input className="form-input" maxLength={500} value={editing.batches} onChange={e => setEditing({ ...editing, batches: e.target.value })} /></Field>
+          <Field label={t('nutrition.admin.recallReason')}><textarea className="form-input" rows={3} maxLength={1000} value={editing.reason} onChange={e => setEditing({ ...editing, reason: e.target.value })} /></Field>
+        </EditSheet>
+      )}
+    </section>
+  )
+}
+
 // ─── Requirement sets ────────────────────────────────────────────────────────
 
 const RequirementSets: React.FC = () => {
@@ -519,6 +570,18 @@ const Usage: React.FC = () => {
               </li>
             ))}
           </ul>
+          <h4 className="nutri-sub-title">{t('nutrition.admin.collectedTitle')}</h4>
+          <p className="nutri-hint">{t('nutrition.admin.collectedHelp')}</p>
+          {(data.collected || []).length === 0 ? <p className="nutri-empty">{t('nutrition.admin.noAlerts')}</p> : (
+            <ul className="nutri-list">
+              {data.collected.map((c: any) => (
+                <li key={c.type} className="nutri-list-row">
+                  <span className="nutri-list-main">{t(`nutrition.flags.${c.type}.short`, { defaultValue: c.type })}</span>
+                  <strong>{t('nutrition.admin.collectedCount', { count: c.answered })}</strong>
+                </li>
+              ))}
+            </ul>
+          )}
           <h4 className="nutri-sub-title">{t('nutrition.admin.alertQuality')}</h4>
           <p className="nutri-hint">{t('nutrition.admin.alertQualityHelp')}</p>
           {(data.alerts || []).length === 0 ? <p className="nutri-empty">{t('nutrition.admin.noAlerts')}</p> : (

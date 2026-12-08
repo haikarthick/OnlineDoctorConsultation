@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useState } from 'react'
 import type { TFunction } from 'i18next'
 import { appLocale } from '../../utils/appLocale'
 
@@ -6,8 +6,10 @@ export const AdminReportsSubtab: React.FC<{
   adminReportFilter: string; onFilterChange: (v: string) => void;
   adminReports: any[]; onViewListing: (listingId: string, title: string) => void;
   adminReportResolution: Record<string, string>; onResolutionChange: (id: string, v: string) => void;
-  onResolve: (id: string, status: string) => void; t: TFunction;
-}> = ({ adminReportFilter, onFilterChange, adminReports, onViewListing, adminReportResolution, onResolutionChange, onResolve, t }) => (
+  onResolve: (id: string, status: string, videoReason?: string) => void; t: TFunction;
+}> = ({ adminReportFilter, onFilterChange, adminReports, onViewListing, adminReportResolution, onResolutionChange, onResolve, t }) => {
+  const [why, setWhy] = useState<Record<string, string>>({})
+  return (
   <div className="mp-section">
     <div className="mp-admin-header">
       <h3 className="mp-section-title">🚩 {t('marketplace.report.adminTitle')}</h3>
@@ -35,7 +37,18 @@ export const AdminReportsSubtab: React.FC<{
               <span>· {new Date(r.created_at).toLocaleDateString(appLocale())}</span>
             </div>
             {r.details && <div className="mp-report-details">{r.details}</div>}
-            {['open', 'reviewing'].includes(r.status) && (
+            {r.reason === 'video' && ['open', 'reviewing'].includes(r.status) && (
+              <div className="mp-report-actions">
+                {r.video_url ? <video className="mp-report-video" src={r.video_url} controls preload="metadata" /> : <p className="mp-empty">{t('marketplace.report.videoGone')}</p>}
+                <select className="module-input" aria-label={t('marketplace.report.videoWhy')} value={why[r.id] || ''} onChange={e => setWhy({ ...why, [r.id]: e.target.value })}>
+                  <option value="">{t('marketplace.report.videoWhy')}</option>
+                  {['not_this_animal', 'offensive', 'contact_details', 'not_clear'].map(c => <option key={c} value={c}>{t(`marketplace.report.videoReasons.${c}`)}</option>)}
+                </select>
+                <button className="module-btn small primary" disabled={!why[r.id]} onClick={() => onResolve(r.id, 'actioned', why[r.id])}>{t('marketplace.report.videoRemove')}</button>
+                <button className="module-btn small" onClick={() => onResolve(r.id, 'dismissed')}>{t('marketplace.report.videoKeep')}</button>
+              </div>
+            )}
+            {r.reason !== 'video' && ['open', 'reviewing'].includes(r.status) && (
               <div className="mp-report-actions">
                 <input className="module-input" placeholder={t('marketplace.report.resolutionPlaceholder')}
                   value={adminReportResolution[r.id] || ''} onChange={e => onResolutionChange(r.id, e.target.value)} />
@@ -50,4 +63,5 @@ export const AdminReportsSubtab: React.FC<{
       </div>
     )}
   </div>
-)
+  )
+}

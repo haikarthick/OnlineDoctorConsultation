@@ -528,7 +528,19 @@
     "selectForCarbon": "Select an animal group to calculate its carbon footprint",
     "feedWasteMeasured": "This is a figure you measured: enter what you weighed as left over.",
     "feedGiven": "Feed recorded as given in the last 30 days: {{kg}} kg.",
-    "feedNotRecorded": "Record feed in Daily records to see it beside this figure."
+    "feedNotRecorded": "Record feed in Daily records to see it beside this figure.",
+    "methane": {
+      "title": "Methane from feeding",
+      "estimate": "Estimate",
+      "perKgMilk": "About {{grams}} g of methane for each kg of milk",
+      "total": "About {{kg}} kg of methane in the last {{days}} days, from {{dm}} kg of feed dry matter.",
+      "noFeed": "No feed was recorded for your cattle, buffalo, sheep, goats or other cud-chewing animals in the last {{days}} days. Add feed entries in Daily records to see this.",
+      "noMilk": "No milk was recorded in this time, so the amount for each kg of milk cannot be shown. Add milk entries to see it.",
+      "leftOut": "{{kg}} kg of feed is not counted because its feed type is not known. Link that feed to the feed list in Feed Inventory to count it.",
+      "addRecords": "Open Daily records",
+      "how": "Worked out from the last 28 days of feed and milk you recorded, using the IPCC 2006 method (6.5% of feed energy becomes methane). It is an estimate, not a measurement.",
+      "sharedLeftOut": "{{kg}} kg of feed was recorded for the whole farm, which also has other kinds of animals, so it is not counted. Record feed for each animal or group to count it."
+    }
   },
   "wellnessPortal": {
     "pageTitle": "💚 Wellness Portal",

@@ -89,6 +89,7 @@
     },
     "makeOwner": "Make owner",
     "makeOwnerConfirm": "Hand {{farm}} to {{name}}? They become the owner and you become a manager. Only they can undo this.",
-    "handedOver": "{{farm}} now belongs to {{name}}."
+    "handedOver": "{{farm}} now belongs to {{name}}.",
+    "smsNotSetUp": "Text messages are not set up on this app yet, so no text message was sent. Share the link below instead, by WhatsApp or any app."
   }
 }

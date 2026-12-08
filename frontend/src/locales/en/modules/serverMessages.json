@@ -610,6 +610,26 @@
     "NUT_SUMMARY_OFF": "The feeding summary is not switched on. The records are shown below.",
     "FEED_DRAFT_OFF": "Scanning and speaking are not switched on. Fill in the entry yourself.",
     "FEED_DRAFT_FAILED": "That could not be read just now. Fill in the entry yourself, or try again.",
-    "SAVE_IN_PROGRESS": "This entry is still being saved. It will be checked again shortly."
+    "SAVE_IN_PROGRESS": "This entry is still being saved. It will be checked again shortly.",
+    "NOTIF_NUT_RECALL_TITLE": "Food recall: {{product}}",
+    "NOTIF_NUT_RECALL_BODY": "{{name}} was fed {{product}}, which is recalled. Stop feeding it and contact the shop or your vet. Open Nutrition for details.",
+    "NOTIF_NUT_RECALL_BATCH_BODY": "{{name}} was fed {{product}}, which is recalled (batch {{batches}}). Stop feeding it and contact the shop or your vet. Open Nutrition for details.",
+    "NUT_RECALL_PRODUCT": "Write the product name as it appears on the pack.",
+    "NUT_RECALL_REASON": "Say why the product is recalled, so owners know how serious it is.",
+    "NUT_RECALL_NOT_FOUND": "That recall is no longer listed. Refresh the page.",
+    "MP_NO_VIDEO": "This listing has no video. If something else is wrong, choose another reason.",
+    "MP_VIDEO_REASON": "Choose why the video is removed, so the seller knows what to change.",
+    "NOTIF_MP_VIDEO_CHECKING_TITLE": "Your video is being checked",
+    "NOTIF_MP_VIDEO_CHECKING_BODY": "Someone asked us to check the video on your listing. Your listing is visible without it until the check is done. You do not need to do anything now.",
+    "NOTIF_MP_VIDEO_KEPT_TITLE": "Your video is shown again",
+    "NOTIF_MP_VIDEO_KEPT_BODY": "The video on \"{{title}}\" was checked and is shown to buyers again.",
+    "NOTIF_MP_VIDEO_REMOVED_TITLE": "Your video was removed",
+    "NOTIF_MP_VIDEO_REMOVED_NOT_THIS_ANIMAL": "The video on \"{{title}}\" was removed because it does not show the animal being sold. Add a video of this animal from My listings. Your listing is still visible.",
+    "NOTIF_MP_VIDEO_REMOVED_OFFENSIVE": "The video on \"{{title}}\" was removed because it shows cruelty or content that is not allowed. Add a video that only shows the animal calmly. Your listing is still visible.",
+    "NOTIF_MP_VIDEO_REMOVED_CONTACT_DETAILS": "The video on \"{{title}}\" was removed because it shows a phone number or contact details. Add a video without them; buyers reach you through the app. Your listing is still visible.",
+    "NOTIF_MP_VIDEO_REMOVED_NOT_CLEAR": "The video on \"{{title}}\" was removed because the animal cannot be seen clearly. Add a video taken in daylight that shows the whole animal. Your listing is still visible.",
+    "NOTIF_MP_REPORT_REVIEWED_TITLE": "Your report was reviewed",
+    "NOTIF_MP_VIDEO_REPORT_REMOVED": "Thanks - we checked the video you reported and removed it.",
+    "NOTIF_MP_VIDEO_REPORT_KEPT": "Thanks for your report. After a check, the video was kept."
   }
 }

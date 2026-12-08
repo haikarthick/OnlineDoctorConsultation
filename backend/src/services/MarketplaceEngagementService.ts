@@ -7,6 +7,8 @@ import pool from '../utils/database';
 import { v4 as uuidv4 } from 'uuid';
 import NotificationService from './NotificationService';
 import logger from '../utils/logger';
+import { CodedError } from '../utils/errors';
+import UploadedFileService from './UploadedFileService';
 import { emitToUser, emitDataRefresh } from '../utils/socketIO';
 
 async function notifySafe(userId: string, type: string, title: string, message: string, metadata?: Record<string, any>) {
@@ -16,6 +18,19 @@ async function notifySafe(userId: string, type: string, title: string, message: 
     logger.warn('[MarketplaceEngagement] notification failed', { userId, type, error: err.message });
   }
 }
+
+/** Why an admin removed a reported video (TEC-10), and what the seller is told to change. */
+export const VIDEO_REMOVE_REASONS = ['not_this_animal', 'offensive', 'contact_details', 'not_clear'];
+const VIDEO_REMOVED_CODES: Record<string, string> = {
+  not_this_animal: 'NOTIF_MP_VIDEO_REMOVED_NOT_THIS_ANIMAL', offensive: 'NOTIF_MP_VIDEO_REMOVED_OFFENSIVE',
+  contact_details: 'NOTIF_MP_VIDEO_REMOVED_CONTACT_DETAILS', not_clear: 'NOTIF_MP_VIDEO_REMOVED_NOT_CLEAR',
+};
+const VIDEO_REMOVE_WORDS: Record<string, string> = {
+  not_this_animal: 'it does not show the animal being sold. Add a video of this animal.',
+  offensive: 'it shows cruelty or content that is not allowed. Add a video that only shows the animal calmly.',
+  contact_details: 'it shows a phone number or other contact details. Add a video without them; buyers reach you through the app.',
+  not_clear: 'the animal cannot be seen clearly. Add a video taken in daylight that shows the whole animal.',
+};
 
 class MarketplaceEngagementService {
 
@@ -188,6 +203,9 @@ class MarketplaceEngagementService {
         }
         delete row.latitude;
         delete row.longitude;
+        // TEC-10: a reported video waits for an admin; other people see the listing without it
+        if (row.video_checking) row.video_url = null;
+        delete row.video_checking;
       }
     }
     return { items: result.rows, total: result.rows.length };
@@ -282,15 +300,25 @@ class MarketplaceEngagementService {
   // ══════════════════════════════════════════
 
   async createReport(userId: string, listingId: string, reason: string, details?: string) {
-    const listing = (await pool.query('SELECT seller_id FROM marketplace_listings WHERE id = $1', [listingId])).rows[0];
+    const listing = (await pool.query('SELECT seller_id, video_url, video_checking FROM marketplace_listings WHERE id = $1', [listingId])).rows[0];
     if (!listing) throw new Error('Listing not found');
     if (listing.seller_id === userId) throw new Error('You cannot report your own listing');
+    if (reason === 'video' && !listing.video_url) {
+      throw new CodedError(400, 'MP_NO_VIDEO', 'This listing has no video. If something else is wrong, choose another reason.');
+    }
     try {
       const id = uuidv4();
       await pool.query(
         `INSERT INTO marketplace_reports (id, listing_id, reporter_id, reason, details) VALUES ($1, $2, $3, $4, $5)`,
         [id, listingId, userId, reason, details || null]
       );
+      // TEC-10: a reported video is hidden from buyers until an admin checks it; the listing stays visible without it.
+      if (reason === 'video' && !listing.video_checking) {
+        await pool.query('UPDATE marketplace_listings SET video_checking = true, updated_at = NOW() WHERE id = $1', [listingId]);
+        await notifySafe(listing.seller_id, 'marketplace_video_checking', 'Your video is being checked',
+          'Someone asked us to check the video on your listing. Your listing is visible without it until the check is done. You do not need to do anything now.',
+          { listingId, i18n: { title: { code: 'NOTIF_MP_VIDEO_CHECKING_TITLE' }, body: { code: 'NOTIF_MP_VIDEO_CHECKING_BODY' } } });
+      }
       return { reported: true, id };
     } catch (err: any) {
       // Partial unique index blocks a second open report from the same user
@@ -305,7 +333,7 @@ class MarketplaceEngagementService {
     let where = '';
     if (status) { params.push(status); where = `WHERE r.status = $1`; }
     const result = await pool.query(
-      `SELECT r.*, l.title AS listing_title, l.status AS listing_status, l.seller_id,
+      `SELECT r.*, l.title AS listing_title, l.status AS listing_status, l.seller_id, l.video_url, l.video_checking,
               u.first_name || ' ' || u.last_name AS reporter_name
        FROM marketplace_reports r
        JOIN marketplace_listings l ON r.listing_id = l.id
@@ -318,11 +346,19 @@ class MarketplaceEngagementService {
     return { items: result.rows, total: result.rows.length, counts: counts.rows };
   }
 
-  async adminResolveReport(id: string, adminId: string, status: string, resolution?: string) {
+  async adminResolveReport(id: string, adminId: string, status: string, resolution?: string, videoReason?: string) {
     if (!['reviewing', 'actioned', 'dismissed'].includes(status)) throw new Error('Invalid status');
     const report = (await pool.query('SELECT * FROM marketplace_reports WHERE id = $1', [id])).rows[0];
     if (!report) throw new Error('Report not found');
     const isFinal = status === 'actioned' || status === 'dismissed';
+    if (report.reason === 'video' && isFinal) {
+      // "actioned" means the video is removed - it must never fall through to "kept" for want of a reason.
+      if (status === 'actioned' && !VIDEO_REMOVE_REASONS.includes(videoReason || '')) {
+        throw new CodedError(400, 'MP_VIDEO_REASON', 'Choose why the video is removed, so the seller knows what to change.');
+      }
+      await this.finishVideoCheck(report, adminId, status === 'actioned' ? videoReason : undefined, resolution);
+      return (await pool.query('SELECT * FROM marketplace_reports WHERE id = $1', [id])).rows[0];
+    }
     await pool.query(
       `UPDATE marketplace_reports SET status = $1, resolution = $2,
               resolved_by = $3, resolved_at = ${isFinal ? 'NOW()' : 'NULL'}, updated_at = NOW()
@@ -337,6 +373,41 @@ class MarketplaceEngagementService {
         { reportId: id });
     }
     return (await pool.query('SELECT * FROM marketplace_reports WHERE id = $1', [id])).rows[0];
+  }
+
+  /**
+   * TEC-10: an admin decides a reported video. Keep: it shows again. Remove (with a reason from the list): it is taken off
+   * the listing and the seller is told what to change. Every open video report on the listing closes with the decision.
+   * The software never removes a video by itself.
+   */
+  private async finishVideoCheck(report: any, adminId: string, removeReason: string | undefined, note?: string): Promise<void> {
+    const listing = (await pool.query('SELECT id, seller_id, title, video_url FROM marketplace_listings WHERE id = $1', [report.listing_id])).rows[0];
+    if (!listing) throw new Error('Listing not found');
+    const remove = !!removeReason;
+    if (remove && !VIDEO_REMOVE_REASONS.includes(removeReason!)) {
+      throw new CodedError(400, 'MP_VIDEO_REASON', 'Choose why the video is removed, so the seller knows what to change.');
+    }
+    await pool.query(
+      `UPDATE marketplace_listings SET video_checking = false${remove ? ', video_url = NULL' : ''}, updated_at = NOW() WHERE id = $1`, [listing.id]);
+    const open = await pool.query(
+      `UPDATE marketplace_reports SET status = $2, resolution = $3, resolved_by = $4, resolved_at = NOW(), updated_at = NOW()
+        WHERE listing_id = $1 AND reason = 'video' AND status IN ('open', 'reviewing') RETURNING reporter_id`,
+      [listing.id, remove ? 'actioned' : 'dismissed', note || (remove ? `video removed: ${removeReason}` : 'video kept'), adminId]);
+    if (remove && listing.video_url) {
+      UploadedFileService.release([listing.video_url], listing.seller_id).catch(err => logger.warn('Removed video cleanup failed (non-fatal)', { listingId: listing.id, error: err.message }));
+    }
+    const params = { title: listing.title };
+    await notifySafe(listing.seller_id, remove ? 'marketplace_video_removed' : 'marketplace_video_kept',
+      remove ? 'Your video was removed' : 'Your video is shown again',
+      remove ? `The video on "${listing.title}" was removed: ${VIDEO_REMOVE_WORDS[removeReason!]} Your listing is still visible. You can add a new video from My listings.`
+             : `The video on "${listing.title}" was checked and is shown to buyers again.`,
+      { listingId: listing.id, i18n: { title: { code: remove ? 'NOTIF_MP_VIDEO_REMOVED_TITLE' : 'NOTIF_MP_VIDEO_KEPT_TITLE', params },
+                                       body: { code: remove ? VIDEO_REMOVED_CODES[removeReason!] : 'NOTIF_MP_VIDEO_KEPT_BODY', params } } });
+    for (const reporter of new Set(open.rows.map((r: any) => r.reporter_id))) {
+      await notifySafe(reporter as string, 'marketplace_report_resolved', 'Your report was reviewed',
+        remove ? 'Thanks - we checked the video you reported and removed it.' : 'Thanks for your report. After a check, the video was kept.',
+        { reportId: report.id, i18n: { title: { code: 'NOTIF_MP_REPORT_REVIEWED_TITLE' }, body: { code: remove ? 'NOTIF_MP_VIDEO_REPORT_REMOVED' : 'NOTIF_MP_VIDEO_REPORT_KEPT' } } });
+    }
   }
 
   // ══════════════════════════════════════════

@@ -186,6 +186,18 @@ export const nutritionApi = {
       : await sharedClient.post(`/nutrition/admin/${kind}`, data)
     return response.data
   },
+  async nutritionAdminRecalls() {
+    const response = await sharedClient.get('/nutrition/admin/recalls')
+    return response.data
+  },
+  async nutritionAdminAddRecall(body: { product: string; matchTerms?: string[]; batches?: string; reason: string }) {
+    const response = await sharedClient.post('/nutrition/admin/recalls', body)
+    return response.data
+  },
+  async nutritionAdminWithdrawRecall(id: string) {
+    const response = await sharedClient.delete(`/nutrition/admin/recalls/${id}`)
+    return response.data
+  },
   async nutritionAdminUsage(days = 30) {
     const response = await sharedClient.get('/nutrition/admin/usage', { params: { days } })
     return response.data

@@ -939,6 +939,7 @@
 /* Admin reports */
 .mp-reports-list { display: flex; flex-direction: column; gap: 10px; }
 .mp-report-card { border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 14px; }
+.mp-report-video { width: 100%; max-width: 360px; max-height: 240px; border-radius: 8px; background: #0f172a; }
 .mp-report-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 4px; }
 .mp-report-meta { font-size: 12px; color: #64748b; display: flex; gap: 6px; flex-wrap: wrap; }
 .mp-report-reason { font-weight: 600; color: #dc2626; }

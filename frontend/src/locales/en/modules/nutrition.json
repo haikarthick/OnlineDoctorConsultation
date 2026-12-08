@@ -428,7 +428,8 @@
         "unsafe": "Unsafe foods",
         "sets": "Requirements",
         "usage": "Usage",
-        "curves": "Feeding tables"
+        "curves": "Feeding tables",
+        "recalls": "Recalls"
       },
       "speciesHelp": "Which feeding model each species uses. A new species starts as guidance only.",
       "searchSpecies": "Search species",
@@ -537,7 +538,25 @@
       "alertQuality": "Alert quality",
       "noAlerts": "No alerts yet in this period.",
       "alertQualityHelp": "For each kind of alert: how many are open, and how people answered - \"Seen\" (right) or \"Not right\". The % is how often it was right.",
-      "alertCounts": "{{open}} open · {{confirmed}} right · {{falseAlarm}} not right · {{resolved}} cleared"
+      "alertCounts": "{{open}} open · {{confirmed}} right · {{falseAlarm}} not right · {{resolved}} cleared",
+      "recallHelp": "Type a recall when a pet food is withdrawn. Owners whose animal was fed it in the last 90 days are told at once, and anyone who records it later is told then.",
+      "noRecalls": "No recalls yet.",
+      "addRecall": "Add a recall",
+      "recallProduct": "Product name, as on the pack",
+      "recallOtherNames": "Other names people may write (comma separated)",
+      "recallBatchField": "Batch numbers (if only some batches)",
+      "recallReason": "Why it is recalled",
+      "recallBatches": "batch {{batches}}",
+      "recallAnimals_one": "{{count}} animal fed it",
+      "recallAnimals_other": "{{count}} animals fed it",
+      "recallWithdrawn": "Withdrawn",
+      "recallWithdraw": "Recall is over",
+      "recallTold_one": "Saved. {{count}} person was told.",
+      "recallTold_other": "Saved. {{count}} people were told.",
+      "collectedTitle": "Data for early warnings",
+      "collectedHelp": "Each alert that someone marked right or a false alarm, since the start. Learned early warnings are not shown to anyone until enough answers exist and an offline check passes.",
+      "collectedCount_one": "{{count}} answer",
+      "collectedCount_other": "{{count}} answers"
     },
     "ration": {
       "title": "Ration for {{name}}",
@@ -809,6 +828,12 @@
         "fed": "See feeding",
         "alerts": "See alerts"
       }
+    },
+    "recall": {
+      "title": "Food recall: {{product}}",
+      "body": "This animal was fed {{product}} (last on {{date}}), and it has been recalled. Stop feeding it and contact the shop or your vet.",
+      "batchBody": "This animal was fed {{product}} (last on {{date}}), and batch {{batches}} has been recalled. Check the batch number on the pack. If it matches, stop feeding it and contact the shop or your vet.",
+      "why": "Reason given: {{reason}}"
     }
   }
 }

@@ -2,7 +2,7 @@
  * Controller: Next-Generation Innovative Modules
  * AI Vet Copilot, Digital Twin, Marketplace, Sustainability, Wellness, Geospatial
  */
-import { WithdrawalConfirmError } from '../utils/errors';
+import { WithdrawalConfirmError, CodedError } from '../utils/errors';
 import { Request, Response } from 'express';
 import aiCopilotService from '../services/AiCopilotService';
 import digitalTwinService from '../services/DigitalTwinService';
@@ -532,6 +532,7 @@ class Tier4Controller {
       const data = await engagementService.createReport(userId, req.params.listingId, req.body.reason, req.body.details);
       res.status(201).json({ data });
     } catch (err: any) {
+      if (err instanceof CodedError) return sendCaughtError(res, err);
       const code = /already reported|your own listing/i.test(err.message) ? 400 : err.message.includes('not found') ? 404 : 400;
       res.status(code).json({ error: { message: err.message } });
     }
@@ -547,9 +548,9 @@ class Tier4Controller {
   async adminResolveMarketplaceReport(req: Request, res: Response) {
     try {
       const userId = (req as any).userId;
-      const data = await engagementService.adminResolveReport(req.params.id, userId, req.body.status, req.body.resolution);
+      const data = await engagementService.adminResolveReport(req.params.id, userId, req.body.status, req.body.resolution, req.body.videoReason);
       res.json({ data });
-    } catch (err: any) { res.status(err.message.includes('not found') ? 404 : 400).json({ error: { message: err.message } }); }
+    } catch (err: any) { if (err instanceof CodedError) return sendCaughtError(res, err); res.status(err.message.includes('not found') ? 404 : 400).json({ error: { message: err.message } }); }
   }
 
   // ── Interlink / referral config ──

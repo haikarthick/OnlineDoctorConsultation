@@ -154,6 +154,13 @@ export const nutritionAdminFoodSchema = Joi.object({
   isActive: Joi.boolean().optional(),
 }).min(1);
 
+export const nutritionRecallSchema = Joi.object({
+  product: Joi.string().trim().min(2).max(200).required(),
+  matchTerms: Joi.array().items(Joi.string().trim().max(60)).max(10).optional(),
+  batches: Joi.string().trim().max(500).allow('', null).optional(),
+  reason: Joi.string().trim().min(2).max(1000).required(),
+});
+
 export const nutritionUnsafeFoodSchema = Joi.object({
   code: Joi.string().max(60).pattern(/^[a-z0-9_]+$/).optional(),
   speciesCode: Joi.string().max(50).optional(),

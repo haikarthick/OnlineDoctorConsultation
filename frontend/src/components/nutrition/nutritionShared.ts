@@ -130,6 +130,8 @@ export interface NutritionOverview {
   feedDraft?: boolean
   /** An admin has switched the AI feeding summary on and this person is a vet reviewing the animal. */
   vetSummary?: boolean
+  /** Pet food recalls this animal was fed in the last 90 days (NUT-089). */
+  recalls?: Array<{ id: string; product: string; batches: string | null; reason: string; lastFedOn: string }>
   declined?: DeclinedPlan | null
   /** The ration of the herd this animal belongs to (read-only here; change it on the herd), and the herd's name. */
   herdPlan?: NutritionPlan | null

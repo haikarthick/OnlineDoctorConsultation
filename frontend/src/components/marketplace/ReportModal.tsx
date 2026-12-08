@@ -2,7 +2,7 @@ import React from 'react'
 import type { TFunction } from 'i18next'
 
 export const ReportModal: React.FC<{
-  reportModal: { listingId: string; title: string };
+  reportModal: { listingId: string; title: string; hasVideo?: boolean };
   reportReason: string; onReasonChange: (v: string) => void;
   reportDetails: string; onDetailsChange: (v: string) => void;
   onClose: () => void; onSubmit: () => void; t: TFunction;
@@ -15,11 +15,12 @@ export const ReportModal: React.FC<{
         <label className="module-label">{t('marketplace.report.reason')}</label>
         <select className="module-input" value={reportReason} onChange={e => onReasonChange(e.target.value)}>
           <option value="">{t('marketplace.report.selectReason')}</option>
-          {['scam', 'welfare_concern', 'prohibited', 'miscategorized', 'offensive', 'wrong_info', 'other'].map(r => (
+          {[...(reportModal.hasVideo ? ['video'] : []), 'scam', 'welfare_concern', 'prohibited', 'miscategorized', 'offensive', 'wrong_info', 'other'].map(r => (
             <option key={r} value={r}>{t(`marketplace.report.reasons.${r}`)}</option>
           ))}
         </select>
       </div>
+      {reportReason === 'video' && <p className="mp-sell-step-desc">{t('marketplace.report.videoNote')}</p>}
       <div className="module-form-group">
         <label className="module-label">{t('marketplace.report.details')}</label>
         <textarea className="module-input" rows={3} value={reportDetails} onChange={e => onDetailsChange(e.target.value)}

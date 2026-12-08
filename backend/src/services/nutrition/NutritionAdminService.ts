@@ -309,7 +309,7 @@ class NutritionAdminService {
 
   async usage(days: number): Promise<any> {
     const span = Math.min(Math.max(Math.floor(days) || 30, 1), 365);
-    const [byEvent, users, plans, alerts, coverage, reviews] = await Promise.all([
+    const [byEvent, users, plans, alerts, coverage, reviews, collected] = await Promise.all([
       database.query(
         `SELECT event, COALESCE(user_role, 'unknown') AS role, COUNT(*) AS n FROM nutrition_usage_events
           WHERE created_at >= NOW() - ($1::int * INTERVAL '1 day') GROUP BY event, role ORDER BY event, role`, [span]),
@@ -343,6 +343,10 @@ class NutritionAdminService {
       database.query(
         `SELECT COUNT(*) AS reviewed, COUNT(*) FILTER (WHERE vet_override_kcal IS NOT NULL) AS changed
            FROM nutrition_plans WHERE validation = 'vet_reviewed' AND reviewed_at >= NOW() - ($1::int * INTERVAL '1 day')`, [span]),
+      // Early warnings (NUT-078/148) learn from answered alerts: every answer since the start, per rule.
+      database.query(
+        `SELECT flag_type, COUNT(*) FILTER (WHERE outcome IN ('confirmed', 'false_alarm')) AS answered, COUNT(*) AS total
+           FROM nutrition_outcomes GROUP BY flag_type ORDER BY answered DESC, flag_type`),
     ]);
     const total = Number(coverage.rows[0]?.total) || 0;
     const covered = Number(coverage.rows[0]?.covered) || 0;
@@ -355,6 +359,7 @@ class NutritionAdminService {
         animals: total, withPlan: covered, coveragePct: total > 0 ? Math.round((covered / total) * 100) : null,
         reviewedPlans: reviewed, changedPlans: changed, overridePct: reviewed > 0 ? Math.round((changed / reviewed) * 100) : null,
       },
+      collected: collected.rows.map((x: any) => ({ type: x.flag_type, answered: Number(x.answered) || 0, total: Number(x.total) || 0 })),
       events: byEvent.rows.map((x: any) => ({ event: x.event, role: x.role, count: Number(x.n) })),
       activePlans: plans.rows.map((x: any) => ({ model: x.nutrition_model, validation: x.validation, count: Number(x.n) })),
       alerts: alerts.rows.map((x: any) => {

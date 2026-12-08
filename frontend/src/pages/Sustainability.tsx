@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { useMasterData } from '../context/MasterDataContext'
 
 import { userMessage } from '../utils/userMessage'
+import MethaneCard from '../components/sustainability/MethaneCard'
 import { appLocale } from '../utils/appLocale'
 import { RowActions, ConfirmDeleteSheet, EditFieldsSheet, textOrEmpty, numOrUndefined, type SheetField } from '../components/mobile/RowActions'
 import { useMyFarmRole } from '../hooks/useMyFarmRole'
@@ -170,6 +171,8 @@ const Sustainability: React.FC = () => {
             <div className="stat-card"><div className="stat-value">{dashboard.summary?.avgGoalProgress || 0}%</div><div className="stat-label">{t('sustainability.stats.avgGoalProgress')}</div></div>
             <div className="stat-card"><div className="stat-value">{dashboard.summary?.estimatedCO2tons || '-'}</div><div className="stat-label">{t('sustainability.stats.estCO2')}</div></div>
           </div>
+
+          <MethaneCard methane={dashboard.methane} />
 
           {dashboard.goals?.length > 0 && (
             <div className="module-card si-b4c2d096">

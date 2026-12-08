@@ -1,5 +1,6 @@
 import database from '../../utils/database';
 import logger from '../../utils/logger';
+import RecallService from './RecallService';
 import { askedBookingSql, grantingConsultationSql } from '../vetClientRule';
 import NutritionNotifier from './NutritionNotifier';
 import { conditionBand } from './engine/condition';
@@ -186,6 +187,7 @@ class NutritionService {
       photoBcs: access.canWrite && await isPhotoBcsAvailable(),
       feedDraft: access.canWrite && await isFeedDraftAvailable(),
       vetSummary: access.canReview && await isVetSummaryAvailable(),
+      recalls: await RecallService.forAnimal(animalId).catch(() => []),
     };
   }
 
@@ -721,6 +723,7 @@ class NutritionService {
       });
     }
     this.track(caller, 'feeding_logged').catch(() => {});
+    await RecallService.onFeedingLogged(animalId, label);
     if (kind === 'treat') await this.evaluateFlags(animalId).catch(err => logger.error('Nutrition flag evaluation failed', { animalId, error: err.message }));
     return {
       id: saved.rows[0].id, label, kind, amountG, kcal, fedOn: saved.rows[0].fed_on,

@@ -4,7 +4,7 @@ import {
   nutritionFactsSchema, nutritionMeasurementSchema, nutritionPlanSchema, nutritionPlanReviewSchema, nutritionPlanDeclineSchema, nutritionPhotoBcsSchema, nutritionFeedDraftSchema,
   nutritionFeedingSchema, nutritionFoodSchema, nutritionFlagStatusSchema, nutritionSpeciesModelSchema,
   nutritionEnergyFactorSchema, nutritionAdminFoodSchema, nutritionUnsafeFoodSchema, nutritionRequirementSetSchema,
-  nutritionRationSchema, nutritionCurveSchema, nutritionPrescribeSchema, nutritionExplainSchema,
+  nutritionRationSchema, nutritionCurveSchema, nutritionPrescribeSchema, nutritionExplainSchema, nutritionRecallSchema,
 } from '../middleware/validation';
 import NutritionExplainService from '../services/nutrition/NutritionExplainService';
 import FarmRationService from '../services/nutrition/FarmRationService';
@@ -19,6 +19,7 @@ import NutritionAccess from '../services/nutrition/NutritionAccess';
 import PhotoBcsService from '../services/nutrition/PhotoBcsService';
 import FarmComparisonService from '../services/nutrition/FarmComparisonService';
 import NutritionAdminService from '../services/nutrition/NutritionAdminService';
+import RecallService from '../services/nutrition/RecallService';
 
 // ═══════════════════════════════════════════════════════════════════
 // Animal nutrition (docs/NUTRITION_PLAN.md, migration 056).
@@ -266,6 +267,18 @@ router.put('/nutrition/admin/curves/:id', ...admin, validateBody(nutritionCurveS
 }));
 router.post('/nutrition/admin/approve-pending', ...admin, asyncHandler(async (_req: Request, res: Response) => {
   res.json({ success: true, data: await NutritionAdminService.approveAllPending() });
+}));
+
+// Pet food recalls (NUT-089): typed by an admin; owners whose animal was fed the product are told.
+router.get('/nutrition/admin/recalls', ...admin, asyncHandler(async (_req: Request, res: Response) => {
+  res.json({ success: true, data: { items: await RecallService.list() } });
+}));
+router.post('/nutrition/admin/recalls', ...admin, validateBody(nutritionRecallSchema), asyncHandler(async (req: Request, res: Response) => {
+  res.status(201).json({ success: true, data: await RecallService.create(req.body, caller(req).userId) });
+}));
+router.delete('/nutrition/admin/recalls/:id', ...admin, asyncHandler(async (req: Request, res: Response) => {
+  await RecallService.withdraw(req.params.id, caller(req).userId);
+  res.json({ success: true });
 }));
 
 router.get('/nutrition/admin/usage', ...admin, asyncHandler(async (req: Request, res: Response) => {

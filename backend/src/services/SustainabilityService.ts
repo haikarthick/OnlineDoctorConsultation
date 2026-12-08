@@ -5,6 +5,19 @@
  */
 import pool from '../utils/database';
 import { v4 as uuidv4 } from 'uuid';
+import logger from '../utils/logger';
+import { estimateMethane, METHANE_METHOD, MethaneEstimate } from './sustainability/methane';
+
+/** `sustainability.methane.enabled` (migration 089, default on). */
+async function methaneOn(): Promise<boolean> {
+  try {
+    const r = await pool.query(`SELECT value FROM system_settings WHERE key = 'sustainability.methane.enabled'`);
+    return ['true', '1'].includes(String(r.rows[0]?.value ?? 'true').trim().toLowerCase());
+  } catch (err: any) {
+    logger.warn('sustainability.methane.enabled read failed - showing the estimate', { error: err.message });
+    return true;
+  }
+}
 
 const METRIC_TYPES = [
   'carbon_emissions', 'water_usage', 'energy_consumption', 'waste_generated',
@@ -153,9 +166,53 @@ class SustainabilityService {
     };
   }
 
+  /**
+   * Methane from the last 28 days of feed and milk recorded for animals fed as ruminants (NUT-022). The species decides
+   * this through its nutrition model, never its name. See ./sustainability/methane.ts for the method.
+   * A farm with no ruminants gets null (no card: it can never apply). Feed recorded for the whole farm counts when every
+   * animal on the farm is a ruminant; on a mixed farm it is reported as left out (sharedFeedKg), never guessed.
+   */
+  async methaneEstimate(enterpriseId: string): Promise<(MethaneEstimate & { sharedFeedKg: number }) | null> {
+    if (!(await methaneOn())) return null;
+    const r = await pool.query(
+      `WITH stock AS (
+         SELECT ms.nutrition_model FROM animals a LEFT JOIN master_species ms ON ms.code = a.species
+          WHERE a.enterprise_id = $1 AND a.is_active = true AND COALESCE(a.status, 'active') = 'active'
+         UNION ALL
+         SELECT ms.nutrition_model FROM animal_groups g LEFT JOIN master_species ms ON ms.code = g.species
+          WHERE g.enterprise_id = $1 AND g.is_active = true),
+       farm AS (
+         SELECT COUNT(*) FILTER (WHERE nutrition_model = 'ruminant_dm') AS ruminant,
+                COUNT(*) FILTER (WHERE nutrition_model IS DISTINCT FROM 'ruminant_dm') AS other FROM stock),
+       recorded AS (
+         SELECT r.record_type, r.quantity, (r.animal_id IS NULL AND r.group_id IS NULL) AS whole_farm,
+                COALESCE(NULLIF(i.composition->>'dm_pct', '')::numeric, i.dry_matter_pct) AS dm_pct
+           FROM farm_daily_records r
+           LEFT JOIN animals a ON a.id = r.animal_id
+           LEFT JOIN animal_groups g ON g.id = r.group_id
+           LEFT JOIN master_species ms ON ms.code = COALESCE(a.species, g.species)
+           LEFT JOIN feed_inventory f ON f.id = r.feed_id
+           LEFT JOIN nutrition_ingredients i ON i.id = f.ingredient_id
+          WHERE r.enterprise_id = $1 AND r.record_type IN ('feed', 'milk')
+            AND r.record_date > app_today() - $2::int AND r.record_date <= app_today() AND r.quantity > 0
+            AND (ms.nutrition_model = 'ruminant_dm' OR (r.animal_id IS NULL AND r.group_id IS NULL))),
+       counted AS (
+         SELECT rec.*, (NOT rec.whole_farm OR farm.other = 0) AS counts FROM recorded rec CROSS JOIN farm)
+       SELECT (SELECT ruminant FROM farm) AS ruminant,
+              COALESCE(SUM(quantity * dm_pct / 100) FILTER (WHERE record_type = 'feed' AND counts AND dm_pct IS NOT NULL), 0) AS dm_kg,
+              COALESCE(SUM(quantity) FILTER (WHERE record_type = 'feed' AND counts AND dm_pct IS NULL), 0) AS unknown_kg,
+              COALESCE(SUM(quantity) FILTER (WHERE record_type = 'feed' AND NOT counts), 0) AS shared_kg,
+              COALESCE(SUM(quantity) FILTER (WHERE record_type = 'milk'), 0) AS milk_l
+         FROM counted`, [enterpriseId, METHANE_METHOD.days]);
+    const x = r.rows[0] || {};
+    if (!(Number(x.ruminant) > 0)) return null;
+    const sharedFeedKg = Math.round(Math.max(0, Number(x.shared_kg) || 0) * 10) / 10;
+    return { ...estimateMethane({ dryMatterKg: Number(x.dm_kg), feedWithoutTypeKg: Number(x.unknown_kg), milkLitres: Number(x.milk_l) }), sharedFeedKg };
+  }
+
   // ── Dashboard ──
   async getDashboard(enterpriseId: string) {
-    const [metricSummary, goals, recentMetrics, carbonEst, feedGiven] = await Promise.all([
+    const [metricSummary, goals, recentMetrics, carbonEst, feedGiven, methane] = await Promise.all([
       pool.query(`SELECT metric_type, COUNT(*) as entries, SUM(value) as total_value, AVG(value) as avg_value, unit
                   FROM sustainability_metrics WHERE enterprise_id = $1 GROUP BY metric_type, unit`, [enterpriseId]),
       pool.query(`SELECT * FROM sustainability_goals WHERE enterprise_id = $1 ORDER BY progress_pct DESC`, [enterpriseId]),
@@ -163,6 +220,7 @@ class SustainabilityService {
       this.estimateCarbonFootprint(enterpriseId),
       // The feed recorded as given (Daily records owns it) - shown beside the waste a person measured (NUT-185).
       pool.query(`SELECT SUM(quantity) AS kg FROM farm_daily_records WHERE enterprise_id = $1 AND record_type = 'feed' AND record_date > app_today() - 30`, [enterpriseId]),
+      this.methaneEstimate(enterpriseId),
     ]);
 
     const activeGoals = goals.rows.filter((g: any) => g.status === 'active');
@@ -180,6 +238,7 @@ class SustainabilityService {
       goals: goals.rows,
       recentMetrics: recentMetrics.rows,
       carbonEstimate: carbonEst,
+      methane,
       feedGivenKg30d: feedGiven.rows[0]?.kg === null || feedGiven.rows[0]?.kg === undefined ? null : Math.round(Number(feedGiven.rows[0].kg) * 10) / 10,
     };
   }

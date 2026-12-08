@@ -4,7 +4,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { AuthRequest } from '../middleware/auth';
 import ConsultationService from '../services/ConsultationService';
 import database from '../utils/database';
-import { ValidationError, NotFoundError, ForbiddenError } from '../utils/errors';
+import { ValidationError, NotFoundError, ForbiddenError, CodedError } from '../utils/errors';
 import logger from '../utils/logger';
 import FarmAccessService, { NO_ACCESS_MESSAGE, roleCan } from '../services/FarmAccessService';
 import { vetClientSql, DEAD_BOOKING_STATUSES } from '../services/vetClientRule';
@@ -21,6 +21,31 @@ export const DOCTOR_CHOICE_MESSAGE =
   "Only the animal's owner or farm team can choose another doctor for it, so nothing was created. Ask the owner to book that doctor.";
 
 export class ConsultationController {
+  /**
+   * A booking-linked consultation needs a completed payment while payments are on; while they are off only a failed
+   * payment stops it. A problem reading the payment state never blocks the consultation (logged instead).
+   */
+  private async assertBookingPaid(bookingId: string): Promise<void> {
+    let refusal: string | null = null;
+    try {
+      const PaymentModuleConfig = (await import('../services/payment/PaymentModuleConfig')).default;
+      if (await PaymentModuleConfig.isEnabled()) {
+        const PaymentOrchestrator = (await import('../services/payment/PaymentOrchestrator')).default;
+        if (!(await PaymentOrchestrator.isBookingPaid(bookingId))) {
+          refusal = 'Payment for this booking has not been completed. Please complete payment before starting the consultation.';
+        }
+      } else {
+        const last = await database.query('SELECT status FROM payments WHERE booking_id = $1 ORDER BY created_at DESC LIMIT 1', [bookingId]);
+        if (last.rows[0]?.status === 'failed') {
+          refusal = 'Payment for this booking has failed. Please complete payment before starting the consultation.';
+        }
+      }
+    } catch (payErr) {
+      logger.warn('Payment check failed (non-blocking)', { bookingId, error: (payErr as Error).message });
+    }
+    if (refusal) throw new CodedError(402, 'PY_NOT_COMPLETED', refusal);
+  }
+
   async createConsultation(req: AuthRequest, res: Response): Promise<void> {
     try {
       const { veterinarianId, animalType, symptomDescription, scheduledAt, animalId, bookingId, petOwnerId } = req.body;
@@ -116,6 +141,10 @@ export class ConsultationController {
         && !!booked.updated_at && Date.now() - new Date(booked.updated_at).getTime() > VET_ACCESS_DAYS * 86400000))) {
         throw new ForbiddenError(BOOKING_CLOSED_MESSAGE, 'CONSULT_BOOKING_CLOSED');
       }
+
+      // Payment (§4.2 rule 4) is asked only AFTER "is this your appointment" and "is it still open": a stranger learns
+      // nothing about someone else's booking, and a closed appointment says it is closed rather than "pay first".
+      if (booked && bookingId) await this.assertBookingPaid(bookingId);
 
       // The subject comes from the booking when there is one (never trust a group id typed into the request), otherwise
       // from the request - and then only for a group the person has a role on.

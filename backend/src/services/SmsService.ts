@@ -10,11 +10,11 @@ import { maskPhone, normalizePhone } from './sms/phone';
  *
  *   sent     the provider accepted it
  *   logged   provider is "log": written to the server log only (testing)
- *   skipped  SMS is switched off, or the number is not usable - nothing was sent
+ *   skipped  SMS is switched off, not set up yet (code not_set_up), or the number is not usable - nothing was sent
  *   failed   the provider refused or could not be reached; `reason` says why in words
  */
 export type SmsStatus = 'sent' | 'logged' | 'skipped' | 'failed';
-export interface SmsOutcome { status: SmsStatus; reason?: string }
+export interface SmsOutcome { status: SmsStatus; reason?: string; code?: 'not_set_up' }
 
 export interface SmsRequest {
   to: string;
@@ -49,6 +49,11 @@ class SmsService {
 
     const adapter = ADAPTERS[settings.provider];
     const result = await adapter.send({ to, template: req.template, vars: req.vars }, settings);
+    if (!result.ok && result.notSetUp) {
+      // The admin detail (which key is missing) goes to the log; the person sending gets plain words and the link.
+      await record('skipped', settings.provider, undefined, result.error);
+      return { status: 'skipped', code: 'not_set_up', reason: 'Text messages are not set up yet, so no text message was sent.' };
+    }
     if (!result.ok) {
       logger.warn('SMS send failed', { provider: settings.provider, template: req.template, to: masked, error: result.error });
       await record('failed', settings.provider, undefined, result.error);

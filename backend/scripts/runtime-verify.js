@@ -1826,8 +1826,115 @@ async function http(method, url, body, token, extra) {
           if (farmId) {
             const sus = await http('GET', `${apiBase}/enterprises/${farmId}/sustainability/dashboard`, null, admin);
             if (sus.status !== 200 || !('feedGivenKg30d' in (sus.json?.data || sus.json || {}))) problems.push(`sustainability dashboard with feed given: HTTP ${sus.status} ${msgOf(sus).slice(0, 100)}`);
+            // NUT-022: the methane estimate is on by default, always marked an estimate, never negative.
+            const me = (sus.json?.data || sus.json || {}).methane;
+            const hasRuminant = Number(psqlJson('verifydb', `SELECT COUNT(*) AS n FROM ${SCHEMA}.animals a JOIN ${SCHEMA}.master_species ms ON ms.code = a.species
+              WHERE a.enterprise_id = '${farmId}' AND a.is_active AND ms.nutrition_model = 'ruminant_dm'`)[0]?.n) > 0;
+            if (!hasRuminant && me !== null) problems.push(`a farm with no cattle, buffalo, sheep or goats must get no methane card, got ${JSON.stringify(me)}`);
+            if (hasRuminant && (!me || me.estimate !== true || !(me.days > 0) || (me.methaneKg !== null && !(me.methaneKg >= 0)) || !['feed', 'milk', null].includes(me.missing))) problems.push(`methane estimate missing or malformed: ${JSON.stringify(me)}`);
+            if (hasRuminant && me) {
+              // Feed recorded for the whole farm (no animal, no group; allowed since 063) must not vanish: it is counted
+              // (all-ruminant farm) or shown as left out (mixed farm). Without a feed type it lands in one of the two.
+              const wf = require('crypto').randomUUID();
+              psql('verifydb', `SET search_path TO ${SCHEMA}, public; INSERT INTO farm_daily_records (id, enterprise_id, record_type, record_date, session, quantity, unit)
+                VALUES ('${wf}', '${farmId}', 'feed', app_today(), 'am', 7.5, 'kg');`);
+              const sus2 = await http('GET', `${apiBase}/enterprises/${farmId}/sustainability/dashboard`, null, admin);
+              psql('verifydb', `DELETE FROM ${SCHEMA}.farm_daily_records WHERE id = '${wf}';`);
+              const me2 = (sus2.json?.data || sus2.json || {}).methane || {};
+              const seen = (m) => (Number(m.feedWithoutTypeKg) || 0) + (Number(m.sharedFeedKg) || 0);
+              if (Math.abs(seen(me2) - seen(me) - 7.5) > 0.11) problems.push(`whole-farm feed must be counted or shown as left out (before ${JSON.stringify(me)}, after ${JSON.stringify(me2)})`);
+            }
           }
-          // NUT-079: off by default - refused in words, nothing written, and the screen is told not to offer it.
+          // Owner 2026-12-08: every feature is on unless an admin switches it off (migration 089).
+          const featureKeys = ['payment.enabled', 'sms.enabled', 'grooming.enabled', 'farm.records.enabled', 'nutrition.enabled', 'nutrition.photo_bcs.enabled', 'nutrition.vet_summary.enabled', 'farm.feed_draft.enabled', 'sustainability.methane.enabled'];
+          const featureRows = psqlJson('verifydb', `SELECT key, value FROM ${SCHEMA}.system_settings WHERE key IN (${featureKeys.map(k => `'${k}'`).join(', ')})`);
+          const featuresOff = featureKeys.filter(k => featureRows.find(r => r.key === k)?.value !== 'true');
+          if (featuresOff.length) problems.push(`features must be on by default, off: ${featuresOff.join(', ')}`);
+
+          // NUT-089: a recall typed by an admin reaches the owner whose pet ate it, shows on the pet, and ends when withdrawn.
+          const fed = await http('POST', `${apiBase}/nutrition/animals/${dog}/feeding`, { label: 'Verify Crunch kibble', kind: 'meal', amountG: 100 }, owner);
+          if (fed.status >= 300) problems.push(`log a meal for the recall check: HTTP ${fed.status} ${msgOf(fed).slice(0, 100)}`);
+          const recallByStranger = await http('POST', `${apiBase}/nutrition/admin/recalls`, { product: 'Verify Crunch', reason: 'x' }, stranger);
+          if (recallByStranger.status !== 403) problems.push(`a non-admin added a recall: HTTP ${recallByStranger.status}`);
+          const recall = await http('POST', `${apiBase}/nutrition/admin/recalls`, { product: 'Verify Crunch', batches: 'B-17', reason: 'Too much vitamin D' }, admin);
+          const recallId = recall.json?.data?.id;
+          if (recall.status !== 201 || !(recall.json?.data?.told >= 1)) problems.push(`a recall must tell the owner whose pet ate it: HTTP ${recall.status} ${JSON.stringify(recall.json?.data || {}).slice(0, 160)}`);
+          const recallOwner = psqlJson('verifydb', `SELECT owner_id FROM ${SCHEMA}.animals WHERE id = '${dog}'`)[0]?.owner_id;
+          const toldRows = psqlJson('verifydb', `SELECT COUNT(*) AS n FROM ${SCHEMA}.notifications WHERE user_id = '${recallOwner}' AND metadata->>'type' = 'nutrition_recall'`)[0]?.n;
+          if (Number(toldRows) !== 1) problems.push(`the owner must get one recall notice (got ${toldRows})`);
+          const ovRecall = await http('GET', `${apiBase}/nutrition/animals/${dog}`, null, owner);
+          if (!(ovRecall.json?.data?.recalls || []).some(x => x.id === recallId && x.batches === 'B-17')) problems.push('the recall does not show on the pet the owner fed it to');
+          const fedAgain = await http('POST', `${apiBase}/nutrition/animals/${dog}/feeding`, { label: 'Verify Crunch kibble', kind: 'meal', amountG: 80 }, owner);
+          const toldAgain = psqlJson('verifydb', `SELECT COUNT(*) AS n FROM ${SCHEMA}.notifications WHERE user_id = '${recallOwner}' AND metadata->>'type' = 'nutrition_recall'`)[0]?.n;
+          if (fedAgain.status >= 300 || Number(toldAgain) !== 1) problems.push(`feeding a recalled food again must not notify twice (HTTP ${fedAgain.status}, notes ${toldAgain})`);
+          const recallList = await http('GET', `${apiBase}/nutrition/admin/recalls`, null, admin);
+          if (!(recallList.json?.data?.items || []).some(x => x.id === recallId && x.animals >= 1)) problems.push('the admin recall list does not count the animal fed it');
+          const withdrawn = await http('DELETE', `${apiBase}/nutrition/admin/recalls/${recallId}`, null, admin);
+          const ovAfter = await http('GET', `${apiBase}/nutrition/animals/${dog}`, null, owner);
+          if (withdrawn.status >= 300 || (ovAfter.json?.data?.recalls || []).length) problems.push(`a withdrawn recall must leave the pet's screen (HTTP ${withdrawn.status})`);
+          const later = await http('POST', `${apiBase}/nutrition/admin/recalls`, { product: 'Verify Gravy', reason: 'Mould found' }, admin);
+          await http('POST', `${apiBase}/nutrition/animals/${dog}/feeding`, { label: 'Verify Gravy pouch', kind: 'treat', amountG: 20 }, owner);
+          const toldLater = psqlJson('verifydb', `SELECT COUNT(*) AS n FROM ${SCHEMA}.notifications WHERE user_id = '${recallOwner}' AND metadata->>'recallId' = '${later.json?.data?.id}'`)[0]?.n;
+          if (later.status !== 201 || Number(toldLater) !== 1) problems.push(`recording a recalled food later must tell the owner once (got ${toldLater})`);
+          await http('DELETE', `${apiBase}/nutrition/admin/recalls/${later.json?.data?.id}`, null, admin);
+
+          // TEC-10: a reported video is hidden from buyers until an admin keeps it, or removes it with a reason the seller is told.
+          const seller = recallOwner;
+          const lst = require('crypto').randomUUID(); const noVideo = require('crypto').randomUUID();
+          psql('verifydb', `SET search_path TO ${SCHEMA}, public; INSERT INTO marketplace_listings (id, seller_id, title, category, listing_type, price, status, video_url, admin_approved)
+            VALUES ('${lst}', '${seller}', 'Verify video cow', 'animal', 'fixed_price', 100, 'active', 'https://example.com/verify-cow.mp4', true),
+                   ('${noVideo}', '${seller}', 'Verify no video', 'animal', 'fixed_price', 100, 'active', NULL, true);`);
+          const pubVideo = async () => (await http('GET', `${apiBase}/public/marketplace/listings/${lst}`)).json?.data?.video_url ?? null;
+          const repNone = await http('POST', `${apiBase}/marketplace/listings/${noVideo}/report`, { reason: 'video' }, stranger);
+          if (repNone.status !== 400 || repNone.json?.error?.code !== 'MP_NO_VIDEO') problems.push(`reporting the video of a listing without one: HTTP ${repNone.status} ${JSON.stringify(repNone.json?.error || {})}`);
+          const rep = await http('POST', `${apiBase}/marketplace/listings/${lst}/report`, { reason: 'video', details: 'shows a phone number' }, stranger);
+          if (rep.status !== 201) problems.push(`report a video: HTTP ${rep.status} ${msgOf(rep).slice(0, 100)}`);
+          if (await pubVideo() !== null) problems.push('a reported video is still shown to buyers before the check');
+          const mine = await http('GET', `${apiBase}/marketplace/listings/${lst}`, null, owner);
+          if (!mine.json?.data?.video_url || mine.json?.data?.video_checking !== true) problems.push('the seller must still see their video and that it is being checked');
+          const asBuyer = await http('GET', `${apiBase}/marketplace/listings/${lst}`, null, stranger);
+          if (asBuyer.json?.data?.video_url) problems.push('a signed-in buyer sees a video that is being checked');
+          const reps = await http('GET', `${apiBase}/marketplace/admin/reports?status=open`, null, admin);
+          const rid = (reps.json?.data?.items || []).find(x => x.listing_id === lst)?.id;
+          // A buyer who saved the listing must not get the video through Favourites while it is being checked.
+          await http('POST', `${apiBase}/marketplace/listings/${lst}/favorite`, null, stranger);
+          const favs = await http('GET', `${apiBase}/marketplace/favorites`, null, stranger);
+          const favRow = (favs.json?.data?.items || favs.json?.items || []).find(x => x.id === lst);
+          if (!favRow) problems.push(`the saved listing is missing from Favourites (HTTP ${favs.status} ${msgOf(favs).slice(0, 80)})`);
+          else if (favRow.video_url || 'video_checking' in favRow) problems.push('a video being checked leaked to a buyer through Favourites');
+          const kept = await http('PATCH', `${apiBase}/marketplace/admin/reports/${rid}`, { status: 'dismissed' }, admin);
+          if (kept.status >= 300 || await pubVideo() !== 'https://example.com/verify-cow.mp4') problems.push(`keeping a checked video must show it again (HTTP ${kept.status})`);
+          const rep2 = await http('POST', `${apiBase}/marketplace/listings/${lst}/report`, { reason: 'video' }, stranger);
+          const rid2 = rep2.json?.data?.id;
+          const noWhyVideo = await http('PATCH', `${apiBase}/marketplace/admin/reports/${rid2}`, { status: 'actioned' }, admin);
+          if (noWhyVideo.status !== 400 || noWhyVideo.json?.error?.code !== 'MP_VIDEO_REASON') problems.push(`removing a video with no reason: HTTP ${noWhyVideo.status}`);
+          const removed = await http('PATCH', `${apiBase}/marketplace/admin/reports/${rid2}`, { status: 'actioned', videoReason: 'contact_details' }, admin);
+          const videoRow = psqlJson('verifydb', `SELECT video_url, video_checking FROM ${SCHEMA}.marketplace_listings WHERE id = '${lst}'`)[0] || {};
+          if (removed.status >= 300 || videoRow.video_url || videoRow.video_checking) problems.push(`removing a video: HTTP ${removed.status} ${JSON.stringify(videoRow)}`);
+          const sellerTold = psqlJson('verifydb', `SELECT metadata->'i18n'->'body'->>'code' AS code FROM ${SCHEMA}.notifications WHERE user_id = '${seller}' AND type = 'marketplace_video_removed'`)[0]?.code;
+          if (sellerTold !== 'NOTIF_MP_VIDEO_REMOVED_CONTACT_DETAILS') problems.push(`the seller must be told why the video was removed (got ${sellerTold})`);
+
+          // NUT-096/098: measure before building caches or nightly summaries (J3.3). Median of 5 calls each, printed, and
+          // a failure only if a screen's data takes more than 2 seconds on this small database.
+          const timeIt = async (label, url, tok) => {
+            const ms = [];
+            for (let i = 0; i < 5; i++) { const t0 = Date.now(); await http('GET', url, null, tok); ms.push(Date.now() - t0); }
+            ms.sort((a, b) => a - b);
+            return [label, ms[2]];
+          };
+          const speeds = [
+            await timeIt('animal panel', `${apiBase}/nutrition/animals/${dog}`, owner),
+            await timeIt('animal list', `${apiBase}/nutrition/animals?limit=20`, admin),
+            await timeIt('dashboard numbers', `${apiBase}/nutrition/summary`, admin),
+            await timeIt('pet cards', `${apiBase}/nutrition/pet-cards`, owner),
+            ...(farmId ? [await timeIt('sustainability', `${apiBase}/enterprises/${farmId}/sustainability/dashboard`, admin)] : []),
+          ];
+          log(`\n   6h note speed (median ms): ${speeds.map(([l, m]) => `${l} ${m}`).join(' ; ')}`);
+          for (const [l, m] of speeds) if (m > 2000) problems.push(`${l} took ${m} ms (median of 5) - slow enough to need NUT-096/098`);
+
+          // The AI helpers are on by default; an admin can switch each off, and then it is refused in words (checked below).
+          psql('verifydb', `SET search_path TO ${SCHEMA}, public; UPDATE system_settings SET value = 'false' WHERE key IN ('nutrition.photo_bcs.enabled', 'nutrition.vet_summary.enabled', 'farm.feed_draft.enabled');`);
+          // NUT-079: switched off by an admin - refused in words, nothing written, and the screen is told not to offer it.
           const photo = await http('POST', `${apiBase}/nutrition/animals/${dog}/photo-bcs`, { imageBase64: 'aGVsbG8=', mimeType: 'image/jpeg', consent: true }, owner);
           if (photo.status !== 403 || photo.json?.error?.code !== 'NUT_PHOTO_OFF') problems.push(`photo scoring while switched off: HTTP ${photo.status} ${msgOf(photo).slice(0, 100)}`);
           const photoOther = await http('POST', `${apiBase}/nutrition/animals/${dog}/photo-bcs`, { imageBase64: 'aGVsbG8=', mimeType: 'image/jpeg', consent: true }, stranger);
@@ -1836,7 +1943,7 @@ async function http(method, url, body, token, extra) {
           if (noConsent.status !== 400) problems.push(`photo scoring without agreement: HTTP ${noConsent.status}`);
           const ovPhoto = await http('GET', `${apiBase}/nutrition/animals/${dog}`, null, owner);
           if (ovPhoto.json?.data?.photoBcs !== false) problems.push('the screen is offered photo scoring while it is switched off');
-          // NUT-081 / J6.4: pet scan is off by default and refused to a stranger; the herd review list is empty for a non-vet.
+          // NUT-081 / J6.4: pet scan switched off is refused, and refused to a stranger; the herd review list is empty for a non-vet.
           const petDraft = { kind: 'label', data: 'aGVsbG8=', mimeType: 'image/jpeg', language: 'en', consent: true };
           const pd = await http('POST', `${apiBase}/nutrition/animals/${dog}/feed-draft`, petDraft, owner);
           if (pd.status !== 403 || pd.json?.error?.code !== 'FEED_DRAFT_OFF') problems.push(`pet scan while switched off: HTTP ${pd.status} ${msgOf(pd).slice(0, 100)}`);
@@ -1844,10 +1951,10 @@ async function http(method, url, body, token, extra) {
           if (pdOther.status !== 403 || pdOther.json?.error?.code === 'FEED_DRAFT_OFF') problems.push(`a stranger asking to scan for another pet: HTTP ${pdOther.status}`);
           const hr = await http('GET', `${apiBase}/nutrition/herd-reviews`, null, owner);
           if (hr.status !== 200 || (hr.json?.data?.items || []).length !== 0) problems.push(`herd review list for a non-vet: HTTP ${hr.status}`);
-          // NUT-081: scan/speak is off by default and says so.
+          // NUT-081: scan/speak switched off says so.
           const draftOff = await http('GET', `${apiBase}/farm-records/feed-draft/available`, null, owner);
-          if (draftOff.json?.data?.available !== false) problems.push(`feed scan/speak should be off by default: HTTP ${draftOff.status}`);
-          // NUT-082: the vet summary is for a vet, off by default, and never offered while off.
+          if (draftOff.json?.data?.available !== false) problems.push(`feed scan/speak switched off is still offered: HTTP ${draftOff.status}`);
+          // NUT-082: the vet summary is for a vet, and never offered while off.
           const vs = await http('POST', `${apiBase}/nutrition/animals/${dog}/vet-summary`, { language: 'en' }, owner);
           if (vs.status !== 403 || vs.json?.error?.code !== 'NUT_SUMMARY_VET_ONLY') problems.push(`an owner asking for the vet summary: HTTP ${vs.status} ${msgOf(vs).slice(0, 100)}`);
           const vsOther = await http('POST', `${apiBase}/nutrition/animals/${dog}/vet-summary`, { language: 'en' }, stranger);
@@ -4179,6 +4286,10 @@ async function http(method, url, body, token, extra) {
       step('PHASE 6q Data-borne ids, vet herd access, uploaded files, pharmacist review history');
       const apiBase = `http://127.0.0.1:${port}/api/v1`;
       const problems = [];
+      // 6q checks who may reach what, not money: it runs with payments off (the referral journey below switches them on
+      // for itself). Payments are ON by default since 089, so they are switched back on when 6q ends.
+      psql('verifydb', `SET search_path TO ${SCHEMA}, public; UPDATE system_settings SET value = 'false' WHERE key = 'payment.enabled';`);
+      await new Promise(r => setTimeout(r, 62000)); // the payment settings cache lives 60 seconds
       const journeys = new Map(); // journey -> { checks, failed }
       let current = 'setup';
       const journey = (name) => { current = name; if (!journeys.has(name)) journeys.set(name, { checks: 0, failed: 0 }); };
@@ -6012,6 +6123,10 @@ async function http(method, url, body, token, extra) {
             const x = await mk();
             check(rows(`SELECT status FROM ${S}.payments WHERE booking_id = '${x.first}'`)[0]?.status === 'completed', 'the first payment did not complete through the demo checkout');
             const blocker = await signUp('pet_owner');
+            // With payments on, someone else's appointment is refused as "not yours" - never "pay first", which would tell a
+            // stranger the booking exists and is unpaid.
+            { const r = await call('POST', '/consultations', blocker.token, { bookingId: x.first, veterinarianId: from.id, animalType: 'Dog', symptomDescription: 'Not my booking' });
+              check(r.status === 403 && r.json?.error?.code === 'CONSULT_APPT_NOT_FOUND', `a stranger opening a consultation from another person's paid booking: expected 403 CONSULT_APPT_NOT_FOUND, got ${brief(r)}`); }
             const takenDay = { scheduledDate: inDays(48), timeSlotStart: '10:00', timeSlotEnd: '10:30' };
             const tb = await works('someone else takes a slot with the new doctor', 'POST', '/bookings', blocker.token, { veterinarianId: to.id, ...takenDay, bookingType: 'video_call', reasonForVisit: 'Taken slot' });
             void tb;
@@ -7454,6 +7569,8 @@ async function http(method, url, body, token, extra) {
         // The files are removed below, so the listings that showed them must not stay live for the browser sweep (PHASE 7).
         try { sql(`UPDATE marketplace_listings SET status = 'deleted' WHERE seller_id IN (SELECT id FROM users WHERE email LIKE 'verify.q.%')`); } catch { /* reported by the sweep if it matters */ }
         for (const k of madeFiles) { try { fs.rmSync(path.join(BACKEND, 'uploads', k), { force: true }); } catch { /* already gone */ } }
+        try { sql(`UPDATE system_settings SET value = 'true' WHERE key = 'payment.enabled'`); } catch { /* reported by the feature-default check */ }
+        await new Promise(r => setTimeout(r, 62000));
       }
       const summary = [...journeys.entries()].map(([name, j]) => `${j.failed ? 'FAIL' : 'pass'}  ${name}  (${j.checks - j.failed}/${j.checks})`);
       if (problems.length) {

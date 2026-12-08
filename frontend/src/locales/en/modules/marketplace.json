@@ -577,13 +577,26 @@
         "miscategorized": "Wrong category",
         "offensive": "Offensive content",
         "wrong_info": "Misleading information",
-        "other": "Other"
+        "other": "Other",
+        "video": "The video"
       },
       "status": {
         "open": "Open",
         "reviewing": "Reviewing",
         "actioned": "Actioned",
         "dismissed": "Dismissed"
+      },
+      "videoNote": "We hide the video from buyers while an admin checks it. The listing stays visible.",
+      "videoChecking": "Your video is being checked. Your listing is visible without it until the check is done.",
+      "videoGone": "The seller has removed or replaced this video.",
+      "videoWhy": "Why remove it?",
+      "videoRemove": "Remove video",
+      "videoKeep": "Keep video",
+      "videoReasons": {
+        "not_this_animal": "Does not show the animal for sale",
+        "offensive": "Cruelty or content not allowed",
+        "contact_details": "Shows a phone number or contact details",
+        "not_clear": "The animal cannot be seen clearly"
       }
     },
     "services": {

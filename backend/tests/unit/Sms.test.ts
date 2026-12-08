@@ -82,13 +82,17 @@ describe('SmsService', () => {
     expect(JSON.parse(init.body)).toEqual({ template_id: 'FLOW1', short_url: '0', recipients: [{ mobiles: '919876543210', inviter: 'Ravi', farm: 'Green Pastures', role: 'worker', link: 'https://x/y' }] });
   });
 
-  it('MSG91: missing credentials are explained, not thrown', async () => {
+  it('MSG91: missing credentials tell the sender "not set up yet"; the admin detail goes to the log only', async () => {
     settings({ 'sms.enabled': 'true', 'sms.provider': 'msg91' });
     const r = await SmsService.send(req);
-    expect(r.status).toBe('failed');
-    expect(r.reason).toMatch(/auth key is not set/);
+    expect(r).toMatchObject({ status: 'skipped', code: 'not_set_up' });
+    expect(r.reason).not.toMatch(/auth key/);
+    const logCall = query.mock.calls.find(c => /INSERT INTO sms_log/.test(c[0]))!;
+    expect(logCall[1][5]).toMatch(/auth key is not set/);
+    query.mockClear();
     settings({ 'sms.enabled': 'true', 'sms.provider': 'msg91', 'sms.msg91.authKey': 'K' });
-    expect((await SmsService.send(req)).reason).toMatch(/DLT template id/);
+    expect(await SmsService.send(req)).toMatchObject({ status: 'skipped', code: 'not_set_up' });
+    expect(query.mock.calls.find(c => /INSERT INTO sms_log/.test(c[0]))![1][5]).toMatch(/DLT template id/);
   });
 
   it('a provider refusal comes back as a plain reason and is logged', async () => {

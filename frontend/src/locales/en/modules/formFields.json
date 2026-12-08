@@ -608,6 +608,9 @@
     "zoneType": "Zone type",
     "imageBase64": "Photo",
     "mimeType": "Photo type",
-    "data": "Photo or voice note"
+    "data": "Photo or voice note",
+    "product": "Product name",
+    "batches": "Batch numbers",
+    "videoReason": "Why the video is removed"
   }
 }
