@@ -128,7 +128,11 @@ const localeLabels = {
 const status = Joi.string().valid('unvalidated', 'owner_approved', 'vet_validated', 'retired');
 const model = Joi.string().valid('companion_energy', 'ruminant_dm', 'monogastric_spec', 'aqua_biomass', 'equine_dm', 'guidance_only');
 
-export const nutritionSpeciesModelSchema = Joi.object({ nutritionModel: model.required() });
+export const nutritionSpeciesModelSchema = Joi.object({
+  nutritionModel: model.optional(),
+  /** Which IPCC methane row the species uses (migration 092); null clears it. */
+  methaneClass: Joi.string().valid('cattle_buffalo', 'sheep', 'goat', 'other_ruminant').allow(null).optional(),
+}).or('nutritionModel', 'methaneClass');
 
 export const nutritionEnergyFactorSchema = Joi.object({
   speciesCode: Joi.string().max(50).optional(),

@@ -616,6 +616,38 @@ class NutritionService {
     return r.rows[0] ? this.planById(r.rows[0].id) : null;
   }
 
+  /**
+   * NUT-249: a saved farm ration was priced when it was made. When the feed in stock now costs differently, say what the
+   * same ration would cost today (only a change of 10% or more, only for the active ration), so the farmer can tap
+   * "Change ration" and work it out again. Nothing is changed by itself; a feed with no stock price keeps its old cost.
+   */
+  private async priceDrift(plan: any, items: any[]): Promise<{ was: number; now: number; changePct: number } | null> {
+    if (plan.status !== 'active' || !(plan.nutrition_model === 'ruminant_dm' || plan.nutrition_model === 'equine_dm') || !plan.enterprise_id) return null;
+    try {
+      const r = await database.query(
+        `SELECT i.id, (SELECT fi.cost_per_unit / NULLIF(COALESCE(fi.kg_per_unit, CASE lower(fi.unit) WHEN 'kg' THEN 1 WHEN 'g' THEN 0.001 WHEN 'ton' THEN 1000 WHEN 'lb' THEN 0.45359237 END), 0)
+                         FROM feed_inventory fi
+                        WHERE fi.ingredient_id = i.ingredient_id AND fi.enterprise_id = $2 AND fi.is_active = true AND fi.cost_per_unit > 0
+                        ORDER BY fi.updated_at DESC LIMIT 1) AS price
+           FROM nutrition_plan_items i WHERE i.plan_id = $1 AND i.ingredient_id IS NOT NULL`, [plan.id, plan.enterprise_id]);
+      const priceOf = new Map<string, number>(r.rows.filter((x: any) => x.price !== null && Number(x.price) > 0).map((x: any) => [x.id, Number(x.price)]));
+      let was = 0; let now = 0;
+      for (const it of items) {
+        const old = Number(it.cost_per_day) || 0;
+        const price = priceOf.get(it.id);
+        was += old;
+        now += price !== undefined && it.unit === 'kg' ? Number(it.amount_per_day) * price : old;
+      }
+      if (!(was > 0)) return null;
+      const change = (now - was) / was;
+      if (Math.abs(change) < 0.1) return null;
+      return { was: Math.round(was * 100) / 100, now: Math.round(now * 100) / 100, changePct: Math.round(change * 100) };
+    } catch (err: any) {
+      logger.warn('Ration price check failed - showing the ration without it', { planId: plan.id, error: err.message });
+      return null;
+    }
+  }
+
   async planById(planId: string): Promise<any> {
     const r = await database.query(
       `SELECT p.*, COALESCE(cu.first_name || ' ' || cu.last_name, '') AS created_by_name,
@@ -630,6 +662,7 @@ class NutritionService {
     if (!p) throw new CodedError(404, 'NUT_NOT_FOUND', 'We could not find that. It may have been removed, or you may not have access to it. Refresh the screen and try again.');
     const items = await database.query(`SELECT i.*, ing.label_key AS ingredient_label_key FROM nutrition_plan_items i LEFT JOIN nutrition_ingredients ing ON ing.id = i.ingredient_id WHERE i.plan_id = $1 ORDER BY i.sort_order`, [planId]);
     const meals = Number(p.meals_per_day) || 2;
+    const priceNow = await this.priceDrift(p, items.rows);
     return {
       id: p.id, animalId: p.animal_id, groupId: p.group_id, model: p.nutrition_model, status: p.status, validation: p.validation,
       goal: p.goal, targetWeightKg: num(p.target_weight_kg), dailyEnergyKcal: num(p.daily_energy_kcal),
@@ -648,7 +681,7 @@ class NutritionService {
         need: p.result?.need || null, supplied: p.result?.supplied || null, state: p.result?.state || null,
         totalCostPerDay: p.result?.totalCostPerDay ?? null, costPerLitre: p.result?.costPerLitre ?? null,
         milkLitresPerDay: p.inputs?.milkLitresPerDay ?? null, work: p.result?.work ?? p.inputs?.work ?? null,
-        weightKg: p.inputs?.weightKg ?? null, herd: p.result?.herd ?? null,
+        weightKg: p.inputs?.weightKg ?? null, herd: p.result?.herd ?? null, priceNow,
       } : null,
       createdBy: p.created_by, createdByName: p.created_by_name, createdAt: p.created_at,
       reviewedBy: p.reviewed_by, reviewedByName: p.reviewed_by_name, reviewedAt: p.reviewed_at,

@@ -206,7 +206,8 @@ router.get('/nutrition/admin/species', ...admin, asyncHandler(async (_req: Reque
   res.json({ success: true, data: { items: await NutritionAdminService.listSpecies() } });
 }));
 router.put('/nutrition/admin/species/:code', ...admin, validateBody(nutritionSpeciesModelSchema), asyncHandler(async (req: Request, res: Response) => {
-  await NutritionAdminService.setSpeciesModel(req.params.code, req.body.nutritionModel);
+  if (req.body.nutritionModel) await NutritionAdminService.setSpeciesModel(req.params.code, req.body.nutritionModel);
+  if (req.body.methaneClass !== undefined) await NutritionAdminService.setSpeciesMethaneClass(req.params.code, req.body.methaneClass);
   res.json({ success: true });
 }));
 

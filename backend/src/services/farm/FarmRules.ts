@@ -8,7 +8,7 @@ import { CodedError } from '../../utils/errors';
  * farm's price be worked out); within them the admin decides.
  */
 export const FARM_RULES = {
-  'farm.price.min_owners': { fallback: 3, min: 3, max: 50 },
+  'farm.price.min_owners': { fallback: 5, min: 3, max: 50 },
   'farm.price.days': { fallback: 60, min: 7, max: 365 },
   'farm.device.quiet_days': { fallback: 1, min: 1, max: 30 },
   'farm.device.max_per_minute': { fallback: 30, min: 1, max: 600 },

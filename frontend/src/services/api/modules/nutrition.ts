@@ -180,6 +180,10 @@ export const nutritionApi = {
     const response = await sharedClient.put(`/nutrition/admin/species/${encodeURIComponent(code)}`, { nutritionModel })
     return response.data
   },
+  async nutritionAdminSetSpeciesMethaneClass(code: string, methaneClass: string | null) {
+    const response = await sharedClient.put(`/nutrition/admin/species/${encodeURIComponent(code)}`, { methaneClass })
+    return response.data
+  },
   async nutritionAdminSave(kind: 'energy-factors' | 'foods' | 'unsafe-foods' | 'requirement-sets', id: string | null, data: Record<string, unknown>) {
     const response = id
       ? await sharedClient.put(`/nutrition/admin/${kind}/${id}`, data)

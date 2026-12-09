@@ -7794,9 +7794,9 @@ async function http(method, url, body, token, extra) {
         const onoff = await http('PUT', `${apiBase}/admin/settings`, { key: 'farm.device.intake.enabled', value: 'perhaps' }, admin);
         if (onoff.status !== 400 || codeOf(onoff) !== 'ADM_FARM_RULE_ONOFF') problems.push(`a device switch value that is not on/off was not refused (HTTP ${onoff.status} ${codeOf(onoff)})`);
         const kept = psqlJson('verifydb', `SELECT value FROM ${SCHEMA}.system_settings WHERE key = 'farm.price.min_owners'`)[0]?.value;
-        if (String(kept) !== '3') problems.push(`the fewest-farms rule changed after a refused save (now ${kept})`);
+        if (String(kept) !== '5') problems.push(`the fewest-farms rule changed after a refused save (now ${kept})`);
 
-        // ── Price near you (NUT-232/233): other owners only, at least 3, a middle price ──
+        // ── Price near you (NUT-232/233): other owners only, at least 5 by default (093), a middle price ──
         const feedPath = `${apiBase}/enterprises/${ent.id}/feed`;
         const own = await http('POST', feedPath, { feedName: 'Verify EN04 maize', unit: 'kg', currentStock: 100, costPerUnit: 9, ingredientId: maize }, farmer);
         const ownId = own.json?.data?.id;
@@ -7817,13 +7817,13 @@ async function http(method, url, body, token, extra) {
           others.push({ ...u, ent: e });
         };
         const priceOf = async () => (await http('GET', `${apiBase}/enterprises/${ent.id}/feed-prices?ingredientIds=${maize}`, null, farmer)).json?.data;
-        await addOtherFarm(20); await addOtherFarm(22);
+        await addOtherFarm(20); await addOtherFarm(22); await addOtherFarm(24); await addOtherFarm(26);
         const two = await priceOf();
-        if (!two || (two.items || []).length) problems.push(`a price was shown from only 2 other farms: ${JSON.stringify(two).slice(0, 200)}`);
-        await addOtherFarm(24);
+        if (!two || (two.items || []).length) problems.push(`a price was shown from only 4 other farms (the default needs 5): ${JSON.stringify(two).slice(0, 200)}`);
+        await addOtherFarm(28);
         const three = await priceOf();
         const item = (three?.items || [])[0];
-        if (!item || item.owners !== 3 || item.pricePerKg !== 22) problems.push(`with 3 other farms the middle price should be 22/kg from 3 owners (the farmer's own 99 left out): ${JSON.stringify(three).slice(0, 240)}`);
+        if (!item || item.owners !== 5 || item.pricePerKg !== 24) problems.push(`with 5 other farms the middle price should be 24/kg from 5 owners (the farmer's own 99 left out): ${JSON.stringify(three).slice(0, 240)}`);
         if (item && Object.keys(item).some(k => !['ingredientId', 'pricePerKg', 'owners', 'fromMonth', 'toMonth'].includes(k))) problems.push(`the price answer carries more than the middle price: ${Object.keys(item).join(',')}`);
         if (JSON.stringify(three || {}).match(/[0-9a-f]{8}-[0-9a-f]{4}-/g)?.some(x => others.some(o => o.ent?.startsWith(x.slice(0, 8))))) problems.push('the price answer names another farm');
         const strangerPrice = await http('GET', `${apiBase}/enterprises/${ent.id}/feed-prices?ingredientIds=${maize}`, null, others[0].token);
@@ -7848,6 +7848,14 @@ async function http(method, url, body, token, extra) {
         if (qrFeed.status !== 201) problems.push(`a QR bag code with ":" and "/" was refused (HTTP ${qrFeed.status} ${codeOf(qrFeed)})`);
         const qrFound = await http('GET', `${apiBase}/enterprises/${ent.id}/feed/by-barcode?code=${encodeURIComponent(qr)}`, null, farmer);
         if (qrFound.json?.data?.feed?.id !== qrFeed.json?.data?.id) problems.push('scanning the QR bag code did not find its feed');
+
+        // Methane group per species (migration 092): seeded, admin-editable, a wrong group refused.
+        const goatClass = psqlJson('verifydb', `SELECT methane_class FROM ${SCHEMA}.master_species WHERE code = 'Goat'`)[0]?.methane_class;
+        if (goatClass !== 'goat') problems.push(`goats were not given the goat methane group (got ${goatClass})`);
+        const setClass = await http('PUT', `${apiBase}/nutrition/admin/species/Goat`, { methaneClass: 'goat' }, admin);
+        if (setClass.status !== 200) problems.push(`the admin could not set a methane group (HTTP ${setClass.status})`);
+        const badClass = await http('PUT', `${apiBase}/nutrition/admin/species/Goat`, { methaneClass: 'dragon' }, admin);
+        if (badClass.status !== 400) problems.push(`a methane group that is not on the list was not refused (HTTP ${badClass.status})`);
 
         // The alert-repeat rule exists, is in the admin list, and keeps to its range.
         const hrsLow = await http('PUT', `${apiBase}/admin/settings`, { key: 'farm.device.alert_repeat_hours', value: '0' }, admin);

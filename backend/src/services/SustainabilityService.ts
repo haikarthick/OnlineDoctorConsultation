@@ -6,7 +6,7 @@
 import pool from '../utils/database';
 import { v4 as uuidv4 } from 'uuid';
 import logger from '../utils/logger';
-import { estimateMethane, METHANE_METHOD, MethaneEstimate } from './sustainability/methane';
+import { estimateMethane, METHANE_METHOD, MethaneEstimate, MethaneSubject } from './sustainability/methane';
 
 /** `sustainability.methane.enabled` (migration 089, default on). */
 async function methaneOn(): Promise<boolean> {
@@ -186,6 +186,9 @@ class SustainabilityService {
                 COUNT(*) FILTER (WHERE nutrition_model IS DISTINCT FROM 'ruminant_dm') AS other FROM stock),
        recorded AS (
          SELECT r.record_type, r.quantity, (r.animal_id IS NULL AND r.group_id IS NULL) AS whole_farm,
+                COALESCE(r.animal_id, r.group_id) AS subject, ms.methane_class AS klass,
+                CASE WHEN r.animal_id IS NOT NULL THEN 1 ELSE GREATEST(COALESCE(g.current_count, 1), 1) END AS heads,
+                (i.kind = 'forage') AS is_forage,
                 COALESCE(NULLIF(i.composition->>'dm_pct', '')::numeric, i.dry_matter_pct) AS dm_pct
            FROM farm_daily_records r
            LEFT JOIN animals a ON a.id = r.animal_id
@@ -198,16 +201,25 @@ class SustainabilityService {
             AND (ms.nutrition_model = 'ruminant_dm' OR (r.animal_id IS NULL AND r.group_id IS NULL))),
        counted AS (
          SELECT rec.*, (NOT rec.whole_farm OR farm.other = 0) AS counts FROM recorded rec CROSS JOIN farm)
-       SELECT (SELECT ruminant FROM farm) AS ruminant,
-              COALESCE(SUM(quantity * dm_pct / 100) FILTER (WHERE record_type = 'feed' AND counts AND dm_pct IS NOT NULL), 0) AS dm_kg,
-              COALESCE(SUM(quantity) FILTER (WHERE record_type = 'feed' AND counts AND dm_pct IS NULL), 0) AS unknown_kg,
-              COALESCE(SUM(quantity) FILTER (WHERE record_type = 'feed' AND NOT counts), 0) AS shared_kg,
-              COALESCE(SUM(quantity) FILTER (WHERE record_type = 'milk'), 0) AS milk_l
-         FROM counted`, [enterpriseId, METHANE_METHOD.days]);
-    const x = r.rows[0] || {};
-    if (!(Number(x.ruminant) > 0)) return null;
-    const sharedFeedKg = Math.round(Math.max(0, Number(x.shared_kg) || 0) * 10) / 10;
-    return { ...estimateMethane({ dryMatterKg: Number(x.dm_kg), feedWithoutTypeKg: Number(x.unknown_kg), milkLitres: Number(x.milk_l) }), sharedFeedKg };
+       SELECT (SELECT ruminant FROM farm) AS ruminant, c.subject, c.klass, c.heads, c.counts,
+              COALESCE(SUM(c.quantity * c.dm_pct / 100) FILTER (WHERE c.record_type = 'feed' AND c.counts AND c.dm_pct IS NOT NULL), 0) AS dm_kg,
+              COALESCE(SUM(c.quantity * c.dm_pct / 100) FILTER (WHERE c.record_type = 'feed' AND c.counts AND c.dm_pct IS NOT NULL AND c.is_forage), 0) AS forage_dm_kg,
+              COALESCE(SUM(c.quantity) FILTER (WHERE c.record_type = 'feed' AND c.counts AND c.dm_pct IS NULL), 0) AS unknown_kg,
+              COALESCE(SUM(c.quantity) FILTER (WHERE c.record_type = 'feed' AND NOT c.counts), 0) AS shared_kg,
+              COALESCE(SUM(c.quantity) FILTER (WHERE c.record_type = 'milk'), 0) AS milk_l
+         FROM (SELECT 1) one LEFT JOIN counted c ON true
+        GROUP BY c.subject, c.klass, c.heads, c.counts`, [enterpriseId, METHANE_METHOD.days]);
+    const rows = r.rows;
+    if (!(Number(rows[0]?.ruminant) > 0)) return null;
+    let unknownKg = 0; let sharedKg = 0;
+    const subjects: MethaneSubject[] = [];
+    for (const x of rows) {
+      unknownKg += Number(x.unknown_kg) || 0;
+      sharedKg += Number(x.shared_kg) || 0;
+      subjects.push({ klass: x.klass || null, dryMatterKg: Number(x.dm_kg) || 0, milkLitres: Number(x.milk_l) || 0, heads: Number(x.heads) || 1, forageDryMatterKg: Number(x.forage_dm_kg) || 0 });
+    }
+    const sharedFeedKg = Math.round(Math.max(0, sharedKg) * 10) / 10;
+    return { ...estimateMethane({ subjects, feedWithoutTypeKg: unknownKg }), sharedFeedKg };
   }
 
   // ── Dashboard ──

@@ -115,3 +115,10 @@ describe('Bag barcode (NUT-238, NUT-239)', () => {
     expect(err.params).toEqual({ feed: 'Cattle feed 20kg' });
   });
 });
+
+describe('Feed price privacy default', () => {
+  it('needs 5 farm owners by default (3 would show one farm\'s own price); the admin may still go down to 3', async () => {
+    query.mockResolvedValue({ rows: [] });
+    expect(await farmRule('farm.price.min_owners')).toBe(5);
+  });
+});

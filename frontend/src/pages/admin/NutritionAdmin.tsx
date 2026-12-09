@@ -11,6 +11,7 @@ import { ChipSelect } from '../../components/mobile/ChipSelect'
 import { SaveState } from '../../components/mobile/SaveState'
 
 type Tab = 'species' | 'factors' | 'foods' | 'unsafe' | 'recalls' | 'sets' | 'curves' | 'usage'
+const METHANE_CLASSES = ['cattle_buffalo', 'sheep', 'goat', 'other_ruminant'] as const
 const MODELS = ['companion_energy', 'ruminant_dm', 'monogastric_spec', 'aqua_biomass', 'equine_dm', 'guidance_only'] as const
 const STATUSES = ['unvalidated', 'owner_approved', 'vet_validated', 'retired'] as const
 const FOOD_KINDS = ['commercial_food', 'home_food', 'treat', 'forage', 'concentrate', 'mineral', 'supplement', 'compound_feed', 'aqua_feed'] as const
@@ -113,9 +114,13 @@ const SpeciesModels: React.FC = () => {
   const change = async (code: string, model: string) => {
     try { await apiService.nutritionAdminSetSpeciesModel(code, model); setRowError(''); list.reload() } catch (err) { setRowError(userMessage(err, 'nutrition.errors.adminSave')) }
   }
+  const changeMethane = async (code: string, value: string) => {
+    try { await apiService.nutritionAdminSetSpeciesMethaneClass(code, value || null); setRowError(''); list.reload() } catch (err) { setRowError(userMessage(err, 'nutrition.errors.adminSave')) }
+  }
   return (
     <section className="nutri-card">
       <p className="nutri-hint">{t('nutrition.admin.speciesHelp')}</p>
+      <p className="nutri-hint">{t('nutrition.admin.methaneHelp')}</p>
       <input className="search-input" type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder={t('nutrition.admin.searchSpecies')} aria-label={t('nutrition.admin.searchSpecies')} />
       {(list.error || rowError) && <div className="alert alert-error" role="alert">{list.error || rowError}</div>}
       {list.loading && <div className="loading-spinner">{t('nutrition.loading')}</div>}
@@ -127,6 +132,12 @@ const SpeciesModels: React.FC = () => {
             <select className="form-input nutri-select" value={s.nutritionModel} aria-label={t('nutrition.admin.modelFor', { species: s.label })} onChange={e => { void change(s.code, e.target.value) }}>
               {MODELS.map(m => <option key={m} value={m}>{t(`nutrition.modelNames.${m}`)}</option>)}
             </select>
+            {s.nutritionModel === 'ruminant_dm' && (
+              <select className="form-input nutri-select" value={s.methaneClass || ''} aria-label={t('nutrition.admin.methaneFor', { species: s.label })} onChange={e => { void changeMethane(s.code, e.target.value) }}>
+                <option value="">{t('nutrition.admin.methaneNone')}</option>
+                {METHANE_CLASSES.map(m => <option key={m} value={m}>{t(`nutrition.admin.methaneClasses.${m}`)}</option>)}
+              </select>
+            )}
           </li>
         ))}
       </ul>

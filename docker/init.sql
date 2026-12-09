@@ -8385,3 +8385,18 @@ ON CONFLICT (key) DO NOTHING;
 
 UPDATE system_settings SET description = 'A device that has sent nothing for this many days: the farm owner and managers get one note, and another only if it sends again and goes quiet again.'
  WHERE key = 'farm.device.quiet_days';
+
+-- 092: methane class per species (see backend/migrations/092_methane_class.sql)
+ALTER TABLE master_species ADD COLUMN IF NOT EXISTS methane_class VARCHAR(20);
+ALTER TABLE master_species DROP CONSTRAINT IF EXISTS master_species_methane_class_check;
+ALTER TABLE master_species ADD CONSTRAINT master_species_methane_class_check
+  CHECK (methane_class IS NULL OR methane_class IN ('cattle_buffalo', 'sheep', 'goat', 'other_ruminant'));
+UPDATE master_species SET methane_class = 'cattle_buffalo' WHERE methane_class IS NULL AND code IN ('Cattle', 'Buffalo', 'Yak');
+UPDATE master_species SET methane_class = 'sheep' WHERE methane_class IS NULL AND code = 'Sheep';
+UPDATE master_species SET methane_class = 'goat' WHERE methane_class IS NULL AND code = 'Goat';
+UPDATE master_species SET methane_class = 'other_ruminant' WHERE methane_class IS NULL AND code IN ('Camel', 'Deer', 'Llama', 'Alpaca');
+
+-- 093: price near you needs 5 farm owners by default (see backend/migrations/093_price_min_owners_five.sql)
+UPDATE system_settings SET value = '5', updated_at = NOW() WHERE key = 'farm.price.min_owners' AND value = '3';
+UPDATE system_settings SET description = 'Feed price near you: how many different farm owners in the same district must have bought a feed before its middle price is shown. Default 5; never below 3, so no single farm''s price can be worked out.'
+ WHERE key = 'farm.price.min_owners';

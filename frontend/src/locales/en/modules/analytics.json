@@ -538,7 +538,7 @@
       "noMilk": "No milk was recorded in this time, so the amount for each kg of milk cannot be shown. Add milk entries to see it.",
       "leftOut": "{{kg}} kg of feed is not counted because its feed type is not known. Link that feed to the feed list in Feed Inventory to count it.",
       "addRecords": "Open Daily records",
-      "how": "Worked out from the last 28 days of feed and milk you recorded, using the IPCC 2006 method (6.5% of feed energy becomes methane). It is an estimate, not a measurement.",
+      "how": "Worked out from the last 28 days of feed and milk you recorded, using the IPCC 2019 method: the share of feed energy that becomes methane depends on the animal (for example goats 5.5%, sheep 6.7%, cows 6.0 to 6.5% by how much milk they give). It is an estimate, not a measurement.",
       "sharedLeftOut": "{{kg}} kg of feed was recorded for the whole farm, which also has other kinds of animals, so it is not counted. Record feed for each animal or group to count it."
     }
   },

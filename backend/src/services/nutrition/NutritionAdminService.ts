@@ -37,17 +37,23 @@ class NutritionAdminService {
 
   async listSpecies(): Promise<any[]> {
     const r = await database.query(
-      `SELECT code, label, label_key, label_hi, label_kn, label_ml, label_ta, label_te, icon, category, nutrition_model, is_active
+      `SELECT code, label, label_key, label_hi, label_kn, label_ml, label_ta, label_te, icon, category, nutrition_model, methane_class, is_active
          FROM master_species ORDER BY sort_order, label`);
     return r.rows.map((x: any) => ({
       code: x.code, label: x.label, labelKey: x.label_key, labelHi: x.label_hi, labelKn: x.label_kn, labelMl: x.label_ml,
-      labelTa: x.label_ta, labelTe: x.label_te, icon: x.icon, category: x.category, nutritionModel: x.nutrition_model, isActive: x.is_active,
+      labelTa: x.label_ta, labelTe: x.label_te, icon: x.icon, category: x.category, nutritionModel: x.nutrition_model, methaneClass: x.methane_class || null, isActive: x.is_active,
     }));
   }
 
   async setSpeciesModel(code: string, model: string): Promise<void> {
     if (!isNutritionModel(model)) throw new ValidationError('Choose a nutrition model from the list.', undefined, 'ADM_NUT_MODEL');
     const r = await database.query(`UPDATE master_species SET nutrition_model = $2, updated_at = NOW() WHERE code = $1`, [code, model]);
+    if (r.rowCount === 0) throw new NotFoundError('Species', undefined, 'ADM_ITEM_NOT_FOUND');
+  }
+
+  /** Which IPCC 2019 methane row (Tables 10.12 / 10.13) a species uses; null = the non-dairy cattle value. */
+  async setSpeciesMethaneClass(code: string, methaneClass: string | null): Promise<void> {
+    const r = await database.query(`UPDATE master_species SET methane_class = $2, updated_at = NOW() WHERE code = $1`, [code, methaneClass]);
     if (r.rowCount === 0) throw new NotFoundError('Species', undefined, 'ADM_ITEM_NOT_FOUND');
   }
 

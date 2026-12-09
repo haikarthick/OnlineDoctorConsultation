@@ -556,7 +556,16 @@
       "collectedTitle": "Data for early warnings",
       "collectedHelp": "Each alert that someone marked right or a false alarm, since the start. Learned early warnings are not shown to anyone until enough answers exist and an offline check passes.",
       "collectedCount_one": "{{count}} answer",
-      "collectedCount_other": "{{count}} answers"
+      "collectedCount_other": "{{count}} answers",
+      "methaneHelp": "For cattle, buffalo, goats and sheep, choose the methane group (IPCC 2019, Tables 10.12 and 10.13). It decides what share of feed energy the Sustainability estimate counts as methane. Leave it empty to use the cattle value for other animals.",
+      "methaneFor": "Methane group for {{species}}",
+      "methaneNone": "Methane group: not set",
+      "methaneClasses": {
+        "cattle_buffalo": "Cattle or buffalo",
+        "sheep": "Sheep",
+        "goat": "Goat",
+        "other_ruminant": "Other ruminant (cattle value)"
+      }
     },
     "ration": {
       "title": "Ration for {{name}}",
@@ -650,7 +659,9 @@
       "fromHerd": "This animal is in the herd \"{{name}}\". Every animal in the herd gets this ration; change it on the herd.",
       "ownInstead": "Make a ration for this animal only",
       "findVet": "Find a vet",
-      "herdNotCounted": "These totals are for the {{count}} animals in milk. The other {{other}} (dry cows, heifers, calves) are not included - keep them in their own group to feed them right."
+      "herdNotCounted": "These totals are for the {{count}} animals in milk. The other {{other}} (dry cows, heifers, calves) are not included - keep them in their own group to feed them right.",
+      "priceUp": "Feed prices have gone up: this ration would now cost {{now}} a day instead of {{was}} ({{pct}}% more). Tap \"Change ration\" to work it out again at today's prices.",
+      "priceDown": "Feed prices have come down: this ration would now cost {{now}} a day instead of {{was}} ({{pct}}% less). Tap \"Change ration\" to work it out again at today's prices."
     },
     "group": {
       "title": "Today's feed",

@@ -92,6 +92,8 @@ export interface NutritionPlan {
     milkLitresPerDay: number | null
     work?: string | null
     weightKg?: number | null
+    /** The same ration at today's feed prices, when they have moved by 10% or more (NUT-249). */
+    priceNow?: { was: number; now: number; changePct: number } | null
     /** Herd rations: the per-head plan times the head count. */
     herd?: { headCount: number; notCounted?: number; totalCostPerDay: number; lines: Array<{ key: string; label: string; kgAsFedPerDay: number; costPerDay: number }> } | null
   } | null
