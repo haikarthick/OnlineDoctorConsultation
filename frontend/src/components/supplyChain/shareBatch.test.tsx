@@ -24,7 +24,9 @@ describe('share a batch with a buyer (EN-01)', () => {
     render(<ShareBatchSheet batchId="b1" onClose={vi.fn()} onChanged={onChanged} />)
     const button = await screen.findByText('supplyChain.share.publish') as HTMLButtonElement
     expect(screen.getByText('Green Farm')).toBeTruthy()
-    expect(button.disabled).toBe(true)
+    expect(button.disabled).toBe(false)
+    fireEvent.click(button)
+    expect(publish).not.toHaveBeenCalled()
     // The district is chosen from the official list (state first), never typed.
     await screen.findByRole('option', { name: 'Tamil Nadu' })
     fireEvent.change(screen.getByLabelText('places.state *'), { target: { value: '33' } })

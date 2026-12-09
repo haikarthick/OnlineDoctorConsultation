@@ -5,6 +5,7 @@ import { useSaveAction } from '../../hooks/useSaveAction'
 import { BottomSheet } from '../mobile/BottomSheet'
 import { NumberStepper, parseStepperValue } from '../mobile/NumberStepper'
 import { SaveState } from '../mobile/SaveState'
+import { useFormErrors, FormField, required, type FormSchema } from '../../forms'
 import { formatAmount, formatKcal, planItemName, type NutritionPlan } from './nutritionShared'
 import PlanPrintView from './PlanPrintView'
 
@@ -159,19 +160,21 @@ const ReviewSheet: React.FC<{ planId: string; kcal: number | null; name: string;
 const DeclineSheet: React.FC<{ planId: string; name: string; inUse: boolean; onClose: () => void; onSaved: () => void }> = ({ planId, name, inUse, onClose, onSaved }) => {
   const { t } = useTranslation()
   const [reason, setReason] = useState('')
+  const reasonLabel = t('nutrition.decline.reason')
+  const reasonSchema: FormSchema = { reason: { label: reasonLabel, rules: [required(reasonLabel)] } }
+  const reasonForm = useFormErrors(reasonSchema, { reason })
   const save = useSaveAction(async () => { await apiService.declineNutritionPlan(planId, reason.trim()) }, t('nutrition.errors.review'))
   return (
     <BottomSheet open title={t('nutrition.decline.title', { name })} onClose={onClose}>
       <div className="record-sheet">
         <p className="nutri-hint">{t(inUse ? 'nutrition.decline.helpInUse' : 'nutrition.decline.helpWaiting')}</p>
-        <label className="nutri-field">
-          <span className="nutri-field-label">{t('nutrition.decline.reason')}</span>
-          <textarea className="form-input" rows={3} maxLength={2000} value={reason} onChange={e => setReason(e.target.value)} />
-        </label>
+        <FormField form={reasonForm} name="reason" groupClass="nutri-field" labelClassName="nutri-field-label" label={reasonLabel} required>
+          {p => <textarea {...p} className="form-input" rows={3} maxLength={2000} value={reason} onChange={e => setReason(e.target.value)} />}
+        </FormField>
         <SaveState status={save.status} error={save.error} offline={save.offline} onRetry={save.retry} />
         <div className="record-sheet-actions">
           <button type="button" className="btn btn-secondary" onClick={onClose}>{t('common.cancel')}</button>
-          <button type="button" className="btn btn-primary" disabled={!reason.trim() || save.status === 'saving'} onClick={async () => { if (await save.run()) onSaved() }}>{t('nutrition.decline.confirm')}</button>
+          <button type="button" className="btn btn-primary" disabled={save.status === 'saving'} onClick={async () => { if (!reasonForm.validate()) return; if (await save.run()) onSaved() }}>{t('nutrition.decline.confirm')}</button>
         </div>
       </div>
     </BottomSheet>

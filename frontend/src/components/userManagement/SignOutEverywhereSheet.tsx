@@ -4,6 +4,7 @@ import apiService from '../../services/api'
 import { BottomSheet } from '../mobile/BottomSheet'
 import { userMessage } from '../../utils/userMessage'
 import type { User } from './userManagementShared'
+import { useFormErrors, FormField, minLength, required, type FormSchema } from '../../forms'
 import '../mobile/ownerTools.css'
 
 /**
@@ -17,9 +18,12 @@ export function SignOutEverywhereSheet({ user, onClose }: { user: User | null; o
   const [error, setError] = useState('')
   const [reason, setReason] = useState('')
 
+  const reasonLabel = t('accountTools.signOutReason')
+  const schema: FormSchema = { reason: { label: reasonLabel, rules: [required(reasonLabel), minLength(reasonLabel, 3)] } }
+  const form = useFormErrors(schema, { reason })
   const close = () => { setDone(false); setError(''); setReason(''); onClose() }
   const confirm = async () => {
-    if (!user || busy) return
+    if (!user || busy || !form.validate()) return
     setBusy(true); setError('')
     try { await apiService.revokeUserSessions(user.id, reason.trim()); setDone(true) }
     catch (err) { setError(userMessage(err, 'signOutEverywhere.failed')) }
@@ -40,13 +44,13 @@ export function SignOutEverywhereSheet({ user, onClose }: { user: User | null; o
             <>
               <p>{t('signOutEverywhere.confirm', { name })}</p>
               <p className="ot-muted">{t('signOutEverywhere.hint')}</p>
-              <label>{t('accountTools.signOutReason')}
-                <input value={reason} onChange={e => setReason(e.target.value)} autoComplete="off" />
-              </label>
+              <FormField form={form} name="reason" label={reasonLabel} required>
+                {p => <input {...p} value={reason} onChange={e => setReason(e.target.value)} autoComplete="off" />}
+              </FormField>
               {error && <div className="ot-error" role="alert">{error}</div>}
               <div className="ot-actions">
                 <button type="button" className="module-btn" onClick={close}>{t('common.cancel')}</button>
-                <button type="button" className="module-btn primary" disabled={busy || reason.trim().length < 3} onClick={confirm}>{t('signOutEverywhere.action')}</button>
+                <button type="button" className="module-btn primary" disabled={busy} onClick={confirm}>{t('signOutEverywhere.action')}</button>
               </div>
             </>
           )}

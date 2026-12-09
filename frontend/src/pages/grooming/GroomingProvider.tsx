@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
+import { useFormErrors, FormField, required, type FormSchema } from '../../forms'
 import { EditServiceSheet, type GroomingServiceRow } from '../../components/grooming/EditServiceSheet'
 import { useSettings } from '../../context/SettingsContext'
 import { usePermission } from '../../context/PermissionContext'
@@ -46,8 +47,11 @@ const GroomingProvider: React.FC<Props> = () => {
   const flash = (m: string) => { setMsg(m); setErr(''); setTimeout(() => setMsg(''), 3000) }
   const fail = (e: any) => setErr(userMessage(e, 'grooming.genericError'))
 
+  const nameLabel = t('grooming.businessName')
+  const createSchema: FormSchema = { businessName: { label: nameLabel, rules: [required(nameLabel)] } }
+  const createForm = useFormErrors(createSchema, { businessName: form.businessName })
   const handleCreate = async () => {
-    if (!form.businessName.trim()) { setErr(t('grooming.businessNameRequired')); return }
+    if (!createForm.validate()) return
     try {
       setSaving(true); setErr('')
       const res = await apiService.createGroomingProvider(form)
@@ -71,12 +75,13 @@ const GroomingProvider: React.FC<Props> = () => {
         {err && <div className="module-alert error">{err}</div>}
         <div className="module-card form-card">
           <h3>{t('grooming.createBusiness')}</h3>
-          <div className="module-form-group">
-            <label className="module-label">{t('grooming.businessName')} *</label>
-            <input className="module-input" value={form.businessName}
-              onChange={e => setForm({ ...form, businessName: e.target.value })}
-              placeholder={t('grooming.businessNamePlaceholder')} />
-          </div>
+          <FormField form={createForm} name="businessName" groupClass="module-form-group" labelClassName="module-label" label={nameLabel} required>
+            {p => (
+              <input {...p} className="module-input" value={form.businessName}
+                onChange={e => setForm({ ...form, businessName: e.target.value })}
+                placeholder={t('grooming.businessNamePlaceholder')} />
+            )}
+          </FormField>
           <div className="module-form-row">
             <div className="module-form-group">
               <label className="module-label">{t('grooming.providerType')}</label>
@@ -104,7 +109,7 @@ const GroomingProvider: React.FC<Props> = () => {
               onChange={e => setForm({ ...form, offersMobile: e.target.checked })} />
             <span>🚐 {t('grooming.offersMobile')}</span>
           </label>
-          <button className="module-btn primary spaced-top" disabled={saving || !form.businessName.trim()} onClick={handleCreate}>
+          <button className="module-btn primary spaced-top" disabled={saving} onClick={handleCreate}>
             {saving ? t('grooming.creating') : t('grooming.createBusinessBtn')}
           </button>
         </div>

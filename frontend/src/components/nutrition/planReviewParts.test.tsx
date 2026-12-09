@@ -28,7 +28,10 @@ describe('vet review: changes, decline and the notice (NUT-120)', () => {
     render(<PlanVetActions plan={plan} name="Bruno" canReview onChanged={onChanged} />)
     fireEvent.click(screen.getByText('nutrition.decline.button'))
     const confirm = screen.getByText('nutrition.decline.confirm') as HTMLButtonElement
-    expect(confirm.disabled).toBe(true)
+    expect(confirm.disabled).toBe(false)
+    fireEvent.click(confirm)
+    expect(decline).not.toHaveBeenCalled()
+    expect(screen.getByRole('textbox')).toHaveAttribute('aria-invalid', 'true')
     fireEvent.change(screen.getByRole('textbox'), { target: { value: ' Too much ' } })
     fireEvent.click(confirm)
     await waitFor(() => expect(onChanged).toHaveBeenCalled())

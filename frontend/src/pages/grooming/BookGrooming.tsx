@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
+import { useFormErrors, FormField, required, ticked, type FormSchema } from '../../forms'
 import { MonthCalendar } from '../../components/grooming/MonthCalendar'
 import { payGroomingOrderFlow } from '../../utils/groomingCheckout'
 import { useSettings } from '../../context/SettingsContext'
@@ -84,10 +85,17 @@ const BookGrooming: React.FC<Props> = ({ onNavigate }) => {
   const tax = +(price * taxPct / 100).toFixed(2)
   const grand = +(price + tax).toFixed(2)
 
-  const canSubmit = !!date && !!time && consentHandling && !submitting
+  const dateLabel = t('groomingBook.date')
+  const timeLabel = t('groomingBook.time')
+  const bookSchema: FormSchema = {
+    date: { label: dateLabel, rules: [required(dateLabel)] },
+    time: { label: timeLabel, rules: [required(timeLabel)] },
+    consent: { label: t('groomingBook.consentHandling'), rules: [ticked('groomingBook.consentRequired')] },
+  }
+  const bookForm = useFormErrors(bookSchema, { date, time, consent: String(consentHandling) })
 
   const submit = async () => {
-    if (!canSubmit) { if (!consentHandling) setErr(t('groomingBook.consentRequired')); return }
+    if (submitting || !bookForm.validate()) return
     try {
       setSubmitting(true); setErr('')
       const orderRes = await apiService.createGroomingOrder({
@@ -162,10 +170,17 @@ const BookGrooming: React.FC<Props> = ({ onNavigate }) => {
       </div>
 
       <div className="module-card">
-        <label className="module-label">{t('groomingBook.date')} *</label>
-        <MonthCalendar providerId={providerId} serviceId={serviceId} value={date} onPick={setDate} />
+        <FormField form={bookForm} name="date" groupClass="module-form-group" labelClassName="module-label" label={dateLabel} required>
+          {({ id, 'aria-invalid': ai, 'aria-describedby': ad }) => (
+            <div id={id} tabIndex={-1} aria-invalid={ai} aria-describedby={ad}>
+              <MonthCalendar providerId={providerId} serviceId={serviceId} value={date} onPick={setDate} />
+            </div>
+          )}
+        </FormField>
 
-        <label className="module-label slot-label">{t('groomingBook.time')} *</label>
+        <FormField form={bookForm} name="time" groupClass="module-form-group" labelClassName="module-label slot-label" label={timeLabel} required>
+          {({ id, 'aria-invalid': ai, 'aria-describedby': ad }) => (
+            <div id={id} tabIndex={-1} aria-invalid={ai} aria-describedby={ad}>
         {!date ? <p className="slot-hint">{t('groomingBook.pickDateFirst')}</p>
           : slotsLoading ? <div className="loading-container"><div className="loading-spinner" /></div>
             : closedReason ? <div className="module-alert warning">{closedReason}</div>
@@ -195,16 +210,18 @@ const BookGrooming: React.FC<Props> = ({ onNavigate }) => {
                     )}
                   </>
                 )}
+            </div>
+          )}
+        </FormField>
       </div>
 
       <div className="module-card">
         <label className="module-label" htmlFor="grooming-notes">{t('groomingBook.handlingNotes')}</label>
         <textarea id="grooming-notes" className="module-input" rows={2} value={handlingNotes}
           onChange={e => setHandlingNotes(e.target.value)} placeholder={t('groomingBook.handlingPlaceholder')} />
-        <label className="consent-row">
-          <input type="checkbox" checked={consentHandling} onChange={e => setConsentHandling(e.target.checked)} />
-          <span>{t('groomingBook.consentHandling')} *</span>
-        </label>
+        <FormField form={bookForm} name="consent" variant="check" label={t('groomingBook.consentHandling')} required>
+          {p => <input {...p} type="checkbox" checked={consentHandling} onChange={e => setConsentHandling(e.target.checked)} />}
+        </FormField>
         <label className="consent-row">
           <input type="checkbox" checked={consentPhoto} onChange={e => setConsentPhoto(e.target.checked)} />
           <span>{t('groomingBook.consentPhoto')}</span>
@@ -215,7 +232,7 @@ const BookGrooming: React.FC<Props> = ({ onNavigate }) => {
         <div>
           <strong>{t('groomingBook.total')}: {formatCurrency(grand)}</strong>
         </div>
-        <button className="module-btn primary" disabled={!canSubmit} onClick={submit}>
+        <button className="module-btn primary" disabled={submitting} onClick={submit}>
           {submitting ? t('groomingBook.booking') : t('groomingBook.confirmPay')}
         </button>
       </div>

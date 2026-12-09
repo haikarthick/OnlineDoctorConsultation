@@ -4,6 +4,7 @@ import apiService from '../../services/api'
 import { NumberStepper, parseStepperValue } from '../mobile/NumberStepper'
 import { ChipSelect } from '../mobile/ChipSelect'
 import { codedMessage } from '../../utils/codedMessage'
+import { useFormErrors, FormField, required, type FormSchema } from '../../forms'
 import '../mobile/ownerTools.css'
 
 interface Props {
@@ -38,10 +39,20 @@ export function BatchCorrections({ groupId, enterpriseId, species, breed, cycleI
 
   const real = parseStepperValue(realText)
   const delta = real === null ? 0 : real - currentCount
+  const countLabel = t('batchCorrections.realCount')
+  const reasonLabel = t('batchCorrections.reasonLabel')
+  const nameLabel = t('batchCorrections.keepName')
+  const correctSchema: FormSchema = {
+    count: { label: countLabel, rules: [required(countLabel), () => (real !== null && delta === 0 ? { key: 'batchCorrections.noChange' } : null)] },
+    reason: { label: reasonLabel, rules: [required(reasonLabel)] },
+  }
+  const keepSchema: FormSchema = { name: { label: nameLabel, rules: [required(nameLabel)] } }
+  const correctForm = useFormErrors(correctSchema, { count: realText, reason })
+  const keepForm = useFormErrors(keepSchema, { name })
   const open = (m: 'correct' | 'keep') => { setMode(m); setError(''); setRealText(String(currentCount)); setReason(''); setName(''); setGender('unknown') }
 
   const saveCorrection = async () => {
-    if (busy || real === null || delta === 0 || !reason.trim()) return
+    if (busy || !correctForm.validate() || real === null) return
     setBusy(true); setError('')
     try {
       await apiService.recordPopulationEvent(groupId, { cycleId, eventType: 'adjustment', quantity: delta, reason: reason.trim() })
@@ -52,7 +63,7 @@ export function BatchCorrections({ groupId, enterpriseId, species, breed, cycleI
   }
 
   const keepOne = async () => {
-    if (busy || !name.trim() || !species || !enterpriseId) return
+    if (busy || !keepForm.validate() || !species || !enterpriseId) return
     setBusy(true); setError('')
     let createdId = ''
     try {
@@ -81,15 +92,21 @@ export function BatchCorrections({ groupId, enterpriseId, species, breed, cycleI
       {mode === 'correct' && (
         <div className="ot-form">
           <p className="ot-muted">{t('batchCorrections.correctHint', { count: currentCount })}</p>
-          <NumberStepper label={t('batchCorrections.realCount')} value={realText} min={0} integer onChange={setRealText} />
+          <FormField form={correctForm} name="count" label={countLabel} required>
+            {({ id, 'aria-invalid': ai, 'aria-describedby': ad }) => (
+              <div id={id} tabIndex={-1} aria-invalid={ai} aria-describedby={ad}>
+                <NumberStepper label={countLabel} value={realText} min={0} integer onChange={setRealText} />
+              </div>
+            )}
+          </FormField>
           {real !== null && delta !== 0 && <p className="ot-note">{delta > 0 ? t('batchCorrections.moreBy', { count: delta }) : t('batchCorrections.fewerBy', { count: -delta })}</p>}
-          <label>{t('batchCorrections.reasonLabel')}
-            <input value={reason} onChange={e => setReason(e.target.value)} autoComplete="off" maxLength={200} placeholder={t('batchCorrections.reasonPlaceholder')} />
-          </label>
+          <FormField form={correctForm} name="reason" label={reasonLabel} required>
+            {p => <input {...p} value={reason} onChange={e => setReason(e.target.value)} autoComplete="off" maxLength={200} placeholder={t('batchCorrections.reasonPlaceholder')} />}
+          </FormField>
           {error && <div className="ot-error" role="alert">{error}</div>}
           <div className="ot-actions">
             <button type="button" className="module-btn" onClick={() => setMode('none')}>{t('common.cancel')}</button>
-            <button type="button" className="module-btn primary" disabled={busy || real === null || delta === 0 || !reason.trim()} onClick={saveCorrection}>{t('batchCorrections.saveCorrection')}</button>
+            <button type="button" className="module-btn primary" disabled={busy} onClick={saveCorrection}>{t('batchCorrections.saveCorrection')}</button>
           </div>
         </div>
       )}
@@ -97,16 +114,16 @@ export function BatchCorrections({ groupId, enterpriseId, species, breed, cycleI
       {mode === 'keep' && (
         <div className="ot-form">
           <p className="ot-muted">{t('batchCorrections.keepHint')}</p>
-          <label>{t('batchCorrections.keepName')}
-            <input value={name} onChange={e => setName(e.target.value)} autoComplete="off" maxLength={100} placeholder={t('batchCorrections.keepNamePlaceholder')} />
-          </label>
+          <FormField form={keepForm} name="name" label={nameLabel} required>
+            {p => <input {...p} value={name} onChange={e => setName(e.target.value)} autoComplete="off" maxLength={100} placeholder={t('batchCorrections.keepNamePlaceholder')} />}
+          </FormField>
           <ChipSelect<Gender> label={t('batchCorrections.gender')} value={gender} onChange={setGender} options={[
             { value: 'female', label: t('batchCorrections.female') }, { value: 'male', label: t('batchCorrections.male') }, { value: 'unknown', label: t('batchCorrections.unknown') },
           ]} />
           {error && <div className="ot-error" role="alert">{error}</div>}
           <div className="ot-actions">
             <button type="button" className="module-btn" onClick={() => setMode('none')}>{t('common.cancel')}</button>
-            <button type="button" className="module-btn primary" disabled={busy || !name.trim()} onClick={keepOne}>{t('batchCorrections.keepSave')}</button>
+            <button type="button" className="module-btn primary" disabled={busy} onClick={keepOne}>{t('batchCorrections.keepSave')}</button>
           </div>
         </div>
       )}

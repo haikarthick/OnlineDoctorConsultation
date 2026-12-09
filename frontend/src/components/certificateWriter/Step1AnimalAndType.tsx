@@ -3,6 +3,7 @@ import { TFunction } from 'i18next'
 import { useMasterData } from '../../context/MasterDataContext'
 import { CERT_TYPES_PET, CERT_TYPES_FARM, certTypeLabel } from './certificateWriterShared'
 import { businessToday } from '../../utils/businessDate'
+import { useFormErrors, FormField, required, chosen, type FormSchema } from '../../forms'
 
 interface Owner { id: string; name: string; email: string }
 interface Animal { id: string; name: string; species: string; breed?: string; uniqueId?: string }
@@ -54,14 +55,29 @@ const Step1AnimalAndType: React.FC<Step1AnimalAndTypeProps> = ({
   selectedConsultationId, setSelectedConsultationId, examinationDate, setExaminationDate, setStep,
 }) => {
   const { groupTypeLabel } = useMasterData()
+  const typeLabel = t('certificateWriter.selectType')
+  const ownerLabel = t('certificateWriter.searchOwner')
+  const animalLabel = t('certificateWriter.selectAnimal')
+  const groupLabel = t('certificateWriter.selectGroup')
+  const schema: FormSchema = {
+    certType: { label: typeLabel, rules: [chosen(typeLabel)] },
+    owner: { label: ownerLabel, rules: [required(ownerLabel)] },
+    animal: { label: animalLabel, rules: [(v, all) => (all.needsAnimal === 'true' && !v ? { key: 'forms.choose', params: { field: animalLabel } } : null)] },
+    group: { label: groupLabel, rules: [(v, all) => (all.groupCapable === 'true' && !all.animal && !v ? { key: 'forms.choose', params: { field: groupLabel } } : null)] },
+  }
+  const form = useFormErrors(schema, {
+    certType, owner: selectedOwnerId, animal: selectedAnimalId, group: selectedGroupId,
+    needsAnimal: String(!isHerd && !isGroupCapable), groupCapable: String(isGroupCapable),
+  })
   return (
   <div className="module-card cw-card">
     <h3 className="cw-step-title">1. {t('certificateWriter.step1')}</h3>
 
     {/* Certificate type - grouped by context */}
-    <div className="module-form-group">
-      <label className="module-label">{t('certificateWriter.selectType')} *</label>
+    <FormField form={form} name="certType" groupClass="module-form-group" labelClassName="module-label" label={typeLabel} required>
+      {p => (
       <select
+        {...p}
         className="module-input"
         value={certType}
         onChange={e => setCertType(e.target.value)}
@@ -78,7 +94,8 @@ const Step1AnimalAndType: React.FC<Step1AnimalAndTypeProps> = ({
           ))}
         </optgroup>
       </select>
-    </div>
+      )}
+    </FormField>
 
     {/* Enterprise selector (farmer/admin only) */}
     {isFarmerOrAdmin && enterpriseOptions.length > 0 && (
@@ -98,9 +115,11 @@ const Step1AnimalAndType: React.FC<Step1AnimalAndTypeProps> = ({
     )}
 
     {/* Owner search */}
-    <div className="module-form-group cw-owner-search-wrap">
-      <label className="module-label">{t('certificateWriter.searchOwner')} *</label>
+    <FormField form={form} name="owner" groupClass="module-form-group cw-owner-search-wrap" labelClassName="module-label" label={ownerLabel} required>
+      {p => (
+      <>
       <input
+        {...p}
         className="module-input"
         type="text"
         placeholder={t('certificateWriter.searchOwner')}
@@ -118,20 +137,22 @@ const Step1AnimalAndType: React.FC<Step1AnimalAndTypeProps> = ({
           ))}
         </div>
       )}
-    </div>
+      </>
+      )}
+    </FormField>
 
     {/* Animal select - shown when owner selected OR enterprise selected for farm certs */}
     {(selectedOwnerId || (CERT_TYPES_FARM.includes(certType) && selectedEnterpriseId)) && (
-      <div className="module-form-group">
-        <label className="module-label">
-          {t('certificateWriter.selectAnimal')} {isHerd ? `(${t('certificateWriter.optionalForHerd')})` : '*'}
-        </label>
+      <FormField form={form} name="animal" groupClass="module-form-group" labelClassName="module-label" label={isHerd ? `${animalLabel} (${t('certificateWriter.optionalForHerd')})` : animalLabel} required={!isHerd && !isGroupCapable}>
+        {p => (
+        <>
         {loadingAnimals ? (
           <div className="si-ad8ab961">{t('common.loading')}</div>
         ) : animals.length === 0 ? (
           <div className="si-c22a66cc">{t('certificateWriter.noAnimals')}</div>
         ) : (
           <select
+            {...p}
             className="module-input"
             value={selectedAnimalId}
             onChange={e => setSelectedAnimalId(e.target.value)}
@@ -144,19 +165,23 @@ const Step1AnimalAndType: React.FC<Step1AnimalAndTypeProps> = ({
             ))}
           </select>
         )}
-      </div>
+        </>
+        )}
+      </FormField>
     )}
 
     {/* Group subject picker - for batch herd/flock certificates */}
     {isGroupCapable && (
-      <div className="module-form-group">
-        <label className="module-label">🐄 {t('certificateWriter.selectGroup')}</label>
+      <FormField form={form} name="group" groupClass="module-form-group" labelClassName="module-label" label={`🐄 ${groupLabel}`}>
+        {p => (
+        <>
         {loadingGroups ? (
           <div className="si-ad8ab961">{t('common.loading')}</div>
         ) : groups.length === 0 ? (
           <div className="si-c22a66cc">{t('certificateWriter.noGroups')}</div>
         ) : (
           <select
+            {...p}
             className="module-input"
             value={selectedGroupId}
             onChange={e => {
@@ -176,7 +201,9 @@ const Step1AnimalAndType: React.FC<Step1AnimalAndTypeProps> = ({
         {selectedGroupId && (
           <p className="cw-hint">✓ {t('certificateWriter.groupLinked', { name: selectedGroup?.name || selectedGroupId })}</p>
         )}
-      </div>
+        </>
+        )}
+      </FormField>
     )}
 
     {!selectedOwnerId && !(CERT_TYPES_FARM.includes(certType) && selectedEnterpriseId) && (
@@ -215,8 +242,7 @@ const Step1AnimalAndType: React.FC<Step1AnimalAndTypeProps> = ({
     <div className="cw-next-bar">
       <button
         className="module-btn primary"
-        disabled={!certType || !selectedOwnerId || (!isHerd && !isGroupCapable && !selectedAnimalId) || (isGroupCapable && !selectedAnimalId && !selectedGroupId)}
-        onClick={() => setStep(2)}
+        onClick={() => { if (form.validate()) setStep(2) }}
       >
         {t('certificateWriter.next')} →
       </button>

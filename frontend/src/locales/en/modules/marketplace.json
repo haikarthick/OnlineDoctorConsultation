@@ -398,7 +398,9 @@
       "accepted": "Accepted",
       "verified": "Verified",
       "detailDisclaimer": "This listing is published on an animal classifieds board. waytovet does not facilitate direct sales. All transactions occur offline. Comply with PCA Act 1960 and applicable state regulations.",
-      "adoptDontShop": "🐾 Adopt, Don't Shop: Consider adopting from shelters and rescue organizations"
+      "adoptDontShop": "🐾 Adopt, Don't Shop: Consider adopting from shelters and rescue organizations",
+      "welfareRequired": "Tick the animal welfare statement to publish.",
+      "termsRequired": "Tick the Terms & Conditions box to publish."
     },
     "monetization": {
       "subtabs": {

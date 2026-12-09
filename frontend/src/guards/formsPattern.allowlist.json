@@ -1,382 +1,62 @@
 {
-  "components/admin/WalletWithdrawalsQueue.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 1,
-    "noValidate": 0
-  },
-  "components/animalGroups/BatchCorrections.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 2,
-    "noValidate": 0
-  },
-  "components/animalGroups/GroupCyclesSheet.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 2,
-    "noValidate": 0
-  },
-  "components/animalGroups/ShareGroupSheet.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 1,
-    "noValidate": 0
-  },
-  "components/bookConsultation/Step1SelectDoctor.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 1,
-    "noValidate": 0
-  },
-  "components/bookConsultation/Step2ChooseTime.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 1,
-    "noValidate": 0
-  },
-  "components/bookConsultation/Step3Details.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 1,
-    "noValidate": 0
-  },
-  "components/certificateWriter/Step1AnimalAndType.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 1,
-    "noValidate": 0
-  },
-  "components/certificateWriter/Step3Review.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 1,
-    "noValidate": 0
-  },
-  "components/consultations/CancelBookingModal.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 1,
-    "noValidate": 0
-  },
-  "components/consultations/RescheduleModal.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 1,
-    "noValidate": 0
-  },
   "components/farmRecords/RecordEntrySheet.tsx": {
     "deadSubmit": 0,
     "deadAction": 1,
-    "noValidate": 0
-  },
-  "components/grooming/EditServiceSheet.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 1,
-    "noValidate": 0
-  },
-  "components/hospitalNetwork/AddMemberModal.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 1,
-    "noValidate": 0
-  },
-  "components/hospitalNetwork/ComplianceExportModal.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 1,
-    "noValidate": 0
-  },
-  "components/hospitalNetwork/InviteStaffModal.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 1,
-    "noValidate": 0
-  },
-  "components/hospitalNetwork/SharedGroupsPanel.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 1,
-    "noValidate": 0
-  },
-  "components/marketplace/AdminReportsSubtab.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 1,
-    "noValidate": 0
+    "noValidate": 0,
+    "why": "Save stays off only when the farm has no record type at all (nothing to record); missing entries are reported by the red sentence on press."
   },
   "components/marketplace/MessagesTab.tsx": {
     "deadSubmit": 0,
     "deadAction": 1,
-    "noValidate": 0
-  },
-  "components/marketplace/MyListingsTab.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 1,
-    "noValidate": 0
-  },
-  "components/marketplace/ReportModal.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 1,
-    "noValidate": 0
-  },
-  "components/marketplace/SellStep4Review.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 1,
-    "noValidate": 0
-  },
-  "components/nutrition/BodyTab.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 1,
-    "noValidate": 0
-  },
-  "components/nutrition/MissingFactsCard.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 1,
-    "noValidate": 0
-  },
-  "components/nutrition/PlanBuilderSheet.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 2,
-    "noValidate": 0
-  },
-  "components/nutrition/PlanVetActions.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 1,
-    "noValidate": 0
-  },
-  "components/nutrition/TodayTab.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 1,
-    "noValidate": 0
-  },
-  "components/PendingPolicyModal.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 1,
-    "noValidate": 0
-  },
-  "components/recordCorrections/AddendaPanel.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 1,
-    "noValidate": 0
-  },
-  "components/recordCorrections/MistakeAction.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 1,
-    "noValidate": 0
-  },
-  "components/reviews/ReviewActions.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 2,
-    "noValidate": 0
-  },
-  "components/settings/RoleChangeRequestPanel.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 1,
-    "noValidate": 0
-  },
-  "components/supplyChain/ShareBatchSheet.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 1,
-    "noValidate": 0
-  },
-  "components/systemSettings/EmailConfigCard.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 1,
-    "noValidate": 0
-  },
-  "components/systemSettings/EmailTemplateEditModal.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 1,
-    "noValidate": 0
-  },
-  "components/userManagement/FreezeAccountModal.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 1,
-    "noValidate": 0
-  },
-  "components/userManagement/RejectRegistrationModal.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 1,
-    "noValidate": 0
-  },
-  "components/userManagement/ResetPasswordModal.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 1,
-    "noValidate": 0
-  },
-  "components/userManagement/RoleChangeModal.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 1,
-    "noValidate": 0
-  },
-  "components/userManagement/RoleChangeRequestsTab.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 1,
-    "noValidate": 0
-  },
-  "components/userManagement/SecondaryRolesModal.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 1,
-    "noValidate": 0
-  },
-  "components/userManagement/SignOutEverywhereSheet.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 1,
-    "noValidate": 0
-  },
-  "components/userManagement/SuspendAccountModal.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 1,
-    "noValidate": 0
-  },
-  "components/vaccinationPassport/VaccinePlanPanel.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 3,
-    "noValidate": 0
-  },
-  "components/vetHospitalManage/DocumentReviewModal.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 1,
-    "noValidate": 0
+    "noValidate": 0,
+    "why": "Chat send: an empty message has nothing to send, the convention of every messenger; the box is right beside it."
   },
   "pages/admin/CertificateSettings.tsx": {
     "deadSubmit": 0,
     "deadAction": 2,
-    "noValidate": 0
-  },
-  "pages/admin/DisputeManagement.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 1,
-    "noValidate": 0
+    "noValidate": 0,
+    "why": "Save is off while nothing was changed (state, not missing input); the unsaved mark shows as soon as a value changes."
   },
   "pages/admin/FarmAdviceAdmin.tsx": {
     "deadSubmit": 0,
     "deadAction": 1,
-    "noValidate": 0
-  },
-  "pages/admin/GroomingProvidersAdmin.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 1,
-    "noValidate": 0
-  },
-  "pages/admin/LegalPolicies.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 1,
-    "noValidate": 0
-  },
-  "pages/admin/masterData/FarmMasterDataTabs.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 2,
-    "noValidate": 0
-  },
-  "pages/admin/MasterDataManagement.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 1,
-    "noValidate": 0
-  },
-  "pages/admin/NetworkSubscriptions.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 1,
-    "noValidate": 0
+    "noValidate": 0,
+    "why": "Add is off until a state is chosen and the sentence \"choose a state first\" is shown beside it (scope, not a form field)."
   },
   "pages/admin/Payables.tsx": {
     "deadSubmit": 0,
-    "deadAction": 2,
-    "noValidate": 0
+    "deadAction": 1,
+    "noValidate": 0,
+    "why": "Row action is off when nothing is payable or payout details are missing; the row shows the \"no payout details\" badge and a tooltip."
   },
   "pages/admin/PrescriptionSettings.tsx": {
     "deadSubmit": 0,
     "deadAction": 2,
-    "noValidate": 0
-  },
-  "pages/admin/Settlements.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 3,
-    "noValidate": 0
+    "noValidate": 0,
+    "why": "Save is off while nothing was changed (state, not missing input); the unsaved mark shows as soon as a value changes."
   },
   "pages/admin/SmsSettings.tsx": {
     "deadSubmit": 0,
     "deadAction": 1,
-    "noValidate": 0
-  },
-  "pages/admin/VetHospitalAdmin.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 1,
-    "noValidate": 0
+    "noValidate": 0,
+    "why": "Save is off while nothing was changed (state, not missing input); the unsaved mark shows as soon as a value changes."
   },
   "pages/AICopilot.tsx": {
     "deadSubmit": 0,
-    "deadAction": 2,
-    "noValidate": 0
+    "deadAction": 1,
+    "noValidate": 0,
+    "why": "Chat send: an empty message has nothing to send, the convention of every messenger; the box is right beside it."
   },
   "pages/DigitalTwin.tsx": {
     "deadSubmit": 0,
-    "deadAction": 2,
-    "noValidate": 0
-  },
-  "pages/doctor/Prescriptions.tsx": {
-    "deadSubmit": 0,
     "deadAction": 1,
-    "noValidate": 0
-  },
-  "pages/doctor/VetEarnings.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 1,
-    "noValidate": 0
-  },
-  "pages/FeedInventory.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 2,
-    "noValidate": 0
-  },
-  "pages/grooming/BookGrooming.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 1,
-    "noValidate": 0
-  },
-  "pages/grooming/GroomingEarnings.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 1,
-    "noValidate": 0
-  },
-  "pages/grooming/GroomingOrdersBoard.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 1,
-    "noValidate": 0
-  },
-  "pages/grooming/GroomingProvider.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 1,
-    "noValidate": 0
-  },
-  "pages/grooming/MyGroomingOrders.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 1,
-    "noValidate": 0
-  },
-  "pages/HospitalBooking.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 2,
-    "noValidate": 0
-  },
-  "pages/hospitalnetwork/NetworkRoleMatrix.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 1,
-    "noValidate": 0
-  },
-  "pages/IoTSensors.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 2,
-    "noValidate": 0
-  },
-  "pages/MovementLog.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 2,
-    "noValidate": 0
+    "noValidate": 0,
+    "why": "New simulation is off while the farm has no digital twin yet (state); the Twins tab beside it creates one."
   },
   "pages/Notifications.tsx": {
     "deadSubmit": 0,
     "deadAction": 1,
-    "noValidate": 0
-  },
-  "pages/Referrals.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 2,
-    "noValidate": 0
-  },
-  "pages/Sustainability.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 2,
-    "noValidate": 0
-  },
-  "pages/VetCertificates.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 1,
-    "noValidate": 0
+    "noValidate": 0,
+    "why": "Mark all read is off when nothing is unread (state, not input)."
   }
 }

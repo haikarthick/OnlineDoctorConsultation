@@ -40,7 +40,8 @@
       "isNeutered": "Neutered or spayed?",
       "activityLevel": "How active",
       "housing": "Where it is kept",
-      "bodyCondition": "Body condition score"
+      "bodyCondition": "Body condition score",
+      "needOne": "Answer at least one question above, then save."
     },
     "options": {
       "female": "Female",
@@ -75,7 +76,8 @@
       "saved": "Saved to the body history.",
       "historyTitle": "Body history",
       "empty": "Nothing recorded yet. Add a weight to start the history.",
-      "bcsShort": "Condition {{score}}/{{scale}}"
+      "bcsShort": "Condition {{score}}/{{scale}}",
+      "needOne": "Enter at least one thing: weight, body condition or muscle condition."
     },
     "muscle": {
       "normal": "Normal",
@@ -155,7 +157,8 @@
       "pendingTitle": "Plan waiting for a vet",
       "pendingPill": "Waiting for a vet",
       "pendingBody": "This animal has {{conditions}} on its record, so a vet must check this plan before it replaces the one now in use. Keep feeding the current plan until then.",
-      "incompleteDiet": "This plan is made only of home-cooked food or treats, so it is not a complete diet. It can lack calcium, vitamins and, for cats, taurine. Use it for a short time only, and add a complete food or a supplement your vet advises."
+      "incompleteDiet": "This plan is made only of home-cooked food or treats, so it is not a complete diet. It can lack calcium, vitamins and, for cats, taurine. Use it for a short time only, and add a complete food or a supplement your vet advises.",
+      "needFood": "Add at least one food to the plan, then save."
     },
     "goals": {
       "maintain": "Keep weight",

@@ -5,6 +5,7 @@ import { useSettings } from '../../context/SettingsContext'
 import './NetworkSubscriptions.css'
 
 import { userMessage } from '../../utils/userMessage'
+import { useFormErrors, FormField, required, type FormSchema } from '../../forms'
 interface SubscriptionPlan {
   id: string
   name: string
@@ -73,6 +74,8 @@ export default function NetworkSubscriptions() {
   const [showOverrideModal, setShowOverrideModal] = useState<NetworkSub | null>(null)
   const [suspendReason, setSuspendReason] = useState('')
   const [overrideSeatLimit, setOverrideSeatLimit] = useState('')
+  const suspendSchema: FormSchema = { reason: { label: 'Reason for suspension', rules: [required('Reason for suspension')] } }
+  const suspendForm = useFormErrors(suspendSchema, { reason: suspendReason })
   const [subForm, setSubForm] = useState({ planId: '', seatLimit: '', status: 'active', billingCycle: 'none', adminNotes: '' })
 
   const loadData = useCallback(async () => {
@@ -390,11 +393,10 @@ export default function NetworkSubscriptions() {
             <button className="modal-close" onClick={() => setShowSuspendModal(null)}>✕</button>
             <h3>⛔ Suspend: {showSuspendModal.networkName}</h3>
             <p className="suspend-warning">All staff in this network will lose access. Pet owners are unaffected.</p>
-            <div className="module-form-group">
-              <label className="module-label">Reason for Suspension *</label>
-              <textarea className="module-input" rows={3} value={suspendReason} onChange={e => setSuspendReason(e.target.value)} placeholder="E.g., Non-payment, Terms violation..." />
-            </div>
-            <button className="module-btn danger" disabled={!suspendReason.trim()} onClick={handleSuspend}>Confirm Suspend</button>
+            <FormField form={suspendForm} name="reason" groupClass="module-form-group" labelClassName="module-label" label="Reason for Suspension" required>
+              {p => <textarea {...p} className="module-input" rows={3} value={suspendReason} onChange={e => setSuspendReason(e.target.value)} placeholder="E.g., Non-payment, Terms violation..." />}
+            </FormField>
+            <button className="module-btn danger" onClick={() => { if (suspendForm.validate()) handleSuspend() }}>Confirm Suspend</button>
           </div>
         </div>
       )}

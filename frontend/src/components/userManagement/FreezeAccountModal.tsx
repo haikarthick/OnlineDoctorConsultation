@@ -1,5 +1,6 @@
 import React from 'react'
 import type { User } from './userManagementShared'
+import { useFormErrors, FormField, required, type FormSchema } from '../../forms'
 
 interface FreezeAccountModalProps {
   showFreezeModal: User | null
@@ -13,6 +14,8 @@ interface FreezeAccountModalProps {
 const FreezeAccountModal: React.FC<FreezeAccountModalProps> = ({
   showFreezeModal, setShowFreezeModal, actionReason, setActionReason, processing, onConfirm,
 }) => {
+  const schema: FormSchema = { reason: { label: 'Reason', rules: [required('Reason')] } }
+  const form = useFormErrors(schema, { reason: actionReason })
   if (!showFreezeModal) return null
   return (
     <div className="modal-overlay" onClick={() => setShowFreezeModal(null)}>
@@ -24,13 +27,12 @@ const FreezeAccountModal: React.FC<FreezeAccountModalProps> = ({
         <div className="modal-body">
           <p>Temporarily freeze <strong>{showFreezeModal.firstName} {showFreezeModal.lastName}</strong>'s account.</p>
           <p className="si-c3b93ebb">The user will not be able to log in while frozen. They will see a polite notice to contact the platform team.</p>
-          <div className="form-group si-66faea9d">
-            <label className="form-label">Reason (shown to support team) *</label>
-            <textarea className="form-input" rows={3} value={actionReason} onChange={e => setActionReason(e.target.value)} placeholder="e.g. Pending investigation into activity" />
-          </div>
+          <FormField form={form} name="reason" groupClass="form-group si-66faea9d" label="Reason (shown to support team)" required>
+            {p => <textarea {...p} className="form-input" rows={3} value={actionReason} onChange={e => setActionReason(e.target.value)} placeholder="e.g. Pending investigation into activity" />}
+          </FormField>
           <div className="si-f5f9f5f6">
             <button className="btn btn-outline" onClick={() => setShowFreezeModal(null)}>Cancel</button>
-            <button className="btn btn-warning" disabled={!actionReason.trim() || processing === showFreezeModal.id} onClick={onConfirm}>
+            <button className="btn btn-warning" disabled={processing === showFreezeModal.id} onClick={() => { if (form.validate()) onConfirm() }}>
               {processing === showFreezeModal.id ? 'Freezing...' : '❄ Freeze Account'}
             </button>
           </div>

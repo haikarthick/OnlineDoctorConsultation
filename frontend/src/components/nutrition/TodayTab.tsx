@@ -12,6 +12,7 @@ import FlagList from './FlagList'
 import { FarmOutboxBanner } from '../farmRecords/FarmOutboxBanner'
 import { useFeedingLog } from '../../hooks/useFeedingLog'
 import FeedAssist from '../farmRecords/FeedAssist'
+import { useFormErrors, FormField, required, type FormSchema } from '../../forms'
 
 interface Entry { id: string; label: string; kind: 'meal' | 'treat'; amountG: number | null; kcal: number | null; fedOn: string; recordedByName: string }
 
@@ -173,6 +174,9 @@ const LogFoodSheet: React.FC<{ animalId: string; animalName: string; log: Return
   const [kcal, setKcal] = useState('')
   const [marks, setMarks] = useState<{ label?: 'filled' | 'missing'; grams?: 'filled' | 'missing' }>({})
   const markNote = (mark?: 'filled' | 'missing') => mark ? <p className="record-note nutri-check-field" role="status">{t(`farmRecords.assist.${mark}`)}</p> : null
+  const foodLabel = t('nutrition.today.foodName')
+  const foodSchema: FormSchema = { label: { label: foodLabel, rules: [required(foodLabel)] } }
+  const foodForm = useFormErrors(foodSchema, { label })
   const result = React.useRef('')
   const waits = React.useRef(false)
   const save = useSaveAction(async () => {
@@ -194,10 +198,9 @@ const LogFoodSheet: React.FC<{ animalId: string; animalName: string; log: Return
             setMarks({ label: d.label ? 'filled' : 'missing', grams: d.grams ? 'filled' : 'missing' })
           }} />
         )}
-        <label className="nutri-field">
-          <span className="nutri-field-label">{t('nutrition.today.foodName')}</span>
-          <input className="form-input" type="text" maxLength={200} value={label} onChange={e => { setLabel(e.target.value); setMarks(m => ({ ...m, label: undefined })) }} />
-        </label>
+        <FormField form={foodForm} name="label" groupClass="nutri-field" labelClassName="nutri-field-label" label={foodLabel} required>
+          {p => <input {...p} className="form-input" type="text" maxLength={200} value={label} onChange={e => { setLabel(e.target.value); setMarks(m => ({ ...m, label: undefined })) }} />}
+        </FormField>
         {markNote(marks.label)}
         <NumberStepper label={t('nutrition.today.amount')} value={grams} onChange={v => { setGrams(v); setMarks(m => ({ ...m, grams: undefined })) }} step={10} unit="g" />
         {markNote(marks.grams)}
@@ -205,8 +208,8 @@ const LogFoodSheet: React.FC<{ animalId: string; animalName: string; log: Return
         <SaveState status={save.status} error={save.error} offline={save.offline} onRetry={save.retry} />
         <div className="record-sheet-actions">
           <button type="button" className="btn btn-secondary" onClick={onClose}>{t('common.cancel')}</button>
-          <button type="button" className="btn btn-primary" disabled={!label.trim() || save.status === 'saving'}
-            onClick={async () => { if (await save.run()) { if (waits.current) onQueued(); else onSaved(result.current) } }}>{t('nutrition.today.save')}</button>
+          <button type="button" className="btn btn-primary" disabled={save.status === 'saving'}
+            onClick={async () => { if (!foodForm.validate()) return; if (await save.run()) { if (waits.current) onQueued(); else onSaved(result.current) } }}>{t('nutrition.today.save')}</button>
         </div>
       </div>
     </BottomSheet>

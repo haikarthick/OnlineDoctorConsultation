@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url'
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const ALLOWLIST = path.join(path.dirname(fileURLToPath(import.meta.url)), 'formsPattern.allowlist.json')
 
-const BUSY = /\b(?:busy|loading|saving|submitting|sending|working|pending|isSaving|isLoading|isSubmitting|saved|creating|updating|uploading|running|generating|searching|checking)\b/g
+const BUSY = /\b(?:busy|loading|saving|submitting|sending|working|pending|isSaving|isLoading|isSubmitting|saved|creating|updating|uploading|running|generating|searching|checking|busyId|deactivating|approvingId|actionLoading)\b/g
 
 function walk(dir: string, out: string[] = []): string[] {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -52,14 +52,27 @@ function disabledByInput(expr: string): boolean {
   return /!\s*[\w(]/.test(rest.replace(/!==?/g, '')) || /\.trim\(\)|\.length|===?\s*(?:''|""|null|undefined|0)\b/.test(rest)
 }
 
+/** The text inside `disabled={ ... }` in a tag, matched to its own closing brace (so the next attribute is never read as part of it). */
+function disabledExpr(tag: string): string | null {
+  const i = tag.search(/\bdisabled=\{/)
+  if (i < 0) return null
+  const start = tag.indexOf('{', i)
+  let depth = 0
+  for (let k = start; k < tag.length; k++) {
+    if (tag[k] === '{') depth++
+    else if (tag[k] === '}' && --depth === 0) return tag.slice(start + 1, k)
+  }
+  return null
+}
+
 export function scan(src: string): { deadSubmit: number; deadAction: number; noValidate: number } {
   let deadSubmit = 0
   let deadAction = 0
   let noValidate = 0
   for (const m of src.matchAll(/<button\b/g)) {
     const tag = openingTag(src, m.index!)
-    const d = tag.match(/disabled=\{([\s\S]*)\}\s*(?:[\w-]+=|\/?>)/)
-    if (!d || !disabledByInput(d[1])) continue
+    const d = disabledExpr(tag)
+    if (d === null || !disabledByInput(d)) continue
     if (/type=["']submit["']/.test(tag)) deadSubmit++
     else if (/primary|danger|confirm/i.test(tag)) deadAction++
   }
@@ -77,7 +90,10 @@ for (const f of walk(SRC)) {
 }
 
 if (process.env.UPDATE_FORMS_ALLOWLIST === '1') {
-  fs.writeFileSync(ALLOWLIST, JSON.stringify(Object.fromEntries(Object.entries(found).sort(([a], [b]) => a.localeCompare(b))), null, 2) + '\n')
+  // A `why` written by hand (a button disabled by state, not by missing input) survives regeneration.
+  const before: Record<string, { why?: string }> = fs.existsSync(ALLOWLIST) ? JSON.parse(fs.readFileSync(ALLOWLIST, 'utf8')) : {}
+  const merged = Object.entries(found).map(([f, r]) => [f, before[f]?.why ? { ...r, why: before[f].why } : r] as const)
+  fs.writeFileSync(ALLOWLIST, JSON.stringify(Object.fromEntries(merged.sort(([a], [b]) => a.localeCompare(b))), null, 2) + '\n')
 }
 const allowed: Record<string, Partial<Counts> & { why?: string }> = JSON.parse(fs.readFileSync(ALLOWLIST, 'utf8'))
 const had = (f: string, k: keyof Counts) => allowed[f]?.[k] ?? 0
@@ -92,6 +108,8 @@ describe('H18 - forms never go silent', () => {
     expect(scan('<button className="btn btn-primary" disabled={busy || !reason.trim()} onClick={go}>x</button>').deadAction).toBe(1)
     expect(scan('<button className="btn btn-primary" disabled={busy} onClick={go}>x</button>').deadAction).toBe(0)
     expect(scan('<button className="btn" disabled={!x} onClick={go}>x</button>').deadAction).toBe(0)
+    expect(scan('<button className="btn btn-primary" disabled={busy} onClick={() => run(reason.trim() || x)}>x</button>').deadAction).toBe(0)
+    expect(scan('<button className="btn btn-danger" disabled={!!busyId} onClick={stop}>x</button>').deadAction).toBe(0)
     expect(scan('<form onSubmit={e => { e.preventDefault() }}>').noValidate).toBe(1)
     expect(scan('<form onSubmit={e => { e.preventDefault() }} noValidate>').noValidate).toBe(0)
   })

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import apiService from '../services/api'
+import { useFormErrors, FormField, required, chosen, type FormSchema } from '../forms'
 import { useAuth } from '../context/AuthContext'
 import { useSettings } from '../context/SettingsContext'
 import PaymentCheckout from '../components/PaymentCheckout'
@@ -78,6 +79,22 @@ const Referrals: React.FC<{ onNavigate?: (path: string) => void }> = ({ onNaviga
 
   const targetVetIdFor = (r: any) => (chooseOther ? chosenVetId : (r.toVetId || chosenVetId))
 
+  const slotLabel = t('referrals.fields.slot')
+  const doctorLabel = t('referrals.targetDoctor')
+  const patientLabel = t('referrals.fields.patient')
+  const referReasonLabel = t('referrals.fields.reason')
+  const acceptSchema: FormSchema = {
+    doctor: { label: doctorLabel, rules: [(_v, all) => (all.needsDoctor === 'true' && !all.doctor ? { key: 'forms.choose', params: { field: doctorLabel } } : null)] },
+    slot: { label: slotLabel, rules: [required(slotLabel)] },
+  }
+  const acceptForm = useFormErrors(acceptSchema, { doctor: accepting ? targetVetIdFor(accepting) : '', slot: chosenSlot?.startTime ?? '', needsDoctor: String(!!accepting && (chooseOther || !accepting.toVetId)) })
+  const referSchema: FormSchema = {
+    source: { label: patientLabel, rules: [chosen(patientLabel)] },
+    target: { label: doctorLabel, rules: [(_v, all) => (all.kind === 'consultation' && !all.target ? { key: 'forms.choose', params: { field: doctorLabel } } : null)] },
+    reason: { label: referReasonLabel, rules: [required(referReasonLabel)] },
+  }
+  const referForm = useFormErrors(referSchema, { source: referSource?.id ?? '', kind: referSource?.kind ?? '', target: referTargetId, reason: referReason })
+
   const startAccept = (r: any, other: boolean) => {
     setAccepting(r)
     setChooseOther(other)
@@ -90,7 +107,7 @@ const Referrals: React.FC<{ onNavigate?: (path: string) => void }> = ({ onNaviga
   }
 
   const confirmAccept = async () => {
-    if (!accepting || !chosenSlot) return
+    if (!accepting || !acceptForm.validate() || !chosenSlot) return
     const vetId = targetVetIdFor(accepting)
     if (!vetId) return
     try {
@@ -146,8 +163,7 @@ const Referrals: React.FC<{ onNavigate?: (path: string) => void }> = ({ onNaviga
   }
 
   const submitReferral = async () => {
-    if (!referSource || !referReason.trim()) return
-    if (referSource.kind === 'consultation' && !referTargetId) return
+    if (!referForm.validate() || !referSource) return
     try {
       setBusy(true)
       setMessage('')
@@ -280,7 +296,10 @@ const Referrals: React.FC<{ onNavigate?: (path: string) => void }> = ({ onNaviga
             <p className="si-ea95bef1">{t('referrals.acceptHint')}</p>
 
             {(chooseOther || !accepting.toVetId) && (
+              <FormField form={acceptForm} name="doctor" label={doctorLabel} required>
+              {p => (
               <select
+                {...p}
                 value={chosenVetId}
                 onChange={(e) => { setChosenVetId(e.target.value); if (slotDate) loadSlots(e.target.value, slotDate) }}
                 className="si-a01c8879"
@@ -292,8 +311,13 @@ const Referrals: React.FC<{ onNavigate?: (path: string) => void }> = ({ onNaviga
                   </option>
                 ))}
               </select>
+              )}
+              </FormField>
             )}
 
+            <FormField form={acceptForm} name="slot" label={slotLabel} required>
+            {({ id, 'aria-invalid': ai, 'aria-describedby': ad }) => (
+            <div id={id} tabIndex={-1} aria-invalid={ai} aria-describedby={ad}>
             <input
               type="date"
               value={slotDate}
@@ -320,12 +344,15 @@ const Referrals: React.FC<{ onNavigate?: (path: string) => void }> = ({ onNaviga
             ) : slotDate ? (
               <p className="si-cf43e3ec">{dayOff ? t('manageSchedule.doctorDayOff') : t('referrals.noSlots')}</p>
             ) : null}
+            </div>
+            )}
+            </FormField>
 
             <div className="si-ad918842">
               <button className="btn btn-outline si-6acd75e8" onClick={() => setAccepting(null)} disabled={busy}>
                 {t('common.cancel')}
               </button>
-              <button className="btn btn-primary si-6acd75e8" disabled={busy || !chosenSlot || !targetVetIdFor(accepting)} onClick={confirmAccept}>
+              <button className="btn btn-primary si-6acd75e8" disabled={busy} onClick={confirmAccept}>
                 {busy ? t('common.loading') : t('referrals.confirmAccept')}
               </button>
             </div>
@@ -361,6 +388,9 @@ const Referrals: React.FC<{ onNavigate?: (path: string) => void }> = ({ onNaviga
             <h3 className="si-3c64c436">{t('referrals.referTitle')}</h3>
             <p className="si-ea95bef1">{t('referrals.referHint')}</p>
 
+            <FormField form={referForm} name="source" label={patientLabel} required>
+            {({ id, 'aria-invalid': ai, 'aria-describedby': ad }) => (
+            <div id={id} tabIndex={-1} aria-invalid={ai} aria-describedby={ad}>
             <div className="si-f14fec9c">{t('referrals.upcomingBookings')}</div>
             {referable.bookings.length === 0 && <p className="si-7b05444b">{t('referrals.none')}</p>}
             {referable.bookings.map((b: any) => (
@@ -384,8 +414,13 @@ const Referrals: React.FC<{ onNavigate?: (path: string) => void }> = ({ onNaviga
               </label>
             ))}
 
-            <div className="si-648403c6">{t('referrals.targetDoctor')}</div>
-            <select value={referTargetId} onChange={(e) => setReferTargetId(e.target.value)}
+            </div>
+            )}
+            </FormField>
+
+            <FormField form={referForm} name="target" label={doctorLabel} required={referSource?.kind === 'consultation'}>
+            {p => (
+            <select {...p} value={referTargetId} onChange={(e) => setReferTargetId(e.target.value)}
               className="si-a01c8879">
               <option value="">{referSource?.kind === 'booking' ? t('referrals.patientChooses') : t('referrals.selectDoctor')}</option>
               {vets.filter((v: any) => (v.userId || v.id) !== user?.id).map((v: any) => (
@@ -394,10 +429,16 @@ const Referrals: React.FC<{ onNavigate?: (path: string) => void }> = ({ onNaviga
                 </option>
               ))}
             </select>
+            )}
+            </FormField>
 
-            <textarea placeholder={t('referrals.reasonPlaceholder')} value={referReason}
-              onChange={(e) => setReferReason(e.target.value)}
-              className="si-0433bebb" />
+            <FormField form={referForm} name="reason" label={referReasonLabel} required>
+              {p => (
+                <textarea {...p} placeholder={t('referrals.reasonPlaceholder')} value={referReason}
+                  onChange={(e) => setReferReason(e.target.value)}
+                  className="si-0433bebb" />
+              )}
+            </FormField>
 
             {referSource?.kind === 'booking' && (
               <p className="si-3926e87f">{t('referrals.referCostNotice')}</p>
@@ -408,7 +449,7 @@ const Referrals: React.FC<{ onNavigate?: (path: string) => void }> = ({ onNaviga
                 {t('common.cancel')}
               </button>
               <button className="btn btn-primary si-6acd75e8"
-                disabled={busy || !referSource || !referReason.trim() || (referSource?.kind === 'consultation' && !referTargetId)}
+                disabled={busy}
                 onClick={submitReferral}>
                 {busy ? t('common.loading') : t('referrals.submitReferral')}
               </button>

@@ -3,6 +3,7 @@ import { useParams, useNavigate, Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { vetHospitalApi } from '../services/api/vetHospitalApi'
 import apiService from '../services/api'
+import { useFormErrors, FormField, required, type FormSchema } from '../forms'
 import type { VetHospital, HospitalDoctor, HospitalDepartment } from '../types'
 import './ModulePage.css'
 import './VetHospitals.css'
@@ -61,6 +62,13 @@ const HospitalBooking: React.FC = () => {
   const [dateMessage, setDateMessage] = useState('')
   const [bookingType, setBookingType] = useState('in_person')
   const [reasonForVisit, setReasonForVisit] = useState('')
+  const timeSchema: FormSchema = {
+    date: { label: 'Date', rules: [required('Date')] },
+    slot: { label: 'Time slot', rules: [required('Time slot')] },
+  }
+  const timeForm = useFormErrors(timeSchema, { date: selectedDate, slot: selectedSlot?.startTime ?? '' })
+  const reasonSchema: FormSchema = { reason: { label: 'Reason for visit', rules: [required('Reason for visit')] } }
+  const reasonForm = useFormErrors(reasonSchema, { reason: reasonForVisit })
   const [symptoms, setSymptoms] = useState('')
   const [notes, setNotes] = useState('')
   const [priority, setPriority] = useState('normal')
@@ -321,19 +329,22 @@ const HospitalBooking: React.FC = () => {
           </div>
 
           <div className="hb-datetime-grid">
-            <div className="hb-date-section">
-              <label className="form-label">Select Date</label>
-              <input
-                type="date"
-                className="form-input"
-                value={selectedDate}
-                min={today}
-                onChange={e => handleDateChange(e.target.value)}
-              />
-            </div>
+            <FormField form={timeForm} name="date" groupClass="hb-date-section" labelClassName="form-label" label="Select Date" required>
+              {p => (
+                <input
+                  {...p}
+                  type="date"
+                  className="form-input"
+                  value={selectedDate}
+                  min={today}
+                  onChange={e => handleDateChange(e.target.value)}
+                />
+              )}
+            </FormField>
 
-            <div className="hb-slots-section">
-              <label className="form-label">Available Time Slots</label>
+            <FormField form={timeForm} name="slot" groupClass="hb-slots-section" labelClassName="form-label" label="Available Time Slots" required>
+              {({ id, 'aria-invalid': ai, 'aria-describedby': ad }) => (
+              <div id={id} tabIndex={-1} aria-invalid={ai} aria-describedby={ad}>
               {!selectedDate && <p className="hb-hint">Please select a date first</p>}
               {slotsLoading && <p className="hb-hint">Loading available slots...</p>}
               {dateMessage && !slotsLoading && (
@@ -357,14 +368,15 @@ const HospitalBooking: React.FC = () => {
                   ))}
                 </div>
               )}
-            </div>
+              </div>
+              )}
+            </FormField>
           </div>
 
           <div className="hb-step-actions">
             <button
               className="btn-primary"
-              disabled={!selectedDate || !selectedSlot}
-              onClick={() => setStep('details')}
+              onClick={() => { if (timeForm.validate()) setStep('details') }}
             >
               Continue →
             </button>
@@ -408,16 +420,18 @@ const HospitalBooking: React.FC = () => {
               </div>
             )}
 
-            <div className="hb-form-group">
-              <label className="form-label">Reason for Visit *</label>
-              <textarea
-                className="form-input"
-                rows={3}
-                placeholder="Describe why you're visiting (e.g., annual checkup, vaccination, illness symptoms...)"
-                value={reasonForVisit}
-                onChange={e => setReasonForVisit(e.target.value)}
-              />
-            </div>
+            <FormField form={reasonForm} name="reason" groupClass="hb-form-group" labelClassName="form-label" label="Reason for Visit" required>
+              {p => (
+                <textarea
+                  {...p}
+                  className="form-input"
+                  rows={3}
+                  placeholder="Describe why you're visiting (e.g., annual checkup, vaccination, illness symptoms...)"
+                  value={reasonForVisit}
+                  onChange={e => setReasonForVisit(e.target.value)}
+                />
+              )}
+            </FormField>
 
             <div className="hb-form-group">
               <label className="form-label">Symptoms (optional)</label>
@@ -455,8 +469,7 @@ const HospitalBooking: React.FC = () => {
           <div className="hb-step-actions">
             <button
               className="btn-primary"
-              disabled={!reasonForVisit.trim()}
-              onClick={() => setStep('confirm')}
+              onClick={() => { if (reasonForm.validate()) setStep('confirm') }}
             >
               Review Booking →
             </button>

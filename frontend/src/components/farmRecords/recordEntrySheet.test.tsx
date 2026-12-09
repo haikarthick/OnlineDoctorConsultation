@@ -71,8 +71,10 @@ describe('RecordEntrySheet', () => {
 
   it('cannot save until the required amount is filled, and says which field', () => {
     render(<RecordEntrySheet subject={cow} date="2026-11-10" records={[]} onClose={() => {}} onSaved={() => {}} />)
-    expect(screen.getByText('farmRecords.save')).toBeDisabled()
+    expect(screen.getByText('farmRecords.save')).not.toBeDisabled()
     expect(screen.getByText('farmRecords.needsField')).toBeInTheDocument()
+    fireEvent.click(screen.getByText('farmRecords.save'))
+    expect(screen.getByRole('alert')).toHaveTextContent('farmRecords.needsField')
   })
 
   it('saves the entry with the right body and reports back', async () => {

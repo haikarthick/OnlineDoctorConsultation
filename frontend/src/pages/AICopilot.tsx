@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react'
 import ReactMarkdown from 'react-markdown'
 import apiService from '../services/api'
+import { useFormErrors, FormField, required, type FormSchema } from '../forms'
 import './ModulePage.css'
 import { AIChatSession, AIChatMessage } from '../types'
 import { useTranslation } from 'react-i18next'
@@ -83,6 +84,12 @@ const AICopilot: React.FC = () => {
   const [scanResults, setScanResults] = useState<any>(null)
   const [scanAnalyzing, setScanAnalyzing] = useState(false)
   const scanFileRef = useRef<HTMLInputElement>(null)
+  const drugSchema: FormSchema = { drugs: { label: 'Medication names', rules: [required('Medication names')] } }
+  const drugForm = useFormErrors(drugSchema, { drugs: drugInput })
+  const symptomSchema: FormSchema = { symptoms: { label: 'Symptoms', rules: [required('Symptoms')] } }
+  const symptomForm = useFormErrors(symptomSchema, { symptoms: symptomInput })
+  const scanSchema: FormSchema = { scan: { label: 'Scan image', rules: [required('Scan image')] } }
+  const scanForm = useFormErrors(scanSchema, { scan: scanFile ? scanFile.name : '' })
 
   useEffect(() => { fetchSessions() }, [])
   useEffect(() => { chatEndRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [messages])
@@ -142,7 +149,7 @@ const AICopilot: React.FC = () => {
   }
 
   const checkDrugs = async () => {
-    if (!drugInput.trim()) return
+    if (!drugForm.validate()) return
     setLoading(true)
     try {
       const drugs = drugInput.split(',').map(d => d.trim()).filter(Boolean)
@@ -153,7 +160,7 @@ const AICopilot: React.FC = () => {
   }
 
   const analyzeSymptoms = async () => {
-    if (!symptomInput.trim()) return
+    if (!symptomForm.validate()) return
     setLoading(true)
     try {
       const symptoms = symptomInput.split(',').map(s => s.trim()).filter(Boolean)
@@ -175,7 +182,7 @@ const AICopilot: React.FC = () => {
   }
 
   const analyzeScan = async () => {
-    if (!scanFile) return
+    if (!scanForm.validate() || !scanFile) return
     setScanAnalyzing(true)
     setError('')
     setScanResults(null)
@@ -332,11 +339,15 @@ const AICopilot: React.FC = () => {
         <div className="module-card si-b4c2d096">
           <h3>💊 Drug Interaction Checker</h3>
           <p className="si-63eaea98">Enter medication names separated by commas to check for interactions</p>
-          <div className="si-ec031879">
-            <input value={drugInput} onChange={e => setDrugInput(e.target.value)} placeholder="e.g. nsaids, corticosteroids, metronidazole"
-              className="si-8edee620" />
-            <button className="module-btn primary" onClick={checkDrugs} disabled={loading}>Check Interactions</button>
-          </div>
+          <FormField form={drugForm} name="drugs" label="Medication names" required>
+            {p => (
+              <div className="si-ec031879">
+                <input {...p} value={drugInput} onChange={e => setDrugInput(e.target.value)} placeholder="e.g. nsaids, corticosteroids, metronidazole"
+                  className="si-8edee620" />
+                <button className="module-btn primary" onClick={checkDrugs} disabled={loading}>Check Interactions</button>
+              </div>
+            )}
+          </FormField>
           {drugResults && (
             <div>
               <div style={{ padding: 16, borderRadius: 8, background: drugResults.hasInteractions ? '#fef2f2' : '#f0fdf4', marginBottom: 16, border: `1px solid ${drugResults.hasInteractions ? '#fecaca' : '#bbf7d0'}` }}>
@@ -381,13 +392,17 @@ const AICopilot: React.FC = () => {
         <div className="module-card si-b4c2d096">
           <h3>🔬 Symptom Analysis</h3>
           <p className="si-63eaea98">Describe symptoms to receive AI-assisted preliminary analysis</p>
+          <FormField form={symptomForm} name="symptoms" label="Symptoms" required>
+            {p => (
           <div className="si-3631aec4">
-            <input value={symptomInput} onChange={e => setSymptomInput(e.target.value)} placeholder="e.g. fever, vomiting, lameness"
+            <input {...p} value={symptomInput} onChange={e => setSymptomInput(e.target.value)} placeholder="e.g. fever, vomiting, lameness"
               className="si-8edee620" />
             <input value={speciesInput} onChange={e => setSpeciesInput(e.target.value)} placeholder="Species (optional)"
               className="si-c098521a" />
             <button className="module-btn primary" onClick={analyzeSymptoms} disabled={loading}>Analyze</button>
           </div>
+            )}
+          </FormField>
           {symptomResults && (
             <div>
               <div style={{ padding: '14px 18px', borderRadius: 10, marginBottom: 16, border: '1px solid #e2e8f0',
@@ -453,7 +468,9 @@ const AICopilot: React.FC = () => {
 
           {/* Upload area */}
           <div className="si-33938b8e">
-            <div className="si-eea342ba">
+            <FormField form={scanForm} name="scan" groupClass="si-eea342ba" label="Scan image" required>
+            {({ id, 'aria-invalid': ai, 'aria-describedby': ad }) => (
+            <div id={id} tabIndex={-1} aria-invalid={ai} aria-describedby={ad}>
               <input ref={scanFileRef} type="file" accept="image/*" onChange={handleScanFileChange} className="si-d6a2f871" />
               <div onClick={() => scanFileRef.current?.click()}
                 style={{
@@ -484,6 +501,8 @@ const AICopilot: React.FC = () => {
                 </div>
               )}
             </div>
+            )}
+            </FormField>
 
             {/* Context inputs */}
             <div className="si-f989dc4f">
@@ -529,7 +548,7 @@ const AICopilot: React.FC = () => {
                 <textarea value={scanNotes} onChange={e => setScanNotes(e.target.value)} placeholder="Any relevant history or symptoms..."
                   rows={3} className="si-06c176a5" />
               </div>
-              <button className="module-btn primary si-0a4ef46c" onClick={analyzeScan} disabled={!scanFile || scanAnalyzing}
+              <button className="module-btn primary si-0a4ef46c" onClick={analyzeScan} disabled={scanAnalyzing}
                >
                 {scanAnalyzing ? '🔄 Analyzing...' : '🩻 Analyze Scan'}
               </button>

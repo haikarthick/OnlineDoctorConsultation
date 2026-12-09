@@ -3,6 +3,7 @@ import apiService from '../../services/api'
 import { MEMBER_ROLES, NetworkHospital } from './hospitalNetworksShared'
 
 import { userMessage } from '../../utils/userMessage'
+import { useFormErrors, FormField, type FormSchema, type Rule } from '../../forms'
 export interface AddMemberModalProps {
   networkId: string
   networkHospitals: NetworkHospital[]
@@ -40,8 +41,11 @@ const AddMemberModal: React.FC<AddMemberModalProps> = ({ networkId, networkHospi
     return () => clearTimeout(timer)
   }, [searchQuery, selectedUser, networkId])
 
+  const pickRule: Rule = (_v, all) => (all.picked === 'true' ? null : { key: 'forms.choose', params: { field: 'a person from the list' } })
+  const pickSchema: FormSchema = { user: { label: 'Search User', rules: [pickRule] } }
+  const pickForm = useFormErrors(pickSchema, { user: searchQuery, picked: String(!!selectedUser) })
   const handleAdd = async () => {
-    if (!selectedUser) { setError('Please search and select a user first'); return }
+    if (!pickForm.validate() || !selectedUser) return
     setSaving(true); setError('')
     try {
       await apiService.addNetworkMember(networkId, {
@@ -67,14 +71,18 @@ const AddMemberModal: React.FC<AddMemberModalProps> = ({ networkId, networkHospi
           {error && <div className="module-alert error">{error}</div>}
 
           <div className="module-form-group">
-            <label className="module-label">Search User <span className="si-19136384">*</span></label>
-            <input
-              className="module-input"
-              value={searchQuery}
-              onChange={e => { setSearchQuery(e.target.value); setSelectedUser(null) }}
-              placeholder="Filter by name or email..."
-              autoFocus
-            />
+            <FormField form={pickForm} name="user" groupClass="module-form-group-bare" labelClassName="module-label" label="Search User" required>
+              {p => (
+                <input
+                  {...p}
+                  className="module-input"
+                  value={searchQuery}
+                  onChange={e => { setSearchQuery(e.target.value); setSelectedUser(null) }}
+                  placeholder="Filter by name or email..."
+                  autoFocus
+                />
+              )}
+            </FormField>
             <p className="hn-field-hint">
               Staff and doctors at this network&apos;s hospitals who are not members yet.
             </p>
@@ -149,15 +157,12 @@ const AddMemberModal: React.FC<AddMemberModalProps> = ({ networkId, networkHospi
             <input className="module-input" value={notes} onChange={e => setNotes(e.target.value)} placeholder="e.g. Head of Cardiology" />
           </div>
 
-          {!selectedUser && (
-            <p className="si-513c70eb">⚠️ Required: Search and select a user above to enable adding</p>
-          )}
           <p className="si-2c2a1863">* Required field. User must already have a waytovet account.</p>
         </div>
 
         <div className="hn-modal-actions si-70412b08">
           <button type="button" className="module-btn" onClick={onClose}>{t('common.cancel')}</button>
-          <button type="button" className="module-btn primary" disabled={saving || !selectedUser} onClick={handleAdd}>
+          <button type="button" className="module-btn primary" disabled={saving} onClick={handleAdd}>
             {saving ? '⏳ Adding...' : `➕ ${t('hospitalNetworks.detail.addMember')}`}
           </button>
         </div>

@@ -6,6 +6,7 @@ import { BatchCorrections } from './BatchCorrections'
 import { DateQuick, localIsoDate } from '../mobile/DateQuick'
 import { NumberStepper, parseStepperValue } from '../mobile/NumberStepper'
 import { userMessage } from '../../utils/userMessage'
+import { useFormErrors, FormField, type FormSchema } from '../../forms'
 import { appLocale } from '../../utils/appLocale'
 import './GroupCyclesSheet.css'
 
@@ -38,6 +39,9 @@ export function GroupCyclesSheet({ open, groupId, groupName, enterpriseId, speci
   const placed = parseStepperValue(placedText) ?? 0
   const [startedAt, setStartedAt] = useState(localIsoDate())
   const [reason, setReason] = useState('')
+  const placedLabel = t('batchCycles.placedLabel')
+  const startSchema: FormSchema = { placed: { label: placedLabel, rules: [() => (placed < 1 ? { key: 'forms.positiveNumber', params: { field: placedLabel } } : null)] } }
+  const startForm = useFormErrors(startSchema, { placed: placedText })
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -102,11 +106,17 @@ export function GroupCyclesSheet({ open, groupId, groupName, enterpriseId, speci
                   : (
                     <div className="gc-form">
                       <label>{t('batchCycles.nameLabel')}<input value={name} onChange={e => setName(e.target.value)} autoComplete="off" /></label>
-                      <NumberStepper label={t('batchCycles.placedLabel')} value={placedText} min={0} integer onChange={setPlacedText} />
+                      <FormField form={startForm} name="placed" label={placedLabel} required>
+                        {({ id, 'aria-invalid': ai, 'aria-describedby': ad }) => (
+                          <div id={id} tabIndex={-1} aria-invalid={ai} aria-describedby={ad}>
+                            <NumberStepper label={placedLabel} value={placedText} min={0} integer onChange={setPlacedText} />
+                          </div>
+                        )}
+                      </FormField>
                       <DateQuick label={t('batchCycles.startDate')} value={startedAt} onChange={setStartedAt} />
                       <div className="record-sheet-actions">
                         <button type="button" className="module-btn" onClick={() => setStarting(false)}>{t('common.cancel')}</button>
-                        <button type="button" className="module-btn primary" disabled={busy || placed < 1} onClick={() => run(() => apiService.openGroupCycle(groupId, { name: name.trim() || undefined, placedCount: placed, startedAt }), t('batchCycles.startedMsg'))}>{t('batchCycles.startNow')}</button>
+                        <button type="button" className="module-btn primary" disabled={busy} onClick={() => startForm.validate() && run(() => apiService.openGroupCycle(groupId, { name: name.trim() || undefined, placedCount: placed, startedAt }), t('batchCycles.startedMsg'))}>{t('batchCycles.startNow')}</button>
                       </div>
                     </div>
                   )}

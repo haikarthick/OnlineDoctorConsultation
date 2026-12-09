@@ -566,6 +566,11 @@
       "refunded": "Refunded",
       "expired": "Expired",
       "completed": "Completed"
+    },
+    "fields": {
+      "slot": "Appointment date and time",
+      "patient": "Patient to refer",
+      "reason": "Reason for the referral"
     }
   },
   "seatLimit": {

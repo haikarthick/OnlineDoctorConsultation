@@ -7,6 +7,7 @@ import { NumberStepper, parseStepperValue } from '../mobile/NumberStepper'
 import { SaveState } from '../mobile/SaveState'
 import { bcsChoices, bcsScaleFor, type MissingFact, type NutritionModel } from './nutritionShared'
 import { businessToday } from '../../utils/businessDate'
+import { useFormErrors, FormField, type FormSchema } from '../../forms'
 
 interface Props {
   animalId: string
@@ -44,6 +45,8 @@ export const MissingFactsCard: React.FC<Props> = ({ animalId, model, missing, on
 
   const answered = missing.some(m => (m.key === 'weight' ? parseStepperValue(values.weight || '') !== null : !!values[m.key]))
   const today = businessToday()
+  const factsSchema: FormSchema = { any: { label: t('nutrition.facts.title'), rules: [(_v, all) => (all.answered === 'true' ? null : { key: 'nutrition.facts.needOne' })] } }
+  const factsForm = useFormErrors(factsSchema, { any: 'x', answered: String(answered) })
 
   const field = (m: MissingFact) => {
     const label = `${t(`nutrition.facts.${m.key}`)}${m.required ? '' : ` ${t('nutrition.facts.optional')}`}`
@@ -89,10 +92,14 @@ export const MissingFactsCard: React.FC<Props> = ({ animalId, model, missing, on
     <section className={`nutri-card ${hasRequired ? 'is-needed' : ''}`} aria-label={t('nutrition.facts.title')}>
       <h3 className="nutri-card-title">{hasRequired ? t('nutrition.facts.titleRequired') : t('nutrition.facts.title')}</h3>
       <p className="nutri-hint">{t('nutrition.facts.why')}</p>
-      <div className="nutri-form">{missing.map(field)}</div>
+      <FormField form={factsForm} name="any" labelClassName="ff-sr" label={t('nutrition.facts.title')}>
+        {({ id, 'aria-invalid': ai, 'aria-describedby': ad }) => (
+          <div id={id} tabIndex={-1} aria-invalid={ai} aria-describedby={ad} className="nutri-form">{missing.map(field)}</div>
+        )}
+      </FormField>
       <SaveState status={save.status} error={save.error} offline={save.offline} onRetry={save.retry} savedMessage={t('nutrition.facts.saved')} />
-      <button type="button" className="btn btn-primary nutri-wide-btn" disabled={!answered || save.status === 'saving'}
-        onClick={async () => { if (await save.run()) { setValues({}); onSaved() } }}>
+      <button type="button" className="btn btn-primary nutri-wide-btn" disabled={save.status === 'saving'}
+        onClick={async () => { if (!factsForm.validate({ any: 'x', answered: String(answered) })) return; if (await save.run()) { setValues({}); onSaved() } }}>
         {t('nutrition.facts.save')}
       </button>
     </section>

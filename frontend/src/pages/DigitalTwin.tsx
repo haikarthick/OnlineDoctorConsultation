@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import apiService from '../services/api'
+import { useFormErrors, FormField, chosen, type FormSchema } from '../forms'
 import './ModulePage.css'
 import { Enterprise, DigitalTwin, SimulationRun } from '../types'
 import { useTranslation } from 'react-i18next'
@@ -23,6 +24,9 @@ const DigitalTwinPage: React.FC = () => {
 
   const [enterprises, setEnterprises] = useState<Enterprise[]>([])
   const [selectedEnterpriseId, setSelectedEnterpriseId] = useState('')
+  const entLabel = t('common.selectEnterprise')
+  const entSchema: FormSchema = { enterprise: { label: entLabel, rules: [chosen(entLabel)] } }
+  const entForm = useFormErrors(entSchema, { enterprise: selectedEnterpriseId })
   const [twins, setTwins] = useState<DigitalTwin[]>([])
   const [simulations, setSimulations] = useState<SimulationRun[]>([])
   const [dashboard, setDashboard] = useState<any>(null)
@@ -173,10 +177,14 @@ const DigitalTwinPage: React.FC = () => {
           <h1>{t('digitalTwin.pageTitle')}</h1>
           <p className="si-f80b783e">{t('digitalTwin.subtitle')}</p>
         </div>
-        <select className="module-input si-9d41e9d7" value={selectedEnterpriseId} onChange={e => setSelectedEnterpriseId(e.target.value)}>
-          <option value="">{t('common.selectEnterprise')}</option>
-          {enterprises.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
-        </select>
+        <FormField form={entForm} name="enterprise" groupClass="si-9d41e9d7" labelClassName="ff-sr" label={entLabel} required>
+          {p => (
+            <select {...p} className="module-input" value={selectedEnterpriseId} onChange={e => setSelectedEnterpriseId(e.target.value)}>
+              <option value="">{entLabel}</option>
+              {enterprises.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
+            </select>
+          )}
+        </FormField>
       </div>
 
       {error && <div className="module-alert error">{error} <button onClick={() => setError('')}>✕</button></div>}
@@ -197,7 +205,7 @@ const DigitalTwinPage: React.FC = () => {
       {!loading && tab === 'twins' && (
         <div>
           <div className="si-01b12315">
-            <button className="module-btn primary" onClick={() => setShowCreateTwin(true)} disabled={!selectedEnterpriseId}>{t('digitalTwin.createTwin')}</button>
+            <button className="module-btn primary" onClick={() => { if (entForm.validate()) setShowCreateTwin(true) }}>{t('digitalTwin.createTwin')}</button>
           </div>
           {showCreateTwin && (
             <div className="module-card si-7e63ec4f">

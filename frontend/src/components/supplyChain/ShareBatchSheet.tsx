@@ -6,6 +6,7 @@ import { userMessage } from '../../utils/userMessage'
 import { BottomSheet } from '../mobile/BottomSheet'
 import { BatchPublicCard, type PublicBatch } from './BatchPublicCard'
 import { PlacePicker } from '../places/PlacePicker'
+import { useFormErrors, isBlank, type FormSchema, type Rule } from '../../forms'
 import './batchShare.css'
 
 interface Share { published: boolean; code: string | null; blocked: string | null; needsDistrict: boolean; district: string | null; mayPublish: boolean; preview: PublicBatch }
@@ -18,6 +19,14 @@ export const ShareBatchSheet: React.FC<{ batchId: string | null; onClose: () => 
   const [share, setShare] = useState<Share | null>(null)
   const [district, setDistrict] = useState('')
   const [place, setPlace] = useState<{ stateCode: number | null; districtCode: number | null }>({ stateCode: null, districtCode: null })
+  const needsDistrict = !!share?.needsDistrict
+  const needState: Rule = v => (!needsDistrict || !isBlank(v) ? null : { key: 'forms.choose', params: { field: t('places.state') } })
+  const needDistrictRule: Rule = v => (!needsDistrict || !isBlank(v) ? null : { key: 'forms.choose', params: { field: t('places.district') } })
+  const placeSchema: FormSchema = {
+    stateCode: { label: t('places.state'), id: 'share-place-state', rules: [needState] },
+    districtCode: { label: t('places.district'), id: 'share-place-district', rules: [needDistrictRule] },
+  }
+  const placeForm = useFormErrors(placeSchema, { stateCode: place.stateCode ?? '', districtCode: place.districtCode ?? '' })
   const [qr, setQr] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -97,7 +106,7 @@ export const ShareBatchSheet: React.FC<{ batchId: string | null; onClose: () => 
             {share.mayPublish && !share.published && !share.blocked && (share.needsDistrict ? (
               <div className="batch-share-district">
                 <span>{t('supplyChain.share.district')}</span>
-                <PlacePicker idPrefix="share-place" required stateCode={place.stateCode} districtCode={place.districtCode}
+                <PlacePicker idPrefix="share-place" required form={placeForm} stateCode={place.stateCode} districtCode={place.districtCode}
                   onChange={p => { setPlace({ stateCode: p.stateCode, districtCode: p.districtCode }); setDistrict(p.district) }} />
                 <small>{t('supplyChain.share.districtSavedToFarm')}</small>
               </div>
@@ -110,7 +119,7 @@ export const ShareBatchSheet: React.FC<{ batchId: string | null; onClose: () => 
                 <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => { void act(() => apiService.stopBatchShare(batchId!)) }}>{t('supplyChain.share.stop')}</button>
               )}
               {share.mayPublish && !share.published && !share.blocked && (
-                <button type="button" className="btn btn-primary" disabled={busy || (share.needsDistrict && !place.districtCode)} onClick={() => { void act(() => apiService.publishBatchShare(batchId!, share.needsDistrict ? place : undefined)) }}>{t('supplyChain.share.publish')}</button>
+                <button type="button" className="btn btn-primary" disabled={busy} onClick={() => { if (!placeForm.validate()) return; void act(() => apiService.publishBatchShare(batchId!, share.needsDistrict ? place : undefined)) }}>{t('supplyChain.share.publish')}</button>
               )}
             </div>
           </>

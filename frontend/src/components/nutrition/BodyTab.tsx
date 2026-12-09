@@ -6,6 +6,7 @@ import { ChipSelect } from '../mobile/ChipSelect'
 import { NumberStepper, parseStepperValue } from '../mobile/NumberStepper'
 import { SaveState } from '../mobile/SaveState'
 import PhotoBcs from './PhotoBcs'
+import { useFormErrors, FormField, type FormSchema } from '../../forms'
 import { bcsChoices, bcsScaleFor, formatKg, type NutritionOverview } from './nutritionShared'
 
 interface Props {
@@ -36,6 +37,8 @@ export const BodyTab: React.FC<Props> = ({ data, onSaved }) => {
   }, t('nutrition.errors.saveBody'))
 
   const ready = parseStepperValue(weight) !== null || !!bcs || !!muscle
+  const bodySchema: FormSchema = { any: { label: t('nutrition.body.addTitle'), rules: [(_v, all) => (all.ready === 'true' ? null : { key: 'nutrition.body.needOne' })] } }
+  const bodyForm = useFormErrors(bodySchema, { any: 'x', ready: String(ready) })
   const date = (iso: string) => new Date(iso).toLocaleDateString(i18n.language)
 
   return (
@@ -43,7 +46,9 @@ export const BodyTab: React.FC<Props> = ({ data, onSaved }) => {
       {data.permissions.canWrite && (
         <section className="nutri-card" aria-label={t('nutrition.body.addTitle')}>
           <h3 className="nutri-card-title">{t('nutrition.body.addTitle')}</h3>
-          <div className="nutri-form">
+          <FormField form={bodyForm} name="any" labelClassName="ff-sr" label={t('nutrition.body.addTitle')}>
+          {({ id, 'aria-invalid': ai, 'aria-describedby': ad }) => (
+          <div id={id} tabIndex={-1} aria-invalid={ai} aria-describedby={ad} className="nutri-form">
             <NumberStepper label={t('nutrition.body.weight')} value={weight} onChange={setWeight} step={0.5} unit="kg"
               quickValues={last?.weightKg ? [last.weightKg] : undefined}
               hint={last?.weightKg ? t('nutrition.body.lastWeight', { value: formatKg(last.weightKg), date: date(last.recordedAt) }) : undefined} />
@@ -56,9 +61,11 @@ export const BodyTab: React.FC<Props> = ({ data, onSaved }) => {
                 options={['normal', 'mild', 'moderate', 'marked'].map(v => ({ value: v, label: t(`nutrition.muscle.${v}`) }))} />
             )}
           </div>
+          )}
+          </FormField>
           <SaveState status={save.status} error={save.error} offline={save.offline} onRetry={save.retry} savedMessage={t('nutrition.body.saved')} />
-          <button type="button" className="btn btn-primary nutri-wide-btn" disabled={!ready || save.status === 'saving'}
-            onClick={async () => { if (await save.run()) { setWeight(''); setBcs(''); setMuscle(''); onSaved() } }}>
+          <button type="button" className="btn btn-primary nutri-wide-btn" disabled={save.status === 'saving'}
+            onClick={async () => { if (!bodyForm.validate({ any: 'x', ready: String(ready) })) return; if (await save.run()) { setWeight(''); setBcs(''); setMuscle(''); onSaved() } }}>
             {t('nutrition.body.save')}
           </button>
         </section>

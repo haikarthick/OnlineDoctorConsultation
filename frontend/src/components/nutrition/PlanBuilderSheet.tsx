@@ -8,6 +8,7 @@ import { BottomSheet } from '../mobile/BottomSheet'
 import { ChipSelect } from '../mobile/ChipSelect'
 import { NumberStepper, parseStepperValue } from '../mobile/NumberStepper'
 import { SaveState } from '../mobile/SaveState'
+import { useFormErrors, FormField, required, type FormSchema } from '../../forms'
 import { evenShares, formatKcal, type Food, type NutritionOverview } from './nutritionShared'
 
 interface Chosen { ingredientId: string | null; label: string; kcalPer100g: string; sharePct: string; fromLibrary: boolean }
@@ -89,6 +90,12 @@ export const PlanBuilderSheet: React.FC<Props> = ({ data, onClose, onSaved }) =>
     return () => { active = false; window.clearTimeout(timer) }
   }, [payload, data.animal.id])
 
+  const foodLabel = t('nutrition.plan.foodsTitle')
+  const newFoodLabel = t('nutrition.plan.newFoodName')
+  const planSchema: FormSchema = { foods: { label: foodLabel, rules: [(_v, all) => (all.count === '0' ? { key: 'nutrition.plan.needFood' } : null)] } }
+  const planForm = useFormErrors(planSchema, { foods: 'x', count: String(payload.foods.length) })
+  const foodSchema: FormSchema = { name: { label: newFoodLabel, rules: [required(newFoodLabel)] } }
+  const foodForm = useFormErrors(foodSchema, { name: newFood?.label ?? '' })
   const save = useSaveAction(async () => {
     await apiService.saveNutritionPlan(data.animal.id, { ...payload, markReviewed: markReviewed && data.permissions.canReview })
   }, t('nutrition.errors.savePlan'))
@@ -121,7 +128,13 @@ export const PlanBuilderSheet: React.FC<Props> = ({ data, onClose, onSaved }) =>
 
         <div className="nutri-subsection">
           <h4 className="nutri-sub-title">{t('nutrition.plan.foodsTitle')}</h4>
-          {chosen.length === 0 && <p className="nutri-hint">{t('nutrition.plan.foodsEmpty')}</p>}
+          <FormField form={planForm} name="foods" labelClassName="ff-sr" label={foodLabel}>
+            {({ id, 'aria-invalid': ai, 'aria-describedby': ad }) => (
+              <div id={id} tabIndex={-1} aria-invalid={ai} aria-describedby={ad}>
+                {chosen.length === 0 && <p className="nutri-hint">{t('nutrition.plan.foodsEmpty')}</p>}
+              </div>
+            )}
+          </FormField>
           {chosen.map((c, i) => {
             const line = lineFor(i)
             return (
@@ -164,15 +177,14 @@ export const PlanBuilderSheet: React.FC<Props> = ({ data, onClose, onSaved }) =>
               </ul>
               {newFood ? (
                 <div className="nutri-new-food">
-                  <label className="nutri-field">
-                    <span className="nutri-field-label">{t('nutrition.plan.newFoodName')}</span>
-                    <input className="form-input" type="text" maxLength={200} value={newFood.label} onChange={e => setNewFood({ ...newFood, label: e.target.value })} />
-                  </label>
+                  <FormField form={foodForm} name="name" groupClass="nutri-field" labelClassName="nutri-field-label" label={newFoodLabel} required>
+                    {p => <input {...p} className="form-input" type="text" maxLength={200} value={newFood.label} onChange={e => setNewFood({ ...newFood, label: e.target.value })} />}
+                  </FormField>
                   <NumberStepper label={t('nutrition.plan.kcalPer100g')} value={newFood.kcal} onChange={v => setNewFood({ ...newFood, kcal: v })} step={5} max={1000} unit="kcal" hint={t('nutrition.plan.kcalHint')} />
                   <SaveState status={addOwn.status} error={addOwn.error} offline={addOwn.offline} onRetry={addOwn.retry} />
                   <div className="record-sheet-actions">
                     <button type="button" className="btn btn-secondary" onClick={() => setNewFood(null)}>{t('common.cancel')}</button>
-                    <button type="button" className="btn btn-primary" disabled={!newFood.label.trim() || addOwn.status === 'saving'} onClick={() => { void addOwn.run() }}>{t('nutrition.plan.addFood')}</button>
+                    <button type="button" className="btn btn-primary" disabled={addOwn.status === 'saving'} onClick={() => { if (foodForm.validate()) void addOwn.run() }}>{t('nutrition.plan.addFood')}</button>
                   </div>
                 </div>
               ) : (
@@ -210,8 +222,8 @@ export const PlanBuilderSheet: React.FC<Props> = ({ data, onClose, onSaved }) =>
         <SaveState status={save.status} error={save.error} offline={save.offline} onRetry={save.retry} />
         <div className="record-sheet-actions">
           <button type="button" className="btn btn-secondary" onClick={onClose}>{t('common.cancel')}</button>
-          <button type="button" className="btn btn-primary" disabled={payload.foods.length === 0 || save.status === 'saving' || !!previewError}
-            onClick={async () => { if (await save.run()) onSaved() }}>
+          <button type="button" className="btn btn-primary" disabled={save.status === 'saving'}
+            onClick={async () => { if (!planForm.validate({ foods: 'x', count: String(payload.foods.length) })) return; if (await save.run()) onSaved() }}>
             {t('nutrition.plan.save')}
           </button>
         </div>

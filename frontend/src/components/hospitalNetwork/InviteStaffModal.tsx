@@ -1,5 +1,6 @@
 import React from 'react'
 import { NetworkHospital } from './hospitalNetworksShared'
+import { useFormErrors, FormField, required, email, chosen, type FormSchema } from '../../forms'
 
 export interface InviteStaffFormState { email: string; name: string; position: string; hospitalId: string }
 
@@ -22,6 +23,13 @@ const InviteStaffModal: React.FC<InviteStaffModalProps> = ({
   inviteStaffLoading, inviteStaffSuccess, inviteStaffError, inviteLink,
   onClose, onSendInvite, t,
 }) => {
+  const emailLabel = t('hospitalStaff.inviteeEmail')
+  const posLabel = t('hospitalStaff.staffPosition')
+  const schema: FormSchema = {
+    email: { label: emailLabel, rules: [required(emailLabel), email] },
+    position: { label: posLabel, rules: [chosen(posLabel)] },
+  }
+  const form = useFormErrors(schema, { email: inviteStaffForm.email, position: inviteStaffForm.position })
   return (
     <div className="hn-modal-overlay" onClick={onClose}>
       <div className="hn-modal" onClick={e => e.stopPropagation()}>
@@ -56,11 +64,12 @@ const InviteStaffModal: React.FC<InviteStaffModalProps> = ({
             </p>
             <div className="module-form">
               <div className="module-form-row">
-                <div className="module-form-group">
-                  <label className="module-label">{t('hospitalStaff.inviteeEmail')} *</label>
-                  <input type="email" className="module-input" value={inviteStaffForm.email}
-                    onChange={e => setInviteStaffForm(f => ({ ...f, email: e.target.value }))} />
-                </div>
+                <FormField form={form} name="email" groupClass="module-form-group" labelClassName="module-label" label={emailLabel} required>
+                  {p => (
+                    <input {...p} type="email" className="module-input" value={inviteStaffForm.email}
+                      onChange={e => setInviteStaffForm(f => ({ ...f, email: e.target.value }))} />
+                  )}
+                </FormField>
                 <div className="module-form-group">
                   <label className="module-label">{t('hospitalStaff.inviteeName')}</label>
                   <input type="text" className="module-input" value={inviteStaffForm.name}
@@ -68,9 +77,9 @@ const InviteStaffModal: React.FC<InviteStaffModalProps> = ({
                 </div>
               </div>
               <div className="module-form-row">
-                <div className="module-form-group">
-                  <label className="module-label">{t('hospitalStaff.staffPosition')} *</label>
-                  <select className="module-input" value={inviteStaffForm.position}
+                <FormField form={form} name="position" groupClass="module-form-group" labelClassName="module-label" label={posLabel} required>
+                  {p => (
+                  <select {...p} className="module-input" value={inviteStaffForm.position}
                     onChange={e => setInviteStaffForm(f => ({ ...f, position: e.target.value }))}>
                     <option value="nurse">Nurse</option>
                     <option value="technician">Technician</option>
@@ -89,7 +98,8 @@ const InviteStaffModal: React.FC<InviteStaffModalProps> = ({
                       </optgroup>
                     )}
                   </select>
-                </div>
+                  )}
+                </FormField>
                 <div className="module-form-group">
                   <label className="module-label">{t('hospitalNetworks.detail.hospital')}</label>
                   <select className="module-input" value={inviteStaffForm.hospitalId}
@@ -99,8 +109,8 @@ const InviteStaffModal: React.FC<InviteStaffModalProps> = ({
                   </select>
                 </div>
               </div>
-              <button className="module-btn primary" disabled={inviteStaffLoading || !inviteStaffForm.email || !inviteStaffForm.position}
-                onClick={onSendInvite}>
+              <button className="module-btn primary" disabled={inviteStaffLoading}
+                onClick={() => { if (form.validate()) onSendInvite() }}>
                 {inviteStaffLoading ? t('common.saving') : t('hospitalStaff.sendInvite')}
               </button>
             </div>

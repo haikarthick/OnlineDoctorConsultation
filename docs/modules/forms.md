@@ -40,6 +40,7 @@ A server refusal about one field: `form.setServerError('email', userMessage(err)
   `aria-describedby` on a `div` with `tabIndex={-1}` around it.
 - A field that exists only for one choice (opening hours for a custom-hours day) gets a rule that checks the other value
   and passes when the field is not shown; the check runs for every schema key even when its field is hidden.
+- A dialog or sheet without a `<form>` follows the same rule: the main button stays enabled, its click handler calls `form.validate()` first. A button may be disabled only by state (a save running, nothing changed, nothing to send in a chat box); list it in the allowlist with a `why`.
 
 ## Moving an old screen over (WP-12)
 A new screen starts on the pattern. Never add a file to `formsPattern.allowlist.json`.

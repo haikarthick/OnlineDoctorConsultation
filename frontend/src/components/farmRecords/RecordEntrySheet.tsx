@@ -4,6 +4,7 @@ import { BarcodeField } from '../places/BarcodeField'
 import { userMessage } from '../../utils/userMessage'
 import { sendWithWithdrawalConfirm } from '../../utils/withdrawal'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
+import '../../forms/forms.css'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { useMasterData } from '../../context/MasterDataContext'
@@ -202,8 +203,17 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({ subject, dat
     return t(`farmRecords.fields.${key}`, { defaultValue: key.replace(/([A-Z])/g, ' $1').replace(/^./, c => c.toUpperCase()) })
   }
 
+  const [tried, setTried] = useState(false)
+  const missingNote = useRef<HTMLParagraphElement>(null)
+  useEffect(() => { if (!missing) setTried(false) }, [missing])
   const submit = async () => {
-    if (!typeCode || missing) return
+    if (!typeCode) return
+    if (missing) {
+      // Say which entry is missing, in the same red sentence every form uses, and bring it into view above the keyboard.
+      setTried(true)
+      window.setTimeout(() => missingNote.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 0)
+      return
+    }
     const payload = (isEvent ? buildEventPayload : buildRecordPayload)(subject, typeCode, fields, values, date)
     if (typeCode === 'birth' && addNewborns && liveBirths > 0) payload.offspring = calfRows.map(c => ({ name: c.name.trim(), gender: c.gender }))
     const ok = await save.run(payload)
@@ -393,7 +403,9 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({ subject, dat
                   : t('devices.meterSaid', { value: `${formatQuantity(Number((existing.detail as any).device.total))}${unit ? ` ${unit}` : ''}`, count: Number((existing.detail as any).device.readings) || 1 })}
               </p>
             )}
-            {missing && <p className="record-note" role="status">{t('farmRecords.needsField', { field: labelOf(missing) })}</p>}
+            {missing && (tried
+              ? <p ref={missingNote} className="ff-error" role="alert">{t('farmRecords.needsField', { field: labelOf(missing) })}</p>
+              : <p className="record-note" role="status">{t('farmRecords.needsField', { field: labelOf(missing) })}</p>)}
             {overStock && chosenFeed && <p className="record-note is-update" role="status">{t('farmRecords.moreThanStock', { kg: formatQuantity(chosenFeed.stockKg as number), feed: chosenFeed.feedName })}</p>}
           </>
         )}
@@ -405,7 +417,7 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({ subject, dat
 
         <div className="record-sheet-actions">
           <button type="button" className="btn btn-secondary" onClick={onClose}>{t('common.cancel', { defaultValue: 'Cancel' })}</button>
-          <button type="button" className="btn btn-primary" disabled={!typeCode || !!missing || save.status === 'saving'} onClick={submit}>
+          <button type="button" className="btn btn-primary" disabled={!typeCode || save.status === 'saving'} onClick={submit}>
             {existing ? t('farmRecords.update') : t('farmRecords.save')}
           </button>
         </div>

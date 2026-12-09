@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router-dom'
 import apiService from '../../services/api'
+import { useFormErrors, FormField, chosen, type FormSchema } from '../../forms'
 import { useMasterData } from '../../context/MasterDataContext'
 import '../../styles/modules.css'
 import './MasterDataManagement.css'
@@ -65,6 +66,10 @@ const MasterDataManagement: React.FC = () => {
   const [conditionRows, setConditionRows] = useState<ConditionRow[]>([])
 
   const [scopeSpeciesId, setScopeSpeciesId] = useState('')
+  const speciesScopeLabel = t('masterData.filterBySpecies', 'Species')
+  const speciesScopeForm = useFormErrors({
+    species: { label: speciesScopeLabel, rules: [(v, all) => (all.needs === 'true' ? chosen(speciesScopeLabel)(v, all) : null)] },
+  } as FormSchema, { species: scopeSpeciesId, needs: String(tab === 'breeds' || tab === 'classes') })
 
   const [showModal, setShowModal] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -271,11 +276,14 @@ const MasterDataManagement: React.FC = () => {
 
       {needsSpeciesScope && (
         <div className="module-form-group md-scope-picker">
-          <label className="module-label">{t('masterData.filterBySpecies', 'Species')}</label>
-          <select className="module-input" value={scopeSpeciesId} onChange={e => setScopeSpeciesId(e.target.value)}>
-            <option value="">{t('masterData.selectSpeciesPrompt', 'Select a species')}</option>
-            {speciesRows.map(s => <option key={s.id} value={s.id}>{s.icon || ''} {s.label}</option>)}
-          </select>
+          <FormField form={speciesScopeForm} name="species" groupClass="md-scope-field" labelClassName="module-label" label={speciesScopeLabel} required>
+            {p => (
+              <select {...p} className="module-input" value={scopeSpeciesId} onChange={e => setScopeSpeciesId(e.target.value)}>
+                <option value="">{t('masterData.selectSpeciesPrompt', 'Select a species')}</option>
+                {speciesRows.map(s => <option key={s.id} value={s.id}>{s.icon || ''} {s.label}</option>)}
+              </select>
+            )}
+          </FormField>
         </div>
       )}
 
@@ -287,7 +295,7 @@ const MasterDataManagement: React.FC = () => {
 
       {!ownTab && (
       <div className="md-toolbar md-toolbar-top">
-        <button className="module-btn primary" onClick={openAdd} disabled={needsSpeciesScope && !scopeSpeciesId}>
+        <button className="module-btn primary" onClick={() => { if (speciesScopeForm.validate()) openAdd() }}>
           + {t('masterData.addNew', 'Add New')}
         </button>
       </div>

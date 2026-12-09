@@ -39,6 +39,11 @@ describe('ShareGroupSheet', () => {
     render(<ShareGroupSheet group={{ id: 'g1', name: 'Flock A' }} onClose={() => {}} />)
     await screen.findByText('DemoVetGroup')
     for (const k of ['medicalRecords', 'vaccinationRecords', 'prescriptions']) fireEvent.click(screen.getByLabelText('groupSharing.scope.' + k))
-    expect((screen.getByText('groupSharing.createCode') as HTMLButtonElement).disabled).toBe(true)
+    // The button is never dead: pressing it says what to tick and creates nothing.
+    const create = screen.getByText('groupSharing.createCode') as HTMLButtonElement
+    expect(create.disabled).toBe(false)
+    fireEvent.click(create)
+    expect(document.querySelector('.ff-error')).not.toBeNull()
+    expect(screen.queryByText('groupSharing.codeReady')).toBeNull()
   })
 })

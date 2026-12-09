@@ -4,6 +4,7 @@ import apiService from '../../services/api'
 import { BottomSheet } from '../mobile/BottomSheet'
 import { ChipSelect } from '../mobile/ChipSelect'
 import { codedMessage } from '../../utils/codedMessage'
+import { useFormErrors, FormField, chosen, required, type FormSchema } from '../../forms'
 import '../mobile/ownerTools.css'
 
 export interface ReviewActionState {
@@ -41,6 +42,12 @@ export function ReviewActions({ review, isOwnReview, canReply, signedIn, onChang
   const [reason, setReason] = useState<Reason | ''>('')
   const [replying, setReplying] = useState(false)
   const [replyText, setReplyText] = useState('')
+  const whyLabel = t('reviewActions.reportWhy')
+  const replyLabel = t('reviewActions.replyLabel')
+  const reportSchema: FormSchema = { reason: { label: whyLabel, rules: [chosen(whyLabel)] } }
+  const replySchema: FormSchema = { reply: { label: replyLabel, rules: [required(replyLabel)] } }
+  const reportForm = useFormErrors(reportSchema, { reason })
+  const replyForm = useFormErrors(replySchema, { reply: replyText })
 
   const helpful = async () => {
     if (busy) return
@@ -53,7 +60,7 @@ export function ReviewActions({ review, isOwnReview, canReply, signedIn, onChang
   }
 
   const sendReport = async () => {
-    if (busy || !reason) return
+    if (busy || !reportForm.validate() || !reason) return
     setBusy(true); setMessage(null)
     try {
       await apiService.reportReview(review.id, reason)
@@ -66,7 +73,7 @@ export function ReviewActions({ review, isOwnReview, canReply, signedIn, onChang
 
   const sendReply = async () => {
     const text = replyText.trim()
-    if (busy || !text) return
+    if (busy || !replyForm.validate()) return
     setBusy(true); setMessage(null)
     try {
       await apiService.addVetResponse(review.id, text)
@@ -105,10 +112,16 @@ export function ReviewActions({ review, isOwnReview, canReply, signedIn, onChang
       <BottomSheet open={reporting} title={t('reviewActions.reportTitle')} onClose={() => setReporting(false)}>
         <div className="ot-form">
           <p className="ot-muted">{t('reviewActions.reportHint')}</p>
-          <ChipSelect<Reason> label={t('reviewActions.reportWhy')} options={reasons} value={reason} onChange={setReason} />
+          <FormField form={reportForm} name="reason" label={whyLabel} required>
+            {({ id, 'aria-invalid': ai, 'aria-describedby': ad }) => (
+              <div id={id} tabIndex={-1} aria-invalid={ai} aria-describedby={ad}>
+                <ChipSelect<Reason> label={whyLabel} options={reasons} value={reason} onChange={setReason} />
+              </div>
+            )}
+          </FormField>
           <div className="ot-actions">
             <button type="button" className="module-btn" onClick={() => setReporting(false)}>{t('common.cancel')}</button>
-            <button type="button" className="module-btn primary" disabled={busy || !reason} onClick={sendReport}>{t('reviewActions.reportSend')}</button>
+            <button type="button" className="module-btn primary" disabled={busy} onClick={sendReport}>{t('reviewActions.reportSend')}</button>
           </div>
         </div>
       </BottomSheet>
@@ -116,12 +129,12 @@ export function ReviewActions({ review, isOwnReview, canReply, signedIn, onChang
       <BottomSheet open={replying} title={t('reviewActions.replyTitle')} onClose={() => setReplying(false)}>
         <div className="ot-form">
           <p className="ot-muted">{t('reviewActions.replyHint')}</p>
-          <label>{t('reviewActions.replyLabel')}
-            <textarea value={replyText} maxLength={1000} onChange={e => setReplyText(e.target.value)} />
-          </label>
+          <FormField form={replyForm} name="reply" label={replyLabel} required>
+            {p => <textarea {...p} value={replyText} maxLength={1000} onChange={e => setReplyText(e.target.value)} />}
+          </FormField>
           <div className="ot-actions">
             <button type="button" className="module-btn" onClick={() => setReplying(false)}>{t('common.cancel')}</button>
-            <button type="button" className="module-btn primary" disabled={busy || !replyText.trim()} onClick={sendReply}>{t('reviewActions.replySend')}</button>
+            <button type="button" className="module-btn primary" disabled={busy} onClick={sendReply}>{t('reviewActions.replySend')}</button>
           </div>
         </div>
       </BottomSheet>

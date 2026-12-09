@@ -462,7 +462,8 @@
     "noAnimals": "No animals found for this owner",
     "searchOwner": "Search owner by name or email...",
     "enterprise": "Link to Enterprise (Farm)",
-    "noEnterprise": "No Enterprise / Standalone"
+    "noEnterprise": "No Enterprise / Standalone",
+    "stepOneIncomplete": "Step 1 is not complete (certificate type, owner and animal or group). Press Back twice and finish step 1."
   },
   "certificateSettings": {
     "title": "Certificate Template Settings",

@@ -1,6 +1,29 @@
 import React, { useState } from 'react'
 import type { TFunction } from 'i18next'
 import { appLocale } from '../../utils/appLocale'
+import { useFormErrors, FormField, chosen, type FormSchema } from '../../forms'
+
+/** One video report's "why remove it" choice and the two buttons: Remove asks for the reason first and says so when it is missing. */
+const VideoReportActions: React.FC<{ r: any; why: string; setWhy: (v: string) => void; onResolve: (id: string, status: string, videoReason?: string) => void; t: TFunction }> = ({ r, why, setWhy, onResolve, t }) => {
+  const label = t('marketplace.report.videoWhy')
+  const schema: FormSchema = { why: { label, rules: [chosen(label)] } }
+  const form = useFormErrors(schema, { why })
+  return (
+    <div className="mp-report-actions">
+      {r.video_url ? <video className="mp-report-video" src={r.video_url} controls preload="metadata" /> : <p className="mp-empty">{t('marketplace.report.videoGone')}</p>}
+      <FormField form={form} name="why" labelClassName="ff-sr" label={label} required>
+        {p => (
+          <select {...p} className="module-input" value={why} onChange={e => setWhy(e.target.value)}>
+            <option value="">{label}</option>
+            {['not_this_animal', 'offensive', 'contact_details', 'not_clear'].map(c => <option key={c} value={c}>{t(`marketplace.report.videoReasons.${c}`)}</option>)}
+          </select>
+        )}
+      </FormField>
+      <button className="module-btn small primary" onClick={() => { if (form.validate()) onResolve(r.id, 'actioned', why) }}>{t('marketplace.report.videoRemove')}</button>
+      <button className="module-btn small" onClick={() => onResolve(r.id, 'dismissed')}>{t('marketplace.report.videoKeep')}</button>
+    </div>
+  )
+}
 
 export const AdminReportsSubtab: React.FC<{
   adminReportFilter: string; onFilterChange: (v: string) => void;
@@ -38,15 +61,7 @@ export const AdminReportsSubtab: React.FC<{
             </div>
             {r.details && <div className="mp-report-details">{r.details}</div>}
             {r.reason === 'video' && ['open', 'reviewing'].includes(r.status) && (
-              <div className="mp-report-actions">
-                {r.video_url ? <video className="mp-report-video" src={r.video_url} controls preload="metadata" /> : <p className="mp-empty">{t('marketplace.report.videoGone')}</p>}
-                <select className="module-input" aria-label={t('marketplace.report.videoWhy')} value={why[r.id] || ''} onChange={e => setWhy({ ...why, [r.id]: e.target.value })}>
-                  <option value="">{t('marketplace.report.videoWhy')}</option>
-                  {['not_this_animal', 'offensive', 'contact_details', 'not_clear'].map(c => <option key={c} value={c}>{t(`marketplace.report.videoReasons.${c}`)}</option>)}
-                </select>
-                <button className="module-btn small primary" disabled={!why[r.id]} onClick={() => onResolve(r.id, 'actioned', why[r.id])}>{t('marketplace.report.videoRemove')}</button>
-                <button className="module-btn small" onClick={() => onResolve(r.id, 'dismissed')}>{t('marketplace.report.videoKeep')}</button>
-              </div>
+              <VideoReportActions r={r} why={why[r.id] || ''} setWhy={v => setWhy({ ...why, [r.id]: v })} onResolve={onResolve} t={t} />
             )}
             {r.reason !== 'video' && ['open', 'reviewing'].includes(r.status) && (
               <div className="mp-report-actions">

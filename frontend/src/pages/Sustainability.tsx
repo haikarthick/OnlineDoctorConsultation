@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import apiService from '../services/api'
+import { useFormErrors, FormField, chosen, type FormSchema } from '../forms'
 import './ModulePage.css'
 import { Enterprise, SustainabilityMetric, SustainabilityGoal } from '../types'
 import { useTranslation } from 'react-i18next'
@@ -30,6 +31,9 @@ const Sustainability: React.FC = () => {
 
   const [enterprises, setEnterprises] = useState<Enterprise[]>([])
   const [selectedEnterpriseId, setSelectedEnterpriseId] = useState('')
+  const entLabel = t('common.selectEnterprise')
+  const entSchema: FormSchema = { enterprise: { label: entLabel, rules: [chosen(entLabel)] } }
+  const entForm = useFormErrors(entSchema, { enterprise: selectedEnterpriseId })
   const [dashboard, setDashboard] = useState<any>(null)
   const [metrics, setMetrics] = useState<SustainabilityMetric[]>([])
   const [goals, setGoals] = useState<SustainabilityGoal[]>([])
@@ -142,10 +146,14 @@ const Sustainability: React.FC = () => {
           <h1>{t('sustainability.pageTitle')}</h1>
           <p className="si-f80b783e">{t('sustainability.subtitle')}</p>
         </div>
-        <select className="module-input si-9d41e9d7" value={selectedEnterpriseId} onChange={e => setSelectedEnterpriseId(e.target.value)}>
-          <option value="">{t('common.selectEnterprise')}</option>
-          {enterprises.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
-        </select>
+        <FormField form={entForm} name="enterprise" groupClass="si-9d41e9d7" labelClassName="ff-sr" label={entLabel} required>
+          {p => (
+            <select {...p} className="module-input" value={selectedEnterpriseId} onChange={e => setSelectedEnterpriseId(e.target.value)}>
+              <option value="">{entLabel}</option>
+              {enterprises.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
+            </select>
+          )}
+        </FormField>
       </div>
 
       {error && <div className="module-alert error">{error} <button onClick={() => setError('')}>✕</button></div>}
@@ -209,7 +217,7 @@ const Sustainability: React.FC = () => {
       {!loading && tab === 'metrics' && (
         <div>
           <div className="si-01b12315">
-            <button className="module-btn primary" onClick={() => setShowMetricForm(true)} disabled={!selectedEnterpriseId}>{t('sustainability.recordMetric')}</button>
+            <button className="module-btn primary" onClick={() => { if (entForm.validate()) setShowMetricForm(true) }}>{t('sustainability.recordMetric')}</button>
           </div>
           {showMetricForm && (
             <div className="module-card si-478be2e9">
@@ -267,7 +275,7 @@ const Sustainability: React.FC = () => {
       {!loading && tab === 'goals' && (
         <div>
           <div className="si-01b12315">
-            <button className="module-btn primary" onClick={() => setShowGoalForm(true)} disabled={!selectedEnterpriseId}>{t('sustainability.addGoal')}</button>
+            <button className="module-btn primary" onClick={() => { if (entForm.validate()) setShowGoalForm(true) }}>{t('sustainability.addGoal')}</button>
           </div>
           {showGoalForm && (
             <div className="module-card si-478be2e9">

@@ -406,7 +406,6 @@ const Settings: React.FC = () => {
         setRcVetSpecializations={setRcVetSpecializations}
         rcReason={rcReason}
         setRcReason={setRcReason}
-        vetDetailsMissing={vetDetailsMissing}
         rcSubmitting={rcSubmitting}
         onSubmitRoleChange={handleSubmitRoleChange}
         onCancelRoleChange={handleCancelRoleChange}

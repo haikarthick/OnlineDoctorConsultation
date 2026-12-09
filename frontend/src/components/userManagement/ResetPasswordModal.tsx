@@ -2,6 +2,7 @@ import React from 'react'
 import { useTranslation } from 'react-i18next'
 import PasswordInput from '../PasswordInput'
 import type { User } from './userManagementShared'
+import { useFormErrors, FormField, required, minLength, type FormSchema } from '../../forms'
 
 interface ResetPasswordModalProps {
   showResetPasswordModal: User | null
@@ -18,6 +19,9 @@ const ResetPasswordModal: React.FC<ResetPasswordModalProps> = ({
   setResetPasswordValue, resetPasswordSaving, onConfirm,
 }) => {
   const { t } = useTranslation()
+  const label = t('userManagement.resetPasswordLabel')
+  const schema: FormSchema = { password: { label, rules: [required(label), minLength(label, 8)] } }
+  const form = useFormErrors(schema, { password: resetPasswordValue })
   if (!showResetPasswordModal) return null
   return (
     <div className="modal-overlay" onClick={() => setShowResetPasswordModal(null)}>
@@ -28,26 +32,24 @@ const ResetPasswordModal: React.FC<ResetPasswordModalProps> = ({
         </div>
         <div className="modal-body">
           {resetPasswordMsg && <div className="module-alert success si-bab8e8bc">{resetPasswordMsg}</div>}
-          <div className="form-group">
-            <label className="form-label">{t('userManagement.resetPasswordLabel')} *</label>
-            <PasswordInput
-              className="form-input"
-              value={resetPasswordValue}
-              onChange={e => setResetPasswordValue(e.target.value)}
-              placeholder={t('userManagement.resetPasswordMin')}
-              minLength={8}
-              autoComplete="new-password"
-            />
-            {resetPasswordValue && resetPasswordValue.length < 8 && (
-              <p className="si-513c70eb">⚠️ {t('userManagement.resetPasswordMin')}</p>
+          <FormField form={form} name="password" label={label} required hint={t('userManagement.resetPasswordMin')}>
+            {p => (
+              <PasswordInput
+                {...p}
+                className="form-input"
+                value={resetPasswordValue}
+                onChange={e => setResetPasswordValue(e.target.value)}
+                placeholder={t('userManagement.resetPasswordMin')}
+                autoComplete="new-password"
+              />
             )}
-          </div>
+          </FormField>
           <div className="si-f5f9f5f6">
             <button className="btn btn-outline" onClick={() => setShowResetPasswordModal(null)}>{t('userManagement.cancel')}</button>
             <button
               className="btn btn-primary"
-              disabled={resetPasswordSaving || !resetPasswordValue || resetPasswordValue.length < 8}
-              onClick={onConfirm}
+              disabled={resetPasswordSaving}
+              onClick={() => { if (form.validate()) onConfirm() }}
             >
               {resetPasswordSaving ? t('userManagement.saving') : t('userManagement.resetPasswordBtn')}
             </button>
