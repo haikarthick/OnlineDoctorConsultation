@@ -5,6 +5,7 @@ import apiService from '../services/api'
 import { useAuth } from '../context/AuthContext'
 import PasswordInput from '../components/PasswordInput'
 import { userMessage } from '../utils/userMessage'
+import { useFormErrors, FormField, FormErrorSummary, PasswordChecklist, RequiredLegend, required, personName, email as emailRule, passwordRules, cleanText, cleanEmail, type FormSchema } from '../forms'
 import './ModulePage.css'
 
 interface Preview {
@@ -37,6 +38,14 @@ const JoinFarm: React.FC = () => {
   const [last, setLast] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  // The create-account form: each box says what it needs, nothing goes dead (FRM-001/002/016).
+  const schema: FormSchema = {
+    first: { id: 'join-first', label: t('farmTeam.join.firstName'), rules: [required(t('farmTeam.join.firstName')), personName(t('farmTeam.join.firstName'))] },
+    last: { id: 'join-last', label: t('farmTeam.join.lastName'), rules: [required(t('farmTeam.join.lastName')), personName(t('farmTeam.join.lastName'))] },
+    email: { id: 'join-email', label: t('farmTeam.join.email'), rules: [emailRule] },
+    password: { id: 'join-password', label: t('farmTeam.join.password'), rules: [passwordRules(t('farmTeam.join.password'))] },
+  }
+  const form = useFormErrors(schema, { first, last, email, password })
 
   useEffect(() => {
     if (!token) { setLoading(false); return }
@@ -66,9 +75,12 @@ const JoinFarm: React.FC = () => {
 
   const register = async (e: React.FormEvent) => {
     e.preventDefault()
-    setBusy(true); setError('')
+    if (busy) return
+    setError('')
+    if (!form.validate()) return
+    setBusy(true)
     try {
-      const res = await apiService.registerFromFarmInvitation({ token, firstName: first.trim(), lastName: last.trim(), password, email: email.trim() || undefined })
+      const res = await apiService.registerFromFarmInvitation({ token, firstName: cleanText(first), lastName: cleanText(last), password, email: cleanEmail(email) || undefined })
       // The account exists and they are on the farm: sign them in with the number / email the invitation went to.
       await login(res.data.identifier, password)
     } catch (err) {
@@ -131,28 +143,33 @@ const JoinFarm: React.FC = () => {
                 )}
 
                 {!isAuthenticated && !preview.hasAccount && (
-                  <form className="join-farm-form" onSubmit={register}>
+                  <form className="join-farm-form" onSubmit={register} noValidate>
                     <h2 className="join-farm-subtitle">{t('farmTeam.join.createTitle')}</h2>
-                    <div className="form-group">
-                      <label htmlFor="join-first">{t('farmTeam.join.firstName')}</label>
-                      <input id="join-first" className="module-input" type="text" autoComplete="given-name" required value={first} onChange={e => setFirst(e.target.value)} />
-                    </div>
-                    <div className="form-group">
-                      <label htmlFor="join-last">{t('farmTeam.join.lastName')}</label>
-                      <input id="join-last" className="module-input" type="text" autoComplete="family-name" required value={last} onChange={e => setLast(e.target.value)} />
-                    </div>
+                    <RequiredLegend />
+                    <FormField form={form} name="first" label={t('farmTeam.join.firstName')} required>
+                      {p => <input {...p} className="module-input" type="text" autoComplete="given-name" enterKeyHint="next" value={first} onChange={e => setFirst(e.target.value)} />}
+                    </FormField>
+                    <FormField form={form} name="last" label={t('farmTeam.join.lastName')} required>
+                      {p => <input {...p} className="module-input" type="text" autoComplete="family-name" enterKeyHint="next" value={last} onChange={e => setLast(e.target.value)} />}
+                    </FormField>
                     {!preview.byEmail && (
-                      <div className="form-group">
-                        <label htmlFor="join-email">{t('farmTeam.join.email')}</label>
-                        <input id="join-email" className="module-input" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" value={email} onChange={e => setEmail(e.target.value)} />
-                      </div>
+                      <FormField form={form} name="email" label={t('farmTeam.join.email')} optional>
+                        {p => <input {...p} className="module-input" type="email" inputMode="email" autoComplete="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} enterKeyHint="next" value={email} onChange={e => setEmail(e.target.value)} />}
+                      </FormField>
                     )}
-                    <div className="form-group">
-                      <label htmlFor="join-password">{t('farmTeam.join.password')}</label>
-                      <PasswordInput id="join-password" value={password} onChange={e => setPassword(e.target.value)} autoComplete="new-password" required />
-                      <small className="field-hint">{t('farmTeam.join.passwordHint')}</small>
+                    <FormField form={form} name="password" label={t('farmTeam.join.password')} required>
+                      {p => (
+                        <>
+                          <PasswordInput {...p} value={password} onChange={e => setPassword(e.target.value)} autoComplete="new-password" enterKeyHint="done" />
+                          <PasswordChecklist value={password} />
+                        </>
+                      )}
+                    </FormField>
+                    <FormErrorSummary form={form} />
+
+                    <div className="ff-actions">
+                      <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? t('farmTeam.join.working') : t('farmTeam.join.create')}</button>
                     </div>
-                    <button type="submit" className="btn btn-primary" disabled={busy || !first.trim() || !last.trim() || !password}>{busy ? t('farmTeam.join.working') : t('farmTeam.join.create')}</button>
                   </form>
                 )}
               </>

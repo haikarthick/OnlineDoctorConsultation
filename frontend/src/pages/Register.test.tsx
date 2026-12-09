@@ -37,22 +37,26 @@ describe('Register form validation', () => {
     mockGroomingEnabled.mockReturnValue({ enabled: false, loading: false })
   })
 
+  // A label now carries its "*" mark, so fields are found by the start of their label.
+  const field = (key: string) => screen.getByLabelText(new RegExp(`^${key.replace('.', '\\.')}`)) as HTMLInputElement
+  const submit = () => fireEvent.click(screen.getByRole('button', { name: /register.createAccountBtn/ }))
+
   function fillRequiredFields(overrides: Partial<Record<'firstName' | 'lastName' | 'email' | 'phone' | 'password' | 'confirmPassword', string>> = {}) {
     const values = {
       firstName: 'Jane',
       lastName: 'Doe',
       email: 'jane@example.com',
-      phone: '5551234567',
+      phone: '9876543210',
       password: 'Password1',
       confirmPassword: 'Password1',
       ...overrides,
     }
-    fireEvent.change(screen.getByLabelText('register.firstName'), { target: { value: values.firstName } })
-    fireEvent.change(screen.getByLabelText('register.lastName'), { target: { value: values.lastName } })
-    fireEvent.change(screen.getByLabelText('register.email'), { target: { value: values.email } })
-    fireEvent.change(screen.getByLabelText('register.phone'), { target: { value: values.phone } })
-    fireEvent.change(screen.getByLabelText('register.password'), { target: { value: values.password } })
-    fireEvent.change(screen.getByLabelText('register.confirmPassword'), { target: { value: values.confirmPassword } })
+    fireEvent.change(field('register.firstName'), { target: { value: values.firstName } })
+    fireEvent.change(field('register.lastName'), { target: { value: values.lastName } })
+    fireEvent.change(field('register.email'), { target: { value: values.email } })
+    fireEvent.change(field('register.phone'), { target: { value: values.phone } })
+    fireEvent.change(field('register.password'), { target: { value: values.password } })
+    fireEvent.change(field('register.confirmPassword'), { target: { value: values.confirmPassword } })
   }
 
   function acceptTerms() {
@@ -60,47 +64,88 @@ describe('Register form validation', () => {
     fireEvent.click(termsCheckbox)
   }
 
-  it('blocks submission and shows an error when a required field is empty', () => {
+  // FRM-001/002: the button is never dead; pressing it names every field that needs fixing and takes the person to the first.
+  it('pressing Create account on an empty form marks every missing field, lists them and focuses the first', async () => {
     render(<Register onSwitchToLogin={onSwitchToLogin} />)
 
-    // Leave firstName empty; fill the rest; accept terms so the submit button isn't disabled.
-    // Submit the form directly (fireEvent.submit) rather than clicking the submit button,
-    // since a real click would be blocked by the native HTML5 `required` constraint before
-    // React's own handleSubmit validation ever runs.
-    fillRequiredFields({ firstName: '' })
-    acceptTerms()
-    fireEvent.submit(screen.getByRole('form', { name: /create account form/i }))
+    const btn = screen.getByRole('button', { name: /register.createAccountBtn/ })
+    expect(btn).not.toBeDisabled()
+    fireEvent.click(btn)
 
-    expect(screen.getByText('register.validation.allRequired')).toBeInTheDocument()
+    for (const k of ['register.firstName', 'register.lastName', 'register.email', 'register.phone', 'register.password', 'register.confirmPassword']) {
+      expect(field(k)).toHaveAttribute('aria-invalid', 'true')
+    }
+    expect(document.querySelector('input[type="checkbox"]')).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getAllByText('register.validation.acceptTermsRequired').length).toBeGreaterThan(0)
+    expect(screen.getByRole('alert')).toHaveTextContent('forms.summary')
+    await waitFor(() => expect(document.activeElement).toBe(field('register.firstName')))
     expect(mockRegister).not.toHaveBeenCalled()
   })
 
-  it('blocks submission and shows an error when passwords do not match', () => {
+  // FRM-006: nothing is shouted while a person is still typing for the first time.
+  it('shows no error while the person is typing for the first time, then clears it the moment it is right', () => {
+    render(<Register onSwitchToLogin={onSwitchToLogin} />)
+    fireEvent.change(field('register.email'), { target: { value: 'jane@' } })
+    expect(field('register.email')).not.toHaveAttribute('aria-invalid')
+    fireEvent.blur(field('register.email'))
+    expect(field('register.email')).toHaveAttribute('aria-invalid', 'true')
+    fireEvent.change(field('register.email'), { target: { value: 'jane@example.com' } })
+    expect(field('register.email')).not.toHaveAttribute('aria-invalid')
+  })
+
+  it('passing through an empty field without typing is not an error yet', () => {
+    render(<Register onSwitchToLogin={onSwitchToLogin} />)
+    fireEvent.blur(field('register.firstName'))
+    expect(field('register.firstName')).not.toHaveAttribute('aria-invalid')
+  })
+
+  it('says on the password field that the two passwords differ', () => {
     render(<Register onSwitchToLogin={onSwitchToLogin} />)
 
     fillRequiredFields({ password: 'Password1', confirmPassword: 'Different1' })
     acceptTerms()
-    fireEvent.click(screen.getByRole('button', { name: /register.createAccountBtn/ }))
+    submit()
 
-    expect(screen.getByText('register.validation.passwordMismatch')).toBeInTheDocument()
+    expect(field('register.confirmPassword')).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByText('forms.passwordMismatch')).toBeInTheDocument()
     expect(mockRegister).not.toHaveBeenCalled()
   })
 
-  it('blocks submission and shows an error when the password fails the complexity check', () => {
+  it('says on the password field when it misses a rule, and ticks the rules live', () => {
     render(<Register onSwitchToLogin={onSwitchToLogin} />)
 
     fillRequiredFields({ password: 'alllowercase', confirmPassword: 'alllowercase' })
     acceptTerms()
-    fireEvent.click(screen.getByRole('button', { name: /register.createAccountBtn/ }))
+    submit()
 
-    expect(screen.getByText('register.validation.passwordComplexity')).toBeInTheDocument()
+    expect(field('register.password')).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByText('forms.passwordWeak')).toBeInTheDocument()
+    expect(document.querySelectorAll('.ff-pw-met').length).toBe(2) // length + lower
     expect(mockRegister).not.toHaveBeenCalled()
+  })
+
+  it('a mobile number that is not a mobile number is explained on its own field', () => {
+    render(<Register onSwitchToLogin={onSwitchToLogin} />)
+    fillRequiredFields({ phone: '12345' })
+    acceptTerms()
+    submit()
+    expect(field('register.phone')).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByText('forms.mobile')).toBeInTheDocument()
+    expect(mockRegister).not.toHaveBeenCalled()
+  })
+
+  it('does not reject a name for being written in another script', async () => {
+    render(<Register onSwitchToLogin={onSwitchToLogin} />)
+    fillRequiredFields({ firstName: 'கார்த்திக்', lastName: 'कुमार' })
+    acceptTerms()
+    submit()
+    await waitFor(() => expect(mockRegister).toHaveBeenCalledTimes(1))
   })
 
   it('submits successfully and calls register() when the form is valid and terms are accepted', async () => {
     render(<Register onSwitchToLogin={onSwitchToLogin} />)
 
-    fillRequiredFields()
+    fillRequiredFields({ email: '  Jane@Example.COM ', firstName: ' Jane ' })
     acceptTerms()
 
     const submitBtn = screen.getByRole('button', { name: /register.createAccountBtn/ })
@@ -108,12 +153,13 @@ describe('Register form validation', () => {
     fireEvent.click(submitBtn)
 
     await waitFor(() => expect(mockRegister).toHaveBeenCalledTimes(1))
+    // forgiving input (FRM-012): spaces trimmed, email case ignored
     expect(mockRegister).toHaveBeenCalledWith(
       expect.objectContaining({
         firstName: 'Jane',
         lastName: 'Doe',
         email: 'jane@example.com',
-        phone: '5551234567',
+        phone: '9876543210',
         password: 'Password1',
         role: 'pet_owner',
         acceptTerms: true,
@@ -121,25 +167,34 @@ describe('Register form validation', () => {
     )
   })
 
-  it('disables the submit button until the terms checkbox is accepted', () => {
+  // FRM-009: a refusal about one field is said ON that field.
+  it('shows "email already registered" on the email field, keeps everything typed, and does not resend the same email', async () => {
+    mockRegister.mockRejectedValue({ response: { status: 400, data: { success: false, message: 'That email is already registered.', error: { code: 'AU_EMAIL_TAKEN', message: 'Email already registered' } } } })
     render(<Register onSwitchToLogin={onSwitchToLogin} />)
     fillRequiredFields()
+    acceptTerms()
+    submit()
 
-    const submitBtn = screen.getByRole('button', { name: /register.createAccountBtn/ })
-    expect(submitBtn).toBeDisabled()
+    await waitFor(() => expect(field('register.email')).toHaveAttribute('aria-invalid', 'true'))
+    expect(screen.getAllByText(/already registered/i).length).toBeGreaterThan(0)
+    expect(field('register.firstName').value).toBe('Jane') // FRM-013: nothing cleared
+    submit()
+    expect(mockRegister).toHaveBeenCalledTimes(1) // same email is not sent twice
+    fireEvent.change(field('register.email'), { target: { value: 'other@example.com' } })
+    expect(field('register.email')).not.toHaveAttribute('aria-invalid')
   })
 
   it('reveals and re-masks the password when the show/hide toggle is used', () => {
     render(<Register onSwitchToLogin={onSwitchToLogin} />)
 
-    const passwordInput = screen.getByLabelText('register.password') as HTMLInputElement
+    const passwordInput = field('register.password')
     expect(passwordInput.type).toBe('password')
 
     // Two password fields on this form; each toggle drives only its own input.
     const [toggle] = screen.getAllByLabelText('common.showPassword')
     fireEvent.click(toggle)
     expect(passwordInput.type).toBe('text')
-    expect((screen.getByLabelText('register.confirmPassword') as HTMLInputElement).type).toBe('password')
+    expect(field('register.confirmPassword').type).toBe('password')
 
     fireEvent.click(screen.getByLabelText('common.hidePassword'))
     expect(passwordInput.type).toBe('password')
@@ -162,7 +217,7 @@ describe('Register form validation', () => {
     fireEvent.click(groomerRadio)
     fillRequiredFields()
     acceptTerms()
-    fireEvent.click(screen.getByRole('button', { name: /register.createAccountBtn/ }))
+    submit()
 
     await waitFor(() => expect(mockRegister).toHaveBeenCalledTimes(1))
     expect(mockRegister).toHaveBeenCalledWith(expect.objectContaining({ role: 'groomer' }))

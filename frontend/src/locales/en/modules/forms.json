@@ -1,0 +1,30 @@
+{
+  "forms": {
+    "required": "{{field}} is needed. Please fill it in.",
+    "choose": "Please choose an option for {{field}}.",
+    "minLength": "{{field}} needs at least {{min}} characters.",
+    "nameLetters": "{{field}} can have only letters, spaces, dots, hyphens and apostrophes. Please remove any numbers or symbols.",
+    "email": "This email address does not look right. Check it, for example name@example.com.",
+    "mobile": "Enter a 10-digit mobile number, for example 98765 43210. For a number outside India, add + and the country code.",
+    "passwordWeak": "Your password does not meet every rule yet. Check the list under the field.",
+    "passwordMismatch": "The two passwords are different. Type the same password again.",
+    "numberBetween": "{{field}} must be a number between {{min}} and {{max}}.",
+    "optional": "optional",
+    "legend": "A * means you must fill in that field.",
+    "summary_one": "{{count}} thing needs your attention",
+    "summary_other": "{{count}} things need your attention",
+    "pw": {
+      "title": "Password rules",
+      "length": "At least 8 characters",
+      "upper": "One capital letter (A-Z)",
+      "lower": "One small letter (a-z)",
+      "digit": "One number (0-9)",
+      "met": "done",
+      "notMet": "not done yet"
+    },
+    "loginIdRequired": "Enter your email address or 10-digit mobile number.",
+    "loginIdFormat": "That email or mobile number does not look right. Enter an email like name@example.com or a 10-digit number.",
+    "loginPasswordRequired": "Enter your password.",
+    "prefilled": "filled in from your invitation, cannot be changed"
+  }
+}

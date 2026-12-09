@@ -3395,6 +3395,7 @@ textarea.module-input {
 .step-form-body { display: flex; flex-direction: column; gap: 18px; }
 .step-form-footer { display: flex; flex-direction: column; gap: 10px; position: sticky; bottom: 0; background: #fff; padding-top: 10px; }
 .step-form-blocked { margin: 0; font-size: 14px; color: var(--gray-700); }
+.step-form-blocked.is-attempted { color: #b91c1c; font-weight: 600; }
 .step-form-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 10px; }
 .step-form-actions > :only-child { grid-column: 1 / -1; }
 .step-form-back, .step-form-next {
@@ -4064,3 +4065,15 @@ button.record-due-row { cursor: pointer; }
 .wd-rxline { color: var(--text-secondary, #6b7280); font-size: 0.85rem; margin-top: 2px; }
 /* WDR-081: long medicine, farm and herd names (and long Tamil / Malayalam / Kannada words) wrap instead of overflowing a 360px phone */
 .wd-banner, .wd-banner p, .wd-hint, .wd-next, .wd-rxline, .wd-list li, .wd-row strong, .wd-admin p { overflow-wrap: anywhere; min-width: 0; }
+
+/* ===== FORMS ON A PHONE (FRM-011) =====
+   iOS Safari zooms the whole page into any input whose text is smaller than 16px and does not zoom back out, which
+   looks like a broken page. Pages set 13-15px on their inputs (Register 14px, .module-input 14px ...), so one rule here
+   guarantees the floor for every input in every role. !important is deliberate: no page rule may undo it. */
+@media (pointer: coarse) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):not([type='color']):not([type='hidden']):not([type='submit']):not([type='button']),
+  select,
+  textarea {
+    font-size: max(16px, 1em) !important;
+  }
+}

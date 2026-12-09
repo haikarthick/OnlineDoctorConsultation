@@ -171,6 +171,7 @@ its 40-item case **before** coding it (feature-delivery Phase 2).
 - `docs/modules/mobile-ui.md` — phone tab bar + shared building blocks for every role; the table
   there says which single file to edit for any UI/UX change.
 - `docs/modules/marketplace-ux-plan.md` - marketplace UX overhaul (2026-11-18): decisions, phases done, open items.
+- `docs/modules/forms.md` - forms tell people what to fix (H18, DESIGN_SYSTEM 5c): shared `frontend/src/forms/`, never a dead submit button, per-field messages in 6 locales, phone rules; ledger `forms-ledger.md`, rollout WP-12.
 - `docs/modules/routing.md` - route guards, deep links, session expiry, unknown addresses; one place decides access.
 - `docs/modules/nutrition.md` - animal nutrition (plan: `docs/NUTRITION_PLAN.md`): one panel for every role,
   engine-only numbers, `weight_history` is the one body-measurement history, flag `nutrition.enabled`.

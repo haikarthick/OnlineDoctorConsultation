@@ -94,3 +94,26 @@ describe('Login - blocked account states', () => {
     expect(container.querySelector('.message.account-status')).toBeNull()
   })
 })
+
+describe('Login - empty or wrong boxes (FRM-001, FRM-002, FRM-015)', () => {
+  beforeEach(() => { mockLogin.mockReset() })
+
+  it('pressing Sign In on empty boxes says what to enter in each box, and sends nothing', () => {
+    render(<Login onSwitchToRegister={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: 'login.signIn' }))
+    expect(screen.getByText('forms.loginIdRequired')).toBeInTheDocument()
+    expect(screen.getByText('forms.loginPasswordRequired')).toBeInTheDocument()
+    expect(screen.getByLabelText('login.email')).toHaveAttribute('aria-invalid', 'true')
+    expect(mockLogin).not.toHaveBeenCalled()
+  })
+
+  it('a mobile number or an email is accepted; something that is neither is explained', async () => {
+    mockLogin.mockResolvedValue(undefined)
+    render(<Login onSwitchToRegister={vi.fn()} />)
+    await submit('12345', 'Password1')
+    expect(screen.getByText('forms.loginIdFormat')).toBeInTheDocument()
+    expect(mockLogin).not.toHaveBeenCalled()
+    await submit('98765 43210', 'Password1')
+    await waitFor(() => expect(mockLogin).toHaveBeenCalledWith('98765 43210', 'Password1'))
+  })
+})

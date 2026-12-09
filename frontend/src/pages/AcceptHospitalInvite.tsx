@@ -6,6 +6,7 @@ import PasswordInput from '../components/PasswordInput'
 import './AcceptHospitalInvite.css'
 
 import { userMessage } from '../utils/userMessage'
+import { useFormErrors, FormField, FormErrorSummary, PasswordChecklist, RequiredLegend, required, personName, mobile, passwordRules, sameAs, ticked, cleanText, type FormSchema } from '../forms'
 interface InviteInfo {
   email: string
   name: string
@@ -25,8 +26,17 @@ export default function AcceptHospitalInvite() {
   const [errorMsg, setErrorMsg] = useState('')
   const [formError, setFormError] = useState('')
   const [submitting, setSubmitting] = useState(false)
-  const [form, setForm] = useState({ firstName: '', lastName: '', phone: '', password: '', confirmPassword: '' })
+  const [values, setForm] = useState({ firstName: '', lastName: '', phone: '', password: '', confirmPassword: '' })
   const [acceptTerms, setAcceptTerms] = useState(false)
+  const schema: FormSchema = {
+    firstName: { id: 'invite-first', label: t('hospitalStaff.firstName'), rules: [required(t('hospitalStaff.firstName')), personName(t('hospitalStaff.firstName'))] },
+    lastName: { id: 'invite-last', label: t('hospitalStaff.lastName'), rules: [required(t('hospitalStaff.lastName')), personName(t('hospitalStaff.lastName'))] },
+    phone: { id: 'invite-phone', label: t('hospitalStaff.phone'), rules: [mobile] },
+    password: { id: 'invite-password', label: t('hospitalStaff.password'), rules: [passwordRules(t('hospitalStaff.password'))] },
+    confirmPassword: { id: 'invite-confirm', label: t('hospitalStaff.confirmPassword'), rules: [required(t('hospitalStaff.confirmPassword')), sameAs('password')] },
+    terms: { id: 'invite-terms', label: t('register.termsLink'), rules: [ticked('register.validation.acceptTermsRequired')] },
+  }
+  const form = useFormErrors(schema, { ...values, terms: String(acceptTerms) })
 
   useEffect(() => {
     if (!token) {
@@ -58,18 +68,17 @@ export default function AcceptHospitalInvite() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (submitting) return
     setFormError('')
-    if (form.password.length < 8) return setFormError('Password must be at least 8 characters')
-    if (form.password !== form.confirmPassword) return setFormError('Passwords do not match')
-    if (!acceptTerms) return setFormError(t('register.validation.acceptTermsRequired'))
+    if (!form.validate()) return
     setSubmitting(true)
     try {
       const res = await apiService.acceptStaffInvite({
         token,
-        first_name: form.firstName,
-        last_name: form.lastName,
-        phone: form.phone,
-        password: form.password,
+        first_name: cleanText(values.firstName),
+        last_name: cleanText(values.lastName),
+        phone: values.phone.trim(),
+        password: values.password,
         acceptTerms: true,
       })
       if (res.success) {
@@ -149,57 +158,70 @@ export default function AcceptHospitalInvite() {
           </div>
         </div>
 
-        <form className="invite-form" onSubmit={handleSubmit}>
-          {formError && <div className="invite-form-error">{formError}</div>}
+        <form className="invite-form" onSubmit={handleSubmit} noValidate>
+          <RequiredLegend />
 
           <div className="invite-form-row">
-            <div className="invite-form-group">
-              <label>{t('hospitalStaff.firstName')}</label>
-              <input type="text" required value={form.firstName} onChange={e => setForm(f => ({ ...f, firstName: e.target.value }))} />
-            </div>
-            <div className="invite-form-group">
-              <label>{t('hospitalStaff.lastName')}</label>
-              <input type="text" required value={form.lastName} onChange={e => setForm(f => ({ ...f, lastName: e.target.value }))} />
-            </div>
+            <FormField form={form} name="firstName" groupClass="invite-form-group" label={t('hospitalStaff.firstName')} required>
+              {p => <input {...p} type="text" autoComplete="given-name" enterKeyHint="next" value={values.firstName} onChange={e => setForm(f => ({ ...f, firstName: e.target.value }))} />}
+            </FormField>
+            <FormField form={form} name="lastName" groupClass="invite-form-group" label={t('hospitalStaff.lastName')} required>
+              {p => <input {...p} type="text" autoComplete="family-name" enterKeyHint="next" value={values.lastName} onChange={e => setForm(f => ({ ...f, lastName: e.target.value }))} />}
+            </FormField>
           </div>
 
-          <div className="invite-form-group">
-            <label>{t('hospitalStaff.phone')}</label>
-            <input type="tel" value={form.phone} onChange={e => setForm(f => ({ ...f, phone: e.target.value }))} placeholder="+91 9876543210" />
-          </div>
+          <FormField form={form} name="phone" groupClass="invite-form-group" label={t('hospitalStaff.phone')} optional>
+            {p => <input {...p} type="tel" inputMode="tel" autoComplete="tel" enterKeyHint="next" value={values.phone} onChange={e => setForm(f => ({ ...f, phone: e.target.value }))} placeholder="+91 9876543210" />}
+          </FormField>
 
           <div className="invite-form-group">
-            <label>{t('hospitalStaff.email')} <em>(pre-filled, cannot change)</em></label>
-            <input type="email" value={inviteInfo?.email || ''} readOnly className="invite-input-readonly" />
+            <label htmlFor="invite-email">{t('hospitalStaff.email')} <em>({t('forms.prefilled')})</em></label>
+            <input id="invite-email" type="email" value={inviteInfo?.email || ''} readOnly className="invite-input-readonly" />
           </div>
 
-          <div className="invite-form-group">
-            <label>{t('hospitalStaff.password')}</label>
-            <PasswordInput required minLength={8} autoComplete="new-password" value={form.password} onChange={e => setForm(f => ({ ...f, password: e.target.value }))} />
-          </div>
+          <FormField form={form} name="password" groupClass="invite-form-group" label={t('hospitalStaff.password')} required>
+            {p => (
+              <>
+                <PasswordInput {...p} autoComplete="new-password" enterKeyHint="next" value={values.password} onChange={e => setForm(f => ({ ...f, password: e.target.value }))} />
+                <PasswordChecklist value={values.password} />
+              </>
+            )}
+          </FormField>
 
-          <div className="invite-form-group">
-            <label>{t('hospitalStaff.confirmPassword')}</label>
-            <PasswordInput required autoComplete="new-password" value={form.confirmPassword} onChange={e => setForm(f => ({ ...f, confirmPassword: e.target.value }))} />
-          </div>
+          <FormField form={form} name="confirmPassword" groupClass="invite-form-group" label={t('hospitalStaff.confirmPassword')} required>
+            {p => <PasswordInput {...p} autoComplete="new-password" enterKeyHint="done" value={values.confirmPassword} onChange={e => setForm(f => ({ ...f, confirmPassword: e.target.value }))} />}
+          </FormField>
 
           <div className="invite-privacy-note">
             🔒 {t('hospitalStaff.privacyNote')}
           </div>
 
-          <label className="si-bb05bc06">
-            <input type="checkbox" checked={acceptTerms} onChange={e => setAcceptTerms(e.target.checked)} className="si-539810b1" />
-            <span>
-              {t('register.acceptPrefix')}{' '}
-              <a href="/policies/terms" target="_blank" rel="noopener noreferrer">{t('register.termsLink')}</a>
-              {' '}{t('register.acceptAnd')}{' '}
-              <a href="/policies/privacy" target="_blank" rel="noopener noreferrer">{t('register.privacyLink')}</a>
-            </span>
-          </label>
+          <FormField
+            form={form}
+            name="terms"
+            variant="check"
+            required
+            label={(
+              <>
+                {t('register.acceptPrefix')}{' '}
+                <a href="/policies/terms" target="_blank" rel="noopener noreferrer">{t('register.termsLink')}</a>
+                {' '}{t('register.acceptAnd')}{' '}
+                <a href="/policies/privacy" target="_blank" rel="noopener noreferrer">{t('register.privacyLink')}</a>
+              </>
+            )}
+          >
+            {p => <input {...p} type="checkbox" checked={acceptTerms} onChange={e => setAcceptTerms(e.target.checked)} />}
+          </FormField>
 
-          <button type="submit" className="invite-btn" disabled={submitting || !acceptTerms}>
-            {submitting ? t('hospitalStaff.creating') : t('hospitalStaff.createAccount')}
-          </button>
+          <FormErrorSummary form={form} />
+
+
+          <div className="ff-actions">
+            {formError && <div className="invite-form-error" role="alert">{formError}</div>}
+            <button type="submit" className="invite-btn" disabled={submitting}>
+              {submitting ? t('hospitalStaff.creating') : t('hospitalStaff.createAccount')}
+            </button>
+          </div>
         </form>
       </div>
     </div>
