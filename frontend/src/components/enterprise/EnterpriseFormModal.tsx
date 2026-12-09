@@ -3,6 +3,7 @@ import type { TFunction } from 'i18next'
 import MapView from '../MapView'
 import { PlacePicker } from '../places/PlacePicker'
 import { Enterprise, EnterpriseType, ENTERPRISE_TYPE_LABELS } from '../../types'
+import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, chosen, mobile, email as emailRule, type FormSchema } from '../../forms'
 
 export interface EnterpriseFormData {
   name: string
@@ -39,34 +40,42 @@ export const EnterpriseFormModal: React.FC<{
   onSubmit: (e: React.FormEvent) => void
   onCancel: () => void
 }> = ({ formRef, editingEnterprise, formData, error, t, onChange, onSubmit, onCancel }) => {
+  // The farm's name and type are needed; a phone or email, if given, must look right. Each says so on its own box (FRM-017).
+  const schema: FormSchema = {
+    name: { label: t('enterpriseManagement.form.name'), rules: [required(t('enterpriseManagement.form.name'))] },
+    enterpriseType: { label: t('enterpriseManagement.form.type'), rules: [chosen(t('enterpriseManagement.form.type'))] },
+    phone: { label: t('enterpriseManagement.form.phone'), rules: [mobile] },
+    email: { label: t('enterpriseManagement.form.email'), rules: [emailRule] },
+  }
+  const form = useFormErrors(schema, formData as unknown as Record<string, unknown>)
+  const submit = (e: React.FormEvent) => { e.preventDefault(); if (form.validate()) onSubmit(e) }
   return (
     <>
       <div className="edit-form-overlay" onClick={onCancel} />
       <div ref={formRef} className="edit-form-panel">
         <h2>{editingEnterprise ? t('enterpriseManagement.modal.editTitle') : t('enterpriseManagement.modal.createTitle')}</h2>
-        <form onSubmit={onSubmit}>
-          {error && <div className="alert alert-error">{error}</div>}
+        <form onSubmit={submit} noValidate>
+          <RequiredLegend />
 
           <div className="si-ec24da01">
-            <div className="form-group si-06af062a">
-              <label>{t('enterpriseManagement.form.name')}</label>
-              <input type="text" value={formData.name} onChange={e => onChange(f => ({ ...f, name: e.target.value }))} required />
-            </div>
+            <FormField form={form} name="name" className="si-06af062a" label={t('enterpriseManagement.form.name')} required>
+              {p => <input {...p} type="text" autoComplete="organization" value={formData.name} onChange={e => onChange(f => ({ ...f, name: e.target.value }))} />}
+            </FormField>
 
-            <div className="form-group">
-              <label>{t('enterpriseManagement.form.type')}</label>
-              <select value={formData.enterpriseType} onChange={e => onChange(f => ({ ...f, enterpriseType: e.target.value as EnterpriseType }))} required>
-                <option value="">{t('enterpriseManagement.form.selectType')}</option>
-                {Object.keys(ENTERPRISE_TYPE_LABELS).map(k => (
-                  <option key={k} value={k}>{t(`enterpriseManagement.types.${k}`)}</option>
-                ))}
-              </select>
-            </div>
+            <FormField form={form} name="enterpriseType" label={t('enterpriseManagement.form.type')} required>
+              {p => (
+                <select {...p} value={formData.enterpriseType} onChange={e => onChange(f => ({ ...f, enterpriseType: e.target.value as EnterpriseType }))}>
+                  <option value="">{t('enterpriseManagement.form.selectType')}</option>
+                  {Object.keys(ENTERPRISE_TYPE_LABELS).map(k => (
+                    <option key={k} value={k}>{t(`enterpriseManagement.types.${k}`)}</option>
+                  ))}
+                </select>
+              )}
+            </FormField>
 
-            <div className="form-group">
-              <label>{t('enterpriseManagement.form.phone')}</label>
-              <input type="tel" value={formData.phone} onChange={e => onChange(f => ({ ...f, phone: e.target.value }))} />
-            </div>
+            <FormField form={form} name="phone" label={t('enterpriseManagement.form.phone')}>
+              {p => <input {...p} type="tel" inputMode="tel" autoComplete="tel" value={formData.phone} onChange={e => onChange(f => ({ ...f, phone: e.target.value }))} />}
+            </FormField>
 
             <div className="form-group si-06af062a">
               <label>{t('enterpriseManagement.form.description')}</label>
@@ -114,10 +123,9 @@ export const EnterpriseFormModal: React.FC<{
               </div>
             </div>
 
-            <div className="form-group">
-              <label>{t('enterpriseManagement.form.email')}</label>
-              <input type="email" value={formData.email} onChange={e => onChange(f => ({ ...f, email: e.target.value }))} />
-            </div>
+            <FormField form={form} name="email" label={t('enterpriseManagement.form.email')}>
+              {p => <input {...p} type="email" inputMode="email" autoComplete="email" autoCapitalize="none" value={formData.email} onChange={e => onChange(f => ({ ...f, email: e.target.value }))} />}
+            </FormField>
 
             <div className="form-group">
               <label>{t('enterpriseManagement.form.license')}</label>
@@ -169,6 +177,8 @@ export const EnterpriseFormModal: React.FC<{
             </div>
           </div>
 
+          <FormErrorSummary form={form} />
+          {error && <div className="alert alert-error" role="alert">{error}</div>}
           <div className="si-9a4d96fa">
             <button type="button" className="btn btn-secondary" onClick={onCancel}>{t('common.cancel')}</button>
             <button type="submit" className="btn btn-primary">{editingEnterprise ? t('enterpriseManagement.form.save') : t('enterpriseManagement.form.create')}</button>

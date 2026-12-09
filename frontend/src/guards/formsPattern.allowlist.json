@@ -1,33 +1,5 @@
 {
-  "components/animals/FindByCardSheet.tsx": {
-    "deadSubmit": 1,
-    "noValidate": 1
-  },
   "components/consultationRoom/ReferralModal.tsx": {
-    "deadSubmit": 0,
-    "noValidate": 1
-  },
-  "components/enterprise/EnterpriseFormModal.tsx": {
-    "deadSubmit": 0,
-    "noValidate": 1
-  },
-  "components/enterprise/InviteMemberModal.tsx": {
-    "deadSubmit": 1,
-    "noValidate": 1
-  },
-  "components/herdMedical/AddAllergyModal.tsx": {
-    "deadSubmit": 0,
-    "noValidate": 1
-  },
-  "components/herdMedical/AddLabResultModal.tsx": {
-    "deadSubmit": 0,
-    "noValidate": 1
-  },
-  "components/herdMedical/AddRecordModal.tsx": {
-    "deadSubmit": 0,
-    "noValidate": 1
-  },
-  "components/herdMedical/AddVaccinationModal.tsx": {
     "deadSubmit": 0,
     "noValidate": 1
   },
@@ -76,10 +48,6 @@
     "noValidate": 1
   },
   "components/manageSchedule/VacationModal.tsx": {
-    "deadSubmit": 0,
-    "noValidate": 1
-  },
-  "components/patientConsent/GrantConsentModal.tsx": {
     "deadSubmit": 0,
     "noValidate": 1
   },

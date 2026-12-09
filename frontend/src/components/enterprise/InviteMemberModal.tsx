@@ -5,6 +5,7 @@ import { BottomSheet } from '../mobile/BottomSheet'
 import { ChipSelect } from '../mobile/ChipSelect'
 import { userMessage } from '../../utils/userMessage'
 import { InviteResult, InviteResultNotice } from './InviteResultNotice'
+import { useFormErrors, FormField, FormErrorSummary, isBlank, mobile, email as emailRule, cleanText, cleanEmail, type FormSchema, type Rule } from '../../forms'
 
 /**
  * Invite a person to the farm by mobile number and/or email, with a role. Nobody asks to join: the owner
@@ -29,15 +30,23 @@ export const InviteMemberModal: React.FC<{
   const [error, setError] = useState('')
   const [result, setResult] = useState<InviteResult | null>(null)
 
-  const hasContact = phone.trim() !== '' || email.trim() !== ''
+  // Either a mobile number or an email is enough; the sentence sits on the phone box until one of them is given (FRM-017).
+  const needContact: Rule = (v, vals) => (isBlank(v) && isBlank(vals.email) ? { key: 'farmTeam.needContact' } : mobile(v, vals))
+  const schema: FormSchema = {
+    phone: { id: 'invite-phone', label: t('farmTeam.phone'), rules: [needContact] },
+    email: { id: 'invite-email', label: t('farmTeam.email'), rules: [emailRule] },
+  }
+  const form = useFormErrors(schema, { phone, email })
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!hasContact) { setError(t('farmTeam.needContact')); return }
-    setBusy(true); setError('')
+    if (busy) return
+    setError('')
+    if (!form.validate()) return
+    setBusy(true)
     try {
-      const res = await apiService.inviteToFarm(enterpriseId, { phone: phone.trim() || undefined, email: email.trim() || undefined, name: name.trim() || undefined, role })
-      setResult({ ...res.data, who: name.trim() || phone.trim() || email.trim() })
+      const res = await apiService.inviteToFarm(enterpriseId, { phone: phone.trim() || undefined, email: cleanEmail(email) || undefined, name: cleanText(name) || undefined, role })
+      setResult({ ...res.data, who: cleanText(name) || phone.trim() || cleanEmail(email) })
       onInvited()
     } catch (err) {
       setError(userMessage(err))
@@ -54,17 +63,14 @@ export const InviteMemberModal: React.FC<{
           <button type="button" className="btn btn-primary" onClick={onClose}>{t('mobileUi.close')}</button>
         </div>
       ) : (
-        <form className="team-invite-sheet" onSubmit={submit}>
+        <form className="team-invite-sheet" onSubmit={submit} noValidate>
           <p className="team-invite-hint">{t('farmTeam.inviteHint')}</p>
-          {error && <div className="alert alert-error" role="alert">{error}</div>}
-          <div className="form-group">
-            <label htmlFor="invite-phone">{t('farmTeam.phone')}</label>
-            <input id="invite-phone" className="module-input" type="tel" inputMode="tel" autoComplete="off" value={phone} onChange={e => setPhone(e.target.value)} placeholder="98765 43210" />
-          </div>
-          <div className="form-group">
-            <label htmlFor="invite-email">{t('farmTeam.email')}</label>
-            <input id="invite-email" className="module-input" type="email" inputMode="email" autoComplete="off" autoCapitalize="none" value={email} onChange={e => setEmail(e.target.value)} placeholder="name@example.com" />
-          </div>
+          <FormField form={form} name="phone" label={t('farmTeam.phone')}>
+            {p => <input {...p} className="module-input" type="tel" inputMode="tel" autoComplete="off" enterKeyHint="next" value={phone} onChange={e => setPhone(e.target.value)} placeholder="98765 43210" />}
+          </FormField>
+          <FormField form={form} name="email" label={t('farmTeam.email')}>
+            {p => <input {...p} className="module-input" type="email" inputMode="email" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} enterKeyHint="next" value={email} onChange={e => setEmail(e.target.value)} placeholder="name@example.com" />}
+          </FormField>
           <div className="form-group">
             <label htmlFor="invite-name">{t('farmTeam.name')}</label>
             <input id="invite-name" className="module-input" type="text" autoComplete="off" value={name} onChange={e => setName(e.target.value)} />
@@ -76,10 +82,11 @@ export const InviteMemberModal: React.FC<{
             onChange={setRole}
           />
           {role && <p className="team-invite-role-help">{t(`farmTeam.roleHelp.${role}`)}</p>}
-          {!hasContact && <p className="team-invite-hint" role="status">{t('farmTeam.needContact')}</p>}
+          <FormErrorSummary form={form} />
+          {error && <div className="alert alert-error" role="alert">{error}</div>}
           <div className="team-invite-actions">
             <button type="button" className="btn btn-secondary" onClick={onClose}>{t('farmTeam.cancel')}</button>
-            <button type="submit" className="btn btn-primary" disabled={!hasContact || !role || busy}>{busy ? t('farmTeam.sending') : t('farmTeam.send')}</button>
+            <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? t('farmTeam.sending') : t('farmTeam.send')}</button>
           </div>
         </form>
       )}

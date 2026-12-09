@@ -2,6 +2,7 @@ import React from 'react'
 import apiService from '../../services/api'
 import SearchSelect, { SearchSelectOption } from '../SearchSelect'
 import Toggle from './Toggle'
+import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, requiredMsg, required, type FormSchema } from '../../forms'
 import type { ConsentFormState, ScopeType, GrantToType } from './patientConsentShared'
 
 interface GrantConsentModalProps {
@@ -22,6 +23,13 @@ const GrantConsentModal: React.FC<GrantConsentModalProps> = ({
   show, form, setForm, errorMsg, submitting, grantToLabel, setGrantToLabel,
   onClose, onSubmit, applyPreset, t,
 }) => {
+  const schema: FormSchema = {
+    grantToId: { label: t('patientConsent.grantedTo'), rules: [requiredMsg('patientConsent.modal.chooseRecipient')] },
+    validFrom: { label: t('patientConsent.validFrom'), rules: [required(t('patientConsent.validFrom'))] },
+  }
+  const checks = useFormErrors(schema, { grantToId: form.grantToId, validFrom: form.validFrom })
+  // Saving with the recipient or start date missing marks them here, inside the dialog (FRM-017).
+  const submit = (e: React.FormEvent) => { e.preventDefault(); if (checks.validate()) onSubmit(e) }
   if (!show) return null
 
   return (
@@ -40,7 +48,8 @@ const GrantConsentModal: React.FC<GrantConsentModalProps> = ({
           </button>
         </div>
 
-        <form onSubmit={onSubmit}>
+        <form onSubmit={submit} noValidate>
+          <RequiredLegend />
           <div className="pc-modal-body">
             {errorMsg && (
               <div className="module-alert error" role="alert">⚠ {errorMsg}</div>
@@ -102,13 +111,17 @@ const GrantConsentModal: React.FC<GrantConsentModalProps> = ({
                   </button>
                 ))}
               </div>
-              <div className="module-form-group">
-                <label className="module-label">
-                  {form.grantToType === 'doctor'   && 'Search Doctor *'}
-                  {form.grantToType === 'hospital' && 'Search Hospital *'}
-                  {form.grantToType === 'network'  && 'Search Network *'}
-                </label>
+              <FormField
+                form={checks}
+                name="grantToId"
+                groupClass="module-form-group"
+                labelClassName="module-label"
+                required
+                label={form.grantToType === 'doctor' ? t('patientConsent.modal.searchDoctor') : form.grantToType === 'hospital' ? t('patientConsent.modal.searchHospital') : t('patientConsent.modal.searchNetwork')}
+              >
+                {p => (
                 <SearchSelect
+                  fieldProps={p}
                   placeholder={
                     form.grantToType === 'doctor'   ? 'Search by name or email...' :
                     form.grantToType === 'hospital' ? 'Search by hospital name or city...' :
@@ -117,7 +130,6 @@ const GrantConsentModal: React.FC<GrantConsentModalProps> = ({
                   value={form.grantToId}
                   displayValue={grantToLabel}
                   loadOnOpen={true}
-                  required
                   onSelect={(val, label) => { setForm(f => ({ ...f, grantToId: val })); setGrantToLabel(label) }}
                   onClear={() => { setForm(f => ({ ...f, grantToId: '' })); setGrantToLabel('') }}
                   onSearch={async (q: string): Promise<SearchSelectOption[]> => {
@@ -145,7 +157,8 @@ const GrantConsentModal: React.FC<GrantConsentModalProps> = ({
                     }
                   }}
                 />
-              </div>
+                )}
+              </FormField>
             </div>
 
             <div>
@@ -172,20 +185,13 @@ const GrantConsentModal: React.FC<GrantConsentModalProps> = ({
             <div>
               <p className="pc-form-section-label">Validity Period</p>
               <div className="module-form-row">
-                <div className="module-form-group">
-                  <label className="module-label">{t('patientConsent.validFrom')}</label>
-                  <input
-                    className="module-input"
-                    type="date"
-                    value={form.validFrom}
-                    onChange={e => setForm(f => ({ ...f, validFrom: e.target.value }))}
-                    required
-                  />
-                </div>
+                <FormField form={checks} name="validFrom" groupClass="module-form-group" labelClassName="module-label" label={t('patientConsent.validFrom')} required>
+                  {p => <input {...p} className="module-input" type="date" value={form.validFrom} onChange={e => setForm(f => ({ ...f, validFrom: e.target.value }))} />}
+                </FormField>
                 <div className="module-form-group">
                   <label className="module-label">
                     {t('patientConsent.validUntil')}{' '}
-                    <span className="si-f7f517fe">(optional)</span>
+                    <span className="si-f7f517fe">({t('forms.optional')})</span>
                   </label>
                   <input
                     className="module-input"
@@ -200,11 +206,12 @@ const GrantConsentModal: React.FC<GrantConsentModalProps> = ({
           </div>
 
           <div className="pc-modal-footer">
+            <FormErrorSummary form={checks} />
             <button type="button" className="module-btn" onClick={onClose} disabled={submitting}>
               {t('common.cancel')}
             </button>
             <button type="submit" className="module-btn primary" disabled={submitting}>
-              {submitting ? 'Granting…' : t('patientConsent.grantConsent')}
+              {submitting ? t('patientConsent.modal.granting') : t('patientConsent.grantConsent')}
             </button>
           </div>
         </form>

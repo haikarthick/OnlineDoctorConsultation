@@ -513,7 +513,12 @@
         "doctor": "Doctor",
         "hospital": "Hospital",
         "network": "Network"
-      }
+      },
+      "searchDoctor": "Search for a doctor",
+      "searchHospital": "Search for a hospital",
+      "searchNetwork": "Search for a hospital network",
+      "chooseRecipient": "Pick the doctor, hospital or network from the list, so we know who may see this animal's records.",
+      "granting": "Granting…"
     }
   },
   "referrals": {

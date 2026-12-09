@@ -5,6 +5,7 @@ import { BottomSheet } from '../mobile/BottomSheet'
 import { useMasterData } from '../../context/MasterDataContext'
 import { codedMessage } from '../../utils/codedMessage'
 import type { AnimalData } from './animalsShared'
+import { useFormErrors, FormField, requiredMsg, type FormSchema } from '../../forms'
 import '../mobile/ownerTools.css'
 
 interface Props {
@@ -28,12 +29,16 @@ export function FindByCardSheet({ open, onClose, onOpen }: Props) {
   const [canChange, setCanChange] = useState<boolean | null>(null)
   const [message, setMessage] = useState('')
 
+  const schema: FormSchema = { card: { label: t('animalLookup.label'), rules: [requiredMsg('animalLookup.enterCard')] } }
+  const form = useFormErrors(schema, { card })
+
   const reset = () => { setCard(''); setFound(null); setCanChange(null); setMessage('') }
   const close = () => { reset(); onClose() }
 
   const search = async () => {
+    if (busy) return
+    if (!form.validate()) return
     const uid = card.trim()
-    if (!uid || busy) return
     setBusy(true); setMessage(''); setFound(null); setCanChange(null)
     try {
       const res = await apiService.searchAnimalByUniqueId(uid)
@@ -52,13 +57,13 @@ export function FindByCardSheet({ open, onClose, onOpen }: Props) {
   return (
     <BottomSheet open={open} title={t('animalLookup.title')} onClose={close}>
       <div className="ot-sheet">
-        <form className="ot-form" onSubmit={e => { e.preventDefault(); void search() }}>
+        <form className="ot-form" onSubmit={e => { e.preventDefault(); void search() }} noValidate>
           <p className="ot-muted">{t('animalLookup.hint')}</p>
-          <label>{t('animalLookup.label')}
-            <input value={card} onChange={e => setCard(e.target.value)} autoComplete="off" autoCapitalize="characters" placeholder={t('animalLookup.placeholder')} />
-          </label>
+          <FormField form={form} name="card" label={t('animalLookup.label')} required>
+            {p => <input {...p} value={card} onChange={e => setCard(e.target.value)} autoComplete="off" autoCapitalize="characters" autoCorrect="off" spellCheck={false} enterKeyHint="search" placeholder={t('animalLookup.placeholder')} />}
+          </FormField>
           <div className="ot-actions">
-            <button type="submit" className="module-btn primary" disabled={busy || !card.trim()}>{busy ? t('animalLookup.searching') : t('animalLookup.search')}</button>
+            <button type="submit" className="module-btn primary" disabled={busy}>{busy ? t('animalLookup.searching') : t('animalLookup.search')}</button>
           </div>
         </form>
 

@@ -8,7 +8,8 @@
 
 /* A bad field: red border + icon + text (never colour alone). Repeated class = beats each page's own input rules. */
 .ff-field.ff-invalid.ff-invalid [aria-invalid='true'] {
-  border-color: var(--danger, #dc2626);
+  /* !important: some controls carry inline borders (SearchSelect); a field with a problem must always show it. */
+  border-color: var(--danger, #dc2626) !important;
   box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.14);
   background-color: var(--danger-light, #fef2f2);
 }

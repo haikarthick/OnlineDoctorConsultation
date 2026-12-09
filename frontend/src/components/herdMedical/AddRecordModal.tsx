@@ -1,6 +1,8 @@
 import React from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
+import { useFormErrors, FormErrorSummary, RequiredLegend, required, type FormSchema } from '../../forms'
+import HmField from './HmField'
 import SubjectPicker from './SubjectPicker'
 import { RECORD_TYPES } from './herdMedicalShared'
 import type { Animal, AnimalGroup, RecordFormState } from './herdMedicalShared'
@@ -20,6 +22,16 @@ interface AddRecordModalProps {
 
 const AddRecordModal: React.FC<AddRecordModalProps> = ({ recordForm, setRecordForm, onSubmit, onClose, saving, isVet, isAdmin, animals, groups, speciesLabel }) => {
   const { t } = useTranslation()
+  const isGroup = recordForm.subjectType === 'group'
+  const schema: FormSchema = {
+    ...(isGroup
+      ? { groupId: { label: t('herdMedical.modal.subjectGroup'), rules: [required(t('herdMedical.modal.subjectGroup'))] } }
+      : { animalId: { label: t('herdMedical.modal.animal'), rules: [required(t('herdMedical.modal.animal'))] } }),
+    title: { label: t('herdMedical.table.title'), rules: [required(t('herdMedical.table.title'))] },
+    content: { label: t('herdMedical.modal.contentNotes'), rules: [required(t('herdMedical.modal.contentNotes'))] },
+  }
+  const form = useFormErrors(schema, recordForm as unknown as Record<string, unknown>)
+  const submit = (e: React.FormEvent) => { e.preventDefault(); if (form.validate()) onSubmit(e) }
   return (
     <div className="hm-modal-overlay" onClick={onClose}>
       <div className="hm-modal" onClick={e => e.stopPropagation()}>
@@ -27,11 +39,12 @@ const AddRecordModal: React.FC<AddRecordModalProps> = ({ recordForm, setRecordFo
         <p className="si-a43648b0">
           {isVet ? t('herdMedical.modal.roleVet') : isAdmin ? t('herdMedical.modal.roleAdmin') : t('herdMedical.modal.roleFarmer')}
         </p>
-        <form onSubmit={onSubmit}>
+        <form onSubmit={submit} noValidate>
+          <RequiredLegend />
           <SubjectPicker
             subjectType={recordForm.subjectType} animalId={recordForm.animalId} groupId={recordForm.groupId}
             onChange={patch => setRecordForm(f => ({ ...f, ...patch }))}
-            animals={animals} groups={groups} speciesLabel={speciesLabel}
+            animals={animals} groups={groups} speciesLabel={speciesLabel} form={form}
           />
           {recordForm.subjectType === 'group' && (
             <div className="hm-field-row">
@@ -61,12 +74,17 @@ const AddRecordModal: React.FC<AddRecordModalProps> = ({ recordForm, setRecordFo
               </select>
             </div>
           </div>
-          <div className="hm-field"><label className="hm-field-label">{t('herdMedical.table.title')} *</label><input type="text" className="search-input si-7d984748" value={recordForm.title} onChange={e => setRecordForm(f => ({ ...f, title: e.target.value }))} required placeholder={t('herdMedical.modal.titlePlaceholder')} /></div>
-          <div className="hm-field"><label className="hm-field-label">{t('herdMedical.modal.contentNotes')} *</label><textarea className="search-input si-3973cbd1" value={recordForm.content} onChange={e => setRecordForm(f => ({ ...f, content: e.target.value }))} required placeholder={t('herdMedical.modal.contentPlaceholder')} /></div>
+          <HmField form={form} name="title" label={t('herdMedical.table.title')} required>
+            {p => <input {...p} type="text" className="search-input si-7d984748" value={recordForm.title} onChange={e => setRecordForm(f => ({ ...f, title: e.target.value }))} placeholder={t('herdMedical.modal.titlePlaceholder')} />}
+          </HmField>
+          <HmField form={form} name="content" label={t('herdMedical.modal.contentNotes')} required>
+            {p => <textarea {...p} className="search-input si-3973cbd1" value={recordForm.content} onChange={e => setRecordForm(f => ({ ...f, content: e.target.value }))} placeholder={t('herdMedical.modal.contentPlaceholder')} />}
+          </HmField>
           <div className="hm-field-row">
             <div className="si-6acd75e8"><label className="hm-field-label">{t('herdMedical.modal.medications')}</label><input type="text" className="search-input si-7d984748" value={recordForm.medications} onChange={e => setRecordForm(f => ({ ...f, medications: e.target.value }))} placeholder={t('herdMedical.modal.medicationsPlaceholder')} /></div>
             <div className="si-6acd75e8"><label className="hm-field-label">{t('herdMedical.modal.followUpDate')}</label><input type="date" className="search-input si-7d984748" value={recordForm.followUpDate} onChange={e => setRecordForm(f => ({ ...f, followUpDate: e.target.value }))} /></div>
           </div>
+          <FormErrorSummary form={form} />
           <div className="si-66181d73">
             <button type="button" className="btn btn-secondary" onClick={onClose}>{t('common.cancel')}</button>
             <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? t('herdMedical.modal.saving') : t('herdMedical.modal.createRecord')}</button>
