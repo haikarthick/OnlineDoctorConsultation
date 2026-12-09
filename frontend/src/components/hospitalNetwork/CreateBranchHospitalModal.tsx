@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, email, mobile, type FormSchema } from '../../forms'
 import apiService from '../../services/api'
 import { BranchHospitalFormData } from './hospitalNetworksShared'
 
@@ -18,10 +19,16 @@ const CreateBranchHospitalModal: React.FC<{
   })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const schema: FormSchema = {
+    name: { label: 'Hospital Name', rules: [required('Hospital Name')] },
+    phone: { label: 'Phone', rules: [mobile] },
+    email: { label: 'Email', rules: [email] },
+  }
+  const checks = useFormErrors(schema, form as unknown as Record<string, unknown>)
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!form.name.trim()) { setError('Hospital name is required'); return }
+    if (!checks.validate()) return
     setSaving(true)
     setError('')
     try {
@@ -42,14 +49,14 @@ const CreateBranchHospitalModal: React.FC<{
           <h3>🏥 Create Branch Hospital</h3>
           <button type="button" className="hn-modal-close" onClick={onClose}>✕</button>
         </div>
-        <form onSubmit={handleSubmit} className="si-3834fcb3">
+        <form onSubmit={handleSubmit} noValidate className="si-3834fcb3">
           <div className="si-28fc7e41">
             {error && <div className="module-alert error si-af843d88">{error}</div>}
             <div className="module-form">
-              <div className="module-form-group">
-                <label className="module-label">Hospital Name <span className="si-19136384">*</span></label>
-                <input className="module-input" value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder="e.g. Chennai Branch - North" required />
-              </div>
+              <RequiredLegend />
+              <FormField form={checks} name="name" groupClass="module-form-group" labelClassName="module-label" label="Hospital Name" required>
+                {p => <input {...p} className="module-input" value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder="e.g. Chennai Branch - North" />}
+              </FormField>
               <div className="module-form-row">
                 <div className="module-form-group">
                   <label className="module-label">Type</label>
@@ -61,15 +68,13 @@ const CreateBranchHospitalModal: React.FC<{
                     <option value="referral">Referral</option>
                   </select>
                 </div>
-                <div className="module-form-group">
-                  <label className="module-label">Phone</label>
-                  <input className="module-input" value={form.phone} onChange={e => setForm(f => ({ ...f, phone: e.target.value }))} placeholder="+91 ..." />
-                </div>
+                <FormField form={checks} name="phone" groupClass="module-form-group" labelClassName="module-label" label="Phone">
+                  {p => <input {...p} className="module-input" type="tel" inputMode="tel" value={form.phone} onChange={e => setForm(f => ({ ...f, phone: e.target.value }))} placeholder="+91 ..." />}
+                </FormField>
               </div>
-              <div className="module-form-group">
-                <label className="module-label">Email</label>
-                <input className="module-input" type="email" value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} placeholder="branch@hospital.com" />
-              </div>
+              <FormField form={checks} name="email" groupClass="module-form-group" labelClassName="module-label" label="Email">
+                {p => <input {...p} className="module-input" type="email" inputMode="email" value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} placeholder="branch@hospital.com" />}
+              </FormField>
               <div className="module-form-group">
                 <label className="module-label">Address</label>
                 <input className="module-input" value={form.address} onChange={e => setForm(f => ({ ...f, address: e.target.value }))} placeholder="Street address" />
@@ -139,9 +144,9 @@ const CreateBranchHospitalModal: React.FC<{
             </div>
           </div>
           <div className="si-23022006">
-            <p className="si-a089afbe">* Name required</p>
+            <FormErrorSummary form={checks} />
             <button type="button" className="module-btn" onClick={onClose}>{t('common.cancel')}</button>
-            <button type="submit" className="module-btn primary" disabled={saving || !form.name.trim()}>
+            <button type="submit" className="module-btn primary" disabled={saving}>
               {saving ? '⏳ Creating...' : '🏥 Create Branch Hospital'}
             </button>
           </div>

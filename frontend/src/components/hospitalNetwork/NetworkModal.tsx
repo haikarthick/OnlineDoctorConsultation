@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, email, mobile, type FormSchema } from '../../forms'
 import apiService from '../../services/api'
 import { HospitalNetwork, EMPTY_NETWORK_FORM, NETWORK_TYPES } from './hospitalNetworksShared'
 
@@ -39,11 +40,18 @@ const NetworkModal: React.FC<NetworkModalProps> = ({ editing, onClose, onSaved, 
     }
   }, [editing])
 
+  const schema: FormSchema = {
+    name: { label: 'Network Name', rules: [required('Network Name')] },
+    contactEmail: { label: 'Contact Email', rules: [email] },
+    contactPhone: { label: 'Contact Phone', rules: [mobile] },
+    dpoEmail: { label: 'DPO Email', rules: [email] },
+  }
+  const checks = useFormErrors(schema, form as unknown as Record<string, unknown>)
   const set = (k: string, v: string) => setForm(f => ({ ...f, [k]: v }))
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!form.name.trim()) { setError('Network name is required'); return }
+    if (!checks.validate()) return
     setSaving(true); setError('')
     try {
       let result: any
@@ -69,12 +77,12 @@ const NetworkModal: React.FC<NetworkModalProps> = ({ editing, onClose, onSaved, 
         </div>
         <div className="hn-modal-body">
           {error && <div className="module-alert error">{error}</div>}
-          <form className="module-form" onSubmit={handleSubmit}>
+          <form className="module-form" onSubmit={handleSubmit} noValidate>
+            <RequiredLegend />
             <div className="module-form-row">
-              <div className="module-form-group">
-                <label className="module-label">Network Name <span className="hn-required">*</span></label>
-                <input className="module-input" value={form.name} onChange={e => set('name', e.target.value)} placeholder="e.g. PawCare Group" />
-              </div>
+              <FormField form={checks} name="name" groupClass="module-form-group" labelClassName="module-label" label="Network Name" required>
+                {p => <input {...p} className="module-input" value={form.name} onChange={e => set('name', e.target.value)} placeholder="e.g. PawCare Group" />}
+              </FormField>
               <div className="module-form-group">
                 <label className="module-label">Legal Name</label>
                 <input className="module-input" value={form.legalName} onChange={e => set('legalName', e.target.value)} placeholder="Registered legal name" />
@@ -120,14 +128,12 @@ const NetworkModal: React.FC<NetworkModalProps> = ({ editing, onClose, onSaved, 
               </div>
             </div>
             <div className="module-form-row">
-              <div className="module-form-group">
-                <label className="module-label">Contact Email</label>
-                <input className="module-input" type="email" value={form.contactEmail} onChange={e => set('contactEmail', e.target.value)} />
-              </div>
-              <div className="module-form-group">
-                <label className="module-label">Contact Phone</label>
-                <input className="module-input" value={form.contactPhone} onChange={e => set('contactPhone', e.target.value)} />
-              </div>
+              <FormField form={checks} name="contactEmail" groupClass="module-form-group" labelClassName="module-label" label="Contact Email">
+                {p => <input {...p} className="module-input" type="email" inputMode="email" value={form.contactEmail} onChange={e => set('contactEmail', e.target.value)} />}
+              </FormField>
+              <FormField form={checks} name="contactPhone" groupClass="module-form-group" labelClassName="module-label" label="Contact Phone">
+                {p => <input {...p} className="module-input" type="tel" inputMode="tel" value={form.contactPhone} onChange={e => set('contactPhone', e.target.value)} />}
+              </FormField>
             </div>
             <div className="module-form-group">
               <label className="module-label">Website</label>
@@ -139,15 +145,15 @@ const NetworkModal: React.FC<NetworkModalProps> = ({ editing, onClose, onSaved, 
                 <label className="module-label">DPO Name</label>
                 <input className="module-input" value={form.dpoName} onChange={e => set('dpoName', e.target.value)} placeholder="Data Protection Officer" />
               </div>
-              <div className="module-form-group">
-                <label className="module-label">DPO Email</label>
-                <input className="module-input" type="email" value={form.dpoEmail} onChange={e => set('dpoEmail', e.target.value)} />
-              </div>
+              <FormField form={checks} name="dpoEmail" groupClass="module-form-group" labelClassName="module-label" label="DPO Email">
+                {p => <input {...p} className="module-input" type="email" inputMode="email" value={form.dpoEmail} onChange={e => set('dpoEmail', e.target.value)} />}
+              </FormField>
             </div>
             <div className="module-form-group">
               <label className="module-label">Data Residency Region</label>
               <input className="module-input" value={form.dataResidencyRegion} onChange={e => set('dataResidencyRegion', e.target.value)} placeholder="e.g. Asia-South1" />
             </div>
+            <FormErrorSummary form={checks} />
             <div className="hn-modal-actions">
               <button type="button" className="module-btn" onClick={onClose}>{t('common.cancel')}</button>
               <button type="submit" className="module-btn primary" disabled={saving}>

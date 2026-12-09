@@ -10,6 +10,9 @@ import { fileURLToPath } from 'node:url'
  * and are checked in every .tsx file:
  *   1. a submit button disabled because input is missing (`disabled={!canSave}`, `disabled={!name.trim()}`): the person gets a dead
  *      button and no reason. A submit button may be disabled only while a save is running (busy / loading / saving ...).
+ *   1b. the same dead button outside a <form> (a dialog or sheet whose primary action is `disabled={!reason.trim()}`): counted as `deadAction`
+ *      when the button is a primary, danger or confirm action. A button disabled by STATE (nothing unread, nothing changed, a loading row) is
+ *      not input and is listed in the allowlist with a `why`.
  *   2. a <form> without `noValidate`: the browser then shows its own bubble in the browser's language and the app's translated,
  *      per-field sentences never run. Forms use `useFormErrors` + `FormField` (frontend/src/forms) and `noValidate`.
  *
@@ -49,31 +52,35 @@ function disabledByInput(expr: string): boolean {
   return /!\s*[\w(]/.test(rest.replace(/!==?/g, '')) || /\.trim\(\)|\.length|===?\s*(?:''|""|null|undefined|0)\b/.test(rest)
 }
 
-export function scan(src: string): { deadSubmit: number; noValidate: number } {
+export function scan(src: string): { deadSubmit: number; deadAction: number; noValidate: number } {
   let deadSubmit = 0
+  let deadAction = 0
   let noValidate = 0
   for (const m of src.matchAll(/<button\b/g)) {
     const tag = openingTag(src, m.index!)
-    if (!/type=["']submit["']/.test(tag)) continue
     const d = tag.match(/disabled=\{([\s\S]*)\}\s*(?:[\w-]+=|\/?>)/)
-    if (d && disabledByInput(d[1])) deadSubmit++
+    if (!d || !disabledByInput(d[1])) continue
+    if (/type=["']submit["']/.test(tag)) deadSubmit++
+    else if (/primary|danger|confirm/i.test(tag)) deadAction++
   }
   for (const m of src.matchAll(/<form\b/g)) {
     if (!/\bnoValidate\b/.test(openingTag(src, m.index!))) noValidate++
   }
-  return { deadSubmit, noValidate }
+  return { deadSubmit, deadAction, noValidate }
 }
 
-const found: Record<string, { deadSubmit: number; noValidate: number }> = {}
+type Counts = { deadSubmit: number; deadAction: number; noValidate: number }
+const found: Record<string, Counts> = {}
 for (const f of walk(SRC)) {
   const r = scan(fs.readFileSync(f, 'utf8'))
-  if (r.deadSubmit || r.noValidate) found[path.relative(SRC, f).replace(/\\/g, '/')] = r
+  if (r.deadSubmit || r.deadAction || r.noValidate) found[path.relative(SRC, f).replace(/\\/g, '/')] = r
 }
 
 if (process.env.UPDATE_FORMS_ALLOWLIST === '1') {
   fs.writeFileSync(ALLOWLIST, JSON.stringify(Object.fromEntries(Object.entries(found).sort(([a], [b]) => a.localeCompare(b))), null, 2) + '\n')
 }
-const allowed: Record<string, { deadSubmit: number; noValidate: number }> = JSON.parse(fs.readFileSync(ALLOWLIST, 'utf8'))
+const allowed: Record<string, Partial<Counts> & { why?: string }> = JSON.parse(fs.readFileSync(ALLOWLIST, 'utf8'))
+const had = (f: string, k: keyof Counts) => allowed[f]?.[k] ?? 0
 
 describe('H18 - forms never go silent', () => {
   it('the scanner recognises a dead submit button and a form without noValidate', () => {
@@ -82,6 +89,9 @@ describe('H18 - forms never go silent', () => {
     expect(scan('<button type="submit" disabled={busy}>x</button>').deadSubmit).toBe(0)
     expect(scan('<button type="submit" disabled={loading || saving}>x</button>').deadSubmit).toBe(0)
     expect(scan('<button type="button" disabled={!x}>x</button>').deadSubmit).toBe(0)
+    expect(scan('<button className="btn btn-primary" disabled={busy || !reason.trim()} onClick={go}>x</button>').deadAction).toBe(1)
+    expect(scan('<button className="btn btn-primary" disabled={busy} onClick={go}>x</button>').deadAction).toBe(0)
+    expect(scan('<button className="btn" disabled={!x} onClick={go}>x</button>').deadAction).toBe(0)
     expect(scan('<form onSubmit={e => { e.preventDefault() }}>').noValidate).toBe(1)
     expect(scan('<form onSubmit={e => { e.preventDefault() }} noValidate>').noValidate).toBe(0)
   })
@@ -93,13 +103,13 @@ describe('H18 - forms never go silent', () => {
   })
 
   it('no file has more silent forms than the allowlist says (a new screen must use the pattern)', () => {
-    const worse = Object.entries(found).filter(([f, r]) => r.deadSubmit > (allowed[f]?.deadSubmit ?? 0) || r.noValidate > (allowed[f]?.noValidate ?? 0))
-      .map(([f, r]) => `${f}: ${r.deadSubmit} dead submit / ${r.noValidate} without noValidate (allowed ${allowed[f]?.deadSubmit ?? 0} / ${allowed[f]?.noValidate ?? 0})`)
+    const worse = Object.entries(found).filter(([f, r]) => r.deadSubmit > had(f, 'deadSubmit') || r.deadAction > had(f, 'deadAction') || r.noValidate > had(f, 'noValidate'))
+      .map(([f, r]) => `${f}: ${r.deadSubmit} dead submit / ${r.deadAction} dead action / ${r.noValidate} without noValidate (allowed ${had(f, 'deadSubmit')} / ${had(f, 'deadAction')} / ${had(f, 'noValidate')})`)
     expect(worse).toEqual([])
   })
 
   it('the allowlist only shrinks: a screen moved onto the pattern lowers its number or leaves the list', () => {
-    const stale = Object.entries(allowed).filter(([f, a]) => (found[f]?.deadSubmit ?? 0) < a.deadSubmit || (found[f]?.noValidate ?? 0) < a.noValidate)
+    const stale = Object.entries(allowed).filter(([f]) => (found[f]?.deadSubmit ?? 0) < had(f, 'deadSubmit') || (found[f]?.deadAction ?? 0) < had(f, 'deadAction') || (found[f]?.noValidate ?? 0) < had(f, 'noValidate'))
       .map(([f]) => `${f}: improved - run UPDATE_FORMS_ALLOWLIST=1 npx vitest run src/guards/formsPattern.guard.test.ts and commit the smaller list`)
     expect(stale).toEqual([])
   })

@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { useMasterData } from '../context/MasterDataContext'
 
 import { userMessage } from '../utils/userMessage'
+import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, numberBetween, type FormSchema } from '../forms'
 import { appLocale } from '../utils/appLocale'
 const SEVERITY_COLORS: Record<string, string> = {
   low: '#22c55e', medium: '#eab308', high: '#f97316', critical: '#ef4444'
@@ -70,9 +71,26 @@ const DiseasePredictionPage: React.FC = () => {
 
   useEffect(() => { fetchData() }, [selectedEnterpriseId])
 
+  const predSchema: FormSchema = {
+    diseaseName: { label: t('diseasePrediction.diseaseName'), rules: [required(t('diseasePrediction.diseaseName'))] },
+    riskScore: { label: t('diseasePrediction.riskScore'), rules: [numberBetween(t('diseasePrediction.riskScore'), 0, 100)] },
+    confidence: { label: t('diseasePrediction.confidence'), rules: [numberBetween(t('diseasePrediction.confidence'), 0, 100)] },
+  }
+  const predChecks = useFormErrors(predSchema, formData)
+  const outSchema: FormSchema = {
+    diseaseName: { label: t('diseasePrediction.disease'), rules: [required(t('diseasePrediction.disease'))] },
+    affectedCount: { label: t('diseasePrediction.affectedCount'), rules: [numberBetween(t('diseasePrediction.affectedCount'), 0, 100000000)] },
+    totalAtRisk: { label: t('diseasePrediction.totalAtRisk'), rules: [numberBetween(t('diseasePrediction.totalAtRisk'), 0, 100000000)] },
+    radiusKm: { label: t('diseasePrediction.radiusKm'), rules: [numberBetween(t('diseasePrediction.radiusKm'), 0, 20000)] },
+    centerLat: { label: t('diseasePrediction.centerLat'), rules: [numberBetween(t('diseasePrediction.centerLat'), -90, 90)] },
+    centerLng: { label: t('diseasePrediction.centerLng'), rules: [numberBetween(t('diseasePrediction.centerLng'), -180, 180)] },
+  }
+  const outChecks = useFormErrors(outSchema, outbreakForm)
+
   const handleCreatePrediction = async (e: React.FormEvent) => {
     e.preventDefault()
     setError(''); setSuccessMsg('')
+    if (!predChecks.validate()) return
     try {
       await apiService.createPrediction(selectedEnterpriseId, {
         enterpriseId: selectedEnterpriseId,
@@ -94,6 +112,7 @@ const DiseasePredictionPage: React.FC = () => {
   const handleCreateOutbreak = async (e: React.FormEvent) => {
     e.preventDefault()
     setError(''); setSuccessMsg('')
+    if (!outChecks.validate()) return
     try {
       await apiService.createOutbreakZone(selectedEnterpriseId, {
         enterpriseId: selectedEnterpriseId,
@@ -219,15 +238,23 @@ const DiseasePredictionPage: React.FC = () => {
               {showForm && <div className="edit-form-overlay" onClick={() => { setShowForm(false) }} />}
               {showForm && (
                 <div ref={formRef} className="edit-form-panel">
-                <form className="module-form" onSubmit={handleCreatePrediction}>
+                <form className="module-form" onSubmit={handleCreatePrediction} noValidate>
+                  <RequiredLegend />
                   <div className="form-grid">
-                    <div className="form-group"><label>{t('diseasePrediction.diseaseName')} *</label><input required value={formData.diseaseName} onChange={e => setFormData({ ...formData, diseaseName: e.target.value })} /></div>
-                    <div className="form-group"><label>{t('diseasePrediction.riskScore')} (0-100)</label><input type="number" inputMode="decimal" min="0" max="100" step="0.1" value={formData.riskScore} onChange={e => setFormData({ ...formData, riskScore: e.target.value })} /></div>
-                    <div className="form-group"><label>{t('diseasePrediction.confidence')} (0-100)</label><input type="number" inputMode="decimal" min="0" max="100" step="0.1" value={formData.confidence} onChange={e => setFormData({ ...formData, confidence: e.target.value })} /></div>
+                    <FormField form={predChecks} name="diseaseName" label={t('diseasePrediction.diseaseName')} required>
+                      {p => <input {...p} value={formData.diseaseName} onChange={e => setFormData({ ...formData, diseaseName: e.target.value })} />}
+                    </FormField>
+                    <FormField form={predChecks} name="riskScore" label={<>{t('diseasePrediction.riskScore')} (0-100)</>}>
+                      {p => <input {...p} type="number" inputMode="decimal" min="0" max="100" step="0.1" value={formData.riskScore} onChange={e => setFormData({ ...formData, riskScore: e.target.value })} />}
+                    </FormField>
+                    <FormField form={predChecks} name="confidence" label={<>{t('diseasePrediction.confidence')} (0-100)</>}>
+                      {p => <input {...p} type="number" inputMode="decimal" min="0" max="100" step="0.1" value={formData.confidence} onChange={e => setFormData({ ...formData, confidence: e.target.value })} />}
+                    </FormField>
                     <div className="form-group"><label>{t('diseasePrediction.predictedOnset')}</label><input type="date" value={formData.predictedOnset} onChange={e => setFormData({ ...formData, predictedOnset: e.target.value })} /></div>
                     <div className="form-group full-width"><label>{t('diseasePrediction.riskFactors')}</label><input value={formData.riskFactors} onChange={e => setFormData({ ...formData, riskFactors: e.target.value })} placeholder="e.g., Overcrowding, Poor ventilation" /></div>
                     <div className="form-group full-width"><label>{t('diseasePrediction.recommendedActions')}</label><input value={formData.recommendedActions} onChange={e => setFormData({ ...formData, recommendedActions: e.target.value })} placeholder="e.g., Isolate affected animals, Increase ventilation" /></div>
                   </div>
+                  <FormErrorSummary form={predChecks} />
                   <button type="submit" className="btn-primary">{t('diseasePrediction.submitPrediction')}</button>
                 </form>
                 </div>
@@ -261,22 +288,36 @@ const DiseasePredictionPage: React.FC = () => {
               </div>
 
               {showOutbreakForm && (
-                <form className="module-form" onSubmit={handleCreateOutbreak}>
+                <form className="module-form" onSubmit={handleCreateOutbreak} noValidate>
+                  <RequiredLegend />
                   <p className="si-f2fe0f46">💡 Click on the map below to set the outbreak center location</p>
                   <div className="form-grid">
-                    <div className="form-group"><label>{t('diseasePrediction.disease')} *</label><input required value={outbreakForm.diseaseName} onChange={e => setOutbreakForm({ ...outbreakForm, diseaseName: e.target.value })} /></div>
+                    <FormField form={outChecks} name="diseaseName" label={t('diseasePrediction.disease')} required>
+                      {p => <input {...p} value={outbreakForm.diseaseName} onChange={e => setOutbreakForm({ ...outbreakForm, diseaseName: e.target.value })} />}
+                    </FormField>
                     <div className="form-group"><label>{t('diseasePrediction.severity')}</label>
                       <select value={outbreakForm.severity} onChange={e => setOutbreakForm({ ...outbreakForm, severity: e.target.value })}>
                         <option value="low">Low</option><option value="medium">Medium</option>
                         <option value="high">High</option><option value="critical">Critical</option>
                       </select>
                     </div>
-                    <div className="form-group"><label>{t('diseasePrediction.affectedCount')}</label><input type="number" inputMode="decimal" value={outbreakForm.affectedCount} onChange={e => setOutbreakForm({ ...outbreakForm, affectedCount: e.target.value })} /></div>
-                    <div className="form-group"><label>{t('diseasePrediction.totalAtRisk')}</label><input type="number" inputMode="decimal" value={outbreakForm.totalAtRisk} onChange={e => setOutbreakForm({ ...outbreakForm, totalAtRisk: e.target.value })} /></div>
-                    <div className="form-group"><label>{t('diseasePrediction.radiusKm')}</label><input type="number" inputMode="decimal" step="0.1" value={outbreakForm.radiusKm} onChange={e => setOutbreakForm({ ...outbreakForm, radiusKm: e.target.value })} /></div>
-                    <div className="form-group"><label>{t('diseasePrediction.centerLat')}</label><input type="number" inputMode="decimal" step="0.0001" value={outbreakForm.centerLat} onChange={e => setOutbreakForm({ ...outbreakForm, centerLat: e.target.value })} placeholder="Click map or type" /></div>
-                    <div className="form-group"><label>{t('diseasePrediction.centerLng')}</label><input type="number" inputMode="decimal" step="0.0001" value={outbreakForm.centerLng} onChange={e => setOutbreakForm({ ...outbreakForm, centerLng: e.target.value })} placeholder="Click map or type" /></div>
+                    <FormField form={outChecks} name="affectedCount" label={t('diseasePrediction.affectedCount')}>
+                      {p => <input {...p} type="number" inputMode="decimal" value={outbreakForm.affectedCount} onChange={e => setOutbreakForm({ ...outbreakForm, affectedCount: e.target.value })} />}
+                    </FormField>
+                    <FormField form={outChecks} name="totalAtRisk" label={t('diseasePrediction.totalAtRisk')}>
+                      {p => <input {...p} type="number" inputMode="decimal" value={outbreakForm.totalAtRisk} onChange={e => setOutbreakForm({ ...outbreakForm, totalAtRisk: e.target.value })} />}
+                    </FormField>
+                    <FormField form={outChecks} name="radiusKm" label={t('diseasePrediction.radiusKm')}>
+                      {p => <input {...p} type="number" inputMode="decimal" step="0.1" value={outbreakForm.radiusKm} onChange={e => setOutbreakForm({ ...outbreakForm, radiusKm: e.target.value })} />}
+                    </FormField>
+                    <FormField form={outChecks} name="centerLat" label={t('diseasePrediction.centerLat')}>
+                      {p => <input {...p} type="number" inputMode="decimal" step="0.0001" value={outbreakForm.centerLat} onChange={e => setOutbreakForm({ ...outbreakForm, centerLat: e.target.value })} placeholder="Click map or type" />}
+                    </FormField>
+                    <FormField form={outChecks} name="centerLng" label={t('diseasePrediction.centerLng')}>
+                      {p => <input {...p} type="number" inputMode="decimal" step="0.0001" value={outbreakForm.centerLng} onChange={e => setOutbreakForm({ ...outbreakForm, centerLng: e.target.value })} placeholder="Click map or type" />}
+                    </FormField>
                   </div>
+                  <FormErrorSummary form={outChecks} />
                   <button type="submit" className="btn-primary">{t('diseasePrediction.createOutbreakZone')}</button>
                 </form>
               )}

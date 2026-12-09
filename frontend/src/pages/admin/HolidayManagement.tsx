@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { useSettings } from '../../context/SettingsContext'
+import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, notBefore, type FormSchema } from '../../forms'
 import { userMessage } from '../../utils/userMessage'
 import { businessToday } from '../../utils/businessDate'
 
@@ -58,11 +59,18 @@ export default function HolidayManagement() {
 
   useEffect(() => { void load() }, [load])
 
+  const schema: FormSchema = {
+    from: { id: 'holiday-from', label: t('holidayManagement.from'), rules: [required(t('holidayManagement.from'))] },
+    to: { id: 'holiday-to', label: t('holidayManagement.to'), rules: [notBefore('from')] },
+  }
+  const checks = useFormErrors(schema, form)
+
   const reset = () => { setForm({ ...EMPTY }); setEditing(false) }
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault()
     setMessage(null)
+    if (!checks.validate()) return
     const dates = datesBetween(form.from, form.to || form.from)
     if (dates.length === 0 || dates.length > 90) { setMessage({ text: t('holidayManagement.rangeInvalid'), isError: true }); return }
     setSaving(true)
@@ -116,19 +124,18 @@ export default function HolidayManagement() {
 
       {doctorId && (
         <>
-          <form className="card" onSubmit={save}>
+          <form className="card" onSubmit={save} noValidate>
             <div className="card-body">
+              <RequiredLegend />
               <div className="module-form-row">
-                <div className="module-form-group">
-                  <label className="module-label" htmlFor="holiday-from">{t('holidayManagement.from')}</label>
-                  <input id="holiday-from" className="module-input" type="date" required value={form.from} disabled={editing}
-                    onChange={e => setForm({ ...form, from: e.target.value })} />
-                </div>
-                <div className="module-form-group">
-                  <label className="module-label" htmlFor="holiday-to">{t('holidayManagement.to')}</label>
-                  <input id="holiday-to" className="module-input" type="date" min={form.from || undefined} value={form.to} disabled={editing}
-                    onChange={e => setForm({ ...form, to: e.target.value })} />
-                </div>
+                <FormField form={checks} name="from" groupClass="module-form-group" labelClassName="module-label" label={t('holidayManagement.from')} required>
+                  {p => <input {...p} className="module-input" type="date" value={form.from} disabled={editing}
+                    onChange={e => setForm({ ...form, from: e.target.value })} />}
+                </FormField>
+                <FormField form={checks} name="to" groupClass="module-form-group" labelClassName="module-label" label={t('holidayManagement.to')}>
+                  {p => <input {...p} className="module-input" type="date" min={form.from || undefined} value={form.to} disabled={editing}
+                    onChange={e => setForm({ ...form, to: e.target.value })} />}
+                </FormField>
                 <div className="module-form-group">
                   <label className="module-label" htmlFor="holiday-reason">{t('holidayManagement.reason')}</label>
                   <input id="holiday-reason" className="module-input" maxLength={200} value={form.reason}
@@ -136,6 +143,7 @@ export default function HolidayManagement() {
                 </div>
               </div>
               <p>{t('holidayManagement.existingBookings')}</p>
+              <FormErrorSummary form={checks} />
               <button type="submit" className="module-btn primary" disabled={saving}>
                 {saving ? t('holidayManagement.saving') : t(editing ? 'holidayManagement.saveChange' : 'holidayManagement.addHoliday')}
               </button>

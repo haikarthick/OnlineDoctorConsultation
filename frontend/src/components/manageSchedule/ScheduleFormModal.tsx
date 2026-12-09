@@ -1,5 +1,6 @@
 import React from 'react'
 import { useTranslation } from 'react-i18next'
+import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, type FormSchema } from '../../forms'
 import { DAYS, DAY_LABELS } from './manageScheduleShared'
 
 interface SchedForm {
@@ -21,6 +22,12 @@ const ScheduleFormModal: React.FC<ScheduleFormModalProps> = ({
   show, onClose, editingSchedId, schedForm, setSchedForm, schedFormError, submitting, onSubmit
 }) => {
   const { t } = useTranslation()
+  const schema: FormSchema = {
+    startTime: { label: t('manageSchedule.startTime'), rules: [required(t('manageSchedule.startTime'))] },
+    endTime: { label: t('manageSchedule.endTime'), rules: [required(t('manageSchedule.endTime'))] },
+  }
+  const form = useFormErrors(schema, schedForm as unknown as Record<string, unknown>)
+  const submit = (e: React.FormEvent) => { e.preventDefault(); if (form.validate()) onSubmit(e) }
   if (!show) return null
   return (
     <div className="modal-overlay" onClick={onClose}>
@@ -31,7 +38,8 @@ const ScheduleFormModal: React.FC<ScheduleFormModalProps> = ({
         </div>
         <div className="modal-body">
           {schedFormError && <div className="modal-alert error si-7e63ec4f">{schedFormError}</div>}
-          <form onSubmit={onSubmit}>
+          <form onSubmit={submit} noValidate>
+            <RequiredLegend />
             <div className="form-group">
               <label className="form-label">{t('manageSchedule.dayOfWeek')}</label>
               <select className="form-input" value={schedForm.dayOfWeek} onChange={e => setSchedForm({ ...schedForm, dayOfWeek: e.target.value })}>
@@ -39,14 +47,12 @@ const ScheduleFormModal: React.FC<ScheduleFormModalProps> = ({
               </select>
             </div>
             <div className="si-f23844fb">
-              <div className="form-group">
-                <label className="form-label">{t('manageSchedule.startTime')}</label>
-                <input className="form-input" type="time" value={schedForm.startTime} onChange={e => setSchedForm({ ...schedForm, startTime: e.target.value })} />
-              </div>
-              <div className="form-group">
-                <label className="form-label">{t('manageSchedule.endTime')}</label>
-                <input className="form-input" type="time" value={schedForm.endTime} onChange={e => setSchedForm({ ...schedForm, endTime: e.target.value })} />
-              </div>
+              <FormField form={form} name="startTime" labelClassName="form-label" label={t('manageSchedule.startTime')} required>
+                {p => <input {...p} className="form-input" type="time" value={schedForm.startTime} onChange={e => setSchedForm({ ...schedForm, startTime: e.target.value })} />}
+              </FormField>
+              <FormField form={form} name="endTime" labelClassName="form-label" label={t('manageSchedule.endTime')} required>
+                {p => <input {...p} className="form-input" type="time" value={schedForm.endTime} onChange={e => setSchedForm({ ...schedForm, endTime: e.target.value })} />}
+              </FormField>
             </div>
             <div className="form-group">
               <label className="form-label">{t('manageSchedule.slotDuration')}</label>
@@ -60,6 +66,7 @@ const ScheduleFormModal: React.FC<ScheduleFormModalProps> = ({
                 <span>{t('manageSchedule.availableForBookings')}</span>
               </label>
             </div>
+            <FormErrorSummary form={form} />
             <div className="si-2afd2545">
               <button type="button" className="btn btn-outline" onClick={onClose}>{t('manageSchedule.cancel')}</button>
               <button type="submit" className="btn btn-primary" disabled={submitting}>{submitting ? t('manageSchedule.saving') : editingSchedId ? t('manageSchedule.update') : t('manageSchedule.create')}</button>

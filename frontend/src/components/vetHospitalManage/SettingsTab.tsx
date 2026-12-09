@@ -1,5 +1,6 @@
 import React from 'react'
 import type { TFunction } from 'i18next'
+import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, email, mobile, type FormSchema } from '../../forms'
 import type { VetHospital } from '../../types'
 import { HOSPITAL_TYPE_LABELS } from './vetHospitalManageShared'
 
@@ -10,14 +11,22 @@ interface Props {
   onSubmit: (e: React.FormEvent) => void
 }
 
-const SettingsTab: React.FC<Props> = ({ t, settingsForm, setSettingsForm, onSubmit }) => (
-  <form onSubmit={onSubmit} className="vh-form">
+const SettingsTab: React.FC<Props> = ({ t, settingsForm, setSettingsForm, onSubmit }) => {
+  const schema: FormSchema = {
+    name: { label: t('vetHospitals.form.hospitalName'), rules: [required(t('vetHospitals.form.hospitalName'))] },
+    phone: { label: t('vetHospitals.form.phone'), rules: [mobile] },
+    email: { label: t('vetHospitals.form.email'), rules: [email] },
+  }
+  const form = useFormErrors(schema, settingsForm as Record<string, unknown>)
+  const submit = (e: React.FormEvent) => { e.preventDefault(); if (form.validate()) onSubmit(e) }
+  return (
+  <form onSubmit={submit} noValidate className="vh-form">
+    <RequiredLegend />
     <h3 className="si-33c1a83e">{t('vetHospitalManage.settings.title')}</h3>
     <div className="form-row">
-      <div className="form-group">
-        <label>{t('vetHospitals.form.hospitalName')}</label>
-        <input required value={settingsForm.name || ''} onChange={e => setSettingsForm(f => ({ ...f, name: e.target.value }))} />
-      </div>
+      <FormField form={form} name="name" label={t('vetHospitals.form.hospitalName')} required>
+        {p => <input {...p} value={settingsForm.name || ''} onChange={e => setSettingsForm(f => ({ ...f, name: e.target.value }))} />}
+      </FormField>
       <div className="form-group">
         <label>{t('common.type')}</label>
         <select value={settingsForm.hospitalType || 'clinic'} onChange={e => setSettingsForm(f => ({ ...f, hospitalType: e.target.value as any }))}>
@@ -44,14 +53,12 @@ const SettingsTab: React.FC<Props> = ({ t, settingsForm, setSettingsForm, onSubm
       </div>
     </div>
     <div className="form-row">
-      <div className="form-group">
-        <label>{t('vetHospitals.form.phone')}</label>
-        <input value={settingsForm.phone || ''} onChange={e => setSettingsForm(f => ({ ...f, phone: e.target.value }))} />
-      </div>
-      <div className="form-group">
-        <label>{t('vetHospitals.form.email')}</label>
-        <input type="email" value={settingsForm.email || ''} onChange={e => setSettingsForm(f => ({ ...f, email: e.target.value }))} />
-      </div>
+      <FormField form={form} name="phone" label={t('vetHospitals.form.phone')}>
+        {p => <input {...p} type="tel" inputMode="tel" autoComplete="tel" value={settingsForm.phone || ''} onChange={e => setSettingsForm(f => ({ ...f, phone: e.target.value }))} />}
+      </FormField>
+      <FormField form={form} name="email" label={t('vetHospitals.form.email')}>
+        {p => <input {...p} type="email" inputMode="email" autoComplete="email" value={settingsForm.email || ''} onChange={e => setSettingsForm(f => ({ ...f, email: e.target.value }))} />}
+      </FormField>
     </div>
     <div className="form-row">
       <div className="form-group">
@@ -73,10 +80,12 @@ const SettingsTab: React.FC<Props> = ({ t, settingsForm, setSettingsForm, onSubm
         {t('vetHospitalManage.settings.open24h')}
       </label>
     </div>
+    <FormErrorSummary form={form} />
     <div className="form-actions">
       <button type="submit" className="btn-primary">{t('vetHospitalManage.settings.saveBtn')}</button>
     </div>
   </form>
-)
+  )
+}
 
 export default SettingsTab

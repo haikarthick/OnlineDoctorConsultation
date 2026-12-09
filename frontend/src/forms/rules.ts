@@ -107,3 +107,14 @@ export const emailOrMobile = (key: string): Rule => v => {
   const s = v.trim()
   return (s.includes('@') ? /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s) : normalizeMobile(s)) ? ok : { key }
 }
+
+/** A date that must not come before another field's date (end after start). Empty passes; "required" is a separate rule. */
+export const notBefore = (otherName: string, key = 'forms.endBeforeStart'): Rule => (v, values) =>
+  isBlank(v) || isBlank(values[otherName]) || String(v) >= String(values[otherName]) ? ok : { key }
+
+/** A number greater than zero. Empty passes; "required" is a separate rule. */
+export const positiveNumber = (label: string): Rule => v => {
+  if (isBlank(v)) return ok
+  const n = Number(String(v).trim())
+  return Number.isFinite(n) && n > 0 ? ok : { key: 'forms.positiveNumber', params: { field: label } }
+}

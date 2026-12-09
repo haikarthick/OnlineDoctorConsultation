@@ -2,6 +2,7 @@
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '../../context/AuthContext'
 import { useMasterData } from '../../context/MasterDataContext'
+import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, requiredMsg, type FormSchema, type Rule } from '../../forms'
 import apiService from '../../services/api'
 import client from '../../services/api/client'
 import { SubjectSummary } from '../../components/shared/SubjectSummary'
@@ -188,17 +189,22 @@ const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({ consultationId,
     setMedications(medications.filter((_, i) => i !== index))
   }
 
+  // The patient and animal are asked only where the screen shows them; the diagnosis and at least one medicine always.
+  const needPatient = isStandalone && (isVet || isAdmin) && !urlAnimalId
+  const when = (on: boolean, key: string): Rule => v => (!on || String(v).trim() ? null : { key })
+  const schema: FormSchema = {
+    patient: { label: t('prescriptionWriter.selectPatient'), id: 'rx-patient', rules: [when(needPatient, 'prescriptionWriter.errorPatientRequired')] },
+    animal: { label: t('prescriptionWriter.selectAnimal'), id: 'rx-animal', rules: [when(!!needsSubject, 'prescriptionWriter.errorAnimalRequired')] },
+    diagnosis: { label: t('prescriptionWriter.diagnosis'), id: 'rx-diagnosis', rules: [requiredMsg('prescriptionWriter.errorDiagnosisRequired')] },
+    medications: { label: t('prescriptionWriter.medications'), id: 'rx-medications', rules: [requiredMsg('prescriptionWriter.errorMedicationRequired')] },
+  }
+  const checks = useFormErrors(schema, { patient: selectedPetOwnerId, animal: selectedAnimalId, diagnosis, medications: medications.length ? 'yes' : '' })
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
 
-    if (isStandalone && (isVet || isAdmin) && !selectedPetOwnerId && !urlAnimalId) {
-      setError(t('prescriptionWriter.errorPatientRequired'))
-      return
-    }
-    if (needsSubject && !selectedAnimalId) { setError(t('prescriptionWriter.errorAnimalRequired')); return }
-    if (!diagnosis.trim()) { setError(t('prescriptionWriter.errorDiagnosisRequired')); return }
-    if (medications.length === 0) { setError(t('prescriptionWriter.errorMedicationRequired')); return }
+    if (!checks.validate()) return
 
     try {
       setSubmitting(true)
@@ -302,7 +308,8 @@ const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({ consultationId,
         </div>
       )}
 
-      <form onSubmit={handleSubmit}>
+      <form onSubmit={handleSubmit} noValidate>
+        <RequiredLegend />
         {needsSubject && (
           <div className="card si-af65fe13">
             <div className="card-header"><h2>🐾 {t('prescriptionWriter.chooseSubjectTitle')}</h2></div>
@@ -311,10 +318,14 @@ const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({ consultationId,
               {ownerAnimalsLoaded && ownerAnimals.length === 0 ? (
                 <p className="rx-subject-hint" role="status">{t('prescriptionWriter.ownerHasNoAnimals')}</p>
               ) : (
-                <select className="module-input" aria-label={t('prescriptionWriter.selectAnimal')} value={selectedAnimalId} onChange={e => setSelectedAnimalId(e.target.value)}>
-                  <option value="">{t('prescriptionWriter.chooseAnimal')}</option>
-                  {ownerAnimals.map(a => <option key={a.id} value={a.id}>{a.name} ({speciesLabel(a.species, t)})</option>)}
-                </select>
+                <FormField form={checks} name="animal" groupClass="module-form-group" labelClassName="module-label" label={t('prescriptionWriter.selectAnimal')} required>
+                  {p => (
+                  <select {...p} className="module-input" value={selectedAnimalId} onChange={e => setSelectedAnimalId(e.target.value)}>
+                    <option value="">{t('prescriptionWriter.chooseAnimal')}</option>
+                    {ownerAnimals.map(a => <option key={a.id} value={a.id}>{a.name} ({speciesLabel(a.species, t)})</option>)}
+                  </select>
+                  )}
+                </FormField>
               )}
             </div>
           </div>
@@ -325,12 +336,12 @@ const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({ consultationId,
             <div className="card-header"><h2>👤 {t('prescriptionWriter.patientSelection')}</h2></div>
             <div className="card-body">
               <div className="module-form-row">
-                {!urlAnimalId && <div className="module-form-group">
-                  <label className="module-label">{t('prescriptionWriter.selectPatient')} *</label>
-                  {loadingPatients ? (
+                {!urlAnimalId && <FormField form={checks} name="patient" groupClass="module-form-group" labelClassName="module-label" label={t('prescriptionWriter.selectPatient')} required>
+                  {p => loadingPatients ? (
                     <p className="si-09dee8a9">{t('prescriptionWriter.loadingPatients')}</p>
                   ) : (
                     <select
+                      {...p}
                       className="module-input"
                       value={selectedPetOwnerId}
                       onChange={e => { setSelectedPetOwnerId(e.target.value); setSelectedAnimalId(''); setAnimals([]) }}
@@ -341,7 +352,7 @@ const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({ consultationId,
                       ))}
                     </select>
                   )}
-                </div>}
+                </FormField>}
                 <div className="module-form-group">
                   <label className="module-label">{t('prescriptionWriter.selectAnimal')}</label>
                   {loadingAnimals ? (
@@ -399,17 +410,18 @@ const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({ consultationId,
             <div className="card">
               <div className="card-header"><h2>🩺 {t('prescriptionWriter.diagnosisAndNotes')}</h2></div>
               <div className="card-body">
-                <div className="form-group">
-                  <label className="form-label">{t('prescriptionWriter.diagnosis')} *</label>
+                <FormField form={checks} name="diagnosis" labelClassName="form-label" label={t('prescriptionWriter.diagnosis')} required>
+                  {p => (
                   <textarea
+                    {...p}
                     className="form-input"
                     rows={3}
                     placeholder={t('prescriptionWriter.enterDiagnosis')}
                     value={diagnosis}
                     onChange={e => setDiagnosis(e.target.value)}
-                    required
                   />
-                </div>
+                  )}
+                </FormField>
                 <div className="form-group">
                   <label className="form-label">{t('prescriptionWriter.generalInstructions')}</label>
                   <textarea
@@ -448,6 +460,9 @@ const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({ consultationId,
               </div>
               <div className="card-body">
                 {/* Current Medications */}
+                <FormField form={checks} name="medications" label={<span className="ff-sr">{t('prescriptionWriter.medications')}</span>}>
+                  {p => (
+                  <div id={p.id} aria-invalid={p['aria-invalid']} aria-describedby={p['aria-describedby']} tabIndex={-1}>
                 {medications.map((med, i) => (
                   <div key={i} className="si-b081583e">
                     <button
@@ -469,6 +484,9 @@ const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({ consultationId,
                     )}
                   </div>
                 ))}
+                  </div>
+                  )}
+                </FormField>
 
                 <PrescriptionLineForm foodProducing={foodProducing} recent={recentLines} onAdd={line => setMedications(m => [...m, line as Medication])} />
               </div>
@@ -477,6 +495,7 @@ const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({ consultationId,
         </div>
 
         {/* Submit */}
+        <FormErrorSummary form={checks} />
         <div className="si-94316ddc">
           <button type="button" className="btn btn-outline" onClick={() => onNavigate(conId ? `/doctor/consultation-room/${conId}` : urlGroupId ? '/animal-groups' : '/dashboard')}>{t('prescriptionWriter.cancel')}</button>
           <button type="submit" className="btn btn-primary btn-lg" disabled={submitting}>

@@ -10,6 +10,7 @@ import { useMasterData } from '../context/MasterDataContext'
 import SearchSelect, { SearchSelectOption } from '../components/SearchSelect'
 
 import { userMessage } from '../utils/userMessage'
+import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, numberBetween, positiveNumber, type FormSchema } from '../forms'
 import { appLocale } from '../utils/appLocale'
 const SEVERITY_COLORS: Record<string, string> = {
   low: '#22c55e', medium: '#eab308', high: '#f97316', critical: '#ef4444'
@@ -68,9 +69,19 @@ const HealthAnalytics: React.FC = () => {
   useEffect(() => { fetchData() }, [selectedEnterpriseId])
   useAutoRefresh('health-analytics', fetchData)
 
+  const schema: FormSchema = {
+    title: { label: 'Title', rules: [required('Title')] },
+    bodyTemperature: { label: 'Body Temperature', rules: [numberBetween('Body Temperature', 20, 50)] },
+    heartRate: { label: 'Heart Rate (bpm)', rules: [numberBetween('Heart Rate (bpm)', 1, 1000)] },
+    respiratoryRate: { label: 'Respiratory Rate', rules: [numberBetween('Respiratory Rate', 1, 500)] },
+    weightAtObservation: { label: 'Weight (kg)', rules: [positiveNumber('Weight (kg)')] },
+  }
+  const checks = useFormErrors(schema, formData)
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError(''); setSuccessMsg('')
+    if (!checks.validate()) return
     try {
       await apiService.createHealthObservation(selectedEnterpriseId, {
         enterpriseId: selectedEnterpriseId,
@@ -126,13 +137,13 @@ const HealthAnalytics: React.FC = () => {
           {showForm && <div className="edit-form-overlay" onClick={() => { setShowForm(false) }} />}
           {showForm && (
             <div ref={formRef} className="edit-form-panel">
-            <form className="module-form" onSubmit={handleSubmit}>
+            <form className="module-form" onSubmit={handleSubmit} noValidate>
+              <RequiredLegend />
               <h3>Record Health Observation</h3>
               <div className="form-grid">
-                <div className="form-group">
-                  <label>Title *</label>
-                  <input required value={formData.title} onChange={e => setFormData({ ...formData, title: e.target.value })} />
-                </div>
+                <FormField form={checks} name="title" label="Title" required>
+                  {p => <input {...p} value={formData.title} onChange={e => setFormData({ ...formData, title: e.target.value })} />}
+                </FormField>
                 <div className="form-group">
                   <label>Observation Type</label>
                   <select value={formData.observationType} onChange={e => setFormData({ ...formData, observationType: e.target.value })}>
@@ -166,27 +177,24 @@ const HealthAnalytics: React.FC = () => {
                     }}
                   />
                 </div>
-                <div className="form-group">
-                  <label>Body Temperature</label>
-                  <input type="number" inputMode="decimal" step="0.1" value={formData.bodyTemperature} onChange={e => setFormData({ ...formData, bodyTemperature: e.target.value })} />
-                </div>
-                <div className="form-group">
-                  <label>Heart Rate (bpm)</label>
-                  <input type="number" inputMode="decimal" value={formData.heartRate} onChange={e => setFormData({ ...formData, heartRate: e.target.value })} />
-                </div>
-                <div className="form-group">
-                  <label>Respiratory Rate</label>
-                  <input type="number" inputMode="decimal" value={formData.respiratoryRate} onChange={e => setFormData({ ...formData, respiratoryRate: e.target.value })} />
-                </div>
-                <div className="form-group">
-                  <label>Weight (kg)</label>
-                  <input type="number" inputMode="decimal" step="0.1" value={formData.weightAtObservation} onChange={e => setFormData({ ...formData, weightAtObservation: e.target.value })} />
-                </div>
+                <FormField form={checks} name="bodyTemperature" label="Body Temperature">
+                  {p => <input {...p} type="number" inputMode="decimal" step="0.1" value={formData.bodyTemperature} onChange={e => setFormData({ ...formData, bodyTemperature: e.target.value })} />}
+                </FormField>
+                <FormField form={checks} name="heartRate" label="Heart Rate (bpm)">
+                  {p => <input {...p} type="number" inputMode="decimal" value={formData.heartRate} onChange={e => setFormData({ ...formData, heartRate: e.target.value })} />}
+                </FormField>
+                <FormField form={checks} name="respiratoryRate" label="Respiratory Rate">
+                  {p => <input {...p} type="number" inputMode="decimal" value={formData.respiratoryRate} onChange={e => setFormData({ ...formData, respiratoryRate: e.target.value })} />}
+                </FormField>
+                <FormField form={checks} name="weightAtObservation" label="Weight (kg)">
+                  {p => <input {...p} type="number" inputMode="decimal" step="0.1" value={formData.weightAtObservation} onChange={e => setFormData({ ...formData, weightAtObservation: e.target.value })} />}
+                </FormField>
               </div>
               <div className="form-group si-06af062a">
                 <label>Description</label>
                 <textarea rows={3} value={formData.description} onChange={e => setFormData({ ...formData, description: e.target.value })} />
               </div>
+              <FormErrorSummary form={checks} />
               <div className="form-actions">
                 <button type="submit" className="btn btn-primary">{t('healthAnalytics.form.saveBtn')}</button>
                 <button type="button" className="btn btn-secondary" onClick={() => setShowForm(false)}>{t('common.cancel')}</button>

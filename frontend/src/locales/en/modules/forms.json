@@ -25,6 +25,13 @@
     "loginIdRequired": "Enter your email address or 10-digit mobile number.",
     "loginIdFormat": "That email or mobile number does not look right. Enter an email like name@example.com or a 10-digit number.",
     "loginPasswordRequired": "Enter your password.",
-    "prefilled": "filled in from your invitation, cannot be changed"
+    "prefilled": "filled in from your invitation, cannot be changed",
+    "endBeforeStart": "The end date cannot be before the start date. Pick a later end date.",
+    "positiveNumber": "{{field}} must be a number greater than zero.",
+    "fields": {
+      "startDate": "Start date",
+      "endDate": "End date"
+    },
+    "expiryBeforeIssue": "The expiry date cannot be before the issue date. Check both dates."
   }
 }

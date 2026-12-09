@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, chosen, positiveNumber, notBefore, numberBetween, type FormSchema } from '../forms'
 import apiService from '../services/api'
 import './ModulePage.css'
 import { useScrollToForm } from '../hooks/useScrollToForm'
@@ -97,9 +98,24 @@ const SupplyChainPage: React.FC = () => {
 
   useEffect(() => { setSource(EMPTY_SOURCE); fetchData() }, [selectedEnterpriseId])
 
+  const batchSchema: FormSchema = {
+    productType: { label: t('supplyChain.productType'), rules: [chosen(t('supplyChain.productType'))] },
+    quantity: { label: t('supplyChain.quantity'), rules: [positiveNumber(t('supplyChain.quantity'))] },
+    expiryDate: { label: t('supplyChain.expiryDate'), rules: [notBefore('productionDate', 'forms.expiryBeforeIssue')] },
+  }
+  const batchChecks = useFormErrors(batchSchema, { ...formData, productionDate: formData.productionDate || businessToday() })
+  const eventSchema: FormSchema = {
+    eventType: { label: t('supplyChain.eventType'), rules: [chosen(t('supplyChain.eventType'))] },
+    title: { label: t('workforce.form.title'), rules: [required(t('workforce.form.title'))] },
+    gpsLat: { label: t('supplyChain.gpsLat'), rules: [numberBetween(t('supplyChain.gpsLat'), -90, 90)] },
+    gpsLng: { label: t('supplyChain.gpsLng'), rules: [numberBetween(t('supplyChain.gpsLng'), -180, 180)] },
+  }
+  const eventChecks = useFormErrors(eventSchema, eventForm)
+
   const handleCreateBatch = async (e: React.FormEvent) => {
     e.preventDefault()
     setError(''); setSuccessMsg('')
+    if (!batchChecks.validate()) return
     try {
       const payload = {
         ...sourcePayload(source, formData.productType),
@@ -121,6 +137,7 @@ const SupplyChainPage: React.FC = () => {
   const handleCreateEvent = async (e: React.FormEvent) => {
     e.preventDefault()
     setError(''); setSuccessMsg('')
+    if (!eventChecks.validate()) return
     try {
       await apiService.createTraceabilityEvent(selectedEnterpriseId, {
         enterpriseId: selectedEnterpriseId, batchId: eventForm.batchId || undefined,
@@ -246,25 +263,33 @@ const SupplyChainPage: React.FC = () => {
               {showForm && <div className="edit-form-overlay" onClick={() => { setShowForm(false) }} />}
               {showForm && (
                 <div ref={formRef} className="edit-form-panel">
-                <form className="module-form" onSubmit={handleCreateBatch}>
+                <form className="module-form" onSubmit={handleCreateBatch} noValidate>
+                  <RequiredLegend />
                   <div className="form-grid">
-                    <div className="form-group"><label>{t('supplyChain.productType')} *</label>
-                      <select value={formData.productType} onChange={e => setFormData({ ...formData, productType: e.target.value })}>
+                    <FormField form={batchChecks} name="productType" label={t('supplyChain.productType')} required>
+                      {p => (
+                      <select {...p} value={formData.productType} onChange={e => setFormData({ ...formData, productType: e.target.value })}>
                         <option value="">{t('common.selectOption')}</option>
                         {['milk', 'meat', 'eggs', 'wool', 'honey', 'feed', 'medicine', 'semen', 'embryo', 'other'].map(tt => (
                           <option key={tt} value={tt}>{t(`supplyChain.products.${tt}`)}</option>
                         ))}
                       </select>
-                    </div>
-                    <div className="form-group"><label>{t('supplyChain.quantity')}</label><input type="number" inputMode="decimal" step="0.01" value={formData.quantity} onChange={e => setFormData({ ...formData, quantity: e.target.value })} /></div>
+                      )}
+                    </FormField>
+                    <FormField form={batchChecks} name="quantity" label={t('supplyChain.quantity')}>
+                      {p => <input {...p} type="number" inputMode="decimal" step="0.01" value={formData.quantity} onChange={e => setFormData({ ...formData, quantity: e.target.value })} />}
+                    </FormField>
                     <div className="form-group"><label>{t('sustainability.unit')}</label><input value={formData.unit} onChange={e => setFormData({ ...formData, unit: e.target.value })} /></div>
                     <div className="form-group"><label>{t('supplyChain.productionDate')}</label><input type="date" max={businessToday()} value={formData.productionDate || businessToday()} onChange={e => setFormData({ ...formData, productionDate: e.target.value })} /></div>
-                    <div className="form-group"><label>{t('supplyChain.expiryDate')}</label><input type="date" value={formData.expiryDate} onChange={e => setFormData({ ...formData, expiryDate: e.target.value })} /></div>
+                    <FormField form={batchChecks} name="expiryDate" label={t('supplyChain.expiryDate')}>
+                      {p => <input {...p} type="date" value={formData.expiryDate} onChange={e => setFormData({ ...formData, expiryDate: e.target.value })} />}
+                    </FormField>
                     <div className="form-group"><label>{t('supplyChain.qualityGrade')}</label><input value={formData.qualityGrade} onChange={e => setFormData({ ...formData, qualityGrade: e.target.value })} /></div>
                     <div className="form-group"><label>{t('supplyChain.currentHolder')}</label><input value={formData.currentHolder} onChange={e => setFormData({ ...formData, currentHolder: e.target.value })} /></div>
                     <div className="form-group full-width"><label>{t('common.description')}</label><textarea onChange={e => setFormData({ ...formData, description: e.target.value })} /></div>
                   </div>
                   <BatchSourcePicker enterpriseId={selectedEnterpriseId} productType={formData.productType} value={source} onChange={setSource} />
+                  <FormErrorSummary form={batchChecks} />
                   {error && <div className="alert alert-error" role="alert">{error}</div>}
                   <button type="submit" className="btn-primary">{t('supplyChain.createBatch')}</button>
                 </form>
@@ -304,7 +329,8 @@ const SupplyChainPage: React.FC = () => {
               )}
 
               {showEventForm && (
-                <form className="module-form" onSubmit={handleCreateEvent}>
+                <form className="module-form" onSubmit={handleCreateEvent} noValidate>
+                  <RequiredLegend />
                   <p className="si-f2fe0f46">💡 {t('supplyChain.gpsHint')}</p>
                   <div className="form-grid">
                     <div className="form-group"><label>{t('supplyChain.batch')}</label>
@@ -313,19 +339,28 @@ const SupplyChainPage: React.FC = () => {
                         {batches.map(b => <option key={b.id} value={b.id}>{b.batchNumber || (b as any).batch_number}</option>)}
                       </select>
                     </div>
-                    <div className="form-group"><label>{t('supplyChain.eventType')} *</label>
-                      <select value={eventForm.eventType} onChange={e => setEventForm({ ...eventForm, eventType: e.target.value })}>
+                    <FormField form={eventChecks} name="eventType" label={t('supplyChain.eventType')} required>
+                      {p => (
+                      <select {...p} value={eventForm.eventType} onChange={e => setEventForm({ ...eventForm, eventType: e.target.value })}>
                         {['birth', 'vaccination', 'treatment', 'inspection', 'transfer', 'production', 'quality_check', 'packaging', 'shipment', 'delivery', 'recall', 'disposal'].map(tt => (
                           <option key={tt} value={tt}>{eventLabel(tt)}</option>
                         ))}
                       </select>
-                    </div>
-                    <div className="form-group"><label>{t('workforce.form.title')} *</label><input required value={eventForm.title} onChange={e => setEventForm({ ...eventForm, title: e.target.value })} /></div>
+                      )}
+                    </FormField>
+                    <FormField form={eventChecks} name="title" label={t('workforce.form.title')} required>
+                      {p => <input {...p} value={eventForm.title} onChange={e => setEventForm({ ...eventForm, title: e.target.value })} />}
+                    </FormField>
                     <div className="form-group"><label>{t('supplyChain.location')}</label><input value={eventForm.location} onChange={e => setEventForm({ ...eventForm, location: e.target.value })} /></div>
-                    <div className="form-group"><label>{t('supplyChain.gpsLat')}</label><input type="number" inputMode="decimal" step="0.000001" placeholder={t('supplyChain.clickMap')} value={eventForm.gpsLat} onChange={e => setEventForm({ ...eventForm, gpsLat: e.target.value })} /></div>
-                    <div className="form-group"><label>{t('supplyChain.gpsLng')}</label><input type="number" inputMode="decimal" step="0.000001" placeholder={t('supplyChain.clickMap')} value={eventForm.gpsLng} onChange={e => setEventForm({ ...eventForm, gpsLng: e.target.value })} /></div>
+                    <FormField form={eventChecks} name="gpsLat" label={t('supplyChain.gpsLat')}>
+                      {p => <input {...p} type="number" inputMode="decimal" step="0.000001" placeholder={t('supplyChain.clickMap')} value={eventForm.gpsLat} onChange={e => setEventForm({ ...eventForm, gpsLat: e.target.value })} />}
+                    </FormField>
+                    <FormField form={eventChecks} name="gpsLng" label={t('supplyChain.gpsLng')}>
+                      {p => <input {...p} type="number" inputMode="decimal" step="0.000001" placeholder={t('supplyChain.clickMap')} value={eventForm.gpsLng} onChange={e => setEventForm({ ...eventForm, gpsLng: e.target.value })} />}
+                    </FormField>
                     <div className="form-group full-width"><label>{t('common.description')}</label><textarea value={eventForm.description} onChange={e => setEventForm({ ...eventForm, description: e.target.value })} /></div>
                   </div>
+                  <FormErrorSummary form={eventChecks} />
                   <button type="submit" className="btn-primary">{t('supplyChain.logEvent')}</button>
                 </form>
               )}

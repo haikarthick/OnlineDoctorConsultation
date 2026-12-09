@@ -1,5 +1,6 @@
 import React from 'react'
 import { useTranslation } from 'react-i18next'
+import { useFormErrors, FormField, FormErrorSummary, required, chosen, minLength, type FormSchema } from '../../forms'
 
 export interface ReferralFormState {
   networkId: string
@@ -26,7 +27,14 @@ const ReferralModal: React.FC<ReferralModalProps> = ({
   onClose, onSubmit
 }) => {
   const { t } = useTranslation()
-  const submitDisabled = referralSubmitting || !referralForm.networkId || !referralForm.fromHospitalId || !referralForm.toHospitalId
+  const schema: FormSchema = {
+    networkId: { label: 'Network', rules: [chosen('Network')] },
+    fromHospitalId: { label: t('networkReferrals.fromHospital'), id: 'referral-from', rules: [chosen(t('networkReferrals.fromHospital'))] },
+    toHospitalId: { label: 'Receiving Hospital', rules: [chosen('Receiving Hospital')] },
+    reason: { label: 'Reason', rules: [required('Reason'), minLength('Reason', 5)] },
+  }
+  const form = useFormErrors(schema, referralForm as unknown as Record<string, unknown>)
+  const submit = (e: React.FormEvent) => { e.preventDefault(); if (form.validate()) onSubmit(e) }
 
   return (
     <div className="si-5044997e" onClick={onClose}>
@@ -36,41 +44,41 @@ const ReferralModal: React.FC<ReferralModalProps> = ({
           <button onClick={onClose} className="si-30be827b">✕</button>
         </div>
         {referralError && <div className="si-80ee1308">{referralError}</div>}
-        <form onSubmit={onSubmit}>
-          <div className="si-bab8e8bc">
-            <label className="si-0402f865">Network <span className="si-f84f41a5">*</span></label>
-            <select className="si-c8d05a40" required
+        <form onSubmit={submit} noValidate>
+          <FormField form={form} name="networkId" groupClass="si-bab8e8bc" labelClassName="si-0402f865" label="Network" required>
+            {p => (
+            <select {...p} className="si-c8d05a40"
               value={referralForm.networkId} onChange={e => onChangeForm(f => ({ ...f, networkId: e.target.value, fromHospitalId: '', toHospitalId: '' }))}>
               <option value="">- Select Network -</option>
               {networksList.map((n: any) => <option key={n.id} value={n.id}>{n.name}</option>)}
             </select>
-          </div>
-          <div className="si-bab8e8bc">
-            <label className="si-0402f865" htmlFor="referral-from">{t('networkReferrals.fromHospital')} <span className="si-f84f41a5">*</span></label>
-            <select id="referral-from" className="si-c8d05a40" required disabled={!referralForm.networkId}
+            )}
+          </FormField>
+          <FormField form={form} name="fromHospitalId" groupClass="si-bab8e8bc" labelClassName="si-0402f865" label={t('networkReferrals.fromHospital')} required>
+            {p => (
+            <select {...p} className="si-c8d05a40" disabled={!referralForm.networkId}
               value={referralForm.fromHospitalId} onChange={e => onChangeForm(f => ({ ...f, fromHospitalId: e.target.value, toHospitalId: f.toHospitalId === e.target.value ? '' : f.toHospitalId }))}>
               <option value="">{t('networkReferrals.selectHospital')}</option>
               {networkHospitals.map((h: any) => <option key={h.id} value={h.id}>{h.name}</option>)}
             </select>
-          </div>
-          <div className="si-bab8e8bc">
-            <label className="si-0402f865">
-              Receiving Hospital <span className="si-f84f41a5">*</span>
-              {!referralForm.networkId && <span className="si-18d8dcb2">⚠️ Select a network first</span>}
-            </label>
-            <select className="si-c8d05a40" required
+            )}
+          </FormField>
+          <FormField form={form} name="toHospitalId" groupClass="si-bab8e8bc" labelClassName="si-0402f865" required
+            label={<>Receiving Hospital{!referralForm.networkId && <span className="si-18d8dcb2">⚠️ Select a network first</span>}</>}>
+            {p => (
+            <select {...p} className="si-c8d05a40"
               disabled={!referralForm.networkId}
               value={referralForm.toHospitalId} onChange={e => onChangeForm(f => ({ ...f, toHospitalId: e.target.value }))}>
               <option value="">- Select Hospital -</option>
               {networkHospitals.filter((h: any) => h.id !== referralForm.fromHospitalId).map((h: any) => <option key={h.id} value={h.id}>{h.name}</option>)}
             </select>
-          </div>
-          <div className="si-bab8e8bc">
-            <label className="si-0402f865">Reason <span className="si-f84f41a5">*</span></label>
-            <textarea className="si-d41674e2"
-              rows={3} required minLength={5} placeholder="Reason for referral..."
-              value={referralForm.reason} onChange={e => onChangeForm(f => ({ ...f, reason: e.target.value }))} />
-          </div>
+            )}
+          </FormField>
+          <FormField form={form} name="reason" groupClass="si-bab8e8bc" labelClassName="si-0402f865" label="Reason" required>
+            {p => <textarea {...p} className="si-d41674e2"
+              rows={3} placeholder="Reason for referral..."
+              value={referralForm.reason} onChange={e => onChangeForm(f => ({ ...f, reason: e.target.value }))} />}
+          </FormField>
           <div className="si-bab8e8bc">
             <label className="si-0402f865">Priority</label>
             <select className="si-c8d05a40"
@@ -88,15 +96,13 @@ const ReferralModal: React.FC<ReferralModalProps> = ({
               value={referralForm.clinicalNotes} onChange={e => onChangeForm(f => ({ ...f, clinicalNotes: e.target.value }))} />
           </div>
           <p className="si-7dc8bae5">* Required field</p>
+          <FormErrorSummary form={form} />
           <div className="si-b1214800">
             <button type="button" onClick={onClose} className="si-bf48a746">Cancel</button>
-            <button type="submit" disabled={submitDisabled} className="cr-referral-submit-btn">
+            <button type="submit" disabled={referralSubmitting} className="cr-referral-submit-btn">
               {referralSubmitting ? '⏳ Sending...' : '🔄 Send Referral'}
             </button>
           </div>
-          {(!referralForm.networkId || !referralForm.toHospitalId) && (
-            <p className="si-d46111c1">⚠️ Select a network and hospital to enable submission</p>
-          )}
         </form>
       </div>
     </div>

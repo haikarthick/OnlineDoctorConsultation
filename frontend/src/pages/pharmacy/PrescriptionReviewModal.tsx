@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, isBlank, type FormSchema, type Rule } from '../../forms'
 import client from '../../services/api/client'
 import { useSettings } from '../../context/SettingsContext'
 import { useMasterData } from '../../context/MasterDataContext'
@@ -68,18 +69,18 @@ export default function PrescriptionReviewModal({ prescription, pharmacyId, onCl
 
   const meds = parseMeds(prescription.medications)
   const allChecked = checks.dosage_ok && checks.allergy_ok && checks.interaction_ok && checks.stock_ok
-  const canSubmit = decision === 'rejected'
-    ? rejectionReason.trim().length > 0
-    : decision === 'needs_clarification'
-    ? suggestions.trim().length > 0
-    : allChecked
+  // each field is needed only for the decision that shows it
+  const whenDecision = (d: Decision, key: string): Rule => (v, vals) => (vals.decision !== d || !isBlank(v) ? null : { key })
+  const schema: FormSchema = {
+    allChecks: { label: t('pharmacy.review.validationChecks'), rules: [whenDecision('approved', 'pharmacy.review.completeChecksFirst')] },
+    rejectionReason: { label: t('pharmacy.review.rejectionReason'), rules: [whenDecision('rejected', 'pharmacy.review.provideReason')] },
+    suggestions: { label: t('pharmacy.review.suggestedModifications'), rules: [whenDecision('needs_clarification', 'pharmacy.review.provideReason')] },
+  }
+  const rv = useFormErrors(schema, { decision, allChecks: allChecked ? 'true' : '', rejectionReason, suggestions })
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!canSubmit) {
-      setError(decision === 'approved' ? t('pharmacy.review.completeChecksFirst') : t('pharmacy.review.provideReason'))
-      return
-    }
+    if (!rv.validate()) return
     setSaving(true)
     setError('')
     try {
@@ -162,11 +163,12 @@ export default function PrescriptionReviewModal({ prescription, pharmacyId, onCl
 
         {error && <div className="pharm-error">⚠️ {error}</div>}
 
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={handleSubmit} noValidate>
+          <RequiredLegend />
           {/* Validation checklist */}
-          <div className="pharm-form-group">
-            <label>{t('pharmacy.review.validationChecks')} <span className="req-star">*</span></label>
-            <div className="validation-checks">
+          <FormField form={rv} name="allChecks" groupClass="pharm-form-group" label={t('pharmacy.review.validationChecks')} required>
+            {p => (
+            <div id={p.id} aria-invalid={p['aria-invalid']} aria-describedby={p['aria-describedby']} tabIndex={-1} className="validation-checks">
               {(['dosage_ok', 'allergy_ok', 'interaction_ok', 'stock_ok'] as const).map(key => (
                 <label key={key} className="check-item si-d1a45dca">
                   <input
@@ -187,11 +189,12 @@ export default function PrescriptionReviewModal({ prescription, pharmacyId, onCl
                 </label>
               ))}
             </div>
-          </div>
+            )}
+          </FormField>
 
           {/* Decision */}
           <div className="pharm-form-group">
-            <label>{t('pharmacy.review.decision')} <span className="req-star">*</span></label>
+            <label>{t('pharmacy.review.decision')}</label>
             <div className="si-84129df0">
               {(['approved', 'rejected', 'needs_clarification'] as Decision[]).map(d => (
                 <label key={d} style={{
@@ -217,18 +220,16 @@ export default function PrescriptionReviewModal({ prescription, pharmacyId, onCl
 
           {/* Conditional fields */}
           {decision === 'rejected' && (
-            <div className="pharm-form-group">
-              <label>{t('pharmacy.review.rejectionReason')} <span className="req-star">*</span></label>
-              <textarea rows={2} value={rejectionReason} onChange={e => setRejectionReason(e.target.value)}
-                placeholder={t('pharmacy.review.rejectionReasonPlaceholder')} />
-            </div>
+            <FormField form={rv} name="rejectionReason" groupClass="pharm-form-group" label={t('pharmacy.review.rejectionReason')} required>
+              {p => <textarea {...p} rows={2} value={rejectionReason} onChange={e => setRejectionReason(e.target.value)}
+                placeholder={t('pharmacy.review.rejectionReasonPlaceholder')} />}
+            </FormField>
           )}
           {decision === 'needs_clarification' && (
-            <div className="pharm-form-group">
-              <label>{t('pharmacy.review.suggestedModifications')} <span className="req-star">*</span></label>
-              <textarea rows={2} value={suggestions} onChange={e => setSuggestions(e.target.value)}
-                placeholder={t('pharmacy.review.suggestionsPlaceholder')} />
-            </div>
+            <FormField form={rv} name="suggestions" groupClass="pharm-form-group" label={t('pharmacy.review.suggestedModifications')} required>
+              {p => <textarea {...p} rows={2} value={suggestions} onChange={e => setSuggestions(e.target.value)}
+                placeholder={t('pharmacy.review.suggestionsPlaceholder')} />}
+            </FormField>
           )}
           {decision === 'approved' && (
             <div className="pharm-form-group">
@@ -238,18 +239,10 @@ export default function PrescriptionReviewModal({ prescription, pharmacyId, onCl
             </div>
           )}
 
-          {/* Submit blocker hints */}
-          {decision === 'approved' && !allChecked && (
-            <div className="si-1e49cacf">
-              ⚠️ {t('pharmacy.review.completeChecksFirst')}
-            </div>
-          )}
-
-          <p className="req-legend">* {t('common.requiredField')}</p>
+          <FormErrorSummary form={rv} />
           <div className="pharm-modal-actions">
             <button type="button" className="module-btn" onClick={onClose}>{t('common.cancel')}</button>
-            <button type="submit" className="module-btn primary" disabled={saving || !canSubmit}
-              title={!canSubmit ? (decision === 'approved' ? t('pharmacy.review.completeChecksFirst') : t('pharmacy.review.provideReason')) : ''}>
+            <button type="submit" className="module-btn primary" disabled={saving}>
               {saving ? `⏳ ${t('common.saving')}` : t('pharmacy.review.submit')}
             </button>
           </div>

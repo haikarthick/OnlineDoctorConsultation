@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, chosen, minLength, isBlank, type FormErrors, type FormSchema, type Rule } from '../../forms'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
@@ -29,20 +30,26 @@ const RULES: Array<{ key: string; kind: 'number' | 'onoff'; min?: number; max?: 
 const ruleId = (key: string) => key.replace(/^farm\./, '').replace(/\./g, '_')
 
 /** Six boxes, English first and required; the others are shown to readers of that language when filled in. */
-const LangBoxes: React.FC<{ value: Texts; onChange: (v: Texts) => void; label: string; long?: boolean; idPrefix: string }> = ({ value, onChange, label, long, idPrefix }) => {
+const LangBoxes: React.FC<{ value: Texts; onChange: (v: Texts) => void; label: string; long?: boolean; idPrefix: string; form?: FormErrors; name?: string }> = ({ value, onChange, label, long, idPrefix, form, name }) => {
   const { t } = useTranslation()
   return (
     <fieldset className="form-group">
       <legend>{label}</legend>
       <div className="fd-langs">
-        {LANGS.map(l => (
+        {LANGS.map(l => (form && name && l === 'en' ? (
+          <FormField key={l} form={form} name={name} groupClass="fd-lang" label={LANG_NAME[l]} required>
+            {p => long
+              ? <textarea {...p} rows={3} value={value[l] || ''} onChange={e => onChange({ ...value, [l]: e.target.value })} />
+              : <input {...p} value={value[l] || ''} onChange={e => onChange({ ...value, [l]: e.target.value })} />}
+          </FormField>
+        ) : (
           <div key={l}>
             <label htmlFor={`${idPrefix}-${l}`}>{LANG_NAME[l]}{l === 'en' ? ' *' : ''}</label>
             {long
-              ? <textarea id={`${idPrefix}-${l}`} rows={3} required={l === 'en'} value={value[l] || ''} onChange={e => onChange({ ...value, [l]: e.target.value })} />
-              : <input id={`${idPrefix}-${l}`} required={l === 'en'} value={value[l] || ''} onChange={e => onChange({ ...value, [l]: e.target.value })} />}
+              ? <textarea id={`${idPrefix}-${l}`} rows={3} value={value[l] || ''} onChange={e => onChange({ ...value, [l]: e.target.value })} />
+              : <input id={`${idPrefix}-${l}`} value={value[l] || ''} onChange={e => onChange({ ...value, [l]: e.target.value })} />}
           </div>
-        ))}
+        )))}
       </div>
       <p className="fd-hint">{t('farmAdvice.langHint')}</p>
     </fieldset>
@@ -150,9 +157,16 @@ const FodderTab: React.FC<{ states: StatePlace[] }> = ({ states }) => {
   }, [])
 
   const monthLabel = (m: number) => new Date(Date.UTC(2000, m - 1, 1)).toLocaleDateString(lang, { month: 'long', timeZone: 'UTC' })
+  const fodderSchema: FormSchema = {
+    ingredientId: { label: t('farmAdvice.fodder.feed'), id: 'fodder-feed', rules: [chosen(t('farmAdvice.fodder.feed'))] },
+    noteEn: { label: t('farmAdvice.fodder.note'), id: 'fodder-note-en', rules: [required(t('farmAdvice.fodder.note'))] },
+    source: { label: t('farmAdvice.source'), id: 'fodder-source', rules: [required(t('farmAdvice.source')), minLength(t('farmAdvice.source'), 3)] },
+  }
+  const checks = useFormErrors(fodderSchema, { ...form, noteEn: notes.en || '' })
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!stateCode) return
+    if (!checks.validate()) return
     setSaveError(''); setBusy(true)
     try {
       await apiService.adminAddFodder({ stateCode, month: Number(form.month), action: form.action, ingredientId: form.ingredientId, season: form.season || null, notes, source: form.source })
@@ -199,7 +213,8 @@ const FodderTab: React.FC<{ states: StatePlace[] }> = ({ states }) => {
       )}
 
       <BottomSheet open={adding} title={t('farmAdvice.fodder.add')} onClose={() => setAdding(false)}>
-        <form onSubmit={submit}>
+        <form onSubmit={submit} noValidate>
+          <RequiredLegend />
           <p className="fd-hint">{t('farmAdvice.fodder.forState', { state: placeName(states.find(s => s.code === stateCode), lang) })}</p>
           <div className="form-group">
             <label htmlFor="fodder-month">{t('farmAdvice.fodder.month')} *</label>
@@ -209,13 +224,14 @@ const FodderTab: React.FC<{ states: StatePlace[] }> = ({ states }) => {
           </div>
           <ChipSelect label={t('farmAdvice.fodder.action')} variant="segmented" value={form.action} onChange={v => setForm({ ...form, action: v as 'sow' | 'buy' })}
             options={[{ value: 'sow', label: t('fodder.sow') }, { value: 'buy', label: t('fodder.buy') }]} />
-          <div className="form-group">
-            <label htmlFor="fodder-feed">{t('farmAdvice.fodder.feed')} *</label>
-            <select id="fodder-feed" required value={form.ingredientId} onChange={e => setForm({ ...form, ingredientId: e.target.value })}>
+          <FormField form={checks} name="ingredientId" label={t('farmAdvice.fodder.feed')} required>
+            {p => (
+            <select {...p} value={form.ingredientId} onChange={e => setForm({ ...form, ingredientId: e.target.value })}>
               <option value="">{t('common.selectOption')}</option>
               {foods.map(f => <option key={f.id} value={f.id}>{resolveLabel(f as never, t) || f.label}</option>)}
             </select>
-          </div>
+            )}
+          </FormField>
           <div className="form-group">
             <label htmlFor="fodder-season">{t('farmAdvice.fodder.season')}</label>
             <select id="fodder-season" value={form.season} onChange={e => setForm({ ...form, season: e.target.value })}>
@@ -223,11 +239,11 @@ const FodderTab: React.FC<{ states: StatePlace[] }> = ({ states }) => {
               {['kharif', 'rabi', 'zaid', 'other'].map(s => <option key={s} value={s}>{t('fodder.seasons.' + s)}</option>)}
             </select>
           </div>
-          <LangBoxes idPrefix="fodder-note" label={t('farmAdvice.fodder.note')} value={notes} onChange={setNotes} long />
-          <div className="form-group">
-            <label htmlFor="fodder-source">{t('farmAdvice.source')} *</label>
-            <input id="fodder-source" required minLength={3} value={form.source} onChange={e => setForm({ ...form, source: e.target.value })} placeholder={t('farmAdvice.sourcePlaceholder')} />
-          </div>
+          <LangBoxes idPrefix="fodder-note" label={t('farmAdvice.fodder.note')} value={notes} onChange={setNotes} long form={checks} name="noteEn" />
+          <FormField form={checks} name="source" label={t('farmAdvice.source')} required>
+            {p => <input {...p} value={form.source} onChange={e => setForm({ ...form, source: e.target.value })} placeholder={t('farmAdvice.sourcePlaceholder')} />}
+          </FormField>
+          <FormErrorSummary form={checks} />
           {saveError && <div className="alert alert-error" role="alert">{saveError}</div>}
           <button type="submit" className="btn btn-primary" disabled={busy}>{t('common.save')}</button>
         </form>
@@ -272,8 +288,21 @@ const OutbreaksTab: React.FC = () => {
   }
   const toggleSpecies = (code: string) => setForm(f => ({ ...f, speciesCodes: f.speciesCodes.includes(code) ? f.speciesCodes.filter(c => c !== code) : [...f.speciesCodes, code] }))
 
+  const needPlace: Rule = v => (editing !== 'new' || !isBlank(v) ? null : { key: 'forms.choose', params: { field: t('places.state') } })
+  const needDistrict: Rule = v => (editing !== 'new' || !isBlank(v) ? null : { key: 'forms.choose', params: { field: t('places.district') } })
+  const advSchema: FormSchema = {
+    stateCode: { label: t('places.state'), id: 'advice-place-state', rules: [needPlace] },
+    districtCode: { label: t('places.district'), id: 'advice-place-district', rules: [needDistrict] },
+    titleEn: { label: t('farmAdvice.outbreaks.titleLabel'), id: 'advice-title-en', rules: [required(t('farmAdvice.outbreaks.titleLabel'))] },
+    actionEn: { label: t('farmAdvice.outbreaks.actionLabel'), id: 'advice-action-en', rules: [required(t('farmAdvice.outbreaks.actionLabel'))] },
+    source: { label: t('farmAdvice.source'), id: 'advice-source', rules: [required(t('farmAdvice.source')), minLength(t('farmAdvice.source'), 3)] },
+    sourceDate: { label: t('farmAdvice.outbreaks.sourceDate'), id: 'advice-source-date', rules: [required(t('farmAdvice.outbreaks.sourceDate'))] },
+    validUntil: { label: t('farmAdvice.outbreaks.validUntil'), id: 'advice-until', rules: [required(t('farmAdvice.outbreaks.validUntil'))] },
+  }
+  const checks = useFormErrors(advSchema, { ...form, titleEn: form.titles.en || '', actionEn: form.actions.en || '' })
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (!checks.validate()) return
     setSaveError(''); setBusy(true)
     try {
       const body = { speciesCodes: form.speciesCodes, titles: form.titles, actions: form.actions, source: form.source,
@@ -321,9 +350,10 @@ const OutbreaksTab: React.FC = () => {
       ))}
 
       <BottomSheet open={!!editing} title={editing === 'new' ? t('farmAdvice.outbreaks.add') : t('farmAdvice.outbreaks.edit')} onClose={() => setEditing(null)}>
-        <form onSubmit={submit}>
+        <form onSubmit={submit} noValidate>
+          <RequiredLegend />
           {editing === 'new'
-            ? <PlacePicker idPrefix="advice-place" required stateCode={form.stateCode} districtCode={form.districtCode}
+            ? <PlacePicker idPrefix="advice-place" required form={checks} stateCode={form.stateCode} districtCode={form.districtCode}
                 onChange={p => setForm(f => ({ ...f, stateCode: p.stateCode, districtCode: p.districtCode }))} />
             : <p className="fd-hint">{t('farmAdvice.outbreaks.placeFixed', { district: (editing as DistrictAdvice | null)?.district || '' })}</p>}
           <fieldset className="form-group">
@@ -336,22 +366,20 @@ const OutbreaksTab: React.FC = () => {
             </div>
             <p className="fd-hint">{t('farmAdvice.outbreaks.animalsHint')}</p>
           </fieldset>
-          <LangBoxes idPrefix="advice-title" label={t('farmAdvice.outbreaks.titleLabel')} value={form.titles} onChange={v => setForm(f => ({ ...f, titles: v }))} />
-          <LangBoxes idPrefix="advice-action" label={t('farmAdvice.outbreaks.actionLabel')} value={form.actions} onChange={v => setForm(f => ({ ...f, actions: v }))} long />
+          <LangBoxes idPrefix="advice-title" label={t('farmAdvice.outbreaks.titleLabel')} value={form.titles} onChange={v => setForm(f => ({ ...f, titles: v }))} form={checks} name="titleEn" />
+          <LangBoxes idPrefix="advice-action" label={t('farmAdvice.outbreaks.actionLabel')} value={form.actions} onChange={v => setForm(f => ({ ...f, actions: v }))} long form={checks} name="actionEn" />
           <label className="fd-row"><input type="checkbox" checked={form.peopleRisk} onChange={e => setForm(f => ({ ...f, peopleRisk: e.target.checked }))} /> {t('farmAdvice.outbreaks.peopleRisk')}</label>
-          <div className="form-group">
-            <label htmlFor="advice-source">{t('farmAdvice.source')} *</label>
-            <input id="advice-source" required minLength={3} value={form.source} onChange={e => setForm(f => ({ ...f, source: e.target.value }))} placeholder={t('farmAdvice.sourcePlaceholder')} />
-          </div>
-          <div className="form-group">
-            <label htmlFor="advice-source-date">{t('farmAdvice.outbreaks.sourceDate')} *</label>
-            <input id="advice-source-date" type="date" required value={form.sourceDate} onChange={e => setForm(f => ({ ...f, sourceDate: e.target.value }))} />
-          </div>
-          <div className="form-group">
-            <label htmlFor="advice-until">{t('farmAdvice.outbreaks.validUntil')} *</label>
-            <input id="advice-until" type="date" required value={form.validUntil} onChange={e => setForm(f => ({ ...f, validUntil: e.target.value }))} />
-          </div>
+          <FormField form={checks} name="source" label={t('farmAdvice.source')} required>
+            {p => <input {...p} value={form.source} onChange={e => setForm(f => ({ ...f, source: e.target.value }))} placeholder={t('farmAdvice.sourcePlaceholder')} />}
+          </FormField>
+          <FormField form={checks} name="sourceDate" label={t('farmAdvice.outbreaks.sourceDate')} required>
+            {p => <input {...p} type="date" value={form.sourceDate} onChange={e => setForm(f => ({ ...f, sourceDate: e.target.value }))} />}
+          </FormField>
+          <FormField form={checks} name="validUntil" label={t('farmAdvice.outbreaks.validUntil')} required>
+            {p => <input {...p} type="date" value={form.validUntil} onChange={e => setForm(f => ({ ...f, validUntil: e.target.value }))} />}
+          </FormField>
           <p className="fd-hint">{t('farmAdvice.outbreaks.neverDiagnose')}</p>
+          <FormErrorSummary form={checks} />
           {saveError && <div className="alert alert-error" role="alert">{saveError}</div>}
           <button type="submit" className="btn btn-primary" disabled={busy}>{editing === 'new' ? t('farmAdvice.outbreaks.publish') : t('common.save')}</button>
         </form>

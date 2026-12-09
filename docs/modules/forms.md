@@ -30,9 +30,19 @@ A server refusal about one field: `form.setServerError('email', userMessage(err)
 | Which server code lands on which field | `frontend/src/forms/serverFields.ts` |
 | The 16px floor on phones | the FORMS ON A PHONE block at the end of `styles/modules.css` |
 
+## Two hooks, one behaviour
+- `useFormErrors(schema, values)` when the page keeps the values in state (almost every form).
+- `useFormDataErrors(schema)` when the inputs are not controlled and the page reads them with `new FormData(form)`:
+  `const { form, formProps, submit } = useFormDataErrors(schema)`, then `<form {...formProps} noValidate onSubmit={submit(handler)}>`.
+  Write `noValidate` out in the tag as well: the guard looks for the word.
+- A control that is not a native input (a list picker, a star rating) gets an anchor: pass the props of `FormField` to
+  its search box (`fieldProps` on `SearchSelect`, `NetworkPatientPicker`, `PlacePicker`) or put `id`, `aria-invalid` and
+  `aria-describedby` on a `div` with `tabIndex={-1}` around it.
+- A field that exists only for one choice (opening hours for a custom-hours day) gets a rule that checks the other value
+  and passes when the field is not shown; the check runs for every schema key even when its field is hidden.
+
 ## Moving an old screen over (WP-12)
-Convert the form, then run `UPDATE_FORMS_ALLOWLIST=1 npx vitest run src/guards/formsPattern.guard.test.ts` so its
-entry leaves `formsPattern.allowlist.json` (the guard fails until you do). Keep existing element ids (tests use them).
+A new screen starts on the pattern. Never add a file to `formsPattern.allowlist.json`.
 
 ## Open decisions for the owner
 - The server accepts only English letters in first and last names (`registerSchema`, messages VAL_FIRST_NAME_LETTERS). A farmer

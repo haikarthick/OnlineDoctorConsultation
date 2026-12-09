@@ -8,6 +8,7 @@ import { useScrollToForm } from '../hooks/useScrollToForm'
 import FarmComparison from '../components/nutrition/FarmComparison'
 
 import { userMessage } from '../utils/userMessage'
+import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, positiveNumber, type FormSchema } from '../forms'
 import { businessToday } from '../utils/businessDate'
 const TYPE_COLORS: Record<string, string> = { income: '#22c55e', expense: '#ef4444' }
 
@@ -66,9 +67,16 @@ const FinancialAnalytics: React.FC = () => {
 
   useEffect(() => { fetchData() }, [selectedEnterpriseId])
 
+  const schema: FormSchema = {
+    amount: { label: t('financialAnalytics.form.amount'), rules: [required(t('financialAnalytics.form.amount')), positiveNumber(t('financialAnalytics.form.amount'))] },
+    transactionDate: { label: t('financialAnalytics.form.date'), rules: [required(t('financialAnalytics.form.date'))] },
+  }
+  const checks = useFormErrors(schema, formData)
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError(''); setSuccessMsg('')
+    if (!checks.validate()) return
     const payload: Record<string, unknown> = {
       enterpriseId: selectedEnterpriseId,
       ...formData,
@@ -143,7 +151,8 @@ const FinancialAnalytics: React.FC = () => {
           {showForm && <div className="edit-form-overlay" onClick={() => { setShowForm(false); setEditingId(null) }} />}
           {showForm && (
             <div ref={formRef} className="edit-form-panel">
-            <form className="module-form" onSubmit={handleSubmit}>
+            <form className="module-form" onSubmit={handleSubmit} noValidate>
+              <RequiredLegend />
               <h3>{editingId ? t('financialAnalytics.form.editTitle') : t('financialAnalytics.form.createTitle')}</h3>
               <div className="form-grid">
                 <div className="form-group">
@@ -160,14 +169,12 @@ const FinancialAnalytics: React.FC = () => {
                   </select>
                   {formData.recordType === 'expense' && <p className="module-hint">{t('financialAnalytics.form.feedHint')}</p>}
                 </div>
-                <div className="form-group">
-                  <label>{t('financialAnalytics.form.amount')}</label>
-                  <input type="number" inputMode="decimal" step="0.01" required value={formData.amount} onChange={e => setFormData({ ...formData, amount: e.target.value })} />
-                </div>
-                <div className="form-group">
-                  <label>{t('financialAnalytics.form.date')}</label>
-                  <input type="date" required value={formData.transactionDate} onChange={e => setFormData({ ...formData, transactionDate: e.target.value })} />
-                </div>
+                <FormField form={checks} name="amount" label={t('financialAnalytics.form.amount')} required>
+                  {p => <input {...p} type="number" inputMode="decimal" step="0.01" value={formData.amount} onChange={e => setFormData({ ...formData, amount: e.target.value })} />}
+                </FormField>
+                <FormField form={checks} name="transactionDate" label={t('financialAnalytics.form.date')} required>
+                  {p => <input {...p} type="date" value={formData.transactionDate} onChange={e => setFormData({ ...formData, transactionDate: e.target.value })} />}
+                </FormField>
                 <div className="form-group">
                   <label>{t('financialAnalytics.form.description')}</label>
                   <input value={formData.description} onChange={e => setFormData({ ...formData, description: e.target.value })} />
@@ -181,6 +188,7 @@ const FinancialAnalytics: React.FC = () => {
                 <label>{t('financialAnalytics.form.notes')}</label>
                 <textarea rows={2} value={formData.notes} onChange={e => setFormData({ ...formData, notes: e.target.value })} />
               </div>
+              <FormErrorSummary form={checks} />
               <div className="form-actions">
                 <button type="submit" className="btn btn-primary">{editingId ? t('common.update') : t('financialAnalytics.addRecord')}</button>
                 <button type="button" className="btn btn-secondary" onClick={() => { setShowForm(false); setEditingId(null) }}>{t('common.cancel')}</button>

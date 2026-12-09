@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
+import { FormField, type FormErrors } from '../../forms'
 import type { Place, StatePlace, DistrictPlace } from '../../services/api/modules/farmData'
 import './farmData.css'
 
@@ -39,7 +40,9 @@ export const PlacePicker: React.FC<{
   withDistrict?: boolean
   required?: boolean
   idPrefix?: string
-}> = ({ stateCode, districtCode, onChange, withDistrict = true, required = false, idPrefix = 'place' }) => {
+  /** The page's form checks: when given, the state and district are fields named `stateCode` and `districtCode` there (shared forms pattern). */
+  form?: FormErrors
+}> = ({ stateCode, districtCode, onChange, withDistrict = true, required = false, idPrefix = 'place', form }) => {
   const { t, i18n } = useTranslation()
   const [states, setStates] = useState<StatePlace[]>([])
   const [districts, setDistricts] = useState<DistrictPlace[]>([])
@@ -69,24 +72,37 @@ export const PlacePicker: React.FC<{
     onChange({ stateCode, districtCode: code, state: s?.name || '', district: d?.name || '' })
   }
 
+  const stateSelect = (extra?: object) => (
+    <select {...extra} id={`${idPrefix}-state`} required={required && !form} value={stateCode ?? ''} onChange={e => pickState(e.target.value ? Number(e.target.value) : null)}>
+      <option value="">{t('places.chooseState')}</option>
+      {states.map(s => <option key={s.code} value={s.code}>{placeName(s, lang)}</option>)}
+    </select>
+  )
+  const districtSelect = (extra?: object) => (
+    <select {...extra} id={`${idPrefix}-district`} required={required && !form} disabled={!stateCode} value={districtCode ?? ''} onChange={e => pickDistrict(e.target.value ? Number(e.target.value) : null)}>
+      <option value="">{stateCode ? t('places.chooseDistrict') : t('places.stateFirst')}</option>
+      {districts.map(d => <option key={d.code} value={d.code}>{placeName(d, lang)}</option>)}
+    </select>
+  )
+
   return (
     <>
-      <div className="form-group">
-        <label htmlFor={`${idPrefix}-state`}>{t('places.state')}{required ? ' *' : ''}</label>
-        <select id={`${idPrefix}-state`} required={required} value={stateCode ?? ''} onChange={e => pickState(e.target.value ? Number(e.target.value) : null)}>
-          <option value="">{t('places.chooseState')}</option>
-          {states.map(s => <option key={s.code} value={s.code}>{placeName(s, lang)}</option>)}
-        </select>
-      </div>
-      {withDistrict && (
+      {form ? (
+        <FormField form={form} name="stateCode" label={t('places.state')} required={required}>{p => stateSelect(p)}</FormField>
+      ) : (
         <div className="form-group">
-          <label htmlFor={`${idPrefix}-district`}>{t('places.district')}{required ? ' *' : ''}</label>
-          <select id={`${idPrefix}-district`} required={required} disabled={!stateCode} value={districtCode ?? ''} onChange={e => pickDistrict(e.target.value ? Number(e.target.value) : null)}>
-            <option value="">{stateCode ? t('places.chooseDistrict') : t('places.stateFirst')}</option>
-            {districts.map(d => <option key={d.code} value={d.code}>{placeName(d, lang)}</option>)}
-          </select>
+          <label htmlFor={`${idPrefix}-state`}>{t('places.state')}{required ? ' *' : ''}</label>
+          {stateSelect()}
         </div>
       )}
+      {withDistrict && (form ? (
+        <FormField form={form} name="districtCode" label={t('places.district')} required={required}>{p => districtSelect(p)}</FormField>
+      ) : (
+        <div className="form-group">
+          <label htmlFor={`${idPrefix}-district`}>{t('places.district')}{required ? ' *' : ''}</label>
+          {districtSelect()}
+        </div>
+      ))}
       {loadFailed && <p className="fd-hint" role="status">{t('places.loadFailed')}</p>}
     </>
   )

@@ -1,182 +1,382 @@
 {
-  "components/consultationRoom/ReferralModal.tsx": {
+  "components/admin/WalletWithdrawalsQueue.tsx": {
     "deadSubmit": 0,
-    "noValidate": 1
+    "deadAction": 1,
+    "noValidate": 0
   },
-  "components/hospitalNetwork/CreateBranchHospitalModal.tsx": {
-    "deadSubmit": 1,
-    "noValidate": 1
-  },
-  "components/hospitalNetwork/CreateReferralModal.tsx": {
+  "components/animalGroups/BatchCorrections.tsx": {
     "deadSubmit": 0,
-    "noValidate": 1
+    "deadAction": 2,
+    "noValidate": 0
   },
-  "components/hospitalNetwork/EditBranchHospitalModal.tsx": {
-    "deadSubmit": 1,
-    "noValidate": 1
-  },
-  "components/hospitalNetwork/LeaveRequestModal.tsx": {
+  "components/animalGroups/GroupCyclesSheet.tsx": {
     "deadSubmit": 0,
-    "noValidate": 1
+    "deadAction": 2,
+    "noValidate": 0
   },
-  "components/hospitalNetwork/NetworkModal.tsx": {
+  "components/animalGroups/ShareGroupSheet.tsx": {
     "deadSubmit": 0,
-    "noValidate": 1
+    "deadAction": 1,
+    "noValidate": 0
   },
-  "components/hospitalNetwork/StartTransferModal.tsx": {
+  "components/bookConsultation/Step1SelectDoctor.tsx": {
     "deadSubmit": 0,
-    "noValidate": 1
+    "deadAction": 1,
+    "noValidate": 0
   },
-  "components/hospitalNetwork/WalkInInviteModal.tsx": {
+  "components/bookConsultation/Step2ChooseTime.tsx": {
     "deadSubmit": 0,
-    "noValidate": 1
+    "deadAction": 1,
+    "noValidate": 0
   },
-  "components/hospitalNetwork/WalkInRegisterModal.tsx": {
+  "components/bookConsultation/Step3Details.tsx": {
     "deadSubmit": 0,
-    "noValidate": 1
+    "deadAction": 1,
+    "noValidate": 0
   },
-  "components/manageSchedule/BlockModal.tsx": {
+  "components/certificateWriter/Step1AnimalAndType.tsx": {
     "deadSubmit": 0,
-    "noValidate": 1
+    "deadAction": 1,
+    "noValidate": 0
   },
-  "components/manageSchedule/OverrideModal.tsx": {
+  "components/certificateWriter/Step3Review.tsx": {
     "deadSubmit": 0,
-    "noValidate": 1
+    "deadAction": 1,
+    "noValidate": 0
   },
-  "components/manageSchedule/ScheduleFormModal.tsx": {
+  "components/consultations/CancelBookingModal.tsx": {
     "deadSubmit": 0,
-    "noValidate": 1
+    "deadAction": 1,
+    "noValidate": 0
   },
-  "components/manageSchedule/VacationModal.tsx": {
+  "components/consultations/RescheduleModal.tsx": {
     "deadSubmit": 0,
-    "noValidate": 1
+    "deadAction": 1,
+    "noValidate": 0
   },
-  "components/vetHospitalManage/AddEditDepartmentModal.tsx": {
+  "components/farmRecords/RecordEntrySheet.tsx": {
     "deadSubmit": 0,
-    "noValidate": 1
+    "deadAction": 1,
+    "noValidate": 0
   },
-  "components/vetHospitalManage/AddEditDoctorModal.tsx": {
+  "components/grooming/EditServiceSheet.tsx": {
     "deadSubmit": 0,
-    "noValidate": 1
+    "deadAction": 1,
+    "noValidate": 0
   },
-  "components/vetHospitalManage/AddEditServiceModal.tsx": {
+  "components/hospitalNetwork/AddMemberModal.tsx": {
     "deadSubmit": 0,
-    "noValidate": 1
+    "deadAction": 1,
+    "noValidate": 0
   },
-  "components/vetHospitalManage/InviteDoctorModal.tsx": {
+  "components/hospitalNetwork/ComplianceExportModal.tsx": {
     "deadSubmit": 0,
-    "noValidate": 1
+    "deadAction": 1,
+    "noValidate": 0
   },
-  "components/vetHospitalManage/SettingsTab.tsx": {
+  "components/hospitalNetwork/InviteStaffModal.tsx": {
     "deadSubmit": 0,
-    "noValidate": 1
+    "deadAction": 1,
+    "noValidate": 0
   },
-  "pages/AcceptInvite.tsx": {
+  "components/hospitalNetwork/SharedGroupsPanel.tsx": {
     "deadSubmit": 0,
-    "noValidate": 1
+    "deadAction": 1,
+    "noValidate": 0
+  },
+  "components/marketplace/AdminReportsSubtab.tsx": {
+    "deadSubmit": 0,
+    "deadAction": 1,
+    "noValidate": 0
+  },
+  "components/marketplace/MessagesTab.tsx": {
+    "deadSubmit": 0,
+    "deadAction": 1,
+    "noValidate": 0
+  },
+  "components/marketplace/MyListingsTab.tsx": {
+    "deadSubmit": 0,
+    "deadAction": 1,
+    "noValidate": 0
+  },
+  "components/marketplace/ReportModal.tsx": {
+    "deadSubmit": 0,
+    "deadAction": 1,
+    "noValidate": 0
+  },
+  "components/marketplace/SellStep4Review.tsx": {
+    "deadSubmit": 0,
+    "deadAction": 1,
+    "noValidate": 0
+  },
+  "components/nutrition/BodyTab.tsx": {
+    "deadSubmit": 0,
+    "deadAction": 1,
+    "noValidate": 0
+  },
+  "components/nutrition/MissingFactsCard.tsx": {
+    "deadSubmit": 0,
+    "deadAction": 1,
+    "noValidate": 0
+  },
+  "components/nutrition/PlanBuilderSheet.tsx": {
+    "deadSubmit": 0,
+    "deadAction": 2,
+    "noValidate": 0
+  },
+  "components/nutrition/PlanVetActions.tsx": {
+    "deadSubmit": 0,
+    "deadAction": 1,
+    "noValidate": 0
+  },
+  "components/nutrition/TodayTab.tsx": {
+    "deadSubmit": 0,
+    "deadAction": 1,
+    "noValidate": 0
+  },
+  "components/PendingPolicyModal.tsx": {
+    "deadSubmit": 0,
+    "deadAction": 1,
+    "noValidate": 0
+  },
+  "components/recordCorrections/AddendaPanel.tsx": {
+    "deadSubmit": 0,
+    "deadAction": 1,
+    "noValidate": 0
+  },
+  "components/recordCorrections/MistakeAction.tsx": {
+    "deadSubmit": 0,
+    "deadAction": 1,
+    "noValidate": 0
+  },
+  "components/reviews/ReviewActions.tsx": {
+    "deadSubmit": 0,
+    "deadAction": 2,
+    "noValidate": 0
+  },
+  "components/settings/RoleChangeRequestPanel.tsx": {
+    "deadSubmit": 0,
+    "deadAction": 1,
+    "noValidate": 0
+  },
+  "components/supplyChain/ShareBatchSheet.tsx": {
+    "deadSubmit": 0,
+    "deadAction": 1,
+    "noValidate": 0
+  },
+  "components/systemSettings/EmailConfigCard.tsx": {
+    "deadSubmit": 0,
+    "deadAction": 1,
+    "noValidate": 0
+  },
+  "components/systemSettings/EmailTemplateEditModal.tsx": {
+    "deadSubmit": 0,
+    "deadAction": 1,
+    "noValidate": 0
+  },
+  "components/userManagement/FreezeAccountModal.tsx": {
+    "deadSubmit": 0,
+    "deadAction": 1,
+    "noValidate": 0
+  },
+  "components/userManagement/RejectRegistrationModal.tsx": {
+    "deadSubmit": 0,
+    "deadAction": 1,
+    "noValidate": 0
+  },
+  "components/userManagement/ResetPasswordModal.tsx": {
+    "deadSubmit": 0,
+    "deadAction": 1,
+    "noValidate": 0
+  },
+  "components/userManagement/RoleChangeModal.tsx": {
+    "deadSubmit": 0,
+    "deadAction": 1,
+    "noValidate": 0
+  },
+  "components/userManagement/RoleChangeRequestsTab.tsx": {
+    "deadSubmit": 0,
+    "deadAction": 1,
+    "noValidate": 0
+  },
+  "components/userManagement/SecondaryRolesModal.tsx": {
+    "deadSubmit": 0,
+    "deadAction": 1,
+    "noValidate": 0
+  },
+  "components/userManagement/SignOutEverywhereSheet.tsx": {
+    "deadSubmit": 0,
+    "deadAction": 1,
+    "noValidate": 0
+  },
+  "components/userManagement/SuspendAccountModal.tsx": {
+    "deadSubmit": 0,
+    "deadAction": 1,
+    "noValidate": 0
+  },
+  "components/vaccinationPassport/VaccinePlanPanel.tsx": {
+    "deadSubmit": 0,
+    "deadAction": 3,
+    "noValidate": 0
+  },
+  "components/vetHospitalManage/DocumentReviewModal.tsx": {
+    "deadSubmit": 0,
+    "deadAction": 1,
+    "noValidate": 0
+  },
+  "pages/admin/CertificateSettings.tsx": {
+    "deadSubmit": 0,
+    "deadAction": 2,
+    "noValidate": 0
+  },
+  "pages/admin/DisputeManagement.tsx": {
+    "deadSubmit": 0,
+    "deadAction": 1,
+    "noValidate": 0
   },
   "pages/admin/FarmAdviceAdmin.tsx": {
     "deadSubmit": 0,
-    "noValidate": 2
+    "deadAction": 1,
+    "noValidate": 0
   },
-  "pages/admin/HolidayManagement.tsx": {
+  "pages/admin/GroomingProvidersAdmin.tsx": {
     "deadSubmit": 0,
-    "noValidate": 1
+    "deadAction": 1,
+    "noValidate": 0
   },
-  "pages/admin/masterData/PlacesTab.tsx": {
+  "pages/admin/LegalPolicies.tsx": {
     "deadSubmit": 0,
-    "noValidate": 1
+    "deadAction": 1,
+    "noValidate": 0
   },
-  "pages/AlertCenter.tsx": {
+  "pages/admin/masterData/FarmMasterDataTabs.tsx": {
     "deadSubmit": 0,
-    "noValidate": 1
+    "deadAction": 2,
+    "noValidate": 0
   },
-  "pages/ComplianceDocs.tsx": {
+  "pages/admin/MasterDataManagement.tsx": {
     "deadSubmit": 0,
-    "noValidate": 1
+    "deadAction": 1,
+    "noValidate": 0
   },
-  "pages/DiseasePrediction.tsx": {
+  "pages/admin/NetworkSubscriptions.tsx": {
     "deadSubmit": 0,
-    "noValidate": 2
+    "deadAction": 1,
+    "noValidate": 0
   },
-  "pages/doctor/PrescriptionWriter.tsx": {
+  "pages/admin/Payables.tsx": {
     "deadSubmit": 0,
-    "noValidate": 1
+    "deadAction": 2,
+    "noValidate": 0
   },
-  "pages/FinancialAnalytics.tsx": {
+  "pages/admin/PrescriptionSettings.tsx": {
     "deadSubmit": 0,
-    "noValidate": 1
+    "deadAction": 2,
+    "noValidate": 0
   },
-  "pages/GenomicLineage.tsx": {
+  "pages/admin/Settlements.tsx": {
     "deadSubmit": 0,
-    "noValidate": 2
+    "deadAction": 3,
+    "noValidate": 0
   },
-  "pages/HealthAnalytics.tsx": {
+  "pages/admin/SmsSettings.tsx": {
     "deadSubmit": 0,
-    "noValidate": 1
+    "deadAction": 1,
+    "noValidate": 0
+  },
+  "pages/admin/VetHospitalAdmin.tsx": {
+    "deadSubmit": 0,
+    "deadAction": 1,
+    "noValidate": 0
+  },
+  "pages/AICopilot.tsx": {
+    "deadSubmit": 0,
+    "deadAction": 2,
+    "noValidate": 0
+  },
+  "pages/DigitalTwin.tsx": {
+    "deadSubmit": 0,
+    "deadAction": 2,
+    "noValidate": 0
+  },
+  "pages/doctor/Prescriptions.tsx": {
+    "deadSubmit": 0,
+    "deadAction": 1,
+    "noValidate": 0
+  },
+  "pages/doctor/VetEarnings.tsx": {
+    "deadSubmit": 0,
+    "deadAction": 1,
+    "noValidate": 0
+  },
+  "pages/FeedInventory.tsx": {
+    "deadSubmit": 0,
+    "deadAction": 2,
+    "noValidate": 0
+  },
+  "pages/grooming/BookGrooming.tsx": {
+    "deadSubmit": 0,
+    "deadAction": 1,
+    "noValidate": 0
+  },
+  "pages/grooming/GroomingEarnings.tsx": {
+    "deadSubmit": 0,
+    "deadAction": 1,
+    "noValidate": 0
+  },
+  "pages/grooming/GroomingOrdersBoard.tsx": {
+    "deadSubmit": 0,
+    "deadAction": 1,
+    "noValidate": 0
+  },
+  "pages/grooming/GroomingProvider.tsx": {
+    "deadSubmit": 0,
+    "deadAction": 1,
+    "noValidate": 0
+  },
+  "pages/grooming/MyGroomingOrders.tsx": {
+    "deadSubmit": 0,
+    "deadAction": 1,
+    "noValidate": 0
+  },
+  "pages/HospitalBooking.tsx": {
+    "deadSubmit": 0,
+    "deadAction": 2,
+    "noValidate": 0
+  },
+  "pages/hospitalnetwork/NetworkRoleMatrix.tsx": {
+    "deadSubmit": 0,
+    "deadAction": 1,
+    "noValidate": 0
   },
   "pages/IoTSensors.tsx": {
     "deadSubmit": 0,
-    "noValidate": 2
+    "deadAction": 2,
+    "noValidate": 0
   },
-  "pages/petowner/WriteReview.tsx": {
+  "pages/MovementLog.tsx": {
     "deadSubmit": 0,
-    "noValidate": 1
+    "deadAction": 2,
+    "noValidate": 0
   },
-  "pages/pharmacy/DispensingModal.tsx": {
-    "deadSubmit": 1,
-    "noValidate": 1
-  },
-  "pages/pharmacy/MedicationCatalog.tsx": {
+  "pages/Notifications.tsx": {
     "deadSubmit": 0,
-    "noValidate": 1
+    "deadAction": 1,
+    "noValidate": 0
   },
-  "pages/pharmacy/MedicationTransfers.tsx": {
+  "pages/Referrals.tsx": {
     "deadSubmit": 0,
-    "noValidate": 1
+    "deadAction": 2,
+    "noValidate": 0
   },
-  "pages/pharmacy/PharmacyCreateModal.tsx": {
+  "pages/Sustainability.tsx": {
     "deadSubmit": 0,
-    "noValidate": 1
+    "deadAction": 2,
+    "noValidate": 0
   },
-  "pages/pharmacy/PharmacyInventory.tsx": {
-    "deadSubmit": 1,
-    "noValidate": 1
-  },
-  "pages/pharmacy/PharmacySettings.tsx": {
+  "pages/VetCertificates.tsx": {
     "deadSubmit": 0,
-    "noValidate": 1
-  },
-  "pages/pharmacy/PharmacySuppliers.tsx": {
-    "deadSubmit": 0,
-    "noValidate": 1
-  },
-  "pages/pharmacy/PrescriptionReviewModal.tsx": {
-    "deadSubmit": 1,
-    "noValidate": 1
-  },
-  "pages/pharmacy/ReorderRequestModal.tsx": {
-    "deadSubmit": 1,
-    "noValidate": 1
-  },
-  "pages/pharmacy/StockAdjustmentModal.tsx": {
-    "deadSubmit": 0,
-    "noValidate": 1
-  },
-  "pages/ReportBuilder.tsx": {
-    "deadSubmit": 0,
-    "noValidate": 2
-  },
-  "pages/SupplyChain.tsx": {
-    "deadSubmit": 0,
-    "noValidate": 2
-  },
-  "pages/VetHospitals.tsx": {
-    "deadSubmit": 0,
-    "noValidate": 2
-  },
-  "pages/Workforce.tsx": {
-    "deadSubmit": 0,
-    "noValidate": 2
+    "deadAction": 1,
+    "noValidate": 0
   }
 }

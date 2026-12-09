@@ -8,6 +8,8 @@ export interface NetworkPatient {
 }
 
 export interface NetworkPatientPickerProps {
+  /** id, blur and aria attributes from a FormField, put on the search box (shared forms pattern). */
+  fieldProps?: Partial<import('../../forms').FieldInputProps>
   networkId: string
   patient: NetworkPatient | null
   /** null = the person pressed "change". */
@@ -19,7 +21,7 @@ export interface NetworkPatientPickerProps {
  * Choose one of the network's own patients by the pet's or owner's name. The ONE patient field for a transfer and for a
  * referral between the network's hospitals.
  */
-const NetworkPatientPicker: React.FC<NetworkPatientPickerProps> = ({ networkId, patient, onPick, t }) => {
+const NetworkPatientPicker: React.FC<NetworkPatientPickerProps> = ({ networkId, patient, onPick, t, fieldProps }) => {
   const [q, setQ] = useState('')
   const [results, setResults] = useState<NetworkPatient[]>([])
 
@@ -43,7 +45,7 @@ const NetworkPatientPicker: React.FC<NetworkPatientPickerProps> = ({ networkId, 
         </div>
       ) : (
         <>
-          <input className="module-input" value={q} onChange={e => setQ(e.target.value)} placeholder={t('hospitalNetworks.transfers.searchPlaceholder')} autoComplete="off" />
+          <input {...fieldProps} className="module-input" value={q} onChange={e => setQ(e.target.value)} placeholder={t('hospitalNetworks.transfers.searchPlaceholder')} autoComplete="off" />
           {q.trim().length >= 2 && results.length === 0 && <p className="hn-hint">{t('hospitalNetworks.transfers.noMatches')}</p>}
           {results.length > 0 && (
             <ul className="hn-pick-list">

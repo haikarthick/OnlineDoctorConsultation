@@ -36,7 +36,7 @@ export interface FormErrors {
   summary: SummaryItem[]
   idOf: (name: string) => string
   /** Check everything now; true when the form may be sent. On false the first bad field is in view and focused. */
-  validate: () => boolean
+  validate: (current?: Record<string, unknown>) => boolean
   /** Call when the person leaves a field. */
   blur: (name: string) => void
   /** Show the server's sentence on one field (cleared as soon as the person changes that field). */
@@ -69,10 +69,10 @@ export function useFormErrors(schema: FormSchema, values: Record<string, unknown
   const idOf = useCallback((name: string) => schema[name]?.id ?? `${base}-${name}`, [base, schema])
   const asText = (name: string) => String(values[name] ?? '')
 
-  const check = (name: string): string | undefined => {
+  const check = (name: string, now: Record<string, unknown> = values): string | undefined => {
     const spec = schema[name]
     if (!spec) return undefined
-    const e = firstError(spec.rules, asText(name), values)
+    const e = firstError(spec.rules, String(now[name] ?? ''), now)
     return e ? t(e.key, e.params as Record<string, unknown>) : undefined
   }
 
@@ -93,9 +93,10 @@ export function useFormErrors(schema: FormSchema, values: Record<string, unknown
 
   const jumpTo = useCallback((name: string) => focusField(idOf(name)), [idOf])
 
-  const validate = () => {
+  const validate = (current?: Record<string, unknown>) => {
     setSubmitted(true)
-    const bad = Object.keys(schema).filter(name => !!check(name))
+    const now = current ?? values
+    const bad = Object.keys(schema).filter(name => !!check(name, now))
     // a server sentence still showing for an unchanged value also blocks sending again
     const stuck = Object.keys(server).filter(name => schema[name] && server[name].value === asText(name))
     const first = Object.keys(schema).find(name => bad.includes(name) || stuck.includes(name))

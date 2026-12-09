@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, chosen, isBlank, type FormSchema, type Rule } from '../forms'
 import apiService from '../services/api'
 import './ModulePage.css'
 import { useScrollToForm } from '../hooks/useScrollToForm'
@@ -145,9 +146,24 @@ const IoTSensorPage: React.FC = () => {
     } catch { setReadings([]) }
   }
 
+  // a feed scale needs its feed, a pond thermometer needs its pond; other kinds never show those fields
+  const neededFor = (kind: string, label: string): Rule => (v, vals) => (vals.sensorType !== kind || !isBlank(v) ? null : { key: 'forms.choose', params: { field: label } })
+  const sensorSchema: FormSchema = {
+    sensorName: { label: t('iotSensors.sensorName'), rules: [required(t('iotSensors.sensorName'))] },
+    feedId: { label: t('devices.whichFeed'), id: 'dev-feed', rules: [neededFor('feed_scale', t('devices.whichFeed'))] },
+    groupId: { label: t('devices.whichPond'), id: 'dev-pond', rules: [neededFor('pond_thermometer', t('devices.whichPond'))] },
+  }
+  const sensorChecks = useFormErrors(sensorSchema, formData)
+  const readingSchema: FormSchema = {
+    sensorId: { label: t('iotSensors.sensor'), rules: [chosen(t('iotSensors.sensor'))] },
+    value: { label: t('iotSensors.value'), rules: [required(t('iotSensors.value')), (v: string) => (Number.isFinite(Number(v.trim())) ? null : { key: 'forms.required', params: { field: t('iotSensors.value') } })] },
+  }
+  const readingChecks = useFormErrors(readingSchema, readingForm)
+
   const handleCreateSensor = async (e: React.FormEvent) => {
     e.preventDefault()
     setError(''); setSuccessMsg('')
+    if (!sensorChecks.validate()) return
     try {
       await apiService.createSensor(selectedEnterpriseId, {
         enterpriseId: selectedEnterpriseId, sensorType: formData.sensorType,
@@ -173,6 +189,7 @@ const IoTSensorPage: React.FC = () => {
   const handleRecordReading = async (e: React.FormEvent) => {
     e.preventDefault()
     setError(''); setSuccessMsg('')
+    if (!readingChecks.validate()) return
     try {
       await apiService.recordSensorReading(selectedEnterpriseId, {
         enterpriseId: selectedEnterpriseId, sensorId: readingForm.sensorId,
@@ -314,7 +331,8 @@ const IoTSensorPage: React.FC = () => {
               {showForm && <div className="edit-form-overlay" onClick={() => { setShowForm(false) }} />}
               {showForm && (
                 <div ref={formRef} className="edit-form-panel">
-                <form className="module-form" onSubmit={handleCreateSensor}>
+                <form className="module-form" onSubmit={handleCreateSensor} noValidate>
+                  <RequiredLegend />
                   <div className="form-grid">
                     <div className="form-group"><label>{t('iotSensors.sensorType')} *</label>
                       <select value={formData.sensorType} onChange={e => setFormData({ ...formData, sensorType: e.target.value, unit: DEVICE_UNITS[e.target.value]?.[0] ?? (e.target.value === 'temperature' ? '°C' : ''), readingKind: 'per_reading' })}>
@@ -323,7 +341,9 @@ const IoTSensorPage: React.FC = () => {
                         ))}
                       </select>
                     </div>
-                    <div className="form-group"><label>{t('iotSensors.sensorName')} *</label><input required value={formData.sensorName} onChange={e => setFormData({ ...formData, sensorName: e.target.value })} /></div>
+                    <FormField form={sensorChecks} name="sensorName" label={t('iotSensors.sensorName')} required>
+                      {p => <input {...p} value={formData.sensorName} onChange={e => setFormData({ ...formData, sensorName: e.target.value })} />}
+                    </FormField>
                     <div className="form-group"><label>{t('iotSensors.serialNumber')}</label><input value={formData.serialNumber} onChange={e => setFormData({ ...formData, serialNumber: e.target.value })} /></div>
                     <div className="form-group"><label>{t('iotSensors.manufacturer')}</label><input value={formData.manufacturer} onChange={e => setFormData({ ...formData, manufacturer: e.target.value })} /></div>
                     <div className="form-group"><label htmlFor="dev-unit">{t('iotSensors.unit')}</label>
@@ -354,12 +374,14 @@ const IoTSensorPage: React.FC = () => {
                     )}
                     {formData.sensorType === 'feed_scale' && (
                       <>
-                        <div className="form-group"><label htmlFor="dev-feed">{t('devices.whichFeed')} *</label>
-                          <select id="dev-feed" required value={formData.feedId} onChange={e => setFormData({ ...formData, feedId: e.target.value })}>
+                        <FormField form={sensorChecks} name="feedId" label={t('devices.whichFeed')} required>
+                          {p => (
+                          <select {...p} value={formData.feedId} onChange={e => setFormData({ ...formData, feedId: e.target.value })}>
                             <option value="">{t('devices.noneChosen')}</option>
                             {feeds.map(f => <option key={f.id} value={f.id}>{f.feedName}</option>)}
                           </select>
-                        </div>
+                          )}
+                        </FormField>
                         <div className="form-group"><label htmlFor="dev-feed-group">{t('devices.feedForGroup')}</label>
                           <select id="dev-feed-group" value={formData.groupId} onChange={e => setFormData({ ...formData, groupId: e.target.value })}>
                             <option value="">{t('devices.wholeFarm')}</option>
@@ -369,12 +391,14 @@ const IoTSensorPage: React.FC = () => {
                       </>
                     )}
                     {formData.sensorType === 'pond_thermometer' && (
-                      <div className="form-group"><label htmlFor="dev-pond">{t('devices.whichPond')} *</label>
-                        <select id="dev-pond" required value={formData.groupId} onChange={e => setFormData({ ...formData, groupId: e.target.value })}>
+                      <FormField form={sensorChecks} name="groupId" label={t('devices.whichPond')} required>
+                        {p => (
+                        <select {...p} value={formData.groupId} onChange={e => setFormData({ ...formData, groupId: e.target.value })}>
                           <option value="">{t('devices.noneChosen')}</option>
                           {groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
                         </select>
-                      </div>
+                        )}
+                      </FormField>
                     )}
                     {formData.sensorType === 'milk_meter' && (
                       <div className="form-group"><label htmlFor="dev-kind">{t('devices.readingKind')}</label>
@@ -386,23 +410,30 @@ const IoTSensorPage: React.FC = () => {
                     )}
                   </div>
                   {isRecordDevice(formData.sensorType) && <p className="fd-hint">{t(formData.sensorType === 'pond_thermometer' ? 'devices.pondHint' : 'devices.recordsHint')}</p>}
+                  <FormErrorSummary form={sensorChecks} />
                   <button type="submit" className="btn-primary">{t('iotSensors.registerSensor')}</button>
                 </form>
                 </div>
               )}
 
               {showReadingForm && (
-                <form className="module-form" onSubmit={handleRecordReading}>
+                <form className="module-form" onSubmit={handleRecordReading} noValidate>
+                  <RequiredLegend />
                   <div className="form-grid">
-                    <div className="form-group"><label>{t('iotSensors.sensor')} *</label>
-                      <select required value={readingForm.sensorId} onChange={e => setReadingForm({ ...readingForm, sensorId: e.target.value })}>
+                    <FormField form={readingChecks} name="sensorId" label={t('iotSensors.sensor')} required>
+                      {p => (
+                      <select {...p} value={readingForm.sensorId} onChange={e => setReadingForm({ ...readingForm, sensorId: e.target.value })}>
                         <option value="">{t('iotSensors.selectSensor')}</option>
                         {sensors.filter(s => !isRecordDevice((s as any).sensor_type || s.sensorType)).map(s => <option key={s.id} value={s.id}>{(s as any).sensor_name || s.sensorName} ({(s as any).sensor_type || s.sensorType})</option>)}
                       </select>
-                    </div>
-                    <div className="form-group"><label>{t('iotSensors.value')} *</label><input required type="number" inputMode="decimal" step="0.01" value={readingForm.value} onChange={e => setReadingForm({ ...readingForm, value: e.target.value })} /></div>
+                      )}
+                    </FormField>
+                    <FormField form={readingChecks} name="value" label={t('iotSensors.value')} required>
+                      {p => <input {...p} type="number" inputMode="decimal" step="0.01" value={readingForm.value} onChange={e => setReadingForm({ ...readingForm, value: e.target.value })} />}
+                    </FormField>
                     <div className="form-group"><label>{t('iotSensors.unit')}</label><input value={readingForm.unit} onChange={e => setReadingForm({ ...readingForm, unit: e.target.value })} /></div>
                   </div>
+                  <FormErrorSummary form={readingChecks} />
                   <button type="submit" className="btn-primary">{t('iotSensors.recordReading')}</button>
                 </form>
               )}

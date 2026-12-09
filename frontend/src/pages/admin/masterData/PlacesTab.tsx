@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../../services/api'
+import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, isBlank, positiveNumber, type FormSchema, type Rule } from '../../../forms'
 import { userMessage } from '../../../utils/userMessage'
 import { BottomSheet } from '../../../components/mobile/BottomSheet'
 import type { DistrictPlace, Place, StatePlace } from '../../../services/api/modules/farmData'
@@ -24,6 +25,14 @@ const PlacesTab: React.FC<{ onError: (m: string) => void; onSuccess: (m: string)
   const [form, setForm] = useState<{ code: string; name: string } & Record<LabelKey, string>>({ code: '', name: '', labelHi: '', labelKn: '', labelMl: '', labelTa: '', labelTe: '' })
   const [busy, setBusy] = useState(false)
 
+  // the LGD code is asked only when a new district is added; renaming keeps the existing code
+  const codeNeeded: Rule = v => (editing?.row || !isBlank(v) ? null : { key: 'forms.required', params: { field: t('places.admin.lgdCode') } })
+  const schema: FormSchema = {
+    code: { label: t('places.admin.lgdCode'), id: 'place-code', rules: [codeNeeded, positiveNumber(t('places.admin.lgdCode'))] },
+    name: { label: t('places.admin.name'), id: 'place-name', rules: [required(t('places.admin.name'))] },
+  }
+  const checks = useFormErrors(schema, form)
+
   const loadStates = useCallback(() => {
     apiService.adminListStates().then(setStates).catch(err => onError(userMessage(err, 'common.errorLoading')))
   }, [onError])
@@ -44,6 +53,7 @@ const PlacesTab: React.FC<{ onError: (m: string) => void; onSuccess: (m: string)
   const save = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!editing) return
+    if (!checks.validate()) return
     setBusy(true)
     try {
       if (editing.row) await apiService.adminUpdatePlace(editing.kind, editing.row.code, { name: form.name.trim(), ...labels() })
@@ -102,18 +112,16 @@ const PlacesTab: React.FC<{ onError: (m: string) => void; onSuccess: (m: string)
       {stateCode ? rows('districts', districts) : rows('states', states)}
 
       <BottomSheet open={!!editing} title={editing?.row ? t('places.admin.editTitle', { name: editing.row.name }) : t('places.admin.addDistrict')} onClose={() => setEditing(null)}>
-        <form onSubmit={save}>
+        <form onSubmit={save} noValidate>
+          <RequiredLegend />
           {!editing?.row && (
-            <div className="form-group">
-              <label htmlFor="place-code">{t('places.admin.lgdCode')} *</label>
-              <input id="place-code" type="number" inputMode="numeric" required min={1} value={form.code} onChange={e => setForm({ ...form, code: e.target.value })} />
-              <p className="fd-hint">{t('places.admin.lgdHint')}</p>
-            </div>
+            <FormField form={checks} name="code" label={t('places.admin.lgdCode')} required hint={t('places.admin.lgdHint')}>
+              {p => <input {...p} type="number" inputMode="numeric" min={1} value={form.code} onChange={e => setForm({ ...form, code: e.target.value })} />}
+            </FormField>
           )}
-          <div className="form-group">
-            <label htmlFor="place-name">{t('places.admin.name')} *</label>
-            <input id="place-name" required maxLength={120} value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} />
-          </div>
+          <FormField form={checks} name="name" label={t('places.admin.name')} required>
+            {p => <input {...p} maxLength={120} value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} />}
+          </FormField>
           <div className="fd-langs">
             {LABELS.map(([k, name]) => (
               <div className="form-group" key={k}>
@@ -122,6 +130,7 @@ const PlacesTab: React.FC<{ onError: (m: string) => void; onSuccess: (m: string)
               </div>
             ))}
           </div>
+          <FormErrorSummary form={checks} />
           <button type="submit" className="module-btn primary" disabled={busy}>{t('common.save')}</button>
         </form>
       </BottomSheet>
