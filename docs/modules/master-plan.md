@@ -70,6 +70,18 @@ User journeys, awaiting the owner's approval before any build: `docs/modules/pha
 | TEC-13 | WP-10 | Defect (found 2026-12-04): creating a product batch has no medicine-withdrawal check (backend/src/services/SupplyChainService.ts createBatch), unlike sale, listing and milk or egg entries. Owner approved 2026-12-04. | Done |
 | TEC-11 | OG-03 | RENDER_DEPLOY_HOOK_DEV secret: owner parked it; set it only if Render auto-deploy of the dev service stalls. | Not started |
 
+## Backlog - nice to have (owner decision 2026-12-09: none of these blocks a screen or use case)
+Every screen and journey works without these. Reopen one only on the owner's word.
+| ID | Item | Why it can wait | Rows |
+|---|---|---|---|
+| BL-01 | Bolus (in-animal) sensor connectors | The device key already writes milk, feed and pond readings; a bolus is one more source. Needs the owner to name a real device and its data format. | NUT-250 |
+| BL-02 | Disease advice across district borders | Advice already shows for the farm's own district. Needs neighbour-district data and a rule. | NUT-243 |
+| BL-03 | Place names in push notifications in the person's language | Screens and the in-app list already use the reader's language; only the push text keeps the English place name. | NUT-231 |
+| BL-04 | FPO dashboard, insurance and lender sharing, government animal-ID, digital twin, federated learning | Owner said not now (OG-05). | NUT-246, NUT-247, NUT-248 |
+| BL-05 | Native-speaker review of Hindi, Tamil, Telugu, Malayalam, Kannada sentences | Text is complete and shown; review polishes wording. | TEC-01 / OG-04 |
+| BL-06 | Real Android phone hand-test (docs/PHONE_HANDTEST.md) | Phone layouts are covered by the browser sweep at phone size; a real device adds camera, offline and long-word checks. | TEC-04 |
+| BL-07 | Delete the empty stray file `e:\tmpnone` | Harmless; my delete was blocked. | - |
+
 ## Resume log (append one line per work session; newest last)
 - 2026-12-03: plan created from 96 open ledger rows (nutrition, withdrawal, orphans) plus 11 technical items. Orphan plan itself is complete (ORPH-136 moved to EN-01 by owner decision). Nothing in Phase 1 has been started; first package is WP-01.
 
