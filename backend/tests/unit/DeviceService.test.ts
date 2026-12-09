@@ -171,13 +171,18 @@ describe('watching devices (NUT-243)', () => {
   const shed = (over: Record<string, unknown> = {}) => sensor({ sensor_type: 'temperature', animal_id: null, unit: '°C', max_threshold: '40', ...over });
   it('a reading outside the safe range tells the farm once per episode, not once per reading', async () => {
     query.mockResolvedValueOnce({ rows: [shed()] }).mockResolvedValueOnce({ rows: [{ n: 0 }] }).mockResolvedValueOnce({ rows: [{ id: 'r1' }] }).mockResolvedValueOnce({ rowCount: 1 })
-      .mockResolvedValueOnce({ rows: [{ out_of_range_since: '2026-12-08T05:00:00Z' }] }).mockResolvedValueOnce({ rows: [{ id: 'u1' }] }).mockResolvedValueOnce({ rows: [] });
+      .mockResolvedValueOnce({ rows: [{ range_noted_at: '2026-12-08T05:00:00Z' }] }).mockResolvedValueOnce({ rows: [{ id: 'u1' }] }).mockResolvedValueOnce({ rows: [] });
     await DeviceService.intake(KEY, { value: 45 });
     expect(NotificationService.createNotification).toHaveBeenCalledTimes(1);
     // Still hot on the next reading: the episode is open, nobody is told again.
-    query.mockResolvedValueOnce({ rows: [shed({ out_of_range_since: '2026-12-08T05:00:00Z' })] }).mockResolvedValueOnce({ rows: [{ n: 0 }] }).mockResolvedValueOnce({ rows: [{ id: 'r2' }] }).mockResolvedValueOnce({ rowCount: 1 });
+    query.mockResolvedValueOnce({ rows: [shed({ out_of_range_since: '2026-12-08T05:00:00Z' })] }).mockResolvedValueOnce({ rows: [{ n: 0 }] }).mockResolvedValueOnce({ rows: [{ id: 'r2' }] }).mockResolvedValueOnce({ rowCount: 1 }).mockResolvedValueOnce({ rows: [] });
     await DeviceService.intake(KEY, { value: 46 });
     expect(NotificationService.createNotification).toHaveBeenCalledTimes(1);
+    // 24 hours later and still hot: told once more (the one UPDATE decides).
+    query.mockResolvedValueOnce({ rows: [shed({ out_of_range_since: '2026-12-08T05:00:00Z' })] }).mockResolvedValueOnce({ rows: [{ n: 0 }] }).mockResolvedValueOnce({ rows: [{ id: 'r3' }] }).mockResolvedValueOnce({ rowCount: 1 })
+      .mockResolvedValueOnce({ rows: [{ range_noted_at: '2026-12-09T05:00:00Z' }] }).mockResolvedValueOnce({ rows: [{ id: 'u1' }] }).mockResolvedValueOnce({ rows: [] });
+    await DeviceService.intake(KEY, { value: 47 });
+    expect(NotificationService.createNotification).toHaveBeenCalledTimes(2);
   });
   it('back inside the range ends the episode', async () => {
     query.mockResolvedValueOnce({ rows: [shed({ out_of_range_since: '2026-12-08T05:00:00Z' })] }).mockResolvedValueOnce({ rows: [{ n: 0 }] }).mockResolvedValueOnce({ rows: [{ id: 'r1' }] })
@@ -186,12 +191,12 @@ describe('watching devices (NUT-243)', () => {
     expect(query.mock.calls[4][0]).toMatch(/SET out_of_range_since = NULL/);
     expect(NotificationService.createNotification).not.toHaveBeenCalled();
   });
-  it('a quiet device is noted to the farm once a day, using the admin\'s quiet-days rule', async () => {
+  it('a quiet device is noted to the farm once per quiet spell, using the admin\'s quiet-days rule', async () => {
     (farmRule as jest.Mock).mockResolvedValue(2);
     query.mockResolvedValueOnce({ rows: [{ id: 's1', enterprise_id: 'e1', sensor_name: 'Parlour meter' }] }).mockResolvedValueOnce({ rows: [{ id: 'u1' }] }).mockResolvedValueOnce({ rows: [] });
     expect(await DeviceService.noteQuietDevices()).toBe(1);
     expect(query.mock.calls[0][1]).toEqual([2]);
-    expect(query.mock.calls[0][0]).toMatch(/quiet_noted_on IS NULL OR s\.quiet_noted_on < app_today\(\)/);
+    expect(query.mock.calls[0][0]).toMatch(/quiet_noted_on IS NULL OR s\.quiet_noted_on <= \(COALESCE\(s\.last_reading_at/);
     expect(NotificationService.createNotification).toHaveBeenCalledTimes(1);
   });
   it('nothing is noted while device intake is switched off', async () => {

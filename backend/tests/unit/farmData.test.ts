@@ -76,6 +76,17 @@ describe('Places (NUT-230, NUT-231)', () => {
     query.mockResolvedValueOnce({ rows: [{ name: 'Tamil Nadu' }] }).mockResolvedValueOnce({ rows: [{ name: 'Erode' }] });
     expect(await PlacesService.resolve(33, 569)).toEqual({ stateCode: 33, state: 'Tamil Nadu', districtCode: 569, district: 'Erode' });
   });
+  it('renaming a district renames it on farms AND on existing marketplace listings', async () => {
+    query
+      .mockResolvedValueOnce({ rows: [{ name: 'Erode', state_code: 33 }] })   // old name
+      .mockResolvedValueOnce({ rowCount: 1, rows: [] })                        // the update
+      .mockResolvedValueOnce({ rows: [] })                                     // farms
+      .mockResolvedValueOnce({ rows: [{ name: 'Tamil Nadu' }] })               // state name
+      .mockResolvedValueOnce({ rows: [] });                                    // listings
+    await PlacesService.updatePlace('district', 569, { name: 'Erode Dist' });
+    const listings = query.mock.calls.find(c => /UPDATE marketplace_listings SET district/.test(c[0]));
+    expect(listings?.[1]).toEqual(['Erode Dist', 'Erode', 'Tamil Nadu']);
+  });
   it('a cleared place is saved as empty', async () => {
     expect(await PlacesService.resolve(null, null)).toEqual({ stateCode: null, state: null, districtCode: null, district: null });
   });
@@ -84,6 +95,7 @@ describe('Places (NUT-230, NUT-231)', () => {
 describe('Bag barcode (NUT-238, NUT-239)', () => {
   it('keeps codes in one shape and refuses what is not a bag code', () => {
     expect(cleanBarcode(' 8901 2345 6789 ')).toBe('890123456789');
+    expect(cleanBarcode('https://x.in/p/AB-12')).toBe('HTTPS://X.IN/P/AB-12');
     expect(cleanBarcode('')).toBeNull();
     expect(cleanBarcode(undefined)).toBeUndefined();
     expect(codeOfSync(() => cleanBarcode('<script>'))).toBe('FM_BARCODE_FORMAT');

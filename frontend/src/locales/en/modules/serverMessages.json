@@ -666,6 +666,7 @@
     "DEVICE_UNIT": "Choose the unit this device sends from the list: {{units}}.",
     "DEVICE_MILK_NOT_HERE": "Milk is recorded only for an animal or group that gives milk. Choose a milking animal or herd.",
     "DEVICE_SCALE_FEED_KG": "Say how many kg one {{unit}} of {{feed}} weighs (Feed Inventory > Edit), then add the scale.",
-    "DEVICE_SETUP_CHANGED": "What this device measures is no longer on the farm (an animal, group or feed was removed or changed). The farm owner sets it up again on the Sensors screen."
+    "DEVICE_SETUP_CHANGED": "What this device measures is no longer on the farm (an animal, group or feed was removed or changed). The farm owner sets it up again on the Sensors screen.",
+    "NOTIF_DEVICE_RANGE_POND_BODY": "{{device}} read {{value}} {{unit}}, outside the range you set. Check the pond water, the aerator and the fish."
   }
 }

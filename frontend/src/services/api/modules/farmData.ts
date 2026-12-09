@@ -12,7 +12,8 @@ export interface StatePlace extends Place { isUnionTerritory: boolean }
 export interface DistrictPlace extends Place { stateCode: number }
 
 export interface NearPrice { ingredientId: string; pricePerKg: number; owners: number; fromMonth: string; toMonth: string }
-export interface NearPrices { district: string | null; days: number; minOwners: number; items: NearPrice[] }
+export type PlaceNames = Pick<Place, 'name' | 'labelHi' | 'labelKn' | 'labelMl' | 'labelTa' | 'labelTe'>
+export interface NearPrices { district: string | null; districtPlace?: PlaceNames | null; days: number; minOwners: number; items: NearPrice[] }
 
 export interface FodderEntry {
   id: string; stateCode: number; state: string | null; month: number; action: 'sow' | 'buy'; season: string | null
@@ -58,10 +59,10 @@ export const farmDataApi = {
   async findFeedByBarcode(enterpriseId: string, code: string): Promise<{ code: string | null; feed: any | null }> {
     return (await sharedClient.get(`/enterprises/${enterpriseId}/feed/by-barcode`, { params: { code } })).data?.data
   },
-  async farmFodderCalendar(enterpriseId: string): Promise<{ state: string | null; missing: 'state' | null; items: FodderEntry[] }> {
+  async farmFodderCalendar(enterpriseId: string): Promise<{ state: string | null; statePlace?: PlaceNames | null; missing: 'state' | null; items: FodderEntry[] }> {
     return (await sharedClient.get(`/enterprises/${enterpriseId}/fodder-calendar`)).data?.data
   },
-  async farmDistrictAdvice(enterpriseId: string): Promise<{ district: string | null; missing: 'district' | null; items: DistrictAdvice[] }> {
+  async farmDistrictAdvice(enterpriseId: string): Promise<{ district: string | null; districtPlace?: PlaceNames | null; missing: 'district' | null; items: DistrictAdvice[] }> {
     return (await sharedClient.get(`/enterprises/${enterpriseId}/district-advice`)).data?.data
   },
 

@@ -24,6 +24,7 @@ const RULES: Array<{ key: string; kind: 'number' | 'onoff'; min?: number; max?: 
   { key: 'farm.device.intake.enabled', kind: 'onoff' },
   { key: 'farm.device.quiet_days', kind: 'number', min: 1, max: 30 },
   { key: 'farm.device.max_per_minute', kind: 'number', min: 1, max: 600 },
+  { key: 'farm.device.alert_repeat_hours', kind: 'number', min: 1, max: 168 },
 ]
 const ruleId = (key: string) => key.replace(/^farm\./, '').replace(/\./g, '_')
 
@@ -55,13 +56,14 @@ const RulesTab: React.FC = () => {
   const [draft, setDraft] = useState<Record<string, string>>({})
   const [msg, setMsg] = useState<{ key: string; text: string; ok: boolean } | null>(null)
   const [loadError, setLoadError] = useState('')
+  const [loaded, setLoaded] = useState(false)
 
   useEffect(() => {
     apiService.adminGetSettings()
       .then((res: any) => {
         const list: Array<{ key: string; value: string }> = res?.data || []
         const v = Object.fromEntries(list.filter(s => s.key.startsWith('farm.')).map(s => [s.key, s.value]))
-        setValues(v); setDraft(v)
+        setValues(v); setDraft(v); setLoaded(true)
       })
       .catch(err => setLoadError(userMessage(err, 'farmAdvice.loadFailed')))
   }, [])
@@ -79,6 +81,7 @@ const RulesTab: React.FC = () => {
   }
 
   if (loadError) return <div className="alert alert-error" role="alert">{loadError}</div>
+  if (!loaded) return <p className="loading-text">{t('common.loading')}</p>
   return (
     <div className="card">
       <p className="fd-hint">{t('farmAdvice.rules.intro')}</p>
@@ -112,7 +115,7 @@ const RulesTab: React.FC = () => {
       <div className="fd-note">
         <h4>{t('farmAdvice.rules.placesTitle')}</h4>
         <p>{t('farmAdvice.rules.placesWhat')}</p>
-        <Link className="btn btn-secondary btn-sm" to="/admin/master-data">{t('farmAdvice.rules.openPlaces')}</Link>
+        <Link className="btn btn-secondary btn-sm" to="/admin/master-data?tab=places">{t('farmAdvice.rules.openPlaces')}</Link>
       </div>
     </div>
   )

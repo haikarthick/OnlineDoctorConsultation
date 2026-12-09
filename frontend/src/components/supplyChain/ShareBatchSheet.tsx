@@ -99,6 +99,7 @@ export const ShareBatchSheet: React.FC<{ batchId: string | null; onClose: () => 
                 <span>{t('supplyChain.share.district')}</span>
                 <PlacePicker idPrefix="share-place" required stateCode={place.stateCode} districtCode={place.districtCode}
                   onChange={p => { setPlace({ stateCode: p.stateCode, districtCode: p.districtCode }); setDistrict(p.district) }} />
+                <small>{t('supplyChain.share.districtSavedToFarm')}</small>
               </div>
             ) : (
               <p className="record-sheet-text">{t('supplyChain.share.districtFromFarm', { district: share.district })}</p>

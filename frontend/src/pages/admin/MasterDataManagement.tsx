@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useSearchParams } from 'react-router-dom'
 import apiService from '../../services/api'
 import { useMasterData } from '../../context/MasterDataContext'
 import '../../styles/modules.css'
@@ -49,7 +50,10 @@ const MasterDataManagement: React.FC = () => {
     return () => { cancelled = true }
   }, [i18n])
 
-  const [tab, setTab] = useState<TabKey>('species')
+  // "?tab=places" (the link from Admin > Farm advice & rules) opens that tab directly.
+  const [searchParams] = useSearchParams()
+  const asked = searchParams.get('tab')
+  const [tab, setTab] = useState<TabKey>(asked === 'places' ? 'places' : 'species')
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
   const [loading, setLoading] = useState(false)

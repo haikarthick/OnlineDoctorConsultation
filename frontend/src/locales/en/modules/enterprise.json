@@ -518,7 +518,8 @@
       "qrAlt": "QR code for this batch",
       "failed": "We could not open sharing. Try again.",
       "printQr": "Print code",
-      "districtFromFarm": "Buyers see your farm's district: {{district}} (from your farm's details)."
+      "districtFromFarm": "Buyers see your farm's district: {{district}} (from your farm's details).",
+      "districtSavedToFarm": "This is also saved as your farm's district, so prices near you and animal disease advice work for your farm too."
     },
     "public": {
       "batch": "Batch {{number}}",
@@ -1095,6 +1096,56 @@
       "type": "Enterprise Type"
     },
     "deactivateConfirm": "Are you sure you want to deactivate this enterprise?",
-    "deactivated": "Enterprise deactivated"
+    "deactivated": "Enterprise deactivated",
+    "form": {
+      "name": "Farm or business name *",
+      "type": "Type *",
+      "selectType": "Choose a type...",
+      "phone": "Phone",
+      "description": "Description",
+      "address": "Address",
+      "city": "Village / town / city",
+      "country": "Country",
+      "postalCode": "Pincode",
+      "totalArea": "Total area",
+      "acres": "Acres",
+      "hectares": "Hectares",
+      "sqft": "Square feet",
+      "sqm": "Square metres",
+      "email": "Email",
+      "license": "Licence number",
+      "regulatoryId": "Registration ID",
+      "taxId": "Tax ID (GST)",
+      "website": "Website",
+      "gpsLat": "Latitude",
+      "gpsLng": "Longitude",
+      "clickMap": "Tap the map below",
+      "setOnMap": "📍 Set the location on the map",
+      "save": "Save changes",
+      "create": "Create farm",
+      "fallbackName": "Farm"
+    },
+    "types": {
+      "dairy_farm": "Dairy farm",
+      "poultry_farm": "Poultry farm",
+      "cattle_ranch": "Cattle ranch",
+      "mixed_farm": "Mixed farm",
+      "zoo": "Zoo",
+      "breeding_facility": "Breeding centre",
+      "pet_shop": "Pet shop",
+      "sanctuary": "Animal sanctuary",
+      "equestrian_center": "Horse centre",
+      "aquaculture": "Fish / aquaculture farm",
+      "wildlife_reserve": "Wildlife reserve",
+      "veterinary_clinic": "Veterinary clinic",
+      "kennel": "Dog kennel",
+      "cattery": "Cat home (cattery)",
+      "aviary": "Bird house (aviary)",
+      "other": "Other"
+    },
+    "map": {
+      "title": "🗺️ Farm locations",
+      "count": "{{have}} of {{total}} have a location on the map"
+    }
   }
 }

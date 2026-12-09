@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { useSettings } from '../../context/SettingsContext'
 import { useMasterData } from '../../context/MasterDataContext'
-import type { DistrictAdvice } from '../../services/api/modules/farmData'
+import type { DistrictAdvice, PlaceNames } from '../../services/api/modules/farmData'
 import { localText } from './FodderCalendar'
+import { placeName } from './PlacePicker'
 import './farmData.css'
 
 /**
@@ -17,7 +19,7 @@ export const DistrictAdviceCard: React.FC<{ enterpriseId: string }> = ({ enterpr
   const { t, i18n } = useTranslation()
   const { formatDate } = useSettings()
   const { speciesLabel } = useMasterData()
-  const [data, setData] = useState<{ district: string | null; missing: 'district' | null; items: DistrictAdvice[] } | null>(null)
+  const [data, setData] = useState<{ district: string | null; districtPlace?: PlaceNames | null; missing: 'district' | null; items: DistrictAdvice[] } | null>(null)
 
   useEffect(() => {
     if (!enterpriseId) return
@@ -30,12 +32,13 @@ export const DistrictAdviceCard: React.FC<{ enterpriseId: string }> = ({ enterpr
 
   if (!data) return null
   if (data.missing === 'district') {
-    return <p className="fd-hint">{t('districtAdvice.needDistrict')}</p>
+    return <p className="fd-hint">{t('districtAdvice.needDistrict')} <Link to={`/enterprises?edit=${enterpriseId}`}>{t('feedPrices.openFarm')}</Link></p>
   }
   if (!data.items.length) return null
   const lang = i18n.language || 'en'
+  const where = placeName(data.districtPlace ?? { name: data.district || '', labelHi: null, labelKn: null, labelMl: null, labelTa: null, labelTe: null }, lang)
   return (
-    <section aria-label={t('districtAdvice.title', { district: data.district })}>
+    <section aria-label={t('districtAdvice.title', { district: where })}>
       {data.items.map(a => (
         <div key={a.id} className={`fd-note ${a.affectsYou ? 'fd-note--warn' : 'fd-note--quiet'}`} role="note">
           <h4>⚠️ {localText(a.titles, lang)}</h4>
@@ -46,7 +49,7 @@ export const DistrictAdviceCard: React.FC<{ enterpriseId: string }> = ({ enterpr
           {!a.affectsYou && <p><small>{t('districtAdvice.notYourAnimals')}</small></p>}
           {a.peopleRisk && <p><strong>{t('districtAdvice.peopleRisk')}</strong></p>}
           <p>{t('districtAdvice.callVet')}</p>
-          <small>{t('districtAdvice.source', { source: a.source, date: formatDate(a.sourceDate), until: formatDate(a.validUntil), district: data.district })}</small>
+          <small>{t('districtAdvice.source', { source: a.source, date: formatDate(a.sourceDate), until: formatDate(a.validUntil), district: where })}</small>
         </div>
       ))}
     </section>

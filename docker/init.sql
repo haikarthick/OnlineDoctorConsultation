@@ -8373,3 +8373,15 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_iot_sensors_key_hash ON iot_sensors(key_has
 -- A device that sends the same reading twice (a resend after a weak signal) is counted once.
 CREATE UNIQUE INDEX IF NOT EXISTS uq_sensor_readings_device_time
   ON sensor_readings(sensor_id, recorded_at) WHERE (metadata->>'via') = 'device';
+
+
+-- 091: device alert repeat (see backend/migrations/091_device_alert_repeat.sql)
+ALTER TABLE iot_sensors ADD COLUMN IF NOT EXISTS range_noted_at TIMESTAMPTZ;
+
+INSERT INTO system_settings (key, value, category, description) VALUES
+  ('farm.device.alert_repeat_hours', '24', 'farm',
+   'A device that is still outside the safe range the farm set: the farm is told again after this many hours (it is told at once when the reading first goes outside).')
+ON CONFLICT (key) DO NOTHING;
+
+UPDATE system_settings SET description = 'A device that has sent nothing for this many days: the farm owner and managers get one note, and another only if it sends again and goes quiet again.'
+ WHERE key = 'farm.device.quiet_days';

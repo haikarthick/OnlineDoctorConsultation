@@ -7842,6 +7842,29 @@ async function http(method, url, body, token, extra) {
         const crossed = await http('GET', `${apiBase}/enterprises/${ent.id}/feed/by-barcode?code=${code}`, null, others[0].token);
         if (![403, 404].includes(crossed.status)) problems.push(`a stranger looked a code up on someone else's farm (HTTP ${crossed.status})`);
 
+        // A QR code that holds a link (":" and "/") is a valid bag code, saved and found again.
+        const qr = `https://vrf.example/p/${Date.now() % 100000}`;
+        const qrFeed = await http('POST', feedPath, { feedName: 'Verify QR bag', unit: 'kg', currentStock: 5, barcode: qr }, farmer);
+        if (qrFeed.status !== 201) problems.push(`a QR bag code with ":" and "/" was refused (HTTP ${qrFeed.status} ${codeOf(qrFeed)})`);
+        const qrFound = await http('GET', `${apiBase}/enterprises/${ent.id}/feed/by-barcode?code=${encodeURIComponent(qr)}`, null, farmer);
+        if (qrFound.json?.data?.feed?.id !== qrFeed.json?.data?.id) problems.push('scanning the QR bag code did not find its feed');
+
+        // The alert-repeat rule exists, is in the admin list, and keeps to its range.
+        const hrsLow = await http('PUT', `${apiBase}/admin/settings`, { key: 'farm.device.alert_repeat_hours', value: '0' }, admin);
+        if (hrsLow.status !== 400 || codeOf(hrsLow) !== 'ADM_FARM_RULE_RANGE') problems.push(`alert-repeat 0 hours was not refused (HTTP ${hrsLow.status} ${codeOf(hrsLow)})`);
+        const hrsRow = psqlJson('verifydb', `SELECT value FROM ${SCHEMA}.system_settings WHERE key = 'farm.device.alert_repeat_hours'`)[0];
+        if (!hrsRow) problems.push('the alert-repeat rule (091) is missing from the settings');
+
+        // Renaming a district follows through to the farm AND to marketplace listings that carry the old name.
+        const listing = psqlJson('verifydb', `SELECT id FROM ${SCHEMA}.marketplace_listings LIMIT 1`)[0]?.id;
+        if (listing) {
+          psql('verifydb', `UPDATE ${SCHEMA}.marketplace_listings SET state = 'Tamil Nadu', district = 'Erode' WHERE id = '${listing}'`);
+          const rn = await http('PUT', `${apiBase}/admin/master-data/places/districts/${erode.code}`, { name: 'Erode Verify' }, admin);
+          const after = psqlJson('verifydb', `SELECT l.district AS listing_district, e.district AS farm_district FROM ${SCHEMA}.marketplace_listings l, ${SCHEMA}.enterprises e WHERE l.id = '${listing}' AND e.id = '${ent.id}'`)[0] || {};
+          await http('PUT', `${apiBase}/admin/master-data/places/districts/${erode.code}`, { name: 'Erode' }, admin);
+          if (rn.status !== 200 || after.listing_district !== 'Erode Verify' || after.farm_district !== 'Erode Verify') problems.push(`renaming a district did not reach the listing and the farm (HTTP ${rn.status}, ${JSON.stringify(after)})`);
+        }
+
         // ── Fodder calendar and district disease advice, entered by the admin (NUT-234..237) ──
         const month = Number(psqlJson('verifydb', `SELECT EXTRACT(MONTH FROM '${bizDay(0)}'::date)::int AS m`)[0].m);
         const fodderBody = { stateCode: erode.state_code, month, action: 'sow', ingredientId: maize, notes: { en: 'Verify: sow maize for green fodder.' }, source: 'Verify agriculture department' };

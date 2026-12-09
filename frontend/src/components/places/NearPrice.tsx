@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { useSettings } from '../../context/SettingsContext'
 import type { NearPrices } from '../../services/api/modules/farmData'
+import { placeName } from './PlacePicker'
 import './farmData.css'
 
 /** One request per farm and feed set while the screen is open. */
@@ -53,15 +54,16 @@ export const NearPrice: React.FC<{ enterpriseId: string; ingredientId: string | 
   if (failed) return compact ? null : <p className="fd-hint" role="status">{t('feedPrices.loadFailed')}</p>
   if (!data) return null
   if (!data.district) {
-    return compact ? null : <p className="fd-hint">{t('feedPrices.needDistrict')} <Link to="/enterprises">{t('feedPrices.openFarm')}</Link></p>
+    return compact ? null : <p className="fd-hint">{t('feedPrices.needDistrict')} <Link to={`/enterprises?edit=${enterpriseId}`}>{t('feedPrices.openFarm')}</Link></p>
   }
+  const where = placeName(data.districtPlace ?? { name: data.district, labelHi: null, labelKn: null, labelMl: null, labelTa: null, labelTe: null }, i18n.language || 'en')
   const item = data.items.find(x => x.ingredientId === ingredientId)
-  if (!item) return compact ? null : <p className="fd-hint">{t('feedPrices.notEnough', { district: data.district, count: data.minOwners, days: data.days })}</p>
+  if (!item) return compact ? null : <p className="fd-hint">{t('feedPrices.notEnough', { district: where, count: data.minOwners, days: data.days })}</p>
   const lang = i18n.language || 'en'
   const span = item.fromMonth === item.toMonth ? monthName(item.fromMonth, lang) : `${monthName(item.fromMonth, lang)} – ${monthName(item.toMonth, lang)}`
   return (
     <p className="fd-hint" role="note">
-      {t('feedPrices.nearYou', { price: formatCurrency(item.pricePerKg), district: data.district, count: item.owners, months: span })}
+      {t('feedPrices.nearYou', { price: formatCurrency(item.pricePerKg), district: where, count: item.owners, months: span })}
     </p>
   )
 }

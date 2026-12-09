@@ -45,11 +45,11 @@ const FUTURE_SLACK_MS = 5 * 60 * 1000;
 
 const hashKey = (key: string) => crypto.createHash('sha256').update(key).digest('hex');
 
-async function farmPeople(enterpriseId: string): Promise<string[]> {
+async function farmPeople(enterpriseId: string, roles: string[] = FARM_ROLES): Promise<string[]> {
   const r = await database.query(
     `SELECT owner_id AS id FROM enterprises WHERE id = $1
      UNION SELECT user_id FROM enterprise_members WHERE enterprise_id = $1 AND is_active = true AND role = ANY($2::text[])`,
-    [enterpriseId, FARM_ROLES]);
+    [enterpriseId, roles]);
   return r.rows.map((x: any) => x.id).filter(Boolean);
 }
 
@@ -229,14 +229,25 @@ class DeviceService {
       if (s.out_of_range_since) await database.query(`UPDATE iot_sensors SET out_of_range_since = NULL WHERE id = $1`, [s.id]);
       return;
     }
-    if (s.out_of_range_since) return;
-    const since = (await database.query(`UPDATE iot_sensors SET out_of_range_since = NOW() WHERE id = $1 RETURNING out_of_range_since`, [s.id])).rows[0].out_of_range_since;
+    // Told when the episode starts, and again every farm.device.alert_repeat_hours while it is still outside the range.
+    // One UPDATE decides, so two readings arriving together cannot both tell.
+    const hours = await farmRule('farm.device.alert_repeat_hours');
+    const up = await database.query(
+      `UPDATE iot_sensors SET out_of_range_since = COALESCE(out_of_range_since, NOW()), range_noted_at = NOW()
+        WHERE id = $1 AND (out_of_range_since IS NULL OR range_noted_at IS NULL OR range_noted_at < NOW() - ($2::int * INTERVAL '1 hour'))
+        RETURNING range_noted_at`, [s.id, hours]);
+    if (!up.rows[0]) return;
+    const since = up.rows[0].range_noted_at;
     const params = { device: String(s.sensor_name), value: String(value), unit: String(s.unit || '') };
+    // A pond is not an animal: its words talk about the water, never "call your vet".
+    const pond = s.sensor_type === 'pond_thermometer';
     await tell(await farmPeople(s.enterprise_id), `device-range:${s.id}:${new Date(since).toISOString()}`,
       `${s.sensor_name}: reading outside the usual range`,
-      `${s.sensor_name} read ${value}${s.unit ? ` ${s.unit}` : ''}, outside the range you set. Check the animals or the place it measures; call your vet if an animal looks unwell.`,
+      pond
+        ? `${s.sensor_name} read ${value}${s.unit ? ` ${s.unit}` : ''}, outside the range you set. Check the pond water, the aerator and the fish.`
+        : `${s.sensor_name} read ${value}${s.unit ? ` ${s.unit}` : ''}, outside the range you set. Check the animals or the place it measures; call your vet if an animal looks unwell.`,
       { type: 'device_range', sensorId: s.id, enterpriseId: s.enterprise_id,
-        i18n: { title: { code: 'NOTIF_DEVICE_RANGE_TITLE', params }, body: { code: 'NOTIF_DEVICE_RANGE_BODY', params } } });
+        i18n: { title: { code: 'NOTIF_DEVICE_RANGE_TITLE', params }, body: { code: pond ? 'NOTIF_DEVICE_RANGE_POND_BODY' : 'NOTIF_DEVICE_RANGE_BODY', params } } });
   }
 
   private async tellWithdrawalMilk(s: any, day: string, until: string | null): Promise<void> {
@@ -248,7 +259,7 @@ class DeviceService {
         i18n: { title: { code: 'NOTIF_DEVICE_WITHDRAWAL_TITLE', params }, body: { code: 'NOTIF_DEVICE_WITHDRAWAL_BODY', params } } });
   }
 
-  /** Daily job: a device with a key that has sent nothing for farm.device.quiet_days - one note per device per day. */
+  /** Daily job: a device with a key that has sent nothing for farm.device.quiet_days - ONE note per quiet spell (it is noted again only after it has sent a reading and gone quiet again), to the owner and manager, who can fix or stop it. */
   async noteQuietDevices(): Promise<number> {
     if (!(await farmSwitch('farm.device.intake.enabled'))) return 0;
     const days = await farmRule('farm.device.quiet_days');
@@ -256,13 +267,13 @@ class DeviceService {
       `UPDATE iot_sensors s SET quiet_noted_on = app_today()
         WHERE s.key_hash IS NOT NULL AND s.status = 'active'
           AND COALESCE(s.last_reading_at, s.key_set_at) < NOW() - ($1::int * INTERVAL '1 day')
-          AND (s.quiet_noted_on IS NULL OR s.quiet_noted_on < app_today())
+          AND (s.quiet_noted_on IS NULL OR s.quiet_noted_on <= (COALESCE(s.last_reading_at, s.key_set_at) AT TIME ZONE app_timezone())::date)
           AND EXISTS (SELECT 1 FROM enterprises e WHERE e.id = s.enterprise_id AND e.is_active = true)
         RETURNING s.id, s.enterprise_id, s.sensor_name`, [days]);
     for (const s of r.rows) {
       const params = { device: String(s.sensor_name), days: String(days) };
       try {
-        await tell(await farmPeople(s.enterprise_id), `device-quiet:${s.id}:${new Date().toISOString().slice(0, 10)}`,
+        await tell(await farmPeople(s.enterprise_id, ['owner', 'manager']), `device-quiet:${s.id}:${new Date().toISOString().slice(0, 10)}`,
           `${s.sensor_name} has gone quiet`,
           `${s.sensor_name} has sent nothing for ${days} day(s). Check its power and signal, or stop it on the Sensors screen.`,
           { type: 'device_quiet', sensorId: s.id, enterpriseId: s.enterprise_id,

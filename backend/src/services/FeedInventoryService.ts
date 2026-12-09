@@ -21,12 +21,12 @@ export function kgPerUnit(feed: { unit?: string | null; kg_per_unit?: unknown })
   return WEIGHT_KG[String(feed.unit || '').toLowerCase()] ?? null;
 }
 
-/** The code printed on a bag: digits and letters only (EAN, UPC, Code 128 ...), or null to forget it. */
+/** The code printed on a bag: letters, digits and - . _ : / + (EAN, UPC, Code 128, or the text of a QR code), or null to forget it. */
 export function cleanBarcode(v: unknown): string | null | undefined {
   if (v === undefined) return undefined;
   if (v === null || String(v).trim() === '') return null;
   const s = String(v).replace(/\s+/g, '').toUpperCase();
-  if (!/^[0-9A-Z\-.]{4,64}$/.test(s)) throw new CodedError(400, 'FM_BARCODE_FORMAT', 'That code does not look like the code on a bag. Scan it again, or type the numbers under the bars.');
+  if (!/^[0-9A-Z\-._:/+]{4,64}$/.test(s)) throw new CodedError(400, 'FM_BARCODE_FORMAT', 'That code does not look like the code on a bag. Scan it again, or type the numbers under the bars.');
   return s;
 }
 

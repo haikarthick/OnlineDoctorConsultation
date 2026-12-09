@@ -12,6 +12,7 @@ export const FARM_RULES = {
   'farm.price.days': { fallback: 60, min: 7, max: 365 },
   'farm.device.quiet_days': { fallback: 1, min: 1, max: 30 },
   'farm.device.max_per_minute': { fallback: 30, min: 1, max: 600 },
+  'farm.device.alert_repeat_hours': { fallback: 24, min: 1, max: 168 },
 } as const;
 export type FarmRuleKey = keyof typeof FARM_RULES;
 export const FARM_SWITCHES = ['farm.device.intake.enabled'] as const;

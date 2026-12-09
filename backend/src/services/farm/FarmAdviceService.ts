@@ -2,7 +2,7 @@ import database from '../../utils/database';
 import logger from '../../utils/logger';
 import { CodedError } from '../../utils/errors';
 import NotificationService from '../NotificationService';
-import PlacesService from './PlacesService';
+import PlacesService, { placeNames } from './PlacesService';
 
 /**
  * Admin-entered farm advice (owner decisions 2026-12-08), both written in six languages with English required:
@@ -24,10 +24,18 @@ const clean = (v: unknown, max: number): string | null => {
   return s ? s.slice(0, max) : null;
 };
 
-async function farmPlace(enterpriseId: string): Promise<{ stateCode: number | null; state: string | null; districtCode: number | null; district: string | null }> {
-  const r = await database.query(`SELECT state_code, state, district_code, district FROM enterprises WHERE id = $1`, [enterpriseId]);
+async function farmPlace(enterpriseId: string) {
+  const r = await database.query(
+    `SELECT e.state_code, e.state, e.district_code, e.district,
+            s.label_hi AS s_label_hi, s.label_kn AS s_label_kn, s.label_ml AS s_label_ml, s.label_ta AS s_label_ta, s.label_te AS s_label_te,
+            d.label_hi AS d_label_hi, d.label_kn AS d_label_kn, d.label_ml AS d_label_ml, d.label_ta AS d_label_ta, d.label_te AS d_label_te
+       FROM enterprises e LEFT JOIN master_states s ON s.code = e.state_code LEFT JOIN master_districts d ON d.code = e.district_code
+      WHERE e.id = $1`, [enterpriseId]);
   const e = r.rows[0] || {};
-  return { stateCode: e.state_code ?? null, state: e.state ?? null, districtCode: e.district_code ?? null, district: e.district ?? null };
+  return {
+    stateCode: e.state_code ?? null, state: (e.state ?? null) as string | null, districtCode: e.district_code ?? null, district: (e.district ?? null) as string | null,
+    statePlace: placeNames(e.state, e, 's_'), districtPlace: placeNames(e.district, e, 'd_'),
+  };
 }
 
 /** Species codes and feeding models of the animals and groups the farm keeps now. */
@@ -96,7 +104,7 @@ class FarmAdviceService {
     const all = await this.listFodder({ stateCode: place.stateCode });
     // A feed for no particular model, or one the farm's animals eat; a farm with no animals yet sees everything.
     const items = all.filter((x: any) => !models.length || !x.ingredient.models.length || x.ingredient.models.some((m: string) => models.includes(m)));
-    return { state: place.state, missing: null, items };
+    return { state: place.state, statePlace: place.statePlace, missing: null, items };
   }
 
   // ══════════ Outbreak advice ══════════
@@ -238,7 +246,7 @@ class FarmAdviceService {
       const m = this.mapAdvice(x);
       return { ...m, affectsYou: !m.speciesCodes.length || m.speciesCodes.some((c: string) => species.includes(c)) };
     }).sort((a: any, b: any) => Number(b.affectsYou) - Number(a.affectsYou));
-    return { district: place.district, missing: null, items };
+    return { district: place.district, districtPlace: place.districtPlace, missing: null, items };
   }
 }
 

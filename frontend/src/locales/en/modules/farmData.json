@@ -178,11 +178,15 @@
       },
       "device_quiet_days": {
         "title": "Device gone quiet after",
-        "what": "Days without a reading before the farm owner and managers get a note that a connected device has gone quiet (once a day)."
+        "what": "Days without a reading before the farm owner and managers get a note that a connected device has gone quiet. One note per quiet spell: another comes only if it sends again and goes quiet again."
       },
       "device_max_per_minute": {
         "title": "Device readings per minute",
         "what": "The most readings one device may send in a minute. More are refused, so a faulty device cannot flood the records."
+      },
+      "device_alert_repeat_hours": {
+        "title": "Device still outside its range: told again after",
+        "what": "Hours before the farm is told again that a device is still outside the safe range the farm set. It is told at once when the reading first goes outside."
       }
     },
     "fodder": {

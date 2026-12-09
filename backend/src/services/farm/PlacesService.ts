@@ -21,6 +21,13 @@ const mapPlace = (r: any) => ({
   labelTa: r.label_ta, labelTe: r.label_te, isActive: r.is_active !== false,
 });
 
+/** A place's name in every language the admin has filled in (the reader's language is picked on screen), or null. */
+export function placeNames(name: string | null | undefined, row: any, prefix: string): Pick<Place, 'name' | 'labelHi' | 'labelKn' | 'labelMl' | 'labelTa' | 'labelTe'> | null {
+  if (!name) return null;
+  return { name, labelHi: row?.[prefix + 'label_hi'] ?? null, labelKn: row?.[prefix + 'label_kn'] ?? null, labelMl: row?.[prefix + 'label_ml'] ?? null,
+    labelTa: row?.[prefix + 'label_ta'] ?? null, labelTe: row?.[prefix + 'label_te'] ?? null };
+}
+
 class PlacesService {
   async states(activeOnly = true): Promise<StatePlace[]> {
     const r = await database.query(`SELECT * FROM master_states ${activeOnly ? 'WHERE is_active' : ''} ORDER BY name`);
@@ -77,6 +84,8 @@ class PlacesService {
     if (input.name !== undefined) { params.push(input.name.trim()); sets.push(`name = $${params.length}`); }
     for (const k of LABELS) if (input[k] !== undefined) { params.push(input[k] || null); sets.push(`${LABEL_COL[k]} = $${params.length}`); }
     if (!sets.length) return;
+    // The name it had, so listings that carry it as text can follow the rename.
+    const before = input.name !== undefined ? (await database.query(`SELECT name${kind === 'district' ? ', state_code' : ''} FROM ${table} WHERE code = $1`, [code])).rows[0] : null;
     params.push(code);
     const r = await database.query(`UPDATE ${table} SET ${sets.join(', ')}, updated_at = NOW() WHERE code = $${params.length}`, params);
     if (!r.rowCount) throw new CodedError(404, 'PLACE_NOT_FOUND', 'That place is not in the list any more. Refresh the page.');
@@ -84,6 +93,15 @@ class PlacesService {
     if (input.name !== undefined) {
       const col = kind === 'state' ? 'state' : 'district';
       await database.query(`UPDATE enterprises SET ${col} = $1, updated_at = NOW() WHERE ${col}_code = $2`, [input.name.trim(), code]);
+      // Marketplace listings keep the place as text: rename it there too, or a buyer filtering by the new name would miss them.
+      if (before?.name && before.name !== input.name.trim()) {
+        if (kind === 'state') {
+          await database.query(`UPDATE marketplace_listings SET state = $1 WHERE LOWER(state) = LOWER($2)`, [input.name.trim(), before.name]);
+        } else {
+          const st = (await database.query(`SELECT name FROM master_states WHERE code = $1`, [before.state_code])).rows[0];
+          if (st) await database.query(`UPDATE marketplace_listings SET district = $1 WHERE LOWER(district) = LOWER($2) AND LOWER(state) = LOWER($3)`, [input.name.trim(), before.name, st.name]);
+        }
+      }
     }
   }
 

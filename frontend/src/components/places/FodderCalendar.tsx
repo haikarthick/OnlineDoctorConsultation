@@ -4,7 +4,8 @@ import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { useMasterData } from '../../context/MasterDataContext'
 import { userMessage } from '../../utils/userMessage'
-import type { FodderEntry, Texts } from '../../services/api/modules/farmData'
+import type { FodderEntry, PlaceNames, Texts } from '../../services/api/modules/farmData'
+import { placeName } from './PlacePicker'
 import './farmData.css'
 
 /** Admin-written text in the reader's language; English (always filled) otherwise. */
@@ -20,7 +21,7 @@ export function localText(texts: Texts | null | undefined, lang: string): string
 export const FodderCalendar: React.FC<{ enterpriseId: string }> = ({ enterpriseId }) => {
   const { t, i18n } = useTranslation()
   const { resolveLabel } = useMasterData()
-  const [data, setData] = useState<{ state: string | null; missing: 'state' | null; items: FodderEntry[] } | null>(null)
+  const [data, setData] = useState<{ state: string | null; statePlace?: PlaceNames | null; missing: 'state' | null; items: FodderEntry[] } | null>(null)
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -36,9 +37,10 @@ export const FodderCalendar: React.FC<{ enterpriseId: string }> = ({ enterpriseI
   if (error) return <div className="alert alert-error" role="alert">{error}</div>
   if (!data) return <p className="loading-text">{t('common.loading')}</p>
   if (data.missing === 'state') {
-    return <div className="fd-note fd-note--quiet"><p>{t('fodder.needState')}</p><Link className="btn btn-secondary btn-sm" to="/enterprises">{t('feedPrices.openFarm')}</Link></div>
+    return <div className="fd-note fd-note--quiet"><p>{t('fodder.needState')}</p><Link className="btn btn-secondary btn-sm" to={`/enterprises?edit=${enterpriseId}`}>{t('feedPrices.openFarm')}</Link></div>
   }
-  if (!data.items.length) return <p className="empty-text">{t('fodder.none', { state: data.state })}</p>
+  const stateName = placeName(data.statePlace ?? { name: data.state || '', labelHi: null, labelKn: null, labelMl: null, labelTa: null, labelTe: null }, lang)
+  if (!data.items.length) return <p className="empty-text">{t('fodder.none', { state: stateName })}</p>
 
   const thisMonth = new Date().getMonth() + 1
   const months = Array.from({ length: 12 }, (_, i) => ((thisMonth - 1 + i) % 12) + 1)
@@ -47,7 +49,7 @@ export const FodderCalendar: React.FC<{ enterpriseId: string }> = ({ enterpriseI
 
   return (
     <div>
-      <p className="fd-hint">{t('fodder.intro', { state: data.state })}</p>
+      <p className="fd-hint">{t('fodder.intro', { state: stateName })}</p>
       <div className="fd-months">
         {months.map(m => {
           const rows = data.items.filter(x => x.month === m)

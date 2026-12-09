@@ -3,8 +3,9 @@ import { useAuth } from '../context/AuthContext'
 import apiService from '../services/api'
 import './ModulePage.css'
 import { useScrollToForm } from '../hooks/useScrollToForm'
-import { Enterprise, ENTERPRISE_TYPE_LABELS, EnterpriseType, EnterpriseStats, EnterpriseMember } from '../types'
+import { Enterprise, EnterpriseType, EnterpriseStats, EnterpriseMember } from '../types'
 import { useTranslation } from 'react-i18next'
+import { useSearchParams } from 'react-router-dom'
 import { useMasterData } from '../context/MasterDataContext'
 import { EnterpriseMapOverview } from '../components/enterprise/EnterpriseMapOverview'
 import { EnterpriseCard } from '../components/enterprise/EnterpriseCard'
@@ -60,6 +61,17 @@ const EnterpriseManagement: React.FC = () => {
   }
 
   useEffect(() => { fetchEnterprises() }, [])
+
+  // "/enterprises?edit=<farm id>" (the links that ask for a district or state) opens that farm's form straight away.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const wanted = searchParams.get('edit')
+  useEffect(() => {
+    if (!wanted || loading) return
+    const farm = enterprises.find(f => f.id === wanted)
+    if (farm) openEdit(farm)
+    setSearchParams({}, { replace: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wanted, loading, enterprises])
 
   const fetchStats = async (id: string) => {
     try {
@@ -194,7 +206,7 @@ const EnterpriseManagement: React.FC = () => {
 
   const filtered = enterprises.filter(e =>
     e.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    (ENTERPRISE_TYPE_LABELS[e.enterpriseType] || '').toLowerCase().includes(searchTerm.toLowerCase())
+    t(`enterpriseManagement.types.${e.enterpriseType}`, { defaultValue: '' }).toLowerCase().includes(searchTerm.toLowerCase())
   )
 
   return (

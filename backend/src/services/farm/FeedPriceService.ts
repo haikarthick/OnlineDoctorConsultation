@@ -1,5 +1,6 @@
 import database from '../../utils/database';
 import { farmRule } from './FarmRules';
+import { placeNames } from './PlacesService';
 
 /**
  * NUT-233 "Feed price near you" (owner decision 2026-12-08): the middle price per kg that farms in the same district
@@ -11,17 +12,19 @@ import { farmRule } from './FarmRules';
  * never days. A price far from the rest (a bag price typed against kg) is left out: more than 5x from the middle.
  */
 export interface NearPrice { ingredientId: string; pricePerKg: number; owners: number; fromMonth: string; toMonth: string }
-export interface NearPrices { district: string | null; days: number; minOwners: number; items: NearPrice[] }
+export interface NearPrices { district: string | null; districtPlace?: ReturnType<typeof placeNames>; days: number; minOwners: number; items: NearPrice[] }
 
 class FeedPriceService {
   async nearYou(enterpriseId: string, ingredientIds: string[]): Promise<NearPrices> {
     const days = await farmRule('farm.price.days');
     const minOwners = await farmRule('farm.price.min_owners');
-    const me = (await database.query(`SELECT district_code, district, owner_id FROM enterprises WHERE id = $1`, [enterpriseId])).rows[0];
+    const me = (await database.query(`SELECT e.district_code, e.district, e.owner_id, d.label_hi, d.label_kn, d.label_ml, d.label_ta, d.label_te
+                                         FROM enterprises e LEFT JOIN master_districts d ON d.code = e.district_code WHERE e.id = $1`, [enterpriseId])).rows[0];
     const ids = [...new Set(ingredientIds.filter(id => /^[0-9a-f-]{36}$/i.test(id)))].slice(0, 200);
     // A district typed before the official list (no code) is treated as none: the farm is asked to pick it from the list.
     if (!me?.district_code) return { district: null, days, minOwners, items: [] };
-    if (!ids.length) return { district: me.district || null, days, minOwners, items: [] };
+    const districtPlace = placeNames(me.district, me, '');
+    if (!ids.length) return { district: me.district || null, districtPlace, days, minOwners, items: [] };
     const r = await database.query(
       `WITH buys AS (
          SELECT fr.ingredient_id, e.owner_id, fr.transaction_date, fr.amount / fr.feed_kg AS per_kg
@@ -47,7 +50,7 @@ class FeedPriceService {
          FROM per_owner GROUP BY ingredient_id HAVING COUNT(*) >= $5`,
       [me.district_code, ids, me.owner_id, days, minOwners]);
     return {
-      district: me.district || null, days, minOwners,
+      district: me.district || null, districtPlace, days, minOwners,
       items: r.rows.map((x: any) => ({
         ingredientId: x.ingredient_id, pricePerKg: Math.round(Number(x.price) * 100) / 100, owners: Number(x.owners),
         fromMonth: x.from_month, toMonth: x.to_month,
