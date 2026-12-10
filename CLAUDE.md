@@ -184,6 +184,7 @@ its 40-item case **before** coding it (feature-delivery Phase 2).
   engine-only numbers, `weight_history` is the one body-measurement history, flag `nutrition.enabled`.
 - **`docs/modules/master-plan.md` - THE resume point (H17).** Every open ledger row sits in exactly one package with a status and next step; after any restart open it, take the first Phase 1 package that is not Done, follow its Definition of Done, update status + Resume log in the same commit. Guard: `frontend/src/guards/masterPlan.guard.test.ts`. Enhancements (Phase 2) only after Phase 1.
 - `docs/modules/orphans-ledger.md` + `orphans-fix-plan.md` - routes, client methods and columns with no screen or reader (2026-11-24 audit, 193 rows) and the order to fix them; nothing ships without its screen and a reader.
+- `docs/GROWTH_PLAN.md` - organic growth (SEO, AI answers, WhatsApp sharing, engagement), 2026-12-10: plan only, owner decisions D1-D8 open; no paid ads, no doorway/mass pages, vet-reviewed health content only.
 - `docs/modules/farm-profile.md` — farm profile engine: one resolver decides which fields, records
   and events apply per species/class/group type; never branch on a species name in code.
 - **Active initiative:** `docs/FARM_MANAGEMENT_PLAN.md` — farm management realignment (all farm
