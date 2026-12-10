@@ -26,6 +26,7 @@ A server refusal about one field: `form.setServerError('email', userMessage(err)
 | What counts as a valid email, mobile, name, password | `frontend/src/forms/rules.ts` (mirrors `backend/src/services/sms/phone.ts` and `middleware/validation/auth.ts`) |
 | When an error shows, where focus goes, scroll position | `frontend/src/forms/useFormErrors.ts` |
 | How a field, its mark, message, checklist or summary look | `frontend/src/forms/FormField.tsx` + `forms.css` (`ff-` classes) |
+| Admin-only screens | English-only by owner decision (2026-12-10, `docs/modules/admin-language.md`): plain English labels and sentences, no locale keys; every other rule here still applies |
 | The words | `frontend/src/locales/<lang>/modules/forms.json` (6 locales; not reviewed by native speakers, TEC-01) |
 | Which server code lands on which field | `frontend/src/forms/serverFields.ts` |
 | The 16px floor on phones | the FORMS ON A PHONE block at the end of `styles/modules.css` |

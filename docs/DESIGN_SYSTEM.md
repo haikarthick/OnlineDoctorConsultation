@@ -210,7 +210,7 @@ consistency one. `:hover` and `:focus-visible` in CSS cover both.
 
 Carried over from the usability standard — Admin screens are held to these too:
 
-- **No raw i18n keys rendered.** Every label resolves; every new key lands in all six locales
+- **No raw i18n keys rendered.** Every label resolves; every new key lands in all six locales (except admin-only screens, which are English-only and use no keys: `docs/modules/admin-language.md`)
   (`en, hi, kn, ml, ta, te`). Edit `src/locales/<lang>/modules/<module>.json` (split by module
   since 2026-11-13 — a single ~8,400-line file per locale was unmanageable to edit); add the key
   to the module file matching the feature, not a new file. `public/locales` is generated from
@@ -265,7 +265,7 @@ signed up again. Every layer was individually "correct"; the product still lied 
 - [ ] Blocked-but-legitimate states are informational, not red errors.
 - [ ] Every blocked/empty/pending state names the next action — including "wait, do nothing".
 - [ ] Success is explicitly confirmed; the user is never left wondering whether it saved.
-- [ ] The new copy exists in all six locales.
+- [ ] The new copy exists in all six locales (not needed on an admin-only screen: `docs/modules/admin-language.md`).
 
 Regression guards live in `AuthContext.test.tsx` ("blocked account states") and
 `Login.test.tsx`. Both fail if the message extraction regresses — verified by reverting the fix.

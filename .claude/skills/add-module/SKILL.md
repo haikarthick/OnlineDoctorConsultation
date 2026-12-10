@@ -86,7 +86,7 @@ self-heal rebuilds the same constraint on every boot (it has silently reverted m
   also a `services/api/` directory — a second, unfinished modular rewrite that a barrel import
   silently resolves away from. Add your calls to `api.ts`. If you're not sure which one a page
   already uses, check its import, don't assume.
-- New UI copy needs a key in **all six locales**: `en, hi, kn, ml, ta, te`. Edit
+- New UI copy needs a key in **all six locales**: `en, hi, kn, ml, ta, te`. **Exception: a screen only the platform `admin` can open is English-only; write plain English, no keys** (`docs/modules/admin-language.md`; anything another role can open is still translated). Edit
   `frontend/src/locales/<lang>/modules/<module>.json` — each locale is split by module (16 files,
   e.g. `pharmacy.json`, `grooming.json`), not one giant file. For a brand-new module, add a new
   module file per locale rather than piling onto an existing one. `public/locales` is generated
