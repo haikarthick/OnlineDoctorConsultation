@@ -830,7 +830,7 @@ class MedicalRecordService {
         if (filters?.dateTo) { params.push(filters.dateTo); dateClause += ` AND p.created_at <= $${params.length}`; }
         queries.push(database.query(`
           SELECT p.id, p.medications, p.instructions, p.created_at as date, p.is_active,
-                 COALESCE(p.course_start_on, p.created_at::date)::text AS course_start, p.last_dose_on::text AS last_dose_on,
+                 COALESCE(p.course_start_on, (p.created_at AT TIME ZONE app_timezone())::date)::text AS course_start, p.last_dose_on::text AS last_dose_on,
                  COALESCE(u.first_name || ' ' || u.last_name, '') as "createdByName"
           FROM prescriptions p LEFT JOIN users u ON u.id = p.veterinarian_id
           WHERE p.animal_id = $1${dateClause} ORDER BY p.created_at DESC LIMIT $2

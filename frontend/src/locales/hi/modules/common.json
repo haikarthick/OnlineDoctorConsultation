@@ -311,5 +311,14 @@
     "passwordReset": "पासवर्ड रीसेट",
     "staffInvite": "स्टाफ आमंत्रण",
     "saved": "टेम्पलेट सफलतापूर्वक सहेजा गया"
+  },
+  "pwa": {
+    "updateTitle": "अपडेट उपलब्ध है",
+    "updateText": "waytovet का नया संस्करण तैयार है।",
+    "later": "बाद में",
+    "updateNow": "अभी अपडेट करें",
+    "installTitle": "waytovet इंस्टॉल करें",
+    "installText": "जल्दी खोलने के लिए इसे होम स्क्रीन पर जोड़ें।",
+    "install": "इंस्टॉल करें"
   }
 }

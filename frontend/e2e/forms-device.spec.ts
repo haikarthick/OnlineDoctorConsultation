@@ -18,6 +18,12 @@ async function firstFieldAboveKeyboard(page: Page, selector: string) {
   }, { timeout: 5_000 }).toBe(true)
 }
 
+/** A "new version is ready" bar can sit over the bottom of a phone screen; a person taps Later, so the test does too. */
+async function dismissUpdateBar(page: Page) {
+  const later = page.locator('.pwa-update-banner button', { hasText: 'Later' })
+  if (await later.isVisible().catch(() => false)) await later.click()
+}
+
 async function notZoomed(page: Page) {
   expect(await page.evaluate(() => window.visualViewport?.scale ?? 1)).toBe(1)
 }
@@ -26,6 +32,7 @@ test.describe('Forms on a phone @critical', () => {
   test('register: pressing Create account empty marks every field and shows the first above the keyboard', async ({ page }) => {
     await page.goto('/register')
     await settleServiceWorker(page)
+    await dismissUpdateBar(page)
     await page.click('.register-submit')
     for (const id of ['#reg-firstName', '#reg-lastName', '#reg-email', '#reg-phone', '#reg-password', '#reg-confirmPassword', '#reg-terms']) {
       await expect(page.locator(id)).toHaveAttribute('aria-invalid', 'true')
@@ -50,6 +57,7 @@ test.describe('Forms on a phone @critical', () => {
   test('login: pressing Sign In empty says what to enter in each box', async ({ page }) => {
     await page.goto('/login')
     await settleServiceWorker(page)
+    await dismissUpdateBar(page)
     await page.click('.login-submit')
     await expect(page.locator('#login-email')).toHaveAttribute('aria-invalid', 'true')
     await expect(page.locator('#login-password')).toHaveAttribute('aria-invalid', 'true')

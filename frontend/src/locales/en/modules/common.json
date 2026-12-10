@@ -311,5 +311,14 @@
     "passwordReset": "Password Reset",
     "staffInvite": "Staff Invite",
     "saved": "Template saved successfully"
+  },
+  "pwa": {
+    "updateTitle": "Update available",
+    "updateText": "A new version of waytovet is ready.",
+    "later": "Later",
+    "updateNow": "Update now",
+    "installTitle": "Install waytovet",
+    "installText": "Add to your home screen for quick access.",
+    "install": "Install"
   }
 }

@@ -572,6 +572,8 @@ async function http(method, url, body, token, extra) {
           AUTH_RATE_LIMIT_MAX: '100000', AUTH_RATE_LIMIT_WINDOW_MS: '60000',
           // Same reason, for the whole-app sweep that opens every screen of every role.
           API_RATE_LIMIT_MAX: '1000000', SENSITIVE_RATE_LIMIT_MAX: '1000000',
+          // The browser runs over plain http on 127.0.0.1; WebKit would upgrade every sub-request to https (see app.ts).
+          CSP_ALLOW_HTTP: '1',
           PORT: String(port), NODE_ENV: 'development',
         },
       });

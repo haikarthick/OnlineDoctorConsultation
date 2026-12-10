@@ -29,6 +29,10 @@ app.set('trust proxy', 1);
 app.use(helmet({
   contentSecurityPolicy: {
     directives: {
+      // Helmet's default adds upgrade-insecure-requests. Real deployments are https so it is harmless there, but Safari/WebKit
+      // (unlike Chromium) also upgrades http://127.0.0.1 sub-requests to https, so the app never loads in the iPhone browser
+      // test. Only the runtime-verify harness sets CSP_ALLOW_HTTP=1; nothing else changes.
+      ...(process.env.CSP_ALLOW_HTTP === '1' ? { upgradeInsecureRequests: null } : {}),
       defaultSrc: ["'self'"],
       // Razorpay checkout (payment module): script-src loads checkout.js,
       // frame-src is required for the hosted payment iframe (was 'none' -

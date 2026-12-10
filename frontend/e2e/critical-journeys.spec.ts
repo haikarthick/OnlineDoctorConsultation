@@ -148,7 +148,7 @@ async function fillRegistration(page: Page, email: string, lastName: string) {
   if (await page.locator('#reg-license').count()) {
     await page.fill('#reg-license', 'JOURNEY-LIC-1')
   }
-  const form = page.locator('form[aria-label="Create account form"]')
+  const form = page.locator('form.register-form')
   await form.locator('input[type="checkbox"]').first().check()
 }
 
@@ -187,7 +187,7 @@ test.describe('@critical', () => {
         `journey.${role.replace(/_/g, '.')}.${UNIQUE}.${i}@example.com`,
         role.replace(/_/g, ' '),
       )
-      await page.locator('form[aria-label="Create account form"] button[type="submit"]').click()
+      await page.locator('form.register-form button[type="submit"]').click()
 
       // Success = either landing inside the app (roles that activate immediately) or the
       // pending-approval confirmation (veterinarian / corporate_admin). Failure = the form's
@@ -222,7 +222,7 @@ test.describe('@critical', () => {
 
     await pickRole(page, 'pet_owner')
     await fillRegistration(page, `shell.render.${UNIQUE}@example.com`, 'Render')
-    await page.locator('form[aria-label="Create account form"] button[type="submit"]').click()
+    await page.locator('form.register-form button[type="submit"]').click()
 
     await expect(page.locator('.nav-menu, nav, .dashboard-container').first()).toBeVisible({ timeout: 20_000 })
 

@@ -65,7 +65,7 @@ export function codeForPlainRefusal(status: number, message: unknown): string | 
   // A choice outside the allowed list: the screen offers only allowed ones, so the general form sentence is enough.
   if (/ must be one of: |^Invalid network role\. Allowed: /.test(message)) return 'FORM_INVALID';
   if (/^Invite has been \w+$/.test(message)) return 'HSP_INVITE_INVALID';
-  if (/^[\w ,'()\/.-]{0,80}\b(is|are) required\.?$|^[\w ]{1,30} required$/.test(message)) return 'GEN_MISSING';
+  if (/^[\w ,'()/.-]{0,80}\b(is|are) required\.?$|^[\w ]{1,30} required$/.test(message)) return 'GEN_MISSING';
   if (/^([A-Z][\w-]*)( [\w-]+){0,3} not found$/.test(message)) return 'ADM_ITEM_NOT_FOUND';
   return undefined;
 }
