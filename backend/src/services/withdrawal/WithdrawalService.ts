@@ -28,7 +28,7 @@ function linesSql(where: { rx: string; self: string }): string {
   return `
     SELECT 'prescription'::text AS source, p.id AS source_id, p.animal_id, p.group_id,
            COALESCE(m->>'name', '') AS medicine, COALESCE(m->>'kind', 'medicine') AS kind,
-           COALESCE(p.course_start_on, (p.created_at AT TIME ZONE app_timezone())::date)::text AS started_on,
+           COALESCE(p.course_start_on, ((p.created_at AT TIME ZONE 'UTC') AT TIME ZONE app_timezone())::date)::text AS started_on,
            GREATEST(${DAYS("m->>'treatmentDays'")}, 1) AS treatment_days,
            p.last_dose_on::text AS last_dose_on,
            ${DAYS("m->>'withdrawalMilkDays'")} AS milk_days, ${DAYS("m->>'withdrawalMeatDays'")} AS meat_days,
@@ -63,7 +63,7 @@ class WithdrawalService {
       : {
           // A herd's course reaches a current member (a joiner inherits the open withdrawal) and anyone who left the herd
           // on or after the course began (a leaver carries it with them) - WDR-022.
-          rx: `(p.animal_id = $1 OR p.group_id IN (SELECT mm.group_id FROM animal_group_memberships mm WHERE mm.animal_id = $1 AND (mm.left_at IS NULL OR mm.left_at >= COALESCE(p.course_start_on, (p.created_at AT TIME ZONE app_timezone())::date))))`,
+          rx: `(p.animal_id = $1 OR p.group_id IN (SELECT mm.group_id FROM animal_group_memberships mm WHERE mm.animal_id = $1 AND (mm.left_at IS NULL OR mm.left_at >= COALESCE(p.course_start_on, ((p.created_at AT TIME ZONE 'UTC') AT TIME ZONE app_timezone())::date))))`,
           self: `(s.animal_id = $1 OR s.group_id IN (SELECT mm.group_id FROM animal_group_memberships mm WHERE mm.animal_id = $1 AND (mm.left_at IS NULL OR mm.left_at >= s.started_on)))`,
         };
     const r = await database.query(linesSql(where), [id]);
@@ -153,7 +153,7 @@ class WithdrawalService {
     if (!id) return [];
     const col = subject.groupId ? 'p.group_id' : 'p.animal_id';
     const r = await database.query(
-      `SELECT m->>'name' AS medicine, m->>'dosage' AS dosage, COALESCE(p.course_start_on, (p.created_at AT TIME ZONE app_timezone())::date)::text AS started_on, p.last_dose_on::text AS last_dose_on,
+      `SELECT m->>'name' AS medicine, m->>'dosage' AS dosage, COALESCE(p.course_start_on, ((p.created_at AT TIME ZONE 'UTC') AT TIME ZONE app_timezone())::date)::text AS started_on, p.last_dose_on::text AS last_dose_on,
               GREATEST(${DAYS("m->>'treatmentDays'")}, 1) AS treatment_days
          FROM prescriptions p
          CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(p.medications) = 'array' THEN p.medications ELSE '[]'::jsonb END) m
@@ -172,7 +172,7 @@ class WithdrawalService {
    */
   async prepareCancel(prescriptionId: string, input: { lastDoseOn?: string | null; noDoseGiven?: boolean }, userId: string): Promise<void> {
     const r = await database.query(
-      `SELECT COALESCE(course_start_on, (created_at AT TIME ZONE app_timezone())::date)::text AS started, last_dose_on::text AS last_dose_on, medications FROM prescriptions WHERE id = $1`, [prescriptionId]);
+      `SELECT COALESCE(course_start_on, ((created_at AT TIME ZONE 'UTC') AT TIME ZONE app_timezone())::date)::text AS started, last_dose_on::text AS last_dose_on, medications FROM prescriptions WHERE id = $1`, [prescriptionId]);
     const rx = r.rows[0];
     if (!rx) throw new CodedError(404, 'WD_NOT_FOUND', 'We could not find this treatment. It may have been removed.');
     const holds = (Array.isArray(rx.medications) ? rx.medications : []).some((l: any) => wholeDays(l?.withdrawalMilkDays) > 0 || wholeDays(l?.withdrawalMeatDays) > 0);
@@ -186,7 +186,7 @@ class WithdrawalService {
   /** The farmer's correction on a prescription's course: "stopped early" / "last dose on". null puts it back as prescribed. */
   async correctCourse(prescriptionId: string, lastDoseOn: string | null, userId: string): Promise<void> {
     if (lastDoseOn !== null && (!/^\d{4}-\d{2}-\d{2}$/.test(lastDoseOn) || Number.isNaN(Date.parse(lastDoseOn)))) throw new CodedError(400, 'WD_DATE_INVALID', 'That date is not valid.');
-    const rx = await database.query(`SELECT COALESCE(course_start_on, (created_at AT TIME ZONE app_timezone())::date)::text AS started FROM prescriptions WHERE id = $1`, [prescriptionId]);
+    const rx = await database.query(`SELECT COALESCE(course_start_on, ((created_at AT TIME ZONE 'UTC') AT TIME ZONE app_timezone())::date)::text AS started FROM prescriptions WHERE id = $1`, [prescriptionId]);
     if (!rx.rows[0]) throw new CodedError(404, 'WD_NOT_FOUND', 'We could not find this treatment. It may have been removed.');
     if (lastDoseOn !== null && lastDoseOn < rx.rows[0].started) throw new CodedError(400, 'WD_LAST_DOSE_BEFORE_START', 'The last dose cannot be before the treatment started.');
     if (lastDoseOn !== null && lastDoseOn > addDays(todayIso(), 1)) throw new CodedError(400, 'WD_LAST_DOSE_TOO_FAR', 'That last dose date is too far ahead. Choose today or an earlier day.');
@@ -355,7 +355,7 @@ class WithdrawalService {
     // An animal also carries the courses of any herd it was in once the course had begun (WDR-022). $1 animals, $2 herds.
     const left = (start: string, mm: string) => `(${mm}.left_at IS NULL OR ${mm}.left_at >= ${start})`;
     const r = await database.query(linesSql({
-      rx: `(p.animal_id = ANY($1::uuid[]) OR p.group_id = ANY($2::uuid[]) OR p.group_id IN (SELECT mm.group_id FROM animal_group_memberships mm WHERE mm.animal_id = ANY($1::uuid[]) AND ${left('COALESCE(p.course_start_on, (p.created_at AT TIME ZONE app_timezone())::date)', 'mm')}))`,
+      rx: `(p.animal_id = ANY($1::uuid[]) OR p.group_id = ANY($2::uuid[]) OR p.group_id IN (SELECT mm.group_id FROM animal_group_memberships mm WHERE mm.animal_id = ANY($1::uuid[]) AND ${left("COALESCE(p.course_start_on, ((p.created_at AT TIME ZONE 'UTC') AT TIME ZONE app_timezone())::date)", 'mm')}))`,
       self: `(s.animal_id = ANY($1::uuid[]) OR s.group_id = ANY($2::uuid[]) OR s.group_id IN (SELECT mm.group_id FROM animal_group_memberships mm WHERE mm.animal_id = ANY($1::uuid[]) AND ${left('s.started_on', 'mm')}))`,
     }), [animals, groupIds]);
 
