@@ -128,6 +128,21 @@ description; a Tamil page is found by a Tamil search; the funnel shows in analyt
 The point: Google, link previews and first-time visitors all judge the site in its **first second**. A sleeping server loses
 them. Scaling is a later problem; being **awake, current and in-country** is the problem now.
 
+**Owner decision 2026-12-10: initial production on Render paid plans (web service + Postgres); the backend serves the
+website, so Vercel is dropped. Azure later, only on the Stage C triggers.**
+
+Keep the move to Azure a configuration change, not a rewrite:
+- HS-07: replace `RENDER_EXTERNAL_URL` with one `APP_PUBLIC_URL` setting (`backend/src/config/index.ts:68`, `:101`, `:117`,
+  `backend/src/index.ts:32`, `services/EmailService.ts:23`, `services/FarmInvitationService.ts:35`). Without it, links in emails
+  and invites point at localhost on any host other than Render.
+- HS-08: keep `docker/Dockerfile.backend` building and starting the same way as `render-build.sh`/`render-start.sh` (migrations
+  included), and build it in CI so it stays current.
+- HS-09: GitHub workflows (`ci-cd.yml`, `setup-demo-env.yml`, `uptime-monitor.yml`) read the host address and deploy hook from
+  settings, not hard-coded Render names.
+- Move day (Stage C): create Azure resources in Central India; restore a test copy of the database (`pg_dump`/`pg_restore`)
+  and run the journeys against it; lower the DNS cache time a day ahead; take a short maintenance window for the final database
+  copy; switch waytovet.com; keep Render running for a week as the way back. Files stay on Cloudinary, so nothing moves there.
+
 **Stage A: before any promotion (small monthly cost, no code change)**
 1. Vercel **Pro** for waytovet.com (Hobby is non-commercial only, G12).
 2. Render backend on a **paid always-on instance** (no sleep, G13), region **Singapore** (Render's closest to India), and the
