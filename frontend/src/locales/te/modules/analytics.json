@@ -5,7 +5,8 @@
     "tabs": {
       "chat": "💬 చాట్ సహాయకుడు",
       "drugInteractions": "💊 మందుల పరస్పర చర్యలు",
-      "symptomAnalysis": "🔬 లక్షణ విశ్లేషణ"
+      "symptomAnalysis": "🔬 లక్షణ విశ్లేషణ",
+      "scan": "🩻 స్కాన్ విశ్లేషణ"
     },
     "chat": {
       "newChat": "+ కొత్త చాట్",
@@ -46,7 +47,9 @@
       "placeholder": "ఉదా. nsaids, corticosteroids, metronidazole",
       "checkBtn": "పరస్పర చర్యలు తనిఖీ చేయండి",
       "found": "⚠️ పరస్పర చర్యలు కనుగొనబడ్డాయి",
-      "none": "✅ పరస్పర చర్యలు గుర్తించబడలేదు"
+      "none": "✅ పరస్పర చర్యలు గుర్తించబడలేదు",
+      "label": "మందుల పేర్లు",
+      "checked": "తనిఖీ చేసినవి:"
     },
     "symptom": {
       "title": "🔬 లక్షణ విశ్లేషణ",
@@ -57,12 +60,53 @@
       "confidence": "విశ్వాసం:",
       "sources": "మూలాలు:",
       "urgency": "అత్యవసరత:",
-      "species": "జాతి:"
+      "species": "జాతి:",
+      "label": "లక్షణాలు"
     },
     "errors": {
       "sendFailed": "సందేశం పంపడం విఫలమైంది",
       "deleted": "సెషన్ తొలగించబడింది",
       "deleteFailed": "తొలగించడం విఫలమైంది"
+    },
+    "poweredBy": "అందించినది:",
+    "scan": {
+      "title": "🩻 AI స్కాన్ & చిత్ర విశ్లేషణ",
+      "description": "AI ఆధారిత ప్రాథమిక విశ్లేషణ కోసం పశువైద్య స్కాన్ (ఎక్స్-రే, MRI, అల్ట్రాసౌండ్, CT లేదా క్లినికల్ ఫోటో) అప్‌లోడ్ చేయండి",
+      "imageLabel": "స్కాన్ చిత్రం",
+      "preview": "స్కాన్ ప్రివ్యూ",
+      "clickUpload": "స్కాన్ చిత్రాన్ని అప్‌లోడ్ చేయడానికి క్లిక్ చేయండి",
+      "kinds": "ఎక్స్-రే, MRI, అల్ట్రాసౌండ్, CT లేదా క్లినికల్ ఫోటో",
+      "formats": "JPEG, PNG, WebP - గరిష్టంగా 10MB",
+      "remove": "తీసివేయండి",
+      "species": "జాతి",
+      "selectSpecies": "జాతిని ఎంచుకోండి...",
+      "scanType": "స్కాన్ రకం",
+      "selectType": "రకాన్ని ఎంచుకోండి...",
+      "types": {
+        "x-ray": "ఎక్స్-రే",
+        "mri": "MRI",
+        "ct-scan": "CT స్కాన్",
+        "ultrasound": "అల్ట్రాసౌండ్",
+        "clinical-photo": "క్లినికల్ ఫోటో",
+        "dermoscopy": "డెర్మోస్కోపీ",
+        "endoscopy": "ఎండోస్కోపీ",
+        "other": "ఇతర"
+      },
+      "bodyPart": "శరీర భాగం / ప్రాంతం",
+      "bodyPartPh": "ఉదా: ఎడమ ముందు కాలు, ఛాతీ, కడుపు",
+      "notes": "క్లినికల్ గమనికలు (ఐచ్ఛికం)",
+      "notesPh": "సంబంధిత చరిత్ర లేదా లక్షణాలు...",
+      "analyze": "స్కాన్‌ను విశ్లేషించండి",
+      "analyzing": "విశ్లేషిస్తోంది...",
+      "triageLevel": "ప్రాధాన్యత స్థాయి"
+    },
+    "levels": {
+      "critical": "తీవ్రమైనది",
+      "urgent": "అత్యవసరం",
+      "moderate": "మధ్యస్థం",
+      "low": "తక్కువ",
+      "high": "ఎక్కువ",
+      "emergency": "అత్యవసర పరిస్థితి"
     }
   },
   "diseasePrediction": {
@@ -254,6 +298,28 @@
     "allObservations": "📋 అన్ని పరిశీలనలు",
     "errors": {
       "failedToResolve": "పరిశీలనను పరిష్కరించలేకపోయాం"
+    },
+    "titleLabel": "శీర్షిక",
+    "animalOptional": "జంతువు (ఐచ్ఛికం)",
+    "searchAnimalPh": "పేరుతో జంతువును వెతకండి...",
+    "selectEnterprise": "ఫారాన్ని ఎంచుకోండి:",
+    "select": "ఎంచుకోండి",
+    "recorded": "పరిశీలన నమోదు చేయబడింది!",
+    "types": {
+      "general": "సాధారణ",
+      "illness": "అనారోగ్యం",
+      "injury": "గాయం",
+      "behavioral": "ప్రవర్తన",
+      "reproductive": "సంతానోత్పత్తి",
+      "nutritional": "పోషకాహారం",
+      "mortality": "మరణం",
+      "lameness": "కుంటితనం"
+    },
+    "severities": {
+      "low": "తక్కువ",
+      "medium": "మధ్యస్థం",
+      "high": "ఎక్కువ",
+      "critical": "తీవ్రమైనది"
     }
   },
   "financialAnalytics": {

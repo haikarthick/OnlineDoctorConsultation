@@ -31,9 +31,9 @@ const filterFutureSlots = (slots: TimeSlot[], forDate: string) => {
 type Step = 'doctor' | 'datetime' | 'details' | 'confirm'
 
 const BOOKING_TYPES = [
-  { value: 'in_person', label: 'In-Person Visit', icon: '🏥', desc: 'Visit the hospital' },
-  { value: 'video_call', label: 'Video Call', icon: '📹', desc: 'Online consultation' },
-  { value: 'phone', label: 'Phone Call', icon: '📞', desc: 'Phone consultation' },
+  { value: 'in_person', icon: '🏥' },
+  { value: 'video_call', icon: '📹' },
+  { value: 'phone', icon: '📞' },
 ]
 
 const HospitalBooking: React.FC = () => {
@@ -63,11 +63,11 @@ const HospitalBooking: React.FC = () => {
   const [bookingType, setBookingType] = useState('in_person')
   const [reasonForVisit, setReasonForVisit] = useState('')
   const timeSchema: FormSchema = {
-    date: { label: 'Date', rules: [required('Date')] },
-    slot: { label: 'Time slot', rules: [required('Time slot')] },
+    date: { label: t('hospitalBooking.dateLabel'), rules: [required(t('hospitalBooking.dateLabel'))] },
+    slot: { label: t('hospitalBooking.slotLabel'), rules: [required(t('hospitalBooking.slotLabel'))] },
   }
   const timeForm = useFormErrors(timeSchema, { date: selectedDate, slot: selectedSlot?.startTime ?? '' })
-  const reasonSchema: FormSchema = { reason: { label: 'Reason for visit', rules: [required('Reason for visit')] } }
+  const reasonSchema: FormSchema = { reason: { label: t('hospitalBooking.reasonLabel'), rules: [required(t('hospitalBooking.reasonLabel'))] } }
   const reasonForm = useFormErrors(reasonSchema, { reason: reasonForVisit })
   const [symptoms, setSymptoms] = useState('')
   const [notes, setNotes] = useState('')
@@ -90,7 +90,7 @@ const HospitalBooking: React.FC = () => {
       setHospital(h)
       setDoctors(docs.filter(d => d.isAcceptingPatients !== false))
       setDepartments(depts)
-    } catch { setError('Failed to load hospital information') }
+    } catch { setError(t('hospitalBooking.loadFailed')) }
     finally { setLoading(false) }
   }, [hospitalId])
 
@@ -143,7 +143,7 @@ const HospitalBooking: React.FC = () => {
     // Validate: cannot book in the past
     const slotDateTime = new Date(`${selectedDate}T${selectedSlot.startTime}:00`)
     if (slotDateTime <= new Date()) {
-      setError('Cannot book a consultation in the past. Please select a future date and time.')
+      setError(t('hospitalBooking.pastSlot'))
       return
     }
     setSubmitting(true)
@@ -180,7 +180,7 @@ const HospitalBooking: React.FC = () => {
   const availableSlots = filterFutureSlots(slots, selectedDate)
 
   if (loading) return <div className="loading-container"><div className="loading-spinner" /></div>
-  if (!hospital) return <div className="module-page"><p>Hospital not found</p></div>
+  if (!hospital) return <div className="module-page"><p>{t('hospitalBooking.notFound')}</p></div>
 
   // ── Success State ──
   if (bookingSuccess) {
@@ -189,17 +189,17 @@ const HospitalBooking: React.FC = () => {
         <div className="hb-success-card">
           <div className="hb-success-icon">✓</div>
           <h2>{t('consultations.pageTitle')}</h2>
-          <p>Your appointment at <strong>{hospital.name}</strong> has been submitted successfully.</p>
+          <p>{t('hospitalBooking.submitted', { hospital: hospital.name })}</p>
           <div className="hb-success-details">
-            <div><strong>Doctor:</strong> {selectedDoctor?.doctorName}</div>
-            <div><strong>Date:</strong> {selectedDate}</div>
-            <div><strong>Time:</strong> {selectedSlot?.startTime} - {selectedSlot?.endTime}</div>
-            <div><strong>Type:</strong> {BOOKING_TYPES.find(b => b.value === bookingType)?.label}</div>
+            <div><strong>{t('hospitalBooking.doctor')}:</strong> {selectedDoctor?.doctorName}</div>
+            <div><strong>{t('hospitalBooking.dateLabel')}:</strong> {selectedDate}</div>
+            <div><strong>{t('hospitalBooking.time')}:</strong> {selectedSlot?.startTime} - {selectedSlot?.endTime}</div>
+            <div><strong>{t('hospitalBooking.type')}:</strong> {t(`hospitalBooking.types.${bookingType}.label`)}</div>
           </div>
-          <p className="hb-success-note">The doctor will review and confirm your appointment. You'll receive a notification once confirmed.</p>
+          <p className="hb-success-note">{t('hospitalBooking.successNote')}</p>
           <div className="si-933a2811">
-            <button className="btn-secondary" onClick={() => navigate(`/vet-hospitals/${hospitalId}`)}>Back to Hospital</button>
-            <button className="btn-primary" onClick={() => navigate('/my-bookings')}>View My Bookings</button>
+            <button className="btn-secondary" onClick={() => navigate(`/vet-hospitals/${hospitalId}`)}>{t('hospitalBooking.backToHospital')}</button>
+            <button className="btn-primary" onClick={() => navigate('/my-bookings')}>{t('hospitalBooking.viewBookings')}</button>
           </div>
         </div>
       </div>
@@ -210,11 +210,11 @@ const HospitalBooking: React.FC = () => {
     <div className="module-page hb-page">
       {/* Breadcrumb */}
       <div className="hb-breadcrumb">
-        <Link to="/vet-hospitals">Hospitals</Link>
+        <Link to="/vet-hospitals">{t('hospitalBooking.hospitals')}</Link>
         <span> › </span>
         <Link to={`/vet-hospitals/${hospitalId}`}>{hospital.name}</Link>
         <span> › </span>
-        <span>Book Appointment</span>
+        <span>{t('hospitalBooking.bookAppointment')}</span>
       </div>
 
       {/* Hospital Mini Header */}
@@ -227,8 +227,8 @@ const HospitalBooking: React.FC = () => {
             <h1>{hospital.name}</h1>
             <div className="hb-hospital-meta">
               {hospital.city && <span>📍 {hospital.city}{hospital.state ? `, ${hospital.state}` : ''}</span>}
-              {hospital.isVerified && <span className="badge badge-verified">✓ Verified</span>}
-              {hospital.hasEmergency && <span className="badge badge-emergency">⚡ Emergency</span>}
+              {hospital.isVerified && <span className="badge badge-verified">✓ {t('hospitalBooking.verified')}</span>}
+              {hospital.hasEmergency && <span className="badge badge-emergency">⚡ {t('hospitalBooking.emergency')}</span>}
             </div>
           </div>
         </div>
@@ -237,10 +237,10 @@ const HospitalBooking: React.FC = () => {
       {/* Step Progress */}
       <div className="hb-steps">
         {[
-          { key: 'doctor', label: 'Select Doctor', icon: '👨‍⚕️', num: 1 },
-          { key: 'datetime', label: 'Date & Time', icon: '📅', num: 2 },
-          { key: 'details', label: 'Details', icon: '📋', num: 3 },
-          { key: 'confirm', label: 'Confirm', icon: '✓', num: 4 },
+          { key: 'doctor', label: t('hospitalBooking.stepDoctor'), icon: '👨‍⚕️', num: 1 },
+          { key: 'datetime', label: t('hospitalBooking.stepDateTime'), icon: '📅', num: 2 },
+          { key: 'details', label: t('hospitalBooking.stepDetails'), icon: '📋', num: 3 },
+          { key: 'confirm', label: t('hospitalBooking.stepConfirm'), icon: '✓', num: 4 },
         ].map(s => (
           <div
             key={s.key}
@@ -262,11 +262,11 @@ const HospitalBooking: React.FC = () => {
       {/* Step 1: Select Doctor */}
       {step === 'doctor' && (
         <div className="hb-step-content">
-          <h2>Choose a Doctor</h2>
+          <h2>{t('hospitalBooking.chooseDoctor')}</h2>
           {departments.length > 0 && (
             <div className="hb-dept-filter">
               <select className="vh-select" value={deptFilter} onChange={e => setDeptFilter(e.target.value)}>
-                <option value="">All Departments</option>
+                <option value="">{t('hospitalBooking.allDepartments')}</option>
                 {departments.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
               </select>
             </div>
@@ -274,7 +274,7 @@ const HospitalBooking: React.FC = () => {
           {filteredDoctors.length === 0 ? (
             <div className="empty-state">
               <div className="empty-state-icon">👨‍⚕️</div>
-              <p>No doctors currently accepting patients{deptFilter ? ' in this department' : ''}</p>
+              <p>{deptFilter ? t('hospitalBooking.noDoctorsDept') : t('hospitalBooking.noDoctors')}</p>
             </div>
           ) : (
             <div className="hb-doctor-grid">
@@ -290,7 +290,7 @@ const HospitalBooking: React.FC = () => {
                       : <span>👨‍⚕️</span>}
                   </div>
                   <div className="hb-doc-info">
-                    <div className="hb-doc-name">{doc.doctorName || 'Doctor'}</div>
+                    <div className="hb-doc-name">{doc.doctorName || t('hospitalBooking.doctor')}</div>
                     <div className="hb-doc-role">{doc.hospitalRole?.replace(/_/g, ' ')}</div>
                     {doc.departmentName && <div className="hb-doc-dept">📂 {doc.departmentName}</div>}
                     {doc.specializations && doc.specializations.length > 0 && (
@@ -316,8 +316,8 @@ const HospitalBooking: React.FC = () => {
       {/* Step 2: Date & Time */}
       {step === 'datetime' && selectedDoctor && (
         <div className="hb-step-content">
-          <button className="hb-back-btn" onClick={() => setStep('doctor')}>← Back to Doctors</button>
-          <h2>Select Date & Time</h2>
+          <button className="hb-back-btn" onClick={() => setStep('doctor')}>← {t('hospitalBooking.backToDoctors')}</button>
+          <h2>{t('hospitalBooking.selectDateTime')}</h2>
           <div className="hb-selected-doctor-banner">
             <span>👨‍⚕️</span>
             <div>
@@ -325,11 +325,11 @@ const HospitalBooking: React.FC = () => {
               {selectedDoctor.departmentName && <span> · {selectedDoctor.departmentName}</span>}
               {selectedDoctor.consultationFee && <span> · {formatCurrency(selectedDoctor.consultationFee)}</span>}
             </div>
-            <button className="hb-change-btn" onClick={() => setStep('doctor')}>Change</button>
+            <button className="hb-change-btn" onClick={() => setStep('doctor')}>{t('hospitalBooking.change')}</button>
           </div>
 
           <div className="hb-datetime-grid">
-            <FormField form={timeForm} name="date" groupClass="hb-date-section" labelClassName="form-label" label="Select Date" required>
+            <FormField form={timeForm} name="date" groupClass="hb-date-section" labelClassName="form-label" label={t('hospitalBooking.selectDate')} required>
               {p => (
                 <input
                   {...p}
@@ -342,18 +342,18 @@ const HospitalBooking: React.FC = () => {
               )}
             </FormField>
 
-            <FormField form={timeForm} name="slot" groupClass="hb-slots-section" labelClassName="form-label" label="Available Time Slots" required>
+            <FormField form={timeForm} name="slot" groupClass="hb-slots-section" labelClassName="form-label" label={t('hospitalBooking.availableSlots')} required>
               {({ id, 'aria-invalid': ai, 'aria-describedby': ad }) => (
               <div id={id} tabIndex={-1} aria-invalid={ai} aria-describedby={ad}>
-              {!selectedDate && <p className="hb-hint">Please select a date first</p>}
-              {slotsLoading && <p className="hb-hint">Loading available slots...</p>}
+              {!selectedDate && <p className="hb-hint">{t('hospitalBooking.pickDateFirst')}</p>}
+              {slotsLoading && <p className="hb-hint">{t('hospitalBooking.loadingSlots')}</p>}
               {dateMessage && !slotsLoading && (
                 <div className="si-bfca1452">
                   {dateMessage}
                 </div>
               )}
               {selectedDate && !slotsLoading && !dateMessage && availableSlots.length === 0 && (
-                <p className="hb-hint">No available slots on this date. Try another day.</p>
+                <p className="hb-hint">{t('hospitalBooking.noSlots')}</p>
               )}
               {availableSlots.length > 0 && (
                 <div className="hb-slot-grid">
@@ -378,7 +378,7 @@ const HospitalBooking: React.FC = () => {
               className="btn-primary"
               onClick={() => { if (timeForm.validate()) setStep('details') }}
             >
-              Continue →
+              {t('hospitalBooking.continue')} →
             </button>
           </div>
         </div>
@@ -387,12 +387,12 @@ const HospitalBooking: React.FC = () => {
       {/* Step 3: Appointment Details */}
       {step === 'details' && (
         <div className="hb-step-content">
-          <button className="hb-back-btn" onClick={() => setStep('datetime')}>← Back to Schedule</button>
-          <h2>Appointment Details</h2>
+          <button className="hb-back-btn" onClick={() => setStep('datetime')}>← {t('hospitalBooking.backToSchedule')}</button>
+          <h2>{t('hospitalBooking.detailsTitle')}</h2>
 
           <div className="hb-form">
             <div className="hb-form-group">
-              <label className="form-label">Appointment Type *</label>
+              <label className="form-label">{t('hospitalBooking.appointmentType')} *</label>
               <div className="hb-type-grid">
                 {BOOKING_TYPES.map(bt => (
                   <div
@@ -401,8 +401,8 @@ const HospitalBooking: React.FC = () => {
                     onClick={() => setBookingType(bt.value)}
                   >
                     <span className="hb-type-icon">{bt.icon}</span>
-                    <span className="hb-type-label">{bt.label}</span>
-                    <span className="hb-type-desc">{bt.desc}</span>
+                    <span className="hb-type-label">{t(`hospitalBooking.types.${bt.value}.label`)}</span>
+                    <span className="hb-type-desc">{t(`hospitalBooking.types.${bt.value}.desc`)}</span>
                   </div>
                 ))}
               </div>
@@ -410,9 +410,9 @@ const HospitalBooking: React.FC = () => {
 
             {animals.length > 0 && (
               <div className="hb-form-group">
-                <label className="form-label">Select Pet/Animal (optional)</label>
+                <label className="form-label">{t('hospitalBooking.selectPet')}</label>
                 <select className="form-input" value={animalId} onChange={e => setAnimalId(e.target.value)}>
-                  <option value="">- Select -</option>
+                  <option value="">{t('hospitalBooking.select')}</option>
                   {animals.map((a: any) => (
                     <option key={a.id} value={a.id}>{a.name} ({speciesLabel(a.species, t)}{a.breed ? ` - ${a.breed}` : ''})</option>
                   ))}
@@ -420,13 +420,13 @@ const HospitalBooking: React.FC = () => {
               </div>
             )}
 
-            <FormField form={reasonForm} name="reason" groupClass="hb-form-group" labelClassName="form-label" label="Reason for Visit" required>
+            <FormField form={reasonForm} name="reason" groupClass="hb-form-group" labelClassName="form-label" label={t('hospitalBooking.reasonLabel')} required>
               {p => (
                 <textarea
                   {...p}
                   className="form-input"
                   rows={3}
-                  placeholder="Describe why you're visiting (e.g., annual checkup, vaccination, illness symptoms...)"
+                  placeholder={t('hospitalBooking.reasonPh')}
                   value={reasonForVisit}
                   onChange={e => setReasonForVisit(e.target.value)}
                 />
@@ -434,11 +434,11 @@ const HospitalBooking: React.FC = () => {
             </FormField>
 
             <div className="hb-form-group">
-              <label className="form-label">Symptoms (optional)</label>
+              <label className="form-label">{t('hospitalBooking.symptoms')}</label>
               <textarea
                 className="form-input"
                 rows={2}
-                placeholder="Any symptoms you've noticed..."
+                placeholder={t('hospitalBooking.symptomsPh')}
                 value={symptoms}
                 onChange={e => setSymptoms(e.target.value)}
               />
@@ -446,19 +446,19 @@ const HospitalBooking: React.FC = () => {
 
             <div className="hb-form-row">
               <div className="hb-form-group">
-                <label className="form-label">Priority</label>
+                <label className="form-label">{t('hospitalBooking.priority')}</label>
                 <select className="form-input" value={priority} onChange={e => setPriority(e.target.value)}>
-                  <option value="normal">Normal</option>
-                  <option value="urgent">Urgent</option>
-                  <option value="emergency">Emergency</option>
+                  <option value="normal">{t('hospitalBooking.priorities.normal')}</option>
+                  <option value="urgent">{t('hospitalBooking.priorities.urgent')}</option>
+                  <option value="emergency">{t('hospitalBooking.priorities.emergency')}</option>
                 </select>
               </div>
               <div className="hb-form-group">
-                <label className="form-label">Additional Notes</label>
+                <label className="form-label">{t('hospitalBooking.notes')}</label>
                 <input
                   type="text"
                   className="form-input"
-                  placeholder="Special requirements..."
+                  placeholder={t('hospitalBooking.notesPh')}
                   value={notes}
                   onChange={e => setNotes(e.target.value)}
                 />
@@ -471,7 +471,7 @@ const HospitalBooking: React.FC = () => {
               className="btn-primary"
               onClick={() => { if (reasonForm.validate()) setStep('confirm') }}
             >
-              Review Booking →
+              {t('hospitalBooking.review')} →
             </button>
           </div>
         </div>
@@ -480,51 +480,51 @@ const HospitalBooking: React.FC = () => {
       {/* Step 4: Confirm */}
       {step === 'confirm' && (
         <div className="hb-step-content">
-          <button className="hb-back-btn" onClick={() => setStep('details')}>← Back to Details</button>
-          <h2>Confirm Your Appointment</h2>
+          <button className="hb-back-btn" onClick={() => setStep('details')}>← {t('hospitalBooking.backToDetails')}</button>
+          <h2>{t('hospitalBooking.confirmTitle')}</h2>
 
           <div className="hb-confirm-card">
             <div className="hb-confirm-section">
-              <h3>🏥 Hospital</h3>
+              <h3>🏥 {t('hospitalBooking.hospital')}</h3>
               <p>{hospital.name}</p>
               {hospital.address && <p className="hb-confirm-sub">{hospital.address}{hospital.city ? `, ${hospital.city}` : ''}</p>}
             </div>
 
             <div className="hb-confirm-section">
-              <h3>👨‍⚕️ Doctor</h3>
+              <h3>👨‍⚕️ {t('hospitalBooking.doctor')}</h3>
               <p>{selectedDoctor?.doctorName}</p>
               {selectedDoctor?.departmentName && <p className="hb-confirm-sub">{selectedDoctor.departmentName}</p>}
-              {selectedDoctor?.consultationFee && <p className="hb-confirm-fee">Fee: {formatCurrency(selectedDoctor.consultationFee)}</p>}
+              {selectedDoctor?.consultationFee && <p className="hb-confirm-fee">{t('hospitalBooking.fee')}: {formatCurrency(selectedDoctor.consultationFee)}</p>}
             </div>
 
             <div className="hb-confirm-section">
-              <h3>📅 Schedule</h3>
+              <h3>📅 {t('hospitalBooking.schedule')}</h3>
               <p>{selectedDate} · {selectedSlot?.startTime} - {selectedSlot?.endTime}</p>
-              <p className="hb-confirm-sub">{BOOKING_TYPES.find(b => b.value === bookingType)?.label}</p>
+              <p className="hb-confirm-sub">{t(`hospitalBooking.types.${bookingType}.label`)}</p>
             </div>
 
             <div className="hb-confirm-section">
-              <h3>📋 Details</h3>
-              <p><strong>Reason:</strong> {reasonForVisit}</p>
-              {symptoms && <p><strong>Symptoms:</strong> {symptoms}</p>}
-              {animalId && <p><strong>Pet:</strong> {animals.find(a => a.id === animalId)?.name}</p>}
-              {priority !== 'normal' && <p><strong>Priority:</strong> <span className={`badge badge-${priority}`}>{priority}</span></p>}
-              {notes && <p><strong>Notes:</strong> {notes}</p>}
+              <h3>📋 {t('hospitalBooking.details')}</h3>
+              <p><strong>{t('hospitalBooking.reason')}:</strong> {reasonForVisit}</p>
+              {symptoms && <p><strong>{t('hospitalBooking.symptomsShort')}:</strong> {symptoms}</p>}
+              {animalId && <p><strong>{t('hospitalBooking.pet')}:</strong> {animals.find(a => a.id === animalId)?.name}</p>}
+              {priority !== 'normal' && <p><strong>{t('hospitalBooking.priority')}:</strong> <span className={`badge badge-${priority}`}>{t(`hospitalBooking.priorities.${priority}`, { defaultValue: priority })}</span></p>}
+              {notes && <p><strong>{t('hospitalBooking.notesShort')}:</strong> {notes}</p>}
             </div>
           </div>
 
           <div className="hb-confirm-note">
-            ℹ️ After booking, the doctor will review your request. You'll receive a notification once your appointment is confirmed.
+            ℹ️ {t('hospitalBooking.afterNote')}
           </div>
 
           <div className="hb-step-actions">
-            <button className="btn-secondary" onClick={() => setStep('details')}>← Edit Details</button>
+            <button className="btn-secondary" onClick={() => setStep('details')}>← {t('hospitalBooking.editDetails')}</button>
             <button
               className="btn-primary hb-confirm-btn"
               disabled={submitting}
               onClick={handleSubmit}
             >
-              {submitting ? 'Booking...' : '✓ Confirm Appointment'}
+              {submitting ? t('hospitalBooking.booking') : `✓ ${t('hospitalBooking.confirmBtn')}`}
             </button>
           </div>
         </div>

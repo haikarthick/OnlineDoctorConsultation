@@ -5,7 +5,8 @@
     "tabs": {
       "chat": "💬 चैट सहायक",
       "drugInteractions": "💊 दवा अंतःक्रिया",
-      "symptomAnalysis": "🔬 लक्षण विश्लेषण"
+      "symptomAnalysis": "🔬 लक्षण विश्लेषण",
+      "scan": "🩻 स्कैन विश्लेषण"
     },
     "chat": {
       "newChat": "+ नई चैट",
@@ -46,7 +47,9 @@
       "placeholder": "जैसे nsaids, corticosteroids, metronidazole",
       "checkBtn": "अंतःक्रिया जाँचें",
       "found": "⚠️ अंतःक्रिया पाई गई",
-      "none": "✅ कोई अंतःक्रिया नहीं पाई गई"
+      "none": "✅ कोई अंतःक्रिया नहीं पाई गई",
+      "label": "दवाओं के नाम",
+      "checked": "जाँचे गए:"
     },
     "symptom": {
       "title": "🔬 लक्षण विश्लेषण",
@@ -57,12 +60,53 @@
       "confidence": "विश्वास:",
       "sources": "स्रोत:",
       "urgency": "तात्कालिकता:",
-      "species": "प्रजाति:"
+      "species": "प्रजाति:",
+      "label": "लक्षण"
     },
     "errors": {
       "sendFailed": "संदेश भेजने में विफल",
       "deleted": "सत्र हटाया गया",
       "deleteFailed": "हटाने में विफल"
+    },
+    "poweredBy": "संचालित:",
+    "scan": {
+      "title": "🩻 एआई स्कैन और छवि विश्लेषण",
+      "description": "एआई आधारित प्राथमिक जाँच के लिए पशु-चिकित्सा स्कैन (एक्स-रे, एमआरआई, अल्ट्रासाउंड, सीटी या क्लिनिकल फ़ोटो) अपलोड करें",
+      "imageLabel": "स्कैन छवि",
+      "preview": "स्कैन का पूर्वावलोकन",
+      "clickUpload": "स्कैन छवि अपलोड करने के लिए क्लिक करें",
+      "kinds": "एक्स-रे, एमआरआई, अल्ट्रासाउंड, सीटी या क्लिनिकल फ़ोटो",
+      "formats": "JPEG, PNG, WebP - अधिकतम 10MB",
+      "remove": "हटाएँ",
+      "species": "प्रजाति",
+      "selectSpecies": "प्रजाति चुनें...",
+      "scanType": "स्कैन का प्रकार",
+      "selectType": "प्रकार चुनें...",
+      "types": {
+        "x-ray": "एक्स-रे",
+        "mri": "एमआरआई",
+        "ct-scan": "सीटी स्कैन",
+        "ultrasound": "अल्ट्रासाउंड",
+        "clinical-photo": "क्लिनिकल फ़ोटो",
+        "dermoscopy": "डर्मोस्कोपी",
+        "endoscopy": "एंडोस्कोपी",
+        "other": "अन्य"
+      },
+      "bodyPart": "शरीर का अंग / क्षेत्र",
+      "bodyPartPh": "जैसे: बायाँ अगला पैर, छाती, पेट",
+      "notes": "क्लिनिकल टिप्पणियाँ (वैकल्पिक)",
+      "notesPh": "कोई भी प्रासंगिक इतिहास या लक्षण...",
+      "analyze": "स्कैन का विश्लेषण करें",
+      "analyzing": "विश्लेषण हो रहा है...",
+      "triageLevel": "प्राथमिकता स्तर"
+    },
+    "levels": {
+      "critical": "गंभीर",
+      "urgent": "जरूरी",
+      "moderate": "मध्यम",
+      "low": "कम",
+      "high": "अधिक",
+      "emergency": "आपातकालीन"
     }
   },
   "diseasePrediction": {
@@ -254,6 +298,28 @@
     "allObservations": "📋 सभी अवलोकन",
     "errors": {
       "failedToResolve": "अवलोकन हल करने में विफल"
+    },
+    "titleLabel": "शीर्षक",
+    "animalOptional": "पशु (वैकल्पिक)",
+    "searchAnimalPh": "नाम से पशु खोजें...",
+    "selectEnterprise": "फ़ार्म चुनें:",
+    "select": "चुनें",
+    "recorded": "अवलोकन दर्ज हो गया!",
+    "types": {
+      "general": "सामान्य",
+      "illness": "बीमारी",
+      "injury": "चोट",
+      "behavioral": "व्यवहार",
+      "reproductive": "प्रजनन",
+      "nutritional": "पोषण",
+      "mortality": "मृत्यु",
+      "lameness": "लंगड़ापन"
+    },
+    "severities": {
+      "low": "कम",
+      "medium": "मध्यम",
+      "high": "अधिक",
+      "critical": "गंभीर"
     }
   },
   "financialAnalytics": {

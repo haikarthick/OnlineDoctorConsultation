@@ -5,7 +5,8 @@
     "tabs": {
       "chat": "💬 Chat Assistant",
       "drugInteractions": "💊 Drug Interactions",
-      "symptomAnalysis": "🔬 Symptom Analysis"
+      "symptomAnalysis": "🔬 Symptom Analysis",
+      "scan": "🩻 Scan Analysis"
     },
     "chat": {
       "newChat": "+ New Chat",
@@ -46,7 +47,9 @@
       "placeholder": "e.g. nsaids, corticosteroids, metronidazole",
       "checkBtn": "Check Interactions",
       "found": "⚠️ Interactions Found",
-      "none": "✅ No Interactions Detected"
+      "none": "✅ No Interactions Detected",
+      "label": "Medication names",
+      "checked": "Checked:"
     },
     "symptom": {
       "title": "🔬 Symptom Analysis",
@@ -57,12 +60,53 @@
       "confidence": "Confidence:",
       "sources": "Sources:",
       "urgency": "Urgency:",
-      "species": "Species:"
+      "species": "Species:",
+      "label": "Symptoms"
     },
     "errors": {
       "sendFailed": "Failed to send message",
       "deleted": "Session deleted",
       "deleteFailed": "Failed to delete"
+    },
+    "poweredBy": "Powered by:",
+    "scan": {
+      "title": "🩻 AI Scan & Image Analysis",
+      "description": "Upload a veterinary scan (X-ray, MRI, ultrasound, CT, or clinical photo) for AI-powered triage analysis",
+      "imageLabel": "Scan image",
+      "preview": "Scan preview",
+      "clickUpload": "Click to upload scan image",
+      "kinds": "X-ray, MRI, Ultrasound, CT, or clinical photo",
+      "formats": "JPEG, PNG, WebP - Max 10MB",
+      "remove": "Remove",
+      "species": "Species",
+      "selectSpecies": "Select species...",
+      "scanType": "Scan type",
+      "selectType": "Select type...",
+      "types": {
+        "x-ray": "X-ray",
+        "mri": "MRI",
+        "ct-scan": "CT scan",
+        "ultrasound": "Ultrasound",
+        "clinical-photo": "Clinical photo",
+        "dermoscopy": "Dermoscopy",
+        "endoscopy": "Endoscopy",
+        "other": "Other"
+      },
+      "bodyPart": "Body part / region",
+      "bodyPartPh": "e.g. left foreleg, thorax, abdomen",
+      "notes": "Clinical notes (optional)",
+      "notesPh": "Any relevant history or symptoms...",
+      "analyze": "Analyze scan",
+      "analyzing": "Analyzing...",
+      "triageLevel": "Triage level"
+    },
+    "levels": {
+      "critical": "Critical",
+      "urgent": "Urgent",
+      "moderate": "Moderate",
+      "low": "Low",
+      "high": "High",
+      "emergency": "Emergency"
     }
   },
   "diseasePrediction": {
@@ -254,6 +298,28 @@
     "allObservations": "📋 All Observations",
     "errors": {
       "failedToResolve": "Failed to resolve observation"
+    },
+    "titleLabel": "Title",
+    "animalOptional": "Animal (optional)",
+    "searchAnimalPh": "Search animal by name...",
+    "selectEnterprise": "Select farm:",
+    "select": "Select",
+    "recorded": "Observation recorded!",
+    "types": {
+      "general": "General",
+      "illness": "Illness",
+      "injury": "Injury",
+      "behavioral": "Behavioral",
+      "reproductive": "Reproductive",
+      "nutritional": "Nutritional",
+      "mortality": "Mortality",
+      "lameness": "Lameness"
+    },
+    "severities": {
+      "low": "Low",
+      "medium": "Medium",
+      "high": "High",
+      "critical": "Critical"
     }
   },
   "financialAnalytics": {

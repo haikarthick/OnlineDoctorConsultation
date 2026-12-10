@@ -5,7 +5,8 @@
     "tabs": {
       "chat": "💬 ಚಾಟ್ ಸಹಾಯಕ",
       "drugInteractions": "💊 ಔಷಧಿ ಪರಸ್ಪರ ಪರಿಣಾಮ",
-      "symptomAnalysis": "🔬 ಲಕ್ಷಣ ವಿಶ್ಲೇಷಣೆ"
+      "symptomAnalysis": "🔬 ಲಕ್ಷಣ ವಿಶ್ಲೇಷಣೆ",
+      "scan": "🩻 ಸ್ಕ್ಯಾನ್ ವಿಶ್ಲೇಷಣೆ"
     },
     "chat": {
       "newChat": "+ ಹೊಸ ಚಾಟ್",
@@ -46,7 +47,9 @@
       "placeholder": "ಉದಾ. nsaids, corticosteroids, metronidazole",
       "checkBtn": "ಪರಸ್ಪರ ಪರಿಣಾಮ ಪರಿಶೀಲಿಸಿ",
       "found": "⚠️ ಪರಸ್ಪರ ಪರಿಣಾಮ ಕಂಡುಬಂದಿದೆ",
-      "none": "✅ ಯಾವುದೇ ಪರಸ್ಪರ ಪರಿಣಾಮ ಕಂಡುಬಂದಿಲ್ಲ"
+      "none": "✅ ಯಾವುದೇ ಪರಸ್ಪರ ಪರಿಣಾಮ ಕಂಡುಬಂದಿಲ್ಲ",
+      "label": "ಔಷಧಗಳ ಹೆಸರುಗಳು",
+      "checked": "ಪರಿಶೀಲಿಸಿದ್ದು:"
     },
     "symptom": {
       "title": "🔬 ಲಕ್ಷಣ ವಿಶ್ಲೇಷಣೆ",
@@ -57,12 +60,53 @@
       "confidence": "ವಿಶ್ವಾಸಾರ್ಹತೆ:",
       "sources": "ಮೂಲಗಳು:",
       "urgency": "ತುರ್ತು:",
-      "species": "ಜಾತಿ:"
+      "species": "ಜಾತಿ:",
+      "label": "ಲಕ್ಷಣಗಳು"
     },
     "errors": {
       "sendFailed": "ಸಂದೇಶ ಕಳುಹಿಸಲು ಆಗಲಿಲ್ಲ",
       "deleted": "ಸೆಷನ್ ಅಳಿಸಲಾಗಿದೆ",
       "deleteFailed": "ಅಳಿಸಲು ಆಗಲಿಲ್ಲ"
+    },
+    "poweredBy": "ಒದಗಿಸಿದ್ದು:",
+    "scan": {
+      "title": "🩻 AI ಸ್ಕ್ಯಾನ್ ಮತ್ತು ಚಿತ್ರ ವಿಶ್ಲೇಷಣೆ",
+      "description": "AI ಆಧಾರಿತ ಪ್ರಾಥಮಿಕ ವಿಶ್ಲೇಷಣೆಗಾಗಿ ಪಶುವೈದ್ಯಕೀಯ ಸ್ಕ್ಯಾನ್ (ಎಕ್ಸ್-ರೇ, MRI, ಅಲ್ಟ್ರಾಸೌಂಡ್, CT ಅಥವಾ ಕ್ಲಿನಿಕಲ್ ಫೋಟೋ) ಅಪ್‌ಲೋಡ್ ಮಾಡಿ",
+      "imageLabel": "ಸ್ಕ್ಯಾನ್ ಚಿತ್ರ",
+      "preview": "ಸ್ಕ್ಯಾನ್ ಪೂರ್ವವೀಕ್ಷಣೆ",
+      "clickUpload": "ಸ್ಕ್ಯಾನ್ ಚಿತ್ರ ಅಪ್‌ಲೋಡ್ ಮಾಡಲು ಕ್ಲಿಕ್ ಮಾಡಿ",
+      "kinds": "ಎಕ್ಸ್-ರೇ, MRI, ಅಲ್ಟ್ರಾಸೌಂಡ್, CT ಅಥವಾ ಕ್ಲಿನಿಕಲ್ ಫೋಟೋ",
+      "formats": "JPEG, PNG, WebP - ಗರಿಷ್ಠ 10MB",
+      "remove": "ತೆಗೆದುಹಾಕಿ",
+      "species": "ಪ್ರಭೇದ",
+      "selectSpecies": "ಪ್ರಭೇದ ಆರಿಸಿ...",
+      "scanType": "ಸ್ಕ್ಯಾನ್ ಪ್ರಕಾರ",
+      "selectType": "ಪ್ರಕಾರ ಆರಿಸಿ...",
+      "types": {
+        "x-ray": "ಎಕ್ಸ್-ರೇ",
+        "mri": "MRI",
+        "ct-scan": "CT ಸ್ಕ್ಯಾನ್",
+        "ultrasound": "ಅಲ್ಟ್ರಾಸೌಂಡ್",
+        "clinical-photo": "ಕ್ಲಿನಿಕಲ್ ಫೋಟೋ",
+        "dermoscopy": "ಡರ್ಮೋಸ್ಕೋಪಿ",
+        "endoscopy": "ಎಂಡೋಸ್ಕೋಪಿ",
+        "other": "ಇತರೆ"
+      },
+      "bodyPart": "ದೇಹದ ಭಾಗ / ಪ್ರದೇಶ",
+      "bodyPartPh": "ಉದಾ: ಎಡ ಮುಂಗಾಲು, ಎದೆ, ಹೊಟ್ಟೆ",
+      "notes": "ಕ್ಲಿನಿಕಲ್ ಟಿಪ್ಪಣಿಗಳು (ಐಚ್ಛಿಕ)",
+      "notesPh": "ಯಾವುದೇ ಸಂಬಂಧಿತ ಇತಿಹಾಸ ಅಥವಾ ಲಕ್ಷಣಗಳು...",
+      "analyze": "ಸ್ಕ್ಯಾನ್ ವಿಶ್ಲೇಷಿಸಿ",
+      "analyzing": "ವಿಶ್ಲೇಷಿಸಲಾಗುತ್ತಿದೆ...",
+      "triageLevel": "ಆದ್ಯತೆಯ ಮಟ್ಟ"
+    },
+    "levels": {
+      "critical": "ಗಂಭೀರ",
+      "urgent": "ತುರ್ತು",
+      "moderate": "ಮಧ್ಯಮ",
+      "low": "ಕಡಿಮೆ",
+      "high": "ಹೆಚ್ಚು",
+      "emergency": "ತುರ್ತು ಪರಿಸ್ಥಿತಿ"
     }
   },
   "diseasePrediction": {
@@ -254,6 +298,28 @@
     "allObservations": "📋 ಎಲ್ಲಾ ಅವಲೋಕನಗಳು",
     "errors": {
       "failedToResolve": "ಅವಲೋಕನ ಪರಿಹರಿಸಲು ಆಗಲಿಲ್ಲ"
+    },
+    "titleLabel": "ಶೀರ್ಷಿಕೆ",
+    "animalOptional": "ಪ್ರಾಣಿ (ಐಚ್ಛಿಕ)",
+    "searchAnimalPh": "ಹೆಸರಿನಿಂದ ಪ್ರಾಣಿಯನ್ನು ಹುಡುಕಿ...",
+    "selectEnterprise": "ಫಾರ್ಮ್ ಆರಿಸಿ:",
+    "select": "ಆರಿಸಿ",
+    "recorded": "ವೀಕ್ಷಣೆ ದಾಖಲಾಗಿದೆ!",
+    "types": {
+      "general": "ಸಾಮಾನ್ಯ",
+      "illness": "ಅನಾರೋಗ್ಯ",
+      "injury": "ಗಾಯ",
+      "behavioral": "ವರ್ತನೆ",
+      "reproductive": "ಸಂತಾನೋತ್ಪತ್ತಿ",
+      "nutritional": "ಪೋಷಣೆ",
+      "mortality": "ಮರಣ",
+      "lameness": "ಕುಂಟುವಿಕೆ"
+    },
+    "severities": {
+      "low": "ಕಡಿಮೆ",
+      "medium": "ಮಧ್ಯಮ",
+      "high": "ಹೆಚ್ಚು",
+      "critical": "ಗಂಭೀರ"
     }
   },
   "financialAnalytics": {
