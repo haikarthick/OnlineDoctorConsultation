@@ -48,7 +48,7 @@ const InviteStaffModal: React.FC<InviteStaffModalProps> = ({
                 <div className="si-bab2d193">
                   <input readOnly value={inviteLink} className="si-444032bb" />
                   <button type="button" className="si-69f59685"
-                    onClick={() => { navigator.clipboard.writeText(inviteLink) }}>Copy</button>
+                    onClick={() => { navigator.clipboard.writeText(inviteLink) }}>{t('hospitalNetworks.mf.copy')}</button>
                 </div>
               </div>
             )}
@@ -81,17 +81,9 @@ const InviteStaffModal: React.FC<InviteStaffModalProps> = ({
                   {p => (
                   <select {...p} className="module-input" value={inviteStaffForm.position}
                     onChange={e => setInviteStaffForm(f => ({ ...f, position: e.target.value }))}>
-                    <option value="nurse">Nurse</option>
-                    <option value="technician">Technician</option>
-                    <option value="receptionist">Receptionist</option>
-                    <option value="lab_tech">Lab Technician</option>
-                    <option value="radiologist">Radiologist</option>
-                    <option value="anesthesiologist">Anesthesiologist</option>
-                    <option value="pharmacist">Pharmacist</option>
-                    <option value="intern">Intern</option>
-                    <option value="admin_staff">Admin Staff</option>
+                    {['nurse', 'technician', 'receptionist', 'lab_tech', 'radiologist', 'anesthesiologist', 'pharmacist', 'intern', 'admin_staff'].map(r => <option key={r} value={r}>{t(`hospitalNetworks.mf.staffRoles.${r}`)}</option>)}
                     {customNetworkRoles.length > 0 && (
-                      <optgroup label="── Custom Roles ──">
+                      <optgroup label={`── ${t('hospitalNetworks.mf.customRoles')} ──`}>
                         {customNetworkRoles.map(r => (
                           <option key={r.role_key} value={r.role_key}>{r.display_name}</option>
                         ))}

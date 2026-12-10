@@ -338,7 +338,56 @@
       "notes": "टिप्पणियाँ",
       "notesPh": "जैसे: हृदय रोग विभाग प्रमुख",
       "memberRequiredNote": "* आवश्यक फ़ील्ड। व्यक्ति का waytovet खाता पहले से होना चाहिए।",
-      "adding": "जोड़ा जा रहा है..."
+      "adding": "जोड़ा जा रहा है...",
+      "copy": "कॉपी करें",
+      "customRoles": "कस्टम भूमिकाएँ",
+      "staffRoles": {
+        "nurse": "नर्स",
+        "technician": "तकनीशियन",
+        "receptionist": "रिसेप्शनिस्ट",
+        "lab_tech": "प्रयोगशाला तकनीशियन",
+        "radiologist": "रेडियोलॉजिस्ट",
+        "anesthesiologist": "एनेस्थेसियोलॉजिस्ट",
+        "pharmacist": "फार्मासिस्ट",
+        "intern": "इंटर्न",
+        "admin_staff": "प्रशासनिक कर्मचारी"
+      },
+      "species": {
+        "dog": "कुत्ता",
+        "cat": "बिल्ली",
+        "cattle": "मवेशी",
+        "horse": "घोड़ा",
+        "bird": "पक्षी",
+        "other": "अन्य"
+      },
+      "noNetworks": "कोई नेटवर्क नहीं मिला",
+      "adjustFilters": "अपने फ़िल्टर बदलकर देखें।",
+      "createFirst": "शुरू करने के लिए पहला अस्पताल नेटवर्क बनाएँ।",
+      "sure": "पक्का?",
+      "yes": "हाँ",
+      "awaitingTitle": "प्लेटफ़ॉर्म एडमिन की मंज़ूरी का इंतज़ार",
+      "pendingApproval": "मंज़ूरी लंबित",
+      "statMembers": "सदस्य",
+      "statHospitals": "अस्पताल",
+      "statPatients": "मरीज़",
+      "statConsents": "सक्रिय सहमतियाँ",
+      "recordTypes": {
+        "animal_profile": "पशु प्रोफ़ाइल",
+        "consultations": "परामर्श",
+        "prescriptions": "पर्चे",
+        "vaccinations": "टीकाकरण"
+      },
+      "branch": "शाखा",
+      "verified": "सत्यापित",
+      "editBranch": "शाखा अस्पताल संपादित करें",
+      "removeBranch": "शाखा अस्पताल हटाएँ",
+      "editMember": "सदस्य संपादित करें",
+      "removeMember": "सदस्य हटाएँ",
+      "pending": "लंबित",
+      "noAnimals": "कोई पशु पंजीकृत नहीं",
+      "removeAsk": "क्या आप वाकई {{name}} को इस नेटवर्क से हटाना चाहते हैं?",
+      "removeNote": "अस्पताल का रिकॉर्ड निष्क्रिय होकर नेटवर्क से हट जाएगा। इसे वापस नहीं किया जा सकता।",
+      "approvalReasonPh": "कारण या ज़रूरी बदलाव बताएँ..."
     }
   },
   "networkRoleMatrix": {

@@ -40,8 +40,8 @@ const BranchHospitalsPanel: React.FC<BranchHospitalsPanelProps> = ({
                 <div className="hn-hospital-info si-6acd75e8">
                   <div className="hn-hospital-name">
                     {h.name}
-                    {h.isNetworkBranch && <span className="si-dfca5832">Branch</span>}
-                    {h.isVerified && <span className="si-31f987da">✓ Verified</span>}
+                    {h.isNetworkBranch && <span className="si-dfca5832">{t('hospitalNetworks.mf.branch')}</span>}
+                    {h.isVerified && <span className="si-31f987da">✓ {t('hospitalNetworks.mf.verified')}</span>}
                   </div>
                   <div className="si-c9661b3b">
                     {h.city && <span>📍 {h.city}{h.state ? `, ${h.state}` : ''}</span>}
@@ -54,13 +54,13 @@ const BranchHospitalsPanel: React.FC<BranchHospitalsPanelProps> = ({
                   <div className="si-542ae40d">
                     {canEditBranch(h) && <button
                       type="button"
-                      title="Edit branch hospital"
+                      title={t('hospitalNetworks.mf.editBranch')}
                       onClick={() => onEditBranch(h)}
                       className="si-9acabb0d"
                     >✏️</button>}
                     {canRemoveBranch && <button
                       type="button"
-                      title="Remove branch hospital"
+                      title={t('hospitalNetworks.mf.removeBranch')}
                       onClick={() => onDeleteBranch(h)}
                       className="si-19b6a27c"
                     >🗑️</button>}

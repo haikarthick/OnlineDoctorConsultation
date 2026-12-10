@@ -46,7 +46,7 @@ const WalkInRegisterModal: React.FC<WalkInRegisterModalProps> = ({
       <div className="hn-modal hn-modal-sm" onClick={e => e.stopPropagation()}>
         <div className="hn-modal-header">
           <h2>🏥 {t('hospitalNetworks.patients.registerWalkInTitle', 'Register Walk-In Patient')}</h2>
-          <button type="button" className="hn-modal-close" onClick={onClose} aria-label="Close">✕</button>
+          <button type="button" className="hn-modal-close" onClick={onClose} aria-label={t('common.close')}>✕</button>
         </div>
         <div className="hn-modal-body">
           {walkInSuccess ? (
@@ -76,9 +76,7 @@ const WalkInRegisterModal: React.FC<WalkInRegisterModalProps> = ({
                   {p => (
                   <select {...p} className="module-input" value={walkInForm.animalSpecies} onChange={e => setWalkInForm(f => ({ ...f, animalSpecies: e.target.value }))}>
                     <option value="">{t('common.select', '- Select -')}</option>
-                    <option value="dog">Dog</option><option value="cat">Cat</option>
-                    <option value="cattle">Cattle</option><option value="horse">Horse</option>
-                    <option value="bird">Bird</option><option value="other">Other</option>
+                    {['dog', 'cat', 'cattle', 'horse', 'bird', 'other'].map(sp => <option key={sp} value={sp}>{t(`hospitalNetworks.mf.species.${sp}`)}</option>)}
                   </select>
                   )}
                 </FormField>

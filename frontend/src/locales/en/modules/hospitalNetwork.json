@@ -338,7 +338,56 @@
       "notes": "Notes",
       "notesPh": "e.g. Head of Cardiology",
       "memberRequiredNote": "* Required field. The person must already have a waytovet account.",
-      "adding": "Adding..."
+      "adding": "Adding...",
+      "copy": "Copy",
+      "customRoles": "Custom roles",
+      "staffRoles": {
+        "nurse": "Nurse",
+        "technician": "Technician",
+        "receptionist": "Receptionist",
+        "lab_tech": "Lab technician",
+        "radiologist": "Radiologist",
+        "anesthesiologist": "Anesthesiologist",
+        "pharmacist": "Pharmacist",
+        "intern": "Intern",
+        "admin_staff": "Admin staff"
+      },
+      "species": {
+        "dog": "Dog",
+        "cat": "Cat",
+        "cattle": "Cattle",
+        "horse": "Horse",
+        "bird": "Bird",
+        "other": "Other"
+      },
+      "noNetworks": "No networks found",
+      "adjustFilters": "Try adjusting your filters.",
+      "createFirst": "Create the first hospital network to get started.",
+      "sure": "Sure?",
+      "yes": "Yes",
+      "awaitingTitle": "Waiting for approval from the platform admin",
+      "pendingApproval": "Pending approval",
+      "statMembers": "Members",
+      "statHospitals": "Hospitals",
+      "statPatients": "Patients",
+      "statConsents": "Active consents",
+      "recordTypes": {
+        "animal_profile": "Animal profile",
+        "consultations": "Consultations",
+        "prescriptions": "Prescriptions",
+        "vaccinations": "Vaccinations"
+      },
+      "branch": "Branch",
+      "verified": "Verified",
+      "editBranch": "Edit branch hospital",
+      "removeBranch": "Remove branch hospital",
+      "editMember": "Edit member",
+      "removeMember": "Remove member",
+      "pending": "Pending",
+      "noAnimals": "No animals registered",
+      "removeAsk": "Are you sure you want to remove {{name}} from this network?",
+      "removeNote": "The hospital record will be deactivated and removed from the network. This cannot be undone.",
+      "approvalReasonPh": "Describe the reason or required changes..."
     }
   },
   "networkRoleMatrix": {
