@@ -59,10 +59,7 @@ const AuditAccessLogTable: React.FC<AuditAccessLogTableProps> = ({
           onChange={e => setAuditRecordTypeFilter(e.target.value)}
         >
           <option value="">{t('hospitalNetworks.audit.filters.allTypes')}</option>
-          <option value="animal_profile">Animal Profile</option>
-          <option value="consultations">Consultations</option>
-          <option value="prescriptions">Prescriptions</option>
-          <option value="vaccinations">Vaccinations</option>
+          {['animal_profile', 'consultations', 'prescriptions', 'vaccinations'].map(rt => <option key={rt} value={rt}>{t(`hospitalNetworks.mf.recordTypes.${rt}`)}</option>)}
         </select>
         <div className="hn-filter-toggle">
           {(['all', 'granted', 'denied'] as const).map(v => (

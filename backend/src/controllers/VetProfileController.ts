@@ -10,7 +10,9 @@ export class VetProfileController {
   }
 
   async getProfile(req: AuthRequest, res: Response): Promise<void> {
-    const profile = await VetProfileService.getProfileByUserId(req.params.userId);
+    const found = await VetProfileService.getProfileByUserId(req.params.userId);
+    const own = req.params.userId === req.userId || req.userRole === 'admin';
+    const profile = own ? found : VetProfileService.publicView(found);
     res.json({ success: true, data: profile });
   }
 
@@ -35,7 +37,7 @@ export class VetProfileController {
 
   async updateProfile(req: AuthRequest, res: Response): Promise<void> {
     if (req.userRole !== 'veterinarian') {
-      throw new ForbiddenError('Only veterinarians can update their profile');
+      throw new ForbiddenError('Only veterinarians can update their profile', 'VET_PROFILE_VET_ONLY');
     }
     const profile = await VetProfileService.updateProfile(req.userId!, req.body);
     res.json({ success: true, data: profile });

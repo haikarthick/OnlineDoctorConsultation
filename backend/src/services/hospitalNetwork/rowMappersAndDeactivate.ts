@@ -10,7 +10,7 @@ import type { HospitalNetwork, NetworkMember, PatientConsent } from './types';
         [networkId, userId]
       );
       if (membership.rows.length === 0 || membership.rows[0].network_role !== 'corporate_admin') {
-        throw new ForbiddenError('Only network administrators can deactivate a network');
+        throw new ForbiddenError('Only network administrators can deactivate a network', 'NET_DEACTIVATE_ADMIN');
       }
     }
     const result = await database.query(
@@ -18,7 +18,7 @@ import type { HospitalNetwork, NetworkMember, PatientConsent } from './types';
        WHERE id = $1 RETURNING id, name, is_active AS "isActive"`,
       [networkId]
     );
-    if (result.rows.length === 0) throw new NotFoundError('Hospital network');
+    if (result.rows.length === 0) throw new NotFoundError('Hospital network', undefined, 'HSP_NETWORK_NOT_FOUND');
     return result.rows[0];
   }
 

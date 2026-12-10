@@ -26,7 +26,7 @@ export interface AuthContextType {
   isAuthenticated: boolean
   loading: boolean
   login: (email: string, password: string) => Promise<void>
-  register: (data: RegisterData) => Promise<void>
+  register: (data: RegisterData) => Promise<{ pending: boolean } | void>
   logout: () => void
   hasRole: (role: string) => boolean
 }

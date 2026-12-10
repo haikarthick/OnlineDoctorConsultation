@@ -2816,13 +2816,11 @@ textarea.module-input {
 .ms-legend-swatch.status-available, .ms-cal-cell.status-available { background: #f0fdf4; border-color: #86efac; }
 .ms-legend-swatch.status-custom, .ms-cal-cell.status-custom { background: #eff6ff; border-color: #93c5fd; }
 .ms-legend-swatch.status-unavailable, .ms-cal-cell.status-unavailable { background: #fef2f2; border-color: #fca5a5; }
-.ms-legend-swatch.status-holiday, .ms-cal-cell.status-holiday { background: #fefce8; border-color: #fde047; }
 
 .ms-legend-swatch { width: 14px; height: 14px; border-radius: 3px; }
 .ms-legend-label.status-available { color: #166534; }
 .ms-legend-label.status-custom { color: #1e40af; }
 .ms-legend-label.status-unavailable { color: #991b1b; }
-.ms-legend-label.status-holiday { color: #854d0e; }
 .ms-legend-label.status-none { color: #9ca3af; }
 
 .ms-cal-cell { padding: 8px 6px; border-radius: 8px; text-align: center; cursor: pointer; min-height: 56px; position: relative; }
@@ -2831,7 +2829,6 @@ textarea.module-input {
 .ms-cal-cell.status-available .ms-cal-daynum { color: #166534; }
 .ms-cal-cell.status-custom .ms-cal-daynum { color: #1e40af; }
 .ms-cal-cell.status-unavailable .ms-cal-daynum { color: #991b1b; }
-.ms-cal-cell.status-holiday .ms-cal-daynum { color: #854d0e; }
 .ms-cal-cell.is-past .ms-cal-daynum { color: #9ca3af; }
 .ms-cal-daynum.is-today {
   font-weight: 800; background: #2563eb; color: white; border-radius: 50%;
@@ -2841,14 +2838,11 @@ textarea.module-input {
 .ms-cal-cell.status-available .ms-cal-status-icon { color: #166534; }
 .ms-cal-cell.status-custom .ms-cal-status-icon { color: #1e40af; }
 .ms-cal-cell.status-unavailable .ms-cal-status-icon { color: #991b1b; }
-.ms-cal-cell.status-holiday .ms-cal-status-icon { color: #854d0e; }
 
 .ms-override-card { padding: 10px 16px; display: flex; justify-content: space-between; align-items: center; border-left: 4px solid #3b82f6; }
 .ms-override-card.type-unavailable { border-left-color: #ef4444; }
 
 .ms-holiday-card { padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; border-left: 4px solid #eab308; }
-.ms-holiday-card.type-emergency { border-left-color: #ef4444; }
-.ms-holiday-card.is-past { opacity: 0.5; }
 
 .ms-radio-chip { display: flex; align-items: center; gap: 6px; cursor: pointer; padding: 8px 14px; border-radius: 8px; background: #f9fafb; border: 2px solid #e5e7eb; }
 .ms-radio-chip.variant-danger.is-selected { background: #fef2f2; border-color: #fca5a5; }
@@ -2875,6 +2869,9 @@ textarea.module-input {
 .an-import-stat-box.has-failures { background: #ffebee; }
 .an-import-stat-value { font-size: 28px; font-weight: 700; color: #9e9e9e; }
 .an-import-stat-value.has-failures { color: #c62828; }
+.an-import-farm { display: flex; flex-direction: column; gap: 6px; margin: 12px 0; }
+.an-import-farm label { font-weight: 600; font-size: 13px; }
+.an-import-farm select { padding: 10px 12px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 14px; max-width: 100%; }
 
 /* ── BookConsultation ────────────────────────────────────── */
 .bc-step-circle {
@@ -3398,6 +3395,7 @@ textarea.module-input {
 .step-form-body { display: flex; flex-direction: column; gap: 18px; }
 .step-form-footer { display: flex; flex-direction: column; gap: 10px; position: sticky; bottom: 0; background: #fff; padding-top: 10px; }
 .step-form-blocked { margin: 0; font-size: 14px; color: var(--gray-700); }
+.step-form-blocked.is-attempted { color: #b91c1c; font-weight: 600; }
 .step-form-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 10px; }
 .step-form-actions > :only-child { grid-column: 1 / -1; }
 .step-form-back, .step-form-next {
@@ -3922,6 +3920,8 @@ button.record-due-row { cursor: pointer; }
 /* Plan actions (explain / share / review / prescribe): wrap onto a second line on a phone instead of overflowing. */
 .nutri-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .nutri-actions .btn { flex: 1 1 140px; min-height: var(--tap-min); overflow-wrap: anywhere; }
+.nutri-photo-guide { width: min(100%, 240px); height: auto; color: var(--gray-500); align-self: center; }
+.nutri-check-field { border-left: 4px solid var(--warning, #d97706); padding-left: 8px; }
 .nutri-check { display: flex; align-items: center; gap: 10px; min-height: var(--tap-min); }
 .nutri-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 14px; }
 .nutri-summary-item { white-space: nowrap; }
@@ -3944,6 +3944,12 @@ button.record-due-row { cursor: pointer; }
 .nutri-progress-fill { display: block; height: 100%; width: var(--fill, 0%); background: var(--success); border-radius: 999px; transition: width 0.3s ease; }
 .nutri-progress-fill.is-over { background: var(--warning); }
 @media (prefers-reduced-motion: reduce) { .nutri-progress-fill { transition: none; } }
+.nutri-pet-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.nutri-ring { width: 56px; height: 56px; flex: none; }
+.nutri-ring-track, .nutri-ring-fill { fill: none; stroke-width: 3.5; }
+.nutri-ring-track { stroke: var(--gray-100); }
+.nutri-ring-fill { stroke: var(--success); }
+.nutri-ring-text { font-size: 9px; text-anchor: middle; fill: currentColor; }
 .nutri-quick { display: flex; flex-direction: column; gap: 8px; }
 .nutri-quick-btn { min-height: var(--tap-min); text-align: left; white-space: normal; }
 .nutri-subsection { display: flex; flex-direction: column; gap: 10px; padding-top: 4px; border-top: 1px solid var(--gray-100); }
@@ -3986,6 +3992,7 @@ button.record-due-row { cursor: pointer; }
 /* ── Treatments and withdrawal (prescription line form, withdrawal banner, "Medicines and withdrawal" card) ── */
 .wd-banner { margin: 0 0 12px; }
 .wd-banner p { margin: 4px 0 0; }
+.wd-next { font-weight: 600; }
 .wd-hint { color: var(--text-secondary, #6b7280); font-size: 0.85rem; margin: 2px 0; }
 .wd-error { color: var(--danger, #b91c1c); font-size: 0.9rem; margin: 6px 0; }
 .wd-confirm p { margin: 0 0 10px; }
@@ -4054,3 +4061,19 @@ button.record-due-row { cursor: pointer; }
 :where(.trace-list) { margin: 0; padding: 0 0 0 20px; display: flex; flex-direction: column; gap: 12px; }
 :where(.trace-step) { display: flex; flex-direction: column; gap: 2px; font-size: 16px; }
 :where(.trace-meta) { font-size: 14px; color: var(--gray-600, #4b5563); }
+
+.wd-rxline { color: var(--text-secondary, #6b7280); font-size: 0.85rem; margin-top: 2px; }
+/* WDR-081: long medicine, farm and herd names (and long Tamil / Malayalam / Kannada words) wrap instead of overflowing a 360px phone */
+.wd-banner, .wd-banner p, .wd-hint, .wd-next, .wd-rxline, .wd-list li, .wd-row strong, .wd-admin p { overflow-wrap: anywhere; min-width: 0; }
+
+/* ===== FORMS ON A PHONE (FRM-011) =====
+   iOS Safari zooms the whole page into any input whose text is smaller than 16px and does not zoom back out, which
+   looks like a broken page. Pages set 13-15px on their inputs (Register 14px, .module-input 14px ...), so one rule here
+   guarantees the floor for every input in every role. !important is deliberate: no page rule may undo it. */
+@media (pointer: coarse) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):not([type='color']):not([type='hidden']):not([type='submit']):not([type='button']),
+  select,
+  textarea {
+    font-size: max(16px, 1em) !important;
+  }
+}

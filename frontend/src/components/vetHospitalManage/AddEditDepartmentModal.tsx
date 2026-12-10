@@ -1,5 +1,6 @@
 import React from 'react'
 import type { TFunction } from 'i18next'
+import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, type FormSchema } from '../../forms'
 import type { HospitalDepartment, HospitalDoctor } from '../../types'
 
 interface DeptForm { name: string; code: string; description: string; specializations: string; floorNumber: string; headDoctorId: string }
@@ -17,19 +18,22 @@ interface Props {
 }
 
 const AddEditDepartmentModal: React.FC<Props> = ({ t, show, editDept, deptForm, setDeptForm, modalMsg, doctors, onClose, onSubmit }) => {
+  const schema: FormSchema = { name: { label: t('vetHospitalManage.modal.deptName'), rules: [required(t('vetHospitalManage.modal.deptName'))] } }
+  const form = useFormErrors(schema, deptForm as unknown as Record<string, unknown>)
+  const submit = (e: React.FormEvent) => { e.preventDefault(); if (form.validate()) onSubmit(e) }
   if (!show) return null
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal-content si-197ba518" onClick={e => e.stopPropagation()}>
         <button className="modal-close" onClick={onClose}>✕</button>
         <h2>{editDept ? t('vetHospitalManage.modal.editDept') : t('vetHospitalManage.modal.addDept')}</h2>
-        <form onSubmit={onSubmit} className="vh-form">
+        <form onSubmit={submit} noValidate className="vh-form">
+          <RequiredLegend />
           {modalMsg && <div className={`modal-alert ${modalMsg.isError ? 'error' : 'success'}`}>{modalMsg.text}</div>}
           <div className="form-row">
-            <div className="form-group">
-              <label>{t('vetHospitalManage.modal.deptName')}</label>
-              <input required value={deptForm.name} onChange={e => setDeptForm(f => ({ ...f, name: e.target.value }))} />
-            </div>
+            <FormField form={form} name="name" label={t('vetHospitalManage.modal.deptName')} required>
+              {p => <input {...p} value={deptForm.name} onChange={e => setDeptForm(f => ({ ...f, name: e.target.value }))} />}
+            </FormField>
             <div className="form-group">
               <label>{t('vetHospitalManage.modal.code')}</label>
               <input value={deptForm.code} onChange={e => setDeptForm(f => ({ ...f, code: e.target.value }))} placeholder="e.g. CARDIO" />
@@ -56,6 +60,7 @@ const AddEditDepartmentModal: React.FC<Props> = ({ t, show, editDept, deptForm, 
               </select>
             </div>
           </div>
+          <FormErrorSummary form={form} />
           <div className="form-actions">
             <button type="button" className="btn-secondary" onClick={onClose}>{t('common.cancel')}</button>
             <button type="submit" className="btn-primary">{editDept ? t('vetHospitalManage.settings.saveBtn') : t('vetHospitalManage.modal.createDept')}</button>

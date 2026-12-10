@@ -1,0 +1,231 @@
+{
+  "places": {
+    "state": "State",
+    "district": "District",
+    "chooseState": "Choose the state",
+    "chooseDistrict": "Choose the district",
+    "stateFirst": "Choose the state first",
+    "loadFailed": "The list of places could not load. Check your internet and open this again.",
+    "whyDistrict": "Choose your district to see feed prices near you and animal disease advice for your area.",
+    "admin": {
+      "tab": "Places",
+      "intro": "States and districts of India from the official Local Government Directory (lgdirectory.gov.in). Farms, listings and disease advice all use this list. Rename, add a new district with its LGD code, add names in other languages, or hide one that no longer exists.",
+      "allStates": "All states",
+      "addDistrict": "Add a district",
+      "code": "LGD code",
+      "lgdCode": "LGD code",
+      "lgdHint": "The district code from lgdirectory.gov.in, so the list stays the official one.",
+      "name": "Official name (English)",
+      "otherNames": "Names in other languages",
+      "editTitle": "Change {{name}}",
+      "saved": "Saved. Farms and listings show the new name.",
+      "hide": "Hide",
+      "show": "Show again",
+      "hidden": "{{name}} is hidden from new choices. Farms that already chose it keep it.",
+      "shown": "{{name}} can be chosen again.",
+      "hiddenTag": "hidden"
+    }
+  },
+  "barcode": {
+    "label": "Bag code",
+    "placeholder": "Numbers under the bars",
+    "scan": "Scan",
+    "stopScan": "Stop camera",
+    "cameraView": "Camera: point it at the bars on the bag",
+    "cameraBlocked": "The camera could not open. Allow the camera for this app, or type the numbers under the bars.",
+    "typeHint": "Type the numbers printed under the bars on the bag.",
+    "scanBag": "Scan a bag",
+    "scanIntro": "Scan the code on a feed bag. A bag you saved before opens \"Buy more\"; a new one starts a new feed with the code filled in, so next time it is found.",
+    "find": "Find this bag",
+    "newBag": "New bag. Fill in the feed once; the code is saved, so the next scan finds it.",
+    "lookupFailed": "The bag could not be looked up. Check your internet and scan again.",
+    "picked": "{{feed}} chosen from the bag code.",
+    "notInStock": "This bag is not saved in Feed Inventory yet. Scan it there once (Feed Inventory > Scan a bag), then it is found here.",
+    "notKnownHere": "This bag code is not known on this farm yet. Choose the feed in this bag below to remember it, or add it in Feed Inventory > Scan a bag.",
+    "whichFeedIsIt": "Which feed is in this bag?",
+    "remember": "Remember this bag",
+    "remembered": "Saved: this bag code is {{feed}}. Next time the scan finds it."
+  },
+  "feedPrices": {
+    "nearYou": "Farms near you in {{district}} paid about {{price}} per kg ({{count}} farms, {{months}}).",
+    "notEnough": "Not enough farms in {{district}} have recorded buying this in the last {{days}} days to show a price (at least {{count}} are needed, so no one farm can be picked out).",
+    "needDistrict": "Add your farm's district to see what farms near you paid.",
+    "openFarm": "Open farm details",
+    "linkFeedFirst": "Choose what this feed is (Edit > what is this feed) to see what farms near you paid for it.",
+    "loadFailed": "Prices near you could not load right now. Your own price is not affected."
+  },
+  "fodder": {
+    "tab": "Fodder calendar",
+    "title": "What to sow or buy, month by month",
+    "intro": "For farms in {{state}}, for the animals you keep. This month is first.",
+    "needState": "Add your farm's state to see the fodder calendar for your area.",
+    "none": "No fodder calendar has been written for {{state}} yet.",
+    "thisMonth": "this month",
+    "sow": "Sow",
+    "buy": "Buy",
+    "source": "Source: {{source}}",
+    "loadFailed": "The fodder calendar could not load. Check your internet and open this tab again.",
+    "seasons": {
+      "kharif": "Kharif",
+      "rabi": "Rabi",
+      "zaid": "Zaid",
+      "other": "Other"
+    }
+  },
+  "districtAdvice": {
+    "title": "Animal disease advice for {{district}}",
+    "animals": "Animals: {{list}}",
+    "notYourAnimals": "Your farm does not keep these animals now; shown because it is in your district.",
+    "peopleRisk": "This disease can pass to people: wear gloves when handling sick or dead animals, wash your hands with soap, and do not eat meat or drink raw milk from sick animals.",
+    "callVet": "If an animal looks unwell, keep it apart from the others and call your vet.",
+    "source": "Source: {{source}}, {{date}}. Shown in {{district}} until {{until}}.",
+    "needDistrict": "Add your farm's district (Farms > Edit) to get animal disease advice for your area."
+  },
+  "devices": {
+    "intro": "A milk meter or feed scale can send its readings straight into Daily records. Add it here, choose what it measures, then tap Connect to get its key.",
+    "ownerOnly": "The farm owner or a manager adds, connects and stops devices.",
+    "whichAnimal": "Which animal it measures",
+    "orWhichGroup": "Or which group",
+    "whichFeed": "Which feed it weighs",
+    "feedForGroup": "Fed to",
+    "wholeFarm": "All the farm's animals",
+    "noneChosen": "Choose…",
+    "readingKind": "What it sends",
+    "kinds": {
+      "per_reading": "Each reading on its own (add them up)",
+      "running_total": "A running total (the meter counts up)"
+    },
+    "recordsHint": "Its readings go into Daily records, marked \"from device\". If someone types a figure for the same milking or feed, the typed figure counts and the meter's figure is shown beside it.",
+    "measures": "Measures: {{what}}",
+    "connected": "Connected",
+    "connect": "Connect",
+    "replaceKey": "New key",
+    "stop": "Stop device",
+    "stopTitle": "Stop {{name}}?",
+    "stopBody": "Its key stops working at once, so nothing more it sends is saved. What it already sent stays in Daily records. Tap New key later to connect it again.",
+    "stopped": "Device stopped. Its key no longer works.",
+    "keyTitle": "Key for {{name}}",
+    "keyOnce": "Copy this key into the device now. It is shown only this once; if it is lost, tap New key (the old key then stops working).",
+    "keyLabel": "Device key",
+    "addressLabel": "Address to send readings to",
+    "howToSend": "For the person setting up the device: send each reading as POST with the header X-Device-Key and a JSON body {\"value\": 5.2}. Optional: \"recordedAt\" (the device's time).",
+    "copyKey": "Copy key",
+    "copied": "Key copied.",
+    "done": "Done",
+    "fromDevice": "from device",
+    "withdrawalHeld": "withdrawal: do not sell",
+    "meterSaid": "The meter sent {{value}} for this ({{count}} readings). The figure you save is the one that counts.",
+    "types": {
+      "temperature": "Temperature",
+      "humidity": "Humidity",
+      "weight": "Weight",
+      "activity": "Activity",
+      "air_quality": "Air quality",
+      "heart_rate": "Heart rate",
+      "water_flow": "Water flow",
+      "gps": "Location (GPS)",
+      "camera": "Camera",
+      "pressure": "Pressure",
+      "milk_meter": "Milk meter",
+      "feed_scale": "Feed scale",
+      "pond_thermometer": "Pond thermometer"
+    },
+    "whichPond": "Which pond or tank it is in",
+    "pondHint": "Its readings fill the pond's water temperature in Daily records (Water quality), marked \"from device\"; the latest reading of the day stands. If someone types the day's temperature, the typed one counts. Readings in °F are turned into °C.",
+    "thermometerSaid": "The thermometer last read {{value}} °C ({{count}} readings today). A temperature you save is the one that counts.",
+    "replaceTitle": "New key for {{name}}?",
+    "replaceBody": "The key the device has now stops working at once. Nothing it sends is saved until you put the new key into the device. Only do this if the old key was lost or seen by someone else."
+  },
+  "farmAdvice": {
+    "title": "Farm advice & rules",
+    "subtitle": "What you decide about farm data: the rules behind \"prices near you\" and farm devices, the fodder calendar per state, and animal disease advice per district.",
+    "section": "Section",
+    "tabs": {
+      "rules": "Rules",
+      "fodder": "Fodder calendar",
+      "outbreaks": "Disease advice"
+    },
+    "rulesLink": "Farm data rules",
+    "loadFailed": "This could not load. Check your internet and open the tab again.",
+    "langHint": "English is required. Readers of another language see their language when it is filled in, otherwise English.",
+    "source": "Source",
+    "sourcePlaceholder": "e.g. State Animal Husbandry Department notice, or ICAR fodder calendar",
+    "withdraw": "Take down",
+    "allStates": "All states",
+    "rules": {
+      "intro": "Each rule says what it changes. The app checks the allowed range, so a value can never weaken privacy below the floor.",
+      "value": "Value",
+      "range": "Allowed: {{min}} to {{max}}",
+      "saved": "Saved. It applies within a minute.",
+      "isOn": "On",
+      "isOff": "Off",
+      "turnOn": "Turn on",
+      "turnOff": "Turn off",
+      "placesTitle": "States and districts",
+      "placesWhat": "The official list every farm, listing and disease advice uses. Keep it up to date in Master Data > Places.",
+      "openPlaces": "Open Places",
+      "price_min_owners": {
+        "title": "Prices near you: fewest farms",
+        "what": "A feed price for a district is shown only when at least this many different farms bought it, so no one farm's purchase can be picked out. Never below 3."
+      },
+      "price_days": {
+        "title": "Prices near you: days counted",
+        "what": "How many past days of farm purchase records make up the price. Shorter is more current; longer has more farms."
+      },
+      "device_intake_enabled": {
+        "title": "Farm devices can send readings",
+        "what": "When off, milk meters and feed scales are refused with a plain message and nothing is saved. Use it to pause all devices at once."
+      },
+      "device_quiet_days": {
+        "title": "Device gone quiet after",
+        "what": "Days without a reading before the farm owner and managers get a note that a connected device has gone quiet. One note per quiet spell: another comes only if it sends again and goes quiet again."
+      },
+      "device_max_per_minute": {
+        "title": "Device readings per minute",
+        "what": "The most readings one device may send in a minute. More are refused, so a faulty device cannot flood the records."
+      },
+      "device_alert_repeat_hours": {
+        "title": "Device still outside its range: told again after",
+        "what": "Hours before the farm is told again that a device is still outside the safe range the farm set. It is told at once when the reading first goes outside."
+      }
+    },
+    "fodder": {
+      "intro": "What farms in a state should sow or buy each month. Farmers see their own state's lines in Feed Inventory > Fodder calendar, only for feeds their animals eat. Every line needs an official source.",
+      "add": "Add a line",
+      "chooseStateFirst": "Choose a state to add a line for it.",
+      "none": "No lines yet.",
+      "month": "Month",
+      "what": "What",
+      "action": "Sow or buy",
+      "feed": "Feed (from the shared feed list)",
+      "season": "Season",
+      "note": "Note for farmers",
+      "forState": "For {{state}}",
+      "withdrawConfirm": "Take this line down? Farmers stop seeing it."
+    },
+    "outbreaks": {
+      "intro": "Disease reported in a district, from an official source, with one thing farmers should do. Farms in that district that keep an affected animal are told once; a change tells them again. Write what is reported and what to do; never a diagnosis or a medicine.",
+      "add": "Add disease advice",
+      "edit": "Change disease advice",
+      "showEnded": "Show ended and taken down",
+      "none": "No disease advice is running.",
+      "ended": "ended",
+      "allAnimals": "All animals",
+      "peopleRiskShort": "can pass to people",
+      "version": "version {{n}}",
+      "placeFixed": "District: {{district}}. To change the district, take this down and add a new one.",
+      "animals": "Animals affected",
+      "animalsHint": "Choose none to tell every farm in the district.",
+      "titleLabel": "What is reported (short)",
+      "actionLabel": "What farmers should do",
+      "peopleRisk": "This disease can pass to people (adds the fixed safety line for farmers)",
+      "sourceDate": "Date of the source",
+      "validUntil": "Show until",
+      "neverDiagnose": "Farmers also always see: keep an unwell animal apart and call your vet.",
+      "publish": "Publish and tell farms",
+      "told": "Saved. {{count}} people on farms in {{district}} were told.",
+      "withdrawConfirm": "Take down this advice for {{district}}? Farms stop seeing it.",
+      "withdrawn": "Taken down. Farms no longer see it."
+    }
+  }
+}

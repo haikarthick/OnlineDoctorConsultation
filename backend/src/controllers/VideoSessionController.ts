@@ -31,7 +31,7 @@ class VideoSessionController {
     const { consultationId, participantUserId } = req.body;
 
     if (!consultationId || !participantUserId) {
-      throw new ValidationError('consultationId and participantUserId are required');
+      throw new ValidationError('consultationId and participantUserId are required', undefined, 'GEN_MISSING');
     }
 
     // Prevent duplicate sessions: return existing active/waiting session
@@ -40,9 +40,12 @@ class VideoSessionController {
       return res.status(200).json({ success: true, data: existing });
     }
 
+    const c = (await database.query('SELECT user_id, veterinarian_id FROM consultations WHERE id = $1', [consultationId])).rows[0];
+    const other: string = !c ? participantUserId : c.user_id === authReq.userId ? c.veterinarian_id : c.user_id;
+
     const session = await VideoSessionService.createSession(authReq.userId!, {
       consultationId,
-      participantUserId
+      participantUserId: other
     });
     res.status(201).json({ success: true, data: session });
   }
@@ -53,7 +56,7 @@ class VideoSessionController {
 
     const authorized = await this.isAuthorized(authReq.userId!, authReq.userRole!, session);
     if (!authorized) {
-      throw new ForbiddenError('Not authorized to view this session');
+      throw new ForbiddenError('Not authorized to view this session', 'VIDEO_NOT_YOURS');
     }
 
     res.json({ success: true, data: session });
@@ -70,7 +73,7 @@ class VideoSessionController {
 
     const authorized = await this.isAuthorized(authReq.userId!, authReq.userRole!, session);
     if (!authorized) {
-      throw new ForbiddenError('Not authorized to start this session');
+      throw new ForbiddenError('Not authorized to start this session', 'VIDEO_NOT_YOURS');
     }
 
     const started = await VideoSessionService.startSession(req.params.id);
@@ -83,7 +86,7 @@ class VideoSessionController {
 
     const authorized = await this.isAuthorized(authReq.userId!, authReq.userRole!, session);
     if (!authorized) {
-      throw new ForbiddenError('Not authorized to end this session');
+      throw new ForbiddenError('Not authorized to end this session', 'VIDEO_NOT_YOURS');
     }
 
     const ended = await VideoSessionService.endSession(req.params.id, req.body?.recordingUrl);
@@ -94,7 +97,7 @@ class VideoSessionController {
     const authReq = req as AuthRequest;
     const { message, messageType } = req.body;
 
-    if (!message) throw new ValidationError('Message is required');
+    if (!message) throw new ValidationError('Message is required', undefined, 'GEN_MISSING');
 
     // Look up actual user name from DB
     let senderName = 'User';
@@ -117,8 +120,7 @@ class VideoSessionController {
   }
 
   async getMessages(req: Request, res: Response) {
-    // No strict auth on messages - if you have the session ID, you can read messages
-    // The session ID is not guessable (UUID) and only shared with participants
+    // The route names requireSessionParty: only the consultation's two people reach a session.
     const messages = await VideoSessionService.getChatMessages(req.params.id);
     res.json({ success: true, data: messages });
   }
@@ -128,7 +130,7 @@ class VideoSessionController {
     const authReq = req as AuthRequest;
     const { type, data } = req.body;
     if (!type || !data) {
-      throw new ValidationError('type and data are required');
+      throw new ValidationError('type and data are required', undefined, 'GEN_MISSING');
     }
     VideoSessionService.sendSignal(req.params.id, authReq.userId!, type, data);
     res.json({ success: true });

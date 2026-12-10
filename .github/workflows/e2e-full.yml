@@ -44,13 +44,15 @@ jobs:
         working-directory: frontend
         run: NODE_ENV=production npm run build
 
-      - name: Install Playwright chromium
+      - name: Install Playwright chromium and webkit (iPhone Safari engine)
         working-directory: frontend
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install --with-deps chromium webkit
 
       - name: Run full legacy E2E suite
         working-directory: backend
         run: npm run verify:runtime:full
+        env:
+          E2E_WEBKIT: '1'
 
       - name: Upload Playwright artifacts
         if: always()

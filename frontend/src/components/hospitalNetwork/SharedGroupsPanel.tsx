@@ -6,6 +6,7 @@ import { SaveState } from '../mobile/SaveState'
 import { useSaveAction } from '../../hooks/useSaveAction'
 import { useSettings } from '../../context/SettingsContext'
 import { userMessage } from '../../utils/userMessage'
+import { useFormErrors, FormField, required, type FormSchema } from '../../forms'
 
 interface SharedGroup { id: string; groupId: string; groupName: string; species?: string; headCount?: number; farmName?: string; sharedSince: string }
 
@@ -32,8 +33,12 @@ export const SharedGroupsPanel: React.FC<{ networkId: string }> = ({ networkId }
   useEffect(() => { void load() }, [load])
 
   const redeem = useSaveAction(async () => { await apiService.enrollGroupByCode(networkId, { code: code.trim() }) }, t('groupSharing.network.redeemFailed'))
+  const codeLabel = t('groupSharing.network.codeLabel')
+  const codeSchema: FormSchema = { code: { label: codeLabel, id: 'shared-group-code', rules: [required(codeLabel)] } }
+  const codeForm = useFormErrors(codeSchema, { code })
   const onRedeem = async () => {
     setMessage('')
+    if (!codeForm.validate()) return
     if (await redeem.run()) { setCode(''); setMessage(t('groupSharing.network.added')); void load() }
   }
 
@@ -48,11 +53,14 @@ export const SharedGroupsPanel: React.FC<{ networkId: string }> = ({ networkId }
       <h3>{t('groupSharing.network.title')}</h3>
       <p className="share-hint">{t('groupSharing.network.explain')}</p>
       <div className="shared-groups-add">
-        <label htmlFor="shared-group-code">{t('groupSharing.network.codeLabel')}</label>
-        <input id="shared-group-code" className="an-field" value={code} autoCapitalize="characters" autoComplete="off"
-          placeholder="XXXX-XXXX" onChange={e => setCode(e.target.value)} />
+        <FormField form={codeForm} name="code" label={codeLabel} required>
+          {p => (
+            <input {...p} className="an-field" value={code} autoCapitalize="characters" autoComplete="off"
+              placeholder="XXXX-XXXX" onChange={e => setCode(e.target.value)} />
+          )}
+        </FormField>
         <SaveState status={redeem.status} error={redeem.error} offline={redeem.offline} onRetry={redeem.retry} />
-        <button type="button" className="btn btn-primary share-action" disabled={!code.trim() || redeem.status === 'saving'} onClick={onRedeem}>{t('groupSharing.network.add')}</button>
+        <button type="button" className="btn btn-primary share-action" disabled={redeem.status === 'saving'} onClick={onRedeem}>{t('groupSharing.network.add')}</button>
         {message && <p className="alert alert-success" role="status">{message}</p>}
       </div>
 

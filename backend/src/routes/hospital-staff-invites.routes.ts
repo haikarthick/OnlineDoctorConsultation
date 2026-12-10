@@ -8,6 +8,8 @@ import database from '../utils/database';
 import logger from '../utils/logger';
 import { checkSeatLimit } from './network-subscriptions.routes';
 import { acceptStaffInviteSchema } from '../middleware/validation';
+import { assertNetworkHospital } from '../services/hospitalNetwork/networkHospitals';
+import { businessToday } from '../utils/businessDate';
 
 const router = Router();
 
@@ -119,7 +121,7 @@ router.post('/hospital-networks/:id/staff-invites', authMiddleware, roleMiddlewa
   const access = await resolveNetworkAccess(req.params.id, authReq.userId, authReq.userRole, 'inviteStaff');
   if (!access.allowed) {
     if (access.reason === 'not_member') return res.status(404).json({ success: false, error: 'Network not found' });
-    return res.status(403).json({ success: false, error: 'Only corporate admins and hospital directors can send staff invites' });
+    return res.status(403).json({ success: false, message: 'Only corporate admins and hospital directors can send staff invites', error: { message: 'Only corporate admins and hospital directors can send staff invites', code: 'NET_INVITES_ADMIN' } });
   }
 
   // The seat cap of the network's plan (this check used to live only on an unused duplicate route, so the live one never enforced it).
@@ -157,6 +159,8 @@ router.post('/hospital-networks/:id/staff-invites', authMiddleware, roleMiddlewa
   if (existingUser.rows.length > 0) {
     return res.status(409).json({ success: false, error: 'This user is already a member of this network' });
   }
+
+  if (hospitalId) await assertNetworkHospital(req.params.id, hospitalId);
 
   // Check for existing pending invite
   const existingInvite = await db.query(
@@ -224,7 +228,7 @@ router.get('/hospital-networks/:id/staff-invites', authMiddleware, roleMiddlewar
   const access = await resolveNetworkAccess(req.params.id, authReq.userId, authReq.userRole, 'inviteStaff');
   if (!access.allowed) {
     if (access.reason === 'not_member') return res.status(404).json({ success: false, message: 'Network not found' });
-    return res.status(403).json({ success: false, message: 'Only corporate admins and hospital directors can view invites' });
+    return res.status(403).json({ success: false, message: 'Only corporate admins and hospital directors can view invites', error: { message: 'Only corporate admins and hospital directors can view invites', code: 'NET_INVITES_ADMIN' } });
   }
   const result = await db.query(
     `SELECT hsi.*, u.first_name AS "inviterFirstName", u.last_name AS "inviterLastName", vh.name AS "hospitalName"
@@ -247,7 +251,7 @@ router.delete('/hospital-networks/:id/staff-invites/:inviteId', authMiddleware, 
   const access = await resolveNetworkAccess(req.params.id, authReq.userId, authReq.userRole, 'inviteStaff');
   if (!access.allowed) {
     if (access.reason === 'not_member') return res.status(404).json({ success: false, message: 'Network not found' });
-    return res.status(403).json({ success: false, message: 'Only corporate admins and hospital directors can manage invites' });
+    return res.status(403).json({ success: false, message: 'Only corporate admins and hospital directors can manage invites', error: { message: 'Only corporate admins and hospital directors can manage invites', code: 'NET_INVITES_ADMIN' } });
   }
   await db.query(`UPDATE hospital_staff_invites SET status='revoked', updated_at=NOW() WHERE id=$1 AND network_id=$2 AND status='pending'`, [req.params.inviteId, req.params.id]);
   res.json({ success: true });
@@ -288,7 +292,7 @@ router.get('/hospital-networks/:id/audit-logs/export', authMiddleware, asyncHand
   ).join('\n');
 
   res.setHeader('Content-Type', 'text/csv');
-  res.setHeader('Content-Disposition', `attachment; filename=audit-log-${networkId.slice(0,8)}-${new Date().toISOString().slice(0,10)}.csv`);
+  res.setHeader('Content-Disposition', `attachment; filename=audit-log-${networkId.slice(0,8)}-${businessToday()}.csv`);
   res.send(headers + rows);
 }));
 

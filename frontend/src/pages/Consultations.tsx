@@ -238,8 +238,7 @@ const Consultations: React.FC = () => {
       setRescheduleSlotsLoading(true)
       const result = await apiService.getVetAvailability(targetVetId, date)
       const data = result.data || result || {}
-      if (data.holiday) setRescheduleDateMsg(`🎉 Holiday: ${data.holiday}`)
-      else if (data.unavailableReason) setRescheduleDateMsg(`🚫 ${data.unavailableReason}`)
+      if (data.dayOff) setRescheduleDateMsg(`🚫 ${t('manageSchedule.doctorDayOff')}`)
       setRescheduleSlots(data.slots || [])
     } catch (err: any) {
       console.error('Failed to load reschedule slots:', err?.message)
@@ -473,6 +472,7 @@ const Consultations: React.FC = () => {
         <RescheduleModal
           t={t}
           rescheduleBooking={rescheduleBooking}
+          canChangeDoctor={rescheduleBooking.petOwnerId === user?.id || user?.role === 'admin'}
           rescheduleDate={rescheduleDate}
           rescheduleSlots={rescheduleSlots}
           rescheduleSelectedSlot={rescheduleSelectedSlot}

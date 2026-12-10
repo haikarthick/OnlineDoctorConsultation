@@ -17,6 +17,8 @@ export interface NutritionFacts {
   weightKg: number | null
   weightRecordedAt: string | null
   bcs9: number | null
+  /** Where the latest score sits for this kind of animal - decided by the server, never worked out on the screen. */
+  bcsBand?: ConditionBand | null
   bcsRecordedAt: string | null
   muscleCondition: string | null
 }
@@ -31,6 +33,7 @@ export interface Measurement {
   bodyConditionScore: number | null
   bcsScale: number | null
   bcs9: number | null
+  band?: ConditionBand | null
   muscleCondition: string | null
   source: string
   recordedAt: string
@@ -53,6 +56,8 @@ export interface PlanItem {
   kcalPerDay: number | null
   kcalPer100g: number | null
 }
+
+export interface DeclinedPlan { reason: string; byName: string; at: string }
 
 export interface NutritionPlan {
   id: string
@@ -87,6 +92,8 @@ export interface NutritionPlan {
     milkLitresPerDay: number | null
     work?: string | null
     weightKg?: number | null
+    /** The same ration at today's feed prices, when they have moved by 10% or more (NUT-249). */
+    priceNow?: { was: number; now: number; changePct: number } | null
     /** Herd rations: the per-head plan times the head count. */
     herd?: { headCount: number; notCounted?: number; totalCostPerDay: number; lines: Array<{ key: string; label: string; kgAsFedPerDay: number; costPerDay: number }> } | null
   } | null
@@ -118,6 +125,16 @@ export interface NutritionOverview {
   plan: NutritionPlan | null
   /** A plan saved for an animal with a recorded condition: it waits for a vet and the plan in use stays unchanged. */
   pendingPlan?: NutritionPlan | null
+  previousPlan?: NutritionPlan | null
+  /** An admin has switched photo scoring on and this person may record for the animal. */
+  photoBcs?: boolean
+  /** Scan label / speak is switched on and this person may record for the animal. */
+  feedDraft?: boolean
+  /** An admin has switched the AI feeding summary on and this person is a vet reviewing the animal. */
+  vetSummary?: boolean
+  /** Pet food recalls this animal was fed in the last 90 days (NUT-089). */
+  recalls?: Array<{ id: string; product: string; batches: string | null; reason: string; lastFedOn: string }>
+  declined?: DeclinedPlan | null
   /** The ration of the herd this animal belongs to (read-only here; change it on the herd), and the herd's name. */
   herdPlan?: NutritionPlan | null
   herdName?: string | null
@@ -135,20 +152,13 @@ export interface Food {
   stockPricePerKg?: number | null
 }
 
-/** The scale a body condition score is entered on for this animal: dogs and cats 1-9, farm species 1-5. */
-export const bcsScaleFor = (model: NutritionModel): 5 | 9 => (model === 'companion_energy' || model === 'guidance_only' ? 9 : 5)
+/** Dogs and cats: 1-9. Horses: Henneke 1-9. Farm ruminants and the rest: 1-5. */
+export const bcsScaleFor = (model: NutritionModel): 5 | 9 => (model === 'companion_energy' || model === 'guidance_only' || model === 'equine_dm' ? 9 : 5)
+
+/** The scores a person can pick: whole numbers on the 1-9 scales, half points on the 1-5 scale (a 0.5 drop is how a transition loss starts to show). */
+export const bcsChoices = (scale: 5 | 9): number[] => (scale === 9 ? Array.from({ length: 9 }, (_, i) => i + 1) : Array.from({ length: 9 }, (_, i) => 1 + i * 0.5))
 
 export type ConditionBand = 'very_thin' | 'thin' | 'ideal' | 'overweight' | 'obese'
-
-/** Same bands as the server engine (engine/condition.ts): outside 4-5 on the 9-point scale is a risk. */
-export function conditionBand(bcs9: number | null): ConditionBand | null {
-  if (bcs9 === null || !Number.isFinite(bcs9)) return null
-  if (bcs9 <= 2) return 'very_thin'
-  if (bcs9 < 4) return 'thin'
-  if (bcs9 <= 5) return 'ideal'
-  if (bcs9 < 8) return 'overweight'
-  return 'obese'
-}
 
 /** 0-100 for a progress bar; 100 when over target (the label says by how much). */
 export function progressPct(eaten: number, target: number | null): number {

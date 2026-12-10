@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
+import { useFormErrors, FormField, required, positiveNumber, type FormSchema } from '../../forms'
 import { useSettings } from '../../context/SettingsContext'
 import '../../styles/modules.css'
 
@@ -21,6 +22,9 @@ const GroomingEarnings: React.FC<Props> = ({ onNavigate }) => {
   const [refundFor, setRefundFor] = useState<any | null>(null)
   const [statement, setStatement] = useState<any | null>(null)
   const [refundAmt, setRefundAmt] = useState('')
+  const refundLabel = t('groomingDispute.refundPrompt')
+  const refundSchema: FormSchema = { amount: { label: refundLabel, rules: [required(refundLabel), positiveNumber(refundLabel)] } }
+  const refundForm = useFormErrors(refundSchema, { amount: refundAmt })
   const [loading, setLoading] = useState(true)
   const [err, setErr] = useState('')
 
@@ -227,15 +231,18 @@ const GroomingEarnings: React.FC<Props> = ({ onNavigate }) => {
           <div className="modal-content modal-narrow" onClick={e => e.stopPropagation()}>
             <h3>{t('groomingDispute.partialRefund')}</h3>
             <p className="slot-hint">{refundFor.orderNumber} · {refundFor.reason}</p>
-            <label className="module-label">{t('groomingDispute.refundPrompt')}</label>
-            <input className="module-input" type="number" inputMode="decimal" min="0" step="0.01" value={refundAmt}
-              onChange={e => setRefundAmt(e.target.value)} />
+            <FormField form={refundForm} name="amount" groupClass="module-form-group" labelClassName="module-label" label={refundLabel} required>
+              {p => (
+                <input {...p} className="module-input" type="number" inputMode="decimal" min="0" step="0.01" value={refundAmt}
+                  onChange={e => setRefundAmt(e.target.value)} />
+              )}
+            </FormField>
             <div className="slot-hint">{t('groomingDispute.refundHint')}</div>
             <div className="modal-footer">
               <button className="btn btn-outline" onClick={() => setRefundFor(null)}>{t('groomingDispute.cancel')}</button>
               <button className="btn btn-primary"
-                disabled={!(Number(refundAmt) > 0) || busy === refundFor.id}
-                onClick={() => respondDispute(refundFor.id, 'partially_refunded', Number(refundAmt))}>
+                disabled={busy === refundFor.id}
+                onClick={() => refundForm.validate() && respondDispute(refundFor.id, 'partially_refunded', Number(refundAmt))}>
                 {t('groomingDispute.issueRefund')}
               </button>
             </div>

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useState, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { useAuth } from '../../context/AuthContext'
@@ -10,7 +10,8 @@ import TodayTab from './TodayTab'
 import PlanTab from './PlanTab'
 import BodyTab from './BodyTab'
 import SafeFoodsTab from './SafeFoodsTab'
-import { conditionBand, formatKcal, formatKg, type NutritionOverview } from './nutritionShared'
+import VetSummary from './VetSummary'
+import { formatKcal, formatKg, type NutritionOverview } from './nutritionShared'
 
 type Tab = 'today' | 'plan' | 'body' | 'safe'
 
@@ -38,7 +39,9 @@ export const NutritionPanel: React.FC<Props> = ({ animalId, compact = false }) =
   const [forbidden, setForbidden] = useState(false)
   const [loading, setLoading] = useState(true)
   const [open, setOpen] = useState(!compact)
-  const [tab, setTab] = useState<Tab>('today')
+  const [tab, setTab] = useState<Tab>(() => (!compact && new URLSearchParams(window.location.search).get('tab') === 'plan' ? 'plan' : 'today'))
+
+  const tabsRef = useRef<HTMLDivElement>(null)
 
   const load = useCallback(async () => {
     try {
@@ -73,7 +76,7 @@ export const NutritionPanel: React.FC<Props> = ({ animalId, compact = false }) =
   }
   if (!data) return null
 
-  const band = conditionBand(data.facts.bcs9)
+  const band = data.facts.bcsBand ?? null
   const acts = data.flags.filter(f => f.severity === 'act').length
   const summary = (
     <div className="nutri-summary">
@@ -118,6 +121,11 @@ export const NutritionPanel: React.FC<Props> = ({ animalId, compact = false }) =
         <MissingFactsCard animalId={data.animal.id} model={data.model} missing={data.missingFacts} onSaved={() => { void load() }} />
       )}
 
+      {data.vetSummary && <VetSummary key={animalId} animalId={animalId} onOpen={area => {
+        setTab(area === 'body' ? 'body' : area === 'plan' ? 'plan' : 'today')
+        tabsRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+      }} />}
+      <div ref={tabsRef} />
       <ChipSelect label={t('nutrition.tabs.label')} variant="segmented" value={tab} onChange={setTab} options={tabs} />
 
       {tab === 'today' && <TodayTab data={data} onChanged={() => { void load() }} />}

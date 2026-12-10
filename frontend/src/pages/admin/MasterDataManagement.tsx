@@ -1,14 +1,17 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useSearchParams } from 'react-router-dom'
 import apiService from '../../services/api'
+import { useFormErrors, FormField, chosen, type FormSchema } from '../../forms'
 import { useMasterData } from '../../context/MasterDataContext'
 import '../../styles/modules.css'
 import './MasterDataManagement.css'
 import FarmMasterDataTabs from './masterData/FarmMasterDataTabs'
+import PlacesTab from './masterData/PlacesTab'
 import { BIRTH_EVENT_TERMS, FARM_SEGMENTS, LOCALE_LABEL_FIELDS, LocaleLabelCols, WATER_TYPES } from './masterData/farmMasterShared'
 
 import { userMessage } from '../../utils/userMessage'
-type TabKey = 'species' | 'breeds' | 'classes' | 'groupTypes' | 'recordTypes' | 'categories' | 'conditions'
+type TabKey = 'species' | 'breeds' | 'classes' | 'groupTypes' | 'recordTypes' | 'categories' | 'conditions' | 'places'
 
 interface SpeciesRow {
   id: string; code: string; label: string; labelKey: string | null;
@@ -48,7 +51,10 @@ const MasterDataManagement: React.FC = () => {
     return () => { cancelled = true }
   }, [i18n])
 
-  const [tab, setTab] = useState<TabKey>('species')
+  // "?tab=places" (the link from Admin > Farm advice & rules) opens that tab directly.
+  const [searchParams] = useSearchParams()
+  const asked = searchParams.get('tab')
+  const [tab, setTab] = useState<TabKey>(asked === 'places' ? 'places' : 'species')
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
   const [loading, setLoading] = useState(false)
@@ -60,6 +66,10 @@ const MasterDataManagement: React.FC = () => {
   const [conditionRows, setConditionRows] = useState<ConditionRow[]>([])
 
   const [scopeSpeciesId, setScopeSpeciesId] = useState('')
+  const speciesScopeLabel = t('masterData.filterBySpecies', 'Species')
+  const speciesScopeForm = useFormErrors({
+    species: { label: speciesScopeLabel, rules: [(v, all) => (all.needs === 'true' ? chosen(speciesScopeLabel)(v, all) : null)] },
+  } as FormSchema, { species: scopeSpeciesId, needs: String(tab === 'breeds' || tab === 'classes') })
 
   const [showModal, setShowModal] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -238,10 +248,13 @@ const MasterDataManagement: React.FC = () => {
     { key: 'recordTypes', label: t('farmProfile.admin.tabs.recordTypes'), icon: '📝' },
     { key: 'categories', label: t('masterData.tabs.categories', 'Marketplace Categories'), icon: '📦' },
     { key: 'conditions', label: t('masterData.tabs.conditions', 'Marketplace Conditions'), icon: '🏷️' },
+    { key: 'places', label: t('places.admin.tab'), icon: '📍' },
   ]
 
   const needsSpeciesScope = tab === 'breeds' || tab === 'classes'
   const isFarmTab = tab === 'groupTypes' || tab === 'recordTypes'
+  /** Tabs that load and show their own rows (not the shared table below). */
+  const ownTab = isFarmTab || tab === 'places'
 
   return (
     <div className="module-page master-data-page">
@@ -263,11 +276,14 @@ const MasterDataManagement: React.FC = () => {
 
       {needsSpeciesScope && (
         <div className="module-form-group md-scope-picker">
-          <label className="module-label">{t('masterData.filterBySpecies', 'Species')}</label>
-          <select className="module-input" value={scopeSpeciesId} onChange={e => setScopeSpeciesId(e.target.value)}>
-            <option value="">{t('masterData.selectSpeciesPrompt', 'Select a species')}</option>
-            {speciesRows.map(s => <option key={s.id} value={s.id}>{s.icon || ''} {s.label}</option>)}
-          </select>
+          <FormField form={speciesScopeForm} name="species" groupClass="md-scope-field" labelClassName="module-label" label={speciesScopeLabel} required>
+            {p => (
+              <select {...p} className="module-input" value={scopeSpeciesId} onChange={e => setScopeSpeciesId(e.target.value)}>
+                <option value="">{t('masterData.selectSpeciesPrompt', 'Select a species')}</option>
+                {speciesRows.map(s => <option key={s.id} value={s.id}>{s.icon || ''} {s.label}</option>)}
+              </select>
+            )}
+          </FormField>
         </div>
       )}
 
@@ -275,15 +291,17 @@ const MasterDataManagement: React.FC = () => {
         <FarmMasterDataTabs tab={tab} speciesRows={speciesRows} onError={setError} onSuccess={setSuccess} clearMessages={clearMessages} />
       )}
 
-      {!isFarmTab && (
+      {tab === 'places' && <PlacesTab onError={setError} onSuccess={setSuccess} clearMessages={clearMessages} />}
+
+      {!ownTab && (
       <div className="md-toolbar md-toolbar-top">
-        <button className="module-btn primary" onClick={openAdd} disabled={needsSpeciesScope && !scopeSpeciesId}>
+        <button className="module-btn primary" onClick={() => { if (speciesScopeForm.validate()) openAdd() }}>
           + {t('masterData.addNew', 'Add New')}
         </button>
       </div>
       )}
 
-      {isFarmTab ? null : loading ? (
+      {ownTab ? null : loading ? (
         <div className="module-loading">{t('common.loading', 'Loading...')}</div>
       ) : (
         <div className="data-table-container">

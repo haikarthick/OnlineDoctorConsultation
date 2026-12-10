@@ -9,8 +9,8 @@ export class ConsultationService {
     try {
       const consultationId = uuidv4();
       const query = `
-        INSERT INTO consultations (id, user_id, veterinarian_id, animal_id, animal_type, symptom_description, status, scheduled_at, booking_id, group_id, created_at, updated_at)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW(), NOW())
+        INSERT INTO consultations (id, user_id, veterinarian_id, animal_id, animal_type, symptom_description, status, scheduled_at, booking_id, group_id, created_by, created_at, updated_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW(), NOW())
         RETURNING id, user_id as "userId", veterinarian_id as "veterinarianId", animal_id as "animalId", group_id as "groupId",
                   animal_type as "animalType", symptom_description as "symptomDescription", status,
                   scheduled_at as "scheduledAt", booking_id as "bookingId",
@@ -27,7 +27,8 @@ export class ConsultationService {
         'scheduled',
         data.scheduledAt || new Date(),
         data.bookingId || null,
-        data.groupId || null
+        data.groupId || null,
+        data.createdBy || null
       ]);
 
       logger.info('Consultation created', { consultationId, userId, veterinarianId, animalId: data.animalId });
@@ -54,7 +55,7 @@ export class ConsultationService {
 
       const result = await database.query(query, [consultationId]);
       if (result.rows.length === 0) {
-        throw new NotFoundError('Consultation', consultationId);
+        throw new NotFoundError('Consultation', consultationId, 'MD_CONSULT_NOT_FOUND');
       }
       return result.rows[0];
     } catch (error) {

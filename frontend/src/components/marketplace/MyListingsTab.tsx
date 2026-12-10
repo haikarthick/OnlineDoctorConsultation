@@ -4,6 +4,7 @@ import { MarketplaceListing } from '../../types'
 import { cldCardImageProps } from '../../utils/media'
 import { g } from './publicListingShared'
 import { appLocale } from '../../utils/appLocale'
+import { useFormErrors, FormField, required, numberBetween, type FormSchema } from '../../forms'
 
 type Draft = { title: string; price: string; description: string }
 
@@ -21,6 +22,13 @@ export const MyListingsTab: React.FC<{
   const [saving, setSaving] = useState(false)
   const [viewsFor, setViewsFor] = useState<string | null>(null)
   const [contactViews, setContactViews] = useState<Array<{ first_name: string; last_initial: string; channel: string; created_at: string }>>([])
+  const titleLabel = t('marketplace.sell.title')
+  const priceLabel = t('marketplace.reviewLabels.price')
+  const schema: FormSchema = {
+    title: { label: titleLabel, rules: [required(titleLabel)] },
+    price: { label: priceLabel, rules: [numberBetween(priceLabel, 0, 100000000)] },
+  }
+  const form = useFormErrors(schema, { title: draft.title, price: draft.price })
   const toggleViews = async (id: string) => {
     if (viewsFor === id) { setViewsFor(null); return }
     setViewsFor(id); setContactViews([])
@@ -32,7 +40,7 @@ export const MyListingsTab: React.FC<{
     setDraft({ title: l.title || '', price: l.price != null ? String(l.price) : '', description: l.description || '' })
   }
   const save = async (id: string) => {
-    if (!draft.title.trim()) return
+    if (!form.validate()) return
     setSaving(true)
     const ok = await onSave(id, { title: draft.title.trim(), price: draft.price.trim() === '' ? null : Number(draft.price), description: draft.description })
     setSaving(false)
@@ -78,15 +86,17 @@ export const MyListingsTab: React.FC<{
 
             {editing ? (
               <div className="mp-mine-edit">
-                <label className="module-label">{t('marketplace.sell.title')}</label>
-                <input className="module-input" value={draft.title} maxLength={300} onChange={e => setDraft(d => ({ ...d, title: e.target.value }))} />
-                <label className="module-label">{t('marketplace.reviewLabels.price')}</label>
-                <input className="module-input" type="number" inputMode="decimal" min={0} value={draft.price} onChange={e => setDraft(d => ({ ...d, price: e.target.value }))} />
+                <FormField form={form} name="title" labelClassName="module-label" label={titleLabel} required>
+                  {p => <input {...p} className="module-input" value={draft.title} maxLength={300} onChange={e => setDraft(d => ({ ...d, title: e.target.value }))} />}
+                </FormField>
+                <FormField form={form} name="price" labelClassName="module-label" label={priceLabel} optional>
+                  {p => <input {...p} className="module-input" type="number" inputMode="decimal" min={0} value={draft.price} onChange={e => setDraft(d => ({ ...d, price: e.target.value }))} />}
+                </FormField>
                 <label className="module-label">{t('marketplace.sell.description')}</label>
                 <textarea className="module-input" rows={3} value={draft.description} onChange={e => setDraft(d => ({ ...d, description: e.target.value }))} />
                 <div className="mp-mine-actions">
                   <button type="button" className="module-btn" onClick={() => setEditingId(null)}>{t('marketplace.mine.cancel')}</button>
-                  <button type="button" className="module-btn primary" disabled={saving || !draft.title.trim()} onClick={() => save(l.id)}>{t('marketplace.engagement.save')}</button>
+                  <button type="button" className="module-btn primary" disabled={saving} onClick={() => save(l.id)}>{t('marketplace.engagement.save')}</button>
                 </div>
               </div>
             ) : confirmDeleteId === l.id ? (

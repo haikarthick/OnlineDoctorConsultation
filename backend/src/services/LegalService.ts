@@ -54,7 +54,7 @@ class LegalService {
        ORDER BY version DESC LIMIT 1`,
       [docType]
     );
-    if (res.rows.length === 0) throw new NotFoundError('Legal document', docType);
+    if (res.rows.length === 0) throw new NotFoundError('Legal document', docType, 'ADM_ITEM_NOT_FOUND');
     return res.rows[0];
   }
 
@@ -134,7 +134,7 @@ class LegalService {
     requiresReacceptance: boolean; createdBy: string;
   }): Promise<any> {
     if (!(LEGAL_DOC_TYPES as readonly string[]).includes(params.docType)) {
-      throw new ValidationError(`Unknown legal document type '${params.docType}'`);
+      throw new ValidationError(`Unknown legal document type '${params.docType}'`, undefined, 'ADM_ITEM_NOT_FOUND');
     }
     const client = await database.getPool().connect();
     try {

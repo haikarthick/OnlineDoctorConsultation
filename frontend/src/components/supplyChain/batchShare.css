@@ -1,0 +1,19 @@
+/* Sharing a batch with a buyer (EN-01). Class names are all prefixed batch-. */
+.batch-public { display: flex; flex-direction: column; gap: 6px; overflow-wrap: anywhere; }
+.batch-public h2 { margin: 0; font-size: 22px; }
+.batch-public p { margin: 0; }
+.batch-public-recall { padding: 12px; border: 2px solid #b91c1c; border-radius: 8px; background: #fee2e2; color: #7f1d1d; font-weight: 700; }
+.batch-public-steps { margin: 8px 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
+.batch-public-note { color: var(--gray-500); font-size: 14px; }
+.batch-share-preview { padding: 12px; border: 1px dashed var(--gray-200); border-radius: var(--radius-lg); }
+.batch-share-blocked { margin: 0; padding: 10px 12px; border-radius: 8px; background: var(--warning-light); }
+.batch-share-qr { width: min(100%, 240px); height: auto; align-self: center; }
+.batch-share-link { margin: 0; overflow-wrap: anywhere; user-select: all; text-align: center; }
+.batch-share-district { display: flex; flex-direction: column; gap: 6px; }
+.batch-page { max-width: 560px; margin: 0 auto; padding: 24px 16px 80px; }
+#batch-print-root { display: none; }
+@media print {
+  body:has(> #batch-print-root) > *:not(#batch-print-root) { display: none !important; }
+  body > #batch-print-root { display: block; text-align: center; overflow-wrap: anywhere; }
+  .batch-print-qr { width: 70mm; }
+}

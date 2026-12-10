@@ -7,6 +7,7 @@ import { Enterprise, WorkforceTask, ShiftSchedule } from '../types'
 import { useTranslation } from 'react-i18next'
 
 import { userMessage } from '../utils/userMessage'
+import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, positiveNumber, type FormSchema } from '../forms'
 import { appLocale } from '../utils/appLocale'
 import { RowActions, ConfirmDeleteSheet, EditFieldsSheet, textOrEmpty, type SheetField } from '../components/mobile/RowActions'
 import { useMyFarmRole } from '../hooks/useMyFarmRole'
@@ -90,9 +91,23 @@ const WorkforcePage: React.FC = () => {
   useEffect(() => { fetchData() }, [selectedEnterpriseId])
   useAutoRefresh('workforce', fetchData)
 
+  const taskSchema: FormSchema = {
+    title: { label: t('workforce.form.title'), rules: [required(t('workforce.form.title'))] },
+    estimatedHours: { label: t('workforce.form.estimatedHours'), rules: [positiveNumber(t('workforce.form.estimatedHours'))] },
+  }
+  const taskChecks = useFormErrors(taskSchema, formData)
+  const shiftSchema: FormSchema = {
+    userId: { label: t('workforce.form.userId'), rules: [required(t('workforce.form.userId'))] },
+    shiftDate: { label: t('workforce.form.shiftDate'), rules: [required(t('workforce.form.shiftDate'))] },
+    startTime: { label: t('workforce.form.startTime'), rules: [required(t('workforce.form.startTime'))] },
+    endTime: { label: t('workforce.form.endTime'), rules: [required(t('workforce.form.endTime'))] },
+  }
+  const shiftChecks = useFormErrors(shiftSchema, shiftForm)
+
   const handleCreateTask = async (e: React.FormEvent) => {
     e.preventDefault()
     setError(''); setSuccessMsg('')
+    if (!taskChecks.validate()) return
     try {
       await apiService.createWorkforceTask(selectedEnterpriseId, {
         enterpriseId: selectedEnterpriseId, title: formData.title,
@@ -111,6 +126,7 @@ const WorkforcePage: React.FC = () => {
   const handleCreateShift = async (e: React.FormEvent) => {
     e.preventDefault()
     setError(''); setSuccessMsg('')
+    if (!shiftChecks.validate()) return
     try {
       await apiService.createShift(selectedEnterpriseId, {
         enterpriseId: selectedEnterpriseId, userId: shiftForm.userId,
@@ -257,9 +273,12 @@ const WorkforcePage: React.FC = () => {
               {showForm && <div className="edit-form-overlay" onClick={() => { setShowForm(false) }} />}
               {showForm && (
                 <div ref={formRef} className="edit-form-panel">
-                <form className="module-form" onSubmit={handleCreateTask}>
+                <form className="module-form" onSubmit={handleCreateTask} noValidate>
+                  <RequiredLegend />
                   <div className="form-grid">
-                    <div className="form-group"><label>{t('workforce.form.title')} *</label><input required value={formData.title} onChange={e => setFormData({ ...formData, title: e.target.value })} /></div>
+                    <FormField form={taskChecks} name="title" label={t('workforce.form.title')} required>
+                      {p => <input {...p} value={formData.title} onChange={e => setFormData({ ...formData, title: e.target.value })} />}
+                    </FormField>
                     <div className="form-group"><label>{t('workforce.form.taskType')}</label>
                       <select value={formData.taskType} onChange={e => setFormData({ ...formData, taskType: e.target.value })}>
                         {['general', 'feeding', 'cleaning', 'health_check', 'vaccination', 'milking', 'shearing', 'repair', 'inspection', 'transport'].map(tt => (
@@ -274,9 +293,12 @@ const WorkforcePage: React.FC = () => {
                       </select>
                     </div>
                     <div className="form-group"><label>{t('workforce.form.dueDate')}</label><input type="datetime-local" value={formData.dueDate} onChange={e => setFormData({ ...formData, dueDate: e.target.value })} /></div>
-                    <div className="form-group"><label>{t('workforce.form.estimatedHours')}</label><input type="number" inputMode="decimal" step="0.5" value={formData.estimatedHours} onChange={e => setFormData({ ...formData, estimatedHours: e.target.value })} /></div>
+                    <FormField form={taskChecks} name="estimatedHours" label={t('workforce.form.estimatedHours')}>
+                      {p => <input {...p} type="number" inputMode="decimal" step="0.5" value={formData.estimatedHours} onChange={e => setFormData({ ...formData, estimatedHours: e.target.value })} />}
+                    </FormField>
                     <div className="form-group full-width"><label>{t('common.description')}</label><textarea value={formData.description} onChange={e => setFormData({ ...formData, description: e.target.value })} /></div>
                   </div>
+                  <FormErrorSummary form={taskChecks} />
                   <button type="submit" className="btn-primary">{t('workforce.createTask')}</button>
                 </form>
                 </div>
@@ -316,15 +338,25 @@ const WorkforcePage: React.FC = () => {
               </div>
 
               {showShiftForm && (
-                <form className="module-form" onSubmit={handleCreateShift}>
+                <form className="module-form" onSubmit={handleCreateShift} noValidate>
+                  <RequiredLegend />
                   <div className="form-grid">
-                    <div className="form-group"><label>{t('workforce.form.userId')} *</label><input required value={shiftForm.userId} onChange={e => setShiftForm({ ...shiftForm, userId: e.target.value })} /></div>
-                    <div className="form-group"><label>{t('workforce.form.shiftDate')} *</label><input required type="date" value={shiftForm.shiftDate} onChange={e => setShiftForm({ ...shiftForm, shiftDate: e.target.value })} /></div>
-                    <div className="form-group"><label>{t('workforce.form.startTime')} *</label><input required type="time" value={shiftForm.startTime} onChange={e => setShiftForm({ ...shiftForm, startTime: e.target.value })} /></div>
-                    <div className="form-group"><label>{t('workforce.form.endTime')} *</label><input required type="time" value={shiftForm.endTime} onChange={e => setShiftForm({ ...shiftForm, endTime: e.target.value })} /></div>
+                    <FormField form={shiftChecks} name="userId" label={t('workforce.form.userId')} required>
+                      {p => <input {...p} value={shiftForm.userId} onChange={e => setShiftForm({ ...shiftForm, userId: e.target.value })} />}
+                    </FormField>
+                    <FormField form={shiftChecks} name="shiftDate" label={t('workforce.form.shiftDate')} required>
+                      {p => <input {...p} type="date" value={shiftForm.shiftDate} onChange={e => setShiftForm({ ...shiftForm, shiftDate: e.target.value })} />}
+                    </FormField>
+                    <FormField form={shiftChecks} name="startTime" label={t('workforce.form.startTime')} required>
+                      {p => <input {...p} type="time" value={shiftForm.startTime} onChange={e => setShiftForm({ ...shiftForm, startTime: e.target.value })} />}
+                    </FormField>
+                    <FormField form={shiftChecks} name="endTime" label={t('workforce.form.endTime')} required>
+                      {p => <input {...p} type="time" value={shiftForm.endTime} onChange={e => setShiftForm({ ...shiftForm, endTime: e.target.value })} />}
+                    </FormField>
                     <div className="form-group"><label>{t('workforce.form.roleOnShift')}</label><input value={shiftForm.roleOnShift} onChange={e => setShiftForm({ ...shiftForm, roleOnShift: e.target.value })} /></div>
                     <div className="form-group"><label>{t('common.notes')}</label><input value={shiftForm.notes} onChange={e => setShiftForm({ ...shiftForm, notes: e.target.value })} /></div>
                   </div>
+                  <FormErrorSummary form={shiftChecks} />
                   <button type="submit" className="btn-primary">{t('workforce.scheduleShift')}</button>
                 </form>
               )}

@@ -10,7 +10,7 @@ describe('SupplyChainService', () => {
     it('should create a batch', async () => {
       const batch = { id: 'b1', enterprise_id: 'e1', product_name: 'Milk', status: 'active' };
       (database.query as jest.Mock).mockResolvedValue({ rows: [batch] });
-      const result = await supplyChainService.createBatch({ enterprise_id: 'e1', product_name: 'Milk' });
+      const result = await supplyChainService.createBatch({ enterpriseId: 'e1', productType: 'wool' });
       expect(result).toEqual(batch);
     });
   });
@@ -66,31 +66,6 @@ describe('SupplyChainService', () => {
       (database.query as jest.Mock).mockResolvedValue({ rows: [{ id: 'ev1', verified: true }] });
       const result = await supplyChainService.verifyEvent('ev1', 'u1');
       expect(result).toBeDefined();
-    });
-  });
-
-  describe('generateQRCode', () => {
-    it('should generate a QR code', async () => {
-      const qr = { id: 'qr1', batch_id: 'b1' };
-      (database.query as jest.Mock).mockResolvedValue({ rows: [qr] });
-      const result = await supplyChainService.generateQRCode({ enterprise_id: 'e1', batch_id: 'b1' });
-      expect(result).toEqual(qr);
-    });
-  });
-
-  describe('listQRCodes', () => {
-    it('should list QR codes', async () => {
-      (database.query as jest.Mock).mockResolvedValue({ rows: [{ id: 'qr1' }] });
-      const result = await supplyChainService.listQRCodes('e1');
-      expect(result.items).toHaveLength(1);
-    });
-  });
-
-  describe('incrementScan', () => {
-    it('should increment scan count', async () => {
-      (database.query as jest.Mock).mockResolvedValue({ rows: [] });
-      await supplyChainService.incrementScan('qr1');
-      expect(database.query).toHaveBeenCalled();
     });
   });
 

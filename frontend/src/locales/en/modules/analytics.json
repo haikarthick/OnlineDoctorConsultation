@@ -5,7 +5,8 @@
     "tabs": {
       "chat": "💬 Chat Assistant",
       "drugInteractions": "💊 Drug Interactions",
-      "symptomAnalysis": "🔬 Symptom Analysis"
+      "symptomAnalysis": "🔬 Symptom Analysis",
+      "scan": "🩻 Scan Analysis"
     },
     "chat": {
       "newChat": "+ New Chat",
@@ -46,7 +47,9 @@
       "placeholder": "e.g. nsaids, corticosteroids, metronidazole",
       "checkBtn": "Check Interactions",
       "found": "⚠️ Interactions Found",
-      "none": "✅ No Interactions Detected"
+      "none": "✅ No Interactions Detected",
+      "label": "Medication names",
+      "checked": "Checked:"
     },
     "symptom": {
       "title": "🔬 Symptom Analysis",
@@ -57,12 +60,53 @@
       "confidence": "Confidence:",
       "sources": "Sources:",
       "urgency": "Urgency:",
-      "species": "Species:"
+      "species": "Species:",
+      "label": "Symptoms"
     },
     "errors": {
       "sendFailed": "Failed to send message",
       "deleted": "Session deleted",
       "deleteFailed": "Failed to delete"
+    },
+    "poweredBy": "Powered by:",
+    "scan": {
+      "title": "🩻 AI Scan & Image Analysis",
+      "description": "Upload a veterinary scan (X-ray, MRI, ultrasound, CT, or clinical photo) for AI-powered triage analysis",
+      "imageLabel": "Scan image",
+      "preview": "Scan preview",
+      "clickUpload": "Click to upload scan image",
+      "kinds": "X-ray, MRI, Ultrasound, CT, or clinical photo",
+      "formats": "JPEG, PNG, WebP - Max 10MB",
+      "remove": "Remove",
+      "species": "Species",
+      "selectSpecies": "Select species...",
+      "scanType": "Scan type",
+      "selectType": "Select type...",
+      "types": {
+        "x-ray": "X-ray",
+        "mri": "MRI",
+        "ct-scan": "CT scan",
+        "ultrasound": "Ultrasound",
+        "clinical-photo": "Clinical photo",
+        "dermoscopy": "Dermoscopy",
+        "endoscopy": "Endoscopy",
+        "other": "Other"
+      },
+      "bodyPart": "Body part / region",
+      "bodyPartPh": "e.g. left foreleg, thorax, abdomen",
+      "notes": "Clinical notes (optional)",
+      "notesPh": "Any relevant history or symptoms...",
+      "analyze": "Analyze scan",
+      "analyzing": "Analyzing...",
+      "triageLevel": "Triage level"
+    },
+    "levels": {
+      "critical": "Critical",
+      "urgent": "Urgent",
+      "moderate": "Moderate",
+      "low": "Low",
+      "high": "High",
+      "emergency": "Emergency"
     }
   },
   "diseasePrediction": {
@@ -249,10 +293,33 @@
       "open": "⏳ Open"
     },
     "resolve": "Resolve",
+    "openNutrition": "See feeding and alerts",
     "emptyObservations": "No observations recorded yet.",
     "allObservations": "📋 All Observations",
     "errors": {
       "failedToResolve": "Failed to resolve observation"
+    },
+    "titleLabel": "Title",
+    "animalOptional": "Animal (optional)",
+    "searchAnimalPh": "Search animal by name...",
+    "selectEnterprise": "Select farm:",
+    "select": "Select",
+    "recorded": "Observation recorded!",
+    "types": {
+      "general": "General",
+      "illness": "Illness",
+      "injury": "Injury",
+      "behavioral": "Behavioral",
+      "reproductive": "Reproductive",
+      "nutritional": "Nutritional",
+      "mortality": "Mortality",
+      "lameness": "Lameness"
+    },
+    "severities": {
+      "low": "Low",
+      "medium": "Medium",
+      "high": "High",
+      "critical": "Critical"
     }
   },
   "financialAnalytics": {
@@ -524,7 +591,22 @@
     "annualCO2kg": "Annual CO2 (kg)",
     "annualCO2tons": "Annual CO2 (tons)",
     "calculatingCarbon": "Calculating carbon footprint...",
-    "selectForCarbon": "Select an animal group to calculate its carbon footprint"
+    "selectForCarbon": "Select an animal group to calculate its carbon footprint",
+    "feedWasteMeasured": "This is a figure you measured: enter what you weighed as left over.",
+    "feedGiven": "Feed recorded as given in the last 30 days: {{kg}} kg.",
+    "feedNotRecorded": "Record feed in Daily records to see it beside this figure.",
+    "methane": {
+      "title": "Methane from feeding",
+      "estimate": "Estimate",
+      "perKgMilk": "About {{grams}} g of methane for each kg of milk",
+      "total": "About {{kg}} kg of methane in the last {{days}} days, from {{dm}} kg of feed dry matter.",
+      "noFeed": "No feed was recorded for your cattle, buffalo, sheep, goats or other cud-chewing animals in the last {{days}} days. Add feed entries in Daily records to see this.",
+      "noMilk": "No milk was recorded in this time, so the amount for each kg of milk cannot be shown. Add milk entries to see it.",
+      "leftOut": "{{kg}} kg of feed is not counted because its feed type is not known. Link that feed to the feed list in Feed Inventory to count it.",
+      "addRecords": "Open Daily records",
+      "how": "Worked out from the last 28 days of feed and milk you recorded, using the IPCC 2019 method: the share of feed energy that becomes methane depends on the animal (for example goats 5.5%, sheep 6.7%, cows 6.0 to 6.5% by how much milk they give). It is an estimate, not a measurement.",
+      "sharedLeftOut": "{{kg}} kg of feed was recorded for the whole farm, which also has other kinds of animals, so it is not counted. Record feed for each animal or group to count it."
+    }
   },
   "wellnessPortal": {
     "pageTitle": "💚 Wellness Portal",

@@ -1,5 +1,6 @@
 import React from 'react'
 import { useTranslation } from 'react-i18next'
+import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, isBlank, type FormSchema, type Rule } from '../../forms'
 
 interface OverrideForm {
   overrideDate: string; overrideType: 'unavailable' | 'custom_hours'; startTime: string; endTime: string; slotDuration: number; reason: string
@@ -19,6 +20,15 @@ const OverrideModal: React.FC<OverrideModalProps> = ({
   show, onClose, overrideForm, setOverrideForm, todayStr, submitting, onSubmit
 }) => {
   const { t } = useTranslation()
+  // opening hours only matter when the day has custom hours
+  const hoursNeeded = (label: string): Rule => (v, vals) => (vals.overrideType !== 'custom_hours' || !isBlank(v) ? null : { key: 'forms.required', params: { field: label } })
+  const schema: FormSchema = {
+    overrideDate: { label: t('manageSchedule.date'), rules: [required(t('manageSchedule.date'))] },
+    startTime: { label: t('manageSchedule.startTime'), rules: [hoursNeeded(t('manageSchedule.startTime'))] },
+    endTime: { label: t('manageSchedule.endTime'), rules: [hoursNeeded(t('manageSchedule.endTime'))] },
+  }
+  const form = useFormErrors(schema, overrideForm as unknown as Record<string, unknown>)
+  const submit = (e: React.FormEvent) => { e.preventDefault(); if (form.validate()) onSubmit(e) }
   if (!show) return null
   return (
     <div className="modal-overlay" onClick={onClose}>
@@ -28,12 +38,12 @@ const OverrideModal: React.FC<OverrideModalProps> = ({
           <button className="modal-close" onClick={onClose}>✕</button>
         </div>
         <div className="modal-body">
-          <form onSubmit={onSubmit}>
-            <div className="form-group">
-              <label className="form-label">{t('manageSchedule.date')}</label>
-              <input className="form-input" type="date" value={overrideForm.overrideDate} min={todayStr}
-                onChange={e => setOverrideForm({ ...overrideForm, overrideDate: e.target.value })} required />
-            </div>
+          <form onSubmit={submit} noValidate>
+            <RequiredLegend />
+            <FormField form={form} name="overrideDate" labelClassName="form-label" label={t('manageSchedule.date')} required>
+              {p => <input {...p} className="form-input" type="date" value={overrideForm.overrideDate} min={todayStr}
+                onChange={e => setOverrideForm({ ...overrideForm, overrideDate: e.target.value })} />}
+            </FormField>
             <div className="form-group">
               <label className="form-label">{t('manageSchedule.overrideType')}</label>
               <div className="si-b1214800">
@@ -52,14 +62,12 @@ const OverrideModal: React.FC<OverrideModalProps> = ({
             {overrideForm.overrideType === 'custom_hours' && (
               <>
                 <div className="si-f23844fb">
-                  <div className="form-group">
-                    <label className="form-label">{t('manageSchedule.startTime')}</label>
-                    <input className="form-input" type="time" value={overrideForm.startTime} onChange={e => setOverrideForm({ ...overrideForm, startTime: e.target.value })} />
-                  </div>
-                  <div className="form-group">
-                    <label className="form-label">{t('manageSchedule.endTime')}</label>
-                    <input className="form-input" type="time" value={overrideForm.endTime} onChange={e => setOverrideForm({ ...overrideForm, endTime: e.target.value })} />
-                  </div>
+                  <FormField form={form} name="startTime" labelClassName="form-label" label={t('manageSchedule.startTime')} required>
+                    {p => <input {...p} className="form-input" type="time" value={overrideForm.startTime} onChange={e => setOverrideForm({ ...overrideForm, startTime: e.target.value })} />}
+                  </FormField>
+                  <FormField form={form} name="endTime" labelClassName="form-label" label={t('manageSchedule.endTime')} required>
+                    {p => <input {...p} className="form-input" type="time" value={overrideForm.endTime} onChange={e => setOverrideForm({ ...overrideForm, endTime: e.target.value })} />}
+                  </FormField>
                 </div>
                 <div className="form-group">
                   <label className="form-label">{t('manageSchedule.slotDuration')}</label>
@@ -74,6 +82,7 @@ const OverrideModal: React.FC<OverrideModalProps> = ({
               <input className="form-input" value={overrideForm.reason} onChange={e => setOverrideForm({ ...overrideForm, reason: e.target.value })}
                 placeholder={t('manageSchedule.reasonPlaceholder')} />
             </div>
+            <FormErrorSummary form={form} />
             <div className="si-2afd2545">
               <button type="button" className="btn btn-outline" onClick={onClose}>{t('manageSchedule.cancel')}</button>
               <button type="submit" className="btn btn-primary" disabled={submitting}>{submitting ? t('manageSchedule.saving') : t('manageSchedule.saveOverride')}</button>

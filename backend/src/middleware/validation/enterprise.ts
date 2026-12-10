@@ -9,6 +9,8 @@ export const createEnterpriseSchema = Joi.object({
   address: shortText(500).optional().allow('', null),
   city: shortText(100).optional().allow('', null),
   state: shortText(100).optional().allow('', null),
+  stateCode: Joi.number().integer().min(1).optional().allow(null),
+  districtCode: Joi.number().integer().min(1).optional().allow(null),
   country: shortText(100).optional().allow('', null),
   postalCode: shortText(20).optional().allow('', null),
   gpsLatitude: Joi.number().min(-90).max(90).optional().allow(null),
@@ -177,7 +179,7 @@ export const createFeedSchema = Joi.object({
   feedName: shortText().required(),
   feedType: shortText(100).optional().allow('', null),
   brand: shortText().optional().allow('', null),
-  unit: Joi.string().valid('kg', 'g', 'ton', 'lb', 'bag', 'bale', 'pcs', 'liter', 'gallon').optional(),
+  unit: Joi.string().valid('kg', 'g', 'ton', 'quintal', 'lb', 'bag', 'bale', 'pcs', 'liter', 'gallon').optional(),
   // How many kg one bag / bale / piece / litre weighs (migration 063) - feed given is always recorded in kg.
   kgPerUnit: Joi.number().positive().max(100000).optional().allow(null),
   currentStock: positiveNumber.optional(),
@@ -189,6 +191,8 @@ export const createFeedSchema = Joi.object({
   storageLocation: shortText().optional().allow('', null),
   // Which library feed this is (rations take its composition and this item's price).
   ingredientId: uuid.optional().allow(null, ''),
+  // The code on the bag (NUT-238), learned on the first scan; empty forgets it.
+  barcode: Joi.string().max(80).optional().allow('', null),
 });
 
 export const updateFeedSchema = createFeedSchema.fork(['feedName'], (schema) => schema.optional()).min(1);

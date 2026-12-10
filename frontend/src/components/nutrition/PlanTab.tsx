@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import PlanBuilderSheet from './PlanBuilderSheet'
 import PlanVetActions from './PlanVetActions'
+import { DeclinedNotice, PlanChanges } from './PlanReviewParts'
 import RationBuilderSheet, { type RationTarget } from './RationBuilderSheet'
 import RationPlanCard from './RationPlanCard'
 import { formatKcal, type NutritionOverview } from './nutritionShared'
@@ -36,6 +37,8 @@ export const PlanTab: React.FC<Props> = ({ data, onChanged }) => {
 
   return (
     <div className="nutri-tab">
+      {data.declined && <DeclinedNotice declined={data.declined} hasPlan={!!plan} />}
+      {plan && !data.pendingPlan && data.previousPlan && data.permissions.canReview && <PlanChanges before={data.previousPlan} after={plan} />}
       {!plan ? (
         <section className="nutri-card">
           <h3 className="nutri-card-title">{t('nutrition.plan.noneTitle')}</h3>
@@ -103,11 +106,13 @@ const RationPlan: React.FC<{ data: NutritionOverview; onChanged: () => void }> =
   const [building, setBuilding] = useState(false)
   const plan = data.plan && data.plan.ration ? data.plan : null
   const target: RationTarget = {
-    kind: 'animal', id: data.animal.id, name: data.animal.name, model: data.model,
+    kind: 'animal', id: data.animal.id, enterpriseId: data.animal.enterpriseId, name: data.animal.name, model: data.model,
     milk: data.facts.avgDailyMilkLitres ?? null, work: data.facts.activityLevel,
   }
   return (
     <div className="nutri-tab">
+      {data.declined && <DeclinedNotice declined={data.declined} hasPlan={!!plan} />}
+      {plan && !data.pendingPlan && data.previousPlan && data.permissions.canReview && <PlanChanges before={data.previousPlan} after={plan} />}
       {!plan && data.herdPlan ? (
         <>
           <p className="nutri-hint">{t('nutrition.ration.fromHerd', { name: data.herdName })}</p>
@@ -169,6 +174,7 @@ const PendingPlan: React.FC<{ data: NutritionOverview; onChanged: () => void }> 
             </ul>
           </>
         )}
+      {data.previousPlan && <PlanChanges before={data.previousPlan} after={pending} />}
       <PlanVetActions plan={pending} name={data.animal.name} canReview={data.permissions.canReview} onChanged={onChanged} />
     </section>
   )

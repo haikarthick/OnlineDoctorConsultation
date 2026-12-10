@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Animal } from '../../types'
 import { Enterprise, AnimalGroup } from './bookConsultationShared'
 import EnterpriseAnimalSelector from './EnterpriseAnimalSelector'
+import { useFormErrors, FormField, required, minLength, type FormSchema } from '../../forms'
 
 const CERT_PURPOSES = ['health_certificate','fitness_to_travel','rabies_vaccination','vaccination_record','pre_travel','sterilization','treatment','animal_injury','post_mortem','breeding_soundness','pregnancy_diagnosis','infertility_evaluation','fitness_for_sale','animal_valuation']
 
@@ -48,6 +49,8 @@ interface Step3DetailsProps {
 
 const Step3Details: React.FC<Step3DetailsProps> = (props) => {
   const { t } = useTranslation()
+  const reasonLabel = t('bookConsultation.reasonForVisit')
+  const reasonSchema: FormSchema = { reason: { label: reasonLabel, rules: [required(reasonLabel), minLength(reasonLabel, 3)] } }
   const {
     prefilledContext, isFarmer, isAdmin, selectionMode, onSelectionModeChange,
     enterprises, selectedEnterprise, selectedEnterpriseName, onEnterpriseChange,
@@ -57,6 +60,7 @@ const Step3Details: React.FC<Step3DetailsProps> = (props) => {
     onReasonForVisitChange, step3Error, onClearStep3Error, symptoms, onSymptomsChange,
     priority, onPriorityChange, notes, onNotesChange, onBack, onContinue
   } = props
+  const reasonForm = useFormErrors(reasonSchema, { reason: reasonForVisit })
 
   return (
     <div>
@@ -167,11 +171,12 @@ const Step3Details: React.FC<Step3DetailsProps> = (props) => {
             </select>
           </div>
 
-          <div className="form-group">
-            <label className="form-label">{t('bookConsultation.reasonForVisit')}</label>
+          <FormField form={reasonForm} name="reason" label={reasonLabel} required>
+            {p => (
             <input
+              {...p}
               type="text"
-              className={`form-input${step3Error && reasonForVisit.trim().length < 3 ? ' input-error' : ''}`}
+              className="form-input"
               placeholder={t('bookConsultation.reasonPlaceholder')}
               value={reasonForVisit}
               onChange={(e) => {
@@ -179,12 +184,8 @@ const Step3Details: React.FC<Step3DetailsProps> = (props) => {
                 if (step3Error) onClearStep3Error()
               }}
             />
-            {step3Error && (
-              <p className="si-4bdfd452">
-                ⚠ {step3Error}
-              </p>
             )}
-          </div>
+          </FormField>
 
           <div className="form-group">
             <label className="form-label">{t('bookConsultation.symptoms')}</label>
@@ -229,8 +230,7 @@ const Step3Details: React.FC<Step3DetailsProps> = (props) => {
         <button className="btn btn-outline" onClick={onBack}>{t('bookConsultation.back')}</button>
         <button
           className="btn btn-primary btn-lg"
-          disabled={!reasonForVisit.trim()}
-          onClick={onContinue}
+          onClick={() => { if (reasonForm.validate()) onContinue() }}
         >
           {t('bookConsultation.reviewBooking')}
         </button>

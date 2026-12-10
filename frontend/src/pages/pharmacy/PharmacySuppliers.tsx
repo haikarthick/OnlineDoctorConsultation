@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, email, mobile, type FormSchema } from '../../forms'
 import client from '../../services/api/client'
 import { useAutoRefresh } from '../../hooks/useAutoRefresh'
 
@@ -32,6 +33,13 @@ export default function PharmacySuppliers({ networkId }: Props) {
     name: '', contact_name: '', email: '', phone: '',
     address: '', payment_terms: '', lead_time_days: 7, is_approved: true
   })
+
+  const schema: FormSchema = {
+    name: { label: t('pharmacy.suppliers.nameLabel'), rules: [required(t('pharmacy.suppliers.nameLabel'))] },
+    email: { label: t('pharmacy.suppliers.email'), rules: [email] },
+    phone: { label: t('pharmacy.suppliers.phone'), rules: [mobile] },
+  }
+  const checks = useFormErrors(schema, form)
 
   const load = useCallback(async () => {
     try {
@@ -67,7 +75,7 @@ export default function PharmacySuppliers({ networkId }: Props) {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!form.name.trim()) { setError(t('pharmacy.suppliers.nameRequired')); return }
+    if (!checks.validate()) return
     setSaving(true)
     setError('')
     try {
@@ -145,26 +153,24 @@ export default function PharmacySuppliers({ networkId }: Props) {
               <button className="pharm-modal-close" onClick={() => setShowModal(false)}>✕</button>
             </div>
             {error && <div className="pharm-error">⚠️ {error}</div>}
-            <form onSubmit={handleSave}>
+            <form onSubmit={handleSave} noValidate>
+              <RequiredLegend />
               <div className="pharm-form-row">
-                <div className="pharm-form-group">
-                  <label>{t('pharmacy.suppliers.nameLabel')} <span className="req-star">*</span></label>
-                  <input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder={t('pharmacy.suppliers.namePlaceholder')} />
-                </div>
+                <FormField form={checks} name="name" groupClass="pharm-form-group" label={t('pharmacy.suppliers.nameLabel')} required>
+                  {p => <input {...p} value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder={t('pharmacy.suppliers.namePlaceholder')} />}
+                </FormField>
                 <div className="pharm-form-group">
                   <label>{t('pharmacy.suppliers.contactName')}</label>
                   <input value={form.contact_name} onChange={e => setForm(f => ({ ...f, contact_name: e.target.value }))} />
                 </div>
               </div>
               <div className="pharm-form-row">
-                <div className="pharm-form-group">
-                  <label>{t('pharmacy.suppliers.email')}</label>
-                  <input type="email" value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} />
-                </div>
-                <div className="pharm-form-group">
-                  <label>{t('pharmacy.suppliers.phone')}</label>
-                  <input value={form.phone} onChange={e => setForm(f => ({ ...f, phone: e.target.value }))} />
-                </div>
+                <FormField form={checks} name="email" groupClass="pharm-form-group" label={t('pharmacy.suppliers.email')}>
+                  {p => <input {...p} type="email" inputMode="email" value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} />}
+                </FormField>
+                <FormField form={checks} name="phone" groupClass="pharm-form-group" label={t('pharmacy.suppliers.phone')}>
+                  {p => <input {...p} type="tel" inputMode="tel" value={form.phone} onChange={e => setForm(f => ({ ...f, phone: e.target.value }))} />}
+                </FormField>
               </div>
               <div className="pharm-form-group">
                 <label>{t('pharmacy.suppliers.address')}</label>
@@ -196,7 +202,7 @@ export default function PharmacySuppliers({ networkId }: Props) {
                   {t('pharmacy.suppliers.approvedLabel')}
                 </label>
               </div>
-              <p className="req-legend">* {t('common.requiredField')}</p>
+              <FormErrorSummary form={checks} />
               <div className="pharm-modal-actions">
                 <button type="button" className="module-btn" onClick={() => setShowModal(false)}>{t('common.cancel')}</button>
                 <button type="submit" className="module-btn primary" disabled={saving}>

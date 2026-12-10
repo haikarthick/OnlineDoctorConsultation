@@ -33,6 +33,12 @@ is never enough. `backend/tests/unit/routeAccess.guard.test.ts` fails the build 
 allowlist may only shrink) and runtime-verify PHASE 6f probes every animal endpoint as a stranger and an
 unbooked vet. New resource types follow the same pattern: one service decides, every route names it.
 
+## Admin screens are English-only (owner decision 2026-12-10)
+A screen only the platform `admin` can open is written in English and gets no locale keys; do not translate admin screens and
+do not revert translations already there. Everything else stays in all six locales: any screen another role can open, and
+anything an admin triggers that a person reads (email, SMS, notification, refusal). Error-code, forms, access and design rules
+are unchanged for admin screens. Detail and the exact boundary: `docs/modules/admin-language.md`.
+
 ## Tech stack
 Backend: Node 18 + Express + TypeScript, PostgreSQL (`gen_random_uuid()`), Redis, Socket.IO, JWT.
 Frontend: React 18 + TypeScript + Vite, CSS modules are **global** (no scoping — see
@@ -171,10 +177,14 @@ its 40-item case **before** coding it (feature-delivery Phase 2).
 - `docs/modules/mobile-ui.md` — phone tab bar + shared building blocks for every role; the table
   there says which single file to edit for any UI/UX change.
 - `docs/modules/marketplace-ux-plan.md` - marketplace UX overhaul (2026-11-18): decisions, phases done, open items.
+- `docs/modules/forms.md` - forms tell people what to fix (H18, DESIGN_SYSTEM 5c): shared `frontend/src/forms/`, never a dead submit button, per-field messages in 6 locales, phone rules; ledger `forms-ledger.md`, rollout WP-12.
+- `docs/modules/admin-language.md` - admin-only screens are English-only; what counts as admin-only, and what stays translated.
 - `docs/modules/routing.md` - route guards, deep links, session expiry, unknown addresses; one place decides access.
 - `docs/modules/nutrition.md` - animal nutrition (plan: `docs/NUTRITION_PLAN.md`): one panel for every role,
   engine-only numbers, `weight_history` is the one body-measurement history, flag `nutrition.enabled`.
+- **`docs/modules/master-plan.md` - THE resume point (H17).** Every open ledger row sits in exactly one package with a status and next step; after any restart open it, take the first Phase 1 package that is not Done, follow its Definition of Done, update status + Resume log in the same commit. Guard: `frontend/src/guards/masterPlan.guard.test.ts`. Enhancements (Phase 2) only after Phase 1.
 - `docs/modules/orphans-ledger.md` + `orphans-fix-plan.md` - routes, client methods and columns with no screen or reader (2026-11-24 audit, 193 rows) and the order to fix them; nothing ships without its screen and a reader.
+- `docs/GROWTH_PLAN.md` - organic growth (SEO, AI answers, WhatsApp sharing, engagement), 2026-12-10: plan only, owner decisions D1-D8 open; no paid ads, no doorway/mass pages, vet-reviewed health content only.
 - `docs/modules/farm-profile.md` — farm profile engine: one resolver decides which fields, records
   and events apply per species/class/group type; never branch on a species name in code.
 - **Active initiative:** `docs/FARM_MANAGEMENT_PLAN.md` — farm management realignment (all farm

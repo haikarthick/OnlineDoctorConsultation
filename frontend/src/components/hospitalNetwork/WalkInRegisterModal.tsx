@@ -1,5 +1,6 @@
 import React from 'react'
 import type { TFunction } from 'i18next'
+import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, chosen, email, mobile, type FormSchema } from '../../forms'
 import { NetworkHospital } from './hospitalNetworksShared'
 
 export interface WalkInRegisterFormState {
@@ -22,62 +23,77 @@ export interface WalkInRegisterModalProps {
 const WalkInRegisterModal: React.FC<WalkInRegisterModalProps> = ({
   walkInForm, setWalkInForm, walkInLoading, walkInSuccess, networkHospitals, onClose, onSubmit, t,
 }) => {
+  const L = {
+    name: t('hospitalNetworks.patients.invitePatientName', 'Patient Name'),
+    phone: t('hospitalNetworks.patients.invitePhone', 'Phone'),
+    email: t('hospitalNetworks.patients.inviteEmail', 'Email'),
+    animal: t('hospitalNetworks.patients.inviteAnimalName', 'Animal Name'),
+    species: t('hospitalNetworks.patients.inviteSpecies', 'Species'),
+    hospital: t('hospitalNetworks.detail.hospital', 'Hospital'),
+  }
+  const schema: FormSchema = {
+    patientName: { label: L.name, rules: [required(L.name)] },
+    patientPhone: { label: L.phone, rules: [mobile] },
+    patientEmail: { label: L.email, rules: [email] },
+    animalName: { label: L.animal, rules: [required(L.animal)] },
+    animalSpecies: { label: L.species, rules: [chosen(L.species)] },
+    hospitalId: { label: L.hospital, rules: [chosen(L.hospital)] },
+  }
+  const form = useFormErrors(schema, walkInForm as unknown as Record<string, unknown>)
+  const submit = (e: React.FormEvent) => { e.preventDefault(); if (form.validate()) onSubmit(e) }
   return (
     <div className="hn-modal-overlay" onClick={onClose}>
       <div className="hn-modal hn-modal-sm" onClick={e => e.stopPropagation()}>
         <div className="hn-modal-header">
           <h2>🏥 {t('hospitalNetworks.patients.registerWalkInTitle', 'Register Walk-In Patient')}</h2>
-          <button type="button" className="hn-modal-close" onClick={onClose} aria-label="Close">✕</button>
+          <button type="button" className="hn-modal-close" onClick={onClose} aria-label={t('common.close')}>✕</button>
         </div>
         <div className="hn-modal-body">
           {walkInSuccess ? (
             <div className="module-alert success">✅ {t('hospitalNetworks.patients.walkInSuccess', 'Patient registered!')} ID: {walkInSuccess}</div>
           ) : (
-            <form onSubmit={onSubmit}>
+            <form onSubmit={submit} noValidate>
+              <RequiredLegend />
               <p className="module-form-helper si-676930d7">
                 {t('hospitalNetworks.patients.walkInHelperText', 'Register a walk-in patient for immediate treatment. No invite or account needed. Patient can be given online access later.')}
               </p>
-              <div className="module-form-group">
-                <label className="module-label">{t('hospitalNetworks.patients.invitePatientName', 'Patient Name')} <span className="hn-required">*</span></label>
-                <input className="module-input" required value={walkInForm.patientName} onChange={e => setWalkInForm(f => ({ ...f, patientName: e.target.value }))} />
+              <FormField form={form} name="patientName" groupClass="module-form-group" labelClassName="module-label" label={L.name} required>
+                {p => <input {...p} className="module-input" value={walkInForm.patientName} onChange={e => setWalkInForm(f => ({ ...f, patientName: e.target.value }))} />}
+              </FormField>
+              <div className="module-form-row">
+                <FormField form={form} name="patientPhone" groupClass="module-form-group" labelClassName="module-label" label={L.phone}>
+                  {p => <input {...p} className="module-input" type="tel" inputMode="tel" autoComplete="off" value={walkInForm.patientPhone} onChange={e => setWalkInForm(f => ({ ...f, patientPhone: e.target.value }))} />}
+                </FormField>
+                <FormField form={form} name="patientEmail" groupClass="module-form-group" labelClassName="module-label" label={L.email} optional>
+                  {p => <input {...p} className="module-input" type="email" inputMode="email" autoComplete="off" value={walkInForm.patientEmail} onChange={e => setWalkInForm(f => ({ ...f, patientEmail: e.target.value }))} />}
+                </FormField>
               </div>
               <div className="module-form-row">
-                <div className="module-form-group">
-                  <label className="module-label">{t('hospitalNetworks.patients.invitePhone', 'Phone')}</label>
-                  <input className="module-input" value={walkInForm.patientPhone} onChange={e => setWalkInForm(f => ({ ...f, patientPhone: e.target.value }))} />
-                </div>
-                <div className="module-form-group">
-                  <label className="module-label">{t('hospitalNetworks.patients.inviteEmail', 'Email')} ({t('common.optional', 'optional')})</label>
-                  <input className="module-input" type="email" value={walkInForm.patientEmail} onChange={e => setWalkInForm(f => ({ ...f, patientEmail: e.target.value }))} />
-                </div>
-              </div>
-              <div className="module-form-row">
-                <div className="module-form-group">
-                  <label className="module-label">{t('hospitalNetworks.patients.inviteAnimalName', 'Animal Name')} <span className="hn-required">*</span></label>
-                  <input className="module-input" required value={walkInForm.animalName} onChange={e => setWalkInForm(f => ({ ...f, animalName: e.target.value }))} />
-                </div>
-                <div className="module-form-group">
-                  <label className="module-label">{t('hospitalNetworks.patients.inviteSpecies', 'Species')} <span className="hn-required">*</span></label>
-                  <select className="module-input" required value={walkInForm.animalSpecies} onChange={e => setWalkInForm(f => ({ ...f, animalSpecies: e.target.value }))}>
+                <FormField form={form} name="animalName" groupClass="module-form-group" labelClassName="module-label" label={L.animal} required>
+                  {p => <input {...p} className="module-input" value={walkInForm.animalName} onChange={e => setWalkInForm(f => ({ ...f, animalName: e.target.value }))} />}
+                </FormField>
+                <FormField form={form} name="animalSpecies" groupClass="module-form-group" labelClassName="module-label" label={L.species} required>
+                  {p => (
+                  <select {...p} className="module-input" value={walkInForm.animalSpecies} onChange={e => setWalkInForm(f => ({ ...f, animalSpecies: e.target.value }))}>
                     <option value="">{t('common.select', '- Select -')}</option>
-                    <option value="dog">Dog</option><option value="cat">Cat</option>
-                    <option value="cattle">Cattle</option><option value="horse">Horse</option>
-                    <option value="bird">Bird</option><option value="other">Other</option>
+                    {['dog', 'cat', 'cattle', 'horse', 'bird', 'other'].map(sp => <option key={sp} value={sp}>{t(`hospitalNetworks.mf.species.${sp}`)}</option>)}
                   </select>
-                </div>
+                  )}
+                </FormField>
               </div>
               <div className="module-form-row">
                 <div className="module-form-group">
                   <label className="module-label">{t('hospitalNetworks.patients.breed', 'Breed')} ({t('common.optional', 'optional')})</label>
                   <input className="module-input" value={walkInForm.animalBreed} onChange={e => setWalkInForm(f => ({ ...f, animalBreed: e.target.value }))} />
                 </div>
-                <div className="module-form-group">
-                  <label className="module-label">{t('hospitalNetworks.detail.hospital', 'Hospital')} <span className="hn-required">*</span></label>
-                  <select className="module-input" required value={walkInForm.hospitalId} onChange={e => setWalkInForm(f => ({ ...f, hospitalId: e.target.value }))}>
+                <FormField form={form} name="hospitalId" groupClass="module-form-group" labelClassName="module-label" label={L.hospital} required>
+                  {p => (
+                  <select {...p} className="module-input" value={walkInForm.hospitalId} onChange={e => setWalkInForm(f => ({ ...f, hospitalId: e.target.value }))}>
                     <option value="">{t('common.select', '- Select -')}</option>
                     {networkHospitals.map(h => <option key={h.id} value={h.id}>{h.name}</option>)}
                   </select>
-                </div>
+                  )}
+                </FormField>
               </div>
               <div className="module-form-group">
                 <label className="module-label">{t('hospitalNetworks.patients.reasonForVisit', 'Reason for Visit')}</label>
@@ -104,6 +120,7 @@ const WalkInRegisterModal: React.FC<WalkInRegisterModalProps> = ({
                   </p>
                 )}
               </div>
+              <FormErrorSummary form={form} />
               <div className="hn-modal-actions">
                 <button type="button" className="module-btn" onClick={onClose}>{t('common.cancel', 'Cancel')}</button>
                 <button type="submit" className="module-btn primary" disabled={walkInLoading}>

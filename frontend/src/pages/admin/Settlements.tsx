@@ -6,6 +6,7 @@ import '../../styles/modules.css'
 import { WalletWithdrawalsQueue } from '../../components/admin/WalletWithdrawalsQueue'
 
 import { userMessage } from '../../utils/userMessage'
+import { useFormErrors, FormField, required, type FormSchema } from '../../forms'
 interface SettlementsProps {
   onNavigate?: (path: string) => void
 }
@@ -27,6 +28,21 @@ const Settlements: React.FC<SettlementsProps> = () => {
   const [settleDialog, setSettleDialog] = useState<{ id: string; utr: string; note: string } | null>(null)
   const [rejectDialog, setRejectDialog] = useState<{ id: string; reason: string } | null>(null)
   const [discDialog, setDiscDialog] = useState<{ doctorId: string; doctorName: string; utr: string; note: string } | null>(null)
+
+  const utrLabel = t('settlementsAdmin.utrPlaceholder')
+  const reasonLabel = t('settlementsAdmin.reasonPlaceholder')
+  const doctorLabel = t('settlementsAdmin.doctorIdPlaceholder')
+  const noteLabel = t('settlementsAdmin.discretionaryNotePlaceholder')
+  const settleSchema: FormSchema = { utr: { label: utrLabel, rules: [required(utrLabel)] } }
+  const rejectSchema: FormSchema = { reason: { label: reasonLabel, rules: [required(reasonLabel)] } }
+  const discSchema: FormSchema = {
+    doctorId: { label: doctorLabel, rules: [required(doctorLabel)] },
+    utr: { label: utrLabel, rules: [required(utrLabel)] },
+    note: { label: noteLabel, rules: [required(noteLabel)] },
+  }
+  const settleForm = useFormErrors(settleSchema, { utr: settleDialog?.utr ?? '' })
+  const rejectForm = useFormErrors(rejectSchema, { reason: rejectDialog?.reason ?? '' })
+  const discForm = useFormErrors(discSchema, { doctorId: discDialog?.doctorId ?? '', utr: discDialog?.utr ?? '', note: discDialog?.note ?? '' })
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -163,16 +179,17 @@ const Settlements: React.FC<SettlementsProps> = () => {
           <div className="si-da07280d">
             <h3 className="si-3c64c436">{t('settlementsAdmin.settleTitle')}</h3>
             <p className="si-ea95bef1">{t('settlementsAdmin.settleHint')}</p>
-            <input placeholder={t('settlementsAdmin.utrPlaceholder')} value={settleDialog.utr}
-              onChange={(e) => setSettleDialog({ ...settleDialog, utr: e.target.value })}
-              className="si-a01c8879" />
+            <FormField form={settleForm} name="utr" label={utrLabel} required>
+              {p => <input {...p} placeholder={utrLabel} value={settleDialog.utr}
+                onChange={(e) => setSettleDialog({ ...settleDialog, utr: e.target.value })}
+                className="si-a01c8879" />}
+            </FormField>
             <input placeholder={t('settlementsAdmin.notePlaceholder')} value={settleDialog.note}
               onChange={(e) => setSettleDialog({ ...settleDialog, note: e.target.value })}
               className="si-8c205b41" />
             <div className="si-ad918842">
               <button className="btn btn-outline si-6acd75e8" onClick={() => setSettleDialog(null)}>{t('common.cancel')}</button>
-              <button className="btn btn-primary si-6acd75e8" disabled={!settleDialog.utr.trim()}
-                onClick={() => { const d = settleDialog; setSettleDialog(null); act(d.id, () => apiService.adminSettleWithdrawal(d.id, d.utr.trim(), d.note || undefined), t('settlementsAdmin.settled')) }}>
+              <button className="btn btn-primary si-6acd75e8" onClick={() => { if (!settleForm.validate()) return; const d = settleDialog; setSettleDialog(null); act(d.id, () => apiService.adminSettleWithdrawal(d.id, d.utr.trim(), d.note || undefined), t('settlementsAdmin.settled')) }}>
                 {t('settlementsAdmin.settle')}
               </button>
             </div>
@@ -185,13 +202,14 @@ const Settlements: React.FC<SettlementsProps> = () => {
         <div className="si-9f028f26">
           <div className="si-da07280d">
             <h3 className="si-170de209">{t('settlementsAdmin.rejectTitle')}</h3>
-            <textarea placeholder={t('settlementsAdmin.reasonPlaceholder')} value={rejectDialog.reason}
-              onChange={(e) => setRejectDialog({ ...rejectDialog, reason: e.target.value })}
-              className="si-9e7a62e0" />
+            <FormField form={rejectForm} name="reason" label={reasonLabel} required>
+              {p => <textarea {...p} placeholder={reasonLabel} value={rejectDialog.reason}
+                onChange={(e) => setRejectDialog({ ...rejectDialog, reason: e.target.value })}
+                className="si-9e7a62e0" />}
+            </FormField>
             <div className="si-ad918842">
               <button className="btn btn-outline si-6acd75e8" onClick={() => setRejectDialog(null)}>{t('common.cancel')}</button>
-              <button className="btn btn-primary si-6acd75e8" disabled={!rejectDialog.reason.trim()}
-                onClick={() => { const d = rejectDialog; setRejectDialog(null); act(d.id, () => apiService.adminRejectWithdrawal(d.id, d.reason.trim()), t('settlementsAdmin.rejected')) }}>
+              <button className="btn btn-primary si-6acd75e8" onClick={() => { if (!rejectForm.validate()) return; const d = rejectDialog; setRejectDialog(null); act(d.id, () => apiService.adminRejectWithdrawal(d.id, d.reason.trim()), t('settlementsAdmin.rejected')) }}>
                 {t('settlementsAdmin.reject')}
               </button>
             </div>
@@ -210,19 +228,24 @@ const Settlements: React.FC<SettlementsProps> = () => {
           <div className="si-bcb8ed7e">
             <h3 className="si-3c64c436">{t('settlementsAdmin.discretionaryTitle')}</h3>
             <p className="si-ea95bef1">{t('settlementsAdmin.discretionaryHint')}</p>
-            <input placeholder={t('settlementsAdmin.doctorIdPlaceholder')} value={discDialog.doctorId}
-              onChange={(e) => setDiscDialog({ ...discDialog, doctorId: e.target.value })}
-              className="si-a01c8879" />
-            <input placeholder={t('settlementsAdmin.utrPlaceholder')} value={discDialog.utr}
-              onChange={(e) => setDiscDialog({ ...discDialog, utr: e.target.value })}
-              className="si-a01c8879" />
-            <textarea placeholder={t('settlementsAdmin.discretionaryNotePlaceholder')} value={discDialog.note}
-              onChange={(e) => setDiscDialog({ ...discDialog, note: e.target.value })}
-              className="si-ce30fe82" />
+            <FormField form={discForm} name="doctorId" label={doctorLabel} required>
+              {p => <input {...p} placeholder={doctorLabel} value={discDialog.doctorId}
+                onChange={(e) => setDiscDialog({ ...discDialog, doctorId: e.target.value })}
+                className="si-a01c8879" />}
+            </FormField>
+            <FormField form={discForm} name="utr" label={utrLabel} required>
+              {p => <input {...p} placeholder={utrLabel} value={discDialog.utr}
+                onChange={(e) => setDiscDialog({ ...discDialog, utr: e.target.value })}
+                className="si-a01c8879" />}
+            </FormField>
+            <FormField form={discForm} name="note" label={noteLabel} required>
+              {p => <textarea {...p} placeholder={noteLabel} value={discDialog.note}
+                onChange={(e) => setDiscDialog({ ...discDialog, note: e.target.value })}
+                className="si-ce30fe82" />}
+            </FormField>
             <div className="si-ad918842">
               <button className="btn btn-outline si-6acd75e8" onClick={() => setDiscDialog(null)}>{t('common.cancel')}</button>
-              <button className="btn btn-primary si-6acd75e8" disabled={!discDialog.doctorId.trim() || !discDialog.utr.trim() || !discDialog.note.trim()}
-                onClick={() => { const d = discDialog; setDiscDialog(null); act('disc', () => apiService.adminDiscretionaryPayout(d.doctorId.trim(), d.utr.trim(), d.note.trim()), t('settlementsAdmin.settled')) }}>
+              <button className="btn btn-primary si-6acd75e8" onClick={() => { if (!discForm.validate()) return; const d = discDialog; setDiscDialog(null); act('disc', () => apiService.adminDiscretionaryPayout(d.doctorId.trim(), d.utr.trim(), d.note.trim()), t('settlementsAdmin.settled')) }}>
                 {t('settlementsAdmin.payNow')}
               </button>
             </div>

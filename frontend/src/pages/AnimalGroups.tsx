@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import apiService from '../services/api'
 import GroupFeedingCard from '../components/nutrition/GroupFeedingCard'
 import './ModulePage.css'
@@ -14,9 +14,12 @@ import { ShareGroupSheet } from '../components/animalGroups/ShareGroupSheet'
 import { GroupPrescriptionsSheet } from '../components/animalGroups/GroupPrescriptionsSheet'
 import { GroupCyclesSheet } from '../components/animalGroups/GroupCyclesSheet'
 import { useMyFarmRole } from '../hooks/useMyFarmRole'
+import { useAuth } from '../context/AuthContext'
+import { useVetGroups, type VetGroup } from '../hooks/useVetGroups'
 import { emptyGroupForm, purposeLabel, groupToFormData, buildGroupPayload, type GroupFormData } from '../components/animalGroups/groupShared'
 
 import { userMessage } from '../utils/userMessage'
+import { WithdrawalBanner } from '../components/treatments/WithdrawalBanner'
 interface SimpleAnimal { id: string; name: string; species: string; breed?: string; uniqueId?: string; groupId?: string; groupName?: string }
 
 /** One group's colour as a CSS variable on its card (the colour is the farmer's pick, so it is dynamic). */
@@ -46,6 +49,16 @@ const AnimalGroups: React.FC = () => {
   const [error, setError] = useState('')
   const [successMsg, setSuccessMsg] = useState('')
 
+  // A vet sees the herds and flocks they treat (farm team or appointment) and changes nothing on the farm: they read the
+  // batches, health and prescriptions, and write prescriptions. A vet who also runs a farm can switch between the two lists.
+  const { user } = useAuth()
+  const vet = useVetGroups(user?.role === 'veterinarian')
+  const [vetSide, setVetSide] = useState<'treat' | 'farm'>('treat')
+  const asVet = vet.isVet && (!vet.managesFarm || vetSide === 'treat')
+  const shownGroups: Array<AnimalGroup & Partial<VetGroup>> = asVet ? (vet.groups as unknown as Array<AnimalGroup & VetGroup>) : groups
+  const listLoading = asVet ? vet.loading : loading
+  const writeFor = (groupId: string) => navigate(`/doctor/prescriptions/new?groupId=${groupId}`)
+
   // ── Manage Animals state ──
   const [manageGroup, setManageGroup] = useState<AnimalGroup | null>(null)
   const [groupAnimals, setGroupAnimals] = useState<SimpleAnimal[]>([])
@@ -61,9 +74,12 @@ const AnimalGroups: React.FC = () => {
   // ── Group health (flock health as RATES) modal state ──
   const [healthGroup, setHealthGroup] = useState<AnimalGroup | null>(null)
   const [healthMetrics, setHealthMetrics] = useState<any>(null)
-  const [withdrawal, setWithdrawal] = useState<any>(null)
   const [healthLoading, setHealthLoading] = useState(false)
   const [healthError, setHealthError] = useState('')
+  // A notice about a herd links here (?enterprise=&group=): that farm is chosen and the herd's health sheet opened, once.
+  const [linkParams, setLinkParams] = useSearchParams()
+  const linkedFarm = linkParams.get('enterprise')
+  const linkedGroup = linkParams.get('group')
 
   useEffect(() => {
     const fetchEnterprises = async () => {
@@ -71,7 +87,8 @@ const AnimalGroups: React.FC = () => {
         const res = await apiService.listEnterprises({ limit: 100 })
         const items = res.data?.items || []
         setEnterprises(items)
-        if (items.length === 1) setSelectedEnterpriseId(items[0].id)
+        if (items.some((e: Enterprise) => e.id === linkedFarm)) setSelectedEnterpriseId(linkedFarm as string)
+        else if (items.length === 1) setSelectedEnterpriseId(items[0].id)
       } catch { setEnterprises([]) }
     }
     fetchEnterprises()
@@ -208,6 +225,13 @@ const AnimalGroups: React.FC = () => {
     }
   }
 
+  useEffect(() => {
+    const group = linkedGroup ? groups.find(g => g.id === linkedGroup) : undefined
+    if (!group) return
+    setLinkParams({}, { replace: true })
+    void openGroupHealth(group)
+  }, [groups, linkedGroup]) // eslint-disable-line react-hooks/exhaustive-deps
+
   // ══════════════════════════════════════════════════════════
   // GROUP HEALTH AS RATES (batch/flock)
   // ══════════════════════════════════════════════════════════
@@ -215,16 +239,11 @@ const AnimalGroups: React.FC = () => {
     setHealthGroup(group)
     setHealthError('')
     setHealthMetrics(null)
-    setWithdrawal(null)
     setHealthLoading(true)
     try {
-      const [metricsRes, withdrawalRes] = await Promise.allSettled([
-        apiService.getGroupHealthMetrics(group.id),
-        apiService.getGroupWithdrawal(group.id),
-      ])
+      const [metricsRes] = await Promise.allSettled([apiService.getGroupHealthMetrics(group.id)])
       if (metricsRes.status === 'fulfilled') setHealthMetrics(metricsRes.value.data)
       else setHealthError(t('animalGroups.health.loadFailed'))
-      if (withdrawalRes.status === 'fulfilled') setWithdrawal(withdrawalRes.value.data)
     } catch { setHealthError(t('animalGroups.health.loadFailed')) }
     finally { setHealthLoading(false) }
   }
@@ -245,10 +264,10 @@ const AnimalGroups: React.FC = () => {
       <div className="module-header">
         <div>
           <h1>{t('animalGroups.pageTitle')}</h1>
-          <p className="subtitle">{t('animalGroups.subtitle')}</p>
+          <p className="subtitle">{asVet ? t('vetGroups.subtitle') : t('animalGroups.subtitle')}</p>
         </div>
         <div className="header-actions si-6fdaaf49">
-          {selectedEnterpriseId && (
+          {!asVet && selectedEnterpriseId && (
             <>
               <button className="btn btn-secondary" onClick={() => navigate('/animals')}>{t('common.myAnimals')}</button>
               <button className="btn btn-primary" onClick={() => { resetForm(); setShowForm(true) }}>{t('animalGroups.newGroup')}</button>
@@ -260,23 +279,41 @@ const AnimalGroups: React.FC = () => {
       {successMsg && <div className="alert alert-success">{successMsg}</div>}
       {error && <div className="alert alert-error">{error}</div>}
 
-      {/* Enterprise Selector */}
-      <div className="filters-bar">
-        <select value={selectedEnterpriseId} onChange={e => setSelectedEnterpriseId(e.target.value)} className="search-input si-58fb376a">
-          <option value="">{t('animalGroups.selectEnterprise')}</option>
-          {enterprises.map(ent => <option key={ent.id} value={ent.id}>{ent.name}</option>)}
-        </select>
-      </div>
+      {vet.isVet && vet.managesFarm && (
+        <div className="filters-bar" role="group" aria-label={t('vetGroups.switchLabel')}>
+          <button type="button" className={`btn btn-sm ${asVet ? 'btn-primary' : 'btn-secondary'}`} aria-pressed={asVet} onClick={() => setVetSide('treat')}>{t('vetGroups.treatTab')}</button>
+          <button type="button" className={`btn btn-sm ${asVet ? 'btn-secondary' : 'btn-primary'}`} aria-pressed={!asVet} onClick={() => setVetSide('farm')}>{t('vetGroups.farmTab')}</button>
+        </div>
+      )}
+      {asVet && vet.error && <div className="alert alert-error" role="alert">{vet.error}</div>}
 
-      {!selectedEnterpriseId ? (
+      {/* Enterprise Selector */}
+      {!asVet && (
+        <div className="filters-bar">
+          <select value={selectedEnterpriseId} onChange={e => setSelectedEnterpriseId(e.target.value)} className="search-input si-58fb376a">
+            <option value="">{t('animalGroups.selectEnterprise')}</option>
+            {enterprises.map(ent => <option key={ent.id} value={ent.id}>{ent.name}</option>)}
+          </select>
+        </div>
+      )}
+
+      {!asVet && !selectedEnterpriseId ? (
         <div className="empty-state">
           <div className="empty-icon">🐾</div>
           <h3>{t('animalGroups.emptyEnterprise')}</h3>
           <p>{t('animalGroups.emptyEnterpriseSubtitle')}</p>
         </div>
-      ) : loading ? (
+      ) : listLoading ? (
         <div className="loading-spinner">{t('animalGroups.loading')}</div>
-      ) : groups.length === 0 ? (
+      ) : asVet && shownGroups.length === 0 ? (
+        !vet.error && (
+          <div className="empty-state">
+            <div className="empty-icon">🐾</div>
+            <h3>{t('vetGroups.emptyTitle')}</h3>
+            <p>{t('vetGroups.emptyText')}</p>
+          </div>
+        )
+      ) : shownGroups.length === 0 ? (
         <div className="empty-state">
           <div className="empty-icon">🐾</div>
           <h3>{t('animalGroups.emptyTitle')}</h3>
@@ -285,7 +322,7 @@ const AnimalGroups: React.FC = () => {
         </div>
       ) : (
         <div className="group-card-grid">
-          {groups.map(g => (
+          {shownGroups.map(g => (
             <GroupCardShell key={g.id} color={g.colorCode}>
               <div className="si-99f8abcc">
                 <span className="si-91db75dc">{groupIcon(g)}</span>
@@ -294,16 +331,25 @@ const AnimalGroups: React.FC = () => {
                   <span className="badge si-8c23064b">{groupTypeLabel(g.species, g.groupType, t)}</span>
                 </div>
               </div>
+              {asVet && (
+                <p className="si-cf622af4">
+                  {t('vetGroups.farm', { name: g.enterpriseName })}
+                  {' · '}{g.farmRole === 'farm_vet' ? t('vetGroups.asFarmVet') : g.hasAppointment ? t('vetGroups.asBooked') : t('vetGroups.asTeam')}
+                </p>
+              )}
               {g.species && <p className="si-cf622af4">{t('animalGroups.species')} {speciesLabel(g.species, t)} {g.breed ? `(${g.breed})` : ''}</p>}
               {g.purpose && <p className="si-cf622af4">{t('animalGroups.purpose')} {purposeLabel(t, g.purpose)}</p>}
               <div className="si-bbfa5d5e">
                 {/* "12 of 20 planned": the planned count is a hope, the first number is the real count. */}
-                {g.targetCount > 0
+                {(g.targetCount || 0) > 0
                   ? <span>🐾 {t('farmProfile.groupForm.plannedOf', { count: g.currentCount, planned: g.targetCount })}</span>
                   : <span>🐾 {g.currentCount} {t('animalGroups.animals')}</span>}
               </div>
               {g.description && <p className="si-9cbc3f5c">{g.description}</p>}
               <div className="si-0eca3602">
+                {asVet && g.mayPrescribe && (
+                  <button className="btn btn-sm btn-primary" onClick={() => writeFor(g.id)}>{t('vetGroups.write')}</button>
+                )}
                 {g.managementMode === 'batch' && (
                   <button className="btn btn-sm btn-secondary" onClick={() => setCyclesGroup({ id: g.id, name: g.name, enterpriseId: g.enterpriseId, species: g.species, breed: g.breed })}>{t('batchCycles.button')}</button>
                 )}
@@ -313,6 +359,7 @@ const AnimalGroups: React.FC = () => {
                   </button>
                 )}
                 <button className="btn btn-sm btn-secondary" onClick={() => setRxGroup({ id: g.id, name: g.name })}>{t('groupPrescriptions.button')}</button>
+                {!asVet && (<>
                 <button className="btn btn-sm btn-primary" onClick={() => openManageAnimals(g)} title={t('animalGroups.manageAnimals')}>
                   {t('animalGroups.manageAnimals')}
                 </button>
@@ -326,6 +373,7 @@ const AnimalGroups: React.FC = () => {
                 )}
                 <button className="btn btn-sm btn-secondary" onClick={() => openEdit(g)}>{t('common.edit')}</button>
                 <button className="btn btn-sm btn-danger" onClick={() => handleDelete(g.id)}>{t('common.delete')}</button>
+                </>)}
               </div>
             </GroupCardShell>
           ))}
@@ -484,14 +532,7 @@ const AnimalGroups: React.FC = () => {
               <button onClick={() => setHealthGroup(null)} className="si-2d49037b">✕</button>
             </div>
 
-            {withdrawal && (withdrawal.milkActive || withdrawal.meatActive) && (
-              <div className="alert alert-error si-2bef5018">
-                ⚠️ {t('animalGroups.health.withdrawalBanner', {
-                  kind: withdrawal.meatActive ? t('animalGroups.health.meat') : t('animalGroups.health.milk'),
-                  date: withdrawal.meatActive ? withdrawal.meatUntil : withdrawal.milkUntil,
-                })}
-              </div>
-            )}
+            <WithdrawalBanner groupId={healthGroup.id} />
 
             {healthError && <div className="alert alert-error si-2bef5018">{healthError}</div>}
 
@@ -555,8 +596,8 @@ const AnimalGroups: React.FC = () => {
         />
       )}
       <ShareGroupSheet group={shareGroup} onClose={() => setShareGroup(null)} />
-      {cyclesGroup && <GroupCyclesSheet open groupId={cyclesGroup.id} groupName={cyclesGroup.name} enterpriseId={cyclesGroup.enterpriseId} species={cyclesGroup.species} breed={cyclesGroup.breed} onClose={() => setCyclesGroup(null)} onChanged={() => fetchGroups()} />}
-      {rxGroup && <GroupPrescriptionsSheet open groupId={rxGroup.id} groupName={rxGroup.name} onClose={() => setRxGroup(null)} />}
+      {cyclesGroup && <GroupCyclesSheet open readOnly={asVet} groupId={cyclesGroup.id} groupName={cyclesGroup.name} enterpriseId={cyclesGroup.enterpriseId} species={cyclesGroup.species} breed={cyclesGroup.breed} onClose={() => setCyclesGroup(null)} onChanged={() => fetchGroups()} />}
+      {rxGroup && <GroupPrescriptionsSheet open onWrite={asVet && vet.groups.some(g => g.id === rxGroup.id && g.mayPrescribe) ? () => writeFor(rxGroup.id) : undefined} groupId={rxGroup.id} groupName={rxGroup.name} onClose={() => setRxGroup(null)} />}
     </div>
   )
 }

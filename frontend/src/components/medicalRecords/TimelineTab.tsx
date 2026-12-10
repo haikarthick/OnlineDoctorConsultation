@@ -34,6 +34,9 @@ const TimelineTab: React.FC<Props> = ({ t, selectedAnimal, timeline, fmtDate }) 
                   <span className="text-muted si-6af9d82f">{fmtDate(item.date)}</span>
                 </div>
                 {item.description && <p className="si-ada3b9d6">{item.description}</p>}
+                {item.withdrawal && (item.withdrawal.milkUntil || item.withdrawal.meatUntil) && (
+                  <p className="wd-hint">{[item.withdrawal.milkUntil && t('withdrawal.milkThrough', { date: fmtDate(item.withdrawal.milkUntil) }), item.withdrawal.meatUntil && t('withdrawal.meatThrough', { date: fmtDate(item.withdrawal.meatUntil) })].filter(Boolean).join(' · ')}</p>
+                )}
                 {item.createdByName && <p className="si-1f14f25b">{t('medicalRecords.timelineTab.by')} {item.createdByName}</p>}
                 <div className="si-beb18125">
                   {item.status && <span className={`badge badge-${item.status === 'active' || item.status === 'valid' ? 'completed' : item.status === 'pending' ? 'pending' : 'info'} si-586056cf`}>{t(item.status === 'entered_by_mistake' ? 'recordCorrections.mistakeBadge' : item.status === 'in_progress' ? 'common.inProgress' : `common.${item.status}`)}</span>}

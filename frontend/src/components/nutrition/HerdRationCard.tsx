@@ -5,14 +5,17 @@ import { userMessage } from '../../utils/userMessage'
 import RationBuilderSheet from './RationBuilderSheet'
 import RationPlanCard from './RationPlanCard'
 import PlanVetActions from './PlanVetActions'
-import type { NutritionModel, NutritionPlan } from './nutritionShared'
+import { DeclinedNotice, PlanChanges } from './PlanReviewParts'
+import type { DeclinedPlan, NutritionModel, NutritionPlan } from './nutritionShared'
 
 interface HerdOverview {
-  group: { id: string; name: string; species: string; headCount: number }
+  group: { id: string; name: string; species: string; headCount: number; enterpriseId?: string | null }
   model: NutritionModel
   rationAvailable: boolean
   facts: { avgWeightKg: number | null; avgDailyMilkLitres: number | null }
   plan: NutritionPlan | null
+  previousPlan?: NutritionPlan | null
+  declined?: DeclinedPlan | null
   permissions: { canWrite: boolean; canReview: boolean }
 }
 
@@ -44,6 +47,8 @@ export const HerdRationCard: React.FC<{ groupId: string }> = ({ groupId }) => {
 
   return (
     <>
+      {data.declined && <DeclinedNotice declined={data.declined} hasPlan={!!data.plan} />}
+      {data.plan && data.previousPlan && data.permissions.canReview && <PlanChanges before={data.previousPlan} after={data.plan} />}
       {data.plan ? (
         <RationPlanCard plan={data.plan} herd>
           {data.permissions.canWrite && (
@@ -64,7 +69,7 @@ export const HerdRationCard: React.FC<{ groupId: string }> = ({ groupId }) => {
       {building && (
         <RationBuilderSheet
           target={{
-            kind: 'group', id: data.group.id, name: data.group.name, model: data.model,
+            kind: 'group', id: data.group.id, enterpriseId: data.group.enterpriseId, name: data.group.name, model: data.model,
             milk: data.facts.avgDailyMilkLitres, work: null, avgWeightKg: data.facts.avgWeightKg, headCount: data.group.headCount,
           }}
           onClose={() => setBuilding(false)}

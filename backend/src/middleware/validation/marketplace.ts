@@ -131,13 +131,14 @@ export const revealContactSchema = Joi.object({
 });
 
 export const reportListingSchema = Joi.object({
-  reason: Joi.string().valid('scam', 'welfare_concern', 'prohibited', 'miscategorized', 'offensive', 'wrong_info', 'other').required(),
+  reason: Joi.string().valid('scam', 'welfare_concern', 'prohibited', 'miscategorized', 'offensive', 'wrong_info', 'other', 'video').required(),
   details: longText(1000).optional().allow('', null),
 });
 
 export const resolveReportSchema = Joi.object({
   status: Joi.string().valid('reviewing', 'actioned', 'dismissed').required(),
   resolution: longText(1000).optional().allow('', null),
+  videoReason: Joi.string().valid('not_this_animal', 'offensive', 'contact_details', 'not_clear').optional(),
 });
 
 // ─── Tier 4: Marketplace Monetization ────────────────────────

@@ -263,6 +263,131 @@
         "expired": "समाप्त",
         "cancelled": "रद्द"
       }
+    },
+    "mf": {
+      "hospitalName": "अस्पताल का नाम",
+      "hospitalNamePh": "जैसे: चेन्नई शाखा - उत्तर",
+      "hospitalTypes": {
+        "multi_specialty": "बहु-विशेषता",
+        "specialty": "विशेषता",
+        "clinic": "क्लिनिक",
+        "emergency": "आपातकालीन",
+        "referral": "रेफ़रल"
+      },
+      "phone": "फ़ोन",
+      "email": "ईमेल",
+      "address": "पता",
+      "streetPh": "सड़क का पता",
+      "city": "शहर",
+      "state": "राज्य",
+      "country": "देश",
+      "postalCode": "पिन कोड",
+      "branchDescPh": "इस शाखा का संक्षिप्त विवरण...",
+      "branchCreateTitle": "शाखा अस्पताल बनाएँ",
+      "branchEditTitle": "शाखा अस्पताल संपादित करें",
+      "creating": "बनाया जा रहा है...",
+      "saveChanges": "बदलाव सहेजें",
+      "specialties": {
+        "cardiology": "हृदय रोग",
+        "surgery": "शल्य चिकित्सा",
+        "emergency": "आपातकालीन",
+        "orthopedics": "अस्थि रोग",
+        "dermatology": "त्वचा रोग",
+        "ophthalmology": "नेत्र रोग",
+        "neurology": "तंत्रिका रोग",
+        "oncology": "कैंसर रोग",
+        "internal_medicine": "आंतरिक चिकित्सा",
+        "general_practice": "सामान्य चिकित्सा"
+      },
+      "networkName": "नेटवर्क का नाम",
+      "networkNamePh": "जैसे: PawCare Group",
+      "legalName": "कानूनी नाम",
+      "legalNamePh": "पंजीकृत कानूनी नाम",
+      "idPrefixPh": "जैसे: APOLLO, NH1, TNGOV",
+      "registrationNumber": "पंजीकरण संख्या",
+      "taxId": "कर पहचान संख्या",
+      "networkType": "नेटवर्क का प्रकार",
+      "networkTypes": {
+        "private": "निजी",
+        "government": "सरकारी",
+        "ngo": "गैर-सरकारी संगठन",
+        "cooperative": "सहकारी",
+        "franchise": "फ़्रैंचाइज़ी"
+      },
+      "countryPh": "जैसे: भारत",
+      "hqCity": "मुख्यालय का शहर",
+      "hqState": "मुख्यालय का राज्य",
+      "dataProtection": "डेटा सुरक्षा",
+      "dpoName": "डीपीओ का नाम",
+      "dpoNamePh": "डेटा सुरक्षा अधिकारी",
+      "dpoEmail": "डीपीओ का ईमेल",
+      "dataResidency": "डेटा रखने का क्षेत्र",
+      "dataResidencyPh": "जैसे: Asia-South1",
+      "searchUser": "उपयोगकर्ता खोजें",
+      "personFromList": "सूची में से एक व्यक्ति",
+      "filterPh": "नाम या ईमेल से छाँटें...",
+      "staffHint": "इस नेटवर्क के अस्पतालों के वे कर्मचारी और डॉक्टर जो अभी सदस्य नहीं हैं।",
+      "searching": "खोजा जा रहा है...",
+      "noMatch": "इस नेटवर्क के अस्पतालों में \"{{query}}\" से मेल खाने वाला कोई नहीं है।",
+      "allMembers": "इस नेटवर्क के अस्पतालों के सभी लोग पहले से सदस्य हैं।",
+      "inviteHint": "जो व्यक्ति अभी किसी शाखा अस्पताल में काम नहीं करता, उसे ईमेल से आमंत्रित करें।",
+      "inviteInstead": "इसके बजाय उन्हें ईमेल से आमंत्रित करें",
+      "networkRole": "नेटवर्क में भूमिका",
+      "assignBranch": "शाखा अस्पताल में नियुक्त करें",
+      "notAssigned": "किसी विशेष अस्पताल में नियुक्त नहीं",
+      "notes": "टिप्पणियाँ",
+      "notesPh": "जैसे: हृदय रोग विभाग प्रमुख",
+      "memberRequiredNote": "* आवश्यक फ़ील्ड। व्यक्ति का waytovet खाता पहले से होना चाहिए।",
+      "adding": "जोड़ा जा रहा है...",
+      "copy": "कॉपी करें",
+      "customRoles": "कस्टम भूमिकाएँ",
+      "staffRoles": {
+        "nurse": "नर्स",
+        "technician": "तकनीशियन",
+        "receptionist": "रिसेप्शनिस्ट",
+        "lab_tech": "प्रयोगशाला तकनीशियन",
+        "radiologist": "रेडियोलॉजिस्ट",
+        "anesthesiologist": "एनेस्थेसियोलॉजिस्ट",
+        "pharmacist": "फार्मासिस्ट",
+        "intern": "इंटर्न",
+        "admin_staff": "प्रशासनिक कर्मचारी"
+      },
+      "species": {
+        "dog": "कुत्ता",
+        "cat": "बिल्ली",
+        "cattle": "मवेशी",
+        "horse": "घोड़ा",
+        "bird": "पक्षी",
+        "other": "अन्य"
+      },
+      "noNetworks": "कोई नेटवर्क नहीं मिला",
+      "adjustFilters": "अपने फ़िल्टर बदलकर देखें।",
+      "createFirst": "शुरू करने के लिए पहला अस्पताल नेटवर्क बनाएँ।",
+      "sure": "पक्का?",
+      "yes": "हाँ",
+      "awaitingTitle": "प्लेटफ़ॉर्म एडमिन की मंज़ूरी का इंतज़ार",
+      "pendingApproval": "मंज़ूरी लंबित",
+      "statMembers": "सदस्य",
+      "statHospitals": "अस्पताल",
+      "statPatients": "मरीज़",
+      "statConsents": "सक्रिय सहमतियाँ",
+      "recordTypes": {
+        "animal_profile": "पशु प्रोफ़ाइल",
+        "consultations": "परामर्श",
+        "prescriptions": "पर्चे",
+        "vaccinations": "टीकाकरण"
+      },
+      "branch": "शाखा",
+      "verified": "सत्यापित",
+      "editBranch": "शाखा अस्पताल संपादित करें",
+      "removeBranch": "शाखा अस्पताल हटाएँ",
+      "editMember": "सदस्य संपादित करें",
+      "removeMember": "सदस्य हटाएँ",
+      "pending": "लंबित",
+      "noAnimals": "कोई पशु पंजीकृत नहीं",
+      "removeAsk": "क्या आप वाकई {{name}} को इस नेटवर्क से हटाना चाहते हैं?",
+      "removeNote": "अस्पताल का रिकॉर्ड निष्क्रिय होकर नेटवर्क से हट जाएगा। इसे वापस नहीं किया जा सकता।",
+      "approvalReasonPh": "कारण या ज़रूरी बदलाव बताएँ..."
     }
   },
   "networkRoleMatrix": {
@@ -377,7 +502,15 @@
     "actions": "कार्रवाई",
     "petOwner": "पालतू मालिक",
     "confirmAccept": "यह रेफरल स्वीकार करें?",
-    "confirmReject": "यह रेफरल अस्वीकार करें?"
+    "confirmReject": "यह रेफरल अस्वीकार करें?",
+    "modal": {
+      "network": "नेटवर्क",
+      "selectNetwork": "नेटवर्क चुनें",
+      "receivingHospital": "प्राप्त करने वाला अस्पताल",
+      "selectNetworkFirst": "पहले नेटवर्क चुनें",
+      "reason": "कारण",
+      "requiredNote": "* आवश्यक फ़ील्ड"
+    }
   },
   "networkMemberships": {
     "title": "मेरी अस्पताल नेटवर्क सदस्यताएं",
@@ -513,7 +646,12 @@
         "doctor": "डॉक्टर",
         "hospital": "अस्पताल",
         "network": "नेटवर्क"
-      }
+      },
+      "searchDoctor": "डॉक्टर खोजें",
+      "searchHospital": "अस्पताल खोजें",
+      "searchNetwork": "अस्पताल नेटवर्क खोजें",
+      "chooseRecipient": "सूची से डॉक्टर, अस्पताल या नेटवर्क चुनें, ताकि हमें पता रहे कि इस जानवर के रिकॉर्ड कौन देख सकता है।",
+      "granting": "अनुमति दी जा रही है…"
     }
   },
   "referrals": {
@@ -561,6 +699,11 @@
       "refunded": "रिफंड हुआ",
       "expired": "समाप्त",
       "completed": "पूर्ण"
+    },
+    "fields": {
+      "slot": "अपॉइंटमेंट की तारीख और समय",
+      "patient": "रेफर किया जाने वाला रोगी",
+      "reason": "रेफरल का कारण"
     }
   },
   "seatLimit": {

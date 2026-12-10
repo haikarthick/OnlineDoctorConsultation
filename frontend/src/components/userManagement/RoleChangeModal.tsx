@@ -1,6 +1,7 @@
 import React from 'react'
 import { useTranslation } from 'react-i18next'
 import type { User } from './userManagementShared'
+import { useFormErrors, FormField, chosen, type FormSchema } from '../../forms'
 
 interface RoleChangeModalProps {
   showRoleModal: User | null
@@ -20,6 +21,9 @@ const RoleChangeModal: React.FC<RoleChangeModalProps> = ({
   roleVetLicense, setRoleVetLicense, roleVetFee, setRoleVetFee, processing, onConfirm,
 }) => {
   const { t } = useTranslation()
+  const roleLabel = t('userManagement.newRole')
+  const schema: FormSchema = { role: { label: roleLabel, rules: [chosen(roleLabel)] } }
+  const form = useFormErrors(schema, { role: newRole })
   if (!showRoleModal) return null
   return (
     <div className="modal-overlay" onClick={() => setShowRoleModal(null)}>
@@ -31,9 +35,9 @@ const RoleChangeModal: React.FC<RoleChangeModalProps> = ({
         <div className="modal-body">
           <p>{t('userManagement.changeRoleFor')} <strong>{showRoleModal.firstName} {showRoleModal.lastName}</strong></p>
           <p className="si-c3b93ebb">{t('userManagement.currentRole')}: {showRoleModal.role}</p>
-          <div className="form-group">
-            <label className="form-label">{t('userManagement.newRole')}</label>
-            <select className="form-input" value={newRole} onChange={e => setNewRole(e.target.value)}>
+          <FormField form={form} name="role" label={roleLabel} required>
+            {p => (
+            <select {...p} className="form-input" value={newRole} onChange={e => setNewRole(e.target.value)}>
               <option value="">{t('userManagement.selectRole')}</option>
               <option value="pet_owner">{t('userManagement.petOwner')}</option>
               <option value="veterinarian">{t('userManagement.veterinarian')}</option>
@@ -41,7 +45,8 @@ const RoleChangeModal: React.FC<RoleChangeModalProps> = ({
               <option value="corporate_admin">Hospital Network Admin</option>
               <option value="admin">{t('userManagement.admin')}</option>
             </select>
-          </div>
+            )}
+          </FormField>
           {newRole === 'veterinarian' && (
             <div className="module-alert si-e120eda2">
               <p className="si-c3b93ebb">{t('userManagement.vetRoleHint')}</p>
@@ -60,7 +65,7 @@ const RoleChangeModal: React.FC<RoleChangeModalProps> = ({
           )}
           <div className="si-f5f9f5f6">
             <button className="btn btn-outline" onClick={() => setShowRoleModal(null)}>{t('userManagement.cancel')}</button>
-            <button className="btn btn-primary" disabled={!newRole || processing === showRoleModal.id} onClick={onConfirm}>
+            <button className="btn btn-primary" disabled={processing === showRoleModal.id} onClick={() => { if (form.validate()) onConfirm() }}>
               {processing === showRoleModal.id ? t('userManagement.saving') : t('userManagement.changeRole')}
             </button>
           </div>

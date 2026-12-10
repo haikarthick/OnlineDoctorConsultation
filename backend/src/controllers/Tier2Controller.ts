@@ -10,6 +10,7 @@ import FarmAccessService from '../services/FarmAccessService';
 import { ForbiddenError, NotFoundError } from '../utils/errors';
 import logger from '../utils/logger';
 import database from '../utils/database';
+import { sendCaughtError } from '../utils/errorHandler';
 
 // Helper to check enterprise access
 async function ensureAccess(req: Request, res: Response, enterpriseId: string): Promise<boolean> {
@@ -19,7 +20,7 @@ async function ensureAccess(req: Request, res: Response, enterpriseId: string): 
     return true;
   } catch (err: any) {
     if (err instanceof ForbiddenError) {
-      res.status(403).json({ success: false, message: err.message, error: { message: err.message } });
+      res.status(403).json({ success: false, message: err.message, error: { message: err.message, code: err.errorCode, ...(err.params && { params: err.params }) } });
       return false;
     }
     throw err;
@@ -41,7 +42,7 @@ async function ensureFeedAccess(req: Request, res: Response, feedId: string): Pr
       if (!(err instanceof ForbiddenError)) throw err;
     }
   }
-  if (!canSee || !enterpriseId) { res.status(404).json({ success: false, message: FEED_NOT_AVAILABLE_MESSAGE, error: { message: FEED_NOT_AVAILABLE_MESSAGE } }); return false; }
+  if (!canSee || !enterpriseId) { res.status(404).json({ success: false, message: FEED_NOT_AVAILABLE_MESSAGE, error: { message: FEED_NOT_AVAILABLE_MESSAGE, code: 'FM_FEED_NOT_ON_FARM' } }); return false; }
   // The person can see this farm: now the normal rule (a viewer only looks) answers in its own words.
   return ensureAccess(req, res, enterpriseId);
 }
@@ -63,7 +64,7 @@ async function ensureFarmRecordAccess(req: Request, res: Response, table: keyof 
   }
   if (!canSee || !enterpriseId) {
     const message = `We could not find this ${FARM_RECORD_TABLES[table]} on your farm. It may have been removed, or it may belong to another farm.`;
-    res.status(404).json({ success: false, message, error: { message } });
+    res.status(404).json({ success: false, message, error: { message, code: 'FM_RECORD_NOT_ON_FARM' } });
     return false;
   }
   return ensureAccess(req, res, enterpriseId);
@@ -79,7 +80,7 @@ class Tier2Controller {
       if (!await ensureAccess(req, res, enterpriseId)) return;
       const data = await healthAnalyticsService.getHealthDashboard(enterpriseId);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async listObservations(req: Request, res: Response) {
@@ -88,7 +89,7 @@ class Tier2Controller {
       if (!await ensureAccess(req, res, enterpriseId)) return;
       const data = await healthAnalyticsService.listObservations(enterpriseId, req.query);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   /** The farm is the one in the address and the person must be on its team; the animal or herd named must belong to it. */
@@ -103,7 +104,7 @@ class Tier2Controller {
     ])).every(r => r === null || r.rows.length > 0);
     if (!belongs) {
       const message = "That animal or herd is not part of this farm, so a health note cannot be added for it. Choose one of this farm's animals.";
-      res.status(400).json({ success: false, message, error: { message } });
+      res.status(400).json({ success: false, message, error: { message, code: 'FM_SUBJECT_NOT_ON_FARM' } });
       return;
     }
     res.status(201).json({ data: await healthAnalyticsService.createObservation({ ...req.body, enterpriseId, observerId: userId }) });
@@ -120,7 +121,7 @@ class Tier2Controller {
     }
     if (!canSee || !enterpriseId) {
       const message = 'We could not find this health note on your farm. It may have been removed, or it may belong to another farm.';
-      res.status(404).json({ success: false, message, error: { message } });
+      res.status(404).json({ success: false, message, error: { message, code: 'FM_RECORD_NOT_ON_FARM' } });
       return;
     }
     if (!await ensureAccess(req, res, enterpriseId)) return;
@@ -136,7 +137,7 @@ class Tier2Controller {
       if (!await ensureAccess(req, res, enterpriseId)) return;
       const data = await breedingService.list(enterpriseId, req.query);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async createBreedingRecord(req: Request, res: Response) {
@@ -145,10 +146,10 @@ class Tier2Controller {
       // farm and the animals must be that farm's (or the caller's own) - not someone else's.
       if (!await ensureAccess(req, res, req.body.enterpriseId)) return;
       const allowed = await breedingService.animalsAllowed(req.body.enterpriseId, [req.body.damId, req.body.sireId], (req as any).userId, (req as any).userRole);
-      if (!allowed) { res.status(403).json({ error: { message: 'The dam and sire must be animals of this farm' } }); return; }
+      if (!allowed) { res.status(403).json({ success: false, message: 'The dam and sire must be animals of this farm', error: { message: 'The dam and sire must be animals of this farm', code: 'FARM_REFERENCE_DENIED' } }); return; }
       const data = await breedingService.create(req.body);
       res.status(201).json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async updateBreedingRecord(req: Request, res: Response) {
@@ -159,7 +160,7 @@ class Tier2Controller {
       if (!await ensureAccess(req, res, record.enterpriseId)) return;
       const data = await breedingService.update(req.params.id, req.body);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async getUpcomingDueDates(req: Request, res: Response) {
@@ -169,7 +170,7 @@ class Tier2Controller {
       const days = parseInt(req.query.days as string) || 30;
       const data = await breedingService.getUpcomingDueDates(enterpriseId, days);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async getBreedingStats(req: Request, res: Response) {
@@ -178,7 +179,7 @@ class Tier2Controller {
       if (!await ensureAccess(req, res, enterpriseId)) return;
       const data = await breedingService.getBreedingStats(enterpriseId);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   // ═══════════════════════ Feed Inventory ═══════════════════════
@@ -234,7 +235,7 @@ class Tier2Controller {
       if (!await ensureAccess(req, res, enterpriseId)) return;
       const data = await complianceService.list(enterpriseId, req.query);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   // The farm is the one in the address; a document is changed only by someone on that farm's team.
@@ -266,7 +267,7 @@ class Tier2Controller {
       if (!await ensureAccess(req, res, enterpriseId)) return;
       const data = await complianceService.getComplianceSummary(enterpriseId);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   // ═══════════════════════ Financial ═══════════════════════
@@ -277,7 +278,7 @@ class Tier2Controller {
       if (!await ensureAccess(req, res, enterpriseId)) return;
       const data = await financialService.list(enterpriseId, req.query);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async createFinancialRecord(req: Request, res: Response) {
@@ -312,7 +313,7 @@ class Tier2Controller {
       const months = parseInt(req.query.months as string) || 12;
       const data = await financialService.getFinancialDashboard(enterpriseId, months);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   // ═══════════════════════ Alerts ═══════════════════════
@@ -323,7 +324,7 @@ class Tier2Controller {
       if (!await ensureAccess(req, res, enterpriseId)) return;
       const data = await alertService.listRules(enterpriseId);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async createAlertRule(req: Request, res: Response) {
@@ -331,28 +332,28 @@ class Tier2Controller {
       const userId = (req as any).userId;
       const data = await alertService.createRule({ ...req.body, createdBy: userId });
       res.status(201).json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async updateAlertRule(req: Request, res: Response) {
     try {
       const data = await alertService.updateRule(req.params.id, req.body);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async deleteAlertRule(req: Request, res: Response) {
     try {
       await alertService.deleteRule(req.params.id);
       res.json({ data: { success: true } });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async toggleAlertRule(req: Request, res: Response) {
     try {
       await alertService.toggleRule(req.params.id, req.body.isEnabled);
       res.json({ data: { success: true } });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async listAlertEvents(req: Request, res: Response) {
@@ -361,21 +362,21 @@ class Tier2Controller {
       if (!await ensureAccess(req, res, enterpriseId)) return;
       const data = await alertService.listEvents(enterpriseId, req.query);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async markAlertRead(req: Request, res: Response) {
     try {
       await alertService.markRead(req.params.id);
       res.json({ data: { success: true } });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async markAllAlertsRead(req: Request, res: Response) {
     try {
       await alertService.markAllRead(req.params.enterpriseId);
       res.json({ data: { success: true } });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async acknowledgeAlert(req: Request, res: Response) {
@@ -383,7 +384,7 @@ class Tier2Controller {
       const userId = (req as any).userId;
       await alertService.acknowledge(req.params.id, userId);
       res.json({ data: { success: true } });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 
   async runAlertChecks(req: Request, res: Response) {
@@ -392,7 +393,7 @@ class Tier2Controller {
       if (!await ensureAccess(req, res, enterpriseId)) return;
       const triggered = await alertService.runAlertChecks(enterpriseId);
       res.json({ data: { triggered } });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { sendCaughtError(res, err); }
   }
 }
 

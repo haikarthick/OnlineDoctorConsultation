@@ -46,6 +46,10 @@ export const nutritionPlanReviewSchema = Joi.object({
   note: Joi.string().max(2000).allow('', null).optional(),
 });
 
+export const nutritionPlanDeclineSchema = Joi.object({
+  reason: Joi.string().trim().max(2000).required(),
+});
+
 export const nutritionFeedingSchema = Joi.object({
   planItemId: Joi.string().uuid().allow(null, '').optional(),
   ingredientId: Joi.string().uuid().allow(null, '').optional(),
@@ -86,6 +90,25 @@ export const nutritionPrescribeSchema = Joi.object({
 });
 
 // "Explain this plan" (migration 062): the reader's language.
+export const nutritionPhotoBcsSchema = Joi.object({
+  imageBase64: Joi.string().base64().max(2_000_000).required(),
+  mimeType: Joi.string().valid('image/jpeg', 'image/png', 'image/webp').required(),
+  // The person agreed to send this photo to an outside AI service.
+  consent: Joi.boolean().valid(true).required(),
+});
+
+export const nutritionFeedDraftSchema = Joi.object({
+  kind: Joi.string().valid('label', 'speech').required(),
+  data: Joi.string().base64().max(2_000_000).required(),
+  mimeType: Joi.when('kind', {
+    is: 'label',
+    then: Joi.string().valid('image/jpeg', 'image/png', 'image/webp').required(),
+    otherwise: Joi.string().valid('audio/webm', 'audio/mp4', 'audio/ogg').required(),
+  }),
+  language: Joi.string().valid('en', 'hi', 'kn', 'ml', 'ta', 'te').required(),
+  consent: Joi.boolean().valid(true).required(),
+});
+
 export const nutritionExplainSchema = Joi.object({
   language: Joi.string().valid('en', 'hi', 'kn', 'ml', 'ta', 'te').optional(),
 });
@@ -105,7 +128,11 @@ const localeLabels = {
 const status = Joi.string().valid('unvalidated', 'owner_approved', 'vet_validated', 'retired');
 const model = Joi.string().valid('companion_energy', 'ruminant_dm', 'monogastric_spec', 'aqua_biomass', 'equine_dm', 'guidance_only');
 
-export const nutritionSpeciesModelSchema = Joi.object({ nutritionModel: model.required() });
+export const nutritionSpeciesModelSchema = Joi.object({
+  nutritionModel: model.optional(),
+  /** Which IPCC methane row the species uses (migration 092); null clears it. */
+  methaneClass: Joi.string().valid('cattle_buffalo', 'sheep', 'goat', 'other_ruminant').allow(null).optional(),
+}).or('nutritionModel', 'methaneClass');
 
 export const nutritionEnergyFactorSchema = Joi.object({
   speciesCode: Joi.string().max(50).optional(),
@@ -130,6 +157,13 @@ export const nutritionAdminFoodSchema = Joi.object({
   status: status.optional(),
   isActive: Joi.boolean().optional(),
 }).min(1);
+
+export const nutritionRecallSchema = Joi.object({
+  product: Joi.string().trim().min(2).max(200).required(),
+  matchTerms: Joi.array().items(Joi.string().trim().max(60)).max(10).optional(),
+  batches: Joi.string().trim().max(500).allow('', null).optional(),
+  reason: Joi.string().trim().min(2).max(1000).required(),
+});
 
 export const nutritionUnsafeFoodSchema = Joi.object({
   code: Joi.string().max(60).pattern(/^[a-z0-9_]+$/).optional(),

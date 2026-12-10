@@ -16,6 +16,7 @@ import NotificationService from '../services/NotificationService';
 import MarketplaceService from '../services/MarketplaceService';
 import MarketplaceEngagementService from '../services/MarketplaceEngagementService';
 import FarmDueNotifier from '../services/FarmDueNotifier';
+import DeviceService from '../services/farm/DeviceService';
 import database from './database';
 import { runErrorDigest } from '../services/ErrorAlertService';
 import logger from './logger';
@@ -45,6 +46,10 @@ export function startScheduler(): void {
   // A no-op while farm.records.enabled is off; one note per person per farm per day.
   runFarmDueReminders();
   setInterval(runFarmDueReminders, SIX_HOURS);
+
+  // Farm devices (NUT-243): a milk meter or feed scale that has gone quiet is noted to the owner and managers, once a day.
+  setTimeout(runQuietDeviceCheck, FIFTEEN_MINUTES);
+  setInterval(runQuietDeviceCheck, SIX_HOURS);
 
   // Check for missed bookings every 15 minutes
   setInterval(runMissedBookingsCheck, FIFTEEN_MINUTES);
@@ -89,7 +94,20 @@ export function startScheduler(): void {
   // Payment module: emergency confirm-window fast-track (every minute; cheap no-op query)
   setInterval(runEmergencyFastTrack, 60 * 1000);
 
+  // Files: remove uploads nobody ever attached to a record (daily; the first run waits an hour after boot)
+  setTimeout(runUnattachedUploadSweep, ONE_HOUR);
+  setInterval(runUnattachedUploadSweep, TWENTY_FOUR_HOURS);
+
   logger.info('Scheduler started - expiry check every 24h, missed bookings every 15min, pharmacy stock alerts every 24h, weekly digest check every 1h, marketplace boost expiry every 1h, listing expiry every 6h, auction close every 5min, payment hold expiry every 5min, grooming hold expiry every 5min');
+}
+
+async function runQuietDeviceCheck(): Promise<void> {
+  try {
+    const noted = await DeviceService.noteQuietDevices();
+    if (noted > 0) logger.info('Quiet farm devices noted', { noted });
+  } catch (err: any) {
+    logger.error('Quiet device check failed', { error: err.message });
+  }
 }
 
 async function runExpiryCheck(): Promise<void> {
@@ -173,6 +191,15 @@ async function runEarningsMaturity(): Promise<void> {
     await EarningsService.matureClearedEarnings();
   } catch (err: any) {
     logger.error('[Payments] Earnings maturity job failed', { error: err.message });
+  }
+}
+
+async function runUnattachedUploadSweep(): Promise<void> {
+  try {
+    const UploadedFileService = (await import('../services/UploadedFileService')).default;
+    await UploadedFileService.sweepUnattached();
+  } catch (err: any) {
+    logger.error('[Files] Unattached upload sweep failed', { error: err.message });
   }
 }
 
@@ -269,7 +296,7 @@ async function runPharmacyStockAlerts(): Promise<void> {
          SELECT pharmacy_id, COUNT(*) AS expiring_count
          FROM pharmacy_inventory
          WHERE is_active = true AND expiry_date IS NOT NULL
-           AND expiry_date <= CURRENT_DATE + INTERVAL '30 days' AND expiry_date >= CURRENT_DATE
+           AND expiry_date <= app_today() + INTERVAL '30 days' AND expiry_date >= app_today()
          GROUP BY pharmacy_id
        )
        SELECT hp.id AS pharmacy_id, hp.network_id, hp.pharmacy_name,

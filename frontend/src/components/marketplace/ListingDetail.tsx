@@ -77,6 +77,7 @@ export const ListingDetail: React.FC<{
           </div>
 
           <ListingGallery title={l.title} images={images} videoUrl={g(l, 'videoUrl', 'video_url')} t={t} />
+          {l.seller_id === userId && (l as any).video_checking && <p className="mp-sell-step-desc" role="status">{t('marketplace.report.videoChecking')}</p>}
 
           <div className="mp-detail-title-row">
             <h2>{l.title}</h2>

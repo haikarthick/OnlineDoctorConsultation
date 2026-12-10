@@ -37,7 +37,7 @@ test.describe('Form Validation - Login', () => {
     await page.fill('#login-email', 'not-an-email')
     await page.fill('#login-password', 'SomePassword')
     await page.click('.login-submit')
-    await expect(page.getByRole('status').filter({ hasText: /valid email address or a 10-digit mobile number/i })).toBeVisible({ timeout: 5_000 })
+    await expect(page.locator('.ff-error').filter({ hasText: /does not look right/i })).toBeVisible({ timeout: 5_000 })
     await expect(page).toHaveURL(/\/login/)
   })
 })
@@ -48,18 +48,18 @@ test.describe('Form Validation - Registration', () => {
     await settleServiceWorker(page)
   })
 
-  test('should require all fields', async ({ page }) => {
-    // Nothing can be submitted before the terms are accepted ...
-    await expect(page.locator('.register-submit')).toBeDisabled()
-    // ... and after accepting them an empty form is still stopped by the browser's required-field check.
-    await page.check('input[type="checkbox"]')
+  test('should require all fields, and say which ones', async ({ page }) => {
+    // The button is never dead: pressed on an empty form it marks every missing field and takes the person to the first.
+    await expect(page.locator('.register-submit')).toBeEnabled()
     await page.click('.register-submit')
     await expect(page).toHaveURL(/\/register/)
-    const firstName = page.locator('#reg-firstName')
-    expect(await firstName.evaluate((el: HTMLInputElement) => !el.validity.valid)).toBe(true)
+    for (const id of ['#reg-firstName', '#reg-lastName', '#reg-email', '#reg-phone', '#reg-password', '#reg-confirmPassword', '#reg-terms']) {
+      await expect(page.locator(id)).toHaveAttribute('aria-invalid', 'true')
+    }
+    await expect(page.locator('#reg-firstName')).toBeFocused()
   })
 
-  test('should reject password shorter than 8 characters', async ({ page }) => {
+  test('should reject a password that misses the rules', async ({ page }) => {
     await page.fill('#reg-firstName', 'Test')
     await page.fill('#reg-lastName', 'User')
     await page.fill('#reg-email', `test-${Date.now()}@e2e.com`)
@@ -68,9 +68,8 @@ test.describe('Form Validation - Registration', () => {
     await page.fill('#reg-confirmPassword', '12345')
     await page.check('input[type="checkbox"]')
     await page.click('.register-submit')
-    const msg = page.locator('.message.error')
-    await expect(msg).toBeVisible({ timeout: 5_000 })
-    await expect(msg).toContainText(/at least 8 characters/i)
+    await expect(page.locator('#reg-password')).toHaveAttribute('aria-invalid', 'true')
+    await expect(page.locator('.ff-error').filter({ hasText: /does not meet every rule/i })).toBeVisible({ timeout: 5_000 })
   })
 
   test('should reject mismatched passwords', async ({ page }) => {
@@ -82,9 +81,7 @@ test.describe('Form Validation - Registration', () => {
     await page.fill('#reg-confirmPassword', 'DifferentPass')
     await page.check('input[type="checkbox"]')
     await page.click('.register-submit')
-    const msg = page.locator('.message.error')
-    await expect(msg).toBeVisible({ timeout: 5_000 })
-    await expect(msg).toContainText(/do not match/i)
+    await expect(page.locator('.ff-error').filter({ hasText: /two passwords are different/i })).toBeVisible({ timeout: 5_000 })
   })
 
   test('should reject invalid email format', async ({ page }) => {
@@ -96,9 +93,8 @@ test.describe('Form Validation - Registration', () => {
     await page.fill('#reg-confirmPassword', 'ValidPass123')
     await page.check('input[type="checkbox"]')
     await page.click('.register-submit')
-    const emailField = page.locator('#reg-email')
-    const isInvalid = await emailField.evaluate((el: HTMLInputElement) => !el.validity.valid)
-    expect(isInvalid).toBe(true)
+    await expect(page.locator('#reg-email')).toHaveAttribute('aria-invalid', 'true')
+    await expect(page.locator('.ff-error').filter({ hasText: /does not look right/i })).toBeVisible()
     await expect(page).toHaveURL(/\/register/)
   })
 

@@ -6,6 +6,7 @@ import { BatchCorrections } from './BatchCorrections'
 import { DateQuick, localIsoDate } from '../mobile/DateQuick'
 import { NumberStepper, parseStepperValue } from '../mobile/NumberStepper'
 import { userMessage } from '../../utils/userMessage'
+import { useFormErrors, FormField, type FormSchema } from '../../forms'
 import { appLocale } from '../../utils/appLocale'
 import './GroupCyclesSheet.css'
 
@@ -13,7 +14,7 @@ interface Cycle { id: string; cycleNumber: number; name?: string | null; placedC
 interface PopEvent { id: string; eventType: string; quantity: number; eventDate: string; reason?: string | null }
 interface Reconcile { stored: number; fromLedger: number; reconciles: boolean; drift: number }
 
-interface Props { open: boolean; groupId: string; groupName: string; enterpriseId?: string; species?: string; breed?: string; onClose: () => void; onChanged?: () => void }
+interface Props { open: boolean; groupId: string; groupName: string; enterpriseId?: string; species?: string; breed?: string; onClose: () => void; onChanged?: () => void; /** Look only (a vet): nothing can be started, closed or corrected. */ readOnly?: boolean }
 
 const day = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString(appLocale(), { day: 'numeric', month: 'short', year: 'numeric' }) : '')
 
@@ -22,7 +23,7 @@ const day = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString(app
  * must reconcile, and the read-only ledger of every head that came in or went out. Deaths and sales are still entered in Daily records;
  * this screen only reads them, so a head is never counted twice.
  */
-export function GroupCyclesSheet({ open, groupId, groupName, enterpriseId, species, breed, onClose, onChanged }: Props) {
+export function GroupCyclesSheet({ open, groupId, groupName, enterpriseId, species, breed, onClose, onChanged, readOnly }: Props) {
   const { t } = useTranslation()
   const [cycles, setCycles] = useState<Cycle[]>([])
   const [active, setActive] = useState<Cycle | null>(null)
@@ -38,6 +39,9 @@ export function GroupCyclesSheet({ open, groupId, groupName, enterpriseId, speci
   const placed = parseStepperValue(placedText) ?? 0
   const [startedAt, setStartedAt] = useState(localIsoDate())
   const [reason, setReason] = useState('')
+  const placedLabel = t('batchCycles.placedLabel')
+  const startSchema: FormSchema = { placed: { label: placedLabel, rules: [() => (placed < 1 ? { key: 'forms.positiveNumber', params: { field: placedLabel } } : null)] } }
+  const startForm = useFormErrors(startSchema, { placed: placedText })
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -78,10 +82,10 @@ export function GroupCyclesSheet({ open, groupId, groupName, enterpriseId, speci
                 <strong>{active.name || t('batchCycles.batchN', { n: active.cycleNumber })}</strong>
                 <div className="gc-muted">{t('batchCycles.startedOn', { date: day(active.startedAt) })} · {t('batchCycles.placed', { count: active.placedCount })} · {t('batchCycles.current', { count: active.currentCount })}</div>
                 {rec && <div className={rec.reconciles ? 'gc-good' : 'gc-warn'}>{rec.reconciles ? t('batchCycles.reconcileOk', { count: rec.stored }) : t('batchCycles.reconcileOff', { stored: rec.stored, ledger: rec.fromLedger })}</div>}
-                <p className="gc-muted">{t('batchCycles.mortalityHint')}</p>
-                <BatchCorrections groupId={groupId} enterpriseId={enterpriseId} species={species} breed={breed} cycleId={active.id} currentCount={active.currentCount}
-                  onDone={text => { setMessage({ text, ok: true }); void load(); onChanged?.() }} />
-                {!closing
+                {!readOnly && <p className="gc-muted">{t('batchCycles.mortalityHint')}</p>}
+                {!readOnly && <BatchCorrections groupId={groupId} enterpriseId={enterpriseId} species={species} breed={breed} cycleId={active.id} currentCount={active.currentCount}
+                  onDone={text => { setMessage({ text, ok: true }); void load(); onChanged?.() }} />}
+                {readOnly ? null : !closing
                   ? <button type="button" className="module-btn" onClick={() => { setClosing(true); setReason('') }}>{t('batchCycles.close')}</button>
                   : (
                     <div className="gc-form">
@@ -97,16 +101,22 @@ export function GroupCyclesSheet({ open, groupId, groupName, enterpriseId, speci
             ) : (
               <>
                 <p className="gc-muted">{t('batchCycles.none')}</p>
-                {!starting
+                {readOnly ? null : !starting
                   ? <button type="button" className="module-btn primary" onClick={() => { setStarting(true); setName(''); setPlacedText(''); setStartedAt(localIsoDate()) }}>{t('batchCycles.start')}</button>
                   : (
                     <div className="gc-form">
                       <label>{t('batchCycles.nameLabel')}<input value={name} onChange={e => setName(e.target.value)} autoComplete="off" /></label>
-                      <NumberStepper label={t('batchCycles.placedLabel')} value={placedText} min={0} integer onChange={setPlacedText} />
+                      <FormField form={startForm} name="placed" label={placedLabel} required>
+                        {({ id, 'aria-invalid': ai, 'aria-describedby': ad }) => (
+                          <div id={id} tabIndex={-1} aria-invalid={ai} aria-describedby={ad}>
+                            <NumberStepper label={placedLabel} value={placedText} min={0} integer onChange={setPlacedText} />
+                          </div>
+                        )}
+                      </FormField>
                       <DateQuick label={t('batchCycles.startDate')} value={startedAt} onChange={setStartedAt} />
                       <div className="record-sheet-actions">
                         <button type="button" className="module-btn" onClick={() => setStarting(false)}>{t('common.cancel')}</button>
-                        <button type="button" className="module-btn primary" disabled={busy || placed < 1} onClick={() => run(() => apiService.openGroupCycle(groupId, { name: name.trim() || undefined, placedCount: placed, startedAt }), t('batchCycles.startedMsg'))}>{t('batchCycles.startNow')}</button>
+                        <button type="button" className="module-btn primary" disabled={busy} onClick={() => startForm.validate() && run(() => apiService.openGroupCycle(groupId, { name: name.trim() || undefined, placedCount: placed, startedAt }), t('batchCycles.startedMsg'))}>{t('batchCycles.startNow')}</button>
                       </div>
                     </div>
                   )}

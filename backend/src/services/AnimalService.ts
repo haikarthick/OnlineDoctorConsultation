@@ -5,6 +5,7 @@ import FarmProfileService from './FarmProfileService';
 import BodyMeasurementService from './BodyMeasurementService';
 import { ANIMAL_BREEDING_STATUSES } from '../utils/breedingStatus';
 import logger from '../utils/logger';
+import { liveBookingSql, grantingConsultationSql } from './vetClientRule';
 
 export interface Animal {
   id: string;
@@ -119,7 +120,7 @@ export class AnimalService {
     const refused = present.filter(rule => profile.fields[rule.field as keyof typeof profile.fields] === 'hidden');
     if (refused.length > 0) {
       throw new ValidationError(
-        `${refused.map(r => r.label).join(', ')} cannot be set for this animal (${species || 'unknown species'}${data.animalClass ?? existing?.animalClass ? `, ${data.animalClass ?? existing?.animalClass}` : ''}). Check the species and class.`
+        `${refused.map(r => r.label).join(', ')} cannot be set for this animal (${species || 'unknown species'}${data.animalClass ?? existing?.animalClass ? `, ${data.animalClass ?? existing?.animalClass}` : ''}). Check the species and class.`, undefined, 'FMG_FIELD_NOT_ALLOWED'
       );
     }
   }
@@ -322,7 +323,7 @@ export class AnimalService {
       `;
       const result = await database.query(query, [animalId]);
       if (result.rows.length === 0) {
-        throw new NotFoundError('Animal', animalId);
+        throw new NotFoundError('Animal', animalId, 'AN_NOT_FOUND');
       }
       return result.rows[0];
     } catch (error) {
@@ -399,16 +400,16 @@ export class AnimalService {
         FROM animals a
         LEFT JOIN users u ON u.id = a.owner_id
         WHERE a.is_active = true AND (
-          a.id IN (SELECT animal_id FROM bookings WHERE veterinarian_id = $1 AND animal_id IS NOT NULL)
-          OR a.id IN (SELECT animal_id FROM consultations WHERE veterinarian_id = $1 AND animal_id IS NOT NULL)
+          a.id IN (SELECT b.animal_id FROM bookings b WHERE b.veterinarian_id = $1 AND b.animal_id IS NOT NULL AND ${liveBookingSql('b')})
+          OR a.id IN (SELECT c.animal_id FROM consultations c WHERE c.veterinarian_id = $1 AND c.animal_id IS NOT NULL AND ${grantingConsultationSql('c')})
         )
         ORDER BY a.name ASC LIMIT $2 OFFSET $3
       `;
       const countQuery = `
         SELECT COUNT(DISTINCT a.id) as count FROM animals a
         WHERE a.is_active = true AND (
-          a.id IN (SELECT animal_id FROM bookings WHERE veterinarian_id = $1 AND animal_id IS NOT NULL)
-          OR a.id IN (SELECT animal_id FROM consultations WHERE veterinarian_id = $1 AND animal_id IS NOT NULL)
+          a.id IN (SELECT b.animal_id FROM bookings b WHERE b.veterinarian_id = $1 AND b.animal_id IS NOT NULL AND ${liveBookingSql('b')})
+          OR a.id IN (SELECT c.animal_id FROM consultations c WHERE c.veterinarian_id = $1 AND c.animal_id IS NOT NULL AND ${grantingConsultationSql('c')})
         )
       `;
       const [animalsResult, countResult] = await Promise.all([
@@ -542,12 +543,12 @@ export class AnimalService {
         // A cleared field arrives as '' - store NULL (a DATE or number column rejects '').
         .map(([key, v]) => [key, v === '' ? null : v] as [string, unknown]);
       if (typedWeight !== null && (!Number.isFinite(typedWeight) || typedWeight <= 0 || typedWeight > 20000)) {
-        throw new ValidationError('Weight must be a number above zero.');
+        throw new ValidationError('Weight must be a number above zero.', undefined, 'AN_WEIGHT');
       }
 
       // Validate against what the animal is NOW merged with what is being changed.
       const current = await database.query('SELECT species, animal_class as "animalClass", gender, weight, weight_unit FROM animals WHERE id = $1', [animalId]);
-      if (current.rows.length === 0) throw new NotFoundError('Animal', animalId);
+      if (current.rows.length === 0) throw new NotFoundError('Animal', animalId, 'AN_NOT_FOUND');
       await this.assertFarmFieldsAllowed(updates, current.rows[0]);
 
       // Same number as now = not a new weighing (saving the form again must not stack identical history rows).
@@ -576,7 +577,7 @@ export class AnimalService {
                   is_active as "isActive", created_at as "createdAt", updated_at as "updatedAt"
       `;
       const result = await database.query(query, [animalId, ...values]);
-      if (result.rows.length === 0) throw new NotFoundError('Animal', animalId);
+      if (result.rows.length === 0) throw new NotFoundError('Animal', animalId, 'AN_NOT_FOUND');
       if (isNewWeighing) {
         await BodyMeasurementService.record({ animalId, weight: typedWeight, unit: current.rows[0].weight_unit || 'kg', source: 'medical_record' });
         return this.getAnimal(animalId);

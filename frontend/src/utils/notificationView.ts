@@ -1,3 +1,4 @@
+import { businessDate } from './businessDate'
 import i18n from 'i18next'
 
 export interface AppNotification {
@@ -40,7 +41,12 @@ export function notificationBody(n: AppNotification): string {
 export function notificationTarget(n: AppNotification): string | null {
   const m = n.metadata || {}
   const kind = String(m.type || n.type || '')
-  if (kind.startsWith('nutrition')) return '/nutrition'
+  if (kind.startsWith('nutrition')) {
+    if (m.animalId) return `/nutrition?animal=${m.animalId}${kind === 'nutrition_plan_declined' ? '&tab=plan' : ''}`
+    // A herd's plan is read on the herd's screen, not on the animal list.
+    if (m.groupId && m.enterpriseId) return `/animal-groups?enterprise=${m.enterpriseId}&group=${m.groupId}`
+    return '/nutrition'
+  }
   if (kind === 'farm_due') return '/farm-records'
   if (kind.startsWith('farm_ownership')) return '/enterprises'
   if (kind.startsWith('farm_invite')) return '/enterprises'
@@ -60,5 +66,5 @@ export function dayKey(iso: string, now = new Date()): 'today' | 'yesterday' | s
   const diff = Math.round((start(now) - start(d)) / 86400000)
   if (diff <= 0) return 'today'
   if (diff === 1) return 'yesterday'
-  return d.toISOString().slice(0, 10)
+  return businessDate(d)
 }

@@ -68,6 +68,8 @@ export interface BreedingStats {
 // only in Daily records (migration 063).
 export interface FeedItem {
   id: string
+  /** The code printed on the bag, when the farm has saved one (migration 090). */
+  barcode?: string | null
   enterpriseId: string
   feedType: string
   feedName: string

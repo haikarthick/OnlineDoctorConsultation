@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '../context/AuthContext'
@@ -7,7 +7,13 @@ import PasswordInput from '../components/PasswordInput'
 import { WayToVetLogo } from '../components/WayToVetLogo'
 import './Auth.css'
 
-import { userMessage } from '../utils/userMessage'
+import { userMessage, serverErrorCode } from '../utils/userMessage'
+import {
+  useFormErrors, FormField, FormErrorSummary, PasswordChecklist, RequiredLegend,
+  required, personName, email as emailRule, mobile, passwordRules, sameAs, ticked, minLength, numberBetween,
+  cleanText, cleanEmail, type FormSchema,
+} from '../forms'
+import { SERVER_CODE_FIELD } from '../forms/serverFields'
 interface RegisterProps {
   onSwitchToLogin: () => void
   onGoHome?: () => void
@@ -73,54 +79,44 @@ export default function Register({ onSwitchToLogin, onGoHome }: RegisterProps) {
     setFormData(prev => ({ ...prev, [name]: value }))
   }
 
+  // What each field needs, in the person's words (FRM-002/003). Built per render because the labels follow the language.
+  const schema: FormSchema = {
+    firstName: { id: 'reg-firstName', label: t('register.firstName'), rules: [required(t('register.firstName')), personName(t('register.firstName'))] },
+    lastName: { id: 'reg-lastName', label: t('register.lastName'), rules: [required(t('register.lastName')), personName(t('register.lastName'))] },
+    email: { id: 'reg-email', label: t('register.email'), rules: [required(t('register.email')), emailRule] },
+    phone: { id: 'reg-phone', label: t('register.phone'), rules: [required(t('register.phone')), mobile] },
+    ...(isVet ? { licenseNumber: { id: 'reg-license', label: t('register.licenseNumber'), rules: [required(t('register.licenseNumber')), minLength(t('register.licenseNumber'), 3)] } } : {}),
+    ...(isVet ? { yearsOfExperience: { id: 'reg-experience', label: t('register.yearsExperience'), rules: [numberBetween(t('register.yearsExperience'), 0, 60)] } } : {}),
+    ...(isVet ? { consultationFee: { id: 'reg-fee', label: t('register.consultationFee'), rules: [numberBetween(t('register.consultationFee'), 0, 1000000)] } } : {}),
+    password: { id: 'reg-password', label: t('register.password'), rules: [passwordRules(t('register.password'))] },
+    confirmPassword: { id: 'reg-confirmPassword', label: t('register.confirmPassword'), rules: [required(t('register.confirmPassword')), sameAs('password')] },
+    terms: { id: 'reg-terms', label: t('register.termsLink'), rules: [ticked('register.validation.acceptTermsRequired')] },
+  }
+  const form = useFormErrors(schema, { ...formData, terms: String(acceptTerms) })
+
+  // A message about the whole form (not one field) sits above the button the person just pressed and is brought into view.
+  const messageRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (message && messageRef.current && typeof messageRef.current.scrollIntoView === 'function') {
+      const reduce = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      messageRef.current.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' })
+    }
+  }, [message])
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    setLoading(true)
+    if (loading) return
     setMessage('')
-
-    if (!formData.firstName || !formData.lastName || !formData.email || !formData.phone) {
-      setMessage(t('register.validation.allRequired'))
-      setMessageType('error')
-      setLoading(false)
-      return
-    }
-    if (formData.password !== formData.confirmPassword) {
-      setMessage(t('register.validation.passwordMismatch'))
-      setMessageType('error')
-      setLoading(false)
-      return
-    }
-    if (formData.password.length < 8) {
-      setMessage(t('register.validation.passwordLength'))
-      setMessageType('error')
-      setLoading(false)
-      return
-    }
-    if (!/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/.test(formData.password)) {
-      setMessage(t('register.validation.passwordComplexity'))
-      setMessageType('error')
-      setLoading(false)
-      return
-    }
-    if (isVet && !formData.licenseNumber.trim()) {
-      setMessage('License number is required for veterinarian registration.')
-      setMessageType('error')
-      setLoading(false)
-      return
-    }
-    if (!acceptTerms) {
-      setMessage(t('register.validation.acceptTermsRequired'))
-      setMessageType('error')
-      setLoading(false)
-      return
-    }
+    // Every field is checked at once; each bad one is marked and the first is in view (never a silent button).
+    if (!form.validate()) return
+    setLoading(true)
 
     try {
       const payload: any = {
-        firstName: formData.firstName,
-        lastName: formData.lastName,
-        email: formData.email,
-        phone: formData.phone,
+        firstName: cleanText(formData.firstName),
+        lastName: cleanText(formData.lastName),
+        email: cleanEmail(formData.email),
+        phone: formData.phone.trim(),
         password: formData.password,
         confirmPassword: formData.confirmPassword,
         role: formData.role,
@@ -138,20 +134,25 @@ export default function Register({ onSwitchToLogin, onGoHome }: RegisterProps) {
       const result = await register(payload)
 
       // Backend returns { pending: true } for roles needing admin approval
-      if ((result as any)?.pending) {
+      if (result?.pending) {
         setSubmitted(true)
         setMessageType('pending')
-        setMessage(
-          (result as any).message ||
-          'Your registration has been submitted and is currently under review. You will be notified by email once your credentials have been verified.'
-        )
+        setMessage('')
       } else {
         setMessageType('success')
         setMessage(t('register.success'))
       }
     } catch (error) {
-      setMessageType('error')
-      setMessage(userMessage(error, 'register.error'))
+      const text = userMessage(error, 'register.error')
+      const code = serverErrorCode(error)
+      const field = code ? SERVER_CODE_FIELD[code] : undefined
+      if (field && field in schema) {
+        // e.g. "that email is already registered": said on the email field, where it can be fixed.
+        form.setServerError(field, text)
+      } else {
+        setMessageType('error')
+        setMessage(text)
+      }
     } finally {
       setLoading(false)
     }
@@ -173,11 +174,11 @@ export default function Register({ onSwitchToLogin, onGoHome }: RegisterProps) {
       <div className="auth-page register-page">
         <div className="register-wrapper si-9c74bdb1">
           <div className="register-form-panel si-63396e81">
-            <div className="si-39f4be31">
+            <div className="si-39f4be31" data-testid="registration-pending" role="status">
               <div className="si-fa85da6a">📋</div>
-              <h2 className="si-3917559d">Registration Submitted</h2>
-              <p className="si-936668ca">{message}</p>
-              <button className="btn btn-primary" onClick={onSwitchToLogin}>Back to Login</button>
+              <h2 className="si-3917559d">{t('register.pending.title')}</h2>
+              <p className="si-936668ca">{t('register.pending.body')}</p>
+              <button className="btn btn-primary" onClick={onSwitchToLogin}>{t('register.pending.backToLogin')}</button>
             </div>
           </div>
         </div>
@@ -204,7 +205,7 @@ export default function Register({ onSwitchToLogin, onGoHome }: RegisterProps) {
               <div className="register-feat"><span className="register-feat-icon">🏥</span><div><strong>{t('register.features.hospitalNetwork')}</strong><span>{t('register.features.hospitalNetworkDesc')}</span></div></div>
             </div>
             <div className="register-trust">
-              <span>Trusted by <strong>3,000+</strong> enterprises &amp; <strong>500+</strong> hospitals</span>
+              <span>{t('register.trust')}</span>
             </div>
           </div>
         </div>
@@ -220,45 +221,33 @@ export default function Register({ onSwitchToLogin, onGoHome }: RegisterProps) {
             <p>{t('register.subtitle')}</p>
           </div>
 
-          {message && (
-            <div
-              className={`message ${messageType === 'pending' ? 'info' : messageType === 'success' ? 'success' : 'error'}`}
-              role="status"
-              aria-live="polite"
-            >
-              {message}
-            </div>
-          )}
+          <form onSubmit={handleSubmit} className="register-form" aria-label={t('register.title')} noValidate>
+            <RequiredLegend />
 
-          <form onSubmit={handleSubmit} className="register-form" aria-label="Create account form">
             {/* Name row */}
             <div className="form-row">
-              <div className="form-group">
-                <label htmlFor="reg-firstName">{t('register.firstName')}</label>
-                <input id="reg-firstName" type="text" name="firstName" placeholder="John" value={formData.firstName} onChange={handleChange} required autoComplete="given-name" />
-              </div>
-              <div className="form-group">
-                <label htmlFor="reg-lastName">{t('register.lastName')}</label>
-                <input id="reg-lastName" type="text" name="lastName" placeholder="Doe" value={formData.lastName} onChange={handleChange} required autoComplete="family-name" />
-              </div>
+              <FormField form={form} name="firstName" label={t('register.firstName')} required>
+                {p => <input {...p} type="text" placeholder={t('register.firstNamePlaceholder')} value={formData.firstName} onChange={handleChange} autoComplete="given-name" enterKeyHint="next" />}
+              </FormField>
+              <FormField form={form} name="lastName" label={t('register.lastName')} required>
+                {p => <input {...p} type="text" placeholder={t('register.lastNamePlaceholder')} value={formData.lastName} onChange={handleChange} autoComplete="family-name" enterKeyHint="next" />}
+              </FormField>
             </div>
 
             {/* Email + Phone */}
             <div className="form-row">
-              <div className="form-group">
-                <label htmlFor="reg-email">{t('register.email')}</label>
-                <input id="reg-email" type="email" name="email" placeholder="you@email.com" value={formData.email} onChange={handleChange} required autoComplete="email" />
-              </div>
-              <div className="form-group">
-                <label htmlFor="reg-phone">{t('register.phone')}</label>
-                <input id="reg-phone" type="tel" name="phone" placeholder="+1 (555) 000-0000" value={formData.phone} onChange={handleChange} required autoComplete="tel" />
-              </div>
+              <FormField form={form} name="email" label={t('register.email')} required>
+                {p => <input {...p} type="email" inputMode="email" placeholder={t('register.emailPlaceholder')} value={formData.email} onChange={handleChange} autoComplete="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} enterKeyHint="next" />}
+              </FormField>
+              <FormField form={form} name="phone" label={t('register.phone')} required>
+                {p => <input {...p} type="tel" inputMode="tel" placeholder="98765 43210" value={formData.phone} onChange={handleChange} autoComplete="tel" enterKeyHint="next" />}
+              </FormField>
             </div>
 
             {/* Role selector */}
             <fieldset className="form-group si-cb5809a5">
               <legend className="si-7d20e6f0">{t('register.roleTitle')}</legend>
-              <div className="role-selector" role="radiogroup" aria-label="Select your role">
+              <div className="role-selector" role="radiogroup" aria-label={t('register.roleTitle')}>
                 {roleOptions.map(opt => (
                   <label key={opt.value} className={`role-option ${formData.role === opt.value ? 'selected' : ''}`}>
                     <input type="radio" name="role" value={opt.value} checked={formData.role === opt.value} onChange={handleChange} />
@@ -275,11 +264,9 @@ export default function Register({ onSwitchToLogin, onGoHome }: RegisterProps) {
               <div className="hospital-callout" role="note">
                 <span className="hospital-callout-icon">ℹ️</span>
                 <div className="hospital-callout-body">
-                  <strong>Account Review Required</strong>
+                  <strong>{t('register.pending.noticeTitle')}</strong>
                   <p>
-                    {isVet
-                      ? 'Veterinarian registrations are reviewed by our platform team to verify your license. You will receive an email confirmation once approved.'
-                      : 'Corporate admin accounts are reviewed before activation. You will be notified by email once your account has been approved.'}
+                    {t(isVet ? 'register.pending.noticeVet' : 'register.pending.noticeCorporate')}
                   </p>
                 </div>
               </div>
@@ -300,84 +287,92 @@ export default function Register({ onSwitchToLogin, onGoHome }: RegisterProps) {
             {/* Vet-specific fields (shown only when role = veterinarian) */}
             {isVet && (
               <div className="vet-fields">
-                <div className="form-group">
-                  <label htmlFor="reg-license">License Number <span className="si-132ea2d7">*</span></label>
-                  <input
-                    id="reg-license" type="text" name="licenseNumber"
-                    placeholder="e.g. VET-MH-2024-00123"
-                    value={formData.licenseNumber} onChange={handleChange} required
-                  />
-                </div>
+                <FormField form={form} name="licenseNumber" label={t('register.licenseNumber')} required>
+                  {p => <input {...p} type="text" placeholder="e.g. VET-MH-2024-00123" value={formData.licenseNumber} onChange={handleChange} autoCapitalize="characters" autoCorrect="off" spellCheck={false} enterKeyHint="next" />}
+                </FormField>
                 <div className="form-row">
-                  <div className="form-group">
-                    <label htmlFor="reg-experience">Years of Experience</label>
-                    <input id="reg-experience" type="number" inputMode="decimal" name="yearsOfExperience" min="0" max="60" placeholder="5" value={formData.yearsOfExperience} onChange={handleChange} />
-                  </div>
-                  <div className="form-group">
-                    <label htmlFor="reg-fee">Consultation Fee (₹)</label>
-                    <input id="reg-fee" type="number" inputMode="decimal" name="consultationFee" min="0" placeholder="500" value={formData.consultationFee} onChange={handleChange} />
-                  </div>
+                  <FormField form={form} name="yearsOfExperience" label={t('register.yearsExperience')} optional>
+                    {p => <input {...p} type="number" inputMode="numeric" min="0" max="60" placeholder="5" value={formData.yearsOfExperience} onChange={handleChange} enterKeyHint="next" />}
+                  </FormField>
+                  <FormField form={form} name="consultationFee" label={t('register.consultationFee')} optional>
+                    {p => <input {...p} type="number" inputMode="decimal" min="0" placeholder="500" value={formData.consultationFee} onChange={handleChange} enterKeyHint="next" />}
+                  </FormField>
                 </div>
-                <div className="form-group">
-                  <label htmlFor="reg-clinic">Clinic / Practice Name</label>
-                  <input id="reg-clinic" type="text" name="clinicName" placeholder="City Animal Clinic" value={formData.clinicName} onChange={handleChange} />
-                </div>
-                <div className="form-group">
-                  <label htmlFor="reg-specializations">Specializations <span className="si-dc842080">(comma separated)</span></label>
-                  <input id="reg-specializations" type="text" name="specializations" placeholder="Small Animals, Surgery, Dentistry" value={formData.specializations} onChange={handleChange} />
-                </div>
-                <div className="form-group">
-                  <label htmlFor="reg-qualifications">Qualifications <span className="si-dc842080">(comma separated)</span></label>
-                  <input id="reg-qualifications" type="text" name="qualifications" placeholder="BVSc, MVSc, PhD" value={formData.qualifications} onChange={handleChange} />
-                </div>
+                <FormField form={form} name="clinicName" label={t('register.clinicName')} optional>
+                  {p => <input {...p} type="text" placeholder="City Animal Clinic" value={formData.clinicName} onChange={handleChange} autoComplete="organization" enterKeyHint="next" />}
+                </FormField>
+                <FormField form={form} name="specializations" label={<>{t('register.specializations')} <span className="si-dc842080">({t('register.commaSeparated')})</span></>} optional>
+                  {p => <input {...p} type="text" placeholder="Small Animals, Surgery, Dentistry" value={formData.specializations} onChange={handleChange} enterKeyHint="next" />}
+                </FormField>
+                <FormField form={form} name="qualifications" label={<>{t('register.qualifications')} <span className="si-dc842080">({t('register.commaSeparated')})</span></>} optional>
+                  {p => <input {...p} type="text" placeholder="BVSc, MVSc, PhD" value={formData.qualifications} onChange={handleChange} enterKeyHint="next" />}
+                </FormField>
               </div>
             )}
 
-            {/* Password row */}
+            {/* Password row: the rules tick off live under the first field; paste and password managers work */}
             <div className="form-row">
-              <div className="form-group">
-                <label htmlFor="reg-password">{t('register.password')}</label>
-                <PasswordInput id="reg-password" name="password" placeholder="Min 8 chars, A-Z, a-z, 0-9" value={formData.password} onChange={handleChange} required autoComplete="new-password" />
-              </div>
-              <div className="form-group">
-                <label htmlFor="reg-confirmPassword">{t('register.confirmPassword')}</label>
-                <PasswordInput id="reg-confirmPassword" name="confirmPassword" placeholder="Re-enter password" value={formData.confirmPassword} onChange={handleChange} required autoComplete="new-password" />
-              </div>
-            </div>
-
-            {/* §17.2: policy acknowledgement - required before account creation */}
-            <label className="si-98a162b5">
-              <input
-                type="checkbox"
-                checked={acceptTerms}
-                onChange={(e) => setAcceptTerms(e.target.checked)}
-                className="si-539810b1"
-                aria-required="true"
-              />
-              <span>
-                {t('register.acceptPrefix')}{' '}
-                <a href="/policies/terms" target="_blank" rel="noopener noreferrer">{t('register.termsLink')}</a>
-                {' '}{t('register.acceptAnd')}{' '}
-                <a href="/policies/privacy" target="_blank" rel="noopener noreferrer">{t('register.privacyLink')}</a>
-                {isVet && (
+              <FormField form={form} name="password" label={t('register.password')} required>
+                {p => (
                   <>
-                    {' '}{t('register.acceptAnd')}{' '}
-                    <a href="/policies/doctor_agreement" target="_blank" rel="noopener noreferrer">{t('register.doctorAgreementLink')}</a>
+                    <PasswordInput {...p} value={formData.password} onChange={handleChange} autoComplete="new-password" enterKeyHint="next" />
+                    <PasswordChecklist value={formData.password} />
                   </>
                 )}
-              </span>
-            </label>
+              </FormField>
+              <FormField form={form} name="confirmPassword" label={t('register.confirmPassword')} required>
+                {p => <PasswordInput {...p} placeholder={t('register.confirmPasswordPlaceholder')} value={formData.confirmPassword} onChange={handleChange} autoComplete="new-password" enterKeyHint="done" />}
+              </FormField>
+            </div>
 
-            <button type="submit" className="btn btn-primary register-submit" disabled={loading || !acceptTerms} aria-busy={loading}>
-              {loading
-                ? <span className="btn-loading"><span className="spinner" aria-hidden="true" /> {t('register.creatingAccount')}</span>
-                : isPendingRole ? 'Submit for Review' : t('register.createAccountBtn')
-              }
-            </button>
+            {/* §17.2: policy acknowledgement - required before account creation; checked on submit like every field */}
+            <FormField
+              form={form}
+              name="terms"
+              variant="check"
+              required
+              label={(
+                <>
+                  {t('register.acceptPrefix')}{' '}
+                  <a href="/policies/terms" target="_blank" rel="noopener noreferrer">{t('register.termsLink')}</a>
+                  {' '}{t('register.acceptAnd')}{' '}
+                  <a href="/policies/privacy" target="_blank" rel="noopener noreferrer">{t('register.privacyLink')}</a>
+                  {isVet && (
+                    <>
+                      {' '}{t('register.acceptAnd')}{' '}
+                      <a href="/policies/doctor_agreement" target="_blank" rel="noopener noreferrer">{t('register.doctorAgreementLink')}</a>
+                    </>
+                  )}
+                </>
+              )}
+            >
+              {p => <input {...p} type="checkbox" checked={acceptTerms} onChange={(e) => setAcceptTerms(e.target.checked)} />}
+            </FormField>
+
+            {/* The button is never dead: pressing it with something missing says exactly what (FRM-001). */}
+            <FormErrorSummary form={form} />
+            {message && (
+              <div
+                ref={messageRef}
+                className={`message ${messageType === 'pending' ? 'info' : messageType === 'success' ? 'success' : 'error'}`}
+                role={messageType === 'error' ? 'alert' : 'status'}
+              >
+                {message}
+              </div>
+            )}
+
+            <div className="ff-actions">
+              <button type="submit" className="btn btn-primary register-submit" disabled={loading} aria-busy={loading}>
+                {loading
+                  ? <span className="btn-loading"><span className="spinner" aria-hidden="true" /> {t('register.creatingAccount')}</span>
+                  : isPendingRole ? t('register.submitForReview') : t('register.createAccountBtn')
+                }
+              </button>
+            </div>
           </form>
 
           <div className="register-footer">
-            <span>By creating an account you agree to our Terms of Service</span>
+            <span>{t('register.termsNote')}</span>
           </div>
         </div>
       </div>

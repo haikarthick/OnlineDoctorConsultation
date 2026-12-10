@@ -6,6 +6,7 @@ import { DateQuick, localIsoDate } from '../mobile/DateQuick'
 import { userMessage } from '../../utils/userMessage'
 import { correctionError } from '../recordCorrections/correctionMessage'
 import type { PassportAnimal, PassportDose } from './vaccinationPassportShared'
+import { useFormErrors, FormField, required, minLength, chosen, type FormSchema } from '../../forms'
 import './VaccinePlanPanel.css'
 
 interface Protocol { id: string; name: string; disease?: string }
@@ -65,6 +66,12 @@ export function VaccinePlanPanel({ animal, onChanged }: Props) {
     return () => { live = false }
   }, [animal.species])
   const choices = protocols.filter(p => !assigned.has(p.id))
+  const planLabel = t('vaccinePlan.addLabel')
+  const waiveLabel = t('recordCorrections.waiveReason')
+  const dateLabel = t('vaccinePlan.dateGiven')
+  const planForm = useFormErrors({ plan: { label: planLabel, id: `vp-plan-${animal.animalId}`, rules: [chosen(planLabel)] } } as FormSchema, { plan: choice })
+  const waiveForm = useFormErrors({ reason: { label: waiveLabel, rules: [required(waiveLabel), minLength(waiveLabel, 3)] } } as FormSchema, { reason: waiveReason })
+  const doseForm = useFormErrors({ date: { label: dateLabel, rules: [required(dateLabel)] } } as FormSchema, { date })
 
   const run = async (fn: () => Promise<unknown>, okText: string) => {
     if (busy) return
@@ -74,10 +81,10 @@ export function VaccinePlanPanel({ animal, onChanged }: Props) {
     finally { setBusy(false) }
   }
 
-  const addPlan = () => run(async () => { await apiService.assignVaccineProtocol(animal.animalId, { protocolId: choice }); setChoice('') }, t('vaccinePlan.planAdded'))
+  const addPlan = () => planForm.validate() ? run(async () => { await apiService.assignVaccineProtocol(animal.animalId, { protocolId: choice }); setChoice('') }, t('vaccinePlan.planAdded')) : undefined
 
   const giveDose = () => {
-    if (!giving) return
+    if (!giving || !doseForm.validate()) return
     const { dose, protocolName } = giving
     return run(async () => {
       let recordId = savedEntry.current[dose.scheduleId]
@@ -94,7 +101,7 @@ export function VaccinePlanPanel({ animal, onChanged }: Props) {
 
   const followed = animal.protocols.filter(p => !p.waived)
   const waivePlan = async () => {
-    if (!waiving || busy || waiveReason.trim().length < 3) return
+    if (!waiving || busy || !waiveForm.validate()) return
     setBusy(true); setWaiveError('')
     try {
       await apiService.waiveVaccineProtocol(animal.animalId, waiving.protocolId, waiveReason.trim())
@@ -132,15 +139,18 @@ export function VaccinePlanPanel({ animal, onChanged }: Props) {
       )}
 
       <div className="vp-plan-add">
-        <label htmlFor={`vp-plan-${animal.animalId}`}>{t('vaccinePlan.addLabel')}</label>
         {choices.length === 0 ? <p className="vp-plan-muted">{t('vaccinePlan.nothingToAdd')}</p> : (
-          <div className="vp-plan-row">
-            <select id={`vp-plan-${animal.animalId}`} value={choice} onChange={e => setChoice(e.target.value)}>
-              <option value="">{t('vaccinePlan.choose')}</option>
-              {choices.map(p => <option key={p.id} value={p.id}>{p.name}{p.disease ? ` (${p.disease})` : ''}</option>)}
-            </select>
-            <button type="button" className="module-btn primary" disabled={busy || !choice} onClick={addPlan}>{t('vaccinePlan.add')}</button>
-          </div>
+          <FormField form={planForm} name="plan" label={planLabel} required>
+            {p => (
+              <div className="vp-plan-row">
+                <select {...p} value={choice} onChange={e => setChoice(e.target.value)}>
+                  <option value="">{t('vaccinePlan.choose')}</option>
+                  {choices.map(pr => <option key={pr.id} value={pr.id}>{pr.name}{pr.disease ? ` (${pr.disease})` : ''}</option>)}
+                </select>
+                <button type="button" className="module-btn primary" disabled={busy} onClick={addPlan}>{t('vaccinePlan.add')}</button>
+              </div>
+            )}
+          </FormField>
         )}
       </div>
 
@@ -148,12 +158,12 @@ export function VaccinePlanPanel({ animal, onChanged }: Props) {
         <div className="vp-plan-sheet">
           <p className="vp-plan-muted">{t('recordCorrections.waiveExplain')}</p>
           {waiveError && <div className="vp-plan-error" role="alert">{waiveError}</div>}
-          <label>{t('recordCorrections.waiveReason')}
-            <textarea value={waiveReason} onChange={e => setWaiveReason(e.target.value)} maxLength={500} placeholder={t('recordCorrections.waiveReasonPlaceholder')} />
-          </label>
+          <FormField form={waiveForm} name="reason" label={waiveLabel} required>
+            {p => <textarea {...p} value={waiveReason} onChange={e => setWaiveReason(e.target.value)} maxLength={500} placeholder={t('recordCorrections.waiveReasonPlaceholder')} />}
+          </FormField>
           <div className="record-sheet-actions">
             <button type="button" className="module-btn" onClick={() => setWaiving(null)}>{t('common.cancel')}</button>
-            <button type="button" className="module-btn primary" disabled={busy || waiveReason.trim().length < 3} onClick={waivePlan}>{busy ? t('recordCorrections.saving') : t('recordCorrections.waiveConfirm')}</button>
+            <button type="button" className="module-btn primary" disabled={busy} onClick={waivePlan}>{busy ? t('recordCorrections.saving') : t('recordCorrections.waiveConfirm')}</button>
           </div>
         </div>
       </BottomSheet>
@@ -162,13 +172,19 @@ export function VaccinePlanPanel({ animal, onChanged }: Props) {
         {giving && (
           <div className="vp-plan-sheet">
             <p><strong>{giving.protocolName}</strong> · {t('vaccinationPassport.dose')} #{giving.dose.doseNumber}</p>
-            <DateQuick label={t('vaccinePlan.dateGiven')} value={date} onChange={setDate} />
+            <FormField form={doseForm} name="date" labelClassName="ff-sr" label={dateLabel} required>
+              {({ id, 'aria-invalid': ai, 'aria-describedby': ad }) => (
+                <div id={id} tabIndex={-1} aria-invalid={ai} aria-describedby={ad}>
+                  <DateQuick label={dateLabel} value={date} onChange={setDate} />
+                </div>
+              )}
+            </FormField>
             <label>{t('vaccinePlan.batchNumber')}
               <input value={batch} onChange={e => setBatch(e.target.value)} autoComplete="off" />
             </label>
             <div className="record-sheet-actions">
               <button type="button" className="module-btn" onClick={() => setGiving(null)}>{t('common.cancel')}</button>
-              <button type="button" className="module-btn primary" disabled={busy || !date} onClick={giveDose}>{busy ? t('vaccinePlan.saving') : t('vaccinePlan.saveDose')}</button>
+              <button type="button" className="module-btn primary" disabled={busy} onClick={giveDose}>{busy ? t('vaccinePlan.saving') : t('vaccinePlan.saveDose')}</button>
             </div>
           </div>
         )}

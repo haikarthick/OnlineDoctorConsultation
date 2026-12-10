@@ -1,3 +1,4 @@
+import { recordHospitalPatient } from './hospitalPatients';
 import { v4 as uuidv4 } from 'uuid';
 import database from '../utils/database';
 import { DatabaseError, NotFoundError, ForbiddenError, ConflictError, ValidationError } from '../utils/errors';
@@ -415,11 +416,11 @@ export class VetHospitalService {
        WHERE h.id = $1`,
       [id]
     );
-    if (!result.rows[0]) throw new NotFoundError('Vet hospital', id);
+    if (!result.rows[0]) throw new NotFoundError('Vet hospital', id, 'HSP_NOT_FOUND');
     const hospital = this.mapHospitalRow(result.rows[0]);
     if (hospital.isNetworkBranch && requestingUserRole !== 'admin') {
       const isMember = requestingUserId ? await this.isNetworkMemberOfHospital(requestingUserId, id) : false;
-      if (!isMember) throw new NotFoundError('Vet hospital', id);
+      if (!isMember) throw new NotFoundError('Vet hospital', id, 'HSP_NOT_FOUND');
     }
     return hospital;
   }
@@ -549,7 +550,7 @@ export class VetHospitalService {
       `UPDATE vet_hospitals SET ${fields.join(', ')} WHERE id = $${idx} RETURNING *`,
       params
     );
-    if (!result.rows[0]) throw new NotFoundError('Vet hospital not found');
+    if (!result.rows[0]) throw new NotFoundError('Vet hospital not found', undefined, 'HSP_NOT_FOUND');
     return this.mapHospitalRow(result.rows[0]);
   }
 
@@ -562,7 +563,7 @@ export class VetHospitalService {
       `UPDATE vet_hospitals SET is_verified = $1, updated_at = NOW() WHERE id = $2 RETURNING *`,
       [verified, id]
     );
-    if (!result.rows[0]) throw new NotFoundError('Vet hospital not found');
+    if (!result.rows[0]) throw new NotFoundError('Vet hospital not found', undefined, 'HSP_NOT_FOUND');
     return this.mapHospitalRow(result.rows[0]);
   }
 
@@ -638,17 +639,17 @@ export class VetHospitalService {
       `UPDATE hospital_doctors SET ${fields.join(', ')} WHERE hospital_id = $${idx} AND doctor_id = $${idx + 1} RETURNING *`,
       params
     );
-    if (!result.rows[0]) throw new NotFoundError('Doctor not found in hospital');
+    if (!result.rows[0]) throw new NotFoundError('Doctor not found in hospital', undefined, 'HSP_DOCTOR_NOT_FOUND');
     return this.mapDoctorRow(result.rows[0]);
   }
 
   async listDoctors(hospitalId: string, requestingUserId?: string, requestingUserRole?: string): Promise<HospitalDoctor[]> {
     if (requestingUserRole !== 'admin') {
       const hospRes = await database.query(`SELECT is_network_branch FROM vet_hospitals WHERE id = $1`, [hospitalId]);
-      if (!hospRes.rows[0]) throw new NotFoundError('Vet hospital', hospitalId);
+      if (!hospRes.rows[0]) throw new NotFoundError('Vet hospital', hospitalId, 'HSP_NOT_FOUND');
       if (hospRes.rows[0].is_network_branch) {
         const isMember = requestingUserId ? await this.isNetworkMemberOfHospital(requestingUserId, hospitalId) : false;
-        if (!isMember) throw new NotFoundError('Vet hospital', hospitalId);
+        if (!isMember) throw new NotFoundError('Vet hospital', hospitalId, 'HSP_NOT_FOUND');
       }
     }
     const result = await database.query(
@@ -708,10 +709,10 @@ export class VetHospitalService {
   async listDepartments(hospitalId: string, requestingUserId?: string, requestingUserRole?: string): Promise<HospitalDepartment[]> {
     if (requestingUserRole !== 'admin') {
       const hospRes = await database.query(`SELECT is_network_branch FROM vet_hospitals WHERE id = $1`, [hospitalId]);
-      if (!hospRes.rows[0]) throw new NotFoundError('Vet hospital', hospitalId);
+      if (!hospRes.rows[0]) throw new NotFoundError('Vet hospital', hospitalId, 'HSP_NOT_FOUND');
       if (hospRes.rows[0].is_network_branch) {
         const isMember = requestingUserId ? await this.isNetworkMemberOfHospital(requestingUserId, hospitalId) : false;
-        if (!isMember) throw new NotFoundError('Vet hospital', hospitalId);
+        if (!isMember) throw new NotFoundError('Vet hospital', hospitalId, 'HSP_NOT_FOUND');
       }
     }
     const result = await database.query(
@@ -747,7 +748,7 @@ export class VetHospitalService {
     const result = await database.query(
       `UPDATE hospital_departments SET ${fields.join(', ')} WHERE id = $${idx} RETURNING *`, params
     );
-    if (!result.rows[0]) throw new NotFoundError('Department not found');
+    if (!result.rows[0]) throw new NotFoundError('Department not found', undefined, 'HSP_DEPARTMENT_NOT_FOUND');
     return this.mapDeptRow(result.rows[0]);
   }
 
@@ -776,10 +777,10 @@ export class VetHospitalService {
   async listServices(hospitalId: string, requestingUserId?: string, requestingUserRole?: string): Promise<HospitalService[]> {
     if (requestingUserRole !== 'admin') {
       const hospRes = await database.query(`SELECT is_network_branch FROM vet_hospitals WHERE id = $1`, [hospitalId]);
-      if (!hospRes.rows[0]) throw new NotFoundError('Vet hospital', hospitalId);
+      if (!hospRes.rows[0]) throw new NotFoundError('Vet hospital', hospitalId, 'HSP_NOT_FOUND');
       if (hospRes.rows[0].is_network_branch) {
         const isMember = requestingUserId ? await this.isNetworkMemberOfHospital(requestingUserId, hospitalId) : false;
-        if (!isMember) throw new NotFoundError('Vet hospital', hospitalId);
+        if (!isMember) throw new NotFoundError('Vet hospital', hospitalId, 'HSP_NOT_FOUND');
       }
     }
     const result = await database.query(
@@ -811,7 +812,7 @@ export class VetHospitalService {
     const result = await database.query(
       `UPDATE hospital_services SET ${fields.join(', ')} WHERE id = $${idx} RETURNING *`, params
     );
-    if (!result.rows[0]) throw new NotFoundError('Service not found');
+    if (!result.rows[0]) throw new NotFoundError('Service not found', undefined, 'HSP_SERVICE_NOT_FOUND');
     return this.mapServiceRow(result.rows[0]);
   }
 
@@ -940,7 +941,7 @@ export class VetHospitalService {
       [hospitalId, data.email.toLowerCase()]
     );
     if (existing.rows.length > 0) {
-      throw new ConflictError('An active invite already exists for this email');
+      throw new ConflictError('An active invite already exists for this email', undefined, 'INV_WAITING');
     }
 
     // Check if user already exists and is already linked to this hospital
@@ -950,7 +951,7 @@ export class VetHospitalService {
       [data.email.toLowerCase(), hospitalId]
     );
     if (existingUser.rows.length > 0) {
-      throw new ConflictError('This user is already a doctor at this hospital');
+      throw new ConflictError('This user is already a doctor at this hospital', undefined, 'HSP_ALREADY_DOCTOR');
     }
 
     const token = uuidv4() + '-' + uuidv4(); // long unique token
@@ -1009,7 +1010,7 @@ export class VetHospitalService {
        WHERE id = $1 AND hospital_id = $2 AND status = 'pending'`,
       [inviteId, hospitalId]
     );
-    if (result.rowCount === 0) throw new NotFoundError('Invite not found or already processed');
+    if (result.rowCount === 0) throw new NotFoundError('Invite not found or already processed', undefined, 'INV_NOT_FOUND');
   }
 
   async getInviteByToken(token: string): Promise<any> {
@@ -1021,12 +1022,12 @@ export class VetHospitalService {
        WHERE hi.invite_token = $1`,
       [token]
     );
-    if (result.rows.length === 0) throw new NotFoundError('Invalid invitation link');
+    if (result.rows.length === 0) throw new NotFoundError('Invalid invitation link', undefined, 'HSP_INVITE_INVALID');
     const invite = result.rows[0];
-    if (invite.status !== 'pending') throw new ConflictError(`This invitation has already been ${invite.status}`);
+    if (invite.status !== 'pending') throw new ConflictError(`This invitation has already been ${invite.status}`, undefined, 'HSP_INVITE_USED');
     if (new Date(invite.expires_at) < new Date()) {
       await database.query(`UPDATE hospital_invites SET status = 'expired' WHERE id = $1`, [invite.id]);
-      throw new ConflictError('This invitation has expired');
+      throw new ConflictError('This invitation has expired', undefined, 'HSP_INVITE_EXPIRED');
     }
     return invite;
   }
@@ -1158,6 +1159,8 @@ export class VetHospitalService {
         ]
       );
       const animalId = animalRes.rows[0].id;
+      // The hospital registered this animal itself: it stays this hospital's patient (desk search, check-in, admission).
+      await recordHospitalPatient(data.hospitalId, animalId, data.registeredBy || null, 'walk_in');
 
       logger.info('Walk-in patient registered (standalone)', { animalId, hospitalId: data.hospitalId });
       return { ownerId: ownerId!, animalId };

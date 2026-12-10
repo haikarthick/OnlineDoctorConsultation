@@ -5,7 +5,9 @@ import { useSaveAction } from '../../hooks/useSaveAction'
 import { ChipSelect } from '../mobile/ChipSelect'
 import { NumberStepper, parseStepperValue } from '../mobile/NumberStepper'
 import { SaveState } from '../mobile/SaveState'
-import { bcsScaleFor, type MissingFact, type NutritionModel } from './nutritionShared'
+import { bcsChoices, bcsScaleFor, type MissingFact, type NutritionModel } from './nutritionShared'
+import { businessToday } from '../../utils/businessDate'
+import { useFormErrors, FormField, type FormSchema } from '../../forms'
 
 interface Props {
   animalId: string
@@ -42,7 +44,9 @@ export const MissingFactsCard: React.FC<Props> = ({ animalId, model, missing, on
   }, t('nutrition.errors.saveFacts'))
 
   const answered = missing.some(m => (m.key === 'weight' ? parseStepperValue(values.weight || '') !== null : !!values[m.key]))
-  const today = new Date().toISOString().slice(0, 10)
+  const today = businessToday()
+  const factsSchema: FormSchema = { any: { label: t('nutrition.facts.title'), rules: [(_v, all) => (all.answered === 'true' ? null : { key: 'nutrition.facts.needOne' })] } }
+  const factsForm = useFormErrors(factsSchema, { any: 'x', answered: String(answered) })
 
   const field = (m: MissingFact) => {
     const label = `${t(`nutrition.facts.${m.key}`)}${m.required ? '' : ` ${t('nutrition.facts.optional')}`}`
@@ -74,8 +78,8 @@ export const MissingFactsCard: React.FC<Props> = ({ animalId, model, missing, on
         return (
           <div key={m.key}>
             <ChipSelect label={label} value={values.bodyCondition || ''} onChange={v => set('bodyCondition', v)}
-              options={Array.from({ length: scale }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }))} />
-            <p className="nutri-hint">{t(scale === 9 ? 'nutrition.body.bcsGuide9' : 'nutrition.body.bcsGuide5')}</p>
+              options={bcsChoices(scale).map(v => ({ value: String(v), label: String(v) }))} />
+            <p className="nutri-hint">{t(scale === 9 ? (model === 'equine_dm' ? 'nutrition.body.bcsGuideEquine' : 'nutrition.body.bcsGuide9') : 'nutrition.body.bcsGuide5')}</p>
           </div>
         )
       default:
@@ -88,10 +92,14 @@ export const MissingFactsCard: React.FC<Props> = ({ animalId, model, missing, on
     <section className={`nutri-card ${hasRequired ? 'is-needed' : ''}`} aria-label={t('nutrition.facts.title')}>
       <h3 className="nutri-card-title">{hasRequired ? t('nutrition.facts.titleRequired') : t('nutrition.facts.title')}</h3>
       <p className="nutri-hint">{t('nutrition.facts.why')}</p>
-      <div className="nutri-form">{missing.map(field)}</div>
+      <FormField form={factsForm} name="any" labelClassName="ff-sr" label={t('nutrition.facts.title')}>
+        {({ id, 'aria-invalid': ai, 'aria-describedby': ad }) => (
+          <div id={id} tabIndex={-1} aria-invalid={ai} aria-describedby={ad} className="nutri-form">{missing.map(field)}</div>
+        )}
+      </FormField>
       <SaveState status={save.status} error={save.error} offline={save.offline} onRetry={save.retry} savedMessage={t('nutrition.facts.saved')} />
-      <button type="button" className="btn btn-primary nutri-wide-btn" disabled={!answered || save.status === 'saving'}
-        onClick={async () => { if (await save.run()) { setValues({}); onSaved() } }}>
+      <button type="button" className="btn btn-primary nutri-wide-btn" disabled={save.status === 'saving'}
+        onClick={async () => { if (!factsForm.validate({ any: 'x', answered: String(answered) })) return; if (await save.run()) { setValues({}); onSaved() } }}>
         {t('nutrition.facts.save')}
       </button>
     </section>

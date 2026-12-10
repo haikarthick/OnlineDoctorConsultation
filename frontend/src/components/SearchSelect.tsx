@@ -17,6 +17,8 @@ interface SearchSelectProps {
   required?: boolean
   disabled?: boolean
   className?: string
+  /** id, blur and aria attributes from a FormField (shared forms pattern). */
+  fieldProps?: React.InputHTMLAttributes<HTMLInputElement>
 }
 
 const SearchSelect: React.FC<SearchSelectProps> = ({
@@ -30,6 +32,7 @@ const SearchSelect: React.FC<SearchSelectProps> = ({
   required = false,
   disabled = false,
   className,
+  fieldProps,
 }) => {
   const [inputText, setInputText] = useState('')
   const [options, setOptions] = useState<SearchSelectOption[]>([])
@@ -122,6 +125,7 @@ const SearchSelect: React.FC<SearchSelectProps> = ({
     <div ref={containerRef} style={{ position: 'relative', width: '100%' }} className={className}>
       <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
         <input
+          {...fieldProps}
           type="text"
           value={inputText}
           onChange={handleInputChange}

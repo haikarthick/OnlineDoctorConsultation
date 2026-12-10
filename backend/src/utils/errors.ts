@@ -23,8 +23,9 @@ export class AppError extends Error {
 }
 
 export class ValidationError extends AppError {
-  constructor(message: string, details?: Record<string, any>) {
-    super(400, message, 'VALIDATION_ERROR', details);
+  /** With a `code` the app says it in the person's language (serverMessages.<code>), filling `params`; without one the sentence is shown as is. */
+  constructor(message: string, details?: Record<string, any>, code?: string, params?: Record<string, string | number | boolean | null>) {
+    super(400, message, code ?? 'VALIDATION_ERROR', details, params);
     Object.setPrototypeOf(this, ValidationError.prototype);
   }
 }
@@ -58,9 +59,9 @@ export class WithdrawalConfirmError extends AppError {
 }
 
 export class NotFoundError extends AppError {
-  constructor(resource: string, id?: string | number) {
+  constructor(resource: string, id?: string | number, code?: string) {
     const message = id ? `${resource} with id ${id} not found` : `${resource} not found`;
-    super(404, message, 'NOT_FOUND', { resource, id });
+    super(404, message, code ?? 'NOT_FOUND', { resource, id });
     Object.setPrototypeOf(this, NotFoundError.prototype);
   }
 }
@@ -73,15 +74,16 @@ export class UnauthorizedError extends AppError {
 }
 
 export class ForbiddenError extends AppError {
-  constructor(message: string = 'Access forbidden') {
-    super(403, message, 'FORBIDDEN');
+  /** `code` lets the app say the refusal in the person's language (serverMessages.<code>); `params` are the values it names. */
+  constructor(message: string = 'Access forbidden', code: string = 'FORBIDDEN', params?: Record<string, string | number | boolean | null>) {
+    super(403, message, code, undefined, params);
     Object.setPrototypeOf(this, ForbiddenError.prototype);
   }
 }
 
 export class ConflictError extends AppError {
-  constructor(message: string, details?: Record<string, any>) {
-    super(409, message, 'CONFLICT', details);
+  constructor(message: string, details?: Record<string, any>, code?: string, params?: Record<string, string | number | boolean | null>) {
+    super(409, message, code ?? 'CONFLICT', details, params);
     Object.setPrototypeOf(this, ConflictError.prototype);
   }
 }

@@ -1,6 +1,7 @@
 import React from 'react'
 import { useTranslation } from 'react-i18next'
 import { VetProfile } from '../../types'
+import { useFormErrors, FormField, required, type FormSchema } from '../../forms'
 
 interface Step1SelectDoctorProps {
   vets: VetProfile[]
@@ -12,10 +13,15 @@ interface Step1SelectDoctorProps {
 
 const Step1SelectDoctor: React.FC<Step1SelectDoctorProps> = ({ vets, selectedVet, onSelectVet, onContinue, formatCurrency }) => {
   const { t } = useTranslation()
+  const vetLabel = t('bookConsultation.selectVet')
+  const schema: FormSchema = { vet: { label: vetLabel, rules: [required(vetLabel)] } }
+  const form = useFormErrors(schema, { vet: selectedVet?.id ?? '' })
   return (
     <div>
-      <h2 className="si-7e63ec4f">{t('bookConsultation.selectVet')}</h2>
-      <div className="vet-grid">
+      <h2 className="si-7e63ec4f">{vetLabel}</h2>
+      <FormField form={form} name="vet" labelClassName="ff-sr" label={vetLabel} required>
+      {({ id, 'aria-invalid': ai, 'aria-describedby': ad }) => (
+      <div id={id} tabIndex={-1} aria-invalid={ai} aria-describedby={ad} className="vet-grid">
         {vets.map(vet => (
           <div
             key={vet.id}
@@ -31,6 +37,8 @@ const Step1SelectDoctor: React.FC<Step1SelectDoctorProps> = ({ vets, selectedVet
           </div>
         ))}
       </div>
+      )}
+      </FormField>
       {vets.length === 0 && (
         <div className="empty-state">
           <div className="empty-icon">👨‍⚕️</div>
@@ -41,8 +49,7 @@ const Step1SelectDoctor: React.FC<Step1SelectDoctorProps> = ({ vets, selectedVet
       <div className="si-07572340">
         <button
           className="btn btn-primary btn-lg"
-          disabled={!selectedVet}
-          onClick={onContinue}
+          onClick={() => { if (form.validate()) onContinue() }}
         >
           Continue →
         </button>

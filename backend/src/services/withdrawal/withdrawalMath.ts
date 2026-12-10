@@ -19,6 +19,8 @@ export interface CourseLine {
   lastDoseOn: string | null;
   milkDays: number;
   meatDays: number;
+  /** True when the line never recorded the label's days (an old prescription): it holds nothing back, and says so (WDR-056). */
+  labelDaysMissing?: boolean;
 }
 
 export interface WithdrawalItem {
@@ -31,6 +33,19 @@ export interface WithdrawalItem {
   /** Last day milk / eggs must be withheld, or null when the label gives none. */
   milkUntil: string | null;
   meatUntil: string | null;
+  labelDaysMissing: boolean;
+}
+
+/**
+ * Which withdrawal figures a product batch has to respect, by its product type (TRC-005). Eggs follow the milk / egg days.
+ * An unknown or mixed type (honey, other) is checked against both, so a new type is never silently unchecked.
+ */
+export function productHolds(productType: string | null | undefined): Array<'milk' | 'meat'> {
+  const t = String(productType || '').toLowerCase();
+  if (['milk', 'raw_milk', 'dairy', 'cheese', 'eggs'].includes(t)) return ['milk'];
+  if (['meat', 'fish', 'shrimp'].includes(t)) return ['meat'];
+  if (['wool', 'semen', 'embryo', 'feed', 'medicine'].includes(t)) return [];
+  return ['milk', 'meat'];
 }
 
 export function addDays(iso: string, days: number): string {
@@ -59,6 +74,7 @@ export function itemFor(line: CourseLine): WithdrawalItem {
     startedOn: line.startedOn.slice(0, 10), lastDose,
     milkUntil: line.milkDays > 0 ? addDays(lastDose, line.milkDays) : null,
     meatUntil: line.meatDays > 0 ? addDays(lastDose, line.meatDays) : null,
+    labelDaysMissing: line.labelDaysMissing === true,
   };
 }
 
@@ -83,6 +99,29 @@ export function summarise(items: WithdrawalItem[], today: string): WithdrawalSum
     milkUntil, meatUntil, milkActive: !!milkUntil, meatActive: !!meatUntil, active: !!milkUntil || !!meatUntil,
     items: live.sort((a, b) => b.startedOn.localeCompare(a.startedOn)),
   };
+}
+
+/** What one prescription line holds back, worked out once here for every reader (print, detail views, pharmacy) - WDR-070/071. */
+export interface LineWithdrawal {
+  /** The line gave label days (or an explicit "none"): print them. A pet line or a diet gives nothing. */
+  applies: boolean;
+  treatmentDays: number | null;
+  lastDose: string | null;
+  milkDays: number;
+  meatDays: number;
+  milkUntil: string | null;
+  meatUntil: string | null;
+}
+
+export function lineWithdrawal(line: any, startedOn: string, lastDoseOn: string | null): LineWithdrawal {
+  const kind = line?.kind || 'medicine';
+  const hasFigures = line && (line.withdrawalNone === true || (line.withdrawalMilkDays !== undefined && line.withdrawalMilkDays !== null) || (line.withdrawalMeatDays !== undefined && line.withdrawalMeatDays !== null));
+  const days = wholeDays(line?.treatmentDays);
+  if (!hasFigures || !(kind === 'medicine' || kind === 'medicated_feed')) {
+    return { applies: false, treatmentDays: days || null, lastDose: null, milkDays: 0, meatDays: 0, milkUntil: null, meatUntil: null };
+  }
+  const i = itemFor({ source: 'prescription', sourceId: '', medicine: String(line.name || ''), kind, startedOn, treatmentDays: days || 1, lastDoseOn, milkDays: wholeDays(line.withdrawalMilkDays), meatDays: wholeDays(line.withdrawalMeatDays) });
+  return { applies: true, treatmentDays: days || null, lastDose: i.lastDose, milkDays: wholeDays(line.withdrawalMilkDays), meatDays: wholeDays(line.withdrawalMeatDays), milkUntil: i.milkUntil, meatUntil: i.meatUntil };
 }
 
 /** A prescription line the vet must give withdrawal days for: a medicine or medicated feed (not a diet or supplement). */

@@ -5,10 +5,12 @@ import { useScrollToForm } from '../hooks/useScrollToForm'
 import { useAutoRefresh } from '../hooks/useAutoRefresh'
 import { Enterprise, HealthObservation, HealthDashboard } from '../types'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router-dom'
 import { useMasterData } from '../context/MasterDataContext'
 import SearchSelect, { SearchSelectOption } from '../components/SearchSelect'
 
 import { userMessage } from '../utils/userMessage'
+import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, numberBetween, positiveNumber, type FormSchema } from '../forms'
 import { appLocale } from '../utils/appLocale'
 const SEVERITY_COLORS: Record<string, string> = {
   low: '#22c55e', medium: '#eab308', high: '#f97316', critical: '#ef4444'
@@ -67,9 +69,19 @@ const HealthAnalytics: React.FC = () => {
   useEffect(() => { fetchData() }, [selectedEnterpriseId])
   useAutoRefresh('health-analytics', fetchData)
 
+  const schema: FormSchema = {
+    title: { label: t('healthAnalytics.titleLabel'), rules: [required(t('healthAnalytics.titleLabel'))] },
+    bodyTemperature: { label: t('healthAnalytics.form.bodyTemp'), rules: [numberBetween(t('healthAnalytics.form.bodyTemp'), 20, 50)] },
+    heartRate: { label: t('healthAnalytics.form.heartRate'), rules: [numberBetween(t('healthAnalytics.form.heartRate'), 1, 1000)] },
+    respiratoryRate: { label: t('healthAnalytics.form.respiratoryRate'), rules: [numberBetween(t('healthAnalytics.form.respiratoryRate'), 1, 500)] },
+    weightAtObservation: { label: t('healthAnalytics.form.weight'), rules: [positiveNumber(t('healthAnalytics.form.weight'))] },
+  }
+  const checks = useFormErrors(schema, formData)
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError(''); setSuccessMsg('')
+    if (!checks.validate()) return
     try {
       await apiService.createHealthObservation(selectedEnterpriseId, {
         enterpriseId: selectedEnterpriseId,
@@ -79,7 +91,7 @@ const HealthAnalytics: React.FC = () => {
         respiratoryRate: formData.respiratoryRate ? parseInt(formData.respiratoryRate) : undefined,
         weightAtObservation: formData.weightAtObservation ? parseFloat(formData.weightAtObservation) : undefined,
       })
-      setSuccessMsg('Observation recorded!')
+      setSuccessMsg(t('healthAnalytics.recorded'))
       setShowForm(false)
       setFormData({ animalId: '', observationType: 'general', severity: 'low', title: '', description: '', bodyTemperature: '', heartRate: '', respiratoryRate: '', weightAtObservation: '' })
       fetchData()
@@ -107,9 +119,9 @@ const HealthAnalytics: React.FC = () => {
       {successMsg && <div className="alert alert-success">{successMsg}</div>}
 
       <div className="enterprise-selector">
-        <label>Select Enterprise:</label>
+        <label>{t('healthAnalytics.selectEnterprise')}</label>
         <select value={selectedEnterpriseId} onChange={e => setSelectedEnterpriseId(e.target.value)}>
-          <option value="">-- Select --</option>
+          <option value="">{t('healthAnalytics.select')}</option>
           {enterprises.map(ent => <option key={ent.id} value={ent.id}>{ent.name}</option>)}
         </select>
       </div>
@@ -117,37 +129,37 @@ const HealthAnalytics: React.FC = () => {
       {selectedEnterpriseId && (
         <>
           <div className="tab-bar">
-            <button className={`tab-btn ${tab === 'dashboard' ? 'active' : ''}`} onClick={() => setTab('dashboard')}>📊 Dashboard</button>
-            <button className={`tab-btn ${tab === 'observations' ? 'active' : ''}`} onClick={() => setTab('observations')}>📋 Observations</button>
-            <button className="btn btn-primary" onClick={() => setShowForm(!showForm)}>+ New Observation</button>
+            <button className={`tab-btn ${tab === 'dashboard' ? 'active' : ''}`} onClick={() => setTab('dashboard')}>{t('healthAnalytics.tabs.dashboard')}</button>
+            <button className={`tab-btn ${tab === 'observations' ? 'active' : ''}`} onClick={() => setTab('observations')}>{t('healthAnalytics.tabs.observations')}</button>
+            <button className="btn btn-primary" onClick={() => setShowForm(!showForm)}>{t('healthAnalytics.newObservation')}</button>
           </div>
 
           {showForm && <div className="edit-form-overlay" onClick={() => { setShowForm(false) }} />}
           {showForm && (
             <div ref={formRef} className="edit-form-panel">
-            <form className="module-form" onSubmit={handleSubmit}>
-              <h3>Record Health Observation</h3>
+            <form className="module-form" onSubmit={handleSubmit} noValidate>
+              <RequiredLegend />
+              <h3>{t('healthAnalytics.form.title')}</h3>
               <div className="form-grid">
+                <FormField form={checks} name="title" label={t('healthAnalytics.titleLabel')} required>
+                  {p => <input {...p} value={formData.title} onChange={e => setFormData({ ...formData, title: e.target.value })} />}
+                </FormField>
                 <div className="form-group">
-                  <label>Title *</label>
-                  <input required value={formData.title} onChange={e => setFormData({ ...formData, title: e.target.value })} />
-                </div>
-                <div className="form-group">
-                  <label>Observation Type</label>
+                  <label>{t('healthAnalytics.form.type')}</label>
                   <select value={formData.observationType} onChange={e => setFormData({ ...formData, observationType: e.target.value })}>
-                    {['general', 'illness', 'injury', 'behavioral', 'reproductive', 'nutritional', 'mortality', 'lameness'].map(t => <option key={t} value={t}>{t.charAt(0).toUpperCase() + t.slice(1)}</option>)}
+                    {['general', 'illness', 'injury', 'behavioral', 'reproductive', 'nutritional', 'mortality', 'lameness'].map(ot => <option key={ot} value={ot}>{t(`healthAnalytics.types.${ot}`)}</option>)}
                   </select>
                 </div>
                 <div className="form-group">
-                  <label>Severity</label>
+                  <label>{t('healthAnalytics.form.severity')}</label>
                   <select value={formData.severity} onChange={e => setFormData({ ...formData, severity: e.target.value })}>
-                    {['low', 'medium', 'high', 'critical'].map(s => <option key={s} value={s}>{s.charAt(0).toUpperCase() + s.slice(1)}</option>)}
+                    {['low', 'medium', 'high', 'critical'].map(s => <option key={s} value={s}>{t(`healthAnalytics.severities.${s}`)}</option>)}
                   </select>
                 </div>
                 <div className="form-group">
-                  <label>Animal (optional)</label>
+                  <label>{t('healthAnalytics.animalOptional')}</label>
                   <SearchSelect
-                    placeholder="Search animal by name..."
+                    placeholder={t('healthAnalytics.searchAnimalPh')}
                     value={formData.animalId}
                     displayValue={animalLabel}
                     loadOnOpen={true}
@@ -165,27 +177,24 @@ const HealthAnalytics: React.FC = () => {
                     }}
                   />
                 </div>
-                <div className="form-group">
-                  <label>Body Temperature</label>
-                  <input type="number" inputMode="decimal" step="0.1" value={formData.bodyTemperature} onChange={e => setFormData({ ...formData, bodyTemperature: e.target.value })} />
-                </div>
-                <div className="form-group">
-                  <label>Heart Rate (bpm)</label>
-                  <input type="number" inputMode="decimal" value={formData.heartRate} onChange={e => setFormData({ ...formData, heartRate: e.target.value })} />
-                </div>
-                <div className="form-group">
-                  <label>Respiratory Rate</label>
-                  <input type="number" inputMode="decimal" value={formData.respiratoryRate} onChange={e => setFormData({ ...formData, respiratoryRate: e.target.value })} />
-                </div>
-                <div className="form-group">
-                  <label>Weight (kg)</label>
-                  <input type="number" inputMode="decimal" step="0.1" value={formData.weightAtObservation} onChange={e => setFormData({ ...formData, weightAtObservation: e.target.value })} />
-                </div>
+                <FormField form={checks} name="bodyTemperature" label={t('healthAnalytics.form.bodyTemp')}>
+                  {p => <input {...p} type="number" inputMode="decimal" step="0.1" value={formData.bodyTemperature} onChange={e => setFormData({ ...formData, bodyTemperature: e.target.value })} />}
+                </FormField>
+                <FormField form={checks} name="heartRate" label={t('healthAnalytics.form.heartRate')}>
+                  {p => <input {...p} type="number" inputMode="decimal" value={formData.heartRate} onChange={e => setFormData({ ...formData, heartRate: e.target.value })} />}
+                </FormField>
+                <FormField form={checks} name="respiratoryRate" label={t('healthAnalytics.form.respiratoryRate')}>
+                  {p => <input {...p} type="number" inputMode="decimal" value={formData.respiratoryRate} onChange={e => setFormData({ ...formData, respiratoryRate: e.target.value })} />}
+                </FormField>
+                <FormField form={checks} name="weightAtObservation" label={t('healthAnalytics.form.weight')}>
+                  {p => <input {...p} type="number" inputMode="decimal" step="0.1" value={formData.weightAtObservation} onChange={e => setFormData({ ...formData, weightAtObservation: e.target.value })} />}
+                </FormField>
               </div>
               <div className="form-group si-06af062a">
-                <label>Description</label>
+                <label>{t('healthAnalytics.form.description')}</label>
                 <textarea rows={3} value={formData.description} onChange={e => setFormData({ ...formData, description: e.target.value })} />
               </div>
+              <FormErrorSummary form={checks} />
               <div className="form-actions">
                 <button type="submit" className="btn btn-primary">{t('healthAnalytics.form.saveBtn')}</button>
                 <button type="button" className="btn btn-secondary" onClick={() => setShowForm(false)}>{t('common.cancel')}</button>
@@ -198,12 +207,12 @@ const HealthAnalytics: React.FC = () => {
             <div className="dashboard-grid">
               {/* Severity Distribution */}
               <div className="card">
-                <h3>Severity Distribution (90 days)</h3>
+                <h3>{t('healthAnalytics.charts.severityDistribution')}</h3>
                 <div className="stats-row">
                   {(dashboard.severityDistribution || []).map(s => (
                     <div key={s.severity} className="stat-item" style={{ borderLeft: `4px solid ${SEVERITY_COLORS[s.severity] || '#888'}` }}>
                       <span className="stat-value">{s.count}</span>
-                      <span className="stat-label">{s.severity}</span>
+                      <span className="stat-label">{t(`healthAnalytics.severities.${s.severity}`, { defaultValue: s.severity })}</span>
                     </div>
                   ))}
                 </div>
@@ -211,7 +220,7 @@ const HealthAnalytics: React.FC = () => {
 
               {/* Health Score Distribution */}
               <div className="card">
-                <h3>Health Score Distribution</h3>
+                <h3>{t('healthAnalytics.charts.healthScore')}</h3>
                 <div className="stats-row">
                   {(dashboard.healthScoreDistribution || []).map(s => (
                     <div key={s.range} className="stat-item">
@@ -224,7 +233,7 @@ const HealthAnalytics: React.FC = () => {
 
               {/* Weekly Timeline */}
               <div className="card">
-                <h3>Observation Timeline (12 weeks)</h3>
+                <h3>{t('healthAnalytics.charts.observationTimeline')}</h3>
                 <div className="mini-chart">
                   {(dashboard.observationTimeline || []).map((w, i) => (
                     <div key={i} className="chart-bar-wrapper">
@@ -245,8 +254,8 @@ const HealthAnalytics: React.FC = () => {
                       {dashboard.criticalObservations.map(o => (
                         <tr key={o.id}>
                           <td>{o.title}</td>
-                          <td>{o.observationType}</td>
-                          <td><span className="badge" style={{ background: SEVERITY_COLORS[o.severity] }}>{o.severity}</span></td>
+                          <td>{t(`healthAnalytics.types.${o.observationType}`, { defaultValue: o.observationType })}</td>
+                          <td><span className="badge" style={{ background: SEVERITY_COLORS[o.severity] }}>{t(`healthAnalytics.severities.${o.severity}`, { defaultValue: o.severity })}</span></td>
                           <td>{o.animalName || '-'}</td>
                           <td>{o.createdAt ? new Date(o.createdAt).toLocaleDateString(appLocale()) : '-'}</td>
                           <td>{!o.isResolved && <button className="btn btn-sm btn-success" onClick={() => handleResolve(o.id)}>{t('healthAnalytics.resolve')}</button>}</td>
@@ -274,10 +283,10 @@ const HealthAnalytics: React.FC = () => {
               <div className="card">
                 <h3>{t('healthAnalytics.charts.unresolvedByType')}</h3>
                 <div className="stats-row wrap">
-                  {(dashboard.unresolvedByType || []).map(t => (
-                    <div key={t.observation_type} className="stat-item">
-                      <span className="stat-value">{t.count}</span>
-                      <span className="stat-label">{t.observation_type}</span>
+                  {(dashboard.unresolvedByType || []).map(u => (
+                    <div key={u.observation_type} className="stat-item">
+                      <span className="stat-value">{u.count}</span>
+                      <span className="stat-label">{t(`healthAnalytics.types.${u.observation_type}`, { defaultValue: u.observation_type })}</span>
                     </div>
                   ))}
                 </div>
@@ -293,8 +302,8 @@ const HealthAnalytics: React.FC = () => {
                     {observations.map(o => (
                       <tr key={o.id}>
                         <td>{o.title}</td>
-                        <td>{o.observationType}</td>
-                        <td><span className="badge" style={{ background: SEVERITY_COLORS[o.severity] }}>{o.severity}</span></td>
+                        <td>{t(`healthAnalytics.types.${o.observationType}`, { defaultValue: o.observationType })}{o.observationType === 'nutritional' && o.animalId && <> · <Link to={`/nutrition?animal=${o.animalId}`}>{t('healthAnalytics.openNutrition')}</Link></>}</td>
+                        <td><span className="badge" style={{ background: SEVERITY_COLORS[o.severity] }}>{t(`healthAnalytics.severities.${o.severity}`, { defaultValue: o.severity })}</span></td>
                         <td>{o.animalName || '-'}</td>
                         <td>{o.isResolved ? t('healthAnalytics.headers.resolved') : t('healthAnalytics.headers.open')}</td>
                         <td>{o.createdAt ? new Date(o.createdAt).toLocaleDateString(appLocale()) : '-'}</td>

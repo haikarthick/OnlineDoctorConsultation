@@ -60,9 +60,9 @@ class RecordCorrectionService {
 
   async addAddendum(recordId: string, actor: Actor, note: string): Promise<any> {
     const text = (note || '').trim();
-    if (text.length < 3) throw new ValidationError('Write the correction before saving it.');
+    if (text.length < 3) throw new ValidationError('Write the correction before saving it.', undefined, 'MD_CORRECTION_EMPTY');
     const exists = await database.query(`SELECT 1 FROM medical_records WHERE id = $1`, [recordId]);
-    if (!exists.rows.length) throw new NotFoundError('Record', recordId);
+    if (!exists.rows.length) throw new NotFoundError('Record', recordId, 'MD_RECORD_NOT_FOUND');
     const name = await actorName(actor.userId);
     const id = uuidv4();
     await database.query(
@@ -81,12 +81,12 @@ class RecordCorrectionService {
   async markMistake(table: MistakeTable, id: string, actor: Actor, reason: string): Promise<any> {
     const meta = MISTAKE_META[table];
     const why = (reason || '').trim();
-    if (why.length < 3) throw new ValidationError('Say why this entry was a mistake (for example "wrong animal" or "wrong date").');
+    if (why.length < 3) throw new ValidationError('Say why this entry was a mistake (for example "wrong animal" or "wrong date").', undefined, 'MD_MISTAKE_REASON');
     const found = await database.query(
       `SELECT animal_id, group_id, ${meta.authorColumn} AS author_id, entered_by_mistake_at FROM ${table} WHERE id = $1`, [id]);
     const row = found.rows[0];
-    if (!row) throw new NotFoundError(meta.label, id);
-    if (row.entered_by_mistake_at) throw new ValidationError('This entry is already marked as entered by mistake.');
+    if (!row) throw new NotFoundError(meta.label, id, 'MD_RECORD_NOT_FOUND');
+    if (row.entered_by_mistake_at) throw new ValidationError('This entry is already marked as entered by mistake.', undefined, 'MD_ALREADY_MISTAKE');
 
     // Who may: the author, the owner, the farm team (write), an admin. A booked vet or a network member who did not enter it adds a
     // correction note instead.
@@ -113,7 +113,7 @@ class RecordCorrectionService {
       // The dose this entry satisfied is owed again: the schedule row reopens (overdue when its date has passed).
       const re = await database.query(
         `UPDATE vaccine_schedule
-            SET status = CASE WHEN due_date < CURRENT_DATE THEN 'overdue' ELSE 'pending' END,
+            SET status = CASE WHEN due_date < app_today() THEN 'overdue' ELSE 'pending' END,
                 vaccination_record_id = NULL, administered_at = NULL, reminder_sent = false, updated_at = NOW()
           WHERE vaccination_record_id = $1 AND status = 'administered'`,
         [id]

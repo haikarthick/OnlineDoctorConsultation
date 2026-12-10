@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 export interface InviteResult {
   who?: string
   link: string
-  sms: { status: 'sent' | 'logged' | 'skipped' | 'failed'; reason?: string } | null
+  sms: { status: 'sent' | 'logged' | 'skipped' | 'failed'; reason?: string; code?: 'not_set_up' } | null
   emailStatus: string | null
 }
 
@@ -32,7 +32,8 @@ export const InviteResultNotice: React.FC<{ result: InviteResult }> = ({ result 
     <div className="team-invite-result" role="status">
       <p className="team-invite-result-title">✓ {t('farmTeam.created', { who: result.who || '' })}</p>
       {sms && (sms.status === 'sent' || sms.status === 'logged') && <p>{t('farmTeam.smsSent')}</p>}
-      {sms && sms.status === 'skipped' && <p>{t('farmTeam.smsSkipped', { reason: sms.reason || '' })}</p>}
+      {sms && sms.status === 'skipped' && sms.code === 'not_set_up' && <p>{t('farmTeam.smsNotSetUp')}</p>}
+      {sms && sms.status === 'skipped' && sms.code !== 'not_set_up' && <p>{t('farmTeam.smsSkipped', { reason: sms.reason || '' })}</p>}
       {sms && sms.status === 'failed' && <p>{t('farmTeam.smsFailed', { reason: sms.reason || '' })}</p>}
       {result.emailStatus === 'sent' && <p>{t('farmTeam.emailSent')}</p>}
       <p className="team-invite-result-label">{t('farmTeam.shareLink')}</p>

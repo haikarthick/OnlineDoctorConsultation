@@ -3,6 +3,7 @@ import database from '../../utils/database';
 import logger from '../../utils/logger';
 import { NotFoundError, ForbiddenError } from '../../utils/errors';
 import PaymentModuleConfig from './PaymentModuleConfig';
+import { businessDate } from '../../utils/businessDate';
 
 /**
  * GST & invoicing (docs/PAYMENT_MODULE_PLAN.md §7, D8/D13).
@@ -282,7 +283,7 @@ class InvoiceService {
     if (res.rows.length === 0) return null;
     const inv = res.rows[0];
     const allowed = requesterRole === 'admin' || inv.payer_id === requesterId || inv.payee_id === requesterId;
-    if (!allowed) throw new ForbiddenError('You do not have access to this invoice');
+    if (!allowed) throw new ForbiddenError('You do not have access to this invoice', 'INVOICE_NOT_YOURS');
     return this.mapInvoice(inv);
   }
 
@@ -303,7 +304,7 @@ class InvoiceService {
         const d = typeof r.recipient_details === 'string' ? JSON.parse(r.recipient_details) : r.recipient_details;
         recipient = (d?.name || '').replace(/[",\n]/g, ' ');
       } catch { /* leave blank */ }
-      const issued = r.issued_at ? new Date(r.issued_at).toISOString().split('T')[0] : '';
+      const issued = r.issued_at ? businessDate(r.issued_at) : '';
       return `${r.invoice_number},${r.invoice_type},${issued},"${recipient}",${r.sac_code || ''},${r.tax_rate || 0},${r.subtotal},${r.tax_amount},${r.total}`;
     });
     return [header, ...lines].join('\n');

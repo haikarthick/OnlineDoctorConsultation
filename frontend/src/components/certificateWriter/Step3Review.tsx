@@ -1,6 +1,7 @@
 import React from 'react'
 import { TFunction } from 'i18next'
 import { certTypeLabel } from './certificateWriterShared'
+import { useFormErrors, FormField, type FormSchema } from '../../forms'
 
 interface Animal { id: string; name: string; species: string; breed?: string; uniqueId?: string }
 interface Owner { id: string; name: string; email: string }
@@ -31,7 +32,11 @@ const Step3Review: React.FC<Step3ReviewProps> = ({
   t, certType, selectedGroupId, selectedGroup, animals, selectedAnimalId, selectedOwnerId, selectedOwner,
   examinationDate, validUntil, formatDate, handlePreview, submitting, setStep,
   handleSaveDraft, handleIssue, isHerd, isGroupCapable,
-}) => (
+}) => {
+  const complete = !!certType && !!selectedOwnerId && ((isHerd || isGroupCapable || !!selectedAnimalId) && (!isGroupCapable || !!selectedAnimalId || !!selectedGroupId))
+  const schema: FormSchema = { subject: { label: t('certificateWriter.reviewCertType'), rules: [(_v, all) => (all.complete === 'true' ? null : { key: 'certificateWriter.stepOneIncomplete' })] } }
+  const form = useFormErrors(schema, { subject: 'x', complete: String(complete) })
+  return (
   <div className="module-card cw-card">
     <h3 className="cw-step-title">3. {t('certificateWriter.step3')}</h3>
 
@@ -72,7 +77,9 @@ const Step3Review: React.FC<Step3ReviewProps> = ({
       {t('certificateWriter.issueNoteText')}
     </div>
 
-    <div className="cw-actions">
+    <FormField form={form} name="subject" labelClassName="ff-sr" label={t('certificateWriter.reviewCertType')}>
+    {({ id, 'aria-invalid': ai, 'aria-describedby': ad }) => (
+    <div id={id} tabIndex={-1} aria-invalid={ai} aria-describedby={ad} className="cw-actions">
       <button className="module-btn" onClick={() => setStep(2)} disabled={submitting}>
         ← {t('certificateWriter.back')}
       </button>
@@ -82,14 +89,17 @@ const Step3Review: React.FC<Step3ReviewProps> = ({
         </button>
         <button
           className="module-btn primary"
-          onClick={handleIssue}
-          disabled={submitting || !certType || (!isHerd && !isGroupCapable && !selectedAnimalId) || (isGroupCapable && !selectedAnimalId && !selectedGroupId) || !selectedOwnerId}
+          onClick={() => { if (form.validate({ subject: 'x', complete: String(complete) })) handleIssue() }}
+          disabled={submitting}
         >
           {submitting ? t('common.saving') : `✅ ${t('certificateWriter.issueNow')}`}
         </button>
       </div>
     </div>
+    )}
+    </FormField>
   </div>
-)
+  )
+}
 
 export default Step3Review

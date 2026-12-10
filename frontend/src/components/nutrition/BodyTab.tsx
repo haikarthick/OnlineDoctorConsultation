@@ -5,7 +5,9 @@ import { useSaveAction } from '../../hooks/useSaveAction'
 import { ChipSelect } from '../mobile/ChipSelect'
 import { NumberStepper, parseStepperValue } from '../mobile/NumberStepper'
 import { SaveState } from '../mobile/SaveState'
-import { bcsScaleFor, conditionBand, formatKg, type NutritionOverview } from './nutritionShared'
+import PhotoBcs from './PhotoBcs'
+import { useFormErrors, FormField, type FormSchema } from '../../forms'
+import { bcsChoices, bcsScaleFor, formatKg, type NutritionOverview } from './nutritionShared'
 
 interface Props {
   data: NutritionOverview
@@ -35,6 +37,8 @@ export const BodyTab: React.FC<Props> = ({ data, onSaved }) => {
   }, t('nutrition.errors.saveBody'))
 
   const ready = parseStepperValue(weight) !== null || !!bcs || !!muscle
+  const bodySchema: FormSchema = { any: { label: t('nutrition.body.addTitle'), rules: [(_v, all) => (all.ready === 'true' ? null : { key: 'nutrition.body.needOne' })] } }
+  const bodyForm = useFormErrors(bodySchema, { any: 'x', ready: String(ready) })
   const date = (iso: string) => new Date(iso).toLocaleDateString(i18n.language)
 
   return (
@@ -42,21 +46,26 @@ export const BodyTab: React.FC<Props> = ({ data, onSaved }) => {
       {data.permissions.canWrite && (
         <section className="nutri-card" aria-label={t('nutrition.body.addTitle')}>
           <h3 className="nutri-card-title">{t('nutrition.body.addTitle')}</h3>
-          <div className="nutri-form">
+          <FormField form={bodyForm} name="any" labelClassName="ff-sr" label={t('nutrition.body.addTitle')}>
+          {({ id, 'aria-invalid': ai, 'aria-describedby': ad }) => (
+          <div id={id} tabIndex={-1} aria-invalid={ai} aria-describedby={ad} className="nutri-form">
             <NumberStepper label={t('nutrition.body.weight')} value={weight} onChange={setWeight} step={0.5} unit="kg"
               quickValues={last?.weightKg ? [last.weightKg] : undefined}
               hint={last?.weightKg ? t('nutrition.body.lastWeight', { value: formatKg(last.weightKg), date: date(last.recordedAt) }) : undefined} />
             <ChipSelect label={t('nutrition.body.bcs', { scale })} value={bcs} allowClear onClear={() => setBcs('')} onChange={setBcs}
-              options={Array.from({ length: scale }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }))} />
-            <p className="nutri-hint">{t(scale === 9 ? 'nutrition.body.bcsGuide9' : 'nutrition.body.bcsGuide5')}</p>
+              options={bcsChoices(scale).map(v => ({ value: String(v), label: String(v) }))} />
+            <p className="nutri-hint">{t(scale === 9 ? (data.model === 'equine_dm' ? 'nutrition.body.bcsGuideEquine' : 'nutrition.body.bcsGuide9') : 'nutrition.body.bcsGuide5')}</p>
+            {data.photoBcs && <PhotoBcs animalId={data.animal.id} onUse={score => setBcs(String(score))} />}
             {showMuscle && (
               <ChipSelect label={t('nutrition.body.muscle')} value={muscle} allowClear onClear={() => setMuscle('')} onChange={setMuscle}
                 options={['normal', 'mild', 'moderate', 'marked'].map(v => ({ value: v, label: t(`nutrition.muscle.${v}`) }))} />
             )}
           </div>
+          )}
+          </FormField>
           <SaveState status={save.status} error={save.error} offline={save.offline} onRetry={save.retry} savedMessage={t('nutrition.body.saved')} />
-          <button type="button" className="btn btn-primary nutri-wide-btn" disabled={!ready || save.status === 'saving'}
-            onClick={async () => { if (await save.run()) { setWeight(''); setBcs(''); setMuscle(''); onSaved() } }}>
+          <button type="button" className="btn btn-primary nutri-wide-btn" disabled={save.status === 'saving'}
+            onClick={async () => { if (!bodyForm.validate({ any: 'x', ready: String(ready) })) return; if (await save.run()) { setWeight(''); setBcs(''); setMuscle(''); onSaved() } }}>
             {t('nutrition.body.save')}
           </button>
         </section>
@@ -69,7 +78,7 @@ export const BodyTab: React.FC<Props> = ({ data, onSaved }) => {
         ) : (
           <ul className="nutri-list">
             {data.measurements.map(m => {
-              const band = conditionBand(m.bcs9)
+              const band = m.band ?? null
               return (
                 <li key={m.id} className="nutri-list-row">
                   <span className="nutri-list-main">

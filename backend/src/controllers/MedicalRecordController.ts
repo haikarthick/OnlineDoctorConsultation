@@ -13,7 +13,7 @@ export class MedicalRecordController {
   async createRecord(req: AuthRequest, res: Response): Promise<void> {
     const { recordType, title, content } = req.body;
     if (!recordType || !title || !content) {
-      throw new ValidationError('recordType, title, and content are required');
+      throw new ValidationError('recordType, title, and content are required', undefined, 'GEN_MISSING');
     }
     const userName = req.body._userName || '';
 
@@ -57,7 +57,7 @@ export class MedicalRecordController {
     const me = req.userId;
     const onIt = record.userId === me || record.createdBy === me || (record as any).veterinarianId === me;
     if ((record as any).isConfidential && !onIt && req.userRole !== 'admin') {
-      throw new ForbiddenError('This record was marked confidential by the person who wrote it. Ask them to share it with you.');
+      throw new ForbiddenError('This record was marked confidential by the person who wrote it. Ask them to share it with you.', 'REC_CONFIDENTIAL');
     }
     res.json({ success: true, data: record });
   }
@@ -101,7 +101,7 @@ export class MedicalRecordController {
   async deleteRecord(req: AuthRequest, res: Response): Promise<void> {
     const record = await MedicalRecordService.getRecord(req.params.id);
     if (record.userId !== req.userId && record.createdBy !== req.userId && req.userRole !== 'admin') {
-      throw new ForbiddenError('You do not have permission to archive this record');
+      throw new ForbiddenError('You do not have permission to archive this record', 'REC_ARCHIVE_DENIED');
     }
     await MedicalRecordService.deleteRecord(req.params.id, req.userId!, '', req.body?.reason);
     res.json({ success: true, message: 'Record archived' });
@@ -114,10 +114,10 @@ export class MedicalRecordController {
     // ONE subject: an animal or a group. A batch group is vaccinated as a single population, so
     // a 5,000-bird flock produces one record rather than 5,000.
     if ((!animalId && !groupId) || !vaccineName || !dateAdministered) {
-      throw new ValidationError('animalId or groupId, plus vaccineName and dateAdministered, are required');
+      throw new ValidationError('animalId or groupId, plus vaccineName and dateAdministered, are required', undefined, 'GEN_MISSING');
     }
     if (animalId && groupId) {
-      throw new ValidationError('A vaccination belongs to either an animal or a group, not both');
+      throw new ValidationError('A vaccination belongs to either an animal or a group, not both', undefined, 'MD_ANIMAL_OR_GROUP');
     }
     // A caller must actually be able to reach the group they are recording against.
     if (groupId) {
@@ -143,7 +143,7 @@ export class MedicalRecordController {
 
   async listVaccinations(req: AuthRequest, res: Response): Promise<void> {
     const animalId = req.params.animalId;
-    if (!animalId) throw new ValidationError('animalId is required');
+    if (!animalId) throw new ValidationError('animalId is required', undefined, 'GEN_MISSING');
     const limit = Math.min(parseInt(req.query.limit as string) || 50, 100);
     const offset = parseInt(req.query.offset as string) || 0;
     const result = await MedicalRecordService.listVaccinations(animalId, limit, offset);
@@ -155,7 +155,7 @@ export class MedicalRecordController {
   async addWeight(req: AuthRequest, res: Response): Promise<void> {
     const { animalId, weight, unit } = req.body;
     if (!animalId || weight === undefined) {
-      throw new ValidationError('animalId and weight are required');
+      throw new ValidationError('animalId and weight are required', undefined, 'GEN_MISSING');
     }
     const record = await MedicalRecordService.addWeight(animalId, parseFloat(weight), unit || 'kg', req.userId!, req.body.notes);
     res.status(201).json({ success: true, data: record });
@@ -163,7 +163,7 @@ export class MedicalRecordController {
 
   async listWeightHistory(req: AuthRequest, res: Response): Promise<void> {
     const animalId = req.params.animalId;
-    if (!animalId) throw new ValidationError('animalId is required');
+    if (!animalId) throw new ValidationError('animalId is required', undefined, 'GEN_MISSING');
     const limit = Math.min(parseInt(req.query.limit as string) || 50, 100);
     const records = await MedicalRecordService.listWeightHistory(animalId, limit);
     res.json({ success: true, data: records });
@@ -174,7 +174,7 @@ export class MedicalRecordController {
   async createAllergy(req: AuthRequest, res: Response): Promise<void> {
     const { animalId, allergen } = req.body;
     if (!animalId || !allergen) {
-      throw new ValidationError('animalId and allergen are required');
+      throw new ValidationError('animalId and allergen are required', undefined, 'GEN_MISSING');
     }
     const record = await MedicalRecordService.createAllergy(animalId, req.body, req.userId!);
     res.status(201).json({ success: true, data: record });
@@ -182,7 +182,7 @@ export class MedicalRecordController {
 
   async listAllergies(req: AuthRequest, res: Response): Promise<void> {
     const animalId = req.params.animalId;
-    if (!animalId) throw new ValidationError('animalId is required');
+    if (!animalId) throw new ValidationError('animalId is required', undefined, 'GEN_MISSING');
     const records = await MedicalRecordService.listAllergies(animalId);
     res.json({ success: true, data: records });
   }
@@ -213,7 +213,7 @@ export class MedicalRecordController {
   async createLabResult(req: AuthRequest, res: Response): Promise<void> {
     const { animalId, testName, testDate } = req.body;
     if (!animalId || !testName || !testDate) {
-      throw new ValidationError('animalId, testName, and testDate are required');
+      throw new ValidationError('animalId, testName, and testDate are required', undefined, 'GEN_MISSING');
     }
     const record = await MedicalRecordService.createLabResult(animalId, req.body, req.userId!);
     res.status(201).json({ success: true, data: record });
@@ -221,7 +221,7 @@ export class MedicalRecordController {
 
   async listLabResults(req: AuthRequest, res: Response): Promise<void> {
     const animalId = req.params.animalId;
-    if (!animalId) throw new ValidationError('animalId is required');
+    if (!animalId) throw new ValidationError('animalId is required', undefined, 'GEN_MISSING');
     const limit = Math.min(parseInt(req.query.limit as string) || 50, 100);
     const offset = parseInt(req.query.offset as string) || 0;
     const result = await MedicalRecordService.listLabResults(animalId, limit, offset);
@@ -230,7 +230,7 @@ export class MedicalRecordController {
 
   async updateLabResult(req: AuthRequest, res: Response): Promise<void> {
     if (req.userRole !== 'veterinarian' && req.userRole !== 'admin') {
-      throw new ForbiddenError('Only veterinarians or admins can update lab results');
+      throw new ForbiddenError('Only veterinarians or admins can update lab results', 'LAB_VET_ONLY');
     }
     const updated = await MedicalRecordService.updateLabResult(req.params.id, req.body, req.userId!);
     res.json({ success: true, data: updated });
@@ -240,7 +240,7 @@ export class MedicalRecordController {
 
   async getTimeline(req: AuthRequest, res: Response): Promise<void> {
     const animalId = req.params.animalId;
-    if (!animalId) throw new ValidationError('animalId is required');
+    if (!animalId) throw new ValidationError('animalId is required', undefined, 'GEN_MISSING');
     const limit = Math.min(parseInt(req.query.limit as string) || 100, 500);
     const filters: { types?: string[]; dateFrom?: string; dateTo?: string } = {};
     if (req.query.types) {
@@ -256,13 +256,13 @@ export class MedicalRecordController {
 
   async getAuditLog(req: AuthRequest, res: Response): Promise<void> {
     if (req.userRole !== 'admin' && req.userRole !== 'veterinarian') {
-      throw new ForbiddenError('Only admins and vets can view audit logs');
+      throw new ForbiddenError('Only admins and vets can view audit logs', 'AUDIT_ADMIN_VET');
     }
     // A vet sees the change history of ONE record, and only one they can reach - not the whole platform's log.
     if (req.userRole !== 'admin') {
       const recordId = String(req.query.recordId || '');
       if (!/^[0-9a-f-]{36}$/i.test(recordId)) {
-        throw new ForbiddenError('Open the change history from a record you are treating - the full log is for admins.');
+        throw new ForbiddenError('Open the change history from a record you are treating - the full log is for admins.', 'AUDIT_OPEN_FROM_RECORD');
       }
       const owner = await database.query(
         `SELECT animal_id FROM medical_records WHERE id = $1
@@ -294,7 +294,7 @@ export class MedicalRecordController {
 
   async getConsultationsByAnimal(req: AuthRequest, res: Response): Promise<void> {
     const animalId = req.params.animalId;
-    if (!animalId) throw new ValidationError('animalId is required');
+    if (!animalId) throw new ValidationError('animalId is required', undefined, 'GEN_MISSING');
     const limit = Math.min(parseInt(req.query.limit as string) || 50, 100);
     const offset = parseInt(req.query.offset as string) || 0;
     const result = await MedicalRecordService.getConsultationsByAnimal(animalId, limit, offset);

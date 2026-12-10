@@ -64,8 +64,8 @@ export class UserService {
       return result.rows[0];
     } catch (error: any) {
       if (error.code === '23505') {
-        if (String(error.constraint || error.message || '').includes('phone_e164')) throw new ConflictError(PHONE_TAKEN_MESSAGE);
-        throw new ConflictError('Email already exists');
+        if (String(error.constraint || error.message || '').includes('phone_e164')) throw new ConflictError(PHONE_TAKEN_MESSAGE, undefined, 'AU_PHONE_TAKEN');
+        throw new ConflictError('Email already exists', undefined, 'AU_EMAIL_TAKEN');
       }
       if (error instanceof ConflictError) throw error;
       throw new DatabaseError('Error creating user', { originalError: error.message });
@@ -94,9 +94,9 @@ export class UserService {
   async phoneForStorage(phone: string | null | undefined, exceptUserId?: string): Promise<string | null> {
     if (phone === undefined || phone === null || String(phone).trim() === '') return null;
     const e164 = normalizePhone(phone);
-    if (!e164) throw new ValidationError('Please enter a valid mobile number, for example 98765 43210.');
+    if (!e164) throw new ValidationError('Please enter a valid mobile number, for example 98765 43210.', undefined, 'AU_PHONE_INVALID');
     const owner = await database.query(`SELECT id FROM users WHERE phone_e164 = $1 LIMIT 1`, [e164]);
-    if (owner.rows.length && owner.rows[0].id !== exceptUserId) throw new ConflictError(PHONE_TAKEN_MESSAGE);
+    if (owner.rows.length && owner.rows[0].id !== exceptUserId) throw new ConflictError(PHONE_TAKEN_MESSAGE, undefined, 'AU_PHONE_TAKEN');
     return e164;
   }
 

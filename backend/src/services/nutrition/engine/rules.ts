@@ -1,5 +1,9 @@
 import type { PlanGoal } from './models';
 import type { AnimalFacts } from './facts';
+import { IDEAL_BCS9 } from './condition';
+import { ageInMonths } from './facts';
+import { growthEndMonths } from './companionEnergy';
+export { IDEAL_BCS9 };
 
 /**
  * Risk flags - rules first (docs/NUTRITION_PLAN.md §5.3 item 5). A flag is "something to look at", never a
@@ -33,7 +37,7 @@ export const RULE_LIMITS = {
 export type FlagType =
   | 'bcs_high' | 'bcs_low' | 'muscle_loss' | 'rapid_weight_loss' | 'weight_drift'
   | 'no_recent_weight' | 'treats_over_limit' | 'unsafe_food_logged'
-  | 'transition_condition_loss' | 'feed_below_need' | 'feed_above_need';
+  | 'transition_condition_loss' | 'feed_below_need' | 'feed_above_need' | 'growth_stalled';
 
 export type FlagSeverity = 'info' | 'watch' | 'act';
 
@@ -44,19 +48,6 @@ export interface RiskFlag {
 }
 
 export interface WeightPoint { kg: number; at: string }
-
-/**
- * Body condition the alerts treat as ideal, on the 9-point scale, per nutrition model (a farm cow at 3 of 5 is ideal -
- * the pet range 4-5 of 9 would call her thin). Platform defaults for the owner's vet to confirm; data, not species names.
- */
-export const IDEAL_BCS9: Record<string, { low: number; high: number }> = {
-  companion_energy: { low: 4, high: 5 },
-  ruminant_dm: { low: 4.5, high: 6.5 },   // 2.5-3.5 of 5
-  equine_dm: { low: 4, high: 6 },         // Henneke 4-6 of 9
-  monogastric_spec: { low: 4, high: 6 },
-  guidance_only: { low: 4, high: 5 },
-  aqua_biomass: { low: 4, high: 6 },
-};
 
 export interface RiskInput {
   facts: AnimalFacts;
@@ -110,6 +101,15 @@ export function evaluateRisks(input: RiskInput): RiskFlag[] {
       const lossPctPerWeek = ((base.kg - latest.kg) / base.kg) * 100 / weeks;
       if (lossPctPerWeek > RULE_LIMITS.rapidLossPctPerWeek) {
         flags.push({ type: 'rapid_weight_loss', severity: 'act', params: { pctPerWeek: pct(lossPctPerWeek), weeks: pct(weeks) } });
+      }
+    }
+    // NUT-077: a young pet (still in its growth age) that has not gained over two weeks or more is underfed or unwell.
+    if (facts.model === 'companion_energy' && !flags.some(f => f.type === 'rapid_weight_loss')) {
+      const age = ageInMonths(facts.dateOfBirth, now);
+      if (age !== null && age < growthEndMonths(facts)) {
+        const latestT = new Date(latest.at).getTime();
+        const prior = [...series].reverse().find(w => { const d = (latestT - new Date(w.at).getTime()) / DAY; return d >= 14 && d <= 60; });
+        if (prior && latest.kg <= prior.kg) flags.push({ type: 'growth_stalled', severity: 'watch', params: { days: Math.round((latestT - new Date(prior.at).getTime()) / DAY) } });
       }
     }
     // Drift while the goal is to hold weight steady - needs a plan that says so (a growing animal with no plan gains weight).
@@ -182,6 +182,13 @@ export function matchesUnsafe(text: string, terms: string[]): boolean {
  * A flock / pig batch / pond fed well below or above its feeding table over the last week. Only judged when enough
  * days are recorded - a farmer who records twice a week is not told the animals are starving.
  */
+export function evaluateRationFeed(input: { plannedKgPerDay: number; recorded: Array<{ date: string; kg: number }>; now?: Date }): RiskFlag[] {
+  // A ration is one amount every day: each recorded day is judged against that amount (NUT-179), by the same rule as a feeding table.
+  const suggestedByDay = new Map<string, number>();
+  for (const r of input.recorded) suggestedByDay.set(r.date.slice(0, 10), input.plannedKgPerDay);
+  return evaluateGroupFeed({ suggestedByDay, recorded: input.recorded, now: input.now });
+}
+
 export function evaluateGroupFeed(input: {
   /** What the table said for each day (date -> kg): each recorded day is judged against ITS OWN day's table value. */
   suggestedByDay: Map<string, number>;

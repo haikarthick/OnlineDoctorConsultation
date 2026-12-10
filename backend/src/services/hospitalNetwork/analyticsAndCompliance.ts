@@ -1,5 +1,6 @@
 import database from '../../utils/database';
-import { DatabaseError, NotFoundError, ForbiddenError, CodedError } from '../../utils/errors';
+import { networkHospitalIdsSql } from './networkHospitals';
+import { AppError, DatabaseError, NotFoundError, ForbiddenError, CodedError } from '../../utils/errors';
 import { resolveNetworkAccess } from '../../middleware/networkAccess';
   // ─── P5-ANALYTICS ─────────────────────────────────────────────────────────
   export async function getNetworkAnalytics(networkId: string): Promise<Record<string, any>> {
@@ -9,7 +10,7 @@ import { resolveNetworkAccess } from '../../middleware/networkAccess';
           (SELECT COUNT(*) FROM hospital_network_members
            WHERE network_id = $1 AND is_active = true
            AND (valid_until IS NULL OR valid_until > NOW())) AS "totalMembers",
-          (SELECT COUNT(*) FROM vet_hospitals WHERE branch_network_id = $1) AS "totalHospitals",
+          (SELECT COUNT(*) FROM ${networkHospitalIdsSql('$1')} AS ids) AS "totalHospitals",
           (SELECT COUNT(DISTINCT animal_id) FROM animal_care_contexts
            WHERE network_id = $1 AND enrollment_status = 'active') AS "totalPatients",
           (SELECT COUNT(*) FROM consultations WHERE network_id = $1
@@ -60,7 +61,7 @@ import { resolveNetworkAccess } from '../../middleware/networkAccess';
           a.species,
           a.unique_id AS "animalUniqueId",
           acc.corporate_patient_id AS "networkPatientId",
-          u.name AS "ownerName",
+          NULLIF(CONCAT_WS(' ', u.first_name, u.last_name), '') AS "ownerName",
           u.phone AS "ownerPhone",
           acc.enrollment_status AS "enrollmentStatus",
           acc.hospital_id AS "branchHospitalId",
@@ -71,7 +72,7 @@ import { resolveNetworkAccess } from '../../middleware/networkAccess';
          LEFT JOIN vet_hospitals vh ON vh.id = acc.hospital_id
          WHERE acc.network_id = $1
            AND acc.enrollment_status = 'active'
-           AND ($2 = '' OR a.name ILIKE $3 OR u.name ILIKE $3
+           AND ($2 = '' OR a.name ILIKE $3 OR CONCAT_WS(' ', u.first_name, u.last_name) ILIKE $3
                 OR a.unique_id ILIKE $3 OR acc.corporate_patient_id ILIKE $3)
            AND ($4::uuid IS NULL OR acc.hospital_id = $4)
          ORDER BY a.name
@@ -80,6 +81,7 @@ import { resolveNetworkAccess } from '../../middleware/networkAccess';
       );
       return result.rows;
     } catch (err: any) {
+      if (err instanceof AppError) throw err;
       throw new DatabaseError(`Network patient search failed: ${err.message}`);
     }
   }
@@ -91,13 +93,13 @@ import { resolveNetworkAccess } from '../../middleware/networkAccess';
         `SELECT id, name FROM hospital_networks WHERE id = $1`,
         [networkId]
       );
-      if (!netRes.rows.length) throw new NotFoundError('Network not found');
+      if (!netRes.rows.length) throw new NotFoundError('Network not found', undefined, 'HSP_NETWORK_NOT_FOUND');
       const network = netRes.rows[0];
 
       const auditRes = await database.query(
         `SELECT nsa.id, nsa.action, nsa.target_type, nsa.target_id,
                 nsa.old_value, nsa.new_value, nsa.ip_address, nsa.created_at,
-                u.name AS "actorName", u.email AS "actorEmail"
+                NULLIF(CONCAT_WS(' ', u.first_name, u.last_name), '') AS "actorName", u.email AS "actorEmail"
          FROM network_security_audit nsa
          JOIN users u ON u.id = nsa.actor_id
          WHERE nsa.network_id = $1 AND nsa.created_at >= $2 AND nsa.created_at <= $3
@@ -108,7 +110,7 @@ import { resolveNetworkAccess } from '../../middleware/networkAccess';
       const memberRes = await database.query(
         `SELECT nsa.id, nsa.action, nsa.target_type, nsa.target_id,
                 nsa.old_value, nsa.new_value, nsa.created_at,
-                u.name AS "actorName"
+                NULLIF(CONCAT_WS(' ', u.first_name, u.last_name), '') AS "actorName"
          FROM network_security_audit nsa
          JOIN users u ON u.id = nsa.actor_id
          WHERE nsa.network_id = $1 AND nsa.created_at >= $2 AND nsa.created_at <= $3
@@ -120,7 +122,7 @@ import { resolveNetworkAccess } from '../../middleware/networkAccess';
       const consentRes = await database.query(
         `SELECT nsa.id, nsa.action, nsa.target_type, nsa.target_id,
                 nsa.old_value, nsa.new_value, nsa.created_at,
-                u.name AS "actorName"
+                NULLIF(CONCAT_WS(' ', u.first_name, u.last_name), '') AS "actorName"
          FROM network_security_audit nsa
          JOIN users u ON u.id = nsa.actor_id
          WHERE nsa.network_id = $1 AND nsa.created_at >= $2 AND nsa.created_at <= $3
@@ -159,6 +161,7 @@ import { resolveNetworkAccess } from '../../middleware/networkAccess';
       };
     } catch (err: any) {
       if (err instanceof NotFoundError) throw err;
+      if (err instanceof AppError) throw err;
       throw new DatabaseError(`Compliance report failed: ${err.message}`);
     }
   }

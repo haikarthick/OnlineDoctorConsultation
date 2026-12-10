@@ -47,7 +47,7 @@ export class LocationService {
    */
   private async assertParentAllowed(parentId: string, enterpriseId: string, selfId?: string): Promise<void> {
     const found = await database.query(`SELECT 1 FROM locations WHERE id = $1 AND enterprise_id = $2 AND is_active = true`, [parentId, enterpriseId]);
-    if (found.rows.length === 0) throw new ValidationError('The place you chose to put this inside is not on this farm. Choose a place from this farm.');
+    if (found.rows.length === 0) throw new ValidationError('The place you chose to put this inside is not on this farm. Choose a place from this farm.', undefined, 'FMG_PLACE_OTHER_FARM');
     if (!selfId) return;
     const loop = await database.query(
       `WITH RECURSIVE up AS (
@@ -57,7 +57,7 @@ export class LocationService {
        ) SELECT 1 FROM up WHERE id = $2`,
       [parentId, selfId]
     );
-    if (loop.rows.length > 0) throw new ValidationError('A place cannot be inside itself or inside one of its own parts. Choose a different place.');
+    if (loop.rows.length > 0) throw new ValidationError('A place cannot be inside itself or inside one of its own parts. Choose a different place.', undefined, 'FMG_PLACE_LOOP');
   }
 
   async createLocation(data: LocationCreateDTO): Promise<Location> {
@@ -89,7 +89,7 @@ export class LocationService {
        WHERE l.id = $1`,
       [id]
     );
-    if (result.rows.length === 0) throw new NotFoundError('Location not found');
+    if (result.rows.length === 0) throw new NotFoundError('Location not found', undefined, 'FMG_PLACE_NOT_FOUND');
     const row = result.rows[0];
     const mapped = this.mapRow(row);
     mapped.currentOccupancy = parseInt(row.actual_occupancy || '0');

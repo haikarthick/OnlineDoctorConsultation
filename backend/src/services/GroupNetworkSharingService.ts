@@ -46,7 +46,7 @@ class GroupNetworkSharingService {
          FROM animal_groups ag JOIN enterprises e ON e.id = ag.enterprise_id
         WHERE ag.id = $1 AND ag.is_active = true`, [groupId]
     );
-    if (g.rows.length === 0) throw new NotFoundError('We could not find that group. It may have been removed.');
+    if (g.rows.length === 0) throw new NotFoundError('We could not find that group. It may have been removed.', undefined, 'FMG_GROUP_NOT_FOUND');
     return g.rows[0];
   }
 
@@ -90,7 +90,7 @@ class GroupNetworkSharingService {
   async cancelCode(groupId: string, codeId: string) {
     const r = await database.query(
       `UPDATE group_share_codes SET cancelled_at = NOW() WHERE id = $1 AND group_id = $2 AND redeemed_at IS NULL AND cancelled_at IS NULL RETURNING id`, [codeId, groupId]);
-    if (r.rows.length === 0) throw new NotFoundError('We could not find that code. It may already have been used or cancelled.');
+    if (r.rows.length === 0) throw new NotFoundError('We could not find that code. It may already have been used or cancelled.', undefined, 'HSP_CODE_NOT_FOUND');
   }
 
   /** Owner: stop sharing. Takes effect at once; the network keeps nothing it can open any more. */
@@ -98,36 +98,36 @@ class GroupNetworkSharingService {
     const r = await database.query(
       `UPDATE group_care_contexts SET status = 'revoked', ended_at = NOW(), ended_reason = 'owner_stopped'
         WHERE id = $1 AND group_id = $2 AND status = 'active' RETURNING id`, [contextId, groupId]);
-    if (r.rows.length === 0) throw new NotFoundError('We could not find that sharing, or it has already ended.');
+    if (r.rows.length === 0) throw new NotFoundError('We could not find that sharing, or it has already ended.', undefined, 'HSP_SHARE_NOT_FOUND');
   }
 
   /** Network staff: redeem a code. `hospitalId` is the branch (forced to the person's own branch for branch-scoped roles). */
   async redeem(networkId: string, userId: string, rawCode: string, hospitalId: string | null) {
     const code = (rawCode || '').trim();
-    if (!code) throw new ValidationError('Enter the code the farm gave you.');
+    if (!code) throw new ValidationError('Enter the code the farm gave you.', undefined, 'HSP_ENTER_CODE');
     if (hospitalId) {
       const inNet = await database.query(
         `SELECT 1 FROM hospital_network_members WHERE network_id = $1 AND hospital_id = $2 AND is_active = true AND (valid_until IS NULL OR valid_until > NOW()) LIMIT 1`,
         [networkId, hospitalId]);
-      if (inNet.rows.length === 0) throw new ValidationError('That hospital is not part of this network.');
+      if (inNet.rows.length === 0) throw new ValidationError('That hospital is not part of this network.', undefined, 'HSP_NOT_IN_NETWORK');
     }
     try {
       return await database.transaction(async (client: any) => {
         const found = await client.query(
           `SELECT * FROM group_share_codes WHERE code_hash = $1 AND redeemed_at IS NULL AND cancelled_at IS NULL AND expires_at > NOW() FOR UPDATE`, [hash(code)]);
-        if (found.rows.length === 0) throw new ValidationError(BAD_CODE_MESSAGE);
+        if (found.rows.length === 0) throw new ValidationError(BAD_CODE_MESSAGE, undefined, 'HSP_BAD_SHARE_CODE');
         const c = found.rows[0];
         const g = await client.query(
           `SELECT ag.id, ag.name, ag.species, ag.current_count, e.owner_id FROM animal_groups ag JOIN enterprises e ON e.id = ag.enterprise_id WHERE ag.id = $1 AND ag.is_active = true`, [c.group_id]);
-        if (g.rows.length === 0) throw new ValidationError(BAD_CODE_MESSAGE);
+        if (g.rows.length === 0) throw new ValidationError(BAD_CODE_MESSAGE, undefined, 'HSP_BAD_SHARE_CODE');
         // The cycle the code was made for must still be the group's open one: a closed cycle is over, nothing to share.
         if (c.cycle_id) {
           const open = await client.query(`SELECT 1 FROM group_cycles WHERE id = $1 AND status = 'active'`, [c.cycle_id]);
-          if (open.rows.length === 0) throw new ValidationError('The production cycle this code was made for has ended. Ask the farm owner to create a new code for the current cycle.');
+          if (open.rows.length === 0) throw new ValidationError('The production cycle this code was made for has ended. Ask the farm owner to create a new code for the current cycle.', undefined, 'HSP_CYCLE_ENDED');
         }
         const validUntil = c.cycle_id ? null : new Date(Date.now() + NO_CYCLE_SHARE_DAYS * 86400000);
         const exists = await client.query(`SELECT 1 FROM group_care_contexts WHERE group_id = $1 AND network_id = $2 AND status = 'active'`, [c.group_id, networkId]);
-        if (exists.rows.length > 0) throw new ValidationError('This group is already shared with your network. Ask the farm owner to stop the current sharing first if you need a new one.');
+        if (exists.rows.length > 0) throw new ValidationError('This group is already shared with your network. Ask the farm owner to stop the current sharing first if you need a new one.', undefined, 'HSP_ALREADY_SHARED');
         const ins = await client.query(
           `INSERT INTO group_care_contexts (group_id, network_id, hospital_id, cycle_id, share_code_id, shared_by, redeemed_by,
               allow_medical_records, allow_vaccination_records, allow_prescriptions, valid_until)
@@ -177,7 +177,7 @@ class GroupNetworkSharingService {
         WHERE network_id = $1 AND group_id = $2 AND status = 'active' AND (valid_until IS NULL OR valid_until > NOW())
           AND ($3::uuid IS NULL OR hospital_id = $3::uuid) LIMIT 1`, [networkId, groupId, branchScopeHospitalId]);
     if (ctx.rows.length === 0) {
-      throw new ForbiddenError('This group is not shared with your network. The farm owner has to share it with a code first.');
+      throw new ForbiddenError('This group is not shared with your network. The farm owner has to share it with a code first.', 'GROUP_NOT_SHARED');
     }
     const c = ctx.rows[0];
     // Same cycle only: records of an earlier or later cycle are not part of what was consented to.

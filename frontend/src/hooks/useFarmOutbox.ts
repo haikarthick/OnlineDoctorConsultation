@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
 import apiService from '../services/api'
 import { useAuth } from '../context/AuthContext'
-import { userMessage } from '../utils/userMessage'
+import { userMessage, serverErrorCode } from '../utils/userMessage'
 import {
-  retryConfirmed, discard, enqueue, flushOutbox, getOutbox, subscribeOutbox,
+  retryConfirmed, discard, enqueue, flushOutbox, getOutbox, subscribeOutbox, subscribeSent,
   type OutboxItem, type SendResult,
 } from '../utils/farmOutbox'
 
@@ -12,7 +12,10 @@ const EMPTY: OutboxItem[] = []
 /** Sends one waiting entry. "Reached" means the server answered at all (even to refuse it). */
 async function sendItem(item: OutboxItem): Promise<SendResult> {
   try {
-    if (item.kind === 'event') await apiService.saveGroupEvent(item.payload as any, item.id) // id = the Idempotency-Key
+    if (item.kind === 'feeding') {
+      const { animalId, body } = item.payload as { animalId: string; body: Record<string, unknown> }
+      await apiService.logFeeding(animalId, body as any, item.id)
+    } else if (item.kind === 'event') await apiService.saveGroupEvent(item.payload as any, item.id) // id = the Idempotency-Key
     else if (item.kind === 'treatment') {
       const { farmId, ...body } = item.payload as { farmId: string } & Record<string, unknown>
       await apiService.addSelfTreatment(farmId, { ...(body as any), id: item.id }) // id = the row id, so a replay makes no second row
@@ -23,7 +26,8 @@ async function sendItem(item: OutboxItem): Promise<SendResult> {
     } else await apiService.saveFarmRecord(item.payload as any)
     return { ok: true }
   } catch (err: any) {
-    return { ok: false, reached: !!err?.response, reason: userMessage(err) }
+    const stillSaving = serverErrorCode(err) === 'SAVE_IN_PROGRESS'
+    return { ok: false, reached: !!err?.response && !stillSaving, reason: userMessage(err) }
   }
 }
 
@@ -41,10 +45,10 @@ export function useFarmOutbox(onSent?: () => void) {
 
   const flush = useCallback(async () => {
     if (!userId || getOutbox(userId).length === 0) return { sent: 0, offline: false }
-    const r = await flushOutbox(userId, sendItem)
-    if (r.sent > 0) onSentRef.current?.()
-    return r
+    return flushOutbox(userId, sendItem)
   }, [userId])
+
+  useEffect(() => subscribeSent(() => onSentRef.current?.()), [])
 
   useEffect(() => {
     void flush()
@@ -59,7 +63,7 @@ export function useFarmOutbox(onSent?: () => void) {
     waiting: items.filter(i => !i.error).length,
     refused: items.filter(i => !!i.error).length,
     flush,
-    add: (entry: Omit<OutboxItem, 'id' | 'createdAt'>) => (userId ? enqueue(userId, entry) : null),
+    add: (entry: Omit<OutboxItem, 'id' | 'createdAt'> & { id?: string }) => (userId ? enqueue(userId, entry) : null),
     discard: (id: string) => { if (userId) discard(userId, id) },
     retry: (id: string) => { if (userId) { retryConfirmed(userId, id); void flush() } },
   }

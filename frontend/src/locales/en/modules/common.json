@@ -1,5 +1,22 @@
 {
   "common": {
+    "referred": "Referred",
+    "no_show": "Did not attend",
+    "payment_pending": "Payment pending",
+    "payment_expired": "Payment time ran out",
+    "draft": "Draft",
+    "archived": "Archived",
+    "waiting": "Waiting",
+    "paused": "Paused",
+    "ended": "Ended",
+    "failed": "Failed",
+    "valid": "Valid",
+    "revoked": "Revoked",
+    "expired": "Expired",
+    "administered": "Given",
+    "overdue": "Overdue",
+    "skipped": "Skipped",
+    "waived": "Not required",
     "loading": "Loading...",
     "cancel": "Cancel",
     "save": "Save",
@@ -223,7 +240,9 @@
     "groomingEarnings": "Grooming Earnings",
     "groomingApply": "List Your Business",
     "groomingSchedule": "Working Hours",
-    "payables": "Payables"
+    "payables": "Payables",
+    "doctorHolidays": "Doctor Holidays",
+    "farmAdvice": "Farm Advice & Rules"
   },
   "languageSwitcher": {
     "label": "Language",
@@ -292,5 +311,14 @@
     "passwordReset": "Password Reset",
     "staffInvite": "Staff Invite",
     "saved": "Template saved successfully"
+  },
+  "pwa": {
+    "updateTitle": "Update available",
+    "updateText": "A new version of waytovet is ready.",
+    "later": "Later",
+    "updateNow": "Update now",
+    "installTitle": "Install waytovet",
+    "installText": "Add to your home screen for quick access.",
+    "install": "Install"
   }
 }

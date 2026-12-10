@@ -5,7 +5,9 @@ import { useSaveAction } from '../../hooks/useSaveAction'
 import { BottomSheet } from '../mobile/BottomSheet'
 import { NumberStepper, parseStepperValue } from '../mobile/NumberStepper'
 import { SaveState } from '../mobile/SaveState'
+import { useFormErrors, FormField, required, type FormSchema } from '../../forms'
 import { formatAmount, formatKcal, planItemName, type NutritionPlan } from './nutritionShared'
+import PlanPrintView from './PlanPrintView'
 
 interface Props {
   plan: NutritionPlan
@@ -23,8 +25,9 @@ interface Props {
  */
 export const PlanVetActions: React.FC<Props> = ({ plan, name, canReview, onChanged }) => {
   const { t, i18n } = useTranslation()
-  const [sheet, setSheet] = useState<'review' | 'prescribe' | null>(null)
+  const [sheet, setSheet] = useState<'review' | 'prescribe' | 'decline' | null>(null)
   const [shared, setShared] = useState<'' | 'copied' | 'failed'>('')
+  const [printing, setPrinting] = useState(false)
   const [explained, setExplained] = useState<{ text: string; ai: boolean } | null>(null)
   const [explaining, setExplaining] = useState(false)
   const isPet = !plan.ration
@@ -86,6 +89,10 @@ export const PlanVetActions: React.FC<Props> = ({ plan, name, canReview, onChang
         </div>
       )}
       <div className="nutri-actions">
+        {/* A plan still waiting for a vet is not in use, so it is not put on paper. */}
+        {plan.status !== 'draft' && (
+          <button type="button" className="btn btn-secondary" onClick={() => setPrinting(true)}>{t('nutrition.print.open')}</button>
+        )}
         {!explained && (
           <button type="button" className="btn btn-secondary" disabled={explaining} onClick={() => { void explain() }}>
             {explaining ? t('nutrition.explain.working') : t('nutrition.explain.button')}
@@ -94,6 +101,9 @@ export const PlanVetActions: React.FC<Props> = ({ plan, name, canReview, onChang
         <button type="button" className="btn btn-secondary" onClick={() => { void share() }}>{t('nutrition.share.button')}</button>
         {canReview && plan.validation !== 'vet_reviewed' && (
           <button type="button" className="btn btn-secondary" onClick={() => setSheet('review')}>{t('nutrition.plan.review')}</button>
+        )}
+        {canReview && plan.validation !== 'vet_reviewed' && !plan.prescriptionId && (
+          <button type="button" className="btn btn-secondary" onClick={() => setSheet('decline')}>{t('nutrition.decline.button')}</button>
         )}
         {canReview && !plan.prescriptionId && (
           <button type="button" className="btn btn-primary" onClick={() => setSheet('prescribe')}>{t('nutrition.vet.prescribe')}</button>
@@ -105,6 +115,11 @@ export const PlanVetActions: React.FC<Props> = ({ plan, name, canReview, onChang
         <ReviewSheet planId={plan.id} kcal={isPet ? plan.effectiveKcal : null} name={name}
           onClose={() => setSheet(null)} onSaved={() => { setSheet(null); onChanged() }} />
       )}
+      {sheet === 'decline' && (
+        <DeclineSheet planId={plan.id} name={name} inUse={plan.status === 'active'}
+          onClose={() => setSheet(null)} onSaved={() => { setSheet(null); onChanged() }} />
+      )}
+      {printing && <PlanPrintView plan={plan} name={name} onClose={() => setPrinting(false)} />}
       {sheet === 'prescribe' && (
         <PrescribeSheet planId={plan.id} name={name} onClose={() => setSheet(null)} onSaved={() => { setSheet(null); onChanged() }} />
       )}
@@ -135,6 +150,31 @@ const ReviewSheet: React.FC<{ planId: string; kcal: number | null; name: string;
         <div className="record-sheet-actions">
           <button type="button" className="btn btn-secondary" onClick={onClose}>{t('common.cancel')}</button>
           <button type="button" className="btn btn-primary" disabled={save.status === 'saving'} onClick={async () => { if (await save.run()) onSaved() }}>{t('nutrition.plan.confirmReview')}</button>
+        </div>
+      </div>
+    </BottomSheet>
+  )
+}
+
+/** A vet says no, and why. The reason is what the owner reads, so it is asked for before anything is sent. */
+const DeclineSheet: React.FC<{ planId: string; name: string; inUse: boolean; onClose: () => void; onSaved: () => void }> = ({ planId, name, inUse, onClose, onSaved }) => {
+  const { t } = useTranslation()
+  const [reason, setReason] = useState('')
+  const reasonLabel = t('nutrition.decline.reason')
+  const reasonSchema: FormSchema = { reason: { label: reasonLabel, rules: [required(reasonLabel)] } }
+  const reasonForm = useFormErrors(reasonSchema, { reason })
+  const save = useSaveAction(async () => { await apiService.declineNutritionPlan(planId, reason.trim()) }, t('nutrition.errors.review'))
+  return (
+    <BottomSheet open title={t('nutrition.decline.title', { name })} onClose={onClose}>
+      <div className="record-sheet">
+        <p className="nutri-hint">{t(inUse ? 'nutrition.decline.helpInUse' : 'nutrition.decline.helpWaiting')}</p>
+        <FormField form={reasonForm} name="reason" groupClass="nutri-field" labelClassName="nutri-field-label" label={reasonLabel} required>
+          {p => <textarea {...p} className="form-input" rows={3} maxLength={2000} value={reason} onChange={e => setReason(e.target.value)} />}
+        </FormField>
+        <SaveState status={save.status} error={save.error} offline={save.offline} onRetry={save.retry} />
+        <div className="record-sheet-actions">
+          <button type="button" className="btn btn-secondary" onClick={onClose}>{t('common.cancel')}</button>
+          <button type="button" className="btn btn-primary" disabled={save.status === 'saving'} onClick={async () => { if (!reasonForm.validate()) return; if (await save.run()) onSaved() }}>{t('nutrition.decline.confirm')}</button>
         </div>
       </div>
     </BottomSheet>

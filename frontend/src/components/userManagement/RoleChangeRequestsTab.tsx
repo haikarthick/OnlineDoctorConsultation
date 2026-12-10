@@ -2,6 +2,7 @@ import React from 'react'
 import { useTranslation } from 'react-i18next'
 import { getRoleBadge } from './userManagementShared'
 import { appLocale } from '../../utils/appLocale'
+import { useFormErrors, FormField, required, type FormSchema } from '../../forms'
 
 interface RoleChangeRequestsTabProps {
   roleRequests: any[]
@@ -24,6 +25,9 @@ const RoleChangeRequestsTab: React.FC<RoleChangeRequestsTabProps> = ({
   rejectionReason, setRejectionReason, onRejectConfirm,
 }) => {
   const { t } = useTranslation()
+  const reasonLabel = t('adminRoleRequests.rejectModal.reasonLabel')
+  const rejectSchema: FormSchema = { reason: { label: reasonLabel, rules: [required(reasonLabel)] } }
+  const rejectForm = useFormErrors(rejectSchema, { reason: rejectionReason })
   return (
     <div>
       {requestMsg && <div className="module-alert success si-7e63ec4f">{requestMsg}</div>}
@@ -120,24 +124,26 @@ const RoleChangeRequestsTab: React.FC<RoleChangeRequestsTabProps> = ({
               <button className="modal-close" onClick={() => setShowRejectModal(null)}>✕</button>
             </div>
             <div className="modal-body">
-              <div className="form-group">
-                <label className="form-label">{t('adminRoleRequests.rejectModal.reasonLabel')}</label>
-                <textarea
-                  className="form-input"
-                  rows={3}
-                  value={rejectionReason}
-                  onChange={e => setRejectionReason(e.target.value)}
-                  placeholder={t('adminRoleRequests.rejectModal.reasonPlaceholder')}
-                />
-              </div>
+              <FormField form={rejectForm} name="reason" label={reasonLabel} required>
+                {p => (
+                  <textarea
+                    {...p}
+                    className="form-input"
+                    rows={3}
+                    value={rejectionReason}
+                    onChange={e => setRejectionReason(e.target.value)}
+                    placeholder={t('adminRoleRequests.rejectModal.reasonPlaceholder')}
+                  />
+                )}
+              </FormField>
               <div className="si-f5f9f5f6">
                 <button className="btn btn-outline" onClick={() => setShowRejectModal(null)}>
                   {t('adminRoleRequests.rejectModal.cancelBtn')}
                 </button>
                 <button
                   className="btn btn-primary"
-                  disabled={!rejectionReason.trim() || requestProcessing === showRejectModal}
-                  onClick={onRejectConfirm}
+                  disabled={requestProcessing === showRejectModal}
+                  onClick={() => { if (rejectForm.validate()) onRejectConfirm() }}
                 >
                   {requestProcessing === showRejectModal ? t('adminRoleRequests.rejecting') : t('adminRoleRequests.rejectModal.confirmBtn')}
                 </button>

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, notBefore, type FormSchema } from '../forms'
 import apiService from '../services/api'
 import './ModulePage.css'
 import { Enterprise, ComplianceDocument, ComplianceSummary } from '../types'
@@ -65,9 +66,16 @@ const ComplianceDocs: React.FC = () => {
 
   useEffect(() => { fetchData() }, [selectedEnterpriseId])
 
+  const schema: FormSchema = {
+    title: { label: t('complianceDocs.modal.title'), rules: [required(t('complianceDocs.modal.title'))] },
+    expiryDate: { label: t('complianceDocs.modal.expiryDate'), rules: [notBefore('issueDate', 'forms.expiryBeforeIssue')] },
+  }
+  const checks = useFormErrors(schema, formData)
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError(''); setSuccessMsg('')
+    if (!checks.validate()) return
     const payload: Record<string, unknown> = {
       enterpriseId: selectedEnterpriseId,
       ...formData,
@@ -149,13 +157,13 @@ const ComplianceDocs: React.FC = () => {
           {showForm && <div className="edit-form-overlay" onClick={() => { setShowForm(false); setEditingId(null) }} />}
           {showForm && (
             <div ref={formRef} className="edit-form-panel">
-            <form className="module-form" onSubmit={handleSubmit}>
+            <form className="module-form" onSubmit={handleSubmit} noValidate>
+              <RequiredLegend />
               <h3>{editingId ? t('complianceDocs.modal.editTitle') : t('complianceDocs.modal.createTitle')}</h3>
               <div className="form-grid">
-                <div className="form-group">
-                  <label>{t('complianceDocs.modal.title')}</label>
-                  <input required value={formData.title} onChange={e => setFormData({ ...formData, title: e.target.value })} />
-                </div>
+                <FormField form={checks} name="title" label={t('complianceDocs.modal.title')} required>
+                  {p => <input {...p} value={formData.title} onChange={e => setFormData({ ...formData, title: e.target.value })} />}
+                </FormField>
                 <div className="form-group">
                   <label>{t('complianceDocs.modal.type')}</label>
                   <select value={formData.documentType} onChange={e => setFormData({ ...formData, documentType: e.target.value })}>
@@ -174,10 +182,9 @@ const ComplianceDocs: React.FC = () => {
                   <label>{t('complianceDocs.modal.issueDate')}</label>
                   <input type="date" value={formData.issueDate} onChange={e => setFormData({ ...formData, issueDate: e.target.value })} />
                 </div>
-                <div className="form-group">
-                  <label>{t('complianceDocs.modal.expiryDate')}</label>
-                  <input type="date" value={formData.expiryDate} onChange={e => setFormData({ ...formData, expiryDate: e.target.value })} />
-                </div>
+                <FormField form={checks} name="expiryDate" label={t('complianceDocs.modal.expiryDate')}>
+                  {p => <input {...p} type="date" value={formData.expiryDate} onChange={e => setFormData({ ...formData, expiryDate: e.target.value })} />}
+                </FormField>
                 <div className="form-group">
                   <label>{t('complianceDocs.modal.status')}</label>
                   <select value={formData.status} onChange={e => setFormData({ ...formData, status: e.target.value })}>
@@ -193,6 +200,7 @@ const ComplianceDocs: React.FC = () => {
                 <label>{t('complianceDocs.modal.notes')}</label>
                 <textarea rows={2} value={formData.notes} onChange={e => setFormData({ ...formData, notes: e.target.value })} />
               </div>
+              <FormErrorSummary form={checks} />
               <div className="form-actions">
                 <button type="submit" className="btn btn-primary">{editingId ? t('complianceDocs.modal.updateBtn') : t('complianceDocs.modal.addBtn')}</button>
                 <button type="button" className="btn btn-secondary" onClick={() => { setShowForm(false); setEditingId(null) }}>{t('complianceDocs.modal.cancelBtn')}</button>

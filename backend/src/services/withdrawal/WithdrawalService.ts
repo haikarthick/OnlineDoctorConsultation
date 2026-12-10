@@ -4,6 +4,7 @@ import { CodedError, WithdrawalConfirmError } from '../../utils/errors';
 import {
   CourseLine, WithdrawalItem, WithdrawalSummary, addDays, daysBetween, itemFor, summarise, wholeDays,
 } from './withdrawalMath';
+import { businessToday } from '../../utils/businessDate';
 
 /**
  * "Is this animal or herd under a milk / egg or meat withdrawal, until when?" - the ONE answer every screen reads
@@ -12,8 +13,11 @@ import {
  * typed by the vet on the prescription (or by the farmer on their own treatment). See withdrawalMath.ts for the sums.
  */
 export type Subject = { animalId?: string | null; groupId?: string | null };
+export interface MemberCourse { animalId: string; name: string; milkUntil: string | null; meatUntil: string | null; medicine: string }
+/** Animals that have left the farm's keeping: their courses stay in their history but stop showing on the farm lists (WDR-023). */
+const GONE = `('sold', 'deceased', 'transferred', 'lost')`;
 
-const todayIso = () => new Date().toISOString().slice(0, 10);
+const todayIso = () => businessToday();
 const DAYS = (col: string) => `CASE WHEN (${col}) ~ '^[0-9]+$' THEN (${col})::int ELSE 0 END`;
 
 /**
@@ -24,18 +28,20 @@ function linesSql(where: { rx: string; self: string }): string {
   return `
     SELECT 'prescription'::text AS source, p.id AS source_id, p.animal_id, p.group_id,
            COALESCE(m->>'name', '') AS medicine, COALESCE(m->>'kind', 'medicine') AS kind,
-           COALESCE(p.course_start_on, p.created_at::date)::text AS started_on,
+           COALESCE(p.course_start_on, ((p.created_at AT TIME ZONE 'UTC') AT TIME ZONE app_timezone())::date)::text AS started_on,
            GREATEST(${DAYS("m->>'treatmentDays'")}, 1) AS treatment_days,
            p.last_dose_on::text AS last_dose_on,
            ${DAYS("m->>'withdrawalMilkDays'")} AS milk_days, ${DAYS("m->>'withdrawalMeatDays'")} AS meat_days,
+           (COALESCE(m->>'kind', 'medicine') IN ('medicine', 'medicated_feed') AND (m->>'withdrawalMilkDays') IS NULL AND (m->>'withdrawalMeatDays') IS NULL AND COALESCE((m->>'withdrawalNone')::text, '') <> 'true'
+             AND EXISTS (SELECT 1 FROM master_species ms2 WHERE ms2.code = COALESCE((SELECT species FROM animals WHERE id = p.animal_id), (SELECT species FROM animal_groups WHERE id = p.group_id)) AND ms2.farm_segment NOT IN ('pet', 'equine'))) AS label_missing,
            p.veterinarian_id AS by_user, p.created_at
       FROM prescriptions p
       CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(p.medications) = 'array' THEN p.medications ELSE '[]'::jsonb END) m
-     WHERE p.is_active = true AND ${where.rx}
+     WHERE (p.is_active = true OR p.last_dose_on IS NOT NULL) AND ${where.rx}
     UNION ALL
     SELECT 'self'::text, s.id, s.animal_id, s.group_id, s.medicine_name, 'medicine',
            s.started_on::text, s.treatment_days, s.last_dose_on::text, s.withdrawal_milk_days, s.withdrawal_meat_days,
-           s.entered_by, s.created_at
+           false, s.entered_by, s.created_at
       FROM self_treatments s
      WHERE s.is_active = true AND ${where.self}`;
 }
@@ -44,7 +50,7 @@ const toLine = (r: any): CourseLine => ({
   source: r.source, sourceId: r.source_id, medicine: String(r.medicine || ''), kind: r.kind,
   startedOn: String(r.started_on).slice(0, 10), treatmentDays: Number(r.treatment_days) || 1,
   lastDoseOn: r.last_dose_on ? String(r.last_dose_on).slice(0, 10) : null,
-  milkDays: Number(r.milk_days) || 0, meatDays: Number(r.meat_days) || 0,
+  milkDays: Number(r.milk_days) || 0, meatDays: Number(r.meat_days) || 0, labelDaysMissing: r.label_missing === true,
 });
 
 class WithdrawalService {
@@ -55,11 +61,39 @@ class WithdrawalService {
     const where = subject.groupId
       ? { rx: 'p.group_id = $1', self: 's.group_id = $1' }
       : {
-          rx: `(p.animal_id = $1 OR p.group_id IN (SELECT group_id FROM animal_group_memberships WHERE animal_id = $1 AND left_at IS NULL))`,
-          self: `(s.animal_id = $1 OR s.group_id IN (SELECT group_id FROM animal_group_memberships WHERE animal_id = $1 AND left_at IS NULL))`,
+          // A herd's course reaches a current member (a joiner inherits the open withdrawal) and anyone who left the herd
+          // on or after the course began (a leaver carries it with them) - WDR-022.
+          rx: `(p.animal_id = $1 OR p.group_id IN (SELECT mm.group_id FROM animal_group_memberships mm WHERE mm.animal_id = $1 AND (mm.left_at IS NULL OR mm.left_at >= COALESCE(p.course_start_on, ((p.created_at AT TIME ZONE 'UTC') AT TIME ZONE app_timezone())::date))))`,
+          self: `(s.animal_id = $1 OR s.group_id IN (SELECT mm.group_id FROM animal_group_memberships mm WHERE mm.animal_id = $1 AND (mm.left_at IS NULL OR mm.left_at >= s.started_on)))`,
         };
     const r = await database.query(linesSql(where), [id]);
-    return summarise(r.rows.map((x: any) => itemFor(toLine(x))), todayIso());
+    const summary: WithdrawalSummary & { members?: MemberCourse[] } = summarise(r.rows.map((x: any) => itemFor(toLine(x))), todayIso());
+    if (subject.groupId) summary.members = await this.memberCourses(subject.groupId);
+    return summary;
+  }
+
+  /** WDR-024: the animals of a herd that are under a course of their own (the herd answer lists them, so the two never disagree). */
+  async memberCourses(groupId: string): Promise<MemberCourse[]> {
+    const r = await database.query(linesSql({
+      rx: `p.animal_id IN (SELECT animal_id FROM animal_group_memberships WHERE group_id = $1 AND left_at IS NULL)`,
+      self: `s.animal_id IN (SELECT animal_id FROM animal_group_memberships WHERE group_id = $1 AND left_at IS NULL)`,
+    }), [groupId]);
+    const today = todayIso();
+    const byAnimal = new Map<string, MemberCourse>();
+    for (const row of r.rows) {
+      const item = itemFor(toLine(row));
+      const milk = item.milkUntil && item.milkUntil >= today ? item.milkUntil : null;
+      const meat = item.meatUntil && item.meatUntil >= today ? item.meatUntil : null;
+      if (!milk && !meat) continue;
+      const cur = byAnimal.get(row.animal_id) || { animalId: row.animal_id, name: '', milkUntil: null, meatUntil: null, medicine: item.medicine };
+      if (milk && (!cur.milkUntil || milk > cur.milkUntil)) cur.milkUntil = milk;
+      if (meat && (!cur.meatUntil || meat > cur.meatUntil)) cur.meatUntil = meat;
+      byAnimal.set(row.animal_id, cur);
+    }
+    if (!byAnimal.size) return [];
+    const names = await database.query(`SELECT id, name FROM animals WHERE id = ANY($1::uuid[])`, [[...byAnimal.keys()]]);
+    for (const n of names.rows) { const c = byAnimal.get(n.id); if (c) c.name = n.name; }
+    return [...byAnimal.values()].sort((a, b) => a.name.localeCompare(b.name));
   }
 
   /**
@@ -70,8 +104,8 @@ class WithdrawalService {
     animalId: string | null; groupId: string | null; name: string; what: 'milk' | 'meat'; until: string; inDays: number; medicine: string; source: string; sourceId: string;
   }>> {
     const r = await database.query(linesSql({
-      rx: `(p.animal_id IN (SELECT id FROM animals WHERE enterprise_id = $1) OR p.group_id IN (SELECT id FROM animal_groups WHERE enterprise_id = $1))`,
-      self: `s.enterprise_id = $1`,
+      rx: `(p.animal_id IN (SELECT id FROM animals WHERE enterprise_id = $1 AND status NOT IN ${GONE}) OR p.group_id IN (SELECT id FROM animal_groups WHERE enterprise_id = $1))`,
+      self: `s.enterprise_id = $1 AND (s.animal_id IS NULL OR s.animal_id IN (SELECT id FROM animals WHERE status NOT IN ${GONE}))`,
     }), [enterpriseId]);
     const names = await database.query(
       `SELECT id, name, 'animal' AS kind FROM animals WHERE enterprise_id = $1 UNION ALL SELECT id, name, 'group' FROM animal_groups WHERE enterprise_id = $1`, [enterpriseId]);
@@ -119,7 +153,7 @@ class WithdrawalService {
     if (!id) return [];
     const col = subject.groupId ? 'p.group_id' : 'p.animal_id';
     const r = await database.query(
-      `SELECT m->>'name' AS medicine, m->>'dosage' AS dosage, COALESCE(p.course_start_on, p.created_at::date)::text AS started_on, p.last_dose_on::text AS last_dose_on,
+      `SELECT m->>'name' AS medicine, m->>'dosage' AS dosage, COALESCE(p.course_start_on, ((p.created_at AT TIME ZONE 'UTC') AT TIME ZONE app_timezone())::date)::text AS started_on, p.last_dose_on::text AS last_dose_on,
               GREATEST(${DAYS("m->>'treatmentDays'")}, 1) AS treatment_days
          FROM prescriptions p
          CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(p.medications) = 'array' THEN p.medications ELSE '[]'::jsonb END) m
@@ -131,10 +165,28 @@ class WithdrawalService {
     }).filter((c: any) => c.daysLeft > 0);
   }
 
+  /**
+   * Cancelling a prescription must not erase doses already given (WDR-019). If the course has begun and holds something back,
+   * the caller must say when the last dose was (`lastDoseOn`) or that none was given (`noDoseGiven`); otherwise the service
+   * answers WD_CANCEL_ASK_LAST_DOSE and the screen asks. A given date keeps the withdrawal running after the cancel.
+   */
+  async prepareCancel(prescriptionId: string, input: { lastDoseOn?: string | null; noDoseGiven?: boolean }, userId: string): Promise<void> {
+    const r = await database.query(
+      `SELECT COALESCE(course_start_on, ((created_at AT TIME ZONE 'UTC') AT TIME ZONE app_timezone())::date)::text AS started, last_dose_on::text AS last_dose_on, medications FROM prescriptions WHERE id = $1`, [prescriptionId]);
+    const rx = r.rows[0];
+    if (!rx) throw new CodedError(404, 'WD_NOT_FOUND', 'We could not find this treatment. It may have been removed.');
+    const holds = (Array.isArray(rx.medications) ? rx.medications : []).some((l: any) => wholeDays(l?.withdrawalMilkDays) > 0 || wholeDays(l?.withdrawalMeatDays) > 0);
+    if (!holds || rx.started > todayIso()) return;               // nothing held back, or the course never began: nothing to keep
+    if (input.noDoseGiven === true) { await database.query(`UPDATE prescriptions SET last_dose_on = NULL, course_corrected_by = $2 WHERE id = $1`, [prescriptionId, userId]); return; }
+    if (input.lastDoseOn) { await this.correctCourse(prescriptionId, input.lastDoseOn, userId); return; }
+    if (rx.last_dose_on) return;                                  // the farmer already said when the last dose was
+    throw new CodedError(409, 'WD_CANCEL_ASK_LAST_DOSE', 'Before you cancel: when was the last dose given? Milk, eggs or meat may still have to be held back.');
+  }
+
   /** The farmer's correction on a prescription's course: "stopped early" / "last dose on". null puts it back as prescribed. */
   async correctCourse(prescriptionId: string, lastDoseOn: string | null, userId: string): Promise<void> {
     if (lastDoseOn !== null && (!/^\d{4}-\d{2}-\d{2}$/.test(lastDoseOn) || Number.isNaN(Date.parse(lastDoseOn)))) throw new CodedError(400, 'WD_DATE_INVALID', 'That date is not valid.');
-    const rx = await database.query(`SELECT COALESCE(course_start_on, created_at::date)::text AS started FROM prescriptions WHERE id = $1`, [prescriptionId]);
+    const rx = await database.query(`SELECT COALESCE(course_start_on, ((created_at AT TIME ZONE 'UTC') AT TIME ZONE app_timezone())::date)::text AS started FROM prescriptions WHERE id = $1`, [prescriptionId]);
     if (!rx.rows[0]) throw new CodedError(404, 'WD_NOT_FOUND', 'We could not find this treatment. It may have been removed.');
     if (lastDoseOn !== null && lastDoseOn < rx.rows[0].started) throw new CodedError(400, 'WD_LAST_DOSE_BEFORE_START', 'The last dose cannot be before the treatment started.');
     if (lastDoseOn !== null && lastDoseOn > addDays(todayIso(), 1)) throw new CodedError(400, 'WD_LAST_DOSE_TOO_FAR', 'That last dose date is too far ahead. Choose today or an earlier day.');
@@ -238,6 +290,31 @@ class WithdrawalService {
     }
   }
 
+  /**
+   * WDR-072: what the admin may see - counts only, never a vet's figures or a farm's names. How complete the label days are on
+   * prescriptions for food animals, and how often a person confirmed a warning ("record anyway"), over the last 30 days.
+   */
+  async adminCounts(): Promise<{ days: number; foodLines: number; withLabelDays: number; markedNone: number; missingLabelDays: number; warningsConfirmed: number }> {
+    const lines = await database.query(
+      `WITH l AS (
+         SELECT m, ms.farm_segment
+           FROM prescriptions p
+           CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(p.medications) = 'array' THEN p.medications ELSE '[]'::jsonb END) m
+           LEFT JOIN animals a ON a.id = p.animal_id
+           LEFT JOIN animal_groups g ON g.id = p.group_id
+           JOIN master_species ms ON ms.code = COALESCE(a.species, g.species)
+          WHERE p.created_at > NOW() - INTERVAL '30 days' AND ms.farm_segment NOT IN ('pet', 'equine')
+            AND COALESCE(m->>'kind', 'medicine') IN ('medicine', 'medicated_feed'))
+       SELECT COUNT(*)::int AS food_lines,
+              COUNT(*) FILTER (WHERE (m->>'withdrawalMilkDays') IS NOT NULL AND (m->>'withdrawalMeatDays') IS NOT NULL)::int AS with_days,
+              COUNT(*) FILTER (WHERE m->>'withdrawalNone' = 'true')::int AS none_lines
+         FROM l`, []);
+    const o = await database.query(`SELECT COUNT(*)::int AS n FROM withdrawal_overrides WHERE created_at > NOW() - INTERVAL '30 days'`, []);
+    const r = lines.rows[0] || {};
+    const foodLines = Number(r.food_lines) || 0; const withLabelDays = Number(r.with_days) || 0;
+    return { days: 30, foodLines, withLabelDays, markedNone: Number(r.none_lines) || 0, missingLabelDays: Math.max(0, foodLines - withLabelDays), warningsConfirmed: Number(o.rows[0]?.n) || 0 };
+  }
+
   /** Is this a food-producing animal or herd (master data: the species' farm segment), so the vet must give label days? */
   async isFoodProducing(subject: Subject): Promise<boolean> {
     const r = subject.groupId
@@ -255,29 +332,74 @@ class WithdrawalService {
    */
   async guard(subject: Subject, what: 'milk' | 'meat', confirmed: boolean | undefined, ctx: { userId: string; action: string }): Promise<void> {
     if (!subject.animalId && !subject.groupId) return;
-    const s = await this.status(subject);
-    const until = what === 'milk' ? s.milkUntil : s.meatUntil;
-    if (!until) return;
-    const item = s.items.find(i => (what === 'milk' ? i.milkUntil : i.meatUntil) === until);
-    const row = subject.animalId
-      ? (await database.query(`SELECT name, enterprise_id FROM animals WHERE id = $1`, [subject.animalId])).rows[0]
-      : (await database.query(`SELECT name, enterprise_id FROM animal_groups WHERE id = $1`, [subject.groupId])).rows[0];
-    const name = row?.name;
+    await this.guardSources({ animalIds: subject.groupId ? [] : [subject.animalId!], groupIds: subject.groupId ? [subject.groupId] : [] }, [what], confirmed, ctx);
+  }
+
+  /**
+   * The same warn-and-confirm for produce from several sources (a product batch). A herd counts its own course AND each
+   * member's own course (TRC-004). With `onDate` (the day the produce was collected) a course counts when it had started and
+   * had not ended on that day, even if it has ended since (TRC-003); without it, anything still held back today.
+   */
+  async guardSources(sources: { animalIds: string[]; groupIds: string[] }, whats: Array<'milk' | 'meat'>, confirmed: boolean | undefined,
+    ctx: { userId: string; action: string }, onDate?: string): Promise<void> {
+    const { animalIds, groupIds } = sources;
+    if (!whats.length || (!animalIds.length && !groupIds.length)) return;
+    const day = onDate || todayIso();
+    let members: string[] = [];
+    if (groupIds.length) {
+      const m = await database.query(
+        `SELECT DISTINCT animal_id FROM animal_group_memberships WHERE group_id = ANY($1::uuid[]) AND joined_at <= $2::date AND (left_at IS NULL OR left_at >= $2::date)`, [groupIds, day]);
+      members = m.rows.map((x: any) => x.animal_id).filter(Boolean);
+    }
+    const animals = [...new Set([...animalIds, ...members])];
+    // An animal also carries the courses of any herd it was in once the course had begun (WDR-022). $1 animals, $2 herds.
+    const left = (start: string, mm: string) => `(${mm}.left_at IS NULL OR ${mm}.left_at >= ${start})`;
+    const r = await database.query(linesSql({
+      rx: `(p.animal_id = ANY($1::uuid[]) OR p.group_id = ANY($2::uuid[]) OR p.group_id IN (SELECT mm.group_id FROM animal_group_memberships mm WHERE mm.animal_id = ANY($1::uuid[]) AND ${left("COALESCE(p.course_start_on, ((p.created_at AT TIME ZONE 'UTC') AT TIME ZONE app_timezone())::date)", 'mm')}))`,
+      self: `(s.animal_id = ANY($1::uuid[]) OR s.group_id = ANY($2::uuid[]) OR s.group_id IN (SELECT mm.group_id FROM animal_group_memberships mm WHERE mm.animal_id = ANY($1::uuid[]) AND ${left('s.started_on', 'mm')}))`,
+    }), [animals, groupIds]);
+
+    for (const what of whats) {
+      const held: Array<{ row: any; until: string; medicine: string }> = [];
+      for (const row of r.rows) {
+        const item = itemFor(toLine(row));
+        const until = what === 'milk' ? item.milkUntil : item.meatUntil;
+        if (!until || until < day || (onDate && item.startedOn > day)) continue;
+        held.push({ row, until, medicine: item.medicine });
+      }
+      if (!held.length) continue;
+      held.sort((a, b) => b.until.localeCompare(a.until));
+      await this.answerHeld(held, what, confirmed, ctx);
+    }
+  }
+
+  /** Says who is held back (or, once confirmed, keeps who confirmed what). `held` is newest-ending first. */
+  private async answerHeld(held: Array<{ row: any; until: string; medicine: string }>, what: 'milk' | 'meat', confirmed: boolean | undefined,
+    ctx: { userId: string; action: string }): Promise<void> {
+    const latest = held[0];
+    const idOf = (row: any): string => row.animal_id || row.group_id;
+    const ids = [...new Set(held.map(h => idOf(h.row)))];
+    const found = await database.query(
+      `SELECT id, name, enterprise_id FROM animals WHERE id = ANY($1::uuid[]) UNION ALL SELECT id, name, enterprise_id FROM animal_groups WHERE id = ANY($1::uuid[])`, [ids]);
+    const rowFor = (id: string) => found.rows.find((x: any) => x.id === id) || (ids.length === 1 ? found.rows[0] : undefined);
+    const names = ids.map(id => rowFor(id)?.name).filter(Boolean) as string[];
+    const name = names.length ? names.slice(0, 3).join(', ') + (names.length > 3 ? ` +${names.length - 3}` : '') : null;
+    const isGroup = ids.length === 1 && !latest.row.animal_id;
     // "Record anyway": the person has read the warning and confirmed. Keep who, when, what and until when - for a buyer or inspector.
     if (confirmed === true) {
       await database.query(
         `INSERT INTO withdrawal_overrides (user_id, enterprise_id, animal_id, group_id, action, withheld, until_date, medicine)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-        [ctx.userId || null, row?.enterprise_id || null, subject.animalId || null, subject.groupId || null, ctx.action, what, until, item?.medicine || null]
+        [ctx.userId || null, rowFor(idOf(latest.row))?.enterprise_id || null, latest.row.animal_id || null, latest.row.animal_id ? null : latest.row.group_id, ctx.action, what, latest.until, latest.medicine || null]
       ).catch((e: any) => logger.warn('Could not record a withdrawal confirmation', { error: e?.message }));
       return;
     }
     const thing = what === 'milk' ? 'Milk and eggs' : 'Meat';
     throw new WithdrawalConfirmError(
-      `${name || (subject.groupId ? 'This group' : 'This animal')} is under a ${what === 'milk' ? 'milk / egg' : 'meat'} withdrawal until ${until}${item?.medicine ? ` because of ${item.medicine}` : ''}. ` +
-      `${thing} from ${subject.groupId ? 'this group' : 'this animal'} must not be sold or eaten before then. Save anyway only if you are sure.`,
+      `${name || (isGroup ? 'This group' : 'This animal')} is under a ${what === 'milk' ? 'milk / egg' : 'meat'} withdrawal until ${latest.until}${latest.medicine ? ` because of ${latest.medicine}` : ''}. ` +
+      `${thing} from ${isGroup ? 'this group' : 'this animal'} must not be sold or eaten before then. Save anyway only if you are sure.`,
       // The screen builds the same warning in the person's own language from these values.
-      { what, name: name || null, group: !!subject.groupId, until, medicine: item?.medicine || null, action: ctx.action }
+      { what, name, group: isGroup, until: latest.until, medicine: latest.medicine || null, action: ctx.action }
     );
   }
 }

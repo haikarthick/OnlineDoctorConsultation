@@ -1,4 +1,5 @@
 import React from 'react'
+import { useFormErrors, FormField, required, email, type FormSchema } from '../../forms'
 
 interface TestEmailResult {
   success: boolean
@@ -27,6 +28,8 @@ const EmailConfigCard: React.FC<Props> = ({
   emailDevRedirect, setEmailDevRedirect, emailFromName, setEmailFromName, emailFromAddress, setEmailFromAddress,
   emailSaving, emailSaved, onSave, testEmailTo, setTestEmailTo, testEmailSending, testEmailResult, onSendTestEmail,
 }) => {
+  const schema: FormSchema = { to: { label: 'Recipient email', rules: [required('Recipient email'), email] } }
+  const testForm = useFormErrors(schema, { to: testEmailTo })
   return (
     <div className="card si-478be2e9">
       <div className="card-header">
@@ -65,15 +68,18 @@ const EmailConfigCard: React.FC<Props> = ({
           </button>
         </div>
         <div className="si-da631b2c">
-          <label className="module-label">Send Test Email</label>
-          <div className="si-d4b9ebb0">
-            <input type="email" className="module-input ss-field ss-flex-1" value={testEmailTo}
-              onChange={e => setTestEmailTo(e.target.value)}
-              placeholder="recipient@example.com" />
-            <button className="btn btn-primary" disabled={testEmailSending || !testEmailTo} onClick={onSendTestEmail}>
-              {testEmailSending ? 'Sending...' : '📤 Send Test'}
-            </button>
-          </div>
+          <FormField form={testForm} name="to" labelClassName="module-label" label="Send Test Email" required>
+            {p => (
+              <div className="si-d4b9ebb0">
+                <input {...p} type="email" className="module-input ss-field ss-flex-1" value={testEmailTo}
+                  onChange={e => setTestEmailTo(e.target.value)}
+                  placeholder="recipient@example.com" />
+                <button className="btn btn-primary" disabled={testEmailSending} onClick={() => { if (testForm.validate()) onSendTestEmail() }}>
+                  {testEmailSending ? 'Sending...' : '📤 Send Test'}
+                </button>
+              </div>
+            )}
+          </FormField>
           {testEmailResult && (
             <div className={`ss-test-email-result ${testEmailResult.success ? 'is-success' : 'is-error'}`}>
               {testEmailResult.success ? '✅ ' : '❌ '}{testEmailResult.message}

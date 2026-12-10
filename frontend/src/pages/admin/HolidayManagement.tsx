@@ -1,334 +1,169 @@
-import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { useSettings } from '../../context/SettingsContext'
-import './HolidayManagement.css'
-
+import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, notBefore, type FormSchema } from '../../forms'
 import { userMessage } from '../../utils/userMessage'
-import { appLocale } from '../../utils/appLocale'
-interface Holiday {
-  id: string; holidayDate: string; name: string; holidayType: string;
-  isFullDay: boolean; startTime?: string; endTime?: string; createdAt: string;
+import { businessToday } from '../../utils/businessDate'
+
+interface Doctor { userId: string; firstName?: string; lastName?: string; clinicName?: string }
+interface DayOff { id: string; overrideDate: string; overrideType: 'unavailable' | 'custom_hours'; reason?: string }
+
+const EMPTY = { from: '', to: '', reason: '' }
+const dayOf = (raw: string) => String(raw).split('T')[0]
+
+/** The dates from `from` to `to`, both included. */
+function datesBetween(from: string, to: string): string[] {
+  const out: string[] = []
+  const end = new Date(to + 'T12:00:00Z')
+  for (const d = new Date(from + 'T12:00:00Z'); d <= end && out.length <= 90; d.setUTCDate(d.getUTCDate() + 1)) {
+    out.push(d.toISOString().split('T')[0])
+  }
+  return out
 }
 
-const EMPTY_FORM = { holidayDate: '', name: '', holidayType: 'general', isFullDay: true, startTime: '09:00', endTime: '17:00' }
-const TYPE_LABELS: Record<string, string> = { general: 'General', hospital_specific: 'Hospital Specific', emergency_closure: 'Emergency Closure' }
-const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
-
-function parseDate(raw: string): string {
-  // Safely extract YYYY-MM-DD from ISO or DATE string
-  return raw ? raw.toString().split('T')[0] : ''
-}
-
-function formatDisplayDate(raw: string, opts?: Intl.DateTimeFormatOptions): string {
-  const dateStr = parseDate(raw)
-  if (!dateStr) return ''
-  const [y, m, d] = dateStr.split('-').map(Number)
-  const dt = new Date(y, m - 1, d)
-  return dt.toLocaleDateString(appLocale(), opts || { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
-}
-
+/**
+ * Admin: any one doctor's holidays - add, change or remove. A holiday is that doctor's day off, the same record the
+ * doctor keeps on their own schedule screen. The platform itself has no holidays.
+ */
 export default function HolidayManagement() {
   const { t } = useTranslation()
-  const { formatSlotTime } = useSettings()
-  const [holidays, setHolidays] = useState<Holiday[]>([])
-  const [loading, setLoading] = useState(true)
-  const [year, setYear] = useState(new Date().getFullYear())
-  const [showModal, setShowModal] = useState(false)
-  const [editId, setEditId] = useState<string | null>(null)
-  const [submitting, setSubmitting] = useState(false)
-  const [pageMsg, setPageMsg] = useState<{ text: string; isError: boolean } | null>(null)
-  const [form, setForm] = useState({ ...EMPTY_FORM })
-  const [search, setSearch] = useState('')
-  const [typeFilter, setTypeFilter] = useState('all')
+  const { formatDate } = useSettings()
+  const [doctors, setDoctors] = useState<Doctor[]>([])
+  const [doctorId, setDoctorId] = useState('')
+  const [daysOff, setDaysOff] = useState<DayOff[]>([])
+  const [loading, setLoading] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [form, setForm] = useState({ ...EMPTY })
+  const [editing, setEditing] = useState(false)
+  const [message, setMessage] = useState<{ text: string; isError: boolean } | null>(null)
 
-  const msg = (text: string, isError = false) => { setPageMsg({ text, isError }); setTimeout(() => setPageMsg(null), 3500) }
+  useEffect(() => {
+    apiService.listVets({ limit: 100 })
+      .then((res: any) => setDoctors(res?.data?.vets || res?.vets || (Array.isArray(res?.data) ? res.data : [])))
+      .catch((err: unknown) => setMessage({ text: userMessage(err, 'holidayManagement.loadFailed'), isError: true }))
+  }, [])
 
-  const loadHolidays = useCallback(async () => {
+  const load = useCallback(async () => {
+    if (!doctorId) { setDaysOff([]); return }
+    setLoading(true)
     try {
-      setLoading(true)
-      const res = await apiService.listHolidays({ year })
-      setHolidays(res.data || [])
-    } catch { /* ignore */ } finally { setLoading(false) }
-  }, [year])
+      const today = businessToday()
+      const res: any = await apiService.listDateOverrides(doctorId, today)
+      setDaysOff((res?.data || []).filter((d: DayOff) => d.overrideType === 'unavailable'))
+    } catch (err) {
+      setDaysOff([])
+      setMessage({ text: userMessage(err, 'holidayManagement.loadFailed'), isError: true })
+    } finally { setLoading(false) }
+  }, [doctorId])
 
-  useEffect(() => { loadHolidays() }, [loadHolidays])
+  useEffect(() => { void load() }, [load])
 
-  // Filtered holidays
-  const filtered = useMemo(() => {
-    let list = holidays
-    if (search.trim()) {
-      const q = search.toLowerCase()
-      list = list.filter(h => h.name.toLowerCase().includes(q))
-    }
-    if (typeFilter !== 'all') {
-      list = list.filter(h => h.holidayType === typeFilter)
-    }
-    return list
-  }, [holidays, search, typeFilter])
-
-  const todayStr = new Date().toISOString().split('T')[0]
-  const upcoming = filtered.filter(h => parseDate(h.holidayDate) >= todayStr)
-  const past = filtered.filter(h => parseDate(h.holidayDate) < todayStr)
-
-  // Group holidays by month
-  function groupByMonth(list: Holiday[]) {
-    const groups: { month: number; holidays: Holiday[] }[] = []
-    for (const h of list) {
-      const m = parseInt(parseDate(h.holidayDate).split('-')[1], 10) - 1
-      const last = groups[groups.length - 1]
-      if (last && last.month === m) {
-        last.holidays.push(h)
-      } else {
-        groups.push({ month: m, holidays: [h] })
-      }
-    }
-    return groups
+  const schema: FormSchema = {
+    from: { id: 'holiday-from', label: t('holidayManagement.from'), rules: [required(t('holidayManagement.from'))] },
+    to: { id: 'holiday-to', label: t('holidayManagement.to'), rules: [notBefore('from')] },
   }
+  const checks = useFormErrors(schema, form)
 
-  // Open add modal
-  const openAdd = () => { setEditId(null); setForm({ ...EMPTY_FORM }); setShowModal(true) }
+  const reset = () => { setForm({ ...EMPTY }); setEditing(false) }
 
-  // Open edit modal
-  const openEdit = (h: Holiday) => {
-    setEditId(h.id)
-    setForm({
-      holidayDate: parseDate(h.holidayDate),
-      name: h.name,
-      holidayType: h.holidayType,
-      isFullDay: h.isFullDay,
-      startTime: h.startTime || '09:00',
-      endTime: h.endTime || '17:00',
-    })
-    setShowModal(true)
-  }
-
-  const handleSubmit = async (e: React.FormEvent) => {
+  const save = async (e: React.FormEvent) => {
     e.preventDefault()
+    setMessage(null)
+    if (!checks.validate()) return
+    const dates = datesBetween(form.from, form.to || form.from)
+    if (dates.length === 0 || dates.length > 90) { setMessage({ text: t('holidayManagement.rangeInvalid'), isError: true }); return }
+    setSaving(true)
     try {
-      setSubmitting(true)
-      const payload = {
-        holidayDate: form.holidayDate, name: form.name,
-        holidayType: form.holidayType, isFullDay: form.isFullDay,
-        ...(form.isFullDay ? {} : { startTime: form.startTime, endTime: form.endTime })
-      }
-      if (editId) {
-        await apiService.updateHoliday(editId, payload)
-        msg('Holiday updated ✓')
-      } else {
-        await apiService.createHoliday(payload)
-        msg('Holiday added ✓')
-      }
-      setShowModal(false); loadHolidays()
-    } catch (err: any) { msg(userMessage(err), true) }
-    finally { setSubmitting(false) }
+      await apiService.bulkCreateDateOverrides({ veterinarianId: doctorId, dates, overrideType: 'unavailable', reason: form.reason || undefined })
+      setMessage({ text: t('holidayManagement.saved'), isError: false })
+      reset(); await load()
+    } catch (err) {
+      setMessage({ text: userMessage(err, 'holidayManagement.saveFailed'), isError: true })
+    } finally { setSaving(false) }
   }
 
-  const handleDelete = async (id: string) => {
-    if (!confirm(t('holidayManagement.removeHolidayConfirm'))) return
-    try { await apiService.deleteHoliday(id); loadHolidays(); msg('Holiday removed ✓') }
-    catch { msg('Failed to remove', true) }
-  }
-
-  // Year range for dropdown
-  const currentYear = new Date().getFullYear()
-  const yearOptions = Array.from({ length: 21 }, (_, i) => currentYear - 5 + i)
-
-  // Stats from unfiltered holidays
-  const stats = [
-    { label: t('holidayManagement.total'), value: holidays.length, color: '#ca8a04', icon: '📅' },
-    { label: t('holidayManagement.upcoming'), value: holidays.filter(h => parseDate(h.holidayDate) >= todayStr).length, color: '#16a34a', icon: '🔜' },
-    { label: t('holidayManagement.general'), value: holidays.filter(h => h.holidayType === 'general').length, color: '#2563eb', icon: '🌐' },
-    { label: t('holidayManagement.hospital'), value: holidays.filter(h => h.holidayType === 'hospital_specific').length, color: '#f97316', icon: '🏥' },
-    { label: t('holidayManagement.emergency'), value: holidays.filter(h => h.holidayType === 'emergency_closure').length, color: '#dc2626', icon: '🚨' },
-  ]
-
-  const renderTable = (list: Holiday[], isPast = false) => {
-    if (list.length === 0) {
-      return (
-        <div className="empty-state">
-          <div className="empty-icon">{isPast ? '📭' : '🎊'}</div>
-          <div>{isPast ? t('holidayManagement.noPastHolidays') : t('holidayManagement.noUpcomingHolidays')} {t('holidayManagement.for')} {year}{search || typeFilter !== 'all' ? ' ' + t('holidayManagement.matchingFilters') : ''}.</div>
-        </div>
-      )
+  const remove = async (id: string) => {
+    if (!window.confirm(t('holidayManagement.removeConfirm'))) return
+    setMessage(null)
+    try {
+      await apiService.deleteDateOverride(id)
+      setMessage({ text: t('holidayManagement.removed'), isError: false })
+      await load()
+    } catch (err) {
+      setMessage({ text: userMessage(err, 'holidayManagement.saveFailed'), isError: true })
     }
-    const groups = groupByMonth(list)
-    return (
-      <table className="holiday-table">
-        <thead>
-          <tr>
-            <th>{t('holidayManagement.holidayName')}</th>
-            <th>{t('holidayManagement.date')}</th>
-            <th>{t('holidayManagement.type')}</th>
-            <th>{t('holidayManagement.duration')}</th>
-            <th className="si-f4e64596">{t('holidayManagement.actions')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {groups.map(g => (
-            <>
-              <tr key={`m-${g.month}`} className="month-group-row">
-                <td colSpan={5}>📆 {MONTH_NAMES[g.month]} {year}</td>
-              </tr>
-              {g.holidays.map(h => (
-                <tr key={h.id}>
-                  <td className="td-name">{h.name}</td>
-                  <td className="td-date">{formatDisplayDate(h.holidayDate)}</td>
-                  <td>
-                    <span className={`type-badge ${h.holidayType}`}>
-                      {TYPE_LABELS[h.holidayType] || h.holidayType}
-                    </span>
-                  </td>
-                  <td>
-                    {h.isFullDay
-                      ? <span className="time-info">{t('holidayManagement.fullDay')}</span>
-                      : <span className="time-info partial">{formatSlotTime(h.startTime || '')} - {formatSlotTime(h.endTime || '')}</span>
-                    }
-                  </td>
-                  <td className="td-actions">
-                    <button className="btn-edit" onClick={() => openEdit(h)} title={t('holidayManagement.edit')}>✏️ {t('holidayManagement.edit')}</button>
-                    <button className="btn-delete" onClick={() => handleDelete(h.id)} title={t('holidayManagement.delete')}>🗑️ {t('holidayManagement.delete')}</button>
-                  </td>
-                </tr>
-              ))}
-            </>
-          ))}
-        </tbody>
-      </table>
-    )
   }
 
-  if (loading) {
-    return <div className="module-page"><div className="loading-container"><div className="loading-spinner" /><p>{t('holidayManagement.loading')}</p></div></div>
+  const edit = (d: DayOff) => {
+    setForm({ from: dayOf(d.overrideDate), to: dayOf(d.overrideDate), reason: d.reason || '' })
+    setEditing(true)
   }
+
+  const doctorName = (d: Doctor) => [[d.firstName, d.lastName].filter(Boolean).join(' '), d.clinicName].filter(Boolean).join(' - ')
 
   return (
-    <div className="module-page holiday-page">
+    <div className="module-page">
       <div className="page-header">
         <div>
           <h1>🎉 {t('holidayManagement.title')}</h1>
           <p className="page-subtitle">{t('holidayManagement.subtitle')}</p>
         </div>
-        <div className="page-header-actions">
-          <button className="btn btn-primary" onClick={openAdd}>+ {t('holidayManagement.addHoliday')}</button>
-        </div>
       </div>
 
-      {pageMsg && <div className={`modal-alert ${pageMsg.isError ? 'error' : 'success'} si-7e63ec4f`}>{pageMsg.text}</div>}
+      {message && <div className={`modal-alert ${message.isError ? 'error' : 'success'} si-7e63ec4f`} role={message.isError ? 'alert' : 'status'}>{message.text}</div>}
 
-      {/* Stats */}
-      <div className="holiday-stats">
-        {stats.map((s, i) => (
-          <div key={i} className="holiday-stat-card">
-            <div className="stat-icon">{s.icon}</div>
-            <div className="stat-value" style={{ color: s.color }}>{s.value}</div>
-            <div className="stat-label">{s.label}</div>
-          </div>
-        ))}
+      <div className="module-form-group">
+        <label className="module-label" htmlFor="holiday-doctor">{t('holidayManagement.chooseDoctor')}</label>
+        <select id="holiday-doctor" className="module-input" value={doctorId}
+          onChange={e => { setDoctorId(e.target.value); reset(); setMessage(null) }}>
+          <option value="">{t('holidayManagement.doctorPlaceholder')}</option>
+          {doctors.map(d => <option key={d.userId} value={d.userId}>{doctorName(d)}</option>)}
+        </select>
       </div>
 
-      {/* Toolbar: Search + Type filter + Year nav */}
-      <div className="holiday-toolbar">
-        <div className="holiday-search">
-          <span className="search-icon">🔍</span>
-          <input
-            placeholder={t('holidayManagement.searchPlaceholder')}
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-          />
-        </div>
-        <div className="holiday-type-filter">
-          <select value={typeFilter} onChange={e => setTypeFilter(e.target.value)}>
-            <option value="all">{t('holidayManagement.allTypes')}</option>
-            <option value="general">{t('holidayManagement.general')}</option>
-            <option value="hospital_specific">{t('holidayManagement.hospitalSpecific')}</option>
-            <option value="emergency_closure">{t('holidayManagement.emergencyClosure')}</option>
-          </select>
-        </div>
-        <div className="year-nav">
-          <button onClick={() => setYear(y => y - 1)} title={t('holidayManagement.previousYear')}>◀</button>
-          <select value={year} onChange={e => setYear(Number(e.target.value))}>
-            {yearOptions.map(y => <option key={y} value={y}>{y}</option>)}
-          </select>
-          <button onClick={() => setYear(y => y + 1)} title={t('holidayManagement.nextYear')}>▶</button>
-          <button className={year === currentYear ? 'active' : ''} onClick={() => setYear(currentYear)}>{t('holidayManagement.today')}</button>
-        </div>
-      </div>
-
-      {/* Upcoming Holidays */}
-      <div className="section-header">
-        <h3>🔜 {t('holidayManagement.upcomingHolidays')}</h3>
-        <span className="section-count">{upcoming.length}</span>
-      </div>
-      {renderTable(upcoming)}
-
-      {/* Past Holidays */}
-      <div className="section-header past">
-        <h3>📋 {t('holidayManagement.pastHolidays')}</h3>
-        <span className="section-count">{past.length}</span>
-      </div>
-      <div className="past-section">
-        {renderTable(past, true)}
-      </div>
-
-      {/* Add/Edit Holiday Modal */}
-      {showModal && (
-        <div className="modal-overlay" onClick={() => setShowModal(false)}>
-          <div className="modal" onClick={e => e.stopPropagation()}>
-            <div className="modal-header">
-              <h2>{editId ? '✏️ ' + t('holidayManagement.editHoliday') : '🎉 ' + t('holidayManagement.addHolidayTitle')}</h2>
-              <button className="modal-close" onClick={() => setShowModal(false)}>✕</button>
+      {doctorId && (
+        <>
+          <form className="card" onSubmit={save} noValidate>
+            <div className="card-body">
+              <RequiredLegend />
+              <div className="module-form-row">
+                <FormField form={checks} name="from" groupClass="module-form-group" labelClassName="module-label" label={t('holidayManagement.from')} required>
+                  {p => <input {...p} className="module-input" type="date" value={form.from} disabled={editing}
+                    onChange={e => setForm({ ...form, from: e.target.value })} />}
+                </FormField>
+                <FormField form={checks} name="to" groupClass="module-form-group" labelClassName="module-label" label={t('holidayManagement.to')}>
+                  {p => <input {...p} className="module-input" type="date" min={form.from || undefined} value={form.to} disabled={editing}
+                    onChange={e => setForm({ ...form, to: e.target.value })} />}
+                </FormField>
+                <div className="module-form-group">
+                  <label className="module-label" htmlFor="holiday-reason">{t('holidayManagement.reason')}</label>
+                  <input id="holiday-reason" className="module-input" maxLength={200} value={form.reason}
+                    onChange={e => setForm({ ...form, reason: e.target.value })} />
+                </div>
+              </div>
+              <p>{t('holidayManagement.existingBookings')}</p>
+              <FormErrorSummary form={checks} />
+              <button type="submit" className="module-btn primary" disabled={saving}>
+                {saving ? t('holidayManagement.saving') : t(editing ? 'holidayManagement.saveChange' : 'holidayManagement.addHoliday')}
+              </button>
+              {editing && <button type="button" className="module-btn" onClick={reset}>{t('holidayManagement.cancel')}</button>}
             </div>
-            <div className="modal-body">
-              <form onSubmit={handleSubmit}>
-                <div className="form-group">
-                  <label className="form-label">{t('holidayManagement.holidayNameLabel')}</label>
-                  <input className="form-input" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })}
-                    placeholder={t('holidayManagement.holidayNamePlaceholder')} required />
-                </div>
-                <div className="form-row">
-                  <div className="form-group">
-                    <label className="form-label">{t('holidayManagement.dateLabel')}</label>
-                    <input className="form-input" type="date" value={form.holidayDate}
-                      onChange={e => setForm({ ...form, holidayDate: e.target.value })} required />
-                  </div>
-                  <div className="form-group">
-                    <label className="form-label">{t('holidayManagement.typeLabel')}</label>
-                    <select className="form-input" value={form.holidayType} onChange={e => setForm({ ...form, holidayType: e.target.value })}>
-                      <option value="general">{t('holidayManagement.generalHoliday')}</option>
-                      <option value="hospital_specific">{t('holidayManagement.hospitalSpecificType')}</option>
-                      <option value="emergency_closure">{t('holidayManagement.emergencyClosureType')}</option>
-                    </select>
+          </form>
+
+          {loading ? <p role="status">{t('holidayManagement.loading')}</p>
+            : daysOff.length === 0 ? <p>{t('holidayManagement.none')}</p>
+              : daysOff.map(d => (
+                <div key={d.id} className="card">
+                  <div className="card-body">
+                    <p><strong>{formatDate(dayOf(d.overrideDate) + 'T12:00:00', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}</strong>
+                      {d.reason ? ` - ${d.reason}` : ''}</p>
+                    <button type="button" className="module-btn small" onClick={() => edit(d)}>{t('holidayManagement.edit')}</button>
+                    <button type="button" className="module-btn small danger" onClick={() => void remove(d.id)}>{t('holidayManagement.remove')}</button>
                   </div>
                 </div>
-                <div className="form-group">
-                  <label className="si-0c7e7279">
-                    <input type="checkbox" checked={form.isFullDay} onChange={e => setForm({ ...form, isFullDay: e.target.checked })} className="si-8f286607" />
-                    <span>{t('holidayManagement.fullDayClosure')}</span>
-                  </label>
-                </div>
-                {!form.isFullDay && (
-                  <div className="form-row">
-                    <div className="form-group">
-                      <label className="form-label">{t('holidayManagement.startTime')}</label>
-                      <input className="form-input" type="time" value={form.startTime} onChange={e => setForm({ ...form, startTime: e.target.value })} />
-                    </div>
-                    <div className="form-group">
-                      <label className="form-label">{t('holidayManagement.endTime')}</label>
-                      <input className="form-input" type="time" value={form.endTime} onChange={e => setForm({ ...form, endTime: e.target.value })} />
-                    </div>
-                  </div>
-                )}
-                <div className="si-2afd2545">
-                  <button type="button" className="btn btn-outline" onClick={() => setShowModal(false)}>{t('holidayManagement.cancel')}</button>
-                  <button type="submit" className="btn btn-primary" disabled={submitting}>
-                    {submitting ? t('holidayManagement.saving') : editId ? t('holidayManagement.updateHoliday') : t('holidayManagement.addHoliday')}
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-        </div>
+              ))}
+        </>
       )}
     </div>
   )

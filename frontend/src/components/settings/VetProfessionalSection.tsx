@@ -9,12 +9,15 @@ interface VetProfessionalSectionProps {
   uploading: boolean
   fileInputRef: React.RefObject<HTMLInputElement>
   onPhotoUpload: (e: React.ChangeEvent<HTMLInputElement>) => void
+  onPhotoRemove: () => void
+  /** The photo on screen is not saved yet. */
+  photoChanged: boolean
   firstNameInitial?: string
   lastNameInitial?: string
 }
 
 const VetProfessionalSection: React.FC<VetProfessionalSectionProps> = ({
-  vetForm, onVetChange, profileImageUrl, uploading, fileInputRef, onPhotoUpload,
+  vetForm, onVetChange, profileImageUrl, uploading, fileInputRef, onPhotoUpload, onPhotoRemove, photoChanged,
   firstNameInitial, lastNameInitial,
 }) => {
   const { t } = useTranslation()
@@ -37,6 +40,10 @@ const VetProfessionalSection: React.FC<VetProfessionalSectionProps> = ({
           <button className="btn-small" onClick={() => fileInputRef.current?.click()} disabled={uploading}>
             {uploading ? t('settings.professional.uploading') : t('settings.professional.changePhoto')}
           </button>
+          {profileImageUrl && (
+            <button type="button" className="btn-small" onClick={onPhotoRemove} disabled={uploading}>{t('accountTools.photoRemove')}</button>
+          )}
+          {photoChanged && <p className="si-ada3b9d6" role="status">{t('accountTools.photoSaveHint')}</p>}
           <p className="si-ada3b9d6">{t('settings.professional.maxFileSize')}</p>
         </div>
       </div>

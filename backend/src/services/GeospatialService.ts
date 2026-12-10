@@ -132,7 +132,7 @@ class GeospatialService {
   async getMovementTrail(animalId: string, filters: any = {}) {
     const { hours = 24 } = filters;
     const result = await pool.query(
-      `SELECT latitude, longitude, speed_kmh, heading, created_at, event_type, gz.name as zone_name
+      `SELECT ge.latitude, ge.longitude, ge.speed_kmh, ge.heading, ge.created_at, ge.event_type, gz.name as zone_name
        FROM geospatial_events ge LEFT JOIN geofence_zones gz ON ge.zone_id = gz.id
        WHERE ge.animal_id = $1 AND ge.created_at >= NOW() - $2::INTERVAL
        ORDER BY ge.created_at ASC`,

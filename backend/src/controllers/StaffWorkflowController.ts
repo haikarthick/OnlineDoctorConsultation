@@ -1,6 +1,16 @@
 import { Request, Response } from 'express';
 import staffWorkflowService from '../services/StaffWorkflowService';
 import logger from '../utils/logger';
+import { AppError } from '../utils/errors';
+
+/**
+ * A refusal in words (an AppError) goes to the shared error handler, which answers with the plain sentence and its code.
+ * Anything else is logged here and answered as the plain "something went wrong" - the raw error text is never sent.
+ */
+function failDesk(err: any): never {
+  if (!(err instanceof AppError)) logger.error('Hospital desk action failed', { error: err?.message });
+  throw err;
+}
 
 class StaffWorkflowController {
 
@@ -11,9 +21,10 @@ class StaffWorkflowController {
       const query = (req.query.q as string) || '';
       if (query.length < 2) return res.json({ data: [] });
       const hospitalId = (req.query.hospitalId as string) || undefined;
-      const data = await staffWorkflowService.searchAnimals(query, hospitalId);
+      const authReq = req as any;
+      const data = await staffWorkflowService.searchAnimals(query, { userId: authReq.userId, role: authReq.userRole, hospitalId });
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { return failDesk(err); }
   }
 
   async searchVets(req: Request, res: Response) {
@@ -22,7 +33,7 @@ class StaffWorkflowController {
       const authReq = req as any;
       const data = await staffWorkflowService.searchVets(query, authReq.userId);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { return failDesk(err); }
   }
 
   async getAnimalMedicalSummary(req: Request, res: Response) {
@@ -30,7 +41,7 @@ class StaffWorkflowController {
       const data = await staffWorkflowService.getAnimalMedicalSummary(req.params.animalId);
       if (!data.animal) return res.status(404).json({ error: { message: 'Animal not found' } });
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { return failDesk(err); }
   }
 
   // ═══════════════════ STAFF POSITIONS ═══════════════════
@@ -40,7 +51,7 @@ class StaffWorkflowController {
       const { hospitalId } = req.params;
       const data = await staffWorkflowService.listStaffPositions(hospitalId);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { return failDesk(err); }
   }
 
   async addStaffPosition(req: Request, res: Response) {
@@ -48,7 +59,7 @@ class StaffWorkflowController {
       const { hospitalId } = req.params;
       const data = await staffWorkflowService.addStaffPosition({ hospitalId, ...req.body });
       res.status(201).json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { return failDesk(err); }
   }
 
   async updateStaffPosition(req: Request, res: Response) {
@@ -56,14 +67,14 @@ class StaffWorkflowController {
       const data = await staffWorkflowService.updateStaffPosition(req.params.id, req.body);
       if (!data) return res.status(404).json({ error: { message: 'Position not found' } });
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { return failDesk(err); }
   }
 
   async removeStaffPosition(req: Request, res: Response) {
     try {
       await staffWorkflowService.removeStaffPosition(req.params.id);
       res.json({ success: true });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { return failDesk(err); }
   }
 
   // ═══════════════════ APPOINTMENT QUEUE ═══════════════════
@@ -73,23 +84,15 @@ class StaffWorkflowController {
       const { hospitalId } = req.params;
       const data = await staffWorkflowService.getQueue(hospitalId, req.query.status as string);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { return failDesk(err); }
   }
 
   async checkInToQueue(req: Request, res: Response) {
     try {
       const { hospitalId } = req.params;
-      const data = await staffWorkflowService.checkInToQueue({ hospitalId, ...req.body });
+      const data = await staffWorkflowService.checkInToQueue({ ...req.body, hospitalId });
       res.status(201).json({ data });
-    } catch (err: any) {
-      if (err.message?.startsWith('DUPLICATE_CHECKIN:')) {
-        const [, queueNum, status] = err.message.split(':');
-        return res.status(409).json({
-          error: `This patient is already in the queue as #${queueNum} (${(status || '').replace(/_/g, ' ')}). Discharge or mark no-show before checking in again.`
-        });
-      }
-      res.status(500).json({ error: err.message });
-    }
+    } catch (err: any) { return failDesk(err); }
   }
 
   async triagePatient(req: Request, res: Response) {
@@ -101,7 +104,7 @@ class StaffWorkflowController {
       });
       if (!data) return res.status(404).json({ error: { message: 'Queue entry not found' } });
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { return failDesk(err); }
   }
 
   async updateQueueStatus(req: Request, res: Response) {
@@ -110,7 +113,7 @@ class StaffWorkflowController {
       const data = await staffWorkflowService.updateQueueStatus(req.params.id, req.body.status, authReq.userId);
       if (!data) return res.status(404).json({ error: { message: 'Queue entry not found' } });
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { return failDesk(err); }
   }
 
   async getQueueStats(req: Request, res: Response) {
@@ -118,7 +121,7 @@ class StaffWorkflowController {
       const { hospitalId } = req.params;
       const data = await staffWorkflowService.getQueueStats(hospitalId);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { return failDesk(err); }
   }
 
   // ═══════════════════ WORKFLOW CASES ═══════════════════
@@ -128,10 +131,10 @@ class StaffWorkflowController {
       const { hospitalId } = req.params;
       const authReq = req as any;
       const data = await staffWorkflowService.createWorkflowCase({
-        hospitalId, ...req.body, createdBy: authReq.userId
+        ...req.body, hospitalId, createdBy: authReq.userId
       });
       res.status(201).json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { return failDesk(err); }
   }
 
   async listWorkflowCases(req: Request, res: Response) {
@@ -143,7 +146,7 @@ class StaffWorkflowController {
         vetId: req.query.vetId as string,
       });
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { return failDesk(err); }
   }
 
   async getWorkflowCaseDetail(req: Request, res: Response) {
@@ -151,7 +154,7 @@ class StaffWorkflowController {
       const data = await staffWorkflowService.getWorkflowCaseDetail(req.params.id);
       if (!data) return res.status(404).json({ error: { message: 'Case not found' } });
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { return failDesk(err); }
   }
 
   async transitionWorkflowStage(req: Request, res: Response) {
@@ -162,7 +165,7 @@ class StaffWorkflowController {
       );
       if (!data) return res.status(404).json({ error: { message: 'Case not found' } });
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { return failDesk(err); }
   }
 
   async updateWorkflowCase(req: Request, res: Response) {
@@ -170,7 +173,7 @@ class StaffWorkflowController {
       const data = await staffWorkflowService.updateWorkflowCase(req.params.id, req.body);
       if (!data) return res.status(404).json({ error: { message: 'Case not found' } });
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { return failDesk(err); }
   }
 
   async getWorkflowDashboard(req: Request, res: Response) {
@@ -178,7 +181,7 @@ class StaffWorkflowController {
       const { hospitalId } = req.params;
       const data = await staffWorkflowService.getWorkflowDashboard(hospitalId);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { return failDesk(err); }
   }
 
   // ═══════════════════ REFERRALS ═══════════════════
@@ -188,13 +191,10 @@ class StaffWorkflowController {
       const { hospitalId } = req.params;
       const authReq = req as any;
       const data = await staffWorkflowService.createReferral({
-        hospitalId, fromVetId: authReq.userId, ...req.body
+        ...req.body, hospitalId, fromVetId: authReq.userId
       });
       res.status(201).json({ data });
-    } catch (err: any) {
-      const status = err.message?.includes('Cannot create') || err.message?.includes('not found') || err.message?.includes('required') ? 400 : 500;
-      res.status(status).json({ error: err.message });
-    }
+    } catch (err: any) { return failDesk(err); }
   }
 
   async listReferrals(req: Request, res: Response) {
@@ -205,7 +205,7 @@ class StaffWorkflowController {
         vetId: req.query.vetId as string,
       });
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { return failDesk(err); }
   }
 
   async updateReferralStatus(req: Request, res: Response) {
@@ -215,7 +215,7 @@ class StaffWorkflowController {
       );
       if (!data) return res.status(404).json({ error: { message: 'Referral not found' } });
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { return failDesk(err); }
   }
 
   // ═══════════════════ INPATIENT ADMISSIONS ═══════════════════
@@ -225,16 +225,10 @@ class StaffWorkflowController {
       const { hospitalId } = req.params;
       const authReq = req as any;
       const data = await staffWorkflowService.admitPatient({
-        hospitalId, admittedBy: authReq.userId, ...req.body
+        ...req.body, hospitalId, admittedBy: authReq.userId
       });
       res.status(201).json({ data });
-    } catch (err: any) {
-      if (err.message?.startsWith('DUPLICATE_ADMIT:')) {
-        const existingStatus = err.message.split(':')[1]?.replace(/_/g, ' ') || 'active';
-        return res.status(409).json({ error: `This patient already has an active admission (${existingStatus}). Please discharge the current admission first before creating a new one.` });
-      }
-      res.status(500).json({ error: { message: err.message } });
-    }
+    } catch (err: any) { return failDesk(err); }
   }
 
   async listInpatients(req: Request, res: Response) {
@@ -242,7 +236,7 @@ class StaffWorkflowController {
       const { hospitalId } = req.params;
       const data = await staffWorkflowService.listInpatients(hospitalId, req.query.status as string);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { return failDesk(err); }
   }
 
   async updateInpatientStatus(req: Request, res: Response) {
@@ -253,7 +247,7 @@ class StaffWorkflowController {
       );
       if (!data) return res.status(404).json({ error: { message: 'Admission not found' } });
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { return failDesk(err); }
   }
 
   async addVitalsLog(req: Request, res: Response) {
@@ -264,7 +258,7 @@ class StaffWorkflowController {
       });
       if (!data) return res.status(404).json({ error: { message: 'Admission not found' } });
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { return failDesk(err); }
   }
 
   async updateInpatientDetails(req: Request, res: Response) {
@@ -272,7 +266,7 @@ class StaffWorkflowController {
       const data = await staffWorkflowService.updateInpatientDetails(req.params.id, req.body);
       if (!data) return res.status(404).json({ error: { message: 'Admission not found' } });
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { return failDesk(err); }
   }
 
   async getInpatientDashboard(req: Request, res: Response) {
@@ -280,7 +274,7 @@ class StaffWorkflowController {
       const { hospitalId } = req.params;
       const data = await staffWorkflowService.getInpatientDashboard(hospitalId);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { return failDesk(err); }
   }
 
   async getAnimalHospitalVisits(req: Request, res: Response) {
@@ -288,7 +282,7 @@ class StaffWorkflowController {
       const { animalId } = req.params;
       const data = await staffWorkflowService.getAnimalHospitalVisits(animalId);
       res.json({ data });
-    } catch (err: any) { res.status(500).json({ error: { message: err.message } }); }
+    } catch (err: any) { return failDesk(err); }
   }
 }
 

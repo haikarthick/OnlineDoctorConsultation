@@ -6,6 +6,8 @@ import { ForbiddenError, ValidationError } from '../utils/errors';
 import logger from '../utils/logger';
 import { v4 as uuidv4 } from 'uuid';
 import database from '../utils/database';
+import AnimalAccessService from '../services/AnimalAccessService';
+import { DOCTOR_CHOICE_MESSAGE } from './ConsultationController';
 
 // Helper: always log booking actions (not gated by feature flag)
 async function logBookingAction(
@@ -31,6 +33,10 @@ class BookingController {
   async createBooking(req: Request, res: Response) {
     const authReq = req as AuthRequest;
     const petOwnerId = authReq.userId!;
+
+    if (req.body.animalId && !(await AnimalAccessService.mayBookFor({ userId: petOwnerId, role: authReq.userRole, roles: authReq.userRoles }, req.body.animalId))) {
+      throw new ForbiddenError(DOCTOR_CHOICE_MESSAGE, 'DOCTOR_CHOICE_OWNER_ONLY');
+    }
 
     const booking = await BookingService.createBooking(petOwnerId, req.body);
 
@@ -62,7 +68,7 @@ class BookingController {
 
     // Only vet or admin can confirm
     if (booking.veterinarianId !== authReq.userId && authReq.userRole !== 'admin') {
-      throw new ForbiddenError('Only the veterinarian or admin can confirm bookings');
+      throw new ForbiddenError('Only the veterinarian or admin can confirm bookings', 'BOOKING_CONFIRM_VET_ONLY');
     }
 
     const updated = await BookingService.confirmBooking(req.params.id);
@@ -93,7 +99,7 @@ class BookingController {
     if (booking.petOwnerId !== authReq.userId && 
         booking.veterinarianId !== authReq.userId && 
         authReq.userRole !== 'admin') {
-      throw new ForbiddenError('Not authorized to cancel this booking');
+      throw new ForbiddenError('Not authorized to cancel this booking', 'BOOKING_CANCEL_NOT_YOURS');
     }
 
     const reason = req.body.reason || 'No reason provided';
@@ -117,12 +123,17 @@ class BookingController {
     if (booking.petOwnerId !== authReq.userId && 
         booking.veterinarianId !== authReq.userId && 
         authReq.userRole !== 'admin') {
-      throw new ForbiddenError('Not authorized to reschedule this booking');
+      throw new ForbiddenError('Not authorized to reschedule this booking', 'BOOKING_RESCHEDULE_NOT_YOURS');
     }
 
     const { scheduledDate, timeSlotStart, timeSlotEnd, veterinarianId } = req.body;
     if (!scheduledDate || !timeSlotStart || !timeSlotEnd) {
-      throw new ValidationError('scheduledDate, timeSlotStart, and timeSlotEnd are required');
+      throw new ValidationError('scheduledDate, timeSlotStart, and timeSlotEnd are required', undefined, 'BK_NEEDS_TIME');
+    }
+
+    // Choosing the doctor opens the animal's records to them, so only the person who booked (or an admin) may change it.
+    if (veterinarianId && veterinarianId !== booking.veterinarianId && booking.petOwnerId !== authReq.userId && authReq.userRole !== 'admin') {
+      throw new ForbiddenError('Only the person who booked can choose a different doctor, so nothing was changed. Keep the same doctor, or ask them to reschedule with the new doctor.', 'BOOKING_CHANGE_DOCTOR_BOOKER_ONLY');
     }
 
     const updated = await BookingService.rescheduleBooking(req.params.id, scheduledDate, timeSlotStart, timeSlotEnd, authReq.userRole, veterinarianId);
@@ -148,7 +159,7 @@ class BookingController {
     if (booking.petOwnerId !== authReq.userId &&
         booking.veterinarianId !== authReq.userId &&
         authReq.userRole !== 'admin') {
-      throw new ForbiddenError('Not authorized to view action logs for this booking');
+      throw new ForbiddenError('Not authorized to view action logs for this booking', 'BOOKING_LOG_NOT_YOURS');
     }
 
     // Get all audit logs for this booking AND any linked rescheduled bookings

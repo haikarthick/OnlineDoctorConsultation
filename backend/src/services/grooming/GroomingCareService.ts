@@ -11,13 +11,13 @@ class GroomingCareService {
   private async loadOrder(orderId: string): Promise<any> {
     const r = await database.query(
       `SELECT id, pet_owner_id, provider_id, animal_id, status FROM grooming_orders WHERE id = $1`, [orderId]);
-    if (r.rows.length === 0) throw new NotFoundError('GroomingOrder', orderId);
+    if (r.rows.length === 0) throw new NotFoundError('GroomingOrder', orderId, 'GR_ORDER_NOT_FOUND');
     return r.rows[0];
   }
 
   private async requireProvider(userId: string, order: any): Promise<void> {
     const role = await GroomingProviderService.resolveProviderAccess(userId, order.provider_id);
-    if (!role) throw new ForbiddenError('Provider staff access required');
+    if (!role) throw new ForbiddenError('Provider staff access required', 'GROOMING_PROVIDER_ONLY');
   }
 
   private escSelect = `
@@ -27,7 +27,7 @@ class GroomingCareService {
   async raiseEscalation(userId: string, orderId: string, data: any): Promise<any> {
     const order = await this.loadOrder(orderId);
     await this.requireProvider(userId, order);
-    if (!data.issueType?.trim()) throw new ValidationError('issueType is required');
+    if (!data.issueType?.trim()) throw new ValidationError('issueType is required', undefined, 'GR_ISSUE_TYPE');
     const r = await database.query(
       `INSERT INTO grooming_safety_escalations (order_id, raised_by, issue_type, description, photos, status)
        VALUES ($1,$2,$3,$4,$5,'open') RETURNING id`,
@@ -40,7 +40,7 @@ class GroomingCareService {
 
   async getEscalation(id: string): Promise<any> {
     const r = await database.query(`SELECT ${this.escSelect} FROM grooming_safety_escalations WHERE id = $1`, [id]);
-    if (r.rows.length === 0) throw new NotFoundError('GroomingEscalation', id);
+    if (r.rows.length === 0) throw new NotFoundError('GroomingEscalation', id, 'GR_ISSUE_NOT_FOUND');
     return r.rows[0];
   }
 
@@ -57,12 +57,12 @@ class GroomingCareService {
     const e = await database.query(
       `SELECT e.id, e.status, o.pet_owner_id, o.provider_id
        FROM grooming_safety_escalations e JOIN grooming_orders o ON o.id = e.order_id WHERE e.id = $1`, [escalationId]);
-    if (e.rows.length === 0) throw new NotFoundError('GroomingEscalation', escalationId);
+    if (e.rows.length === 0) throw new NotFoundError('GroomingEscalation', escalationId, 'GR_ISSUE_NOT_FOUND');
     const esc = e.rows[0];
     const isOwner = esc.pet_owner_id === userId;
-    if (!isOwner) { const role = await GroomingProviderService.resolveProviderAccess(userId, esc.provider_id); if (!role) throw new NotFoundError('GroomingEscalation', escalationId); }
+    if (!isOwner) { const role = await GroomingProviderService.resolveProviderAccess(userId, esc.provider_id); if (!role) throw new NotFoundError('GroomingEscalation', escalationId, 'GR_ISSUE_NOT_FOUND'); }
     const valid = ['owner_notified', 'consult_booked', 'resolved', 'dismissed'];
-    if (!valid.includes(data.status)) throw new ValidationError('Invalid escalation status');
+    if (!valid.includes(data.status)) throw new ValidationError('Invalid escalation status', undefined, 'ADM_STATUS');
     await database.query(
       `UPDATE grooming_safety_escalations SET status = $2, consultation_booking_id = COALESCE($3, consultation_booking_id), updated_at = NOW() WHERE id = $1`,
       [escalationId, data.status, data.consultationBookingId || null]);
@@ -72,7 +72,7 @@ class GroomingCareService {
   /** Per-pet grooming passport (owner only): history + S.C.E.N.T. wellness trend + vet-advised nudges. */
   async getPetPassport(userId: string, animalId: string): Promise<any> {
     const a = await database.query(`SELECT id, name, species, breed FROM animals WHERE id = $1 AND owner_id = $2`, [animalId, userId]);
-    if (a.rows.length === 0) throw new ForbiddenError('This pet is not yours');
+    if (a.rows.length === 0) throw new ForbiddenError('This pet is not yours', 'GROOMING_PET_NOT_YOURS');
     const animal = a.rows[0];
 
     const orders = await database.query(

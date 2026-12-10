@@ -193,7 +193,24 @@
     "csvHeaders": "Required: name, species. Optional: breed, gender, animalClass, dateOfBirth, weight, color, microchipId, earTagId, breedingStatus (not_bred, bred, pregnant, not_pregnant), parity, lastBirthDate, avgDailyMilkLitres",
     "healthPassport": "Health Passport",
     "downloadPassport": "Download Health Passport",
-    "generatingPassport": "Generating..."
+    "generatingPassport": "Generating...",
+    "importNeedsRows": "The file needs a header row and at least one animal under it.",
+    "importNeedsNames": "No row has a name. Check that the first row has a column called name.",
+    "importInto": "Add these animals to",
+    "importNoFarm": "My own animals (no farm)",
+    "importAndMore": "…and {{count}} more",
+    "importClear": "Clear",
+    "importing": "Importing...",
+    "importCount": "Import {{count}} animals",
+    "importDone": "Done",
+    "importProblem": {
+      "IMPORT_REQUIRED": "{{label}}: write both the name and the species.",
+      "IMPORT_NUMBER": "{{label}}: \"{{field}}\" must be a number (found \"{{value}}\").",
+      "IMPORT_DATE": "{{label}}: \"{{field}}\" must be a real past date written as YYYY-MM-DD (found \"{{value}}\").",
+      "IMPORT_GENDER": "{{label}}: \"gender\" must be male, female or unknown (found \"{{value}}\").",
+      "IMPORT_STATUS": "{{label}}: \"breedingStatus\" must be not_bred, bred, pregnant or not_pregnant (found \"{{value}}\").",
+      "IMPORT_NOT_SAVED": "{{label}}: not saved. Check this row and import it again."
+    }
   },
   "animalGroups": {
     "pageTitle": "🐾 Animal Groups",

@@ -10,6 +10,7 @@ import { useMasterData } from '../context/MasterDataContext'
 import { useAutoRefresh } from '../hooks/useAutoRefresh'
 
 import { userMessage } from '../utils/userMessage'
+import { businessDaysFromToday } from '../utils/businessDate'
 import { RowActions, ConfirmDeleteSheet } from '../components/mobile/RowActions'
 const SCORE_COLORS = (score: number) => score >= 80 ? '#22c55e' : score >= 60 ? '#eab308' : score >= 40 ? '#f97316' : '#ef4444'
 const PRIORITY_COLORS: Record<string, string> = { low: '#94a3b8', medium: '#3b82f6', high: '#f97316', urgent: '#ef4444' }
@@ -101,9 +102,7 @@ const WellnessPortal: React.FC = () => {
   }
 
   const snoozeReminder = async (id: string) => {
-    const until = new Date()
-    until.setDate(until.getDate() + 3)
-    try { await apiService.snoozeReminder(id, until.toISOString().split('T')[0]); setSuccessMsg(t('wellnessPortal.toasts.snoozed')); fetchAll() } catch (e: any) { setError(userMessage(e)) }
+    try { await apiService.snoozeReminder(id, businessDaysFromToday(3)); setSuccessMsg(t('wellnessPortal.toasts.snoozed')); fetchAll() } catch (e: any) { setError(userMessage(e)) }
   }
 
   const weightWord = (s: string | null | undefined) => t(`wellnessPortal.weightStatuses.${s || 'unknown'}`)

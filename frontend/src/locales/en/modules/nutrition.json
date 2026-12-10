@@ -40,7 +40,8 @@
       "isNeutered": "Neutered or spayed?",
       "activityLevel": "How active",
       "housing": "Where it is kept",
-      "bodyCondition": "Body condition score"
+      "bodyCondition": "Body condition score",
+      "needOne": "Answer at least one question above, then save."
     },
     "options": {
       "female": "Female",
@@ -68,13 +69,15 @@
       "lastWeight": "Last time: {{value}} kg on {{date}}",
       "bcs": "Body condition score (1 to {{scale}})",
       "bcsGuide9": "1 = very thin, 4-5 = ideal (ribs easy to feel, waist visible), 9 = very heavy.",
+      "bcsGuideEquine": "Henneke scale: 1 = very thin, 4-6 = ideal (ribs can be felt, not seen), 9 = extremely fat.",
       "bcsGuide5": "1 = very thin, 3 = ideal, 5 = very fat.",
       "muscle": "Muscle",
       "save": "Save",
       "saved": "Saved to the body history.",
       "historyTitle": "Body history",
       "empty": "Nothing recorded yet. Add a weight to start the history.",
-      "bcsShort": "Condition {{score}}/{{scale}}"
+      "bcsShort": "Condition {{score}}/{{scale}}",
+      "needOne": "Enter at least one thing: weight, body condition or muscle condition."
     },
     "muscle": {
       "normal": "Normal",
@@ -154,7 +157,8 @@
       "pendingTitle": "Plan waiting for a vet",
       "pendingPill": "Waiting for a vet",
       "pendingBody": "This animal has {{conditions}} on its record, so a vet must check this plan before it replaces the one now in use. Keep feeding the current plan until then.",
-      "incompleteDiet": "This plan is made only of home-cooked food or treats, so it is not a complete diet. It can lack calcium, vitamins and, for cats, taurine. Use it for a short time only, and add a complete food or a supplement your vet advises."
+      "incompleteDiet": "This plan is made only of home-cooked food or treats, so it is not a complete diet. It can lack calcium, vitamins and, for cats, taurine. Use it for a short time only, and add a complete food or a supplement your vet advises.",
+      "needFood": "Add at least one food to the plan, then save."
     },
     "goals": {
       "maintain": "Keep weight",
@@ -219,7 +223,8 @@
       "amount": "Amount",
       "energy": "Energy (if known)",
       "energyHint": "Leave empty if you don't know - we work it out when the food has a known value.",
-      "save": "Save"
+      "save": "Save",
+      "assistConsent": "I agree to send this photo or voice note to an AI service, to fill in this entry."
     },
     "flags": {
       "title": "Needs attention",
@@ -249,6 +254,11 @@
         "next": "Weigh again in a week. If it keeps changing, adjust the plan.",
         "short": "Weight drift"
       },
+      "growth_stalled": {
+        "short": "Not growing",
+        "title": "Has not gained weight in {{days}} days while still growing",
+        "next": "Check the amount and quality of food and ask a vet - a growing animal that does not gain weight may be underfed or unwell."
+      },
       "no_recent_weight": {
         "title": "No weight in the last {{days}} days",
         "next": "Weigh now - plans work best with a recent weight.",
@@ -268,7 +278,7 @@
       "transition_condition_loss": {
         "short": "Condition lost after birth",
         "title": "Lost about {{drop5}} body condition point since giving birth ({{days}} days ago)",
-        "next": "Give more energy-rich feed and ask a vet - losing condition after giving birth can lead to ketosis and poor fertility."
+        "next": "Give more energy-rich feed and ask a vet - losing condition after giving birth is a health risk for the mother and her young."
       },
       "feed_below_need": {
         "short": "Fed below the table",
@@ -421,7 +431,8 @@
         "unsafe": "Unsafe foods",
         "sets": "Requirements",
         "usage": "Usage",
-        "curves": "Feeding tables"
+        "curves": "Feeding tables",
+        "recalls": "Recalls"
       },
       "speciesHelp": "Which feeding model each species uses. A new species starts as guidance only.",
       "searchSpecies": "Search species",
@@ -494,6 +505,8 @@
         "age_months": "age in months"
       },
       "usageHelp": "How nutrition is being used - for deciding later, from real use, whether to offer paid plans.",
+      "coverageLine": "{{covered}} of {{total}} animals have a feeding plan ({{pct}}%)",
+      "overrideLine": "Vets changed the amount in {{changed}} of {{reviewed}} reviewed plans ({{pct}}%)",
       "period": "Period",
       "days_one": "{{count}} day",
       "days_other": "{{count}} days",
@@ -528,7 +541,34 @@
       "alertQuality": "Alert quality",
       "noAlerts": "No alerts yet in this period.",
       "alertQualityHelp": "For each kind of alert: how many are open, and how people answered - \"Seen\" (right) or \"Not right\". The % is how often it was right.",
-      "alertCounts": "{{open}} open · {{confirmed}} right · {{falseAlarm}} not right · {{resolved}} cleared"
+      "alertCounts": "{{open}} open · {{confirmed}} right · {{falseAlarm}} not right · {{resolved}} cleared",
+      "recallHelp": "Type a recall when a pet food is withdrawn. Owners whose animal was fed it in the last 90 days are told at once, and anyone who records it later is told then.",
+      "noRecalls": "No recalls yet.",
+      "addRecall": "Add a recall",
+      "recallProduct": "Product name, as on the pack",
+      "recallOtherNames": "Other names people may write (comma separated)",
+      "recallBatchField": "Batch numbers (if only some batches)",
+      "recallReason": "Why it is recalled",
+      "recallBatches": "batch {{batches}}",
+      "recallAnimals_one": "{{count}} animal fed it",
+      "recallAnimals_other": "{{count}} animals fed it",
+      "recallWithdrawn": "Withdrawn",
+      "recallWithdraw": "Recall is over",
+      "recallTold_one": "Saved. {{count}} person was told.",
+      "recallTold_other": "Saved. {{count}} people were told.",
+      "collectedTitle": "Data for early warnings",
+      "collectedHelp": "Each alert that someone marked right or a false alarm, since the start. Learned early warnings are not shown to anyone until enough answers exist and an offline check passes.",
+      "collectedCount_one": "{{count}} answer",
+      "collectedCount_other": "{{count}} answers",
+      "methaneHelp": "For cattle, buffalo, goats and sheep, choose the methane group (IPCC 2019, Tables 10.12 and 10.13). It decides what share of feed energy the Sustainability estimate counts as methane. Leave it empty to use the cattle value for other animals.",
+      "methaneFor": "Methane group for {{species}}",
+      "methaneNone": "Methane group: not set",
+      "methaneClasses": {
+        "cattle_buffalo": "Cattle or buffalo",
+        "sheep": "Sheep",
+        "goat": "Goat",
+        "other_ruminant": "Other ruminant (cattle value)"
+      }
     },
     "ration": {
       "title": "Ration for {{name}}",
@@ -605,6 +645,8 @@
       "grainFeeds": "Give the grain in {{count}} small feeds a day - one big feed of grain can cause colic.",
       "caution": "{{feed}}: {{note}}",
       "withdrawal": "Medicine withdrawal: do not use the {{what}} until {{date}}.",
+      "medicatedFeed": "Medicated feed from your vet is still running: {{medicine}}, last day {{date}} ({{count}} day(s) left). Keep giving it as prescribed; do not swap it for ordinary feed.",
+      "unpriced": "No price for {{feeds}}: the cost shown is not complete. Add the price in Feed Inventory.",
       "withdrawalWhat": {
         "milk": "milk",
         "meat": "meat"
@@ -620,7 +662,9 @@
       "fromHerd": "This animal is in the herd \"{{name}}\". Every animal in the herd gets this ration; change it on the herd.",
       "ownInstead": "Make a ration for this animal only",
       "findVet": "Find a vet",
-      "herdNotCounted": "These totals are for the {{count}} animals in milk. The other {{other}} (dry cows, heifers, calves) are not included - keep them in their own group to feed them right."
+      "herdNotCounted": "These totals are for the {{count}} animals in milk. The other {{other}} (dry cows, heifers, calves) are not included - keep them in their own group to feed them right.",
+      "priceUp": "Feed prices have gone up: this ration would now cost {{now}} a day instead of {{was}} ({{pct}}% more). Tap \"Change ration\" to work it out again at today's prices.",
+      "priceDown": "Feed prices have come down: this ration would now cost {{now}} a day instead of {{was}} ({{pct}}% less). Tap \"Change ration\" to work it out again at today's prices."
     },
     "group": {
       "title": "Today's feed",
@@ -635,6 +679,9 @@
       "cycleFeed": "Feed this cycle: {{kg}} kg",
       "fcr": "FCR {{fcr}} (kg feed per kg gained)",
       "fcrEggs": "FCR {{fcr}} (kg feed per kg eggs)",
+      "costPerKgGain": "Feed cost ₹{{cost}} per kg gained",
+      "costPerKgEggs": "Feed cost ₹{{cost}} per kg of eggs",
+      "costPerEgg": "₹{{cost}} of feed per egg",
       "fcrNeedsWeights": "Record sample weights in Daily records to see FCR.",
       "fcrNeedsEggs": "Record eggs in Daily records to see FCR.",
       "basedOn": "Based on: {{title}}",
@@ -693,6 +740,114 @@
       "toReview": "Plans to check",
       "noPlan": "No food plan",
       "feedCostToday": "Feed cost today: {{cost}}"
+    },
+    "diff": {
+      "title": "What changed",
+      "same": "Nothing changed in the food, meals or goal.",
+      "energy": "Energy a day",
+      "meals": "Meals a day",
+      "goal": "Goal",
+      "grams": "{{grams}} g",
+      "none": "not included",
+      "wasNow": "Before: {{was}} → Now: {{now}}"
+    },
+    "decline": {
+      "button": "Decline",
+      "title": "Decline the plan for {{name}}",
+      "helpInUse": "This plan is in use. If you decline it, it stops and the owner is asked to make a new one.",
+      "helpWaiting": "The new plan will not be used. The plan already in use stays.",
+      "reason": "Why? The owner will read this.",
+      "confirm": "Decline plan",
+      "noticeTitle": "{{name}} did not approve a plan ({{date}})",
+      "nextKeep": "Keep following the plan shown below. Make a new plan when you are ready.",
+      "nextNew": "Do not follow the declined plan. Make a new one, or ask the vet."
+    },
+    "queue": {
+      "risk": "Health alerts",
+      "age": "Age",
+      "under1": "Under 1 year",
+      "over1": "1 year or more",
+      "kind": "Animal type",
+      "herds": "Herds waiting for a check",
+      "openHerd": "Check ration"
+    },
+    "petCards": {
+      "title": "My pets today",
+      "noWeight": "No weight yet",
+      "weight": "Weight {{kg}} kg",
+      "more": "See {{count}} more pets",
+      "trend": {
+        "up": "going up",
+        "down": "going down",
+        "steady": "steady"
+      },
+      "next": {
+        "alerts": "See what needs attention",
+        "waiting": "Waiting for the vet",
+        "plan": "Make a feeding plan",
+        "weigh": "Record weight",
+        "feed": "Record today's food",
+        "ok": "All done - view"
+      },
+      "loadFailed": "Your pets could not be loaded just now. Check your signal and open this page again."
+    },
+    "print": {
+      "open": "Print or save PDF",
+      "title": "Feeding plan for {{name}}",
+      "save": "Print / Save as PDF",
+      "food": "Food",
+      "perDay": "Each day",
+      "perMeal": "Each meal",
+      "herd": "For the whole herd ({{count}} animals), each day",
+      "notChecked": "Suggested plan - not yet checked by a vet."
+    },
+    "compare": {
+      "title": "Your farms compared",
+      "period": "Last {{days}} days, from your daily records",
+      "noFeed": "No feed cost recorded",
+      "feedCost": "Feed cost {{cost}}",
+      "perLitre": "{{cost}} of feed for each litre ({{litres}} L)",
+      "perEgg": "{{cost}} of feed for each egg ({{eggs}} eggs)",
+      "mixed": "Milk and eggs are both recorded here, so see each herd card for cost per litre or egg.",
+      "noOutput": "Record feed, and milk or eggs, in Daily records to see cost per unit.",
+      "noScores": "No body condition scores yet ({{count}} animals)",
+      "condition": "Body condition: {{thin}} thin, {{good}} good, {{heavy}} heavy, {{notScored}} not scored",
+      "open": "Open this farm",
+      "unpriced": "{{count}} feed entries have no price, so the real cost is higher."
+    },
+    "photo": {
+      "consent": "I agree to send this photo to an outside AI service. It is not kept.",
+      "how": "Stand to the side of the animal, in good light, with the whole body in view.",
+      "take": "Take photo",
+      "checking": "Checking the photo...",
+      "unclear": "The photo was not clear enough. Try a side view in better light, or choose the score yourself.",
+      "looks": "Looks like {{score}} out of {{scale}}. {{sure}}",
+      "use": "Use this score",
+      "failed": "The photo could not be checked. Choose the score yourself.",
+      "sure": {
+        "low": "Not very sure.",
+        "medium": "Fairly sure.",
+        "high": "Quite sure."
+      }
+    },
+    "vetSummary": {
+      "button": "Feeding summary for you",
+      "working": "Writing...",
+      "sends": "Sends this animal's feeding records, without names, to an outside AI service.",
+      "label": "Written by AI, check the records below. Not added to the medical record.",
+      "none": "No summary could be written. The records are shown below.",
+      "see": {
+        "body": "See weight",
+        "plan": "See plan",
+        "fed": "See feeding",
+        "alerts": "See alerts"
+      }
+    },
+    "recall": {
+      "title": "Food recall: {{product}}",
+      "body": "This animal was fed {{product}} (last on {{date}}), and it has been recalled. Stop feeding it and contact the shop or your vet.",
+      "batchBody": "This animal was fed {{product}} (last on {{date}}), and batch {{batches}} has been recalled. Check the batch number on the pack. If it matches, stop feeding it and contact the shop or your vet.",
+      "why": "Reason given: {{reason}}"
     }
   }
 }

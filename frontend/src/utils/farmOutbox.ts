@@ -14,7 +14,7 @@
 export interface OutboxItem {
   id: string
   /** record / event: a farm entry; treatment: "I treated an animal myself"; correction: "stopped early" on a course. */
-  kind: 'record' | 'event' | 'treatment' | 'correction'
+  kind: 'record' | 'event' | 'treatment' | 'correction' | 'feeding'
   payload: Record<string, unknown>
   /** What the farmer sees: "Lakshmi - Milk". */
   label: string
@@ -60,8 +60,9 @@ export function newOutboxId(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`
 }
 
-export function enqueue(userId: string, entry: Omit<OutboxItem, 'id' | 'createdAt'>): OutboxItem {
-  const item: OutboxItem = { ...entry, id: newOutboxId(), createdAt: new Date().toISOString() }
+export function enqueue(userId: string, entry: Omit<OutboxItem, 'id' | 'createdAt'> & { id?: string }): OutboxItem {
+  // An id given by the caller is the Idempotency-Key of the attempt already made, so the retry cannot count twice.
+  const item: OutboxItem = { ...entry, id: entry.id || newOutboxId(), createdAt: new Date().toISOString() }
   write(userId, [...getOutbox(userId), item])
   return item
 }
@@ -80,7 +81,22 @@ export function retryConfirmed(userId: string, id: string): void {
   write(userId, getOutbox(userId).map(i => (i.id === id ? { ...i, error: undefined, payload: { ...i.payload, confirmWithdrawal: true } } : i)))
 }
 
+// Another tab changed a queue: forget the copy held here, so this tab never writes an older list over a newer one.
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', e => {
+    if (e.key !== null && !e.key.startsWith('farmOutbox:v1:')) return
+    cache = null
+    listeners.forEach(l => l())
+  })
+}
+
 let flushing = false
+const sentListeners = new Set<() => void>()
+/** Called after waiting entries reached the server, whichever screen sent them. */
+export function subscribeSent(listener: () => void): () => void {
+  sentListeners.add(listener)
+  return () => { sentListeners.delete(listener) }
+}
 
 /**
  * Sends what is waiting, oldest first. Stops at the first entry that cannot reach the server (the rest would
@@ -101,6 +117,7 @@ export async function flushOutbox(userId: string, send: Sender): Promise<{ sent:
     return { sent, offline: false }
   } finally {
     flushing = false
+    if (sent > 0) sentListeners.forEach(l => l())
   }
 }
 

@@ -291,7 +291,7 @@ async function assertUnused(query: string, params: any[], entityLabel: string): 
   const result = await database.query(query, params);
   const count = parseInt(result.rows[0]?.count || '0', 10);
   if (count > 0) {
-    throw new ConflictError(`Cannot delete ${entityLabel} - it is currently used by ${count} existing record(s). Deactivate it instead.`);
+    throw new ConflictError(`Cannot delete ${entityLabel} - it is currently used by ${count} existing record(s). Deactivate it instead.`, undefined, 'ADM_IN_USE', { count });
   }
 }
 
@@ -340,12 +340,12 @@ class MasterDataService {
     }
     if (setClauses.length === 0) {
       const existing = await database.query('SELECT * FROM master_species WHERE id = $1', [id]);
-      if (!existing.rows[0]) throw new NotFoundError('Species', id);
+      if (!existing.rows[0]) throw new NotFoundError('Species', id, 'ADM_ITEM_NOT_FOUND');
       return mapSpecies(existing.rows[0]);
     }
     params.push(id);
     const result = await database.query(`UPDATE master_species SET ${setClauses.join(', ')}, updated_at = NOW() WHERE id = $${idx} RETURNING *`, params);
-    if (!result.rows[0]) throw new NotFoundError('Species', id);
+    if (!result.rows[0]) throw new NotFoundError('Species', id, 'ADM_ITEM_NOT_FOUND');
     return mapSpecies(result.rows[0]);
   }
 
@@ -359,7 +359,7 @@ class MasterDataService {
 
   async deleteSpecies(id: string): Promise<void> {
     const species = await database.query('SELECT code FROM master_species WHERE id = $1', [id]);
-    if (!species.rows[0]) throw new NotFoundError('Species', id);
+    if (!species.rows[0]) throw new NotFoundError('Species', id, 'ADM_ITEM_NOT_FOUND');
     const code = species.rows[0].code;
     await assertUnused(
       `SELECT
@@ -412,7 +412,7 @@ class MasterDataService {
     }
     if (setClauses.length === 0) {
       const existing = await database.query('SELECT * FROM master_breeds WHERE id = $1', [id]);
-      if (!existing.rows[0]) throw new NotFoundError('Breed', id);
+      if (!existing.rows[0]) throw new NotFoundError('Breed', id, 'ADM_ITEM_NOT_FOUND');
       return mapBreed(existing.rows[0]);
     }
 
@@ -427,7 +427,7 @@ class MasterDataService {
         `SELECT b.name, s.code AS species_code FROM master_breeds b JOIN master_species s ON s.id = b.species_id WHERE b.id = $1`,
         [id]
       );
-      if (!existing.rows[0]) throw new NotFoundError('Breed', id);
+      if (!existing.rows[0]) throw new NotFoundError('Breed', id, 'ADM_ITEM_NOT_FOUND');
       const { name: oldName, species_code: speciesCode } = existing.rows[0];
 
       if (oldName !== input.name) {
@@ -441,7 +441,7 @@ class MasterDataService {
           params.push(id);
           const result = await client.query(`UPDATE master_breeds SET ${setClauses.join(', ')}, updated_at = NOW() WHERE id = $${idx} RETURNING *`, params);
           await client.query('COMMIT');
-          if (!result.rows[0]) throw new NotFoundError('Breed', id);
+          if (!result.rows[0]) throw new NotFoundError('Breed', id, 'ADM_ITEM_NOT_FOUND');
           return mapBreed(result.rows[0]);
         } catch (err) {
           await client.query('ROLLBACK');
@@ -454,7 +454,7 @@ class MasterDataService {
 
     params.push(id);
     const result = await database.query(`UPDATE master_breeds SET ${setClauses.join(', ')}, updated_at = NOW() WHERE id = $${idx} RETURNING *`, params);
-    if (!result.rows[0]) throw new NotFoundError('Breed', id);
+    if (!result.rows[0]) throw new NotFoundError('Breed', id, 'ADM_ITEM_NOT_FOUND');
     return mapBreed(result.rows[0]);
   }
 
@@ -471,7 +471,7 @@ class MasterDataService {
       `SELECT b.name, s.code AS species_code FROM master_breeds b JOIN master_species s ON s.id = b.species_id WHERE b.id = $1`,
       [id]
     );
-    if (!row.rows[0]) throw new NotFoundError('Breed', id);
+    if (!row.rows[0]) throw new NotFoundError('Breed', id, 'ADM_ITEM_NOT_FOUND');
     const { name, species_code } = row.rows[0];
     await assertUnused(
       `SELECT
@@ -534,12 +534,12 @@ class MasterDataService {
     }
     if (setClauses.length === 0) {
       const existing = await database.query('SELECT * FROM master_animal_classes WHERE id = $1', [id]);
-      if (!existing.rows[0]) throw new NotFoundError('Animal class', id);
+      if (!existing.rows[0]) throw new NotFoundError('Animal class', id, 'ADM_ITEM_NOT_FOUND');
       return mapAnimalClass(existing.rows[0]);
     }
     params.push(id);
     const result = await database.query(`UPDATE master_animal_classes SET ${setClauses.join(', ')}, updated_at = NOW() WHERE id = $${idx} RETURNING *`, params);
-    if (!result.rows[0]) throw new NotFoundError('Animal class', id);
+    if (!result.rows[0]) throw new NotFoundError('Animal class', id, 'ADM_ITEM_NOT_FOUND');
     return mapAnimalClass(result.rows[0]);
   }
 
@@ -556,7 +556,7 @@ class MasterDataService {
       `SELECT c.value, s.code AS species_code FROM master_animal_classes c JOIN master_species s ON s.id = c.species_id WHERE c.id = $1`,
       [id]
     );
-    if (!row.rows[0]) throw new NotFoundError('Animal class', id);
+    if (!row.rows[0]) throw new NotFoundError('Animal class', id, 'ADM_ITEM_NOT_FOUND');
     const { value, species_code } = row.rows[0];
     await assertUnused(
       `SELECT
@@ -590,7 +590,7 @@ class MasterDataService {
       `SELECT g.*, s.code AS species_code FROM master_group_types g LEFT JOIN master_species s ON s.id = g.species_id WHERE g.id = $1`,
       [id]
     );
-    if (!result.rows[0]) throw new NotFoundError('Group type', id);
+    if (!result.rows[0]) throw new NotFoundError('Group type', id, 'ADM_ITEM_NOT_FOUND');
     return mapGroupType(result.rows[0]);
   }
 
@@ -603,7 +603,7 @@ class MasterDataService {
     const farmSegment = input.farmSegment || null;
     // A group type belongs to ONE species or to ONE farm segment - never both, never neither.
     if (!!speciesId === !!farmSegment) {
-      throw new ValidationError('A group type must belong to either one species or one farm segment - choose exactly one.');
+      throw new ValidationError('A group type must belong to either one species or one farm segment - choose exactly one.', undefined, 'ADM_GROUP_TYPE_PARENT');
     }
     const duplicate = await database.query(
       `SELECT 1 FROM master_group_types
@@ -612,7 +612,7 @@ class MasterDataService {
       [input.value, speciesId, farmSegment]
     );
     if (duplicate.rows.length > 0) {
-      throw new ConflictError(`A group type with the code '${input.value}' already exists for this ${speciesId ? 'species' : 'farm segment'}.`);
+      throw new ConflictError(`A group type with the code '${input.value}' already exists for this ${speciesId ? 'species' : 'farm segment'}.`, undefined, 'ADM_CODE_EXISTS');
     }
     const result = await database.query(
       `INSERT INTO master_group_types (species_id, farm_segment, value, label, icon, management_mode, suggested_class, is_health_hold, yields_milk, yields_eggs, sort_order, label_hi, label_kn, label_ml, label_ta, label_te)
@@ -643,7 +643,7 @@ class MasterDataService {
     if (setClauses.length > 0) {
       params.push(id);
       const result = await database.query(`UPDATE master_group_types SET ${setClauses.join(', ')}, updated_at = NOW() WHERE id = $${idx} RETURNING id`, params);
-      if (!result.rows[0]) throw new NotFoundError('Group type', id);
+      if (!result.rows[0]) throw new NotFoundError('Group type', id, 'ADM_ITEM_NOT_FOUND');
     }
     return this.getGroupType(id);
   }
@@ -661,7 +661,7 @@ class MasterDataService {
       `SELECT g.value, g.farm_segment, s.code AS species_code FROM master_group_types g LEFT JOIN master_species s ON s.id = g.species_id WHERE g.id = $1`,
       [id]
     );
-    if (!row.rows[0]) throw new NotFoundError('Group type', id);
+    if (!row.rows[0]) throw new NotFoundError('Group type', id, 'ADM_ITEM_NOT_FOUND');
     const { value, farm_segment, species_code } = row.rows[0];
     // In use = a group of this species (or of any species in this segment) stores this value.
     await assertUnused(
@@ -703,10 +703,10 @@ class MasterDataService {
     if (setClauses.length > 0) {
       params.push(id);
       const result = await database.query(`UPDATE master_record_types SET ${setClauses.join(', ')}, updated_at = NOW() WHERE id = $${idx} RETURNING id`, params);
-      if (!result.rows[0]) throw new NotFoundError('Record type', id);
+      if (!result.rows[0]) throw new NotFoundError('Record type', id, 'ADM_ITEM_NOT_FOUND');
     }
     const found = (await this.listRecordTypes(false)).find(r => r.id === id);
-    if (!found) throw new NotFoundError('Record type', id);
+    if (!found) throw new NotFoundError('Record type', id, 'ADM_ITEM_NOT_FOUND');
     return found;
   }
 
@@ -748,12 +748,12 @@ class MasterDataService {
     }
     if (setClauses.length === 0) {
       const existing = await database.query('SELECT * FROM master_marketplace_categories WHERE id = $1', [id]);
-      if (!existing.rows[0]) throw new NotFoundError('Marketplace category', id);
+      if (!existing.rows[0]) throw new NotFoundError('Marketplace category', id, 'ADM_ITEM_NOT_FOUND');
       return mapCategory(existing.rows[0]);
     }
     params.push(id);
     const result = await database.query(`UPDATE master_marketplace_categories SET ${setClauses.join(', ')}, updated_at = NOW() WHERE id = $${idx} RETURNING *`, params);
-    if (!result.rows[0]) throw new NotFoundError('Marketplace category', id);
+    if (!result.rows[0]) throw new NotFoundError('Marketplace category', id, 'ADM_ITEM_NOT_FOUND');
     return mapCategory(result.rows[0]);
   }
 
@@ -767,10 +767,10 @@ class MasterDataService {
 
   async deleteMarketplaceCategory(id: string): Promise<void> {
     const row = await database.query('SELECT code, is_protected FROM master_marketplace_categories WHERE id = $1', [id]);
-    if (!row.rows[0]) throw new NotFoundError('Marketplace category', id);
+    if (!row.rows[0]) throw new NotFoundError('Marketplace category', id, 'ADM_ITEM_NOT_FOUND');
     const { code, is_protected } = row.rows[0];
     if (is_protected) {
-      throw new ConflictError(`Cannot delete '${code}' - this category is protected because core marketplace logic depends on its exact code. Deactivate it instead if you need to hide it.`);
+      throw new ConflictError(`Cannot delete '${code}' - this category is protected because core marketplace logic depends on its exact code. Deactivate it instead if you need to hide it.`, undefined, 'ADM_PROTECTED');
     }
     await assertUnused('SELECT COUNT(*) AS count FROM marketplace_listings WHERE category = $1', [code], 'this category');
     await database.query('DELETE FROM master_marketplace_categories WHERE id = $1', [id]);
@@ -806,12 +806,12 @@ class MasterDataService {
     }
     if (setClauses.length === 0) {
       const existing = await database.query('SELECT * FROM master_marketplace_conditions WHERE id = $1', [id]);
-      if (!existing.rows[0]) throw new NotFoundError('Marketplace condition', id);
+      if (!existing.rows[0]) throw new NotFoundError('Marketplace condition', id, 'ADM_ITEM_NOT_FOUND');
       return mapCondition(existing.rows[0]);
     }
     params.push(id);
     const result = await database.query(`UPDATE master_marketplace_conditions SET ${setClauses.join(', ')}, updated_at = NOW() WHERE id = $${idx} RETURNING *`, params);
-    if (!result.rows[0]) throw new NotFoundError('Marketplace condition', id);
+    if (!result.rows[0]) throw new NotFoundError('Marketplace condition', id, 'ADM_ITEM_NOT_FOUND');
     return mapCondition(result.rows[0]);
   }
 
@@ -825,7 +825,7 @@ class MasterDataService {
 
   async deleteMarketplaceCondition(id: string): Promise<void> {
     const row = await database.query('SELECT code FROM master_marketplace_conditions WHERE id = $1', [id]);
-    if (!row.rows[0]) throw new NotFoundError('Marketplace condition', id);
+    if (!row.rows[0]) throw new NotFoundError('Marketplace condition', id, 'ADM_ITEM_NOT_FOUND');
     const { code } = row.rows[0];
     await assertUnused('SELECT COUNT(*) AS count FROM marketplace_listings WHERE condition = $1', [code], 'this condition');
     await database.query('DELETE FROM master_marketplace_conditions WHERE id = $1', [id]);

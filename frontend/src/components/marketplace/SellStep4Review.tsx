@@ -1,6 +1,7 @@
 import React from 'react'
 import type { TFunction } from 'i18next'
 import { ReviewItem } from './ReviewItem'
+import { useFormErrors, FormField, ticked, type FormSchema } from '../../forms'
 
 export const SellStep4Review: React.FC<{
   sellForm: Record<string, any>; sf: (key: string, value: any) => void;
@@ -9,7 +10,13 @@ export const SellStep4Review: React.FC<{
   findClassTerm: (species: string, value: string) => any; resolveLabel: (term: any, t: TFunction) => string;
   genderLabels: Record<string, string>; vaxLabels: Record<string, string>;
   onBack: () => void; onPublish: () => void; t: TFunction;
-}> = ({ sellForm, sf, currency, speciesLabel, breedLabel, findClassTerm, resolveLabel, genderLabels, vaxLabels, onBack, onPublish, t }) => (
+}> = ({ sellForm, sf, currency, speciesLabel, breedLabel, findClassTerm, resolveLabel, genderLabels, vaxLabels, onBack, onPublish, t }) => {
+  const schema: FormSchema = {
+    welfare: { label: t('marketplace.compliance.welfareAttestation'), rules: [ticked('marketplace.compliance.welfareRequired')] },
+    terms: { label: t('marketplace.compliance.termsAccept'), rules: [ticked('marketplace.compliance.termsRequired')] },
+  }
+  const form = useFormErrors(schema, { welfare: String(!!sellForm.welfareAttestation), terms: String(!!sellForm.termsAccepted) })
+  return (
   <div className="mp-sell-step">
     <h3>{t('marketplace.sell.reviewTitle')}</h3>
     <p className="mp-sell-step-desc">{t('marketplace.sell.reviewDesc')}</p>
@@ -47,14 +54,12 @@ export const SellStep4Review: React.FC<{
       <h4 className="mp-compliance-title">⚖️ {t('marketplace.compliance.legalTitle')}</h4>
       <div className="mp-compliance-disclaimer">{t('marketplace.compliance.legalDisclaimer')}</div>
       <div className="mp-compliance-checkboxes">
-        <label className="mp-checkbox-label">
-          <input type="checkbox" checked={sellForm.welfareAttestation} onChange={e => sf('welfareAttestation', e.target.checked)} />
-          {t('marketplace.compliance.welfareAttestation')}
-        </label>
-        <label className="mp-checkbox-label">
-          <input type="checkbox" checked={sellForm.termsAccepted} onChange={e => sf('termsAccepted', e.target.checked)} />
-          {t('marketplace.compliance.termsAccept')}
-        </label>
+        <FormField form={form} name="welfare" variant="check" label={t('marketplace.compliance.welfareAttestation')} required>
+          {p => <input {...p} type="checkbox" checked={sellForm.welfareAttestation} onChange={e => sf('welfareAttestation', e.target.checked)} />}
+        </FormField>
+        <FormField form={form} name="terms" variant="check" label={t('marketplace.compliance.termsAccept')} required>
+          {p => <input {...p} type="checkbox" checked={sellForm.termsAccepted} onChange={e => sf('termsAccepted', e.target.checked)} />}
+        </FormField>
       </div>
       {sellForm.sellerType === 'registered_breeder' && (
         <div className="mp-compliance-breeder-note">{t('marketplace.compliance.breederNote')}</div>
@@ -62,7 +67,8 @@ export const SellStep4Review: React.FC<{
     </div>
     <div className="mp-step-actions">
       <button className="module-btn" onClick={onBack}>{t('marketplace.sell.back')}</button>
-      <button className="module-btn primary" disabled={!sellForm.termsAccepted || !sellForm.welfareAttestation} onClick={onPublish}>{t('marketplace.sell.publish')}</button>
+      <button className="module-btn primary" onClick={() => { if (form.validate()) onPublish() }}>{t('marketplace.sell.publish')}</button>
     </div>
   </div>
-)
+  )
+}

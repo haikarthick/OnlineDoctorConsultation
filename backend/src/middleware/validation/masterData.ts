@@ -163,3 +163,15 @@ export const updateMasterRecordTypeSchema = Joi.object({
   sortOrder: Joi.number().integer().optional(),
   ...localeLabelFields,
 });
+
+// ─── Places: states and districts from the official LGD list (migration 090) ───
+export const createMasterDistrictSchema = Joi.object({
+  code: Joi.number().integer().min(1).max(99999999).required(),
+  stateCode: Joi.number().integer().min(1).required(),
+  name: Joi.string().trim().min(1).max(150).required(),
+  ...localeLabelFields,
+});
+export const updateMasterPlaceSchema = Joi.object({
+  name: Joi.string().trim().min(1).max(150).optional(),
+  ...localeLabelFields,
+}).min(1);

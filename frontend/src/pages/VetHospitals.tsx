@@ -8,6 +8,7 @@ import './VetHospitals.css'
 import { useTranslation } from 'react-i18next'
 import { useAutoRefresh } from '../hooks/useAutoRefresh'
 
+import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, chosen, email, mobile, numberBetween, type FormSchema } from '../forms'
 import { userMessage } from '../utils/userMessage'
 const HOSPITAL_TYPE_LABELS: Record<string, string> = {
   clinic:           'General Practice',
@@ -127,9 +128,18 @@ const VetHospitals: React.FC = () => {
 
   const handleSearch = (e: React.FormEvent) => { e.preventDefault(); setPage(0); fetchHospitals() }
 
+  const createSchema: FormSchema = {
+    name: { label: t('vetHospitals.form.hospitalName'), rules: [required(t('vetHospitals.form.hospitalName'))] },
+    hospitalType: { label: t('vetHospitals.form.type'), rules: [chosen(t('vetHospitals.form.type'))] },
+    phone: { label: t('vetHospitals.form.phone'), rules: [mobile] },
+    email: { label: t('vetHospitals.form.email'), rules: [email] },
+    establishedYear: { label: t('vetHospitals.form.establishedYear'), rules: [numberBetween(t('vetHospitals.form.establishedYear'), 1900, new Date().getFullYear())] },
+  }
+  const createChecks = useFormErrors(createSchema, formData)
+
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!formData.name || !formData.hospitalType) { setCreateError(t('vetHospitals.errors.nameTypeRequired')); return }
+    if (!createChecks.validate()) return
     setCreateLoading(true); setCreateError('')
     try {
       await vetHospitalApi.createHospital({
@@ -169,7 +179,7 @@ const VetHospitals: React.FC = () => {
 
       {/* ── Filters ── */}
       <div className="vh-filters">
-        <form onSubmit={handleSearch} className="vh-search-row">
+        <form onSubmit={handleSearch} noValidate className="vh-search-row">
           <input className="vh-search-input" placeholder={t('vetHospitals.searchPlaceholder')}
             value={search} onChange={e => setSearch(e.target.value)} />
           <input className="vh-city-input" placeholder={t('vetHospitals.cityPlaceholder')} value={city} onChange={e => setCity(e.target.value)} />
@@ -235,18 +245,19 @@ const VetHospitals: React.FC = () => {
             <h2>{t('vetHospitals.createModal.title')}</h2>
             <p className="modal-subtitle">{t('vetHospitals.createModal.subtitle')}</p>
             {createError && <div className="error-message">{createError}</div>}
-            <form onSubmit={handleCreate} className="vh-form">
+            <form onSubmit={handleCreate} noValidate className="vh-form">
+              <RequiredLegend />
               <div className="form-row">
-                <div className="form-group">
-                  <label>{t('vetHospitals.form.hospitalName')}</label>
-                  <input required value={formData.name} onChange={e => setFormData(f => ({ ...f, name: e.target.value }))} placeholder="e.g. Sunrise Animal Hospital" />
-                </div>
-                <div className="form-group">
-                  <label>{t('vetHospitals.form.type')}</label>
-                  <select required value={formData.hospitalType} onChange={e => setFormData(f => ({ ...f, hospitalType: e.target.value }))}>
+                <FormField form={createChecks} name="name" label={t('vetHospitals.form.hospitalName')} required>
+                  {p => <input {...p} value={formData.name} onChange={e => setFormData(f => ({ ...f, name: e.target.value }))} placeholder="e.g. Sunrise Animal Hospital" />}
+                </FormField>
+                <FormField form={createChecks} name="hospitalType" label={t('vetHospitals.form.type')} required>
+                  {p => (
+                  <select {...p} value={formData.hospitalType} onChange={e => setFormData(f => ({ ...f, hospitalType: e.target.value }))}>
                     {FILTER_TYPES.slice(1).map(t => <option key={t} value={t}>{HOSPITAL_TYPE_LABELS[t]}</option>)}
                   </select>
-                </div>
+                  )}
+                </FormField>
               </div>
               <div className="form-group">
                 <label>{t('vetHospitals.form.tagline')}</label>
@@ -267,25 +278,23 @@ const VetHospitals: React.FC = () => {
                 </div>
               </div>
               <div className="form-row">
-                <div className="form-group">
-                  <label>{t('vetHospitals.form.phone')}</label>
-                  <input value={formData.phone} onChange={e => setFormData(f => ({ ...f, phone: e.target.value }))} />
-                </div>
-                <div className="form-group">
-                  <label>{t('vetHospitals.form.email')}</label>
-                  <input type="email" value={formData.email} onChange={e => setFormData(f => ({ ...f, email: e.target.value }))} />
-                </div>
+                <FormField form={createChecks} name="phone" label={t('vetHospitals.form.phone')}>
+                  {p => <input {...p} type="tel" inputMode="tel" autoComplete="tel" value={formData.phone} onChange={e => setFormData(f => ({ ...f, phone: e.target.value }))} />}
+                </FormField>
+                <FormField form={createChecks} name="email" label={t('vetHospitals.form.email')}>
+                  {p => <input {...p} type="email" inputMode="email" autoComplete="email" value={formData.email} onChange={e => setFormData(f => ({ ...f, email: e.target.value }))} />}
+                </FormField>
               </div>
               <div className="form-row">
                 <div className="form-group">
                   <label>{t('vetHospitals.form.website')}</label>
                   <input value={formData.website} onChange={e => setFormData(f => ({ ...f, website: e.target.value }))} placeholder="https://" />
                 </div>
-                <div className="form-group">
-                  <label>{t('vetHospitals.form.establishedYear')}</label>
-                  <input type="number" inputMode="decimal" value={formData.establishedYear} onChange={e => setFormData(f => ({ ...f, establishedYear: e.target.value }))} placeholder="2010" min="1900" max={new Date().getFullYear()} />
-                </div>
+                <FormField form={createChecks} name="establishedYear" label={t('vetHospitals.form.establishedYear')}>
+                  {p => <input {...p} type="number" inputMode="numeric" value={formData.establishedYear} onChange={e => setFormData(f => ({ ...f, establishedYear: e.target.value }))} placeholder="2010" min="1900" max={new Date().getFullYear()} />}
+                </FormField>
               </div>
+              <FormErrorSummary form={createChecks} />
               <div className="form-actions">
                 <button type="button" className="btn-secondary" onClick={() => setShowCreateModal(false)}>{t('common.cancel')}</button>
                 <button type="submit" className="btn-primary" disabled={createLoading}>

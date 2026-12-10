@@ -1,6 +1,9 @@
 import database from '../../utils/database';
 import logger from '../../utils/logger';
+import RecallService from './RecallService';
+import { askedBookingSql, grantingConsultationSql } from '../vetClientRule';
 import NutritionNotifier from './NutritionNotifier';
+import { conditionBand } from './engine/condition';
 import { activityScoreFrom, nutritionScoreFrom, weightStatusFrom, type WeightStatus } from './engine/wellness';
 import { detectConditions, type FoundCondition } from './engine/conditions';
 import { ValidationError, NotFoundError, ForbiddenError, CodedError } from '../../utils/errors';
@@ -8,6 +11,9 @@ import AnimalService from '../AnimalService';
 import AnimalAccessService, { ANIMAL_NO_ACCESS_MESSAGE } from '../AnimalAccessService';
 import BodyMeasurementService, { type MeasurementRow } from '../BodyMeasurementService';
 import NutritionAccess, { type Caller, type AnimalAccess, REVIEW_ONLY_VET_MESSAGE } from './NutritionAccess';
+import { isPhotoBcsAvailable } from './PhotoBcsService';
+import { isFeedDraftAvailable } from '../FeedDraftService';
+import { isVetSummaryAvailable } from './VetSummaryService';
 import { isEntitled, type NutritionFeature } from './NutritionConfig';
 import {
   CALCULATOR_MODELS, ENGINE_VERSION, RULE_VERSION, PLAN_GOALS, ACTIVITY_LEVELS, HOUSING_TYPES,
@@ -16,7 +22,8 @@ import {
 import { missingFacts, canCalculate, type AnimalFacts } from './engine/facts';
 import { companionEnergy, EnergyInputError, type EnergyFactorRow, type CompanionEnergyResult } from './engine/companionEnergy';
 import { portions, type PortionFood, type PortionResult } from './engine/portions';
-import { evaluateRisks, matchesUnsafe, type RiskFlag } from './engine/rules';
+import { evaluateRisks, evaluateRationFeed, matchesUnsafe, type RiskFlag } from './engine/rules';
+import { businessToday, businessDaysFromToday } from '../../utils/businessDate';
 
 /**
  * The nutrition module's business logic (docs/NUTRITION_PLAN.md). Rules it keeps:
@@ -46,7 +53,7 @@ export interface PlanInput {
 const FACT_KEYS = ['dateOfBirth', 'gender', 'isNeutered', 'activityLevel', 'housing'] as const;
 type FactKey = typeof FACT_KEYS[number];
 
-const todayIso = (): string => new Date().toISOString().slice(0, 10);
+const todayIso = (): string => businessToday();
 const num = (v: unknown): number | null => (v === null || v === undefined || v === '' ? null : Number.isFinite(Number(v)) ? Number(v) : null);
 
 class NutritionService {
@@ -147,6 +154,7 @@ class NutritionService {
   async overview(animalId: string, caller: Caller): Promise<any> {
     const access = await NutritionAccess.forAnimal(animalId, caller, 'read');
     const { facts, measurements } = await this.loadFacts(animalId);
+    if (facts.model === 'ruminant_dm' || facts.model === 'equine_dm') await this.syncRationFeed(animalId).catch(err => logger.warn('Ration feeding check failed', { animalId, error: err.message }));
     const [plan, pendingPlan, feeding, flags, unsafe, herd] = await Promise.all([
       this.activePlan(animalId),
       this.pendingPlan(animalId),
@@ -159,19 +167,27 @@ class NutritionService {
       animal: { id: access.animal.id, name: access.animal.name, species: access.animal.species, enterpriseId: access.animal.enterpriseId },
       model: facts.model,
       calculatorAvailable: CALCULATOR_MODELS.has(facts.model),
-      facts,
+      // Where the latest score sits for THIS kind of animal (one rule, engine/condition.ts); screens only read it
+      facts: { ...facts, bcsBand: facts.bcs9 === null ? null : conditionBand(facts.bcs9, facts.model) },
       missingFacts: missingFacts(facts),
       canCalculate: canCalculate(facts),
-      measurements: measurements.slice(0, 20),
+      measurements: measurements.slice(0, 20).map(m => ({ ...m, band: m.bcs9 === null ? null : conditionBand(m.bcs9, facts.model) })),
       plan,
       herdPlan: herd?.plan ?? null,
       herdName: herd?.groupName ?? null,
       pendingPlan,
+      // What a vet compares a waiting or unchecked plan with, and a decline the owner still has to act on (NUT-120).
+      previousPlan: pendingPlan ? plan : await this.planBefore(plan),
+      declined: await this.declinedPlan({ animalId }),
       feeding,
       flags,
       unsafeFoods: unsafe,
       permissions: { canWrite: access.canWrite, canReview: access.canReview, via: access.via },
       engineVersion: ENGINE_VERSION,
+      photoBcs: access.canWrite && await isPhotoBcsAvailable(),
+      feedDraft: access.canWrite && await isFeedDraftAvailable(),
+      vetSummary: access.canReview && await isVetSummaryAvailable(),
+      recalls: await RecallService.forAnimal(animalId).catch(() => []),
     };
   }
 
@@ -286,7 +302,7 @@ class NutritionService {
           WHERE animal_id = $1 AND record_type = 'diagnosis' AND status = 'active' ORDER BY created_at DESC LIMIT 100`, [animalId]),
       database.query(
         `SELECT test_name, is_abnormal FROM lab_results
-          WHERE animal_id = $1 AND is_abnormal = true AND test_date >= CURRENT_DATE - 180 ORDER BY test_date DESC LIMIT 100`, [animalId]),
+          WHERE animal_id = $1 AND is_abnormal = true AND test_date >= app_today() - 180 ORDER BY test_date DESC LIMIT 100`, [animalId]),
     ]);
     return detectConditions({
       diagnoses: dx.rows.map((r: any) => ({ title: r.title, content: r.content, tags: r.tags, severity: r.severity })),
@@ -384,6 +400,53 @@ class NutritionService {
     return this.planById(planId);
   }
 
+  /**
+   * A vet declines a plan nobody has checked yet. A waiting plan is dropped and the one in use stays; a plan already in
+   * use stops being followed. The people who run the animal are told why and what to do next.
+   */
+  async declinePlan(planId: string, reason: string, caller: Caller): Promise<any> {
+    const p = await this.planRow(planId);
+    await this.assertMayReview(p, caller);
+    if (p.status !== 'active' && p.status !== 'draft') throw new CodedError(400, 'NUT_THIS_PLAN_HAS_BEEN_REPLACED', 'This plan has been replaced by a newer one. Review the current plan instead.');
+    if (p.validation === 'vet_reviewed') throw new CodedError(400, 'NUT_DECLINE_ALREADY_REVIEWED', 'A vet has already approved this plan. Make a new plan if the food should change.');
+    const done = await database.query(
+      `UPDATE nutrition_plans SET status = 'archived', declined_at = NOW(), declined_by = $2, decline_reason = $3, updated_at = NOW()
+        WHERE id = $1 AND status IN ('active', 'draft') AND validation = 'suggested' RETURNING id`,
+      [planId, caller.userId, String(reason).trim().slice(0, 2000)]
+    );
+    if (!done.rows.length) throw new CodedError(400, 'NUT_THIS_PLAN_HAS_BEEN_REPLACED', 'This plan has been replaced by a newer one. Review the current plan instead.');
+    this.track(caller, 'plan_declined', p.nutrition_model).catch(() => {});
+    await NutritionNotifier.planDeclined({ animalId: p.animal_id, groupId: p.group_id }, planId, p.status === 'active');
+    if (p.animal_id) await this.evaluateFlags(p.animal_id).catch(err => logger.error('Nutrition flag evaluation failed', { animalId: p.animal_id, error: err.message }));
+    return this.planById(planId);
+  }
+
+  /** The vet's decline the owner still needs to act on: shown until a newer plan is saved. */
+  async declinedPlan(subject: { animalId?: string; groupId?: string }): Promise<{ reason: string; byName: string; at: string } | null> {
+    const col = subject.animalId ? 'animal_id' : 'group_id';
+    const r = await database.query(
+      `SELECT p.decline_reason, p.declined_at, COALESCE(u.first_name || ' ' || u.last_name, '') AS by_name
+         FROM nutrition_plans p LEFT JOIN users u ON u.id = p.declined_by
+        WHERE p.${col} = $1 AND p.declined_at IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM nutrition_plans n WHERE n.${col} = $1 AND n.created_at > p.declined_at)
+        ORDER BY p.declined_at DESC LIMIT 1`,
+      [subject.animalId || subject.groupId]
+    );
+    const x = r.rows[0];
+    return x ? { reason: x.decline_reason, byName: x.by_name, at: x.declined_at } : null;
+  }
+
+  /** The plan an unchecked one replaced, so a vet sees only what changed. */
+  async planBefore(plan: { id: string; validation: string } | null): Promise<any | null> {
+    if (!plan || plan.validation === 'vet_reviewed') return null;
+    const r = await database.query(
+      `SELECT o.id FROM nutrition_plans p
+         JOIN nutrition_plans o ON COALESCE(o.animal_id, o.group_id) = COALESCE(p.animal_id, p.group_id)
+          AND o.status = 'superseded' AND o.created_at < p.created_at
+        WHERE p.id = $1 ORDER BY o.created_at DESC LIMIT 1`, [plan.id]);
+    return r.rows[0] ? this.planById(r.rows[0].id) : null;
+  }
+
   /** A vet's review makes a waiting draft the plan in use; the plan it replaces is kept as history. */
   private async activateDraft(client: any, p: any): Promise<void> {
     if (p.status !== 'draft') return;
@@ -468,7 +531,7 @@ class NutritionService {
       groupId: p.group_id || undefined,
       medications,
       instructions: note ? `${summary}\n${note}` : summary,
-      validUntil: new Date(Date.now() + days * 86400000).toISOString().slice(0, 10),
+      validUntil: businessDaysFromToday(days),
     } as any, isVet ? 'veterinarian' : 'admin');
     if (p.status === 'draft') await database.transaction(async (client: any) => this.activateDraft(client, p));
     await database.query(
@@ -523,7 +586,7 @@ class NutritionService {
         hasPlan: !!plan, needsPlan: CALCULATOR_MODELS.has(facts.model), hasWeight: facts.weightKg !== null, hasBcs: measurements.some(m => m.bcs9 !== null),
       }),
       activityScore: activityScoreFrom(facts.activityLevel),
-      weightStatus: weightStatusFrom(facts.bcs9),
+      weightStatus: weightStatusFrom(facts.bcs9, facts.model),
     };
   }
 
@@ -553,6 +616,38 @@ class NutritionService {
     return r.rows[0] ? this.planById(r.rows[0].id) : null;
   }
 
+  /**
+   * NUT-249: a saved farm ration was priced when it was made. When the feed in stock now costs differently, say what the
+   * same ration would cost today (only a change of 10% or more, only for the active ration), so the farmer can tap
+   * "Change ration" and work it out again. Nothing is changed by itself; a feed with no stock price keeps its old cost.
+   */
+  private async priceDrift(plan: any, items: any[]): Promise<{ was: number; now: number; changePct: number } | null> {
+    if (plan.status !== 'active' || !(plan.nutrition_model === 'ruminant_dm' || plan.nutrition_model === 'equine_dm') || !plan.enterprise_id) return null;
+    try {
+      const r = await database.query(
+        `SELECT i.id, (SELECT fi.cost_per_unit / NULLIF(COALESCE(fi.kg_per_unit, CASE lower(fi.unit) WHEN 'kg' THEN 1 WHEN 'g' THEN 0.001 WHEN 'ton' THEN 1000 WHEN 'lb' THEN 0.45359237 END), 0)
+                         FROM feed_inventory fi
+                        WHERE fi.ingredient_id = i.ingredient_id AND fi.enterprise_id = $2 AND fi.is_active = true AND fi.cost_per_unit > 0
+                        ORDER BY fi.updated_at DESC LIMIT 1) AS price
+           FROM nutrition_plan_items i WHERE i.plan_id = $1 AND i.ingredient_id IS NOT NULL`, [plan.id, plan.enterprise_id]);
+      const priceOf = new Map<string, number>(r.rows.filter((x: any) => x.price !== null && Number(x.price) > 0).map((x: any) => [x.id, Number(x.price)]));
+      let was = 0; let now = 0;
+      for (const it of items) {
+        const old = Number(it.cost_per_day) || 0;
+        const price = priceOf.get(it.id);
+        was += old;
+        now += price !== undefined && it.unit === 'kg' ? Number(it.amount_per_day) * price : old;
+      }
+      if (!(was > 0)) return null;
+      const change = (now - was) / was;
+      if (Math.abs(change) < 0.1) return null;
+      return { was: Math.round(was * 100) / 100, now: Math.round(now * 100) / 100, changePct: Math.round(change * 100) };
+    } catch (err: any) {
+      logger.warn('Ration price check failed - showing the ration without it', { planId: plan.id, error: err.message });
+      return null;
+    }
+  }
+
   async planById(planId: string): Promise<any> {
     const r = await database.query(
       `SELECT p.*, COALESCE(cu.first_name || ' ' || cu.last_name, '') AS created_by_name,
@@ -567,6 +662,7 @@ class NutritionService {
     if (!p) throw new CodedError(404, 'NUT_NOT_FOUND', 'We could not find that. It may have been removed, or you may not have access to it. Refresh the screen and try again.');
     const items = await database.query(`SELECT i.*, ing.label_key AS ingredient_label_key FROM nutrition_plan_items i LEFT JOIN nutrition_ingredients ing ON ing.id = i.ingredient_id WHERE i.plan_id = $1 ORDER BY i.sort_order`, [planId]);
     const meals = Number(p.meals_per_day) || 2;
+    const priceNow = await this.priceDrift(p, items.rows);
     return {
       id: p.id, animalId: p.animal_id, groupId: p.group_id, model: p.nutrition_model, status: p.status, validation: p.validation,
       goal: p.goal, targetWeightKg: num(p.target_weight_kg), dailyEnergyKcal: num(p.daily_energy_kcal),
@@ -585,7 +681,7 @@ class NutritionService {
         need: p.result?.need || null, supplied: p.result?.supplied || null, state: p.result?.state || null,
         totalCostPerDay: p.result?.totalCostPerDay ?? null, costPerLitre: p.result?.costPerLitre ?? null,
         milkLitresPerDay: p.inputs?.milkLitresPerDay ?? null, work: p.result?.work ?? p.inputs?.work ?? null,
-        weightKg: p.inputs?.weightKg ?? null, herd: p.result?.herd ?? null,
+        weightKg: p.inputs?.weightKg ?? null, herd: p.result?.herd ?? null, priceNow,
       } : null,
       createdBy: p.created_by, createdByName: p.created_by_name, createdAt: p.created_at,
       reviewedBy: p.reviewed_by, reviewedByName: p.reviewed_by_name, reviewedAt: p.reviewed_at,
@@ -609,14 +705,14 @@ class NutritionService {
     const access = await NutritionAccess.forAnimal(animalId, caller, 'write');
     // This log is for pets (kcal of meals and treats). Feed for a farm animal is recorded in ONE place: Daily records.
     const model = (await this.loadFacts(animalId)).facts.model;
-    if (['ruminant_dm', 'equine_dm', 'monogastric_spec', 'aqua_biomass'].includes(model)) {
+    if (FARM_FEED_MODELS.includes(model)) {
       throw new CodedError(400, 'NUT_FEED_FOR_FARM_ANIMALS_IS', 'Feed for farm animals is recorded in Daily records - open Daily records, choose this animal or group, and tap Feed.');
     }
     const kind = input.kind === 'treat' ? 'treat' : 'meal';
     const fedOn = input.fedOn || todayIso();
     if (!/^\d{4}-\d{2}-\d{2}$/.test(fedOn)) throw new CodedError(400, 'NUT_THAT_DATE_IS_NOT_VALID', 'That date is not valid.');
     const latest = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
-    const earliest = new Date(Date.now() - 31 * 86400000).toISOString().slice(0, 10);
+    const earliest = businessDaysFromToday(-31);
     if (fedOn > latest) throw new CodedError(400, 'NUT_THAT_DATE_IS_IN_THE', 'That date is in the future. Choose today or an earlier day.');
     if (fedOn < earliest) throw new CodedError(400, 'NUT_FEEDING_CAN_BE_RECORDED_FOR', 'Feeding can be recorded for the last 30 days only.');
 
@@ -660,6 +756,7 @@ class NutritionService {
       });
     }
     this.track(caller, 'feeding_logged').catch(() => {});
+    await RecallService.onFeedingLogged(animalId, label);
     if (kind === 'treat') await this.evaluateFlags(animalId).catch(err => logger.error('Nutrition flag evaluation failed', { animalId, error: err.message }));
     return {
       id: saved.rows[0].id, label, kind, amountG, kcal, fedOn: saved.rows[0].fed_on,
@@ -685,7 +782,7 @@ class NutritionService {
       `SELECT l.id, l.label, l.kind, l.amount_g, l.kcal, l.fed_on::text AS fed_on, l.fed_at, l.recorded_by,
               COALESCE(u.first_name || ' ' || u.last_name, '') AS recorded_by_name
          FROM nutrition_feeding_logs l LEFT JOIN users u ON u.id = l.recorded_by
-        WHERE l.animal_id = $1 AND l.fed_on >= CURRENT_DATE - ($2::int - 1)
+        WHERE l.animal_id = $1 AND l.fed_on >= app_today() - ($2::int - 1)
         ORDER BY l.fed_on DESC, l.fed_at DESC LIMIT 500`,
       [animalId, span]
     );
@@ -699,13 +796,13 @@ class NutritionService {
   async feedingSummary(animalId: string): Promise<{ today: { mealKcal: number; treatKcal: number; entries: number }; last7: { mealKcal: number; treatKcal: number; days: number } }> {
     const r = await database.query(
       `SELECT
-         COALESCE(SUM(kcal) FILTER (WHERE fed_on = CURRENT_DATE AND kind = 'meal'), 0)  AS today_meal,
-         COALESCE(SUM(kcal) FILTER (WHERE fed_on = CURRENT_DATE AND kind = 'treat'), 0) AS today_treat,
-         COUNT(*) FILTER (WHERE fed_on = CURRENT_DATE)                                    AS today_entries,
+         COALESCE(SUM(kcal) FILTER (WHERE fed_on = app_today() AND kind = 'meal'), 0)  AS today_meal,
+         COALESCE(SUM(kcal) FILTER (WHERE fed_on = app_today() AND kind = 'treat'), 0) AS today_treat,
+         COUNT(*) FILTER (WHERE fed_on = app_today())                                    AS today_entries,
          COALESCE(SUM(kcal) FILTER (WHERE kind = 'meal'), 0)                              AS week_meal,
          COALESCE(SUM(kcal) FILTER (WHERE kind = 'treat'), 0)                             AS week_treat,
          COUNT(DISTINCT fed_on)                                                           AS week_days
-       FROM nutrition_feeding_logs WHERE animal_id = $1 AND fed_on >= CURRENT_DATE - 6`,
+       FROM nutrition_feeding_logs WHERE animal_id = $1 AND fed_on >= app_today() - 6`,
       [animalId]
     );
     const x = r.rows[0] || {};
@@ -834,6 +931,36 @@ class NutritionService {
     if (r.rows[0]?.inserted) await NutritionNotifier.flagRaised({ animalId }, { id: r.rows[0].id, type: flag.type, severity: flag.severity });
   }
 
+  /**
+   * NUT-179: an animal on a ration (cattle, buffalo, goat, sheep, horse) fed well below or above that ration over the last
+   * week, judged from the feed recorded in Daily records. Needs enough recorded days; a farmer who records twice a week is
+   * not told the animal is starving. Herds are judged the same way in GroupFeedingService.
+   */
+  async rationFeedFlags(animalId: string): Promise<RiskFlag[]> {
+    const plan = await database.query(
+      `SELECT COALESCE(SUM(i.amount_per_day), 0) AS kg FROM nutrition_plans p JOIN nutrition_plan_items i ON i.plan_id = p.id
+        WHERE p.animal_id = $1 AND p.status = 'active' AND p.nutrition_model IN ('ruminant_dm', 'equine_dm') AND i.unit = 'kg'`, [animalId]);
+    const planned = num(plan.rows[0]?.kg);
+    if (!planned || planned <= 0) return [];
+    const rec = await database.query(
+      `SELECT record_date::text AS date, SUM(quantity) AS kg FROM farm_daily_records
+        WHERE animal_id = $1 AND record_type = 'feed' AND record_date >= app_today() - 7 AND quantity IS NOT NULL GROUP BY record_date`, [animalId]);
+    return evaluateRationFeed({ plannedKgPerDay: planned, recorded: rec.rows.map((r: any) => ({ date: String(r.date), kg: num(r.kg) || 0 })) });
+  }
+
+  /** Refreshes only the ration-feeding alert of one animal (read screens call this so a fresh record is reflected). */
+  async syncRationFeed(animalId: string): Promise<void> {
+    const flags = await this.rationFeedFlags(animalId);
+    for (const f of flags) await this.upsertFlag(animalId, f);
+    const closed = await database.query(
+      `UPDATE nutrition_risk_flags SET status = 'resolved', updated_at = NOW()
+        WHERE animal_id = $1 AND status = 'open' AND flag_type IN ('feed_below_need', 'feed_above_need') AND NOT (flag_type = ANY($2::text[]))
+        RETURNING id, animal_id, group_id, flag_type, severity, rule_version, params`,
+      [animalId, flags.map(f => f.type)]
+    );
+    for (const row of closed.rows) await recordOutcome(row, 'resolved', null);
+  }
+
   /** Re-runs the rules for one animal: refreshes what still applies, closes what no longer does. */
   async evaluateFlags(animalId: string): Promise<RiskFlag[]> {
     // An animal that is sold, has died, was transferred, lost or retired has no food plan to follow and raises no alerts.
@@ -855,6 +982,7 @@ class NutritionService {
       feeding7d: feeding.last7.days > 0 ? { mealKcal: feeding.last7.mealKcal, treatKcal: feeding.last7.treatKcal } : null,
       conditions: measurements.filter(m => m.bcs9 !== null).map(m => ({ bcs9: m.bcs9 as number, at: m.recordedAt })),
     });
+    flags.push(...await this.rationFeedFlags(animalId));
     for (const f of flags) await this.upsertFlag(animalId, f);
     const keep = flags.map(f => f.type);
     const closed = await database.query(
@@ -897,24 +1025,69 @@ class NutritionService {
    * one access rule - no second scope. Feed cost today is the cost stored on today's feed records of the caller's farms.
    */
   async summary(caller: Caller): Promise<{ total: number; attention: number; toReview: number; noPlan: number; feedCostToday: number | null }> {
-    const [all, attention, toReview, noPlan, cost] = await Promise.all([
+    const [all, attention, toReview, noPlan, cost, herds] = await Promise.all([
       this.listAnimals(caller, { limit: 1 }),
       this.listAnimals(caller, { filter: 'attention', limit: 1 }),
       this.listAnimals(caller, { filter: 'to_review', limit: 1 }),
       this.listAnimals(caller, { filter: 'no_plan', limit: 1 }),
       database.query(
         `SELECT SUM(r.cost) AS cost, COUNT(*) AS n FROM farm_daily_records r
-          WHERE r.record_type = 'feed' AND r.record_date = CURRENT_DATE
+          WHERE r.record_type = 'feed' AND r.record_date = app_today()
             AND r.enterprise_id IN (SELECT id FROM enterprises WHERE owner_id = $1
                                     UNION SELECT enterprise_id FROM enterprise_members WHERE user_id = $1 AND is_active = true)`, [caller.userId]),
+      this.herdReviews(caller),
     ]);
     return {
-      total: all.total, attention: attention.total, toReview: toReview.total, noPlan: noPlan.total,
+      total: all.total, attention: attention.total, toReview: toReview.total + herds.length, noPlan: noPlan.total,
       feedCostToday: Number(cost.rows[0]?.n) > 0 ? Math.round(Number(cost.rows[0].cost || 0) * 100) / 100 : null,
     };
   }
 
-  async listAnimals(caller: Caller, params: { search?: string; filter?: string; limit?: number; offset?: number }): Promise<{ items: any[]; total: number }> {
+  /**
+   * One card per pet for the pet owner's home screen (NUT-121): today's food against the plan, which way the weight is
+   * going and the one next thing to do. Only the caller's own pets, found through listAnimals so access has one rule.
+   */
+  async petCards(caller: Caller): Promise<{ items: any[]; more: number }> {
+    const all = await this.listAnimals(caller, { limit: 100 });
+    const pets = all.items.filter((a: any) => a.isMine && !a.enterpriseId);
+    const items = await Promise.all(pets.slice(0, 10).map(async (a: any) => {
+      const [feeding, measurements] = await Promise.all([this.feedingSummary(a.id), BodyMeasurementService.list(a.id, { limit: 10 })]);
+      const weights = measurements.filter(m => m.weightKg !== null);
+      const change = weights.length > 1 ? Number(weights[0].weightKg) - Number(weights[1].weightKg) : null;
+      const trend = change === null ? null : Math.abs(change) < Number(weights[1].weightKg) * 0.01 ? 'steady' : change > 0 ? 'up' : 'down';
+      const eatenKcal = feeding.today.mealKcal + feeding.today.treatKcal;
+      const targetKcal: number | null = a.plan && !a.plan.waitingForVet && a.plan.kcal ? Number(a.plan.kcal) : null;
+      const next = a.actFlags > 0 || a.watchFlags > 0 ? 'alerts'
+        : a.plan?.waitingForVet ? 'waiting'
+        : !a.plan && a.model === 'companion_energy' ? 'plan'
+        : !weights.length ? 'weigh'
+        // Feed for a ration animal is recorded in Daily records, not as a pet meal.
+        : a.plan && !feeding.today.entries && !FARM_FEED_MODELS.includes(a.model) ? 'feed'
+        : 'ok';
+      return { id: a.id, name: a.name, species: a.species, eatenKcal, targetKcal, weightKg: weights[0]?.weightKg ?? null, trend, next };
+    }));
+    return { items, more: Math.max(pets.length - items.length, 0) };
+  }
+
+  /** Herds whose plan no vet has looked at yet, among those this vet may open. */
+  async herdReviews(caller: Caller): Promise<Array<{ groupId: string; name: string; species: string }>> {
+    const roles = [caller.role, ...(caller.roles || [])];
+    if (!roles.includes('veterinarian') && !roles.includes('admin')) return [];
+    // Narrowed to this person's possible herds BEFORE the limit, so other farms' herds cannot push theirs off the list.
+    const r = await database.query(
+      `SELECT DISTINCT g.id, g.name, g.species FROM nutrition_plans p JOIN animal_groups g ON g.id = p.group_id
+        WHERE p.status IN ('active', 'draft') AND p.validation = 'suggested' AND g.is_active = true
+          AND ($2::boolean
+               OR g.enterprise_id IN (SELECT id FROM enterprises WHERE owner_id = $1
+                                      UNION SELECT enterprise_id FROM enterprise_members WHERE user_id = $1 AND is_active = true)
+               OR g.id IN (SELECT group_id FROM bookings WHERE veterinarian_id = $1 AND group_id IS NOT NULL
+                           UNION SELECT group_id FROM consultations WHERE veterinarian_id = $1 AND group_id IS NOT NULL))
+        ORDER BY g.name LIMIT 200`, [caller.userId, roles.includes('admin')]);
+    const mine = await Promise.all(r.rows.map(async (g: any) => ((await AnimalAccessService.checkGroup(caller, g.id, 'read')).allowed ? g : null)));
+    return mine.filter(Boolean).map((g: any) => ({ groupId: g.id, name: g.name, species: g.species }));
+  }
+
+  async listAnimals(caller: Caller, params: { search?: string; filter?: string; species?: string; age?: string; risk?: string; limit?: number; offset?: number }): Promise<{ items: any[]; total: number; species?: string[] }> {
     const limit = Math.min(Math.max(Number(params.limit) || 20, 1), 100);
     const offset = Math.max(Number(params.offset) || 0, 0);
     const values: unknown[] = [caller.userId];
@@ -928,10 +1101,10 @@ class NutritionService {
                            UNION SELECT enterprise_id FROM enterprise_members WHERE user_id = $1 AND is_active = true)`,
     ];
     if (!isAdmin && isVet) {
-      scope.push(`a.id IN (SELECT animal_id FROM bookings WHERE veterinarian_id = $1 AND animal_id IS NOT NULL
-                           AND (status IN ('confirmed', 'rescheduled') OR (status = 'completed' AND updated_at >= NOW() - INTERVAL '30 days'))
-                           UNION SELECT animal_id FROM consultations WHERE veterinarian_id = $1 AND animal_id IS NOT NULL
-                           AND (status IN ('confirmed', 'scheduled', 'in_progress') OR (status = 'completed' AND completed_at >= NOW() - INTERVAL '30 days')))`);
+      scope.push(`a.id IN (SELECT b.animal_id FROM bookings b WHERE b.veterinarian_id = $1 AND b.animal_id IS NOT NULL AND ${askedBookingSql('b')}
+                           AND (b.status = 'confirmed' OR (b.status = 'completed' AND b.updated_at >= NOW() - INTERVAL '30 days'))
+                           UNION SELECT c.animal_id FROM consultations c WHERE c.veterinarian_id = $1 AND c.animal_id IS NOT NULL AND ${grantingConsultationSql('c')}
+                           AND (c.status IN ('confirmed', 'scheduled', 'in_progress') OR (c.status = 'completed' AND c.completed_at >= NOW() - INTERVAL '30 days')))`);
     }
     const where = [`a.is_active = true`, `(${scope.join(' OR ')})`];
     if (params.search) {
@@ -946,6 +1119,21 @@ class NutritionService {
       where.push(`EXISTS (SELECT 1 FROM nutrition_plans p WHERE p.animal_id = a.id AND p.status IN ('active', 'draft') AND p.validation = 'suggested')`);
     } else if (params.filter === 'no_plan') {
       where.push(`NOT EXISTS (SELECT 1 FROM nutrition_plans p WHERE p.animal_id = a.id AND p.status IN ('active', 'draft'))`);
+    }
+    // The review queue narrows by risk, age and animal type. The types offered are those waiting, before narrowing.
+    let queueSpecies: string[] | undefined;
+    if (params.filter === 'to_review') {
+      const waiting = await database.query(`SELECT DISTINCT a.species FROM animals a WHERE ${where.join(' AND ')} ORDER BY a.species`, values);
+      queueSpecies = waiting.rows.map((x: any) => x.species).filter(Boolean);
+      if (params.risk === 'flagged') {
+        where.push(`EXISTS (SELECT 1 FROM nutrition_risk_flags f WHERE f.animal_id = a.id AND f.status = 'open' AND f.severity IN ('act', 'watch'))`);
+      }
+      if (params.age === 'under_1') where.push(`a.date_of_birth > app_today() - INTERVAL '1 year'`);
+      else if (params.age === 'over_1') where.push(`a.date_of_birth <= app_today() - INTERVAL '1 year'`);
+      if (params.species) {
+        values.push(String(params.species).slice(0, 60));
+        where.push(`a.species = $${values.length}`);
+      }
     }
     const base = `FROM animals a
                   LEFT JOIN master_species ms ON ms.code = a.species
@@ -969,6 +1157,7 @@ class NutritionService {
     ]);
     return {
       total: Number(count.rows[0]?.n) || 0,
+      species: queueSpecies,
       items: rows.rows.map((x: any) => ({
         id: x.id, name: x.name, species: x.species, uniqueId: x.unique_id, enterpriseId: x.enterprise_id,
         enterpriseName: x.enterprise_name, isMine: x.owner_id === caller.userId, model: x.model, plan: x.plan || null,
@@ -1006,6 +1195,9 @@ export async function recordOutcome(
      JSON.stringify(flag.params || {}), caller?.userId || null, caller?.role || null]
   ).catch((err: any) => logger.error('nutrition outcome not recorded', { flagId: flag.id, error: err.message }));
 }
+
+/** Kinds of animal whose feed is recorded in Daily records, never in the pet feeding log. */
+const FARM_FEED_MODELS = ['ruminant_dm', 'equine_dm', 'monogastric_spec', 'aqua_biomass'];
 
 const ENERGY_CODES: Record<string, string> = {
   no_weight: 'NUT_ENERGY_NO_WEIGHT', needs_target_weight: 'NUT_ENERGY_NEEDS_TARGET_WEIGHT', no_factor: 'NUT_ENERGY_NO_FACTOR',

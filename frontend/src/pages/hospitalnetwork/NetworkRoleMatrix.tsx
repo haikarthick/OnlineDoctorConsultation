@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import apiService from '../../services/api';
+import { useFormErrors, FormField, required, type FormSchema } from '../../forms';
 import './NetworkRoleMatrix.css';
 import { userMessage } from '../../utils/userMessage'
 
@@ -113,6 +114,10 @@ const NetworkRoleMatrix: React.FC<NetworkRoleMatrixProps> = ({ networkId, networ
   }>>([]);
   const [showCreateRole, setShowCreateRole] = useState(false);
   const [newRole, setNewRole] = useState({ roleKey: '', displayName: '', description: '', baseTemplate: 'hospital_staff', icon: '👤' });
+  const roleKeyLabel = t('networkRoleMatrix.roleKey');
+  const roleNameLabel = t('networkRoleMatrix.displayName');
+  const roleSchema: FormSchema = { roleKey: { label: roleKeyLabel, rules: [required(roleKeyLabel)] }, displayName: { label: roleNameLabel, rules: [required(roleNameLabel)] } };
+  const roleForm = useFormErrors(roleSchema, { roleKey: newRole.roleKey, displayName: newRole.displayName });
   const [creatingRole, setCreatingRole] = useState(false);
   const [editingRole, setEditingRole] = useState<string | null>(null);
   const [editRoleData, setEditRoleData] = useState({ displayName: '', description: '', baseTemplate: 'hospital_staff', icon: '👤' });
@@ -188,7 +193,7 @@ const NetworkRoleMatrix: React.FC<NetworkRoleMatrixProps> = ({ networkId, networ
   };
 
   const handleCreateRole = async () => {
-    if (!newRole.roleKey || !newRole.displayName || !newRole.baseTemplate) return;
+    if (!roleForm.validate() || !newRole.baseTemplate) return;
     try {
       setCreatingRole(true);
       setError('');
@@ -408,16 +413,18 @@ const NetworkRoleMatrix: React.FC<NetworkRoleMatrixProps> = ({ networkId, networ
           {showCreateRole && (
             <div className="si-8135ec20">
               <div className="module-form-row si-bab8e8bc">
-                <div className="module-form-group">
-                  <label className="module-label">{t('networkRoleMatrix.roleKey')} * <span className="si-beb3548b">(slug, e.g. receptionist)</span></label>
-                  <input className="module-input" placeholder="e.g. receptionist" value={newRole.roleKey}
-                    onChange={e => setNewRole(p => ({ ...p, roleKey: e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '_') }))} />
-                </div>
-                <div className="module-form-group">
-                  <label className="module-label">{t('networkRoleMatrix.displayName')} *</label>
-                  <input className="module-input" placeholder="e.g. Front Desk Receptionist" value={newRole.displayName}
-                    onChange={e => setNewRole(p => ({ ...p, displayName: e.target.value }))} />
-                </div>
+                <FormField form={roleForm} name="roleKey" groupClass="module-form-group" labelClassName="module-label" label={<>{roleKeyLabel} <span className="si-beb3548b">(slug, e.g. receptionist)</span></>} required>
+                  {p => (
+                    <input {...p} className="module-input" placeholder="e.g. receptionist" value={newRole.roleKey}
+                      onChange={e => setNewRole(q => ({ ...q, roleKey: e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '_') }))} />
+                  )}
+                </FormField>
+                <FormField form={roleForm} name="displayName" groupClass="module-form-group" labelClassName="module-label" label={roleNameLabel} required>
+                  {p => (
+                    <input {...p} className="module-input" placeholder="e.g. Front Desk Receptionist" value={newRole.displayName}
+                      onChange={e => setNewRole(q => ({ ...q, displayName: e.target.value }))} />
+                  )}
+                </FormField>
               </div>
               <div className="module-form-row si-bab8e8bc">
                 <div className="module-form-group">
@@ -444,7 +451,7 @@ const NetworkRoleMatrix: React.FC<NetworkRoleMatrixProps> = ({ networkId, networ
               </div>
               <div className="si-6e89f197">
                 <button className="module-btn si-e9ff9765" onClick={() => setShowCreateRole(false)}>Cancel</button>
-                <button className="module-btn primary" onClick={handleCreateRole} disabled={creatingRole || !newRole.roleKey || !newRole.displayName}>
+                <button className="module-btn primary" onClick={handleCreateRole} disabled={creatingRole}>
                   {creatingRole ? '⏳ Creating...' : '✓ Create Role'}
                 </button>
               </div>

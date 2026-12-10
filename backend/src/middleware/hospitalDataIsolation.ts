@@ -21,6 +21,11 @@ import { AuthRequest } from './auth';
 import database from '../utils/database';
 import logger from '../utils/logger';
 
+/** The code a private-animal refusal carries, so the screen can say it in the person's language. */
+export function isolationCode(reason?: string): string {
+  return reason && reason.startsWith('Access check failed') ? 'ACCESS_CHECK_FAILED' : 'HOSPITAL_DATA_ISOLATED';
+}
+
 // ─── Types ────────────────────────────────────────────────────────────────────
 
 export interface AccessDecision {
@@ -29,7 +34,7 @@ export interface AccessDecision {
   reason?: string;
   consentId?: string;
   networkId?: string;
-  accessType: 'owner' | 'admin' | 'consent_user' | 'consent_hospital' | 'consent_network' | 'network_member' | 'public';
+  accessType: 'owner' | 'admin' | 'farm' | 'consent_user' | 'consent_hospital' | 'consent_network' | 'network_member' | 'public';
 }
 
 // ─── Core Access Check ────────────────────────────────────────────────────────
@@ -46,10 +51,11 @@ export async function checkAnimalAccess(
   try {
     // Step 1 - Is this animal tagged as private to a hospital network?
     const contextRes = await database.query(
-      `SELECT acc.id, acc.network_id, acc.hospital_id, acc.visibility, a.owner_id
+      // A network that has only ASKED changes nothing: the animal becomes private once the owner accepts.
+      `SELECT acc.id, acc.network_id, acc.hospital_id, acc.visibility, a.owner_id, a.enterprise_id
        FROM animal_care_contexts acc
        JOIN animals a ON acc.animal_id = a.id
-       WHERE acc.animal_id = $1 AND acc.is_active = true AND acc.visibility = 'private'
+       WHERE acc.animal_id = $1 AND acc.is_active = true AND acc.visibility = 'private' AND acc.enrollment_status = 'active'
        LIMIT 1`,
       [animalId]
     );
@@ -71,27 +77,27 @@ export async function checkAnimalAccess(
       return { allowed: true, isPrivate: true, accessType: 'owner', networkId: ctx.network_id };
     }
 
-    // Step 3.5 - Vet with confirmed booking for this animal can access
-    if (userRole === 'veterinarian') {
-      const bookingAccess = await database.query(
-        `SELECT id FROM bookings 
-         WHERE veterinarian_id = $1 AND animal_id = $2 AND status IN ('confirmed', 'pending', 'in_progress', 'completed')
-         LIMIT 1`,
-        [userId, animalId]
-      );
-      if (bookingAccess.rows.length > 0) {
-        return { allowed: true, isPrivate: true, accessType: 'consent_user', networkId: ctx.network_id };
-      }
+    // Step 3.4 - The owner's farm team keeps its access (what each role may change is the platform rule's decision)
+    if (ctx.enterprise_id && await FarmAccessService.roleOf(ctx.enterprise_id, userId)) {
+      return { allowed: true, isPrivate: true, accessType: 'farm', networkId: ctx.network_id };
     }
 
-    // Step 4 - Network member check (any active member of the owning network)
+    // Step 3.5 - A vet connected through an appointment: the same window as every other appointment access (a confirmed
+    // appointment or a live consultation, and 30 days after it was completed; a pending one gives nothing).
+    if (userRole === 'veterinarian' && await FarmAccessService.consultingVetMayRead(userId, { animalId })) {
+      return { allowed: true, isPrivate: true, accessType: 'consent_user', networkId: ctx.network_id };
+    }
+
+    // Step 4 - Network member check: an active member of a network whose enrolment the owner has ACCEPTED
     if (ctx.network_id) {
       const memberRes = await database.query(
-        `SELECT id FROM hospital_network_members
-         WHERE network_id = $1 AND user_id = $2 AND is_active = true
-           AND (valid_until IS NULL OR valid_until > NOW())
+        `SELECT m.id FROM hospital_network_members m
+           JOIN animal_care_contexts acc ON acc.network_id = m.network_id
+         WHERE acc.animal_id = $1 AND acc.is_active = true AND acc.visibility = 'private' AND acc.enrollment_status = 'active'
+           AND m.user_id = $2 AND m.is_active = true
+           AND (m.valid_until IS NULL OR m.valid_until > NOW())
          LIMIT 1`,
-        [ctx.network_id, userId]
+        [animalId, userId]
       );
       if (memberRes.rows.length > 0) {
         return { allowed: true, isPrivate: true, accessType: 'network_member', networkId: ctx.network_id };
@@ -107,6 +113,7 @@ export async function checkAnimalAccess(
        FROM patient_data_consent pdc
        WHERE pdc.animal_id = $1
          AND pdc.is_active = true
+         AND pdc.owner_id = (SELECT oa.owner_id FROM animals oa WHERE oa.id = pdc.animal_id)
          AND (pdc.valid_until IS NULL OR pdc.valid_until > NOW())
          AND pdc.valid_from <= NOW()
          AND pdc.allow_view = true
@@ -263,8 +270,9 @@ export function requireAnimalAccess(
     if (!decision.allowed) {
       return res.status(403).json({
         success: false,
-        error: decision.reason || 'Access denied: private hospital animal',
-        code: 'HOSPITAL_DATA_ISOLATED',
+        message: decision.reason || 'Access denied: private hospital animal',
+        error: { message: decision.reason || 'Access denied: private hospital animal', code: isolationCode(decision.reason) },
+        code: isolationCode(decision.reason),
         requiresConsent: true,
       });
     }
@@ -277,7 +285,7 @@ export function requireAnimalAccess(
       const access = await AnimalAccessService.check({ userId, role: userRole, roles: req.userRoles }, animalId, mode);
       if (access.found && !access.allowed) {
         const message = access.via ? ANIMAL_READ_ONLY_MESSAGE : ANIMAL_NO_ACCESS_MESSAGE;
-        return res.status(403).json({ success: false, message, error: { message, code: 'ANIMAL_ACCESS_DENIED' } });
+        return res.status(403).json({ success: false, message, error: { message, code: access.via ? 'ANIMAL_READ_ONLY' : 'ANIMAL_ACCESS_DENIED' } });
       }
     }
 
@@ -310,7 +318,7 @@ export function requireEnterpriseAccess() {
     } catch (err: any) {
       if (err instanceof ForbiddenError) {
         logger.warn('Enterprise access denied', { userId: req.userId, enterpriseId, path: req.path });
-        return res.status(403).json({ success: false, message: err.message, error: { message: err.message, code: 'ENTERPRISE_ACCESS_DENIED' } });
+        return res.status(403).json({ success: false, message: err.message, error: { message: err.message, code: err.errorCode && err.errorCode !== 'FORBIDDEN' ? err.errorCode : 'ENTERPRISE_ACCESS_DENIED', ...(err.params && { params: err.params }) } });
       }
       throw err;
     }

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react'
 import { useSearchParams, useNavigate, Link } from 'react-router-dom'
 import { vetHospitalApi } from '../services/api/vetHospitalApi'
 import PasswordInput from '../components/PasswordInput'
+import { useFormErrors, FormField, FormErrorSummary, PasswordChecklist, passwordRules, required, sameAs, type FormSchema } from '../forms'
 import './ModulePage.css'
 import './VetHospitals.css'
 import { useTranslation } from 'react-i18next'
@@ -35,10 +36,15 @@ const AcceptInvite: React.FC = () => {
     load()
   }, [token])
 
+  const schema: FormSchema = {
+    password: { id: 'invite-password', label: t('acceptInvite.createPassword'), rules: [passwordRules(t('acceptInvite.createPassword'))] },
+    confirmPassword: { id: 'invite-confirm', label: t('acceptInvite.confirmPassword'), rules: [required(t('acceptInvite.confirmPassword')), sameAs('password')] },
+  }
+  const form = useFormErrors(schema, { password, confirmPassword })
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (password.length < 8) { setError(t('acceptInvite.passwordMinLength')); return }
-    if (password !== confirmPassword) { setError(t('acceptInvite.passwordsMismatch')); return }
+    if (!form.validate()) return
     setSubmitting(true); setError('')
     try {
       await vetHospitalApi.acceptInvite(token, password)
@@ -102,30 +108,35 @@ const AcceptInvite: React.FC = () => {
 
           {error && <div className="modal-alert error si-1cb81cae">⚠ {error}</div>}
 
-          <form onSubmit={handleSubmit} className="si-7025369d">
-            <div className="hb-form-group">
-              <label className="form-label">{t('acceptInvite.createPassword')}</label>
-              <PasswordInput
-                className="form-input"
-                value={password}
-                onChange={e => setPassword(e.target.value)}
-                placeholder={t('acceptInvite.minChars')}
-                minLength={8}
-                required
-                autoComplete="new-password"
-              />
-            </div>
-            <div className="hb-form-group">
-              <label className="form-label">{t('acceptInvite.confirmPassword')}</label>
-              <PasswordInput
-                className="form-input"
-                value={confirmPassword}
-                onChange={e => setConfirmPassword(e.target.value)}
-                placeholder={t('acceptInvite.reEnterPassword')}
-                required
-                autoComplete="new-password"
-              />
-            </div>
+          <form onSubmit={handleSubmit} noValidate className="si-7025369d">
+            <FormField form={form} name="password" groupClass="hb-form-group" labelClassName="form-label" label={t('acceptInvite.createPassword')} required>
+              {p => (
+                <>
+                  <PasswordInput
+                    {...p}
+                    className="form-input"
+                    value={password}
+                    onChange={e => setPassword(e.target.value)}
+                    placeholder={t('acceptInvite.minChars')}
+                    autoComplete="new-password"
+                  />
+                  <PasswordChecklist value={password} />
+                </>
+              )}
+            </FormField>
+            <FormField form={form} name="confirmPassword" groupClass="hb-form-group" labelClassName="form-label" label={t('acceptInvite.confirmPassword')} required>
+              {p => (
+                <PasswordInput
+                  {...p}
+                  className="form-input"
+                  value={confirmPassword}
+                  onChange={e => setConfirmPassword(e.target.value)}
+                  placeholder={t('acceptInvite.reEnterPassword')}
+                  autoComplete="new-password"
+                />
+              )}
+            </FormField>
+            <FormErrorSummary form={form} />
             <button type="submit" className="btn-primary si-32d8ba6d" disabled={submitting}>
               {submitting ? t('acceptInvite.creatingAccount') : t('acceptInvite.acceptAndCreate')}
             </button>

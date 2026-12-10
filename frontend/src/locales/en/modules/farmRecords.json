@@ -137,6 +137,19 @@
     "feedCost": "costs about {{cost}}",
     "moreThanStock": "That is more than the {{kg}} kg of {{feed}} in stock. Check the amount, or restock in Feed Inventory first.",
     "allAnimals": "All my animals",
-    "allAnimalsHint": "Feed given to all the animals together, from one stock"
+    "allAnimalsHint": "Feed given to all the animals together, from one stock",
+    "assist": {
+      "consent": "I agree to send the photo or voice note, with the names of my feeds, to an outside AI service. It is not kept.",
+      "scan": "Scan label",
+      "speak": "Speak",
+      "stop": "Stop",
+      "reading": "Reading...",
+      "check": "Check the entry below, then save.",
+      "nothing": "Nothing could be filled in. Enter it yourself.",
+      "heard": "Heard: \"{{words}}\".",
+      "noMic": "The microphone could not be used. Allow it for this site, or enter it yourself.",
+      "filled": "Filled in for you. Check it.",
+      "missing": "Not understood. Fill it in."
+    }
   }
 }

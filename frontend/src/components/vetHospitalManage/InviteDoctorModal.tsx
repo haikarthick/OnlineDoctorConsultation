@@ -1,5 +1,6 @@
 import React from 'react'
 import type { TFunction } from 'i18next'
+import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, email, mobile, type FormSchema } from '../../forms'
 import type { HospitalDepartment } from '../../types'
 import { HOSPITAL_ROLES } from './vetHospitalManageShared'
 
@@ -21,6 +22,12 @@ interface Props {
 }
 
 const InviteDoctorModal: React.FC<Props> = ({ t, show, onClose, inviteForm, setInviteForm, departments, modalMsg, inviteLink, linkCopied, onSubmit, onCopyLink, onInviteAnother }) => {
+  const schema: FormSchema = {
+    email: { label: t('vetHospitalManage.invite.emailAddress'), rules: [required(t('vetHospitalManage.invite.emailAddress')), email] },
+    phone: { label: t('vetHospitals.form.phone'), rules: [mobile] },
+  }
+  const form = useFormErrors(schema, inviteForm as unknown as Record<string, unknown>)
+  const submit = (e: React.FormEvent) => { e.preventDefault(); if (form.validate()) onSubmit(e) }
   if (!show) return null
   return (
     <div className="modal-overlay" onClick={onClose}>
@@ -49,12 +56,12 @@ const InviteDoctorModal: React.FC<Props> = ({ t, show, onClose, inviteForm, setI
             </div>
           </div>
         ) : (
-          <form onSubmit={onSubmit} className="vh-form">
+          <form onSubmit={submit} noValidate className="vh-form">
+            <RequiredLegend />
             {modalMsg && <div className={`modal-alert ${modalMsg.isError ? 'error' : 'success'}`}>{modalMsg.text}</div>}
-            <div className="form-group">
-              <label>{t('vetHospitalManage.invite.emailAddress')}</label>
-              <input type="email" required value={inviteForm.email} onChange={e => setInviteForm(f => ({ ...f, email: e.target.value }))} placeholder="doctor@example.com" />
-            </div>
+            <FormField form={form} name="email" label={t('vetHospitalManage.invite.emailAddress')} required>
+              {p => <input {...p} type="email" inputMode="email" autoComplete="off" value={inviteForm.email} onChange={e => setInviteForm(f => ({ ...f, email: e.target.value }))} placeholder="doctor@example.com" />}
+            </FormField>
             <div className="form-row">
               <div className="form-group">
                 <label>{t('vetHospitalManage.invite.firstName')}</label>
@@ -66,10 +73,9 @@ const InviteDoctorModal: React.FC<Props> = ({ t, show, onClose, inviteForm, setI
               </div>
             </div>
             <div className="form-row">
-              <div className="form-group">
-                <label>{t('vetHospitals.form.phone')}</label>
-                <input value={inviteForm.phone} onChange={e => setInviteForm(f => ({ ...f, phone: e.target.value }))} placeholder="(optional)" />
-              </div>
+              <FormField form={form} name="phone" label={t('vetHospitals.form.phone')}>
+                {p => <input {...p} type="tel" inputMode="tel" value={inviteForm.phone} onChange={e => setInviteForm(f => ({ ...f, phone: e.target.value }))} placeholder="(optional)" />}
+              </FormField>
               <div className="form-group">
                 <label>{t('vetHospitalManage.modal.hospitalRole')}</label>
                 <select value={inviteForm.hospitalRole} onChange={e => setInviteForm(f => ({ ...f, hospitalRole: e.target.value }))}>
@@ -86,6 +92,7 @@ const InviteDoctorModal: React.FC<Props> = ({ t, show, onClose, inviteForm, setI
                 </select>
               </div>
             )}
+            <FormErrorSummary form={form} />
             <div className="form-actions">
               <button type="button" className="btn-secondary" onClick={onClose}>{t('common.cancel')}</button>
               <button type="submit" className="btn-primary">{t('vetHospitalManage.invite.createInvitation')}</button>

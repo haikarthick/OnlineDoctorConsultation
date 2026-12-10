@@ -1,6 +1,7 @@
 import React from 'react'
 import { useTranslation } from 'react-i18next'
 import { appLocale } from '../../utils/appLocale'
+import { useFormErrors, FormField, required, chosen, minLength, type FormSchema } from '../../forms'
 
 interface RoleChangeRequestPanelProps {
   currentUserRole?: string
@@ -22,7 +23,6 @@ interface RoleChangeRequestPanelProps {
   setRcVetSpecializations: (v: string) => void
   rcReason: string
   setRcReason: (v: string) => void
-  vetDetailsMissing: boolean
   rcSubmitting: boolean
   onSubmit: () => void
   onCancel: (id: string) => void
@@ -32,9 +32,18 @@ const RoleChangeRequestPanel: React.FC<RoleChangeRequestPanelProps> = ({
   currentUserRole, approvedRequest, pendingRequest, rcLoading, selectedNewRole, setSelectedNewRole,
   isVetRequest, rcVetLicense, setRcVetLicense, rcVetFee, setRcVetFee, rcVetExperience, setRcVetExperience,
   rcVetClinic, setRcVetClinic, rcVetSpecializations, setRcVetSpecializations, rcReason, setRcReason,
-  vetDetailsMissing, rcSubmitting, onSubmit, onCancel,
+  rcSubmitting, onSubmit, onCancel,
 }) => {
   const { t } = useTranslation()
+  const roleLabel = t('settings.roleChange.selectRole')
+  const licenseLabel = t('settings.roleChange.vetLicense')
+  const reasonLabel = t('settings.roleChange.reasonLabel')
+  const schema: FormSchema = {
+    role: { label: roleLabel, rules: [chosen(roleLabel)] },
+    license: { label: licenseLabel, rules: [(v, all) => (all.vet === 'true' ? required(licenseLabel)(v, all) : null)] },
+    reason: { label: reasonLabel, rules: [required(reasonLabel), minLength(reasonLabel, 10)] },
+  }
+  const form = useFormErrors(schema, { role: selectedNewRole, license: rcVetLicense, reason: rcReason, vet: String(isVetRequest) })
   return (
     <>
       {/* Approved - need to re-login */}
@@ -66,9 +75,9 @@ const RoleChangeRequestPanel: React.FC<RoleChangeRequestPanelProps> = ({
           <h3 className="si-ff527946">{t('settings.roleChange.requestTitle')}</h3>
           <p className="si-676930d7">{t('settings.roleChange.requestDesc')}</p>
           <div className="module-form-row">
-            <div className="module-form-group">
-              <label className="module-label">{t('settings.roleChange.selectRole')}</label>
-              <select className="module-input" value={selectedNewRole} onChange={e => setSelectedNewRole(e.target.value)}>
+            <FormField form={form} name="role" groupClass="module-form-group" labelClassName="module-label" label={roleLabel} required>
+              {p => (
+              <select {...p} className="module-input" value={selectedNewRole} onChange={e => setSelectedNewRole(e.target.value)}>
                 <option value="">- {t('settings.roleChange.selectRole')} -</option>
                 {(['pet_owner', 'farmer', 'veterinarian', 'corporate_admin'] as const)
                   .filter(r => r !== currentUserRole)
@@ -76,7 +85,8 @@ const RoleChangeRequestPanel: React.FC<RoleChangeRequestPanelProps> = ({
                     <option key={r} value={r}>{r.replace('_', ' ')}</option>
                   ))}
               </select>
-            </div>
+              )}
+            </FormField>
           </div>
           {/* Vet-specific details - shown only when requesting the veterinarian role, so
               the admin can verify the license and provision the vet profile in one step. */}
@@ -85,12 +95,13 @@ const RoleChangeRequestPanel: React.FC<RoleChangeRequestPanelProps> = ({
               <strong>{t('settings.roleChange.vetDetailsTitle')}</strong>
               <p className="si-676930d7">{t('settings.roleChange.vetDetailsDesc')}</p>
               <div className="module-form-row">
-                <div className="module-form-group">
-                  <label className="module-label">{t('settings.roleChange.vetLicense')} *</label>
-                  <input className="module-input" type="text" value={rcVetLicense}
-                    onChange={e => setRcVetLicense(e.target.value)}
-                    placeholder={t('settings.roleChange.vetLicensePlaceholder')} />
-                </div>
+                <FormField form={form} name="license" groupClass="module-form-group" labelClassName="module-label" label={licenseLabel} required>
+                  {p => (
+                    <input {...p} className="module-input" type="text" value={rcVetLicense}
+                      onChange={e => setRcVetLicense(e.target.value)}
+                      placeholder={t('settings.roleChange.vetLicensePlaceholder')} />
+                  )}
+                </FormField>
                 <div className="module-form-group">
                   <label className="module-label">{t('settings.roleChange.vetFee')}</label>
                   <input className="module-input" type="number" inputMode="decimal" min={0} value={rcVetFee}
@@ -118,21 +129,22 @@ const RoleChangeRequestPanel: React.FC<RoleChangeRequestPanelProps> = ({
               </div>
             </div>
           )}
-          <div className="module-form-group">
-            <label className="module-label">{t('settings.roleChange.reasonLabel')}</label>
-            <textarea
-              className="module-input si-3f7753b6"
-              rows={3}
-              value={rcReason}
-              onChange={e => setRcReason(e.target.value)}
-              placeholder={t('settings.roleChange.reasonPlaceholder')}
-
-            />
-          </div>
+          <FormField form={form} name="reason" groupClass="module-form-group" labelClassName="module-label" label={reasonLabel} required>
+            {p => (
+              <textarea
+                {...p}
+                className="module-input si-3f7753b6"
+                rows={3}
+                value={rcReason}
+                onChange={e => setRcReason(e.target.value)}
+                placeholder={t('settings.roleChange.reasonPlaceholder')}
+              />
+            )}
+          </FormField>
           <button
             className="module-btn primary"
-            disabled={!selectedNewRole || rcReason.length < 10 || rcSubmitting || vetDetailsMissing}
-            onClick={onSubmit}
+            disabled={rcSubmitting}
+            onClick={() => { if (form.validate()) onSubmit() }}
           >
             {rcSubmitting ? t('settings.roleChange.submitting') : t('settings.roleChange.submitBtn')}
           </button>

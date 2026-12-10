@@ -1,3 +1,4 @@
+import { rememberUpload, discardUpload, commitUploads } from '../utils/uploadedFiles'
 import React, { useState, useEffect, useRef } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { useSettings } from '../context/SettingsContext'
@@ -229,6 +230,8 @@ const Settings: React.FC = () => {
         profileImage: vetForm.profileImage,
       }
       await apiService.updateVetProfile(payload)
+      commitUploads()
+      setPhotoChanged(false)
       showSaved('vet')
     } catch {
       alert(t('settings.alerts.failedUpdateVetProfile'))
@@ -261,6 +264,9 @@ const Settings: React.FC = () => {
     setTimeout(() => setSaved(''), 3000)
   }
 
+  const [photoChanged, setPhotoChanged] = useState(false)
+
+
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
@@ -268,12 +274,23 @@ const Settings: React.FC = () => {
       setUploading(true)
       const result = await apiService.uploadFile(file, 'profiles')
       const url = result.url || result.key
+      rememberUpload(result)
+      discardUpload(vetForm.profileImage) // a photo chosen a moment ago and never saved
+      setPhotoChanged(true)
       setVetForm(prev => ({ ...prev, profileImage: url }))
     } catch {
       alert(t('settings.alerts.failedUploadPhoto'))
     } finally {
       setUploading(false)
     }
+  }
+
+  // Taking the photo off: it is gone once the profile is saved (the server then deletes the stored file).
+  const handlePhotoRemove = () => {
+    discardUpload(vetForm.profileImage)
+    setPhotoChanged(true)
+    setVetForm(prev => ({ ...prev, profileImage: '' }))
+    if (fileInputRef.current) fileInputRef.current.value = ''
   }
 
   const handleLoadDataSummary = async () => {
@@ -325,6 +342,8 @@ const Settings: React.FC = () => {
                 uploading={uploading}
                 fileInputRef={fileInputRef}
                 onPhotoUpload={handlePhotoUpload}
+                onPhotoRemove={handlePhotoRemove}
+                photoChanged={photoChanged}
                 firstNameInitial={user?.firstName?.charAt(0)}
                 lastNameInitial={user?.lastName?.charAt(0)}
               />
@@ -387,7 +406,6 @@ const Settings: React.FC = () => {
         setRcVetSpecializations={setRcVetSpecializations}
         rcReason={rcReason}
         setRcReason={setRcReason}
-        vetDetailsMissing={vetDetailsMissing}
         rcSubmitting={rcSubmitting}
         onSubmitRoleChange={handleSubmitRoleChange}
         onCancelRoleChange={handleCancelRoleChange}

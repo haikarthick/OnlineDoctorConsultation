@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { BottomSheet } from '../mobile/BottomSheet'
 import { correctionError } from './correctionMessage'
+import { useFormErrors, FormField, minLength, required, type FormSchema } from '../../forms'
 import './RecordCorrections.css'
 
 export type MistakeKind = 'vaccination' | 'allergy'
@@ -23,11 +24,14 @@ export function MistakeAction({ kind, id, onDone }: Props) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const [reason, setReason] = useState('')
+  const reasonLabel = t('recordCorrections.reasonLabel')
+  const schema: FormSchema = { reason: { label: reasonLabel, rules: [required(reasonLabel), minLength(reasonLabel, 3)] } }
+  const form = useFormErrors(schema, { reason })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
   const confirm = async () => {
-    if (busy || reason.trim().length < 3) return
+    if (busy || !form.validate()) return
     setBusy(true); setError('')
     try {
       const res = kind === 'vaccination' ? await apiService.markVaccinationMistake(id, reason.trim()) : await apiService.markAllergyMistake(id, reason.trim())
@@ -47,12 +51,12 @@ export function MistakeAction({ kind, id, onDone }: Props) {
         <div className="rc-sheet">
           <p className="rc-hint">{t(kind === 'vaccination' ? 'recordCorrections.mistakeExplainVaccination' : 'recordCorrections.mistakeExplainAllergy')}</p>
           {error && <div className="rc-error" role="alert">{error}</div>}
-          <label>{t('recordCorrections.reasonLabel')}
-            <textarea value={reason} onChange={e => setReason(e.target.value)} maxLength={500} placeholder={t('recordCorrections.reasonPlaceholder')} />
-          </label>
+          <FormField form={form} name="reason" label={reasonLabel} required>
+            {p => <textarea {...p} value={reason} onChange={e => setReason(e.target.value)} maxLength={500} placeholder={t('recordCorrections.reasonPlaceholder')} />}
+          </FormField>
           <div className="rc-actions">
             <button type="button" className="module-btn" onClick={() => setOpen(false)}>{t('common.cancel')}</button>
-            <button type="button" className="module-btn primary" disabled={busy || reason.trim().length < 3} onClick={confirm}>
+            <button type="button" className="module-btn primary" disabled={busy} onClick={confirm}>
               {busy ? t('recordCorrections.saving') : t('recordCorrections.confirmMistake')}
             </button>
           </div>

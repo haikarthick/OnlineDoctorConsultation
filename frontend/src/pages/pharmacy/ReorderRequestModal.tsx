@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, requiredMsg, positiveNumber, type FormSchema } from '../../forms'
 import client from '../../services/api/client'
 import { useSettings } from '../../context/SettingsContext'
 
@@ -38,6 +39,11 @@ export default function ReorderRequestModal({ pharmacyId, networkId, item, onClo
   })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const schema: FormSchema = {
+    supplier_id: { label: t('pharmacy.reorder.supplier'), rules: [requiredMsg('pharmacy.reorder.supplierRequired')] },
+    requested_qty: { label: t('pharmacy.reorder.quantity'), rules: [required(t('pharmacy.reorder.quantity')), positiveNumber(t('pharmacy.reorder.quantity'))] },
+  }
+  const checks = useFormErrors(schema, form as unknown as Record<string, unknown>)
 
   useEffect(() => {
     client.get(`/networks/${networkId}/suppliers`).then(res => {
@@ -48,8 +54,7 @@ export default function ReorderRequestModal({ pharmacyId, networkId, item, onClo
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!form.supplier_id) { setError(t('pharmacy.reorder.supplierRequired')); return }
-    if (form.requested_qty <= 0) { setError(t('pharmacy.reorder.qtyPositive')); return }
+    if (!checks.validate()) return
     setSaving(true)
     setError('')
     try {
@@ -84,29 +89,27 @@ export default function ReorderRequestModal({ pharmacyId, networkId, item, onClo
 
         {error && <div className="pharm-error">⚠️ {error}</div>}
 
-        <form onSubmit={handleSubmit}>
-          <div className="pharm-form-group">
-            <label>{t('pharmacy.reorder.supplier')} <span className="req-star">*</span></label>
-            <select value={form.supplier_id} onChange={e => setForm(f => ({ ...f, supplier_id: e.target.value }))}>
+        <form onSubmit={handleSubmit} noValidate>
+          <RequiredLegend />
+          <FormField form={checks} name="supplier_id" groupClass="pharm-form-group" label={t('pharmacy.reorder.supplier')} required>
+            {p => (
+            <select {...p} value={form.supplier_id} onChange={e => setForm(f => ({ ...f, supplier_id: e.target.value }))}>
               <option value="">{t('pharmacy.reorder.selectSupplier')}</option>
               {suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
-            {!form.supplier_id && (
-              <small className="si-4346e4cd">⚠️ {t('pharmacy.reorder.supplierRequired')}</small>
             )}
-          </div>
-          <div className="pharm-form-group">
-            <label>{t('pharmacy.reorder.quantity')} <span className="req-star">*</span></label>
-            <input type="number" inputMode="decimal" min="1" value={form.requested_qty} onChange={e => setForm(f => ({ ...f, requested_qty: parseInt(e.target.value) || 1 }))} />
-          </div>
+          </FormField>
+          <FormField form={checks} name="requested_qty" groupClass="pharm-form-group" label={t('pharmacy.reorder.quantity')} required>
+            {p => <input {...p} type="number" inputMode="numeric" min="1" value={form.requested_qty} onChange={e => setForm(f => ({ ...f, requested_qty: parseInt(e.target.value) || 0 }))} />}
+          </FormField>
           <div className="pharm-form-group">
             <label>{t('pharmacy.reorder.notes')}</label>
             <textarea rows={2} value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} placeholder={t('pharmacy.reorder.notesPlaceholder')} />
           </div>
-          <p className="req-legend">* {t('common.requiredField')}</p>
+          <FormErrorSummary form={checks} />
           <div className="pharm-modal-actions">
             <button type="button" className="module-btn" onClick={onClose}>{t('common.cancel')}</button>
-            <button type="submit" className="module-btn primary" disabled={saving || !form.supplier_id}>
+            <button type="submit" className="module-btn primary" disabled={saving}>
               {saving ? `⏳ ${t('common.saving')}` : t('pharmacy.reorder.submit')}
             </button>
           </div>

@@ -7,7 +7,7 @@ class ScheduleController {
   async createSchedule(req: Request, res: Response) {
     const authReq = req as AuthRequest;
     if (authReq.userRole !== 'veterinarian' && authReq.userRole !== 'admin') {
-      throw new ForbiddenError('Only veterinarians can manage schedules');
+      throw new ForbiddenError('Only veterinarians can manage schedules', 'SCHEDULE_VET_ONLY');
     }
 
     const vetId = req.body.veterinarianId || authReq.userId!;
@@ -24,7 +24,7 @@ class ScheduleController {
   async updateSchedule(req: Request, res: Response) {
     const authReq = req as AuthRequest;
     if (authReq.userRole !== 'veterinarian' && authReq.userRole !== 'admin') {
-      throw new ForbiddenError('Only veterinarians can manage schedules');
+      throw new ForbiddenError('Only veterinarians can manage schedules', 'SCHEDULE_VET_ONLY');
     }
 
     const schedule = await ScheduleService.updateSchedule(req.params.id, authReq.userId!, req.body);
@@ -34,7 +34,7 @@ class ScheduleController {
   async deleteSchedule(req: Request, res: Response) {
     const authReq = req as AuthRequest;
     if (authReq.userRole !== 'veterinarian' && authReq.userRole !== 'admin') {
-      throw new ForbiddenError('Only veterinarians can manage schedules');
+      throw new ForbiddenError('Only veterinarians can manage schedules', 'SCHEDULE_VET_ONLY');
     }
 
     await ScheduleService.deleteSchedule(req.params.id, authReq.userId!);
@@ -43,7 +43,7 @@ class ScheduleController {
 
   async getAvailability(req: Request, res: Response) {
     const { vetId, date } = req.params;
-    if (!date) throw new ValidationError('Date parameter is required (YYYY-MM-DD)');
+    if (!date) throw new ValidationError('Date parameter is required (YYYY-MM-DD)', undefined, 'GEN_MISSING');
     
     const availability = await ScheduleService.getAvailability(vetId, date);
     res.json({ success: true, data: availability });
@@ -53,7 +53,7 @@ class ScheduleController {
     const { date, timeFrom, timeTo, specialization, language, acceptsEmergency,
             minRating, maxFee, search, limit, offset } = req.query as Record<string, string>;
 
-    if (!date) throw new ValidationError('date parameter is required (YYYY-MM-DD)');
+    if (!date) throw new ValidationError('date parameter is required (YYYY-MM-DD)', undefined, 'GEN_MISSING');
 
     const result = await ScheduleService.searchVetsByAvailability({
       date,
@@ -76,7 +76,7 @@ class ScheduleController {
   async createDateOverride(req: Request, res: Response) {
     const authReq = req as AuthRequest;
     if (authReq.userRole !== 'veterinarian' && authReq.userRole !== 'admin') {
-      throw new ForbiddenError('Only veterinarians can manage availability');
+      throw new ForbiddenError('Only veterinarians can manage availability', 'SCHEDULE_VET_ONLY');
     }
     const vetId = req.body.veterinarianId || authReq.userId!;
     const override = await ScheduleService.createDateOverride(vetId, req.body, authReq.userId!);
@@ -86,7 +86,7 @@ class ScheduleController {
   async bulkCreateDateOverrides(req: Request, res: Response) {
     const authReq = req as AuthRequest;
     if (authReq.userRole !== 'veterinarian' && authReq.userRole !== 'admin') {
-      throw new ForbiddenError('Only veterinarians can manage availability');
+      throw new ForbiddenError('Only veterinarians can manage availability', 'SCHEDULE_VET_ONLY');
     }
     const vetId = req.body.veterinarianId || authReq.userId!;
     const { dates, overrideType, startTime, endTime, slotDuration, reason } = req.body;
@@ -106,9 +106,9 @@ class ScheduleController {
   async deleteDateOverride(req: Request, res: Response) {
     const authReq = req as AuthRequest;
     if (authReq.userRole !== 'veterinarian' && authReq.userRole !== 'admin') {
-      throw new ForbiddenError('Only veterinarians can manage availability');
+      throw new ForbiddenError('Only veterinarians can manage availability', 'SCHEDULE_VET_ONLY');
     }
-    await ScheduleService.deleteDateOverride(req.params.id, authReq.userId!);
+    await ScheduleService.deleteDateOverride(req.params.id, authReq.userRole === 'admin' ? null : authReq.userId!);
     res.json({ success: true, message: 'Date override deleted' });
   }
 
@@ -116,7 +116,7 @@ class ScheduleController {
   async createBlockedSlot(req: Request, res: Response) {
     const authReq = req as AuthRequest;
     if (authReq.userRole !== 'veterinarian' && authReq.userRole !== 'admin') {
-      throw new ForbiddenError('Only veterinarians can manage time blocks');
+      throw new ForbiddenError('Only veterinarians can manage time blocks', 'SCHEDULE_VET_ONLY');
     }
     const vetId = req.body.veterinarianId || authReq.userId!;
     const block = await ScheduleService.createBlockedSlot(vetId, req.body);
@@ -133,46 +133,10 @@ class ScheduleController {
   async deleteBlockedSlot(req: Request, res: Response) {
     const authReq = req as AuthRequest;
     if (authReq.userRole !== 'veterinarian' && authReq.userRole !== 'admin') {
-      throw new ForbiddenError('Only veterinarians can manage time blocks');
+      throw new ForbiddenError('Only veterinarians can manage time blocks', 'SCHEDULE_VET_ONLY');
     }
-    await ScheduleService.deleteBlockedSlot(req.params.id, authReq.userId!);
+    await ScheduleService.deleteBlockedSlot(req.params.id, authReq.userRole === 'admin' ? null : authReq.userId!);
     res.json({ success: true, message: 'Blocked slot deleted' });
-  }
-
-  // ── Hospital Holidays ─────────────────────────────────────
-  async createHoliday(req: Request, res: Response) {
-    const authReq = req as AuthRequest;
-    if (authReq.userRole !== 'admin' && authReq.userRole !== 'veterinarian') {
-      throw new ForbiddenError('Only admins can manage holidays');
-    }
-    const holiday = await ScheduleService.createHoliday(req.body, authReq.userId!);
-    res.status(201).json({ success: true, data: holiday });
-  }
-
-  async listHolidays(req: Request, res: Response) {
-    const { hospitalId, fromDate, toDate, year } = req.query as any;
-    const holidays = await ScheduleService.listHolidays({
-      hospitalId, fromDate, toDate, year: year ? Number(year) : undefined
-    });
-    res.json({ success: true, data: holidays });
-  }
-
-  async updateHoliday(req: Request, res: Response) {
-    const authReq = req as AuthRequest;
-    if (authReq.userRole !== 'admin' && authReq.userRole !== 'veterinarian') {
-      throw new ForbiddenError('Only admins can manage holidays');
-    }
-    const holiday = await ScheduleService.updateHoliday(req.params.id, req.body);
-    res.json({ success: true, data: holiday });
-  }
-
-  async deleteHoliday(req: Request, res: Response) {
-    const authReq = req as AuthRequest;
-    if (authReq.userRole !== 'admin') {
-      throw new ForbiddenError('Only admins can manage holidays');
-    }
-    await ScheduleService.deleteHoliday(req.params.id);
-    res.json({ success: true, message: 'Holiday deleted' });
   }
 
   // ── Monthly Calendar Summary ──────────────────────────────
@@ -182,13 +146,15 @@ class ScheduleController {
     const requested = req.params.vetId;
     const vetId = !requested || requested === 'me' ? (req as AuthRequest).userId! : requested;
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(vetId)) {
-      throw new ValidationError('That veterinarian could not be found. Go back and pick the veterinarian again.');
+      throw new ValidationError('That veterinarian could not be found. Go back and pick the veterinarian again.', undefined, 'MD_VET_NOT_FOUND');
     }
     const year = Number(req.query.year);
     const month = Number(req.query.month);
-    if (!year || !month) throw new ValidationError('year and month query params are required');
+    if (!year || !month) throw new ValidationError('year and month query params are required', undefined, 'GEN_MISSING');
     const summary = await ScheduleService.getMonthlyAvailabilitySummary(vetId, year, month);
-    res.json({ success: true, data: summary });
+    const me = req as AuthRequest;
+    const mayReadReasons = vetId === me.userId || me.userRole === 'admin';
+    res.json({ success: true, data: mayReadReasons ? summary : summary.map(({ reason: _private, ...day }) => day) });
   }
 }
 

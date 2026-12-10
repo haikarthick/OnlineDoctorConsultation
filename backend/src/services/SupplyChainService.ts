@@ -1,6 +1,10 @@
 import database from '../utils/database';
 import logger from '../utils/logger';
 import crypto from 'crypto';
+import WithdrawalService from './withdrawal/WithdrawalService';
+import { productHolds } from './withdrawal/withdrawalMath';
+import { businessToday } from '../utils/businessDate';
+import { ValidationError } from '../utils/errors';
 
 class SupplyChainService {
 
@@ -18,7 +22,8 @@ class SupplyChainService {
     params.push(Math.min(Math.max(parseInt(filters.limit) || 50, 1), 200));
     params.push(Math.max(parseInt(filters.offset) || 0, 0));
     const result = await database.query(
-      `SELECT pb.*, ag.name as group_name
+      `SELECT pb.*, ag.name as group_name,
+              EXISTS (SELECT 1 FROM batch_shares s WHERE s.batch_id = pb.id AND s.stopped_at IS NULL) AS shared
        FROM product_batches pb
        LEFT JOIN animal_groups ag ON ag.id = pb.source_group_id
        WHERE ${conds.join(' AND ')}
@@ -29,18 +34,55 @@ class SupplyChainService {
     return { items: result.rows, total: result.rowCount };
   }
 
-  async createBatch(data: any): Promise<any> {
+  /**
+   * TEC-13: produce may not be batched past a medicine withdrawal without the person reading the warning. The check is made
+   * for the day it was collected, over every source named. Milk, eggs and meat must say where they came from.
+   */
+  async checkBatchWithdrawal(data: any, productionDate: string, userId: string): Promise<void> {
+    if (productionDate > businessToday()) throw new ValidationError('The production date cannot be in the future. Choose today or an earlier day.', undefined, 'SC_DATE_FUTURE');
+    const holds = productHolds(data.productType);
+    const animalIds: string[] = [...(data.sourceAnimalIds || [])];
+    const groupIds: string[] = data.sourceGroupId ? [data.sourceGroupId] : [];
+    if (data.sourceAll) {
+      if (holds.length !== 1 || holds[0] !== 'milk') throw new ValidationError('For this product, choose the herd or the animals it came from.', undefined, 'SC_SOURCE_REQUIRED');
+      const [animals, groups] = await Promise.all([
+        database.query(`SELECT id FROM animals WHERE enterprise_id = $1 AND status NOT IN ('sold', 'deceased', 'transferred', 'lost') AND COALESCE(LOWER(gender), '') <> 'male'`, [data.enterpriseId]),
+        database.query(`SELECT id FROM animal_groups WHERE enterprise_id = $1`, [data.enterpriseId]),
+      ]);
+      animalIds.push(...animals.rows.map((x: any) => x.id));
+      groupIds.push(...groups.rows.map((x: any) => x.id));
+    } else if (holds.length === 1 && !animalIds.length && !groupIds.length) {
+      throw new ValidationError('Choose the herd or the animals this came from.', undefined, 'SC_SOURCE_REQUIRED');
+    }
+    await WithdrawalService.guardSources({ animalIds, groupIds }, holds, data.confirmWithdrawal, { userId, action: 'product_batch' }, productionDate);
+  }
+
+  private async nextBatchNumber(enterpriseId: string, productionDate: string): Promise<string> {
+    const day = productionDate.replace(/-/g, '').slice(2);
+    for (let i = 0; i < 5; i++) {
+      const number = `B-${day}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+      const taken = await database.query(`SELECT 1 FROM product_batches WHERE enterprise_id = $1 AND batch_number = $2`, [enterpriseId, number]);
+      if (!taken?.rows?.length) return number;
+    }
+    return `B-${day}-${crypto.randomBytes(6).toString('hex').toUpperCase()}`;
+  }
+
+  async createBatch(data: any, userId = ''): Promise<any> {
+    const productionDate = String(data.productionDate || businessToday()).slice(0, 10);
+    await this.checkBatchWithdrawal(data, productionDate, userId);
+    // The number is made here, so it never carries a name or other free text onto a public page (TRC-016).
+    const batchNumber = await this.nextBatchNumber(data.enterpriseId, productionDate);
     const result = await database.query(
       `INSERT INTO product_batches (enterprise_id, batch_number, product_type, description,
         quantity, unit, source_animal_ids, source_group_id, production_date, expiry_date,
-        quality_grade, certifications, current_holder, status)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING *`,
-      [data.enterpriseId, data.batchNumber, data.productType, data.description || null,
+        quality_grade, certifications, current_holder, status, source_all_animals)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING *`,
+      [data.enterpriseId, batchNumber, data.productType, data.description || null,
        data.quantity || 0, data.unit || 'kg',
        data.sourceAnimalIds || '{}', data.sourceGroupId || null,
-       data.productionDate || null, data.expiryDate || null,
+       productionDate, data.expiryDate || null,
        data.qualityGrade || null, JSON.stringify(data.certifications || []),
-       data.currentHolder || null, data.status || 'in_production']
+       data.currentHolder || null, data.status || 'in_production', data.sourceAll === true]
     );
     return result.rows[0];
   }
@@ -119,32 +161,6 @@ class SupplyChainService {
     return result.rows[0];
   }
 
-  // ─── QR Codes ─────────────────────────────────────────────
-
-  async generateQRCode(data: any): Promise<any> {
-    const codeData = JSON.stringify({
-      type: data.entityType, id: data.entityId,
-      enterprise: data.enterpriseId, ts: Date.now()
-    });
-    const result = await database.query(
-      `INSERT INTO qr_codes (enterprise_id, entity_type, entity_id, code_data, short_url)
-       VALUES ($1,$2,$3,$4,$5) RETURNING *`,
-      [data.enterpriseId, data.entityType, data.entityId, codeData, data.shortUrl || null]
-    );
-    return result.rows[0];
-  }
-
-  async listQRCodes(enterpriseId: string): Promise<any> {
-    const result = await database.query(
-      `SELECT * FROM qr_codes WHERE enterprise_id = $1 AND is_active = true ORDER BY created_at DESC`, [enterpriseId]
-    );
-    return { items: result.rows };
-  }
-
-  async incrementScan(id: string): Promise<void> {
-    await database.query(`UPDATE qr_codes SET scan_count = scan_count + 1 WHERE id = $1`, [id]);
-  }
-
   /** Full traceability chain for a batch */
   async getBatchTraceability(batchId: string): Promise<any> {
     const batch = await database.query(`SELECT * FROM product_batches WHERE id = $1`, [batchId]);
@@ -153,13 +169,9 @@ class SupplyChainService {
        FROM traceability_events te LEFT JOIN users u ON u.id = te.recorded_by
        WHERE te.batch_id = $1 ORDER BY te.event_date ASC`, [batchId]
     );
-    const qrCodes = await database.query(
-      `SELECT * FROM qr_codes WHERE entity_type = 'batch' AND entity_id = $1`, [batchId]
-    );
     return {
       batch: batch.rows[0],
       chainOfCustody: events.rows,
-      qrCodes: qrCodes.rows,
       verificationCount: events.rows.filter((e: any) => e.verified_by).length,
       totalEvents: events.rowCount
     };

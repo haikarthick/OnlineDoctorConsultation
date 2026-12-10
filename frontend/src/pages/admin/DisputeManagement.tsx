@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
+import { useFormErrors, FormField, required, type FormSchema } from '../../forms'
 import '../../styles/modules.css'
 import { useAutoRefresh } from '../../hooks/useAutoRefresh'
 
@@ -44,6 +45,9 @@ const DisputeManagement: React.FC<DisputeManagementProps> = ({ onNavigate }) => 
   // Resolve modal state
   const [resolving, setResolving] = useState<Dispute | null>(null)
   const [resolution, setResolution] = useState('')
+  const resLabel = t('disputeManagement.resolution')
+  const resSchema: FormSchema = { resolution: { label: resLabel, rules: [required(resLabel)] } }
+  const resForm = useFormErrors(resSchema, { resolution })
   const [resolveStatus, setResolveStatus] = useState('resolved')
   const [resolveLoading, setResolveLoading] = useState(false)
   const [resolveError, setResolveError] = useState('')
@@ -58,7 +62,7 @@ const DisputeManagement: React.FC<DisputeManagementProps> = ({ onNavigate }) => 
     try {
       setLoading(true)
       setError('')
-      const result = await (apiService as any).get('/disputes')
+      const result = await apiService.get('/disputes')
       const data: Dispute[] = result?.data?.data || result?.data || []
       const filtered = statusFilter ? data.filter((d: Dispute) => d.status === statusFilter) : data
       setDisputes(filtered)
@@ -74,7 +78,7 @@ const DisputeManagement: React.FC<DisputeManagementProps> = ({ onNavigate }) => 
     setResolveLoading(true)
     setResolveError('')
     try {
-      await (apiService as any).put(`/disputes/${resolving.id}/resolve`, { resolution, status: resolveStatus })
+      await apiService.resolveDispute(resolving.id, { resolution, status: resolveStatus })
       setResolving(null)
       setResolution('')
       setResolveStatus('resolved')
@@ -215,24 +219,25 @@ const DisputeManagement: React.FC<DisputeManagementProps> = ({ onNavigate }) => 
               </select>
             </div>
 
-            <div className="module-form-group">
-              <label className="module-label">{t('disputeManagement.resolution')} *</label>
-              <textarea
-                className="module-input si-3f7753b6"
-                rows={4}
-                value={resolution}
-                onChange={e => setResolution(e.target.value)}
-                placeholder={t('disputeManagement.description')}
-               
-              />
-            </div>
+            <FormField form={resForm} name="resolution" groupClass="module-form-group" labelClassName="module-label" label={resLabel} required>
+              {p => (
+                <textarea
+                  {...p}
+                  className="module-input si-3f7753b6"
+                  rows={4}
+                  value={resolution}
+                  onChange={e => setResolution(e.target.value)}
+                  placeholder={t('disputeManagement.description')}
+                />
+              )}
+            </FormField>
 
             <div className="si-f5f9f5f6">
               <button className="module-btn" onClick={() => setResolving(null)}>{t('common.cancel')}</button>
               <button
                 className="module-btn primary"
-                onClick={handleResolve}
-                disabled={resolveLoading || !resolution.trim()}
+                onClick={() => { if (resForm.validate()) handleResolve() }}
+                disabled={resolveLoading}
               >
                 {resolveLoading ? '⏳ Saving...' : t('disputeManagement.resolve')}
               </button>

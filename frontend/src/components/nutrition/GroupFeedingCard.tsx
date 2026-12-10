@@ -86,6 +86,8 @@ export const GroupFeedingCard: React.FC<{ groupId: string }> = ({ groupId }) => 
           ? <span className="nutri-pill is-reviewed">{t(data.curve.product === 'eggs' ? 'nutrition.group.fcrEggs' : 'nutrition.group.fcr', { fcr: data.cycle.fcr })}</span>
           : <span className="nutri-hint">{t(data.curve.product === 'eggs' ? 'nutrition.group.fcrNeedsEggs' : 'nutrition.group.fcrNeedsWeights')}</span>}
       </div>
+      {data.cycle.costPerKg !== null && data.cycle.costPerKg !== undefined && <p className="nutri-hint">{t(data.curve.product === 'eggs' ? 'nutrition.group.costPerKgEggs' : 'nutrition.group.costPerKgGain', { cost: money(data.cycle.costPerKg) })}</p>}
+      {data.cycle.costPerEgg !== null && data.cycle.costPerEgg !== undefined && <p className="nutri-hint">{t('nutrition.group.costPerEgg', { cost: money(data.cycle.costPerEgg) })}</p>}
       <FlagList flags={data.flags || []} canAct={!!data.canAct} onChanged={() => setReload(n => n + 1)} />
       <p className="nutri-list-meta">{t('nutrition.group.basedOn', { title: data.curve.title })}{data.curve.status === 'unvalidated' ? ` · ${t('nutrition.safe.unvalidated')}` : ''}</p>
     </section>

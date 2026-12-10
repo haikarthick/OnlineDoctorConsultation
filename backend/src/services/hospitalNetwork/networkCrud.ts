@@ -1,4 +1,5 @@
 import database from '../../utils/database';
+import { networkHospitalIdsSql } from './networkHospitals';
 import { DatabaseError, NotFoundError, ForbiddenError, ValidationError, ConflictError } from '../../utils/errors';
 import logger from '../../utils/logger';
 import type { HospitalNetwork, HospitalNetworkCreateDTO } from './types';
@@ -11,7 +12,7 @@ import { mapNetworkRow } from './rowMappersAndDeactivate';
         [data.idPrefix]
       );
       if (prefixCheck.rows.length > 0) {
-        throw new ConflictError('Network ID prefix is already in use by another network. Please choose a different prefix.');
+        throw new ConflictError('Network ID prefix is already in use by another network. Please choose a different prefix.', undefined, 'HSP_PREFIX_TAKEN');
       }
     }
 
@@ -78,15 +79,15 @@ import { mapNetworkRow } from './rowMappersAndDeactivate';
     const params: any[] = [];
     let idx = 1;
 
-    // I-3: Data scoping - every non-admin role only sees networks they own or are an active member of.
+    // I-3: Data scoping - every non-admin role only sees networks they are an active member of.
     // (Previously only corporate_admin was scoped, leaking the full network directory to vets/staff.)
     if (filters.userId && filters.userRole && filters.userRole !== 'admin') {
       params.push(filters.userId);
-      conditions.push(`(hn.created_by = $${idx} OR EXISTS (
+      conditions.push(`EXISTS (
         SELECT 1 FROM hospital_network_members hnm
         WHERE hnm.network_id = hn.id AND hnm.user_id = $${idx} AND hnm.is_active = true
           AND (hnm.valid_until IS NULL OR hnm.valid_until > NOW())
-      ))`);
+      )`);
       idx++;
     }
     // admin sees all networks - no additional filter
@@ -106,7 +107,7 @@ import { mapNetworkRow } from './rowMappersAndDeactivate';
       `SELECT hn.*,
               u.first_name || ' ' || u.last_name AS "approvedByName",
               (SELECT COUNT(*) FROM hospital_network_members WHERE network_id = hn.id AND is_active = true AND (valid_until IS NULL OR valid_until > NOW())) AS "memberCount",
-              (SELECT COUNT(DISTINCT hospital_id) FROM hospital_network_members WHERE network_id = hn.id AND hospital_id IS NOT NULL AND is_active = true AND (valid_until IS NULL OR valid_until > NOW())) AS "hospitalCount"
+              (SELECT COUNT(*) FROM ${networkHospitalIdsSql('hn.id')} AS ids) AS "hospitalCount"
        FROM hospital_networks hn
        LEFT JOIN users u ON hn.approved_by = u.id
        ${where}
@@ -121,13 +122,13 @@ import { mapNetworkRow } from './rowMappersAndDeactivate';
       `SELECT hn.*,
               u.first_name || ' ' || u.last_name AS "approvedByName",
               (SELECT COUNT(*) FROM hospital_network_members WHERE network_id = hn.id AND is_active = true AND (valid_until IS NULL OR valid_until > NOW())) AS "memberCount",
-              (SELECT COUNT(DISTINCT hospital_id) FROM hospital_network_members WHERE network_id = hn.id AND hospital_id IS NOT NULL AND is_active = true AND (valid_until IS NULL OR valid_until > NOW())) AS "hospitalCount"
+              (SELECT COUNT(*) FROM ${networkHospitalIdsSql('hn.id')} AS ids) AS "hospitalCount"
        FROM hospital_networks hn
        LEFT JOIN users u ON hn.approved_by = u.id
        WHERE hn.id = $1`,
       [id]
     );
-    if (result.rows.length === 0) throw new NotFoundError('Hospital network not found');
+    if (result.rows.length === 0) throw new NotFoundError('Hospital network not found', undefined, 'HSP_NETWORK_NOT_FOUND');
     return mapNetworkRow(result.rows[0]);
   }
 
@@ -141,7 +142,7 @@ import { mapNetworkRow } from './rowMappersAndDeactivate';
         [id, userId]
       );
       if (authCheck.rows.length === 0) {
-        throw new ForbiddenError('Only the network corporate admin or platform admin can edit network settings.');
+        throw new ForbiddenError('Only the network corporate admin or platform admin can edit network settings.', 'NET_SETTINGS_ADMIN');
       }
     }
 
@@ -177,7 +178,7 @@ import { mapNetworkRow } from './rowMappersAndDeactivate';
       }
     }
 
-    if (setClauses.length === 0) throw new ValidationError('No fields to update');
+    if (setClauses.length === 0) throw new ValidationError('No fields to update', undefined, 'HSP_NOTHING_CHANGED');
     params.push(id);
 
     await database.query(
@@ -194,9 +195,9 @@ import { mapNetworkRow } from './rowMappersAndDeactivate';
       `SELECT created_by FROM hospital_networks WHERE id = $1`,
       [id]
     );
-    if (networkCheck.rows.length === 0) throw new NotFoundError('Hospital network not found');
+    if (networkCheck.rows.length === 0) throw new NotFoundError('Hospital network not found', undefined, 'HSP_NETWORK_NOT_FOUND');
     if (networkCheck.rows[0].created_by === approverId) {
-      throw new ForbiddenError('Network creators cannot approve their own network. Platform admin approval required.');
+      throw new ForbiddenError('Network creators cannot approve their own network. Platform admin approval required.', 'NET_SELF_APPROVE');
     }
 
     const result = await database.query(
@@ -205,7 +206,7 @@ import { mapNetworkRow } from './rowMappersAndDeactivate';
        WHERE id = $1`,
       [id, approverId]
     );
-    if (result.rowCount === 0) throw new NotFoundError('Hospital network not found');
+    if (result.rowCount === 0) throw new NotFoundError('Hospital network not found', undefined, 'HSP_NETWORK_NOT_FOUND');
     logger.info(`Hospital network approved`, { networkId: id, approverId });
   }
 

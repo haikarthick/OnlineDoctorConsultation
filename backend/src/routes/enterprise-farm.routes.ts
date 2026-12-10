@@ -1,12 +1,12 @@
 import { Router, Request, Response } from 'express';
-import { requireAnimal, requireRecordAccess } from '../middleware/recordAccess';
-import { authMiddleware, validateBody } from '../middleware/auth';
+import { requireAnimal, requireRecordAccess, requireBodyFarm } from '../middleware/recordAccess';
+import { authMiddleware, validateBody, roleMiddleware } from '../middleware/auth';
 import { requireAnimalAccess } from '../middleware/hospitalDataIsolation';
 import { asyncHandler } from '../utils/errorHandler';
 import database from '../utils/database';
 import EnterpriseController from '../controllers/EnterpriseController';
 import BatchManagementService from '../services/BatchManagementService';
-import FarmAccessService from '../services/FarmAccessService';
+import FarmAccessService, { NO_ACCESS_MESSAGE } from '../services/FarmAccessService';
 import { ForbiddenError } from '../utils/errors';
 import {
   createEnterpriseSchema, updateEnterpriseSchema, updateMemberSchema,
@@ -34,7 +34,11 @@ router.post('/enterprises/:id/transfer-ownership', authMiddleware, asyncHandler(
 router.delete('/enterprises/:enterpriseId/members/:userId', authMiddleware, asyncHandler((req: Request, res: Response) => EnterpriseController.removeMember(req, res)));
 
 // Animal Groups
-router.post('/animal-groups', authMiddleware, validateBody(createAnimalGroupSchema), asyncHandler((req: Request, res: Response) => EnterpriseController.createGroup(req, res)));
+// A vet's own list: the herds and flocks of farms they are on, and single groups they are booked for.
+router.get('/vet/animal-groups', authMiddleware, roleMiddleware(['veterinarian']), asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await FarmAccessService.listVetGroups((req as any).userId) });
+}));
+router.post('/animal-groups', authMiddleware, requireBodyFarm(), validateBody(createAnimalGroupSchema), asyncHandler((req: Request, res: Response) => EnterpriseController.createGroup(req, res)));
 router.put('/animal-groups/:id', authMiddleware, validateBody(updateAnimalGroupSchema), asyncHandler((req: Request, res: Response) => EnterpriseController.updateGroup(req, res)));
 router.delete('/animal-groups/:id', authMiddleware, asyncHandler((req: Request, res: Response) => EnterpriseController.deleteGroup(req, res)));
 router.get('/enterprises/:enterpriseId/groups', authMiddleware, asyncHandler((req: Request, res: Response) => EnterpriseController.listGroups(req, res)));
@@ -56,19 +60,23 @@ export async function ensureGroupAccess(req: Request, res: Response): Promise<st
 
   // The group's farm decides: any member may look; changing the head count, cycles or records needs a role
   // that records (a viewer or farm vet only looks). services/FarmAccessService.ts is the one rule.
+  // A missing group answers exactly like one that is not yours (only an admin is told it is not there).
+  const refuse = (message: string) => { res.status(403).json({ success: false, message, error: { message, code: 'FARM_NO_ACCESS' } }); return null; };
+  if (!/^[0-9a-f-]{36}$/i.test(groupId)) return refuse(NO_ACCESS_MESSAGE);
   const g = await database.query(`SELECT enterprise_id FROM animal_groups WHERE id = $1`, [groupId]);
   if (!g.rows.length) {
+    if (authReq.userRole !== 'admin') return refuse(NO_ACCESS_MESSAGE);
     res.status(404).json({ success: false, message: 'That group was not found. It may have been removed.' });
     return null;
   }
+  // A vet holding an appointment for this group may LOOK at it (not change it) without being on the farm's team.
+  if (authReq.method === 'GET' && [authReq.userRole, ...(authReq.userRoles || [])].includes('veterinarian')
+    && await FarmAccessService.consultingVetMayRead(authReq.userId, { groupId })) return groupId;
   try {
     const action = authReq.method === 'GET' || authReq.method === 'HEAD' ? 'read' : 'record';
     await FarmAccessService.assert(g.rows[0].enterprise_id, { userId: authReq.userId, role: authReq.userRole }, action);
   } catch (err: any) {
-    if (err instanceof ForbiddenError) {
-      res.status(403).json({ success: false, message: err.message, error: { message: err.message } });
-      return null;
-    }
+    if (err instanceof ForbiddenError) return refuse(err.message);
     throw err;
   }
   return groupId;
@@ -160,21 +168,21 @@ router.get('/animals/:animalId/lifetime-history', authMiddleware, requireAnimalA
 }));
 
 // Locations
-router.post('/locations', authMiddleware, validateBody(createLocationSchema), asyncHandler((req: Request, res: Response) => EnterpriseController.createLocation(req, res)));
+router.post('/locations', authMiddleware, requireBodyFarm(), validateBody(createLocationSchema), asyncHandler((req: Request, res: Response) => EnterpriseController.createLocation(req, res)));
 router.put('/locations/:id', authMiddleware, validateBody(updateLocationSchema), asyncHandler((req: Request, res: Response) => EnterpriseController.updateLocation(req, res)));
 router.delete('/locations/:id', authMiddleware, asyncHandler((req: Request, res: Response) => EnterpriseController.deleteLocation(req, res)));
 router.get('/enterprises/:enterpriseId/locations', authMiddleware, asyncHandler((req: Request, res: Response) => EnterpriseController.listLocations(req, res)));
 router.get('/enterprises/:enterpriseId/location-tree', authMiddleware, asyncHandler((req: Request, res: Response) => EnterpriseController.getLocationTree(req, res)));
 
 // Movement Records
-router.post('/movements', authMiddleware, validateBody(createMovementSchema), asyncHandler((req: Request, res: Response) => EnterpriseController.createMovement(req, res)));
+router.post('/movements', authMiddleware, requireBodyFarm(), validateBody(createMovementSchema), asyncHandler((req: Request, res: Response) => EnterpriseController.createMovement(req, res)));
 router.get('/enterprises/:enterpriseId/movements', authMiddleware, asyncHandler((req: Request, res: Response) => EnterpriseController.listMovements(req, res)));
 
 // Movement approval/rejection (farm owner or manager, or admin) - EnterpriseController.decideMovement
 router.patch('/movements/:id/approve', authMiddleware, asyncHandler((req: Request, res: Response) => EnterpriseController.decideMovement(req, res)));
 
 // Treatment Campaigns
-router.post('/campaigns', authMiddleware, validateBody(createCampaignSchema), asyncHandler((req: Request, res: Response) => EnterpriseController.createCampaign(req, res)));
+router.post('/campaigns', authMiddleware, requireBodyFarm(), validateBody(createCampaignSchema), asyncHandler((req: Request, res: Response) => EnterpriseController.createCampaign(req, res)));
 router.put('/campaigns/:id', authMiddleware, validateBody(updateCampaignSchema), asyncHandler((req: Request, res: Response) => EnterpriseController.updateCampaign(req, res)));
 router.delete('/campaigns/:id', authMiddleware, asyncHandler((req: Request, res: Response) => EnterpriseController.deleteCampaign(req, res)));
 router.get('/enterprises/:enterpriseId/campaigns', authMiddleware, asyncHandler((req: Request, res: Response) => EnterpriseController.listCampaigns(req, res)));

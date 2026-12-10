@@ -1,18 +1,25 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import { authMiddleware, roleMiddleware, validateBody } from '../middleware/auth';
 import {
-  nutritionFactsSchema, nutritionMeasurementSchema, nutritionPlanSchema, nutritionPlanReviewSchema,
+  nutritionFactsSchema, nutritionMeasurementSchema, nutritionPlanSchema, nutritionPlanReviewSchema, nutritionPlanDeclineSchema, nutritionPhotoBcsSchema, nutritionFeedDraftSchema,
   nutritionFeedingSchema, nutritionFoodSchema, nutritionFlagStatusSchema, nutritionSpeciesModelSchema,
   nutritionEnergyFactorSchema, nutritionAdminFoodSchema, nutritionUnsafeFoodSchema, nutritionRequirementSetSchema,
-  nutritionRationSchema, nutritionCurveSchema, nutritionPrescribeSchema, nutritionExplainSchema,
+  nutritionRationSchema, nutritionCurveSchema, nutritionPrescribeSchema, nutritionExplainSchema, nutritionRecallSchema,
 } from '../middleware/validation';
 import NutritionExplainService from '../services/nutrition/NutritionExplainService';
 import FarmRationService from '../services/nutrition/FarmRationService';
 import GroupFeedingService from '../services/nutrition/GroupFeedingService';
 import { asyncHandler } from '../utils/errorHandler';
+import { idempotentWrite } from '../utils/idempotentWrite';
 import { isNutritionEnabled } from '../services/nutrition/NutritionConfig';
 import NutritionService from '../services/nutrition/NutritionService';
+import VetSummaryService from '../services/nutrition/VetSummaryService';
+import FeedDraftService from '../services/FeedDraftService';
+import NutritionAccess from '../services/nutrition/NutritionAccess';
+import PhotoBcsService from '../services/nutrition/PhotoBcsService';
+import FarmComparisonService from '../services/nutrition/FarmComparisonService';
 import NutritionAdminService from '../services/nutrition/NutritionAdminService';
+import RecallService from '../services/nutrition/RecallService';
 
 // ═══════════════════════════════════════════════════════════════════
 // Animal nutrition (docs/NUTRITION_PLAN.md, migration 056).
@@ -43,6 +50,16 @@ router.get('/nutrition/enabled', authMiddleware, asyncHandler(async (_req: Reque
 
 const gate = [authMiddleware, nutritionEnabled];
 
+// ─── The caller's own farms side by side (NUT-021): which farms is decided in the service.
+router.get('/nutrition/farm-comparison', ...gate, asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await FarmComparisonService.compare(caller(req).userId) });
+}));
+
+// ─── The pet owner's cards (NUT-121): the caller's own pets only, decided in the service.
+router.get('/nutrition/pet-cards', ...gate, asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await NutritionService.petCards(caller(req)) });
+}));
+
 // ─── Dashboard numbers (counts follow the same access as the animal list) ───
 router.get('/nutrition/summary', ...gate, asyncHandler(async (req: Request, res: Response) => {
   res.json({ success: true, data: await NutritionService.summary(caller(req)) });
@@ -51,7 +68,7 @@ router.get('/nutrition/summary', ...gate, asyncHandler(async (req: Request, res:
 // ─── Animals ───
 router.get('/nutrition/animals', ...gate, asyncHandler(async (req: Request, res: Response) => {
   const q = req.query as Record<string, string | undefined>;
-  res.json({ success: true, data: await NutritionService.listAnimals(caller(req), { search: q.search, filter: q.filter, limit: Number(q.limit), offset: Number(q.offset) }) });
+  res.json({ success: true, data: await NutritionService.listAnimals(caller(req), { search: q.search, filter: q.filter, species: q.species, age: q.age, risk: q.risk, limit: Number(q.limit), offset: Number(q.offset) }) });
 }));
 
 router.get('/nutrition/animals/:animalId', ...gate, asyncHandler(async (req: Request, res: Response) => {
@@ -112,6 +129,11 @@ router.post('/nutrition/plans/:planId/review', ...gate, validateBody(nutritionPl
   res.json({ success: true, data: await NutritionService.reviewPlan(req.params.planId, req.body, caller(req)) });
 }));
 
+// A vet declines a plan that waits for a check, saying why (NUT-120). Gate: the same as review, in the service.
+router.post('/nutrition/plans/:planId/decline', ...gate, validateBody(nutritionPlanDeclineSchema), asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await NutritionService.declinePlan(req.params.planId, req.body.reason, caller(req)) });
+}));
+
 // A vet turns a plan into a prescribed diet (Phase 3). Gate: the plan's own animal / herd (NutritionAccess 'review'
 // or AnimalAccessService.checkGroup + vet), then PrescriptionService's own who-may-prescribe rule.
 router.post('/nutrition/plans/:planId/prescribe', ...gate, validateBody(nutritionPrescribeSchema), asyncHandler(async (req: Request, res: Response) => {
@@ -123,13 +145,37 @@ router.post('/nutrition/plans/:planId/explain', ...gate, validateBody(nutritionE
   res.json({ success: true, data: await NutritionExplainService.explain(req.params.planId, req.body.language || 'en', caller(req)) });
 }));
 
+// A body condition suggestion from a photo (NUT-079). Writes nothing. Gate: the animal, write, in the service.
+router.post('/nutrition/animals/:animalId/photo-bcs', ...gate, validateBody(nutritionPhotoBcsSchema), asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await PhotoBcsService.suggest(req.params.animalId, req.body.imageBase64, req.body.mimeType, caller(req)) });
+}));
+
+// AI feeding summary for the vet (NUT-082). Writes nothing. Gate: the animal, and the vet, in the service.
+router.post('/nutrition/animals/:animalId/vet-summary', ...gate, validateBody(nutritionExplainSchema), asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await VetSummaryService.summarise(req.params.animalId, req.body.language || 'en', caller(req)) });
+}));
+
+// Scan label / speak on the pet feeding entry (NUT-081). Suggests only. Gate: the animal, write.
+router.post('/nutrition/animals/:animalId/feed-draft', ...gate, validateBody(nutritionFeedDraftSchema), asyncHandler(async (req: Request, res: Response) => {
+  await NutritionAccess.forAnimal(req.params.animalId, caller(req), 'write');
+  res.json({ success: true, data: await FeedDraftService.draftPet(req.body) });
+}));
+
+// Herd plans waiting for a vet (the review list holds animals; herds are listed beside it).
+router.get('/nutrition/herd-reviews', ...gate, asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: { items: await NutritionService.herdReviews(caller(req)) } });
+}));
+
 // ─── Feeding log ───
 router.get('/nutrition/animals/:animalId/feeding', ...gate, asyncHandler(async (req: Request, res: Response) => {
   res.json({ success: true, data: { items: await NutritionService.listFeeding(req.params.animalId, Number(req.query.days) || 7, caller(req)) } });
 }));
 
 router.post('/nutrition/animals/:animalId/feeding', ...gate, validateBody(nutritionFeedingSchema), asyncHandler(async (req: Request, res: Response) => {
-  res.status(201).json({ success: true, data: await NutritionService.logFeeding(req.params.animalId, req.body, caller(req)) });
+  const who = caller(req);
+  // The pet feeding log works offline (NUT-102): a repeat of the same entry is answered, not saved twice.
+  const { data, replayed } = await idempotentWrite(req, who.userId, () => NutritionService.logFeeding(req.params.animalId, req.body, who));
+  res.status(replayed ? 200 : 201).json({ success: true, data });
 }));
 
 router.delete('/nutrition/feeding/:id', ...gate, asyncHandler(async (req: Request, res: Response) => {
@@ -160,7 +206,8 @@ router.get('/nutrition/admin/species', ...admin, asyncHandler(async (_req: Reque
   res.json({ success: true, data: { items: await NutritionAdminService.listSpecies() } });
 }));
 router.put('/nutrition/admin/species/:code', ...admin, validateBody(nutritionSpeciesModelSchema), asyncHandler(async (req: Request, res: Response) => {
-  await NutritionAdminService.setSpeciesModel(req.params.code, req.body.nutritionModel);
+  if (req.body.nutritionModel) await NutritionAdminService.setSpeciesModel(req.params.code, req.body.nutritionModel);
+  if (req.body.methaneClass !== undefined) await NutritionAdminService.setSpeciesMethaneClass(req.params.code, req.body.methaneClass);
   res.json({ success: true });
 }));
 
@@ -221,6 +268,18 @@ router.put('/nutrition/admin/curves/:id', ...admin, validateBody(nutritionCurveS
 }));
 router.post('/nutrition/admin/approve-pending', ...admin, asyncHandler(async (_req: Request, res: Response) => {
   res.json({ success: true, data: await NutritionAdminService.approveAllPending() });
+}));
+
+// Pet food recalls (NUT-089): typed by an admin; owners whose animal was fed the product are told.
+router.get('/nutrition/admin/recalls', ...admin, asyncHandler(async (_req: Request, res: Response) => {
+  res.json({ success: true, data: { items: await RecallService.list() } });
+}));
+router.post('/nutrition/admin/recalls', ...admin, validateBody(nutritionRecallSchema), asyncHandler(async (req: Request, res: Response) => {
+  res.status(201).json({ success: true, data: await RecallService.create(req.body, caller(req).userId) });
+}));
+router.delete('/nutrition/admin/recalls/:id', ...admin, asyncHandler(async (req: Request, res: Response) => {
+  await RecallService.withdraw(req.params.id, caller(req).userId);
+  res.json({ success: true });
 }));
 
 router.get('/nutrition/admin/usage', ...admin, asyncHandler(async (req: Request, res: Response) => {

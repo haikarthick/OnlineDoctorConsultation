@@ -21,6 +21,7 @@ import RecentConsultationsPanel from '../components/dashboard/RecentConsultation
 import FarmerEnterpriseOverviewPanel from '../components/dashboard/FarmerEnterpriseOverviewPanel'
 import FeatureCardGrid from '../components/dashboard/FeatureCardGrid'
 import NutritionSummaryPanel from '../components/dashboard/NutritionSummaryPanel'
+import PetFeedingCards from '../components/dashboard/PetFeedingCards'
 import ProTipsPanel from '../components/dashboard/ProTipsPanel'
 
 import { userMessage } from '../utils/userMessage'
@@ -343,7 +344,9 @@ const Dashboard: React.FC = () => {
 
       {isVeterinarian && <FeatureCardGrid features={VETERINARIAN_FEATURES} />}
 
-      {(isFarmer || isPetOwner || isVeterinarian || isAdmin) && <NutritionSummaryPanel />}
+      {/* A pet owner gets a card per pet instead of the counts - never both (NUT-121). */}
+      {isPetOwner && <PetFeedingCards />}
+      {!isPetOwner && (isFarmer || isVeterinarian || isAdmin) && <NutritionSummaryPanel />}
 
       {/* ── Pro Tips (all roles) ── */}
       {hasPermission('dashboard_tips') && (

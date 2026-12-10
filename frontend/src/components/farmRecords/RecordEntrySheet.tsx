@@ -1,6 +1,10 @@
 import WithdrawalBanner from '../treatments/WithdrawalBanner'
+import FeedAssist from './FeedAssist'
+import { BarcodeField } from '../places/BarcodeField'
+import { userMessage } from '../../utils/userMessage'
 import { sendWithWithdrawalConfirm } from '../../utils/withdrawal'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
+import '../../forms/forms.css'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { useMasterData } from '../../context/MasterDataContext'
@@ -21,7 +25,7 @@ import {
 } from './recordShared'
 
 /** A feed in the farm's stock, as the feed picker shows it (backend FeedInventoryService.mapFeed). */
-interface StockFeed { id: string; feedName: string; unit: string; currentStock: number; stockKg: number | null; costPerKg: number | null; ingredientId: string | null }
+interface StockFeed { id: string; feedName: string; unit: string; currentStock: number; stockKg: number | null; costPerKg: number | null; ingredientId: string | null; barcode?: string | null }
 
 /** The farm's stock list, kept on the phone so feed can be recorded with no signal (the outbox sends it later). */
 const stockCacheKey = (farmId: string) => `farmFeedStock:${farmId}`
@@ -78,7 +82,19 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({ subject, dat
   const [values, setValues] = useState<FieldValues>(() => initialValues(entry?.fields || [], defaultSession()))
   // A different record type asks for different fields: start that form fresh.
   useEffect(() => { setValues(initialValues(fields, defaultSession())) }, [typeCode]) // eslint-disable-line react-hooks/exhaustive-deps
-  const set = (key: string, v: string) => setValues(prev => ({ ...prev, [key]: v }))
+  // After scan or speak: 'filled' = check what was filled in, 'missing' = not understood, fill it in.
+  const [marks, setMarks] = useState<Record<string, 'filled' | 'missing'>>({})
+  // Scan the bag being fed (NUT-239): the code picks the feed from stock; a code not saved yet points to Feed Inventory.
+  const [bagCode, setBagCode] = useState('')
+  const [bagNote, setBagNote] = useState('')
+  const [unknownBag, setUnknownBag] = useState('')
+  const [rememberOn, setRememberOn] = useState('')
+  const [remembering, setRemembering] = useState(false)
+  const set = (key: string, v: string) => {
+    setMarks(prev => { const next = { ...prev }; delete next[key]; return next })
+    setValues(prev => ({ ...prev, [key]: v }))
+  }
+  const markNote = (key: string) => marks[key] ? <p className="record-note nutri-check-field" role="status">{t(`farmRecords.assist.${marks[key]}`)}</p> : null
 
   // A birth can also add the newborn(s) to the farm as animals (the farmer's choice, on by default).
   const [addNewborns, setAddNewborns] = useState(true)
@@ -187,8 +203,17 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({ subject, dat
     return t(`farmRecords.fields.${key}`, { defaultValue: key.replace(/([A-Z])/g, ' $1').replace(/^./, c => c.toUpperCase()) })
   }
 
+  const [tried, setTried] = useState(false)
+  const missingNote = useRef<HTMLParagraphElement>(null)
+  useEffect(() => { if (!missing) setTried(false) }, [missing])
   const submit = async () => {
-    if (!typeCode || missing) return
+    if (!typeCode) return
+    if (missing) {
+      // Say which entry is missing, in the same red sentence every form uses, and bring it into view above the keyboard.
+      setTried(true)
+      window.setTimeout(() => missingNote.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 0)
+      return
+    }
     const payload = (isEvent ? buildEventPayload : buildRecordPayload)(subject, typeCode, fields, values, date)
     if (typeCode === 'birth' && addNewborns && liveBirths > 0) payload.offspring = calfRows.map(c => ({ name: c.name.trim(), gender: c.gender }))
     const ok = await save.run(payload)
@@ -226,6 +251,57 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({ subject, dat
               <ChipSelect label={t('farmRecords.whatToRecord')} options={typeOptions} value={typeCode} onChange={code => { save.reset(); setTypeCode(code) }} />
             )}
 
+            {stockField && (
+              <FeedAssist enterpriseId={subject.enterpriseId} onDraft={d => {
+                const feed = d.feedId && stock.some(s => s.id === d.feedId) ? d.feedId : null
+                if (feed) set('feedId', feed)
+                if (d.quantityKg) set('quantity', String(d.quantityKg))
+                setMarks({ feedId: feed ? 'filled' : 'missing', quantity: d.quantityKg ? 'filled' : 'missing' })
+              }} />
+            )}
+            {stockField && (
+              <>
+                <BarcodeField id="record-bag" value={bagCode} onChange={v => { setBagCode(v); setBagNote(''); setUnknownBag('') }} onCode={async code => {
+                  const clean = code.replace(/\s+/g, '').toUpperCase()
+                  setUnknownBag('')
+                  let hit = stock.find(s => (s.barcode || '') === clean)
+                  if (!hit) {
+                    try {
+                      const found = await apiService.findFeedByBarcode(subject.enterpriseId, code)
+                      hit = found?.feed ? stock.find(s => s.id === found.feed.id) : undefined
+                    } catch (err) {
+                      // Offline, or not a bag code: say the real reason, not "not saved yet".
+                      setBagNote(userMessage(err, 'barcode.lookupFailed'))
+                      return
+                    }
+                  }
+                  if (hit) { set('feedId', hit.id); setMarks(m => ({ ...m, feedId: 'filled' })); setBagNote(t('barcode.picked', { feed: hit.feedName })) }
+                  else { setBagNote(t('barcode.notKnownHere')); setUnknownBag(clean); setRememberOn('') }
+                }} />
+                {bagNote && <p className="record-note" role="status">{bagNote}</p>}
+                {unknownBag && stock.length > 0 && (
+                  // NUT-239: learn the code right here - choose the feed in this bag, and the next scan finds it.
+                  <div className="form-group">
+                    <label htmlFor="record-bag-feed">{t('barcode.whichFeedIsIt')}</label>
+                    <select id="record-bag-feed" value={rememberOn} onChange={e => setRememberOn(e.target.value)}>
+                      <option value="">{t('devices.noneChosen')}</option>
+                      {stock.filter(s => !s.barcode).map(s => <option key={s.id} value={s.id}>{s.feedName}</option>)}
+                    </select>
+                    <button type="button" className="btn btn-secondary" disabled={!rememberOn || remembering} onClick={async () => {
+                      setRemembering(true)
+                      try {
+                        await apiService.updateFeed(rememberOn, { barcode: unknownBag })
+                        const feed = stock.find(s => s.id === rememberOn)
+                        set('feedId', rememberOn); setMarks(m => ({ ...m, feedId: 'filled' }))
+                        setBagNote(t('barcode.remembered', { feed: feed?.feedName || '' })); setUnknownBag('')
+                      } catch (err) { setBagNote(userMessage(err, 'common.failedToSave')) }
+                      finally { setRemembering(false) }
+                    }}>{t('barcode.remember')}</button>
+                  </div>
+                )}
+              </>
+            )}
+
             {fields.map(f => {
               if (f.type === 'stock') {
                 const HOME = 'home'
@@ -240,6 +316,7 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({ subject, dat
                       ]}
                       onChange={v => set('feedId', v === HOME ? '' : v)}
                     />
+                    {markNote('feedId')}
                     {stock.length === 0 && <p className="record-note">{t('farmRecords.noStockYet')}</p>}
                   </div>
                 )
@@ -268,8 +345,8 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({ subject, dat
                   : range ? t('farmRecords.usualRange', { range }) : undefined
                 const quick = f.key === 'quantity' ? [suggested, last?.quantity ?? null].filter((v, i, a): v is number => v !== null && a.indexOf(v) === i) : []
                 return (
+                  <React.Fragment key={f.key}>
                   <NumberStepper
-                    key={f.key}
                     label={labelOf(f.key)}
                     value={values[f.key] || ''}
                     onChange={v => set(f.key, v)}
@@ -280,6 +357,8 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({ subject, dat
                     quickValues={quick.length ? quick : undefined}
                     hint={hint}
                   />
+                  {markNote(f.key)}
+                  </React.Fragment>
                 )
               }
               return (
@@ -317,7 +396,16 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({ subject, dat
                 {t('farmRecords.alreadyRecorded', { value: `${formatQuantity(existing.quantity)}${unit ? ` ${unit}` : ''}` })}
               </p>
             )}
-            {missing && <p className="record-note" role="status">{t('farmRecords.needsField', { field: labelOf(missing) })}</p>}
+            {existing && (existing.detail as any)?.device && (
+              <p className="record-note" role="status">
+                {(existing.detail as any).device.temperatureC !== undefined
+                  ? t('devices.thermometerSaid', { value: formatQuantity(Number((existing.detail as any).device.temperatureC)), count: Number((existing.detail as any).device.readings) || 1 })
+                  : t('devices.meterSaid', { value: `${formatQuantity(Number((existing.detail as any).device.total))}${unit ? ` ${unit}` : ''}`, count: Number((existing.detail as any).device.readings) || 1 })}
+              </p>
+            )}
+            {missing && (tried
+              ? <p ref={missingNote} className="ff-error" role="alert">{t('farmRecords.needsField', { field: labelOf(missing) })}</p>
+              : <p className="record-note" role="status">{t('farmRecords.needsField', { field: labelOf(missing) })}</p>)}
             {overStock && chosenFeed && <p className="record-note is-update" role="status">{t('farmRecords.moreThanStock', { kg: formatQuantity(chosenFeed.stockKg as number), feed: chosenFeed.feedName })}</p>}
           </>
         )}
@@ -329,7 +417,7 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({ subject, dat
 
         <div className="record-sheet-actions">
           <button type="button" className="btn btn-secondary" onClick={onClose}>{t('common.cancel', { defaultValue: 'Cancel' })}</button>
-          <button type="button" className="btn btn-primary" disabled={!typeCode || !!missing || save.status === 'saving'} onClick={submit}>
+          <button type="button" className="btn btn-primary" disabled={!typeCode || save.status === 'saving'} onClick={submit}>
             {existing ? t('farmRecords.update') : t('farmRecords.save')}
           </button>
         </div>

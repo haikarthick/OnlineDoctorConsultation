@@ -98,6 +98,10 @@ const VetEarnings: React.FC = () => {
   }
 
   const requestWithdrawal = async () => {
+    // Say which condition is not met, in the card where the person is looking, instead of leaving the button dead.
+    if (!payoutSaved) { setActionMsg(t('withdrawals.payoutMissing')); return }
+    if (!ledger || ledger.available <= 0 || ledger.available < ledger.minWithdrawalAmount) { setActionMsg(t('earningsLedger.thresholdHint')); return }
+    if (withdrawals.some(w => ['requested', 'approved'].includes(w.status))) { setActionMsg(t('withdrawals.alreadyPending')); return }
     try {
       setActionBusy(true)
       setActionMsg('')
@@ -138,7 +142,7 @@ const VetEarnings: React.FC = () => {
     try {
       setLoading(true)
       setError('')
-      const res = await (apiService as any).get(`/vet/earnings?days=${days}`)
+      const res = await apiService.get(`/vet/earnings?days=${days}`)
       const data = res.data?.data || res.data
       setSummary(data.summary || { totalConsultations: 0, totalEarned: 0, cancelledByMe: 0, missed: 0 })
       setDaily(data.daily || [])
@@ -233,7 +237,7 @@ const VetEarnings: React.FC = () => {
                 </button>
                 <button
                   className="module-btn primary"
-                  disabled={actionBusy || !payoutSaved || ledger.available <= 0 || ledger.available < ledger.minWithdrawalAmount || withdrawals.some(w => ['requested', 'approved'].includes(w.status))}
+                  disabled={actionBusy}
                   onClick={requestWithdrawal}
                 >
                   {t('withdrawals.requestButton')}

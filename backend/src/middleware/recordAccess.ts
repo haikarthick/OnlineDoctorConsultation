@@ -2,9 +2,9 @@ import { Response, NextFunction } from 'express';
 import database from '../utils/database';
 import { AuthRequest } from './auth';
 import AnimalAccessService, { ANIMAL_NO_ACCESS_MESSAGE, ANIMAL_READ_ONLY_MESSAGE } from '../services/AnimalAccessService';
-import { checkAnimalAccess } from './hospitalDataIsolation';
-import FarmAccessService from '../services/FarmAccessService';
+import FarmAccessService, { FarmAction } from '../services/FarmAccessService';
 import { ForbiddenError } from '../utils/errors';
+import { findForeignRef, namesAnotherFarm, mayNameAnimal, OTHER_FARM_REF_MESSAGE } from './farmRefs';
 
 /**
  * Gate for routes that address ONE RECORD by its own id (PUT /allergies/:id, DELETE /vaccinations/:id ...).
@@ -32,9 +32,8 @@ const RECORD_TABLES = {
 export type RecordTable = keyof typeof RECORD_TABLES;
 
 /**
- * Gate for routes that take an ANIMAL id (path, query or body): the one platform rule from AnimalAccessService.
- * Placed AFTER `requireAnimalAccess` (which keeps the hospital-private rule, unchanged), it closes the gap that
- * middleware leaves open: for a non-private animal it let every signed-in user through.
+ * Gate for routes that take an ANIMAL id (path, query or body): the one platform rule from AnimalAccessService, which
+ * includes the hospital-private rule. It is complete on its own; `requireAnimalAccess` before it only adds the audit log.
  *
  *   router.get('/weight-history/animal/:animalId', authMiddleware, requireAnimalAccess(...), requireAnimal('params:animalId'), ...)
  */
@@ -46,13 +45,11 @@ export function requireAnimal(source: 'params:animalId' | 'params:id' | 'query:a
     const raw = where === 'params' ? req.params[key] : where === 'query' ? req.query[key] : req.body?.[key];
     const animalId = typeof raw === 'string' ? raw : '';
     if (!animalId) return next(); // nothing to check (e.g. a group subject); the handler validates its input
-    const isolation = await checkAnimalAccess(userId, req.userRole || '', animalId);
-    if (isolation.isPrivate) return next(); // private hospital animals: requireAnimalAccess already decided
     const mode = req.method === 'GET' || req.method === 'HEAD' ? 'read' : 'write';
     const a = await AnimalAccessService.check({ userId, role: req.userRole, roles: req.userRoles }, animalId, mode);
     if (a.found && !a.allowed) {
       const message = a.via ? ANIMAL_READ_ONLY_MESSAGE : ANIMAL_NO_ACCESS_MESSAGE;
-      return res.status(403).json({ success: false, message, error: { message, code: 'ANIMAL_ACCESS_DENIED' } });
+      return res.status(403).json({ success: false, message, error: { message, code: a.via ? 'ANIMAL_READ_ONLY' : 'ANIMAL_ACCESS_DENIED' } });
     }
     next();
   };
@@ -80,13 +77,9 @@ export function requireRecordAccess(table: RecordTable, idParam = 'id') {
     let allowed = false;
     let readOnly = false;
     if (row.animal_id) {
-      const isolation = await checkAnimalAccess(userId, req.userRole || '', row.animal_id);
-      if (isolation.isPrivate) allowed = isolation.allowed;
-      else {
-        const a = await AnimalAccessService.check(user, row.animal_id, mode);
-        allowed = a.allowed;
-        readOnly = !a.allowed && !!a.via;
-      }
+      const a = await AnimalAccessService.check(user, row.animal_id, mode);
+      allowed = a.allowed;
+      readOnly = !a.allowed && !!a.via;
     } else if (row.group_id) {
       const g = await AnimalAccessService.checkGroup(user, row.group_id, mode);
       allowed = g.allowed;
@@ -94,7 +87,7 @@ export function requireRecordAccess(table: RecordTable, idParam = 'id') {
     }
     if (!allowed) {
       const message = readOnly ? ANIMAL_READ_ONLY_MESSAGE : ANIMAL_NO_ACCESS_MESSAGE;
-      return res.status(403).json({ success: false, message, error: { message, code: 'RECORD_ACCESS_DENIED' } });
+      return res.status(403).json({ success: false, message, error: { message, code: readOnly ? 'ANIMAL_READ_ONLY' : 'RECORD_ACCESS_DENIED' } });
     }
     next();
   };
@@ -117,11 +110,89 @@ export type FarmRecordTable = typeof FARM_RECORD_TABLES[number];
 export const FARM_RECORD_NO_ACCESS_MESSAGE =
   'We could not find that record on a farm you work with, so nothing was changed. Check that you are signed in to the right account, or ask the farm owner to add you to the farm.';
 
+const isWrite = (method?: string) => !!method && !['GET', 'HEAD', 'OPTIONS'].includes(method);
+
+function refuseOtherFarm(res: Response) {
+  return res.status(403).json({ success: false, message: OTHER_FARM_REF_MESSAGE, error: { message: OTHER_FARM_REF_MESSAGE, code: 'FARM_REFERENCE_DENIED' } });
+}
+
+/** For a write that has passed the farm's own gate: the data it carries must name this farm and only this farm's things. */
+async function dataStaysOnFarm(req: AuthRequest, enterpriseId: string): Promise<boolean> {
+  if (!isWrite(req.method)) return true;
+  if (namesAnotherFarm(req.body, enterpriseId)) return false;
+  return !(await findForeignRef(enterpriseId, req.body, { userId: req.userId!, role: req.userRole, roles: req.userRoles }));
+}
+
+/**
+ * For a write whose farm is named only in the data (`POST /movements`, `/campaigns`, `/locations` ...): the same role rule as
+ * `requireFarm` (a viewer only looks), and everything else the data names must be that farm's. A handler may be stricter.
+ */
+export function requireBodyFarm() {
+  return async (req: AuthRequest, res: Response, next: NextFunction) => {
+    const userId = req.userId;
+    if (!userId) return res.status(401).json({ success: false, message: 'Please sign in again.' });
+    const named = req.body?.enterpriseId;
+    if (!named) return next();
+    const isAdmin = req.userRole === 'admin' || (req.userRoles || []).includes('admin');
+    if (isAdmin) return next();
+    const refuse = () => res.status(403).json({ success: false, message: FARM_RECORD_NO_ACCESS_MESSAGE, error: { message: FARM_RECORD_NO_ACCESS_MESSAGE, code: 'RECORD_ACCESS_DENIED' } });
+    if (typeof named !== 'string' || !/^[0-9a-f-]{36}$/i.test(named)) return refuse();
+    if (!(await FarmAccessService.can(named, { userId, role: req.userRole }, 'read'))) return refuse();
+    try {
+      await FarmAccessService.assert(named, { userId, role: req.userRole }, FarmAccessService.actionForMethod(req.method));
+    } catch (err: any) {
+      if (err instanceof ForbiddenError) return res.status(403).json({ success: false, message: err.message, error: { message: err.message, code: err.errorCode && err.errorCode !== 'FORBIDDEN' ? err.errorCode : 'FARM_ROLE_READ_ONLY', ...(err.params && { params: err.params }) } });
+      throw err;
+    }
+    if (!(await dataStaysOnFarm(req, named))) return refuseOtherFarm(res);
+    next();
+  };
+}
+
+/** Animals named only for reference (a new animal's sire and dam): each must be one the person can already open. */
+export function requireAnimalRefs(...fields: string[]) {
+  return async (req: AuthRequest, res: Response, next: NextFunction) => {
+    const userId = req.userId;
+    if (!userId) return res.status(401).json({ success: false, message: 'Please sign in again.' });
+    if (req.userRole === 'admin' || (req.userRoles || []).includes('admin')) return next();
+    for (const field of fields) {
+      const id = req.body?.[field];
+      if (typeof id !== 'string' || !id) continue;
+      if (!(await mayNameAnimal({ userId, role: req.userRole, roles: req.userRoles }, id, req.body?.enterpriseId || undefined))) {
+        return res.status(403).json({ success: false, message: ANIMAL_NO_ACCESS_MESSAGE, error: { message: ANIMAL_NO_ACCESS_MESSAGE, code: 'ANIMAL_ACCESS_DENIED' } });
+      }
+    }
+    next();
+  };
+}
+
+/** For editing an animal (/animals/:id): a parent that is being CHANGED must be one the person may name. */
+export function requireNewParentRefs(...fields: Array<'sireId' | 'damId'>) {
+  const column = { sireId: 'sire_id', damId: 'dam_id' } as const;
+  return async (req: AuthRequest, res: Response, next: NextFunction) => {
+    const userId = req.userId;
+    if (!userId) return res.status(401).json({ success: false, message: 'Please sign in again.' });
+    if (req.userRole === 'admin' || (req.userRoles || []).includes('admin')) return next();
+    const named = fields.filter((f) => typeof req.body?.[f] === 'string' && req.body[f]);
+    if (!named.length) return next();
+    const saved = /^[0-9a-f-]{36}$/i.test(req.params.id)
+      ? (await database.query('SELECT sire_id, dam_id, enterprise_id FROM animals WHERE id = $1', [req.params.id])).rows[0]
+      : undefined;
+    for (const field of named) {
+      if (saved && saved[column[field]] === req.body[field]) continue;
+      if (!(await mayNameAnimal({ userId, role: req.userRole, roles: req.userRoles }, req.body[field], saved?.enterprise_id || undefined))) {
+        return res.status(403).json({ success: false, message: ANIMAL_NO_ACCESS_MESSAGE, error: { message: ANIMAL_NO_ACCESS_MESSAGE, code: 'ANIMAL_ACCESS_DENIED' } });
+      }
+    }
+    next();
+  };
+}
+
 /**
  * The same farm rule for a route that names the farm itself (`/enterprises/:enterpriseId/...`): only people of that farm get in, a
  * viewer can look but not change, and a stranger gets the same plain refusal whether or not the farm exists.
  */
-export function requireFarm(idParam = 'enterpriseId') {
+export function requireFarm(idParam = 'enterpriseId', writeAction?: FarmAction) {
   return async (req: AuthRequest, res: Response, next: NextFunction) => {
     const userId = req.userId;
     if (!userId) return res.status(401).json({ success: false, message: 'Please sign in again.' });
@@ -132,16 +203,21 @@ export function requireFarm(idParam = 'enterpriseId') {
     const actor = { userId, role: req.userRole };
     if (!(await FarmAccessService.can(enterpriseId, actor, 'read'))) return refuse();
     try {
-      await FarmAccessService.assert(enterpriseId, actor, FarmAccessService.actionForMethod(req.method));
+      const action = FarmAccessService.actionForMethod(req.method);
+      await FarmAccessService.assert(enterpriseId, actor, action === 'read' ? action : writeAction || action);
     } catch (err: any) {
-      if (err instanceof ForbiddenError) return res.status(403).json({ success: false, message: err.message, error: { message: err.message, code: 'FARM_ROLE_READ_ONLY' } });
+      if (err instanceof ForbiddenError) return res.status(403).json({ success: false, message: err.message, error: { message: err.message, code: err.errorCode && err.errorCode !== 'FORBIDDEN' ? err.errorCode : 'FARM_ROLE_READ_ONLY', ...(err.params && { params: err.params }) } });
       throw err;
     }
+    if (isWrite(req.method) && namesAnotherFarm(req.body, enterpriseId)) return refuseOtherFarm(res);
+    // One farm per request: the one that was just checked is the one the handler saves under.
+    if (isWrite(req.method) && req.body && typeof req.body === 'object') req.body.enterpriseId = enterpriseId;
+    if (!(await dataStaysOnFarm(req, enterpriseId))) return refuseOtherFarm(res);
     next();
   };
 }
 
-export function requireFarmRecord(table: FarmRecordTable, idParam = 'id') {
+export function requireFarmRecord(table: FarmRecordTable, idParam = 'id', writeAction?: FarmAction) {
   if (!(FARM_RECORD_TABLES as readonly string[]).includes(table)) throw new Error(`requireFarmRecord: unknown table ${table}`);
   return async (req: AuthRequest, res: Response, next: NextFunction) => {
     const userId = req.userId;
@@ -157,11 +233,13 @@ export function requireFarmRecord(table: FarmRecordTable, idParam = 'id') {
     const actor = { userId, role: req.userRole };
     if (!(await FarmAccessService.can(enterpriseId, actor, 'read'))) return refuse();
     try {
-      await FarmAccessService.assert(enterpriseId, actor, FarmAccessService.actionForMethod(req.method));
+      const action = FarmAccessService.actionForMethod(req.method);
+      await FarmAccessService.assert(enterpriseId, actor, action === 'read' ? action : writeAction || action);
     } catch (err: any) {
-      if (err instanceof ForbiddenError) return res.status(403).json({ success: false, message: err.message, error: { message: err.message, code: 'FARM_ROLE_READ_ONLY' } });
+      if (err instanceof ForbiddenError) return res.status(403).json({ success: false, message: err.message, error: { message: err.message, code: err.errorCode && err.errorCode !== 'FORBIDDEN' ? err.errorCode : 'FARM_ROLE_READ_ONLY', ...(err.params && { params: err.params }) } });
       throw err;
     }
+    if (!(await dataStaysOnFarm(req, enterpriseId))) return refuseOtherFarm(res);
     next();
   };
 }

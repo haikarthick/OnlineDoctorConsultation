@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
+import { useFormErrors, FormField, required, type FormSchema } from '../../forms'
 import { payGroomingOrderFlow, payGroomingBalanceFlow } from '../../utils/groomingCheckout'
 import { useSettings } from '../../context/SettingsContext'
 import '../../styles/modules.css'
@@ -51,6 +52,9 @@ const MyGroomingOrders: React.FC<Props> = ({ onNavigate }) => {
     catch (e: any) { setErr(userMessage(e)) } finally { setBusy(null) }
   }
 
+  const disputeLabel = t('groomingDispute.reasonPrompt')
+  const disputeSchema: FormSchema = { reason: { label: disputeLabel, rules: [required(disputeLabel)] } }
+  const disputeForm = useFormErrors(disputeSchema, { reason: disputeReason })
   const confirmDispute = async () => {
     if (!disputeFor || !disputeReason.trim()) return
     const id = disputeFor.id
@@ -176,11 +180,12 @@ const MyGroomingOrders: React.FC<Props> = ({ onNavigate }) => {
           <div className="modal-content modal-narrow" onClick={e => e.stopPropagation()}>
             <h3>{t('groomingDispute.raise')}</h3>
             <p className="slot-hint">{disputeFor.providerName} · {disputeFor.orderNumber}</p>
-            <label className="module-label">{t('groomingDispute.reasonPrompt')}</label>
-            <textarea className="module-input" rows={3} value={disputeReason} onChange={e => setDisputeReason(e.target.value)} />
+            <FormField form={disputeForm} name="reason" groupClass="module-form-group" labelClassName="module-label" label={disputeLabel} required>
+              {p => <textarea {...p} className="module-input" rows={3} value={disputeReason} onChange={e => setDisputeReason(e.target.value)} />}
+            </FormField>
             <div className="modal-footer">
               <button className="btn btn-outline" onClick={() => setDisputeFor(null)}>{t('groomingOrders.keepBooking')}</button>
-              <button className="btn btn-primary" disabled={!disputeReason.trim() || busy === disputeFor.id} onClick={confirmDispute}>
+              <button className="btn btn-primary" disabled={busy === disputeFor.id} onClick={() => { if (disputeForm.validate()) confirmDispute() }}>
                 {t('groomingDispute.submit')}
               </button>
             </div>

@@ -13,6 +13,7 @@
 import crypto from 'crypto';
 import database from '../utils/database';
 import logger from '../utils/logger';
+import { businessDate } from '../utils/businessDate';
 
 const IMMEDIATE_MIN_GAP_MS = 30 * 60 * 1000;
 const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
@@ -71,7 +72,7 @@ export async function recordSystemError(e: { reference: string; status: number; 
 export async function runErrorDigest(now: Date = new Date()): Promise<void> {
   try {
     if (!recipient()) return;
-    const day = now.toISOString().slice(0, 10);
+    const day = businessDate(now);
     if (lastDigestDay === day) return;
     if (now.getUTCHours() * 60 + now.getUTCMinutes() < 3 * 60 + 30) return;
     // Survives a restart: skip if a digest already went out today.

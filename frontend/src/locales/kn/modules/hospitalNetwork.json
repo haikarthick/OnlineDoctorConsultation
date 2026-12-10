@@ -263,6 +263,131 @@
         "expired": "ಮುಗಿದಿದೆ",
         "cancelled": "ರದ್ದು"
       }
+    },
+    "mf": {
+      "hospitalName": "ಆಸ್ಪತ್ರೆಯ ಹೆಸರು",
+      "hospitalNamePh": "ಉದಾ: ಚೆನ್ನೈ ಶಾಖೆ - ಉತ್ತರ",
+      "hospitalTypes": {
+        "multi_specialty": "ಬಹು ವಿಶೇಷತೆ",
+        "specialty": "ವಿಶೇಷತೆ",
+        "clinic": "ಕ್ಲಿನಿಕ್",
+        "emergency": "ತುರ್ತು",
+        "referral": "ರೆಫರಲ್"
+      },
+      "phone": "ಫೋನ್",
+      "email": "ಇಮೇಲ್",
+      "address": "ವಿಳಾಸ",
+      "streetPh": "ರಸ್ತೆ ವಿಳಾಸ",
+      "city": "ನಗರ",
+      "state": "ರಾಜ್ಯ",
+      "country": "ದೇಶ",
+      "postalCode": "ಪಿನ್ ಕೋಡ್",
+      "branchDescPh": "ಈ ಶಾಖೆಯ ಸಂಕ್ಷಿಪ್ತ ವಿವರಣೆ...",
+      "branchCreateTitle": "ಶಾಖಾ ಆಸ್ಪತ್ರೆ ರಚಿಸಿ",
+      "branchEditTitle": "ಶಾಖಾ ಆಸ್ಪತ್ರೆ ಸಂಪಾದಿಸಿ",
+      "creating": "ರಚಿಸಲಾಗುತ್ತಿದೆ...",
+      "saveChanges": "ಬದಲಾವಣೆಗಳನ್ನು ಉಳಿಸಿ",
+      "specialties": {
+        "cardiology": "ಹೃದ್ರೋಗ",
+        "surgery": "ಶಸ್ತ್ರಚಿಕಿತ್ಸೆ",
+        "emergency": "ತುರ್ತು ಚಿಕಿತ್ಸೆ",
+        "orthopedics": "ಮೂಳೆ ಚಿಕಿತ್ಸೆ",
+        "dermatology": "ಚರ್ಮರೋಗ",
+        "ophthalmology": "ಕಣ್ಣಿನ ಚಿಕಿತ್ಸೆ",
+        "neurology": "ನರರೋಗ",
+        "oncology": "ಕ್ಯಾನ್ಸರ್ ಚಿಕಿತ್ಸೆ",
+        "internal_medicine": "ಆಂತರಿಕ ಔಷಧ",
+        "general_practice": "ಸಾಮಾನ್ಯ ಅಭ್ಯಾಸ"
+      },
+      "networkName": "ನೆಟ್‌ವರ್ಕ್ ಹೆಸರು",
+      "networkNamePh": "ಉದಾ: PawCare Group",
+      "legalName": "ಕಾನೂನು ಹೆಸರು",
+      "legalNamePh": "ನೋಂದಾಯಿತ ಕಾನೂನು ಹೆಸರು",
+      "idPrefixPh": "ಉದಾ: APOLLO, NH1, TNGOV",
+      "registrationNumber": "ನೋಂದಣಿ ಸಂಖ್ಯೆ",
+      "taxId": "ತೆರಿಗೆ ಗುರುತಿನ ಸಂಖ್ಯೆ",
+      "networkType": "ನೆಟ್‌ವರ್ಕ್ ಪ್ರಕಾರ",
+      "networkTypes": {
+        "private": "ಖಾಸಗಿ",
+        "government": "ಸರ್ಕಾರಿ",
+        "ngo": "ಸರ್ಕಾರೇತರ ಸಂಸ್ಥೆ",
+        "cooperative": "ಸಹಕಾರಿ",
+        "franchise": "ಫ್ರಾಂಚೈಸಿ"
+      },
+      "countryPh": "ಉದಾ: ಭಾರತ",
+      "hqCity": "ಮುಖ್ಯ ಕಚೇರಿ ನಗರ",
+      "hqState": "ಮುಖ್ಯ ಕಚೇರಿ ರಾಜ್ಯ",
+      "dataProtection": "ಡೇಟಾ ಸಂರಕ್ಷಣೆ",
+      "dpoName": "DPO ಹೆಸರು",
+      "dpoNamePh": "ಡೇಟಾ ಸಂರಕ್ಷಣಾ ಅಧಿಕಾರಿ",
+      "dpoEmail": "DPO ಇಮೇಲ್",
+      "dataResidency": "ಡೇಟಾ ಸಂಗ್ರಹ ಪ್ರದೇಶ",
+      "dataResidencyPh": "ಉದಾ: Asia-South1",
+      "searchUser": "ಬಳಕೆದಾರರನ್ನು ಹುಡುಕಿ",
+      "personFromList": "ಪಟ್ಟಿಯಿಂದ ಒಬ್ಬ ವ್ಯಕ್ತಿ",
+      "filterPh": "ಹೆಸರು ಅಥವಾ ಇಮೇಲ್ ಮೂಲಕ ಫಿಲ್ಟರ್ ಮಾಡಿ...",
+      "staffHint": "ಈ ನೆಟ್‌ವರ್ಕ್‌ನ ಆಸ್ಪತ್ರೆಗಳ ಇನ್ನೂ ಸದಸ್ಯರಾಗಿಲ್ಲದ ಸಿಬ್ಬಂದಿ ಮತ್ತು ವೈದ್ಯರು.",
+      "searching": "ಹುಡುಕಲಾಗುತ್ತಿದೆ...",
+      "noMatch": "ಈ ನೆಟ್‌ವರ್ಕ್‌ನ ಆಸ್ಪತ್ರೆಗಳಲ್ಲಿ \"{{query}}\" ಗೆ ಹೊಂದುವ ಯಾರೂ ಇಲ್ಲ.",
+      "allMembers": "ಈ ನೆಟ್‌ವರ್ಕ್‌ನ ಆಸ್ಪತ್ರೆಗಳ ಎಲ್ಲರೂ ಈಗಾಗಲೇ ಸದಸ್ಯರಾಗಿದ್ದಾರೆ.",
+      "inviteHint": "ಇನ್ನೂ ಯಾವುದೇ ಶಾಖಾ ಆಸ್ಪತ್ರೆಯಲ್ಲಿ ಕೆಲಸ ಮಾಡದವರನ್ನು ಇಮೇಲ್ ಮೂಲಕ ಆಹ್ವಾನಿಸಿ.",
+      "inviteInstead": "ಬದಲಿಗೆ ಇಮೇಲ್ ಮೂಲಕ ಆಹ್ವಾನಿಸಿ",
+      "networkRole": "ನೆಟ್‌ವರ್ಕ್ ಪಾತ್ರ",
+      "assignBranch": "ಶಾಖಾ ಆಸ್ಪತ್ರೆಗೆ ನಿಯೋಜಿಸಿ",
+      "notAssigned": "ನಿರ್ದಿಷ್ಟ ಆಸ್ಪತ್ರೆಗೆ ನಿಯೋಜಿಸಿಲ್ಲ",
+      "notes": "ಟಿಪ್ಪಣಿಗಳು",
+      "notesPh": "ಉದಾ: ಹೃದ್ರೋಗ ವಿಭಾಗದ ಮುಖ್ಯಸ್ಥರು",
+      "memberRequiredNote": "* ಅಗತ್ಯ ಕ್ಷೇತ್ರ. ವ್ಯಕ್ತಿಗೆ ಈಗಾಗಲೇ waytovet ಖಾತೆ ಇರಬೇಕು.",
+      "adding": "ಸೇರಿಸಲಾಗುತ್ತಿದೆ...",
+      "copy": "ನಕಲಿಸಿ",
+      "customRoles": "ಕಸ್ಟಮ್ ಪಾತ್ರಗಳು",
+      "staffRoles": {
+        "nurse": "ನರ್ಸ್",
+        "technician": "ತಂತ್ರಜ್ಞ",
+        "receptionist": "ಸ್ವಾಗತಕಾರ",
+        "lab_tech": "ಪ್ರಯೋಗಾಲಯ ತಂತ್ರಜ್ಞ",
+        "radiologist": "ರೇಡಿಯಾಲಜಿಸ್ಟ್",
+        "anesthesiologist": "ಅರಿವಳಿಕೆ ತಜ್ಞ",
+        "pharmacist": "ಔಷಧಿಕಾರ",
+        "intern": "ಇಂಟರ್ನ್",
+        "admin_staff": "ಆಡಳಿತ ಸಿಬ್ಬಂದಿ"
+      },
+      "species": {
+        "dog": "ನಾಯಿ",
+        "cat": "ಬೆಕ್ಕು",
+        "cattle": "ಜಾನುವಾರು",
+        "horse": "ಕುದುರೆ",
+        "bird": "ಪಕ್ಷಿ",
+        "other": "ಇತರೆ"
+      },
+      "noNetworks": "ಯಾವುದೇ ನೆಟ್‌ವರ್ಕ್ ಕಂಡುಬಂದಿಲ್ಲ",
+      "adjustFilters": "ನಿಮ್ಮ ಫಿಲ್ಟರ್‌ಗಳನ್ನು ಬದಲಿಸಿ ನೋಡಿ.",
+      "createFirst": "ಪ್ರಾರಂಭಿಸಲು ಮೊದಲ ಆಸ್ಪತ್ರೆ ನೆಟ್‌ವರ್ಕ್ ರಚಿಸಿ.",
+      "sure": "ಖಚಿತವೇ?",
+      "yes": "ಹೌದು",
+      "awaitingTitle": "ಪ್ಲಾಟ್‌ಫಾರ್ಮ್ ನಿರ್ವಾಹಕರ ಅನುಮೋದನೆಗಾಗಿ ಕಾಯಲಾಗುತ್ತಿದೆ",
+      "pendingApproval": "ಅನುಮೋದನೆ ಬಾಕಿ",
+      "statMembers": "ಸದಸ್ಯರು",
+      "statHospitals": "ಆಸ್ಪತ್ರೆಗಳು",
+      "statPatients": "ರೋಗಿಗಳು",
+      "statConsents": "ಸಕ್ರಿಯ ಒಪ್ಪಿಗೆಗಳು",
+      "recordTypes": {
+        "animal_profile": "ಪ್ರಾಣಿ ಪ್ರೊಫೈಲ್",
+        "consultations": "ಸಮಾಲೋಚನೆಗಳು",
+        "prescriptions": "ಔಷಧಿ ಚೀಟಿಗಳು",
+        "vaccinations": "ಲಸಿಕೆಗಳು"
+      },
+      "branch": "ಶಾಖೆ",
+      "verified": "ಪರಿಶೀಲಿತ",
+      "editBranch": "ಶಾಖಾ ಆಸ್ಪತ್ರೆ ಸಂಪಾದಿಸಿ",
+      "removeBranch": "ಶಾಖಾ ಆಸ್ಪತ್ರೆ ತೆಗೆದುಹಾಕಿ",
+      "editMember": "ಸದಸ್ಯರನ್ನು ಸಂಪಾದಿಸಿ",
+      "removeMember": "ಸದಸ್ಯರನ್ನು ತೆಗೆದುಹಾಕಿ",
+      "pending": "ಬಾಕಿ",
+      "noAnimals": "ಯಾವುದೇ ಪ್ರಾಣಿ ನೋಂದಾಯಿತವಾಗಿಲ್ಲ",
+      "removeAsk": "ಈ ನೆಟ್‌ವರ್ಕ್‌ನಿಂದ {{name}} ಅನ್ನು ತೆಗೆದುಹಾಕಲು ನೀವು ಖಚಿತವಾಗಿ ಬಯಸುತ್ತೀರಾ?",
+      "removeNote": "ಆಸ್ಪತ್ರೆಯ ದಾಖಲೆ ನಿಷ್ಕ್ರಿಯಗೊಂಡು ನೆಟ್‌ವರ್ಕ್‌ನಿಂದ ತೆಗೆಯಲ್ಪಡುತ್ತದೆ. ಇದನ್ನು ಹಿಂತಿರುಗಿಸಲು ಸಾಧ್ಯವಿಲ್ಲ.",
+      "approvalReasonPh": "ಕಾರಣ ಅಥವಾ ಅಗತ್ಯ ಬದಲಾವಣೆಗಳನ್ನು ವಿವರಿಸಿ..."
     }
   },
   "networkRoleMatrix": {
@@ -377,7 +502,15 @@
     "actions": "ಕ್ರಿಯೆಗಳು",
     "petOwner": "ಸಾಕುಪ್ರಾಣಿ ಮಾಲೀಕ",
     "confirmAccept": "ಈ ರೆಫರಲ್ ಒಪ್ಪಿಕೊಳ್ಳಬೇಕೇ?",
-    "confirmReject": "ಈ ರೆಫರಲ್ ತಿರಸ್ಕರಿಸಬೇಕೇ?"
+    "confirmReject": "ಈ ರೆಫರಲ್ ತಿರಸ್ಕರಿಸಬೇಕೇ?",
+    "modal": {
+      "network": "ನೆಟ್‌ವರ್ಕ್",
+      "selectNetwork": "ನೆಟ್‌ವರ್ಕ್ ಆಯ್ಕೆಮಾಡಿ",
+      "receivingHospital": "ಸ್ವೀಕರಿಸುವ ಆಸ್ಪತ್ರೆ",
+      "selectNetworkFirst": "ಮೊದಲು ನೆಟ್‌ವರ್ಕ್ ಆಯ್ಕೆಮಾಡಿ",
+      "reason": "ಕಾರಣ",
+      "requiredNote": "* ಅಗತ್ಯ ಕ್ಷೇತ್ರ"
+    }
   },
   "networkMemberships": {
     "title": "ನನ್ನ ಆಸ್ಪತ್ರೆ ನೆಟ್‌ವರ್ಕ್ ಸದಸ್ಯತ್ವಗಳು",
@@ -513,7 +646,12 @@
         "doctor": "ವೈದ್ಯರು",
         "hospital": "ಆಸ್ಪತ್ರೆ",
         "network": "ನೆಟ್ವರ್ಕ್"
-      }
+      },
+      "searchDoctor": "ವೈದ್ಯರನ್ನು ಹುಡುಕಿ",
+      "searchHospital": "ಆಸ್ಪತ್ರೆಯನ್ನು ಹುಡುಕಿ",
+      "searchNetwork": "ಆಸ್ಪತ್ರೆ ಜಾಲವನ್ನು ಹುಡುಕಿ",
+      "chooseRecipient": "ಪಟ್ಟಿಯಿಂದ ವೈದ್ಯರು, ಆಸ್ಪತ್ರೆ ಅಥವಾ ಜಾಲವನ್ನು ಆರಿಸಿ, ಆಗ ಈ ಪ್ರಾಣಿಯ ದಾಖಲೆಗಳನ್ನು ಯಾರು ನೋಡಬಹುದು ಎಂದು ನಮಗೆ ತಿಳಿಯುತ್ತದೆ.",
+      "granting": "ಅನುಮತಿ ನೀಡಲಾಗುತ್ತಿದೆ…"
     }
   },
   "referrals": {
@@ -561,6 +699,11 @@
       "refunded": "ಮರುಪಾವತಿಯಾಗಿದೆ",
       "expired": "ಅವಧಿ ಮೀರಿದೆ",
       "completed": "ಪೂರ್ಣ"
+    },
+    "fields": {
+      "slot": "ಅಪಾಯಿಂಟ್‌ಮೆಂಟ್ ದಿನಾಂಕ ಮತ್ತು ಸಮಯ",
+      "patient": "ರೆಫರ್ ಮಾಡಬೇಕಾದ ರೋಗಿ",
+      "reason": "ರೆಫರಲ್‌ಗೆ ಕಾರಣ"
     }
   },
   "seatLimit": {

@@ -10,6 +10,7 @@ import { ChipSelect } from '../mobile/ChipSelect'
 import { NumberStepper, parseStepperValue } from '../mobile/NumberStepper'
 import { SaveState } from '../mobile/SaveState'
 import { formatAmount, type Food, type NutritionModel } from './nutritionShared'
+import { NearPrice } from '../places/NearPrice'
 
 interface Chosen { ingredientId: string; label: string; price: string; maxKg: string }
 
@@ -17,6 +18,8 @@ interface Chosen { ingredientId: string; label: string; price: string; maxKg: st
 export interface RationTarget {
   kind: 'animal' | 'group'
   id: string
+  /** The farm, for "what farms near you paid" beside each price (none for a pet). */
+  enterpriseId?: string | null
   name: string
   model: NutritionModel
   /** Recorded milk per day (the animal's, or the herd's average). */
@@ -163,6 +166,7 @@ export const RationBuilderSheet: React.FC<Props> = ({ target, onClose, onSaved }
                 {stockPrice !== null
                   ? <p className="nutri-hint">{t('nutrition.ration.priceFromStock', { price: money(stockPrice) })}</p>
                   : <NumberStepper label={t('nutrition.ration.price')} value={c.price} onChange={v => update(c.ingredientId, { price: v })} step={1} unit={`${getCurrencySymbol(settings.currency)}/kg`} hint={t('nutrition.ration.priceHint')} />}
+                {target.enterpriseId && <NearPrice enterpriseId={target.enterpriseId} ingredientId={c.ingredientId} compact />}
                 <NumberStepper label={t(herd ? 'nutrition.ration.maxKgHead' : 'nutrition.ration.maxKg')} value={c.maxKg} onChange={v => update(c.ingredientId, { maxKg: v })} step={1} unit="kg" hint={t('nutrition.ration.maxKgHint')} />
               </div>
               )
@@ -214,6 +218,10 @@ export const RationBuilderSheet: React.FC<Props> = ({ target, onClose, onSaved }
             {(preview.withdrawals || []).map((w: any) => (
               <p key={w.what} className="nutri-note is-warning">{t('nutrition.ration.withdrawal', { what: t(`nutrition.ration.withdrawalWhat.${w.what}`), date: new Date(w.until).toLocaleDateString(i18n.language) })}</p>
             ))}
+            {(preview.medicatedFeed || []).map((m: any) => (
+              <p key={m.medicine} className="nutri-note is-warning">{t('nutrition.ration.medicatedFeed', { medicine: m.medicine, date: new Date(m.lastDose).toLocaleDateString(i18n.language), count: m.daysLeft })}</p>
+            ))}
+            {(preview.unpriced || []).length > 0 && <p className="nutri-note is-warning">{t('nutrition.ration.unpriced', { feeds: preview.unpriced.join(', ') })}</p>}
             <p className="nutri-hint">{equine
               ? t('nutrition.ration.needLineEquine', { energy: result.need.deMcal, cp: result.need.cpMinG, dmMin: result.need.dmiMinKg, dmMax: result.need.dmiMaxKg, dm: result.supplied.dmKg, conc: result.supplied.concentratePct })
               : t('nutrition.ration.needLine', { energy: result.need.nelMcal, dmMin: result.need.dmiMinKg, dmMax: result.need.dmiMaxKg, dm: result.supplied.dmKg })}</p>

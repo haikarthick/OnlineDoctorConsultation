@@ -7,9 +7,11 @@ import { useTranslation } from 'react-i18next'
 import { useMasterData } from '../context/MasterDataContext'
 
 import { userMessage } from '../utils/userMessage'
+import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, numberBetween, type FormSchema } from '../forms'
 import { EditFieldsSheet, textOrEmpty, textOrNull, numOrUndefined, type SheetField } from '../components/mobile/RowActions'
 import { LineageTreeSheet } from '../components/genomicLineage/LineageTreeSheet'
 import { useMyFarmRole } from '../hooks/useMyFarmRole'
+import { useAuth } from '../context/AuthContext'
 import { pickField, dateInput, fieldText, mayChangeFarmRecords } from '../utils/recordForm'
 const GenomicLineagePage: React.FC = () => {
   const { t } = useTranslation()
@@ -31,6 +33,8 @@ const GenomicLineagePage: React.FC = () => {
   const [treeFor, setTreeFor] = useState<GeneticProfile | null>(null)
   const farmRole = useMyFarmRole(enterprises.find(en => en.id === selectedEnterpriseId))
   const mayChange = mayChangeFarmRecords(farmRole)
+  const { user } = useAuth()
+  const [farmsLoaded, setFarmsLoaded] = useState(false)
   const profileFields: SheetField[] = [
     { key: 'generation', label: t('genomicLineage.generation'), type: 'number', step: '1' },
     { key: 'inbreedingCoefficient', label: t('genomicLineage.inbreedingCoeff'), type: 'number', step: '0.0001', hint: t('recordActions.lineage.inbreedingHint') },
@@ -63,6 +67,7 @@ const GenomicLineagePage: React.FC = () => {
         setEnterprises(items)
         if (items.length === 1) setSelectedEnterpriseId(items[0].id)
       } catch { setEnterprises([]) }
+      finally { setFarmsLoaded(true) }
     }
     f()
   }, [])
@@ -85,9 +90,24 @@ const GenomicLineagePage: React.FC = () => {
 
   useEffect(() => { fetchData() }, [selectedEnterpriseId])
 
+  const profileSchema: FormSchema = {
+    animalId: { label: t('genomicLineage.animalId'), rules: [required(t('genomicLineage.animalId'))] },
+    inbreedingCoefficient: { label: t('genomicLineage.inbreedingCoeff'), rules: [numberBetween(t('genomicLineage.inbreedingCoeff'), 0, 1)] },
+    breedPurityPct: { label: t('genomicLineage.breedPurity'), rules: [numberBetween(t('genomicLineage.breedPurity'), 0, 100)] },
+  }
+  const profileChecks = useFormErrors(profileSchema, formData)
+  const pairSchema: FormSchema = {
+    sireId: { label: t('genomicLineage.sireId'), rules: [required(t('genomicLineage.sireId'))] },
+    damId: { label: t('genomicLineage.damId'), rules: [required(t('genomicLineage.damId'))] },
+    compatibilityScore: { label: t('genomicLineage.compatibilityScore'), rules: [numberBetween(t('genomicLineage.compatibilityScore'), 0, 100)] },
+    predictedInbreeding: { label: t('genomicLineage.predictedInbreeding'), rules: [numberBetween(t('genomicLineage.predictedInbreeding'), 0, 1)] },
+  }
+  const pairChecks = useFormErrors(pairSchema, pairForm)
+
   const handleCreateProfile = async (e: React.FormEvent) => {
     e.preventDefault()
     setError(''); setSuccessMsg('')
+    if (!profileChecks.validate()) return
     try {
       await apiService.createGeneticProfile(selectedEnterpriseId, {
         enterpriseId: selectedEnterpriseId, animalId: formData.animalId,
@@ -109,6 +129,7 @@ const GenomicLineagePage: React.FC = () => {
   const handleCreatePair = async (e: React.FormEvent) => {
     e.preventDefault()
     setError(''); setSuccessMsg('')
+    if (!pairChecks.validate()) return
     try {
       await apiService.createLineagePair(selectedEnterpriseId, {
         enterpriseId: selectedEnterpriseId, sireId: pairForm.sireId, damId: pairForm.damId,
@@ -147,7 +168,7 @@ const GenomicLineagePage: React.FC = () => {
       </div>
 
       {!selectedEnterpriseId ? (
-        <div className="empty-state">{t('genomicLineage.selectEnterprise')}</div>
+        <div className="empty-state">{user?.role === 'veterinarian' && farmsLoaded && enterprises.length === 0 ? t('vetGroups.geneticsEmpty') : t('genomicLineage.selectEnterprise')}</div>
       ) : loading ? (
         <div className="loading-spinner">{t('genomicLineage.loading')}</div>
       ) : (
@@ -206,25 +227,33 @@ const GenomicLineagePage: React.FC = () => {
           {tab === 'profiles' && (
             <div>
               <div className="section-toolbar">
-                <button className="btn-primary" onClick={() => setShowForm(!showForm)}>{showForm ? t('common.cancel') : t('genomicLineage.addProfile')}</button>
+                {mayChange && <button className="btn-primary" onClick={() => setShowForm(!showForm)}>{showForm ? t('common.cancel') : t('genomicLineage.addProfile')}</button>}
               </div>
 
               {showForm && <div className="edit-form-overlay" onClick={() => { setShowForm(false) }} />}
               {showForm && (
                 <div ref={formRef} className="edit-form-panel">
-                <form className="module-form" onSubmit={handleCreateProfile}>
+                <form className="module-form" onSubmit={handleCreateProfile} noValidate>
+                  <RequiredLegend />
                   <div className="form-grid">
-                    <div className="form-group"><label>{t('genomicLineage.animalId')} *</label><input required value={formData.animalId} onChange={e => setFormData({ ...formData, animalId: e.target.value })} /></div>
+                    <FormField form={profileChecks} name="animalId" label={t('genomicLineage.animalId')} required>
+                      {p => <input {...p} value={formData.animalId} onChange={e => setFormData({ ...formData, animalId: e.target.value })} />}
+                    </FormField>
                     <div className="form-group"><label>{t('genomicLineage.sireId')}</label><input value={formData.sireId} onChange={e => setFormData({ ...formData, sireId: e.target.value })} /></div>
                     <div className="form-group"><label>{t('genomicLineage.damId')}</label><input value={formData.damId} onChange={e => setFormData({ ...formData, damId: e.target.value })} /></div>
                     <div className="form-group"><label>{t('genomicLineage.generation')}</label><input type="number" inputMode="decimal" value={formData.generation} onChange={e => setFormData({ ...formData, generation: e.target.value })} /></div>
-                    <div className="form-group"><label>{t('genomicLineage.inbreedingCoeff')}</label><input type="number" inputMode="decimal" step="0.0001" min="0" max="1" value={formData.inbreedingCoefficient} onChange={e => setFormData({ ...formData, inbreedingCoefficient: e.target.value })} /></div>
+                    <FormField form={profileChecks} name="inbreedingCoefficient" label={t('genomicLineage.inbreedingCoeff')}>
+                      {p => <input {...p} type="number" inputMode="decimal" step="0.0001" min="0" max="1" value={formData.inbreedingCoefficient} onChange={e => setFormData({ ...formData, inbreedingCoefficient: e.target.value })} />}
+                    </FormField>
                     <div className="form-group"><label>{t('genomicLineage.dnaTestDate')}</label><input type="date" value={formData.dnaTestDate} onChange={e => setFormData({ ...formData, dnaTestDate: e.target.value })} /></div>
                     <div className="form-group"><label>{t('genomicLineage.dnaLab')}</label><input value={formData.dnaLab} onChange={e => setFormData({ ...formData, dnaLab: e.target.value })} /></div>
                     <div className="form-group"><label>{t('genomicLineage.dnaSampleId')}</label><input value={formData.dnaSampleId} onChange={e => setFormData({ ...formData, dnaSampleId: e.target.value })} /></div>
-                    <div className="form-group"><label>{t('genomicLineage.breedPurity')}</label><input type="number" inputMode="decimal" min="0" max="100" value={formData.breedPurityPct} onChange={e => setFormData({ ...formData, breedPurityPct: e.target.value })} /></div>
+                    <FormField form={profileChecks} name="breedPurityPct" label={t('genomicLineage.breedPurity')}>
+                      {p => <input {...p} type="number" inputMode="decimal" min="0" max="100" value={formData.breedPurityPct} onChange={e => setFormData({ ...formData, breedPurityPct: e.target.value })} />}
+                    </FormField>
                     <div className="form-group full-width"><label>{t('common.notes')}</label><textarea value={formData.notes} onChange={e => setFormData({ ...formData, notes: e.target.value })} /></div>
                   </div>
+                  <FormErrorSummary form={profileChecks} />
                   <button type="submit" className="btn-primary">{t('genomicLineage.createProfile')}</button>
                 </form>
                 </div>
@@ -259,16 +288,25 @@ const GenomicLineagePage: React.FC = () => {
           {tab === 'pairs' && (
             <div>
               <div className="section-toolbar">
-                <button className="btn-primary" onClick={() => setShowPairForm(!showPairForm)}>{showPairForm ? t('common.cancel') : t('genomicLineage.addPair')}</button>
+                {mayChange && <button className="btn-primary" onClick={() => setShowPairForm(!showPairForm)}>{showPairForm ? t('common.cancel') : t('genomicLineage.addPair')}</button>}
               </div>
 
               {showPairForm && (
-                <form className="module-form" onSubmit={handleCreatePair}>
+                <form className="module-form" onSubmit={handleCreatePair} noValidate>
+                  <RequiredLegend />
                   <div className="form-grid">
-                    <div className="form-group"><label>{t('genomicLineage.sireId')} *</label><input required value={pairForm.sireId} onChange={e => setPairForm({ ...pairForm, sireId: e.target.value })} /></div>
-                    <div className="form-group"><label>{t('genomicLineage.damId')} *</label><input required value={pairForm.damId} onChange={e => setPairForm({ ...pairForm, damId: e.target.value })} /></div>
-                    <div className="form-group"><label>{t('genomicLineage.compatibilityScore')}</label><input type="number" inputMode="decimal" min="0" max="100" value={pairForm.compatibilityScore} onChange={e => setPairForm({ ...pairForm, compatibilityScore: e.target.value })} /></div>
-                    <div className="form-group"><label>{t('genomicLineage.predictedInbreeding')}</label><input type="number" inputMode="decimal" step="0.0001" min="0" max="1" value={pairForm.predictedInbreeding} onChange={e => setPairForm({ ...pairForm, predictedInbreeding: e.target.value })} /></div>
+                    <FormField form={pairChecks} name="sireId" label={t('genomicLineage.sireId')} required>
+                      {p => <input {...p} value={pairForm.sireId} onChange={e => setPairForm({ ...pairForm, sireId: e.target.value })} />}
+                    </FormField>
+                    <FormField form={pairChecks} name="damId" label={t('genomicLineage.damId')} required>
+                      {p => <input {...p} value={pairForm.damId} onChange={e => setPairForm({ ...pairForm, damId: e.target.value })} />}
+                    </FormField>
+                    <FormField form={pairChecks} name="compatibilityScore" label={t('genomicLineage.compatibilityScore')}>
+                      {p => <input {...p} type="number" inputMode="decimal" min="0" max="100" value={pairForm.compatibilityScore} onChange={e => setPairForm({ ...pairForm, compatibilityScore: e.target.value })} />}
+                    </FormField>
+                    <FormField form={pairChecks} name="predictedInbreeding" label={t('genomicLineage.predictedInbreeding')}>
+                      {p => <input {...p} type="number" inputMode="decimal" step="0.0001" min="0" max="1" value={pairForm.predictedInbreeding} onChange={e => setPairForm({ ...pairForm, predictedInbreeding: e.target.value })} />}
+                    </FormField>
                     <div className="form-group"><label>{t('genomicLineage.recommendation')}</label>
                       <select value={pairForm.recommendation} onChange={e => setPairForm({ ...pairForm, recommendation: e.target.value })}>
                         <option value="highly_recommended">Highly Recommended</option>
@@ -280,6 +318,7 @@ const GenomicLineagePage: React.FC = () => {
                     </div>
                     <div className="form-group full-width"><label>{t('genomicLineage.reason')}</label><textarea value={pairForm.reason} onChange={e => setPairForm({ ...pairForm, reason: e.target.value })} /></div>
                   </div>
+                  <FormErrorSummary form={pairChecks} />
                   <button type="submit" className="btn-primary">{t('genomicLineage.createPair')}</button>
                 </form>
               )}

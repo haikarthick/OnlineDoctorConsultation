@@ -4,6 +4,8 @@ import { v4 as uuidv4 } from 'uuid';
 import { NotFoundError, ValidationError } from '../utils/errors';
 import { SECRET_KEYS as SECRET_SETTING_KEYS } from './sms/SmsConfig';
 import logger from '../utils/logger';
+import { BUSINESS_TZ_KEY, isTimeZone, setBusinessTimeZone } from '../utils/businessDate';
+import { checkFarmRuleValue, invalidateFarmRules } from './farm/FarmRules';
 
 class AdminService {
   async getDashboardStats(): Promise<AdminDashboardStats> {
@@ -139,7 +141,7 @@ class AdminService {
                  account_status as "accountStatus"`,
       [userId]
     );
-    if (result.rows.length === 0) throw new NotFoundError('User', userId);
+    if (result.rows.length === 0) throw new NotFoundError('User', userId, 'ADM_USER_NOT_FOUND');
     // Mark vet as verified on approval
     await database.query(
       `UPDATE vet_profiles SET is_verified = true, is_available = true, updated_at = NOW() WHERE user_id = $1`,
@@ -159,7 +161,7 @@ class AdminService {
                  account_status as "accountStatus"`,
       [userId, reason.trim(), adminId]
     );
-    if (result.rows.length === 0) throw new NotFoundError('User', userId);
+    if (result.rows.length === 0) throw new NotFoundError('User', userId, 'ADM_USER_NOT_FOUND');
     logger.info('User registration rejected', { userId, adminId, reason });
     return result.rows[0];
   }
@@ -174,7 +176,7 @@ class AdminService {
                  account_status as "accountStatus", freeze_reason as "freezeReason"`,
       [userId, reason.trim(), adminId]
     );
-    if (result.rows.length === 0) throw new NotFoundError('User', userId);
+    if (result.rows.length === 0) throw new NotFoundError('User', userId, 'ADM_USER_NOT_FOUND');
     logger.info('User account frozen', { userId, adminId, reason });
     return result.rows[0];
   }
@@ -188,7 +190,7 @@ class AdminService {
                  account_status as "accountStatus"`,
       [userId]
     );
-    if (result.rows.length === 0) throw new NotFoundError('User', userId);
+    if (result.rows.length === 0) throw new NotFoundError('User', userId, 'ADM_USER_NOT_FOUND');
     logger.info('User account unfrozen', { userId, adminId });
     return result.rows[0];
   }
@@ -202,7 +204,7 @@ class AdminService {
                  account_status as "accountStatus"`,
       [userId, reason?.trim() || null, adminId]
     );
-    if (result.rows.length === 0) throw new NotFoundError('User', userId);
+    if (result.rows.length === 0) throw new NotFoundError('User', userId, 'ADM_USER_NOT_FOUND');
     logger.info('User suspended', { userId, adminId });
     return result.rows[0];
   }
@@ -216,7 +218,7 @@ class AdminService {
                  account_status as "accountStatus"`,
       [userId]
     );
-    if (result.rows.length === 0) throw new NotFoundError('User', userId);
+    if (result.rows.length === 0) throw new NotFoundError('User', userId, 'ADM_USER_NOT_FOUND');
     logger.info('User reactivated', { userId, adminId });
     return result.rows[0];
   }
@@ -237,7 +239,7 @@ class AdminService {
          is_active as "isActive", account_status as "accountStatus", updated_at as "updatedAt"`,
         [newRole, userId]
       );
-      if (result.rows.length === 0) throw new NotFoundError('User', userId);
+      if (result.rows.length === 0) throw new NotFoundError('User', userId, 'ADM_USER_NOT_FOUND');
 
       if (newRole === 'veterinarian') {
         const p = profile || {};
@@ -378,7 +380,7 @@ class AdminService {
        RETURNING id, status, updated_at as "updatedAt"`,
       [statusMap[action], new Date(), reviewId]
     );
-    if (result.rows.length === 0) throw new NotFoundError('Review', reviewId);
+    if (result.rows.length === 0) throw new NotFoundError('Review', reviewId, 'ADM_ITEM_NOT_FOUND');
     logger.info('Review moderated', { reviewId, action });
     return result.rows[0];
   }
@@ -390,7 +392,7 @@ class AdminService {
        updated_at as "updatedAt"`,
       ['refunded', amount, reason, new Date(), paymentId]
     );
-    if (result.rows.length === 0) throw new NotFoundError('Payment', paymentId);
+    if (result.rows.length === 0) throw new NotFoundError('Payment', paymentId, 'PY_NOT_FOUND');
     logger.info('Refund processed', { paymentId, amount, reason });
     return result.rows[0];
   }
@@ -418,8 +420,12 @@ class AdminService {
 
   async updateSystemSetting(key: string, value: string, updatedBy: string): Promise<SystemSetting> {
     if (SECRET_SETTING_KEYS.includes(key)) {
-      throw new ValidationError('This value is a secret. Change it in Admin > SMS Settings.');
+      throw new ValidationError('This value is a secret. Change it in Admin > SMS Settings.', undefined, 'ADM_SECRET_SETTING');
     }
+    if (key === BUSINESS_TZ_KEY && !isTimeZone(value)) {
+      throw new ValidationError('Choose a time zone from the list.', undefined, 'ADM_TIME_ZONE');
+    }
+    checkFarmRuleValue(key, value);
     const now = new Date();
     // Try update first
     let result = await database.query(
@@ -439,6 +445,8 @@ class AdminService {
       );
     }
 
+    if (key === BUSINESS_TZ_KEY) setBusinessTimeZone(value);
+    if (key.startsWith('farm.')) invalidateFarmRules();
     logger.info('System setting updated', { key, updatedBy });
     return result.rows[0];
   }

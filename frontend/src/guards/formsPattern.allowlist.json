@@ -1,0 +1,62 @@
+{
+  "components/farmRecords/RecordEntrySheet.tsx": {
+    "deadSubmit": 0,
+    "deadAction": 1,
+    "noValidate": 0,
+    "why": "Save stays off only when the farm has no record type at all (nothing to record); missing entries are reported by the red sentence on press."
+  },
+  "components/marketplace/MessagesTab.tsx": {
+    "deadSubmit": 0,
+    "deadAction": 1,
+    "noValidate": 0,
+    "why": "Chat send: an empty message has nothing to send, the convention of every messenger; the box is right beside it."
+  },
+  "pages/admin/CertificateSettings.tsx": {
+    "deadSubmit": 0,
+    "deadAction": 2,
+    "noValidate": 0,
+    "why": "Save is off while nothing was changed (state, not missing input); the unsaved mark shows as soon as a value changes."
+  },
+  "pages/admin/FarmAdviceAdmin.tsx": {
+    "deadSubmit": 0,
+    "deadAction": 1,
+    "noValidate": 0,
+    "why": "Add is off until a state is chosen and the sentence \"choose a state first\" is shown beside it (scope, not a form field)."
+  },
+  "pages/admin/Payables.tsx": {
+    "deadSubmit": 0,
+    "deadAction": 1,
+    "noValidate": 0,
+    "why": "Row action is off when nothing is payable or payout details are missing; the row shows the \"no payout details\" badge and a tooltip."
+  },
+  "pages/admin/PrescriptionSettings.tsx": {
+    "deadSubmit": 0,
+    "deadAction": 2,
+    "noValidate": 0,
+    "why": "Save is off while nothing was changed (state, not missing input); the unsaved mark shows as soon as a value changes."
+  },
+  "pages/admin/SmsSettings.tsx": {
+    "deadSubmit": 0,
+    "deadAction": 1,
+    "noValidate": 0,
+    "why": "Save is off while nothing was changed (state, not missing input); the unsaved mark shows as soon as a value changes."
+  },
+  "pages/AICopilot.tsx": {
+    "deadSubmit": 0,
+    "deadAction": 1,
+    "noValidate": 0,
+    "why": "Chat send: an empty message has nothing to send, the convention of every messenger; the box is right beside it."
+  },
+  "pages/DigitalTwin.tsx": {
+    "deadSubmit": 0,
+    "deadAction": 1,
+    "noValidate": 0,
+    "why": "New simulation is off while the farm has no digital twin yet (state); the Twins tab beside it creates one."
+  },
+  "pages/Notifications.tsx": {
+    "deadSubmit": 0,
+    "deadAction": 1,
+    "noValidate": 0,
+    "why": "Mark all read is off when nothing is unread (state, not input)."
+  }
+}

@@ -47,7 +47,7 @@ These are from that document, restated here because they're the most commonly mi
     styling, never red — red means "retrying can fix this."
   - Every blocked/empty/pending state says what happens next, including "do nothing, just wait."
   - Success is explicitly confirmed. Nobody should wonder if it saved.
-- **No raw i18n keys on screen**, in any of the six locales (`en, hi, kn, ml, ta, te`).
+- **No raw i18n keys on screen**, in any of the six locales (`en, hi, kn, ml, ta, te`). Admin-only screens are English-only by owner decision, so English text there is not a finding (`docs/modules/admin-language.md`); on any screen another role can open it is.
 - **Every role gets a real branch.** No persona lands on an empty or dead screen.
 - **Four breakpoints**: verify at 360 / 768 / 1024 / 1440px — not just desktop.
 

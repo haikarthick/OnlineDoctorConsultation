@@ -114,29 +114,29 @@ class FarmInvitationService {
 
   async create(enterpriseId: string, actor: Actor, input: { phone?: string; email?: string; name?: string; role: string }) {
     const actorRole = await FarmAccessService.assert(enterpriseId, actor, 'manage_team');
-    if (!isFarmRole(input.role)) throw new ValidationError('Choose a role: manager, supervisor, worker, farm vet or viewer.');
+    if (!isFarmRole(input.role)) throw new ValidationError('Choose a role: manager, supervisor, worker, farm vet or viewer.', undefined, 'INV_ROLE');
     FarmAccessService.assertTeamChange(actorRole, { kind: 'add', newRole: input.role });
 
     const email = lower(input.email);
     const phone = input.phone && String(input.phone).trim() ? normalizePhone(input.phone) : null;
-    if (input.phone && String(input.phone).trim() && !phone) throw new ValidationError('Please enter a valid mobile number, for example 98765 43210.');
-    if (!phone && !email) throw new ValidationError("Enter the person's mobile number or email so we can send the invitation.");
-    if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new ValidationError('Please enter a valid email address.');
-    if (email && isPlaceholderEmail(email)) throw new ValidationError('Please enter a real email address.');
+    if (input.phone && String(input.phone).trim() && !phone) throw new ValidationError('Please enter a valid mobile number, for example 98765 43210.', undefined, 'INV_PHONE');
+    if (!phone && !email) throw new ValidationError("Enter the person's mobile number or email so we can send the invitation.", undefined, 'INV_CONTACT');
+    if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new ValidationError('Please enter a valid email address.', undefined, 'INV_EMAIL');
+    if (email && isPlaceholderEmail(email)) throw new ValidationError('Please enter a real email address.', undefined, 'INV_EMAIL');
 
     await this.expireOld(enterpriseId);
 
     const account = await this.findAccount(phone, email);
     if (account) {
       const already = await FarmAccessService.roleOf(enterpriseId, account.id);
-      if (already) throw new ConflictError(`${account.firstName || 'This person'} is already on this farm as ${ROLE_WORDS[already] || already}.`);
+      if (already) throw new ConflictError(`${account.firstName || 'This person'} is already on this farm as ${ROLE_WORDS[already] || already}.`, undefined, 'INV_ALREADY_MEMBER', { name: account.firstName || '', role: already });
     }
     const dup = await database.query(
       `SELECT 1 FROM farm_invitations WHERE enterprise_id = $1 AND status = 'pending'
           AND ((${phone ? 'invitee_phone = $2' : 'false'}) OR (${email ? `invitee_email = $${phone ? 3 : 2}` : 'false'})) LIMIT 1`,
       [enterpriseId, ...[phone, email].filter(v => v !== null)]
     );
-    if (dup.rows.length) throw new ConflictError('An invitation is already waiting for this person. You can resend it from the team list.');
+    if (dup.rows.length) throw new ConflictError('An invitation is already waiting for this person. You can resend it from the team list.', undefined, 'INV_WAITING');
 
     const token = newToken();
     const ins = await database.query(
@@ -169,7 +169,7 @@ class FarmInvitationService {
   private async loadForManage(enterpriseId: string, invitationId: string, actor: Actor) {
     const actorRole = await FarmAccessService.assert(enterpriseId, actor, 'manage_team');
     const r = await database.query(`SELECT * FROM farm_invitations WHERE id = $1 AND enterprise_id = $2`, [invitationId, enterpriseId]);
-    if (!r.rows.length) throw new NotFoundError('That invitation was not found. It may have been removed.');
+    if (!r.rows.length) throw new NotFoundError('That invitation was not found. It may have been removed.', undefined, 'INV_NOT_FOUND');
     // A manager may only handle invitations for the roles below a manager.
     FarmAccessService.assertTeamChange(actorRole, { kind: 'add', newRole: r.rows[0].role });
     return r.rows[0];
@@ -179,10 +179,10 @@ class FarmInvitationService {
     const inv = await this.loadForManage(enterpriseId, invitationId, actor);
     await this.expireOld(enterpriseId);
     const cur = await database.query(`SELECT status, last_sent_at FROM farm_invitations WHERE id = $1`, [invitationId]);
-    if (cur.rows[0].status !== 'pending') throw new ValidationError(`This invitation is ${cur.rows[0].status}, so it cannot be resent. Send a new one instead.`);
+    if (cur.rows[0].status !== 'pending') throw new ValidationError(`This invitation is ${cur.rows[0].status}, so it cannot be resent. Send a new one instead.`, undefined, 'INV_CANNOT_RESEND');
     const last = cur.rows[0].last_sent_at ? new Date(cur.rows[0].last_sent_at).getTime() : 0;
     const wait = Math.ceil((last + RESEND_COOLDOWN_SECONDS * 1000 - Date.now()) / 1000);
-    if (wait > 0) throw new ValidationError(`It was sent a moment ago. Please wait ${wait} seconds before sending it again.`);
+    if (wait > 0) throw new ValidationError(`It was sent a moment ago. Please wait ${wait} seconds before sending it again.`, undefined, 'INV_WAIT', { seconds: wait });
 
     // A new link each time (only the hash is stored, so the old link cannot be re-sent), and a fresh 7 days.
     const token = newToken();
@@ -196,29 +196,29 @@ class FarmInvitationService {
     await this.loadForManage(enterpriseId, invitationId, actor);
     const r = await database.query(
       `UPDATE farm_invitations SET status = 'revoked', decided_at = NOW(), updated_at = NOW() WHERE id = $1 AND status = 'pending'`, [invitationId]);
-    if (!r.rowCount) throw new ValidationError('This invitation is no longer waiting, so there is nothing to cancel.');
+    if (!r.rowCount) throw new ValidationError('This invitation is no longer waiting, so there is nothing to cancel.', undefined, 'INV_NOTHING_TO_CANCEL');
   }
 
   // ── The invited person's side ──────────────────────────────────────────────
 
   private async byToken(token: string): Promise<any> {
-    if (!token || typeof token !== 'string' || token.length < 16 || token.length > 200) throw new NotFoundError('This invitation link is not valid. Ask the farm owner to send a new one.');
+    if (!token || typeof token !== 'string' || token.length < 16 || token.length > 200) throw new NotFoundError('This invitation link is not valid. Ask the farm owner to send a new one.', undefined, 'INV_LINK_INVALID');
     await this.expireOld();
     const r = await database.query(
       `SELECT i.*, e.name AS farm_name, u.first_name || ' ' || u.last_name AS inviter_name
          FROM farm_invitations i JOIN enterprises e ON e.id = i.enterprise_id LEFT JOIN users u ON u.id = i.invited_by
         WHERE i.token_hash = $1`, [hash(token)]);
-    if (!r.rows.length) throw new NotFoundError('This invitation link is not valid. Ask the farm owner to send a new one.');
+    if (!r.rows.length) throw new NotFoundError('This invitation link is not valid. Ask the farm owner to send a new one.', undefined, 'INV_LINK_INVALID');
     return r.rows[0];
   }
 
-  private statusProblem(inv: any): string | null {
+  private statusProblem(inv: any): { code: string; message: string } | null {
     switch (inv.status) {
       case 'pending': return null;
-      case 'accepted': return 'This invitation was already accepted.';
-      case 'declined': return 'This invitation was declined.';
-      case 'revoked': return 'The farm owner cancelled this invitation. Ask them to send a new one if you still need access.';
-      default: return 'This invitation has expired (they last 7 days). Ask the farm owner to send a new one.';
+      case 'accepted': return { code: 'INV_ACCEPTED', message: 'This invitation was already accepted.' };
+      case 'declined': return { code: 'INV_DECLINED', message: 'This invitation was declined.' };
+      case 'revoked': return { code: 'INV_REVOKED', message: 'The farm owner cancelled this invitation. Ask them to send a new one if you still need access.' };
+      default: return { code: 'INV_EXPIRED', message: 'This invitation has expired (they last 7 days). Ask the farm owner to send a new one.' };
     }
   }
 
@@ -228,7 +228,7 @@ class FarmInvitationService {
     const account = await this.findAccount(inv.invitee_phone, inv.invitee_email);
     return {
       farmName: inv.farm_name, role: inv.role, inviterName: inv.inviter_name || null, inviteeName: inv.invitee_name || null,
-      status: inv.status, problem: this.statusProblem(inv),
+      status: inv.status, problem: this.statusProblem(inv)?.message ?? null, problemCode: this.statusProblem(inv)?.code ?? null,
       hasAccount: !!account, sentTo: inv.invitee_phone ? maskPhone(inv.invitee_phone) : inv.invitee_email,
       byPhone: !!inv.invitee_phone, byEmail: !!inv.invitee_email && !isPlaceholderEmail(inv.invitee_email), expiresAt: new Date(inv.expires_at).toISOString(),
     };
@@ -253,7 +253,7 @@ class FarmInvitationService {
     const matches = !!u && ((inv.invitee_phone && u.phone_e164 === inv.invitee_phone) || (inv.invitee_email && u.email === inv.invitee_email));
     if (!matches) {
       const target = inv.invitee_phone ? maskPhone(inv.invitee_phone) : inv.invitee_email;
-      throw new ForbiddenError(`This invitation was sent to ${target}. Sign in with that mobile number or email to answer it.`);
+      throw new ForbiddenError(`This invitation was sent to ${target}. Sign in with that mobile number or email to answer it.`, 'INVITE_OTHER_PERSON', { target: String(target) });
     }
   }
 
@@ -264,7 +264,7 @@ class FarmInvitationService {
       `SELECT i.*, e.name AS farm_name, u.first_name || ' ' || u.last_name AS inviter_name
          FROM farm_invitations i JOIN enterprises e ON e.id = i.enterprise_id LEFT JOIN users u ON u.id = i.invited_by
         WHERE i.id = $1`, [invitationId]);
-    if (!r.rows.length) throw new NotFoundError('That invitation was not found. It may have been cancelled.');
+    if (!r.rows.length) throw new NotFoundError('That invitation was not found. It may have been cancelled.', undefined, 'INV_NOT_FOUND');
     return r.rows[0];
   }
 
@@ -282,7 +282,7 @@ class FarmInvitationService {
 
   private async acceptInvitation(inv: any, userId: string) {
     const problem = this.statusProblem(inv);
-    if (problem) throw new ValidationError(problem);
+    if (problem) throw new ValidationError(problem.message, undefined, problem.code);
     await this.assertForMe(inv, userId);
     await EnterpriseService.addMember(inv.enterprise_id, userId, inv.role); // also gives them the farm workspace
     await database.query(`UPDATE farm_invitations SET status = 'accepted', accepted_by = $2, decided_at = NOW(), updated_at = NOW() WHERE id = $1`, [inv.id, userId]);
@@ -296,7 +296,7 @@ class FarmInvitationService {
 
   private async declineInvitation(inv: any, userId: string) {
     const problem = this.statusProblem(inv);
-    if (problem) throw new ValidationError(problem);
+    if (problem) throw new ValidationError(problem.message, undefined, problem.code);
     await this.assertForMe(inv, userId);
     await database.query(`UPDATE farm_invitations SET status = 'declined', decided_at = NOW(), updated_at = NOW() WHERE id = $1`, [inv.id]);
     await this.tell(inv, userId, 'declined');
@@ -322,9 +322,9 @@ class FarmInvitationService {
   async registerFromInvite(token: string, input: { firstName: string; lastName: string; password: string; email?: string }) {
     const inv = await this.byToken(token);
     const problem = this.statusProblem(inv);
-    if (problem) throw new ValidationError(problem);
+    if (problem) throw new ValidationError(problem.message, undefined, problem.code);
     const existing = await this.findAccount(inv.invitee_phone, inv.invitee_email);
-    if (existing) throw new ConflictError('There is already an account for this mobile number or email. Sign in to answer the invitation.');
+    if (existing) throw new ConflictError('There is already an account for this mobile number or email. Sign in to answer the invitation.', undefined, 'INV_ACCOUNT_EXISTS');
 
     const realEmail = lower(input.email) || (inv.invitee_email && !isPlaceholderEmail(inv.invitee_email) ? inv.invitee_email : null);
     const email = realEmail || `m${(inv.invitee_phone || '').replace(/\D/g, '')}@${PHONE_ONLY_EMAIL_DOMAIN}`;

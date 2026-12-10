@@ -1,4 +1,5 @@
 import database from '../utils/database';
+import { grantingConsultationSql, askedBookingSql, VET_ACCESS_DAYS } from './vetClientRule';
 import { ForbiddenError, ValidationError } from '../utils/errors';
 
 /**
@@ -55,27 +56,27 @@ export function roleCan(role: FarmRole | null, action: FarmAction): boolean {
 }
 
 /** What a refusal says, in words the person can act on (what, why, next step). */
-function refusalFor(role: FarmRole, action: FarmAction): string {
+function refusalFor(role: FarmRole, action: FarmAction): { message: string; code: string } {
   const who = ROLE_WORDS[role];
   switch (action) {
     case 'record':
     case 'clinical':
-      return `Your role on this farm (${who}) lets you see it but not add or change anything. Ask the farm owner or a manager if you need to.`;
+      return { code: 'FARM_ROLE_RECORD', message: `Your role on this farm (${who}) lets you see it but not add or change anything. Ask the farm owner or a manager if you need to.` };
     case 'manage_farm':
-      return `Your role on this farm (${who}) does not include changing the farm's settings. Ask the farm owner or a manager.`;
+      return { code: 'FARM_ROLE_MANAGE_FARM', message: `Your role on this farm (${who}) does not include changing the farm's settings. Ask the farm owner or a manager.` };
     case 'manage_team':
-      return `Your role on this farm (${who}) does not include adding or removing people. Ask the farm owner or a manager.`;
+      return { code: 'FARM_ROLE_MANAGE_TEAM', message: `Your role on this farm (${who}) does not include adding or removing people. Ask the farm owner or a manager.` };
     case 'change_roles':
-      return 'Only the farm owner can change a person\'s role or make someone a manager.';
+      return { code: 'FARM_ROLE_CHANGE_ROLES', message: 'Only the farm owner can change a person\'s role or make someone a manager.' };
     default:
-      return NO_ACCESS_MESSAGE;
+      return { code: 'FARM_NO_ACCESS', message: NO_ACCESS_MESSAGE };
   }
 }
 
 export interface Actor { userId: string; role?: string }
 
 /** How long after an appointment is completed the booked vet may still read that animal's farm records. */
-export const VET_ACCESS_DAYS = 30;
+export { VET_ACCESS_DAYS };
 
 export const VET_NOT_BOOKED_MESSAGE =
   'Farm records are shared only with the vet who is booked for an appointment about this animal or group (and for 30 days after it ends). Ask the farm owner to book you for it.'; // keep the 30 in step with VET_ACCESS_DAYS
@@ -102,8 +103,11 @@ class FarmAccessService {
   async assert(enterpriseId: string, actor: Actor, action: FarmAction): Promise<FarmRole | null> {
     if (actor.role === 'admin') return null;
     const role = await this.roleOf(enterpriseId, actor.userId);
-    if (!role) throw new ForbiddenError(NO_ACCESS_MESSAGE);
-    if (!roleCan(role, action)) throw new ForbiddenError(refusalFor(role, action));
+    if (!role) throw new ForbiddenError(NO_ACCESS_MESSAGE, 'FARM_NO_ACCESS');
+    if (!roleCan(role, action)) {
+      const refusal = refusalFor(role, action);
+      throw new ForbiddenError(refusal.message, refusal.code, { role });
+    }
     return role;
   }
 
@@ -115,27 +119,83 @@ class FarmAccessService {
 
   /**
    * A consulting vet - NOT a farm member - may READ the farm records of one animal or one group while they
-   * hold an appointment for it: a confirmed (or rescheduled) booking or a live consultation, and for
+   * hold an appointment for it: a confirmed booking or a live consultation, and for
    * 30 days after it was completed. Only that animal / group; never the farm, its team or its finances.
-   * Pending (not yet confirmed), cancelled, missed and no-show appointments give no access.
+   * Pending (not yet confirmed), cancelled, missed, moved (rescheduled / referred) and no-show appointments give no access.
    */
   async consultingVetMayRead(vetUserId: string, subject: { animalId?: string | null; groupId?: string | null }): Promise<boolean> {
     if (!subject.animalId && !subject.groupId) return false;
     const r = await database.query(
       `SELECT 1 WHERE
          EXISTS (SELECT 1 FROM bookings b
-                  WHERE b.veterinarian_id = $1
+                  WHERE b.veterinarian_id = $1 AND ${askedBookingSql('b')}
                     AND (($2::uuid IS NOT NULL AND b.animal_id = $2::uuid) OR ($3::uuid IS NOT NULL AND b.group_id = $3::uuid))
-                    AND (b.status IN ('confirmed', 'rescheduled')
+                    AND (b.status = 'confirmed'
                          OR (b.status = 'completed' AND b.updated_at >= NOW() - ($4::int * INTERVAL '1 day'))))
          OR EXISTS (SELECT 1 FROM consultations c
                      WHERE c.veterinarian_id = $1
                        AND (($2::uuid IS NOT NULL AND c.animal_id = $2::uuid) OR ($3::uuid IS NOT NULL AND c.group_id = $3::uuid))
+                       AND ${grantingConsultationSql('c')}
                        AND (c.status IN ('confirmed', 'scheduled', 'in_progress')
                             OR (c.status = 'completed' AND c.completed_at >= NOW() - ($4::int * INTERVAL '1 day'))))`,
       [vetUserId, subject.animalId || null, subject.groupId || null, VET_ACCESS_DAYS]
     );
     return r.rows.length > 0;
+  }
+
+  /** A vet may write a prescription for a group they are booked for, or one on a farm where they are the farm vet (or the owner). */
+  async vetMayPrescribeForGroup(vetUserId: string, groupId: string): Promise<boolean> {
+    const g = await database.query('SELECT enterprise_id FROM animal_groups WHERE id = $1', [groupId]);
+    const role = g.rows[0]?.enterprise_id ? await this.roleOf(g.rows[0].enterprise_id, vetUserId) : null;
+    if (role === 'farm_vet' || role === 'owner') return true;
+    return this.consultingVetMayRead(vetUserId, { groupId });
+  }
+
+  /**
+   * The herds and flocks a vet is connected to: every group of a farm whose team they are on, plus single groups they hold
+   * an appointment for (the same window as consultingVetMayRead - keep the two WHERE clauses in step). Nothing else.
+   */
+  async listVetGroups(vetUserId: string): Promise<{ groups: any[]; managesFarm: boolean }> {
+    const r = await database.query(
+      `WITH team AS (
+         SELECT e.id AS enterprise_id, CASE WHEN e.owner_id = $1 THEN 'owner' ELSE em.role END AS farm_role
+           FROM enterprises e
+           LEFT JOIN enterprise_members em ON em.enterprise_id = e.id AND em.user_id = $1 AND em.is_active = true
+          WHERE e.is_active = true AND (e.owner_id = $1 OR em.user_id IS NOT NULL)
+       ), booked AS (
+         SELECT b.group_id FROM bookings b
+          WHERE b.veterinarian_id = $1 AND b.group_id IS NOT NULL AND ${askedBookingSql('b')}
+            AND (b.status = 'confirmed'
+                 OR (b.status = 'completed' AND b.updated_at >= NOW() - ($2::int * INTERVAL '1 day')))
+         UNION
+         SELECT c.group_id FROM consultations c
+          WHERE c.veterinarian_id = $1 AND c.group_id IS NOT NULL
+            AND ${grantingConsultationSql('c')}
+            AND (c.status IN ('confirmed', 'scheduled', 'in_progress')
+                 OR (c.status = 'completed' AND c.completed_at >= NOW() - ($2::int * INTERVAL '1 day')))
+       )
+       SELECT g.id, g.name, g.species, g.breed, g.group_type AS "groupType", g.management_mode AS "managementMode",
+              g.current_count AS "currentCount", g.target_count AS "targetCount", g.color_code AS "colorCode",
+              g.enterprise_id AS "enterpriseId", e.name AS "enterpriseName", t.farm_role AS "farmRole",
+              EXISTS (SELECT 1 FROM booked k WHERE k.group_id = g.id) AS "hasAppointment"
+         FROM animal_groups g
+         JOIN enterprises e ON e.id = g.enterprise_id
+         LEFT JOIN team t ON t.enterprise_id = g.enterprise_id
+        WHERE g.is_active = true AND (t.enterprise_id IS NOT NULL OR EXISTS (SELECT 1 FROM booked k WHERE k.group_id = g.id))
+        ORDER BY e.name, g.name
+        LIMIT 500`,
+      [vetUserId, VET_ACCESS_DAYS]
+    );
+    const managed = await database.query(
+      `SELECT 1 FROM enterprises e
+        WHERE e.is_active = true AND (e.owner_id = $1 OR EXISTS (SELECT 1 FROM enterprise_members em
+          WHERE em.enterprise_id = e.id AND em.user_id = $1 AND em.is_active = true AND em.role IN ('owner', 'manager'))) LIMIT 1`,
+      [vetUserId]
+    );
+    return {
+      groups: r.rows.map((g: any) => ({ ...g, mayPrescribe: g.hasAppointment || g.farmRole === 'farm_vet' || g.farmRole === 'owner' })),
+      managesFarm: managed.rows.length > 0,
+    };
   }
 
   /** The action a plain HTTP method needs: looking is 'read'; anything else changes something (not for a viewer). */
@@ -156,21 +216,21 @@ class FarmAccessService {
   ): void {
     const actor: FarmRole = actorRole ?? 'owner';
     if (change.newRole !== undefined && change.newRole !== null && !isFarmRole(change.newRole)) {
-      throw new ValidationError('That is not a role on this farm. Choose owner, manager, supervisor, worker, farm vet or viewer.');
+      throw new ValidationError('That is not a role on this farm. Choose owner, manager, supervisor, worker, farm vet or viewer.', undefined, 'FMG_UNKNOWN_ROLE');
     }
     if (change.newRole === 'owner') {
-      throw new ForbiddenError('A farm has one owner. To hand the farm to someone else, transfer ownership instead.');
+      throw new ForbiddenError('A farm has one owner. To hand the farm to someone else, transfer ownership instead.', 'FARM_ONE_OWNER');
     }
     if (change.targetRole === 'owner') {
-      throw new ForbiddenError("The farm owner's place on the team cannot be changed or removed here.");
+      throw new ForbiddenError("The farm owner's place on the team cannot be changed or removed here.", 'FARM_OWNER_SEAT_FIXED');
     }
     if (actor === 'owner') return;
-    if (!roleCan(actor, 'manage_team')) throw new ForbiddenError(refusalFor(actor, 'manage_team'));
-    if (change.kind === 'change_role') throw new ForbiddenError(refusalFor(actor, 'change_roles'));
+    if (!roleCan(actor, 'manage_team')) { const r = refusalFor(actor, 'manage_team'); throw new ForbiddenError(r.message, r.code, { role: actor }); }
+    if (change.kind === 'change_role') { const r = refusalFor(actor, 'change_roles'); throw new ForbiddenError(r.message, r.code, { role: actor }); }
     // A manager adds or removes only the people below them.
     const concerned = change.kind === 'add' ? (change.newRole as FarmRole | null | undefined) : change.targetRole;
     if (!concerned || !MANAGER_MAY_HANDLE.includes(concerned)) {
-      throw new ForbiddenError('Managers can add and remove supervisors, workers, viewers and farm vets. Only the farm owner can add or remove a manager.');
+      throw new ForbiddenError('Managers can add and remove supervisors, workers, viewers and farm vets. Only the farm owner can add or remove a manager.', 'FARM_MANAGER_LIMITS');
     }
   }
 }

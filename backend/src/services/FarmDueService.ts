@@ -42,17 +42,17 @@ class FarmDueService {
   async listForFarm(enterpriseId: string): Promise<DueItem[]> {
 
     const births = await database.query(
-      `SELECT a.id, a.name, a.expected_due_date::text AS due, (a.expected_due_date - CURRENT_DATE) AS in_days
+      `SELECT a.id, a.name, a.expected_due_date::text AS due, (a.expected_due_date - app_today()) AS in_days
          FROM animals a
         WHERE a.enterprise_id = $1 AND a.status = 'active' AND a.breeding_status = 'pregnant'
-          AND a.expected_due_date IS NOT NULL AND a.expected_due_date <= CURRENT_DATE + $2::int
+          AND a.expected_due_date IS NOT NULL AND a.expected_due_date <= app_today() + $2::int
         ORDER BY a.expected_due_date`,
       [enterpriseId, BIRTH_WINDOW_DAYS]
     );
 
     // The latest dose of each vaccine per animal: an older dose's next-due date is superseded.
     const vaccinations = await database.query(
-      `SELECT a.id, a.name, v.vaccine_name, v.next_due_date::text AS due, (v.next_due_date - CURRENT_DATE) AS in_days
+      `SELECT a.id, a.name, v.vaccine_name, v.next_due_date::text AS due, (v.next_due_date - app_today()) AS in_days
          FROM animals a
          JOIN LATERAL (
            SELECT DISTINCT ON (vaccine_name) vaccine_name, next_due_date
@@ -60,7 +60,7 @@ class FarmDueService {
             ORDER BY vaccine_name, date_administered DESC, created_at DESC
          ) v ON true
         WHERE a.enterprise_id = $1 AND a.status = 'active'
-          AND v.next_due_date IS NOT NULL AND v.next_due_date <= CURRENT_DATE + $2::int
+          AND v.next_due_date IS NOT NULL AND v.next_due_date <= app_today() + $2::int
         ORDER BY v.next_due_date`,
       [enterpriseId, VACCINATION_WINDOW_DAYS]
     );

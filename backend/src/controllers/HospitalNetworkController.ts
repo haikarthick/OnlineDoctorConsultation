@@ -12,7 +12,7 @@ class HospitalNetworkController {
   // ─── Network CRUD ─────────────────────────────────────────────
   async createNetwork(req: AuthRequest, res: Response): Promise<void> {
     const { name } = req.body;
-    if (!name) throw new ValidationError('Network name is required');
+    if (!name) throw new ValidationError('Network name is required', undefined, 'GEN_MISSING');
     const network = await HospitalNetworkService.createNetwork(req.body, req.userId!);
     res.status(201).json({ success: true, data: network });
   }
@@ -50,7 +50,7 @@ class HospitalNetworkController {
   }
 
   async approveNetwork(req: AuthRequest, res: Response): Promise<void> {
-    if (req.userRole !== 'admin') throw new ForbiddenError('Only admins can approve hospital networks');
+    if (req.userRole !== 'admin') throw new ForbiddenError('Only admins can approve hospital networks', 'NET_APPROVE_ADMIN');
     await HospitalNetworkService.approveNetwork(req.params.id, req.userId!);
     // Notify network creator
     try {
@@ -84,7 +84,7 @@ class HospitalNetworkController {
   async addNetworkMember(req: AuthRequest, res: Response): Promise<void> {
     await this.ensureNetworkAccess(req.params.id, req.userId!, req.userRole!, 'addRemoveMembers');
     const { userId, networkRole, hospitalId, notes, validUntil } = req.body;
-    if (!userId || !networkRole) throw new ValidationError('userId and networkRole are required');
+    if (!userId || !networkRole) throw new ValidationError('userId and networkRole are required', undefined, 'GEN_MISSING');
     await HospitalNetworkService.addNetworkMember(req.params.id, userId, networkRole, hospitalId, req.userId!, validUntil);
     // Notify added member
     try {
@@ -177,8 +177,8 @@ class HospitalNetworkController {
   // ─── Patient Consent ──────────────────────────────────────────
   async createConsent(req: AuthRequest, res: Response): Promise<void> {
     const { animalId, consentScope } = req.body;
-    if (!animalId || !consentScope) throw new ValidationError('animalId and consentScope are required');
-    const consent = await HospitalNetworkService.createConsent(req.body, req.userId!);
+    if (!animalId || !consentScope) throw new ValidationError('animalId and consentScope are required', undefined, 'GEN_MISSING');
+    const consent = await HospitalNetworkService.createConsent(req.body, req.userId!, req.userRole === 'admin');
     res.status(201).json({ success: true, data: consent });
   }
 
@@ -196,7 +196,7 @@ class HospitalNetworkController {
   // ─── Network Referrals ────────────────────────────────────────
 
   async createNetworkReferral(req: AuthRequest, res: Response): Promise<void> {
-    const data = { ...req.body, createdBy: req.userId!, fromVetId: req.userId! };
+    const data = { ...req.body, createdBy: req.userId!, createdByRole: req.userRole, fromVetId: req.userId! };
     const referral = await HospitalNetworkService.createNetworkReferral(data);
     // Notify directors of the receiving hospital
     try {
@@ -231,7 +231,7 @@ class HospitalNetworkController {
 
   async listNetworkReferrals(req: AuthRequest, res: Response): Promise<void> {
     const { networkId, hospitalId, direction, animalId, status, page, limit } = req.query;
-    if (!networkId) throw new ValidationError('networkId is required');
+    if (!networkId) throw new ValidationError('networkId is required', undefined, 'GEN_MISSING');
     await this.ensureNetworkAccess(networkId as string, req.userId!, req.userRole!, 'interHospitalReferrals');
     const result = await HospitalNetworkService.listNetworkReferrals({
       networkId: networkId as string,
@@ -277,17 +277,17 @@ class HospitalNetworkController {
     if (Array.isArray(actionOrRoles)) {
       // Legacy path: some callers still pass a hardcoded role list instead of a matrix action.
       const result = await resolveNetworkAccess(networkId, userId, userRole);
-      if (!result.allowed) throw new NotFoundError('Network', networkId);
+      if (!result.allowed) throw new NotFoundError('Network', networkId, 'HSP_NETWORK_NOT_FOUND');
       if (!actionOrRoles.includes(result.networkRole)) {
-        throw new ForbiddenError('Insufficient role for this action');
+        throw new ForbiddenError('Insufficient role for this action', 'ROLE_INSUFFICIENT');
       }
       return;
     }
 
     const result = await resolveNetworkAccess(networkId, userId, userRole, actionOrRoles);
     if (!result.allowed) {
-      if (result.reason === 'not_member') throw new NotFoundError('Network', networkId);
-      throw new ForbiddenError('Insufficient role for this action');
+      if (result.reason === 'not_member') throw new NotFoundError('Network', networkId, 'HSP_NETWORK_NOT_FOUND');
+      throw new ForbiddenError('Insufficient role for this action', 'ROLE_INSUFFICIENT');
     }
   }
 }

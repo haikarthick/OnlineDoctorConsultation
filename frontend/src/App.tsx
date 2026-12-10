@@ -1,4 +1,5 @@
 import WithdrawalConfirmHost from './components/treatments/WithdrawalConfirmHost'
+import OutboxSender from './components/OutboxSender'
 import React, { Suspense, lazy, useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation, useParams } from 'react-router-dom'
@@ -15,6 +16,7 @@ import { SocketProvider } from './context/SocketContext'
 import { Layout } from './components/Layout'
 import FloatingChatWidget from './components/FloatingChatWidget'
 import FloatingLanguageSelector from './components/FloatingLanguageSelector'
+import PublicBatch from './pages/PublicBatch'
 import { PWAPrompt } from './components/PWAPrompt'
 import ErrorAutoScroll from './components/ErrorAutoScroll'
 // Eagerly loaded public pages (needed at first paint)
@@ -79,6 +81,7 @@ const SmsSettings = lazy(() => import('./pages/admin/SmsSettings'))
 // Animal nutrition (docs/NUTRITION_PLAN.md)
 const Nutrition = lazy(() => import('./pages/nutrition/Nutrition'))
 const NutritionAdmin = lazy(() => import('./pages/admin/NutritionAdmin'))
+const FarmAdviceAdmin = lazy(() => import('./pages/admin/FarmAdviceAdmin'))
 const NotFound = lazy(() => import('./pages/NotFound'))
 
 /** An address the app has no page for: say so (inside the app shell when signed in), never redirect silently. */
@@ -171,6 +174,7 @@ function AppLayout({ children }: { children: React.ReactNode }) {
     <Layout currentPath={location.pathname} onNavigate={handleNavigate}>
       <ErrorAutoScroll />
       <WithdrawalConfirmHost />
+      <OutboxSender />
       <Suspense fallback={null}>
         <PendingPolicyModal />
       </Suspense>
@@ -283,6 +287,7 @@ function AppRoutes() {
       <Route path="/join-farm" element={<JoinFarm />} />
       <Route path="/browse-marketplace" element={<PublicMarketplace />} />
       <Route path="/policies/:docType" element={<PolicyPage />} />
+      <Route path="/b/:code" element={<PublicBatch />} />
       <Route path="/network/:id" element={<NetworkPublicProfile />} />
 
       {/* Protected pages (inside AppLayout) */}
@@ -386,6 +391,7 @@ function AppRoutes() {
       <Route path="/admin/vaccine-protocols" element={<RoleRoute path="/admin/vaccine-protocols"><AppLayout><RoutedPage Component={VaccineProtocolAdmin} /></AppLayout></RoleRoute>} />
       <Route path="/admin/master-data" element={<RoleRoute path="/admin/master-data"><AppLayout><RoutedPage Component={MasterDataManagement} /></AppLayout></RoleRoute>} />
       <Route path="/admin/nutrition" element={<RoleRoute path="/admin/nutrition"><AppLayout><NutritionAdmin /></AppLayout></RoleRoute>} />
+      <Route path="/admin/farm-advice" element={<RoleRoute path="/admin/farm-advice"><AppLayout><FarmAdviceAdmin /></AppLayout></RoleRoute>} />
       <Route path="/admin/certificate-settings" element={<RoleRoute path="/admin/certificate-settings"><AppLayout><RoutedPage Component={CertificateSettings} /></AppLayout></RoleRoute>} />
 
       {/* ── Hospital Workflow Module ── */}

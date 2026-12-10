@@ -142,7 +142,8 @@
       "settled": "Settled",
       "rejected": "Rejected",
       "cancelled": "Cancelled"
-    }
+    },
+    "alreadyPending": "You already have a withdrawal waiting. You can ask again once it is settled."
   },
   "walletWithdrawal": {
     "title": "Withdraw to your bank",

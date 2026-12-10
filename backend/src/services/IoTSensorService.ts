@@ -1,5 +1,14 @@
 import database from '../utils/database';
 import logger from '../utils/logger';
+import { CodedError } from '../utils/errors';
+import DeviceService, { RECORD_DEVICE_TYPES } from './farm/DeviceService';
+
+/** A device's key is never sent anywhere: only whether it has one, and when it was set. */
+function publicSensor(row: any): any {
+  if (!row) return row;
+  const { key_hash: keyHash, ...rest } = row;
+  return { ...rest, has_key: !!keyHash };
+}
 
 class IoTSensorService {
 
@@ -16,33 +25,38 @@ class IoTSensorService {
 
     params.push(Math.min(Math.max(parseInt(filters.limit) || 100, 1), 200));
     const result = await database.query(
-      `SELECT s.*, l.name as location_name, a.name as animal_name
+      `SELECT s.*, l.name as location_name, a.name as animal_name, g.name as group_name, f.feed_name
        FROM iot_sensors s
        LEFT JOIN locations l ON l.id = s.location_id
        LEFT JOIN animals a ON a.id = s.animal_id
+       LEFT JOIN animal_groups g ON g.id = s.group_id
+       LEFT JOIN feed_inventory f ON f.id = s.feed_id
        WHERE ${conds.join(' AND ')}
        ORDER BY s.created_at DESC
        LIMIT $${idx++}`,
       params
     );
-    return { items: result.rows, total: result.rowCount };
+    return { items: result.rows.map(publicSensor), total: result.rowCount };
   }
 
   async createSensor(data: any): Promise<any> {
+    await DeviceService.checkBinding({ sensor_type: data.sensorType, animal_id: data.animalId, group_id: data.groupId, feed_id: data.feedId, unit: data.unit });
+    // Only a milk meter counts up; every other device sends each reading on its own.
+    if (data.sensorType !== 'milk_meter') data = { ...data, readingKind: 'per_reading' };
     const result = await database.query(
       `INSERT INTO iot_sensors (enterprise_id, location_id, animal_id, sensor_type, sensor_name,
         serial_number, manufacturer, unit, min_threshold, max_threshold,
-        reading_interval_seconds, status, battery_level, firmware_version, metadata)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING *`,
+        reading_interval_seconds, status, battery_level, firmware_version, metadata, group_id, feed_id, reading_kind)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING *`,
       [data.enterpriseId, data.locationId || null, data.animalId || null,
        data.sensorType, data.sensorName, data.serialNumber || null,
        data.manufacturer || null, data.unit || null,
        data.minThreshold ?? null, data.maxThreshold ?? null,
        data.readingIntervalSeconds || 300, data.status || 'active',
        data.batteryLevel ?? null, data.firmwareVersion || null,
-       JSON.stringify(data.metadata || {})]
+       JSON.stringify(data.metadata || {}), data.groupId || null, data.feedId || null, data.readingKind || 'per_reading']
     );
-    return result.rows[0];
+    return publicSensor(result.rows[0]);
   }
 
   async updateSensor(id: string, data: any): Promise<any> {
@@ -53,18 +67,22 @@ class IoTSensorService {
       sensorName: 'sensor_name', sensorType: 'sensor_type', status: 'status',
       locationId: 'location_id', animalId: 'animal_id', minThreshold: 'min_threshold',
       maxThreshold: 'max_threshold', readingIntervalSeconds: 'reading_interval_seconds',
-      batteryLevel: 'battery_level', firmwareVersion: 'firmware_version'
+      batteryLevel: 'battery_level', firmwareVersion: 'firmware_version',
+      groupId: 'group_id', feedId: 'feed_id', readingKind: 'reading_kind', unit: 'unit'
     };
     for (const [k, col] of Object.entries(fields)) {
       if (data[k] !== undefined) { sets.push(`${col} = $${idx++}`); params.push(data[k]); }
     }
     if (!sets.length) return {};
+    const cur = (await database.query(`SELECT sensor_type, animal_id, group_id, feed_id, unit FROM iot_sensors WHERE id = $1`, [id])).rows[0] || {};
+    const pick = (k: string, col: string) => (data[k] !== undefined ? data[k] : cur[col]);
+    await DeviceService.checkBinding({ sensor_type: pick('sensorType', 'sensor_type'), animal_id: pick('animalId', 'animal_id'), group_id: pick('groupId', 'group_id'), feed_id: pick('feedId', 'feed_id'), unit: pick('unit', 'unit') });
     sets.push('updated_at = NOW()');
     params.push(id);
     const result = await database.query(
       `UPDATE iot_sensors SET ${sets.join(', ')} WHERE id = $${idx} RETURNING *`, params
     );
-    return result.rows[0];
+    return publicSensor(result.rows[0]);
   }
 
   async deleteSensor(id: string): Promise<void> {
@@ -82,6 +100,11 @@ class IoTSensorService {
     // Get sensor thresholds
     const sensor = await database.query(`SELECT * FROM iot_sensors WHERE id = $1`, [data.sensorId]);
     const s = sensor.rows[0];
+    if (!s) throw new CodedError(404, 'DEVICE_NOT_FOUND', 'That device is not on this farm any more. Refresh the page.');
+    // Milk and feed have one place: Daily records (typed there, or sent by the device itself).
+    if (RECORD_DEVICE_TYPES[String(s.sensor_type)]) {
+      throw new CodedError(400, 'SENSOR_READING_IN_RECORDS', 'Milk, feed and pond water temperature are written in Daily records, or sent by the device itself. Open Daily records to add or correct them.');
+    }
     let isAnomaly = false;
     let anomalyType: string | null = null;
 
@@ -101,7 +124,7 @@ class IoTSensorService {
     const result = await database.query(
       `INSERT INTO sensor_readings (sensor_id, enterprise_id, value, unit, is_anomaly, anomaly_type, metadata, recorded_at)
        VALUES ($1,$2,$3,$4,$5,$6,$7, COALESCE($8, NOW())) RETURNING *`,
-      [data.sensorId, data.enterpriseId, data.value, data.unit || s?.unit || null,
+      [data.sensorId, s.enterprise_id, data.value, data.unit || s?.unit || null,
        isAnomaly, anomalyType, JSON.stringify(data.metadata || {}), data.recordedAt || null]
     );
     return result.rows[0];
