@@ -9,6 +9,7 @@
  * reference id is returned so support can find it. Readable messages pass through unchanged.
  */
 import { NextFunction, Request, Response } from 'express';
+import { codeForPlainRefusal } from '../utils/plainRefusalCodes';
 import crypto from 'crypto';
 import logger from '../utils/logger';
 import { recordSystemError } from '../services/ErrorAlertService';
@@ -75,6 +76,11 @@ export function safeErrorResponse(req: Request, res: Response, next: NextFunctio
       }
       if (res.statusCode >= 400 && body && typeof body.message === 'string' && isTechnicalMessage(body.message)) {
         return originalJson({ ...body, message: plainMessageFor(res.statusCode) });
+      }
+      // A plain refusal gets its code here, so the app can say it in the person's language (utils/plainRefusalCodes).
+      if (body && typeof body === 'object' && !body.code && !(err && typeof err === 'object' && err.code)) {
+        const code = codeForPlainRefusal(res.statusCode, msg ?? body.message) ?? codeForPlainRefusal(res.statusCode, body.message);
+        if (code) return originalJson(err && typeof err === 'object' ? { ...body, error: { ...err, code } } : { ...body, code });
       }
     } catch { /* never let the net itself break a response */ }
     return originalJson(body);

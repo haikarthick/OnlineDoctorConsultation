@@ -1,4 +1,5 @@
 import React from 'react'
+import { useFormErrors, FormField, required, notBefore, type FormSchema } from '../../forms'
 
 export interface ComplianceExportModalProps {
   complianceFrom: string
@@ -16,6 +17,13 @@ const ComplianceExportModal: React.FC<ComplianceExportModalProps> = ({
   complianceFrom, setComplianceFrom, complianceTo, setComplianceTo,
   complianceGenerating, complianceError, onClose, onExport, t,
 }) => {
+  const fromLabel = t('complianceExport.exportFrom')
+  const toLabel = t('complianceExport.exportTo')
+  const schema: FormSchema = {
+    from: { label: fromLabel, rules: [required(fromLabel)] },
+    to: { label: toLabel, rules: [required(toLabel), notBefore('from')] },
+  }
+  const form = useFormErrors(schema, { from: complianceFrom, to: complianceTo })
   return (
     <div className="hn-modal-overlay" onClick={onClose}>
       <div className="hn-modal si-197ba518" onClick={e => e.stopPropagation()}>
@@ -26,14 +34,12 @@ const ComplianceExportModal: React.FC<ComplianceExportModalProps> = ({
         <div className="hn-modal-body">
           {complianceError && <div className="module-alert error">{complianceError}</div>}
           <div className="module-form-row">
-            <div className="module-form-group">
-              <label className="module-label">{t('complianceExport.exportFrom')} <span className="hn-required">*</span></label>
-              <input type="date" className="module-input" value={complianceFrom} onChange={e => setComplianceFrom(e.target.value)} />
-            </div>
-            <div className="module-form-group">
-              <label className="module-label">{t('complianceExport.exportTo')} <span className="hn-required">*</span></label>
-              <input type="date" className="module-input" value={complianceTo} onChange={e => setComplianceTo(e.target.value)} />
-            </div>
+            <FormField form={form} name="from" groupClass="module-form-group" labelClassName="module-label" label={fromLabel} required>
+              {p => <input {...p} type="date" className="module-input" value={complianceFrom} onChange={e => setComplianceFrom(e.target.value)} />}
+            </FormField>
+            <FormField form={form} name="to" groupClass="module-form-group" labelClassName="module-label" label={toLabel} required>
+              {p => <input {...p} type="date" className="module-input" value={complianceTo} onChange={e => setComplianceTo(e.target.value)} />}
+            </FormField>
           </div>
         </div>
         <div className="hn-modal-actions">
@@ -41,8 +47,8 @@ const ComplianceExportModal: React.FC<ComplianceExportModalProps> = ({
           <button
             type="button"
             className="module-btn primary"
-            disabled={!complianceFrom || !complianceTo || complianceGenerating}
-            onClick={onExport}
+            disabled={complianceGenerating}
+            onClick={() => { if (form.validate()) onExport() }}
           >
             {complianceGenerating ? `⏳ ${t('complianceExport.generating')}` : `⬇️ ${t('complianceExport.downloadReport')}`}
           </button>

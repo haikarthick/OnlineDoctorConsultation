@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import apiService from '../services/api'
+import { useFormErrors, FormField, ticked, type FormSchema } from '../forms'
 import { useAuth } from '../context/AuthContext'
 
 /**
@@ -16,6 +17,8 @@ export default function PendingPolicyModal() {
   const [contents, setContents] = useState<Record<string, string>>({})
   const [agreed, setAgreed] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const agreeSchema: FormSchema = { agree: { label: t('policyModal.agreeCheckbox'), rules: [ticked('register.validation.acceptTermsRequired')] } }
+  const agreeForm = useFormErrors(agreeSchema, { agree: String(agreed) })
 
   useEffect(() => {
     if (!isAuthenticated) { setPending([]); return }
@@ -85,15 +88,14 @@ export default function PendingPolicyModal() {
         </div>
 
         <div style={{ padding: '14px 24px 24px', borderTop: '1px solid #f1f5f9' }}>
-          <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, marginBottom: 14, cursor: 'pointer', fontSize: 14 }}>
-            <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} style={{ marginTop: 3 }} />
-            <span>{t('policyModal.agreeCheckbox')}</span>
-          </label>
+          <FormField form={agreeForm} name="agree" variant="check" label={t('policyModal.agreeCheckbox')} required>
+            {p => <input {...p} type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />}
+          </FormField>
           <button
             className="btn btn-primary"
             style={{ width: '100%' }}
-            disabled={!agreed || submitting}
-            onClick={handleAccept}
+            disabled={submitting}
+            onClick={() => { if (agreeForm.validate()) handleAccept() }}
           >
             {submitting ? t('common.loading') : t('policyModal.agreeButton')}
           </button>

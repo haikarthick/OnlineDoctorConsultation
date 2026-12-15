@@ -10,7 +10,7 @@ import { useFarmOutbox } from '../../hooks/useFarmOutbox'
 import type { SelfTreatmentPayload } from '../../services/api/modules/treatments'
 
 interface UnderRow { animalId: string | null; groupId: string | null; name: string; what: 'milk' | 'meat'; until: string; inDays: number; medicine: string; source: 'prescription' | 'self'; sourceId: string }
-interface HistoryRow { source: 'prescription' | 'self'; sourceId: string; medicine: string; kind: string; startedOn: string; lastDose: string; milkUntil: string | null; meatUntil: string | null; name: string; treatmentDays: number; boughtOn?: string | null }
+interface HistoryRow { source: 'prescription' | 'self'; sourceId: string; medicine: string; kind: string; startedOn: string; lastDose: string; milkUntil: string | null; meatUntil: string | null; name: string; treatmentDays: number; boughtOn?: string | null; labelDaysMissing?: boolean }
 
 interface Props {
   farmId: string
@@ -107,6 +107,7 @@ export const TreatmentsCard: React.FC<Props> = ({ farmId, subjects, onQueued }) 
                     {h.milkUntil ? ` · ${t('withdrawal.milkThrough', { date: date(h.milkUntil) })}` : ''}
                     {h.meatUntil ? ` · ${t('withdrawal.meatThrough', { date: date(h.meatUntil) })}` : ''}
                     {h.boughtOn ? ` · ${t('withdrawal.boughtOn', { date: date(h.boughtOn) })}` : ''}
+                    {h.labelDaysMissing ? ` · ${t('withdrawal.labelDaysMissing')}` : ''}
                   </p>
                 </div>
               </li>

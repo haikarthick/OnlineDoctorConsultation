@@ -55,8 +55,8 @@ class GroomingProviderService {
   /** Require a role at least `manager` (owner/manager) for management actions. */
   private async requireManage(userId: string, providerId: string): Promise<ProviderRole> {
     const role = await this.resolveProviderAccess(userId, providerId);
-    if (!role) throw new NotFoundError('GroomingProvider', providerId);
-    if (role === 'staff') throw new ForbiddenError('Manager or owner access required');
+    if (!role) throw new NotFoundError('GroomingProvider', providerId, 'GR_PROVIDER_NOT_FOUND');
+    if (role === 'staff') throw new ForbiddenError('Manager or owner access required', 'GROOMING_MANAGER_ONLY');
     return role;
   }
 
@@ -69,7 +69,7 @@ class GroomingProviderService {
     if (existing.rows.length > 0) {
       return this.getProviderById(existing.rows[0].id);
     }
-    if (!data.businessName?.trim()) throw new ValidationError('businessName is required');
+    if (!data.businessName?.trim()) throw new ValidationError('businessName is required', undefined, 'GEN_MISSING');
     let slug = slugify(data.businessName);
     // ensure unique slug
     const clash = await database.query(`SELECT 1 FROM grooming_providers WHERE slug = $1`, [slug]);
@@ -116,7 +116,7 @@ class GroomingProviderService {
 
   async getProviderById(providerId: string): Promise<any> {
     const r = await database.query(`SELECT ${PROVIDER_SELECT} FROM grooming_providers gp WHERE gp.id = $1`, [providerId]);
-    if (r.rows.length === 0) throw new NotFoundError('GroomingProvider', providerId);
+    if (r.rows.length === 0) throw new NotFoundError('GroomingProvider', providerId, 'GR_PROVIDER_NOT_FOUND');
     return r.rows[0];
   }
 
@@ -171,7 +171,7 @@ class GroomingProviderService {
   }
   async addLocation(userId: string, providerId: string, data: any): Promise<any> {
     await this.requireManage(userId, providerId);
-    if (!data.name?.trim()) throw new ValidationError('Location name is required');
+    if (!data.name?.trim()) throw new ValidationError('Location name is required', undefined, 'GEN_MISSING');
     const r = await database.query(
       `INSERT INTO grooming_locations
          (provider_id, name, location_type, address, city, state, postal_code, gps_latitude, gps_longitude, service_radius_km)
@@ -195,7 +195,7 @@ class GroomingProviderService {
   }
   async addResource(userId: string, providerId: string, data: any): Promise<any> {
     await this.requireManage(userId, providerId);
-    if (!data.name?.trim()) throw new ValidationError('Resource name is required');
+    if (!data.name?.trim()) throw new ValidationError('Resource name is required', undefined, 'GEN_MISSING');
     const r = await database.query(
       `INSERT INTO grooming_resources (provider_id, location_id, name, resource_type)
        VALUES ($1,$2,$3,$4) RETURNING id`,
@@ -222,7 +222,7 @@ class GroomingProviderService {
   }
   async addService(userId: string, providerId: string, data: any): Promise<any> {
     await this.requireManage(userId, providerId);
-    if (!data.name?.trim()) throw new ValidationError('Service name is required');
+    if (!data.name?.trim()) throw new ValidationError('Service name is required', undefined, 'GEN_MISSING');
     const r = await database.query(
       `INSERT INTO grooming_services
          (provider_id, category_id, name, description, service_kind, base_price, currency, duration_minutes,
@@ -275,9 +275,9 @@ class GroomingProviderService {
   /** Add an existing platform user (by email) as staff/manager, and grant them the groomer role. */
   async addStaffByEmail(userId: string, providerId: string, email: string, role: ProviderRole, invitedBy: string): Promise<any> {
     await this.requireManage(userId, providerId);
-    if (role === 'owner') throw new ValidationError('Cannot assign owner role');
+    if (role === 'owner') throw new ValidationError('Cannot assign owner role', undefined, 'GR_NO_OWNER_ROLE');
     const u = await database.query(`SELECT id FROM users WHERE email = $1`, [email.trim().toLowerCase()]);
-    if (u.rows.length === 0) throw new NotFoundError('User', email);
+    if (u.rows.length === 0) throw new NotFoundError('User', email, 'GR_USER_NOT_FOUND');
     const staffUserId = u.rows[0].id;
     await database.query(
       `INSERT INTO grooming_provider_staff (provider_id, user_id, provider_role, invited_by, is_active)
@@ -318,7 +318,7 @@ class GroomingProviderService {
   }
   async getPublicProvider(providerId: string): Promise<any> {
     const p = await this.getProviderById(providerId);
-    if (p.verificationStatus !== 'verified' || p.isPaused) throw new NotFoundError('GroomingProvider', providerId);
+    if (p.verificationStatus !== 'verified' || p.isPaused) throw new NotFoundError('GroomingProvider', providerId, 'GR_PROVIDER_NOT_FOUND');
     const services = await this.listServices(providerId, { activeOnly: true });
     const locations = await this.listLocations(providerId);
     return { ...p, services, locations };
@@ -336,7 +336,7 @@ class GroomingProviderService {
     const r = await database.query(
       `UPDATE grooming_providers SET verification_status = 'verified', verified_by = $2, verified_at = NOW(),
               rejection_reason = NULL, updated_at = NOW() WHERE id = $1 RETURNING id`, [providerId, adminId]);
-    if (r.rows.length === 0) throw new NotFoundError('GroomingProvider', providerId);
+    if (r.rows.length === 0) throw new NotFoundError('GroomingProvider', providerId, 'GR_PROVIDER_NOT_FOUND');
 
     // A verified provider with no working hours is bookable on zero days, so it would look
     // permanently closed to every customer until someone found the schedule screen - the most
@@ -351,18 +351,18 @@ class GroomingProviderService {
     return this.getProviderById(providerId);
   }
   async adminReject(providerId: string, adminId: string, reason: string): Promise<any> {
-    if (!reason?.trim()) throw new ValidationError('Rejection reason is required');
+    if (!reason?.trim()) throw new ValidationError('Rejection reason is required', undefined, 'ADM_REASON');
     const r = await database.query(
       `UPDATE grooming_providers SET verification_status = 'rejected', verified_by = $2, verified_at = NOW(),
               rejection_reason = $3, updated_at = NOW() WHERE id = $1 RETURNING id`, [providerId, adminId, reason.trim()]);
-    if (r.rows.length === 0) throw new NotFoundError('GroomingProvider', providerId);
+    if (r.rows.length === 0) throw new NotFoundError('GroomingProvider', providerId, 'GR_PROVIDER_NOT_FOUND');
     return this.getProviderById(providerId);
   }
   async adminSuspend(providerId: string, adminId: string, reason: string): Promise<any> {
     const r = await database.query(
       `UPDATE grooming_providers SET verification_status = 'suspended', rejection_reason = $3, updated_at = NOW()
        WHERE id = $1 RETURNING id`, [providerId, adminId, reason?.trim() || null]);
-    if (r.rows.length === 0) throw new NotFoundError('GroomingProvider', providerId);
+    if (r.rows.length === 0) throw new NotFoundError('GroomingProvider', providerId, 'GR_PROVIDER_NOT_FOUND');
     return this.getProviderById(providerId);
   }
 }

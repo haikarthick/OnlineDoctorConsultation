@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useSettings } from '../context/SettingsContext'
 import { useMasterData } from '../context/MasterDataContext'
 import './PrescriptionPrintView.css'
+import { RxLineWithdrawal, type RxLineWithdrawalData } from './prescription/RxLineWithdrawal'
 
 // ─── Types ────────────────────────────────────────────────────
 export interface PrescriptionMedication {
@@ -12,6 +13,8 @@ export interface PrescriptionMedication {
   duration: string
   route?: string
   instructions?: string
+  /** Treatment days and withdrawal dates worked out by the server for a food animal; absent for a pet. */
+  withdrawal?: RxLineWithdrawalData | null
 }
 
 export interface PrescriptionPrintData {
@@ -315,7 +318,7 @@ const PrescriptionPrintView: React.FC<Props> = ({ prescription: rx, template, on
                 {rx.medications.map((med, i) => (
                   <tr key={i}>
                     <td>{i + 1}</td>
-                    <td><span className="rx-med-name">{med.name}</span></td>
+                    <td><span className="rx-med-name">{med.name}</span><RxLineWithdrawal w={med.withdrawal} className="rx-withdrawal" /></td>
                     <td>{med.dosage}</td>
                     <td>{med.frequency}</td>
                     <td>{med.route || '-'}</td>

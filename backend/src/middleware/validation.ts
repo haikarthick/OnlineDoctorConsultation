@@ -20,3 +20,4 @@ export * from './validation/masterData';
 export * from './validation/grooming';
 export * from './validation/farmRecords';
 export * from './validation/nutrition';
+export * from './validation/farmData';

@@ -65,7 +65,7 @@ const PatientSearchPanel: React.FC<PatientSearchPanelProps> = ({
             </div>
             <div className="si-37f17fee">
               {(patient.animals ?? []).length === 0 ? (
-                <p className="si-921b05f1">No animals registered</p>
+                <p className="si-921b05f1">{t('hospitalNetworks.mf.noAnimals')}</p>
               ) : (
                 <div className="si-b9eb5ec7">
                   {(patient.animals ?? []).map(animal => (

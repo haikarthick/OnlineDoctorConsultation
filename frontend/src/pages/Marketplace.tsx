@@ -121,7 +121,7 @@ const Marketplace: React.FC = () => {
 
   // ── Phase 5: config (interlink/transport), reports ──
   const [mpConfig, setMpConfig] = useState<{ treasureMount: { enabled: boolean; url: string }; transport: { enabled: boolean; url: string } } | null>(null)
-  const [reportModal, setReportModal] = useState<{ listingId: string; title: string } | null>(null)
+  const [reportModal, setReportModal] = useState<{ listingId: string; title: string; hasVideo?: boolean } | null>(null)
   const [reportReason, setReportReason] = useState('')
   const [reportDetails, setReportDetails] = useState('')
   const [adminReports, setAdminReports] = useState<any[]>([])
@@ -453,9 +453,9 @@ const Marketplace: React.FC = () => {
     try { const res = await apiService.adminListMarketplaceReports(status || undefined); setAdminReports(res.data?.items || []) } catch { setAdminReports([]) }
   }
 
-  const resolveReport = async (id: string, status: string) => {
+  const resolveReport = async (id: string, status: string, videoReason?: string) => {
     try {
-      await apiService.adminResolveMarketplaceReport(id, status, adminReportResolution[id] || undefined)
+      await apiService.adminResolveMarketplaceReport(id, status, adminReportResolution[id] || undefined, videoReason)
       setSuccessMsg(t('marketplace.report.resolved'))
       fetchAdminReports()
     } catch (e: any) { setError(userMessage(e)) }
@@ -827,7 +827,7 @@ const Marketplace: React.FC = () => {
     } catch (e: any) { setError(userMessage(e)); return null }
   }
   const handleMessageSellerClick = () => { if (selectedListing) messageSeller(selectedListing) }
-  const handleReportClick = () => { if (selectedListing) setReportModal({ listingId: selectedListing.id, title: selectedListing.title }) }
+  const handleReportClick = () => { if (selectedListing) setReportModal({ listingId: selectedListing.id, title: selectedListing.title, hasVideo: !!((selectedListing as any).video_url || (selectedListing as any).videoUrl) }) }
   const handleBookVetCheckClick = () => { if (selectedListing) bookVetCheck(selectedListing) }
 
   const handleClearFieldError = (key: string) => setFieldErrors(prev => { const n = { ...prev }; delete n[key]; return n })

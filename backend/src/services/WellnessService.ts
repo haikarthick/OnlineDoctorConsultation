@@ -150,9 +150,9 @@ class WellnessService {
                     SELECT DISTINCT ON (animal_id) id FROM wellness_scorecards WHERE owner_id = $1 ORDER BY animal_id, assessed_at DESC
                   )`, [ownerId]),
       pool.query(`SELECT wr.*, a.name as animal_name FROM wellness_reminders wr JOIN animals a ON wr.animal_id = a.id
-                  WHERE wr.owner_id = $1 AND wr.status = 'pending' AND wr.due_date >= CURRENT_DATE AND wr.due_date <= CURRENT_DATE + INTERVAL '14 days'
+                  WHERE wr.owner_id = $1 AND wr.status = 'pending' AND wr.due_date >= app_today() AND wr.due_date <= app_today() + INTERVAL '14 days'
                   ORDER BY wr.due_date ASC LIMIT 10`, [ownerId]),
-      pool.query(`SELECT COUNT(*) as count FROM wellness_reminders WHERE owner_id = $1 AND status = 'pending' AND due_date < CURRENT_DATE`, [ownerId]),
+      pool.query(`SELECT COUNT(*) as count FROM wellness_reminders WHERE owner_id = $1 AND status = 'pending' AND due_date < app_today()`, [ownerId]),
       pool.query(`SELECT a.species, COUNT(*) as count, AVG(ws.overall_score) as avg_score
                   FROM animals a LEFT JOIN wellness_scorecards ws ON ws.animal_id = a.id AND ws.owner_id = $1
                   WHERE a.owner_id = $1 GROUP BY a.species`, [ownerId]),

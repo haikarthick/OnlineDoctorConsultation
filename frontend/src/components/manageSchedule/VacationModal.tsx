@@ -1,5 +1,6 @@
 import React from 'react'
 import { useTranslation } from 'react-i18next'
+import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, notBefore, type FormSchema } from '../../forms'
 
 interface VacationForm { startDate: string; endDate: string; reason: string }
 
@@ -17,6 +18,12 @@ const VacationModal: React.FC<VacationModalProps> = ({
   show, onClose, vacationForm, setVacationForm, todayStr, submitting, onSubmit
 }) => {
   const { t } = useTranslation()
+  const schema: FormSchema = {
+    startDate: { label: t('manageSchedule.startDate'), rules: [required(t('manageSchedule.startDate'))] },
+    endDate: { label: t('manageSchedule.endDate'), rules: [required(t('manageSchedule.endDate')), notBefore('startDate')] },
+  }
+  const form = useFormErrors(schema, vacationForm as unknown as Record<string, unknown>)
+  const submit = (e: React.FormEvent) => { e.preventDefault(); if (form.validate()) onSubmit(e) }
   if (!show) return null
   return (
     <div className="modal-overlay" onClick={onClose}>
@@ -31,18 +38,17 @@ const VacationModal: React.FC<VacationModalProps> = ({
               {t('manageSchedule.vacationInfoText')}
             </p>
           </div>
-          <form onSubmit={onSubmit}>
+          <form onSubmit={submit} noValidate>
+            <RequiredLegend />
             <div className="si-f23844fb">
-              <div className="form-group">
-                <label className="form-label">{t('manageSchedule.startDate')}</label>
-                <input className="form-input" type="date" value={vacationForm.startDate} min={todayStr}
-                  onChange={e => setVacationForm({ ...vacationForm, startDate: e.target.value })} required />
-              </div>
-              <div className="form-group">
-                <label className="form-label">{t('manageSchedule.endDate')}</label>
-                <input className="form-input" type="date" value={vacationForm.endDate} min={vacationForm.startDate || todayStr}
-                  onChange={e => setVacationForm({ ...vacationForm, endDate: e.target.value })} required />
-              </div>
+              <FormField form={form} name="startDate" labelClassName="form-label" label={t('manageSchedule.startDate')} required>
+                {p => <input {...p} className="form-input" type="date" value={vacationForm.startDate} min={todayStr}
+                  onChange={e => setVacationForm({ ...vacationForm, startDate: e.target.value })} />}
+              </FormField>
+              <FormField form={form} name="endDate" labelClassName="form-label" label={t('manageSchedule.endDate')} required>
+                {p => <input {...p} className="form-input" type="date" value={vacationForm.endDate} min={vacationForm.startDate || todayStr}
+                  onChange={e => setVacationForm({ ...vacationForm, endDate: e.target.value })} />}
+              </FormField>
             </div>
             <div className="form-group">
               <label className="form-label">{t('manageSchedule.reason')}</label>
@@ -54,6 +60,7 @@ const VacationModal: React.FC<VacationModalProps> = ({
                 📅 {t('manageSchedule.daysWillBeMarked', { count: Math.max(1, Math.ceil((new Date(vacationForm.endDate).getTime() - new Date(vacationForm.startDate).getTime()) / 86400000) + 1) })}
               </div>
             )}
+            <FormErrorSummary form={form} />
             <div className="si-2afd2545">
               <button type="button" className="btn btn-outline" onClick={onClose}>{t('manageSchedule.cancel')}</button>
               <button type="submit" className="btn btn-primary" disabled={submitting}>{submitting ? t('manageSchedule.setting') : t('manageSchedule.setVacationBtn')}</button>

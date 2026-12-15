@@ -70,19 +70,19 @@ const NetworkDetailHeader: React.FC<NetworkDetailHeaderProps> = ({
         <div className="hn-stats-row">
           <div className="hn-stat-card hn-stat-blue">
             <div className="hn-stat-value">{dashboard.totalMembers ?? 0}</div>
-            <div className="hn-stat-label">Members</div>
+            <div className="hn-stat-label">{t('hospitalNetworks.mf.statMembers')}</div>
           </div>
           <div className="hn-stat-card hn-stat-green">
             <div className="hn-stat-value">{dashboard.totalHospitals ?? 0}</div>
-            <div className="hn-stat-label">Hospitals</div>
+            <div className="hn-stat-label">{t('hospitalNetworks.mf.statHospitals')}</div>
           </div>
           <div className="hn-stat-card hn-stat-purple">
             <div className="hn-stat-value">{dashboard.totalPatients ?? 0}</div>
-            <div className="hn-stat-label">Patients</div>
+            <div className="hn-stat-label">{t('hospitalNetworks.mf.statPatients')}</div>
           </div>
           <div className="hn-stat-card hn-stat-teal">
             <div className="hn-stat-value">{dashboard.activeConsents ?? 0}</div>
-            <div className="hn-stat-label">Active Consents</div>
+            <div className="hn-stat-label">{t('hospitalNetworks.mf.statConsents')}</div>
           </div>
         </div>
       )}

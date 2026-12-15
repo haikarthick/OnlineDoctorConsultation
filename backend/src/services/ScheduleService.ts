@@ -3,6 +3,7 @@ import database from '../utils/database';
 import { VetSchedule, TimeSlot, VetAvailability, DayOfWeek } from '../models/types';
 import { NotFoundError, ValidationError, ConflictError } from '../utils/errors';
 import logger from '../utils/logger';
+import { businessToday, businessMinutesNow } from '../utils/businessDate';
 
 interface DateOverride {
   id: string; veterinarianId: string; overrideDate: string;
@@ -18,12 +19,9 @@ interface BlockedSlot {
   createdAt: string; updatedAt: string;
 }
 
-interface HospitalHoliday {
-  id: string; hospitalId?: string; holidayDate: string;
-  name: string; holidayType: string;
-  isFullDay: boolean; startTime?: string; endTime?: string;
-  createdBy?: string; createdAt: string; updatedAt: string;
-}
+
+export const VET_DAY_OFF_MESSAGE = 'This doctor is not available on that day, so nothing was booked. Choose another day or another doctor.';
+export const VET_TIME_BLOCKED_MESSAGE = 'This doctor is not available at that time, so nothing was booked. Choose another time or another doctor.';
 
 class ScheduleService {
   async createSchedule(veterinarianId: string, data: {
@@ -40,7 +38,7 @@ class ScheduleService {
       [veterinarianId, data.dayOfWeek]
     );
     if (existing.rows.length > 0) {
-      throw new ConflictError(`Schedule already exists for ${data.dayOfWeek}`);
+      throw new ConflictError(`Schedule already exists for ${data.dayOfWeek}`, undefined, 'MD_SCHEDULE_EXISTS');
     }
 
     const result = await database.query(
@@ -100,7 +98,7 @@ class ScheduleService {
       params
     );
 
-    if (result.rows.length === 0) throw new NotFoundError('Schedule', id);
+    if (result.rows.length === 0) throw new NotFoundError('Schedule', id, 'MD_SCHEDULE_NOT_FOUND');
     return result.rows[0];
   }
 
@@ -109,21 +107,11 @@ class ScheduleService {
       `DELETE FROM vet_schedules WHERE id = $1 AND veterinarian_id = $2`,
       [id, veterinarianId]
     );
-    if (result.rowCount === 0) throw new NotFoundError('Schedule', id);
+    if (result.rowCount === 0) throw new NotFoundError('Schedule', id, 'MD_SCHEDULE_NOT_FOUND');
   }
 
   async getAvailability(veterinarianId: string, date: string): Promise<VetAvailability> {
     const dayOfWeek = this.getDayOfWeek(new Date(date + 'T12:00:00'));
-
-    // 1. Check hospital holidays (system-wide: hospital_id IS NULL)
-    const holidayResult = await database.query(
-      `SELECT id, name FROM hospital_holidays
-       WHERE holiday_date = $1 AND (hospital_id IS NULL) AND is_full_day = true`,
-      [date]
-    );
-    if (holidayResult.rows.length > 0) {
-      return { veterinarianId, date, slots: [], holiday: holidayResult.rows[0].name };
-    }
 
     // 2. Check date override (day off or custom hours)
     const overrideResult = await database.query(
@@ -135,7 +123,8 @@ class ScheduleService {
     const override = overrideResult.rows[0];
 
     if (override && override.overrideType === 'unavailable') {
-      return { veterinarianId, date, slots: [], unavailableReason: override.reason || 'Doctor unavailable' };
+      // The doctor's reason is private: others learn only that it is a day off.
+      return { veterinarianId, date, slots: [], dayOff: true };
     }
 
     // 3. Determine working hours: override custom_hours OR weekly schedule
@@ -169,15 +158,6 @@ class ScheduleService {
     );
     const blockedRanges = blockedResult.rows;
 
-    // 5. Get partial-day holiday blocks
-    const partialHolidayResult = await database.query(
-      `SELECT start_time as "startTime", end_time as "endTime"
-       FROM hospital_holidays WHERE holiday_date = $1 AND is_full_day = false
-       AND start_time IS NOT NULL AND end_time IS NOT NULL`,
-      [date]
-    );
-    const allBlockedRanges = [...blockedRanges, ...partialHolidayResult.rows];
-
     // 6. Get existing bookings
     const bookingsResult = await database.query(
       `SELECT time_slot_start as "timeSlotStart", time_slot_end as "timeSlotEnd", id
@@ -198,7 +178,7 @@ class ScheduleService {
       const endStr = this.formatTime(slotEnd);
 
       // Check if this slot overlaps with any blocked range
-      const isBlocked = allBlockedRanges.some((block: any) => {
+      const isBlocked = blockedRanges.some((block: any) => {
         const blockStart = this.parseTime(block.startTime);
         const blockEnd = this.parseTime(block.endTime);
         return slotStart < blockEnd && slotEnd > blockStart;
@@ -233,7 +213,7 @@ class ScheduleService {
          override_type = EXCLUDED.override_type, start_time = EXCLUDED.start_time,
          end_time = EXCLUDED.end_time, slot_duration = EXCLUDED.slot_duration,
          reason = EXCLUDED.reason, updated_at = NOW()
-       RETURNING id, veterinarian_id as "veterinarianId", override_date as "overrideDate",
+       RETURNING id, veterinarian_id as "veterinarianId", to_char(override_date, 'YYYY-MM-DD') as "overrideDate",
        override_type as "overrideType", start_time as "startTime", end_time as "endTime",
        slot_duration as "slotDuration", reason, created_by as "createdBy",
        created_at as "createdAt", updated_at as "updatedAt"`,
@@ -258,7 +238,7 @@ class ScheduleService {
   }
 
   async listDateOverrides(veterinarianId: string, fromDate?: string, toDate?: string): Promise<DateOverride[]> {
-    let query = `SELECT id, veterinarian_id as "veterinarianId", override_date as "overrideDate",
+    let query = `SELECT id, veterinarian_id as "veterinarianId", to_char(override_date, 'YYYY-MM-DD') as "overrideDate",
        override_type as "overrideType", start_time as "startTime", end_time as "endTime",
        slot_duration as "slotDuration", reason, created_by as "createdBy",
        created_at as "createdAt", updated_at as "updatedAt"
@@ -271,10 +251,11 @@ class ScheduleService {
     return result.rows;
   }
 
-  async deleteDateOverride(id: string, veterinarianId: string): Promise<void> {
+  /** `veterinarianId` null = an admin, who may remove any doctor's entry. */
+  async deleteDateOverride(id: string, veterinarianId: string | null): Promise<void> {
     const result = await database.query(
-      `DELETE FROM vet_date_overrides WHERE id = $1 AND veterinarian_id = $2`, [id, veterinarianId]);
-    if (result.rowCount === 0) throw new NotFoundError('Date override', id);
+      `DELETE FROM vet_date_overrides WHERE id = $1 AND ($2::uuid IS NULL OR veterinarian_id = $2::uuid)`, [id, veterinarianId]);
+    if (result.rowCount === 0) throw new NotFoundError('Date override', id, 'MD_SCHEDULE_NOT_FOUND');
   }
 
   // ── Blocked Slots ───────────────────────────────────────────
@@ -287,7 +268,7 @@ class ScheduleService {
       `INSERT INTO vet_blocked_slots (id, veterinarian_id, block_date, start_time, end_time,
        reason, is_recurring, recurring_day)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-       RETURNING id, veterinarian_id as "veterinarianId", block_date as "blockDate",
+       RETURNING id, veterinarian_id as "veterinarianId", to_char(block_date, 'YYYY-MM-DD') as "blockDate",
        start_time as "startTime", end_time as "endTime", reason,
        is_recurring as "isRecurring", recurring_day as "recurringDay",
        created_at as "createdAt", updated_at as "updatedAt"`,
@@ -300,7 +281,7 @@ class ScheduleService {
 
   async listBlockedSlots(veterinarianId: string): Promise<BlockedSlot[]> {
     const result = await database.query(
-      `SELECT id, veterinarian_id as "veterinarianId", block_date as "blockDate",
+      `SELECT id, veterinarian_id as "veterinarianId", to_char(block_date, 'YYYY-MM-DD') as "blockDate",
        start_time as "startTime", end_time as "endTime", reason,
        is_recurring as "isRecurring", recurring_day as "recurringDay",
        created_at as "createdAt", updated_at as "updatedAt"
@@ -309,86 +290,33 @@ class ScheduleService {
     return result.rows;
   }
 
-  async deleteBlockedSlot(id: string, veterinarianId: string): Promise<void> {
+  async deleteBlockedSlot(id: string, veterinarianId: string | null): Promise<void> {
     const result = await database.query(
-      `DELETE FROM vet_blocked_slots WHERE id = $1 AND veterinarian_id = $2`, [id, veterinarianId]);
-    if (result.rowCount === 0) throw new NotFoundError('Blocked slot', id);
+      `DELETE FROM vet_blocked_slots WHERE id = $1 AND ($2::uuid IS NULL OR veterinarian_id = $2::uuid)`, [id, veterinarianId]);
+    if (result.rowCount === 0) throw new NotFoundError('Blocked slot', id, 'MD_SCHEDULE_NOT_FOUND');
   }
 
-  // ── Hospital Holidays ───────────────────────────────────────
-  async createHoliday(data: {
-    hospitalId?: string; holidayDate: string; name: string;
-    holidayType?: string; isFullDay?: boolean;
-    startTime?: string; endTime?: string;
-  }, createdBy: string): Promise<HospitalHoliday> {
-    const id = uuidv4();
-    const result = await database.query(
-      `INSERT INTO hospital_holidays (id, hospital_id, holiday_date, name, holiday_type,
-       is_full_day, start_time, end_time, created_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-       RETURNING id, hospital_id as "hospitalId", holiday_date as "holidayDate",
-       name, holiday_type as "holidayType", is_full_day as "isFullDay",
-       start_time as "startTime", end_time as "endTime", created_by as "createdBy",
-       created_at as "createdAt", updated_at as "updatedAt"`,
-      [id, data.hospitalId || null, data.holidayDate, data.name,
-       data.holidayType || 'general', data.isFullDay !== false, 
-       data.startTime || null, data.endTime || null, createdBy]
+  /**
+   * A booking is refused on the doctor's own day off or during time they blocked. The slot list already hides these, but
+   * the booking itself must refuse too. There is no platform-wide holiday.
+   */
+  async assertVetAvailable(veterinarianId: string, date: string, start: string, end?: string | null): Promise<void> {
+    const day = String(date).slice(0, 10);
+    const off = await database.query(
+      `SELECT 1 FROM vet_date_overrides WHERE veterinarian_id = $1 AND override_date = $2 AND override_type = 'unavailable'`,
+      [veterinarianId, day]
     );
-    logger.info('Holiday created', { name: data.name, date: data.holidayDate });
-    return result.rows[0];
-  }
-
-  async listHolidays(params: { hospitalId?: string; fromDate?: string; toDate?: string; year?: number } = {}): Promise<HospitalHoliday[]> {
-    let query = `SELECT id, hospital_id as "hospitalId", holiday_date as "holidayDate",
-       name, holiday_type as "holidayType", is_full_day as "isFullDay",
-       start_time as "startTime", end_time as "endTime", created_by as "createdBy",
-       created_at as "createdAt", updated_at as "updatedAt"
-       FROM hospital_holidays WHERE 1=1`;
-    const qParams: any[] = [];
-    if (params.hospitalId) {
-      qParams.push(params.hospitalId);
-      query += ` AND (hospital_id = $${qParams.length} OR hospital_id IS NULL)`;
+    if (off.rows.length) throw new ValidationError(VET_DAY_OFF_MESSAGE, undefined, 'MD_VET_DAY_OFF');
+    const blocks = await database.query(
+      `SELECT start_time as "startTime", end_time as "endTime" FROM vet_blocked_slots WHERE veterinarian_id = $1
+         AND ((is_recurring = false AND block_date = $2) OR (is_recurring = true AND recurring_day = $3))`,
+      [veterinarianId, day, this.getDayOfWeek(new Date(day + 'T12:00:00'))]
+    );
+    const from = this.parseTime(start);
+    const to = end ? this.parseTime(end) : from + 1;
+    if (blocks.rows.some((b: any) => from < this.parseTime(b.endTime) && to > this.parseTime(b.startTime))) {
+      throw new ValidationError(VET_TIME_BLOCKED_MESSAGE, undefined, 'MD_VET_TIME_BLOCKED');
     }
-    if (params.fromDate) { qParams.push(params.fromDate); query += ` AND holiday_date >= $${qParams.length}`; }
-    if (params.toDate) { qParams.push(params.toDate); query += ` AND holiday_date <= $${qParams.length}`; }
-    if (params.year) { qParams.push(params.year); query += ` AND EXTRACT(YEAR FROM holiday_date) = $${qParams.length}`; }
-    query += ' ORDER BY holiday_date ASC';
-    const result = await database.query(query, qParams);
-    return result.rows;
-  }
-
-  async updateHoliday(id: string, data: {
-    holidayDate?: string; name?: string; holidayType?: string;
-    isFullDay?: boolean; startTime?: string; endTime?: string;
-  }): Promise<HospitalHoliday> {
-    const fields: string[] = [];
-    const values: any[] = [];
-    let idx = 1;
-    if (data.holidayDate !== undefined) { fields.push(`holiday_date = $${idx++}`); values.push(data.holidayDate); }
-    if (data.name !== undefined) { fields.push(`name = $${idx++}`); values.push(data.name); }
-    if (data.holidayType !== undefined) { fields.push(`holiday_type = $${idx++}`); values.push(data.holidayType); }
-    if (data.isFullDay !== undefined) { fields.push(`is_full_day = $${idx++}`); values.push(data.isFullDay); }
-    if (data.startTime !== undefined) { fields.push(`start_time = $${idx++}`); values.push(data.startTime || null); }
-    if (data.endTime !== undefined) { fields.push(`end_time = $${idx++}`); values.push(data.endTime || null); }
-    if (fields.length === 0) throw new ValidationError('No fields to update');
-    fields.push(`updated_at = NOW()`);
-    values.push(id);
-    const result = await database.query(
-      `UPDATE hospital_holidays SET ${fields.join(', ')} WHERE id = $${idx}
-       RETURNING id, hospital_id as "hospitalId", holiday_date as "holidayDate",
-       name, holiday_type as "holidayType", is_full_day as "isFullDay",
-       start_time as "startTime", end_time as "endTime", created_by as "createdBy",
-       created_at as "createdAt", updated_at as "updatedAt"`,
-      values
-    );
-    if (result.rowCount === 0) throw new NotFoundError('Holiday', id);
-    logger.info('Holiday updated', { id });
-    return result.rows[0];
-  }
-
-  async deleteHoliday(id: string): Promise<void> {
-    const result = await database.query(`DELETE FROM hospital_holidays WHERE id = $1`, [id]);
-    if (result.rowCount === 0) throw new NotFoundError('Holiday', id);
   }
 
   // ── Availability Summary (for calendar views) ──────────────
@@ -397,31 +325,25 @@ class ScheduleService {
     reason?: string;
   }[]> {
     const startDate = `${year}-${String(month).padStart(2, '0')}-01`;
-    const endDate = new Date(year, month, 0).toISOString().split('T')[0]; // last day
+    const endDate = new Date(Date.UTC(year, month, 0)).toISOString().split('T')[0]; // last day, in any server time zone
 
     // Get overrides for the month
     const overrides = await this.listDateOverrides(veterinarianId, startDate, endDate);
-    const overrideMap = new Map(overrides.map(o => [o.overrideDate.toString().split('T')[0], o]));
-
-    // Get holidays for the month
-    const holidays = await this.listHolidays({ fromDate: startDate, toDate: endDate });
-    const holidayMap = new Map(holidays.filter(h => h.isFullDay).map(h => [h.holidayDate.toString().split('T')[0], h]));
+    const overrideMap = new Map(overrides.map(o => [String(o.overrideDate).slice(0, 10), o]));
 
     // Get weekly schedule
     const schedules = await this.getSchedules(veterinarianId);
     const scheduleDays = new Set(schedules.filter(s => s.isActive).map(s => s.dayOfWeek));
 
     const summary: any[] = [];
-    const current = new Date(startDate + 'T12:00:00');
-    const end = new Date(endDate + 'T12:00:00');
+    const current = new Date(startDate + 'T12:00:00Z');
+    const end = new Date(endDate + 'T12:00:00Z');
 
     while (current <= end) {
       const dateStr = current.toISOString().split('T')[0];
-      const dayOfWeek = this.getDayOfWeek(current);
+      const dayOfWeek = this.getDayOfWeek(new Date(dateStr + 'T12:00:00'));
 
-      if (holidayMap.has(dateStr)) {
-        summary.push({ date: dateStr, status: 'holiday', reason: holidayMap.get(dateStr)!.name });
-      } else if (overrideMap.has(dateStr)) {
+      if (overrideMap.has(dateStr)) {
         const ov = overrideMap.get(dateStr)!;
         summary.push({
           date: dateStr,
@@ -434,7 +356,7 @@ class ScheduleService {
         summary.push({ date: dateStr, status: 'no_schedule' });
       }
 
-      current.setDate(current.getDate() + 1);
+      current.setUTCDate(current.getUTCDate() + 1);
     }
 
     return summary;
@@ -533,12 +455,9 @@ class ScheduleService {
             });
           }
 
-          // Filter out past slots when searching for today's date (IST = UTC+5:30)
-          const istOffsetMs = 5.5 * 60 * 60 * 1000;
-          const istNow = new Date(Date.now() + istOffsetMs);
-          const istTodayStr = istNow.toISOString().split('T')[0];
-          if (date === istTodayStr) {
-            const nowMinutes = istNow.getUTCHours() * 60 + istNow.getUTCMinutes() + 15;
+          // Filter out past slots when searching for today's date (business time zone)
+          if (date === businessToday()) {
+            const nowMinutes = businessMinutesNow() + 15;
             slots = slots.filter(slot => this.parseTime(slot.startTime) > nowMinutes);
           }
 

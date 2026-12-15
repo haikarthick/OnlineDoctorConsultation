@@ -1,0 +1,122 @@
+/*
+ * Forms pattern (FRM-002..FRM-014). Every class here starts with `ff-` so no page stylesheet can clash with it
+ * (check-css-scoping). Colours come from the design tokens; the fallbacks only apply if a page loads without them.
+ */
+
+/* Fields scroll into the upper third of the screen, so the phone keyboard never covers the one that needs fixing. */
+.ff-field { scroll-margin-top: 28vh; scroll-margin-top: 28dvh; }
+
+/* A bad field: red border + icon + text (never colour alone). Repeated class = beats each page's own input rules. */
+.ff-field.ff-invalid.ff-invalid [aria-invalid='true'] {
+  /* !important: some controls carry inline borders (SearchSelect); a field with a problem must always show it. */
+  border-color: var(--danger, #dc2626) !important;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.14);
+  background-color: var(--danger-light, #fef2f2);
+}
+.ff-field.ff-invalid.ff-invalid [aria-invalid='true']:focus {
+  border-color: var(--danger, #dc2626);
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.28);
+}
+
+/* A label with something beside it ("Forgot password?"). */
+.ff-label-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+
+/* A message under its field. Always 14px or more; wraps long sentences in any language. */
+.ff-msg { min-height: 0; }
+.ff-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 6px 0 0;
+  font-size: 0.9rem;
+  line-height: 1.35;
+  font-weight: 500;
+  color: #b91c1c;
+  text-align: left;
+  overflow-wrap: anywhere;
+  animation: ff-in 0.18s ease-out;
+}
+.ff-error-icon { flex: 0 0 auto; margin-top: 2px; }
+.ff-hint { margin: 6px 0 0; font-size: 0.85rem; line-height: 1.35; color: var(--gray-500, #6b7280); text-align: left; overflow-wrap: anywhere; }
+.ff-req { color: #b91c1c; font-weight: 700; }
+.ff-opt { color: var(--gray-500, #6b7280); font-weight: 400; font-size: 0.85em; }
+.ff-legend { margin: 0 0 12px; font-size: 0.85rem; color: var(--gray-500, #6b7280); text-align: left; }
+
+/* A tick box with a sentence: the whole line is the tap target (44px). */
+.ff-check { margin: 4px 0 0; }
+.ff-check-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 0;
+  cursor: pointer;
+  font-size: 0.9rem;
+  line-height: 1.4;
+  text-align: left;
+}
+.ff-check-label input[type='checkbox'] { flex: 0 0 auto; width: 22px; height: 22px; margin: 1px 0 0; }
+.ff-check.ff-invalid.ff-invalid .ff-check-label { color: #b91c1c; }
+
+/* Live password checklist. */
+.ff-pw { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; font-size: 0.85rem; color: var(--gray-500, #6b7280); text-align: left; }
+.ff-pw li { display: flex; align-items: flex-start; gap: 6px; overflow-wrap: anywhere; }
+.ff-pw-dot { width: 1em; flex: 0 0 auto; text-align: center; }
+.ff-pw-met { color: #047857; }
+@media (max-width: 420px) { .ff-pw { grid-template-columns: 1fr; } }
+
+/* Visible to screen readers only. */
+.ff-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* The list above the submit button when two or more things need fixing. */
+.ff-summary {
+  margin: 8px 0 12px;
+  padding: 12px 14px;
+  border: 1px solid #f1b0b7;
+  border-left: 4px solid var(--danger, #dc2626);
+  border-radius: var(--radius, 10px);
+  background: var(--danger-light, #fef2f2);
+  text-align: left;
+  animation: ff-in 0.18s ease-out;
+}
+.ff-summary-title { margin: 0 0 6px; font-weight: 700; font-size: 0.95rem; color: #7f1d1d; }
+.ff-summary ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.ff-summary-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 6px 14px;
+  border: 1px solid #f1b0b7;
+  border-radius: 999px;
+  background: #fff;
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: #7f1d1d;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.ff-summary-link:hover { background: #fee2e2; }
+.ff-summary-link:focus-visible { outline: 2px solid #b91c1c; outline-offset: 2px; }
+
+/* The submit bar stays in reach on a long form and clears the iPhone home bar. */
+.ff-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  padding: 10px 0 calc(10px + env(safe-area-inset-bottom, 0px));
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0), #fff 28%);
+}
+
+/* A touch target is at least 44px tall. (The 16px text floor that stops the iOS zoom is one global rule in modules.css, FRM-011.) */
+@media (pointer: coarse) {
+  .ff-field input:not([type='checkbox']):not([type='radio']), .ff-field select, .ff-field textarea { min-height: 44px; }
+}
+
+@keyframes ff-in { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .ff-error, .ff-summary { animation: none; }
+}
+
+/* A placeholder is an example, never a value: lighter than typed text so a person can tell "John" the hint from "John" they typed. */
+.ff-field.ff-field input::placeholder, .ff-field.ff-field textarea::placeholder { color: #6b7280; opacity: 1; font-style: italic; }

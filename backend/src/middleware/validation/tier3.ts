@@ -92,6 +92,9 @@ export const createSensorSchema = Joi.object({
   batteryLevel: Joi.number().min(0).max(100).optional().allow(null),
   firmwareVersion: shortText(50).optional().allow('', null),
   metadata: Joi.object().optional(),
+  groupId: uuid.optional().allow(null),
+  feedId: uuid.optional().allow(null),
+  readingKind: Joi.string().valid('per_reading', 'running_total').optional(),
 });
 
 export const updateSensorSchema = Joi.object({
@@ -105,6 +108,10 @@ export const updateSensorSchema = Joi.object({
   readingIntervalSeconds: positiveInt.max(86400).optional(),
   batteryLevel: Joi.number().min(0).max(100).optional().allow(null),
   firmwareVersion: shortText(50).optional().allow('', null),
+  unit: shortText(20).optional(),
+  groupId: uuid.optional().allow(null),
+  feedId: uuid.optional().allow(null),
+  readingKind: Joi.string().valid('per_reading', 'running_total').optional(),
 }).min(1);
 
 export const recordSensorReadingSchema = Joi.object({
@@ -119,13 +126,15 @@ export const recordSensorReadingSchema = Joi.object({
 // ─── Tier 3: Supply Chain ────────────────────────────────────
 export const createBatchSchema = Joi.object({
   enterpriseId: requiredUuid,
-  batchNumber: shortText(100).required(),
+  batchNumber: shortText(100).optional().allow('', null),
   productType: shortText(100).required(),
   description: longText(2000).optional().allow('', null),
   quantity: positiveNumber.optional(),
   unit: shortText(20).optional(),
   sourceAnimalIds: Joi.array().items(uuid).optional(),
   sourceGroupId: uuid.optional(),
+  sourceAll: Joi.boolean().optional(),
+  confirmWithdrawal: Joi.boolean().optional(),
   productionDate: Joi.string().optional().allow('', null),
   expiryDate: Joi.string().optional().allow('', null),
   qualityGrade: shortText(50).optional().allow('', null),
@@ -158,11 +167,9 @@ export const createTraceabilityEventSchema = Joi.object({
   eventDate: Joi.string().optional().allow('', null),
 });
 
-export const generateQRCodeSchema = Joi.object({
-  enterpriseId: requiredUuid,
-  entityType: shortText(50).required(),
-  entityId: requiredUuid,
-  shortUrl: Joi.string().uri().optional().allow('', null),
+export const shareBatchSchema = Joi.object({
+  stateCode: Joi.number().integer().min(1).optional().allow(null),
+  districtCode: Joi.number().integer().min(1).optional().allow(null),
 });
 
 // ─── Tier 3: Workforce ───────────────────────────────────────

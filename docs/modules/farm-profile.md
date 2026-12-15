@@ -321,3 +321,13 @@ notes -> prescription -> complete -> booking completed. What an animal-less appo
 - **Referral**: a referral is about one animal (protected network code requires it); the room now says in words to ask the owner
   to add the animal and book again, instead of a raw validation error.
 - **Medical history panel**: shows "No animal linked" with what that means.
+
+## Vets and herds; when a vet's connection ends (2026-11-26)
+- A farm vet sees every group of that farm; a booked vet only the booked group. Both open them view-only on the Animal
+  Groups page (`GET /vet/animal-groups`, `hooks/useVetGroups.ts`) and may prescribe for them. Farm-wide genetics is for a
+  vet on the farm team only.
+- One rule says whether an appointment still connects a vet (`services/vetClientRule.ts`): cancelled, missed, rescheduled,
+  payment-expired and referred appointments connect nobody, nor do consultations opened from them. A finished consultation
+  cannot be reopened, and only the animal's owner or farm team can name a doctor for it.
+- This replaces the older "confirmed or rescheduled" wording above.
+

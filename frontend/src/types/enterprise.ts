@@ -32,6 +32,10 @@ export interface Enterprise {
   address?: string
   city?: string
   state?: string
+  /** Official state and district (LGD codes, migration 090). */
+  stateCode?: number | null
+  district?: string | null
+  districtCode?: number | null
   country?: string
   postalCode?: string
   gpsLatitude?: number

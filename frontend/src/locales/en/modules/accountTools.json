@@ -14,6 +14,8 @@
     "policiesFailed": "We could not load the accepted policies. Please try again.",
     "policiesLine": "Version {{version}}, accepted {{date}}",
     "signOutReason": "Why are you signing them out? (kept in the audit log)",
-    "showMoreAnimals": "Show more animals ({{count}} more)"
+    "showMoreAnimals": "Show more animals ({{count}} more)",
+    "photoRemove": "Remove photo",
+    "photoSaveHint": "Save your professional profile to keep this change."
   }
 }

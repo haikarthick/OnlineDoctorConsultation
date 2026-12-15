@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, email, mobile, type FormSchema } from '../../forms'
 import client from '../../services/api/client'
 
 import { userMessage } from '../../utils/userMessage'
@@ -37,6 +38,12 @@ export default function PharmacySettings({ pharmacy, onRefresh }: Props) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
+  const schema: FormSchema = {
+    pharmacy_name: { label: t('pharmacy.settings.nameLabel'), rules: [required(t('pharmacy.settings.nameLabel'))] },
+    phone: { label: t('pharmacy.settings.phone'), rules: [mobile] },
+    email: { label: t('pharmacy.settings.email'), rules: [email] },
+  }
+  const checks = useFormErrors(schema, form)
 
   // Load full pharmacy data to pre-populate all fields
   useEffect(() => {
@@ -59,7 +66,7 @@ export default function PharmacySettings({ pharmacy, onRefresh }: Props) {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!form.pharmacy_name.trim()) { setError(t('pharmacy.settings.nameRequired')); return }
+    if (!checks.validate()) return
     setSaving(true)
     setError('')
     setSuccess('')
@@ -90,20 +97,18 @@ export default function PharmacySettings({ pharmacy, onRefresh }: Props) {
       </div>
       {error && <div className="pharm-error">⚠️ {error} <button type="button" onClick={() => setError('')} className="si-540cb98a">✕</button></div>}
       {success && <div className="si-b4b2a275">✅ {success}</div>}
-      <form onSubmit={handleSave} className="si-fd3355c4">
-        <div className="pharm-form-group">
-          <label>{t('pharmacy.settings.nameLabel')} <span className="req-star">*</span></label>
-          <input value={form.pharmacy_name} onChange={e => setForm(f => ({ ...f, pharmacy_name: e.target.value }))} />
-        </div>
+      <form onSubmit={handleSave} noValidate className="si-fd3355c4">
+        <RequiredLegend />
+        <FormField form={checks} name="pharmacy_name" groupClass="pharm-form-group" label={t('pharmacy.settings.nameLabel')} required>
+          {p => <input {...p} value={form.pharmacy_name} onChange={e => setForm(f => ({ ...f, pharmacy_name: e.target.value }))} />}
+        </FormField>
         <div className="pharm-form-row">
-          <div className="pharm-form-group">
-            <label>{t('pharmacy.settings.phone')}</label>
-            <input value={form.phone} onChange={e => setForm(f => ({ ...f, phone: e.target.value }))} placeholder="+91 XXXXX XXXXX" />
-          </div>
-          <div className="pharm-form-group">
-            <label>{t('pharmacy.settings.email')}</label>
-            <input type="email" value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} placeholder="pharmacy@example.com" />
-          </div>
+          <FormField form={checks} name="phone" groupClass="pharm-form-group" label={t('pharmacy.settings.phone')}>
+            {p => <input {...p} type="tel" inputMode="tel" autoComplete="tel" value={form.phone} onChange={e => setForm(f => ({ ...f, phone: e.target.value }))} placeholder="+91 XXXXX XXXXX" />}
+          </FormField>
+          <FormField form={checks} name="email" groupClass="pharm-form-group" label={t('pharmacy.settings.email')}>
+            {p => <input {...p} type="email" inputMode="email" autoComplete="email" value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} placeholder="pharmacy@example.com" />}
+          </FormField>
         </div>
         <div className="pharm-form-group">
           <label>{t('pharmacy.settings.address')}</label>
@@ -129,7 +134,7 @@ export default function PharmacySettings({ pharmacy, onRefresh }: Props) {
             </span>
           </label>
         </div>
-        <p className="req-legend">* {t('common.requiredField')}</p>
+        <FormErrorSummary form={checks} />
         <div className="si-6ef8ed8f">
           <button type="submit" className="module-btn primary" disabled={saving}>
             {saving ? `⏳ ${t('common.saving')}` : t('common.saveChanges')}

@@ -74,13 +74,13 @@ class FarmEventService {
 
   /** One entry point: the body names a group (head-count events) or an animal (individual events). */
   async recordEvent(input: GroupEventInput, caller: Caller): Promise<any> {
-    if (!!input.groupId === !!input.animalId) throw new ValidationError('An event is about one animal or one group - choose which.');
+    if (!!input.groupId === !!input.animalId) throw new ValidationError('An event is about one animal or one group - choose which.', undefined, 'FM_EVENT_ONE_SUBJECT');
     return input.groupId ? this.recordGroupEvent(input, caller) : this.recordAnimalEvent(input, caller);
   }
 
   async recordAnimalEvent(input: GroupEventInput, caller: Caller): Promise<any> {
     if (!ANIMAL_EVENT_CODES.includes(input.eventType)) {
-      throw new ValidationError(`'${input.eventType}' cannot be recorded here. Choose one of: ${ANIMAL_EVENT_CODES.join(', ')}.`);
+      throw new ValidationError(`'${input.eventType}' cannot be recorded here. Choose one of: ${ANIMAL_EVENT_CODES.join(', ')}.`, undefined, 'FM_EVENT_NOT_HERE_ANIMAL', { event: String(input.eventType), options: ANIMAL_EVENT_CODES.join(', ') });
     }
     const subject = await FarmRecordService.loadSubject({ animalId: input.animalId }, caller, true);
     const eventDate = FarmRecordService.checkDate(input.eventDate);
@@ -97,7 +97,7 @@ class FarmEventService {
     const status: string = st.rows[0]?.status || 'active';
     const groupId: string | null = st.rows[0]?.group_id || null;
     if (status === 'sold' || status === 'deceased') {
-      throw new ValidationError(`This animal is already marked as ${status}, so nothing more can be recorded for it.`);
+      throw new ValidationError(`This animal is already marked as ${status}, so nothing more can be recorded for it.`, undefined, 'FM_ANIMAL_ALREADY', { status: String(status) });
     }
 
     const base = { recordType: rt.code, animalId: subject.id, eventDate };
@@ -117,7 +117,7 @@ class FarmEventService {
 
       case 'pregnancy_check': {
         const open = await this.openBreedingRecord(subject.id, ['bred']);
-        if (!open) throw new ValidationError('No mating is recorded for this animal. Record the mating first, then the pregnancy check.');
+        if (!open) throw new ValidationError('No mating is recorded for this animal. Record the mating first, then the pregnancy check.', undefined, 'FM_NO_MATING');
         const pregnant = detail.result === 'pregnant';
         const rec = await BreedingService.update(open.id, {
           status: pregnant ? 'confirmed_pregnant' : 'not_pregnant', pregnancyConfirmed: pregnant, pregnancyCheckDate: eventDate,
@@ -130,7 +130,7 @@ class FarmEventService {
         const dup = await database.query(
           `SELECT 1 FROM breeding_records WHERE dam_id = $1 AND status = 'delivered' AND actual_birth_date = $2::date
               AND updated_at > NOW() - INTERVAL '1 day' LIMIT 1`, [subject.id, eventDate]);
-        if (dup.rows.length) throw new ValidationError('A birth for this animal on that day is already recorded.');
+        if (dup.rows.length) throw new ValidationError('A birth for this animal on that day is already recorded.', undefined, 'FM_BIRTH_DUPLICATE');
         let open = await this.openBreedingRecord(subject.id, ['bred', 'confirmed_pregnant']);
         if (!open) {
           // A birth without a recorded mating (bought in pregnant, mating not written down): the
@@ -156,7 +156,7 @@ class FarmEventService {
 
       case 'weight': {
         const w = Number(detail.weight ?? quantity);
-        if (!Number.isFinite(w) || w <= 0) throw new ValidationError('Enter the weight, above zero.');
+        if (!Number.isFinite(w) || w <= 0) throw new ValidationError('Enter the weight, above zero.', undefined, 'FM_WEIGHT_ABOVE_ZERO');
         await MedicalRecordService.addWeight(subject.id, w, 'kg', caller.userId, input.notes || undefined);
         return { ...base, weight: w };
       }
@@ -177,7 +177,7 @@ class FarmEventService {
         return { ...base, status: newStatus };
       }
     }
-    throw new ValidationError(`'${rt.code}' cannot be recorded here.`);
+    throw new ValidationError(`'${rt.code}' cannot be recorded here.`, undefined, 'FM_EVENT_NOT_HERE', { event: String(rt.code) });
   }
 
   /**
@@ -216,11 +216,11 @@ class FarmEventService {
   async recordGroupEvent(input: GroupEventInput, caller: Caller): Promise<any> {
     const action = GROUP_EVENT_ACTIONS[input.eventType];
     if (!action) {
-      throw new ValidationError(`'${input.eventType}' cannot be recorded here. Choose one of: ${Object.keys(GROUP_EVENT_ACTIONS).join(', ')}.`);
+      throw new ValidationError(`'${input.eventType}' cannot be recorded here. Choose one of: ${Object.keys(GROUP_EVENT_ACTIONS).join(', ')}.`, undefined, 'FM_EVENT_NOT_HERE_GROUP', { event: String(input.eventType), options: Object.keys(GROUP_EVENT_ACTIONS).join(', ') });
     }
     const subject = await FarmRecordService.loadSubject({ groupId: input.groupId }, caller, true);
     if (subject.managementMode !== 'batch') {
-      throw new ValidationError('This group is kept animal by animal, so it has no head count to change. Use the animal records instead.');
+      throw new ValidationError('This group is kept animal by animal, so it has no head count to change. Use the animal records instead.', undefined, 'FM_GROUP_NO_HEADCOUNT');
     }
     // Animals leaving a herd for sale or cull while the herd is under a meat withdrawal: warn and confirm.
     if (action.ledger === 'sale' || action.ledger === 'cull') await WithdrawalService.guard({ groupId: subject.id }, 'meat', input.confirmWithdrawal, { userId: caller.userId, action: action.ledger === 'sale' ? 'herd_sale' : 'herd_cull' });
@@ -234,11 +234,11 @@ class FarmEventService {
     const { quantity, detail } = FarmRecordService.shape(rt.fields, { recordType: rt.code, quantity: input.quantity, detail: input.detail });
     const raw = action.countFrom === 'quantity' ? quantity : (detail.count as number | undefined);
     const count = Math.round(Number(raw ?? 0));
-    if (!Number.isFinite(count) || count < 0) throw new ValidationError('The number of animals must be zero or more.');
+    if (!Number.isFinite(count) || count < 0) throw new ValidationError('The number of animals must be zero or more.', undefined, 'FM_COUNT_NOT_NEGATIVE');
     if (count === 0 && !action.closesCycle) {
-      throw new ValidationError(action.countFrom === 'count'
-        ? 'How many animals were taken out? The group\'s head count needs that number.'
-        : 'How many animals? Enter a number above zero.');
+      throw action.countFrom === 'count'
+        ? new ValidationError('How many animals were taken out? The group\'s head count needs that number.', undefined, 'FM_HOW_MANY_OUT')
+        : new ValidationError('How many animals? Enter a number above zero.', undefined, 'FM_HOW_MANY');
     }
 
     const reason = [
@@ -266,7 +266,7 @@ class FarmEventService {
         cycleOpened = true;
       }
     } else {
-      if (!cycleId && action.closesCycle) throw new ValidationError('This group has no open batch to close.');
+      if (!cycleId && action.closesCycle) throw new ValidationError('This group has no open batch to close.', undefined, 'FM_NO_OPEN_BATCH');
       if (count > 0) {
         await BatchManagementService.recordPopulationEvent({ groupId: subject.id, cycleId, eventType: action.ledger, quantity: count, eventDate, reason, sourceRef, userId: caller.userId });
       }

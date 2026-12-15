@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import NutritionPanel from './NutritionPanel'
-import { bcsScaleFor, conditionBand, evenShares, progressPct } from './nutritionShared'
+import { bcsChoices, bcsScaleFor, evenShares, progressPct } from './nutritionShared'
 
 const t = ((key: string, opts?: Record<string, unknown>) => (opts && 'name' in opts ? `${key}:${opts.name}` : key)) as any
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t, i18n: { language: 'en' } }) }))
@@ -67,7 +67,7 @@ describe('NutritionPanel', () => {
     expect(await screen.findByText('nutrition.titleFor:Bruno')).toBeInTheDocument()
     expect(screen.getByText('nutrition.flags.bcs_high.title')).toBeInTheDocument()
     fireEvent.click(screen.getByText(/nutrition.today.fedPortion/))
-    await waitFor(() => expect(logFeeding).toHaveBeenCalledWith('a1', expect.objectContaining({ planItemId: 'i1', kind: 'meal', amountG: 100 })))
+    await waitFor(() => expect(logFeeding).toHaveBeenCalledWith('a1', expect.objectContaining({ planItemId: 'i1', kind: 'meal', amountG: 100 }), expect.any(String)))
   })
 
   it('compact mode starts as a summary and expands in place', async () => {
@@ -82,7 +82,10 @@ describe('NutritionPanel', () => {
     render(<NutritionPanel animalId="a1" />)
     expect(await screen.findByText('nutrition.facts.titleRequired')).toBeInTheDocument()
     const save = screen.getByText('nutrition.facts.save')
-    expect(save).toBeDisabled()
+    expect(save).not.toBeDisabled()
+    fireEvent.click(save)
+    expect(saveFacts).not.toHaveBeenCalled()
+    expect(document.querySelector('.ff-error')).not.toBeNull()
     fireEvent.click(screen.getByText('nutrition.options.no'))
     fireEvent.click(save)
     await waitFor(() => expect(saveFacts).toHaveBeenCalledWith('a1', { isNeutered: false }))
@@ -102,12 +105,12 @@ describe('NutritionPanel', () => {
 
 describe('nutritionShared helpers', () => {
   it('bands and scales match the server engine', () => {
-    expect(conditionBand(5)).toBe('ideal')
-    expect(conditionBand(3)).toBe('thin')
-    expect(conditionBand(8)).toBe('obese')
-    expect(conditionBand(null)).toBeNull()
     expect(bcsScaleFor('companion_energy')).toBe(9)
     expect(bcsScaleFor('ruminant_dm')).toBe(5)
+    // horses are scored on the Henneke 1-9 scale; the 1-5 scale offers half points so a small drop can be recorded
+    expect(bcsScaleFor('equine_dm')).toBe(9)
+    expect(bcsChoices(5)).toEqual([1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5])
+    expect(bcsChoices(9)).toHaveLength(9)
   })
 
   it('even shares always add up to 100 and progress is capped', () => {

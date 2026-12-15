@@ -1,10 +1,12 @@
 import React, { useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, type FormSchema, type Rule } from '../../forms'
 import client from '../../services/api/client'
 import { useSettings } from '../../context/SettingsContext'
 import { useMasterData } from '../../context/MasterDataContext'
 import DispensingReceiptView, { DispensingReceiptData } from '../../components/pharmacy/DispensingReceiptView'
 import MedicationLabelPrint, { LabelItem } from '../../components/pharmacy/MedicationLabelPrint'
+import PharmacyReviewPanel from '../../components/prescription/PharmacyReviewPanel'
 
 import { userMessage } from '../../utils/userMessage'
 import { appLocale } from '../../utils/appLocale'
@@ -171,9 +173,15 @@ export default function DispensingModal({ prescription, pharmacyId, onClose, onD
   const hasStockWarning = lineItems.some(l => l.inventory_id && l.quantity_dispensed > l.quantity_available)
   const hasUnmatchedItems = lineItems.some(l => !l.inventory_id)
 
+  // Nothing can be dispensed while a line asks for more than the shelf holds, or when no line matches a stock item.
+  const linesProblem = hasStockWarning ? 'pharmacy.dispense.stockWarningError' : lineItems.every(l => !l.inventory_id) ? 'pharmacy.dispense.unmatchedWarning' : ''
+  const linesOk: Rule = v => (v ? { key: v } : null)
+  const schema: FormSchema = { lines: { label: t('pharmacy.dispense.medications'), rules: [linesOk] } }
+  const form = useFormErrors(schema, { lines: linesProblem })
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (hasStockWarning) { setError(t('pharmacy.dispense.stockWarningError')); return }
+    if (!form.validate()) return
     setSaving(true)
     setError('')
     try {
@@ -263,17 +271,19 @@ export default function DispensingModal({ prescription, pharmacyId, onClose, onD
           {prescription.vet_name && <span className="si-c477d325"> · 👨‍⚕️ {prescription.vet_name}</span>}
         </div>
 
+        <PharmacyReviewPanel prescriptionId={prescription.id} forPharmacy />
+
         {error && <div className="pharm-error">⚠️ {error} <button type="button" onClick={() => setError('')} className="si-540cb98a">✕</button></div>}
 
         {loadingInv ? (
           <div className="si-fed9d898">⏳ {t('pharmacy.dispense.loadingInventory')}</div>
         ) : (
-          <form onSubmit={handleSubmit}>
+          <form onSubmit={handleSubmit} noValidate>
+            <RequiredLegend />
             {/* Medication line items */}
-            <div className="si-7e63ec4f">
-              <label className="si-86032ed0">
-                {t('pharmacy.dispense.medications')} <span className="req-star">*</span>
-              </label>
+            <FormField form={form} name="lines" groupClass="si-7e63ec4f" labelClassName="si-86032ed0" label={t('pharmacy.dispense.medications')} required>
+              {p => (
+              <div id={p.id} aria-invalid={p['aria-invalid']} aria-describedby={p['aria-describedby']} tabIndex={-1}>
               {lineItems.length === 0 ? (
                 <div className="pharmacy-empty si-8a6436c0">
                   <p className="si-1a1e3482">{t('pharmacy.dispense.noMedications')}</p>
@@ -363,7 +373,9 @@ export default function DispensingModal({ prescription, pharmacyId, onClose, onD
                   })}
                 </div>
               )}
-            </div>
+              </div>
+              )}
+            </FormField>
 
             {/* Total cost */}
             <div className="si-49750ca1">
@@ -373,7 +385,7 @@ export default function DispensingModal({ prescription, pharmacyId, onClose, onD
 
             {/* Dispensing method */}
             <div className="pharm-form-group">
-              <label>{t('pharmacy.dispense.method')} <span className="req-star">*</span></label>
+              <label>{t('pharmacy.dispense.method')}</label>
               <select value={method} onChange={e => setMethod(e.target.value as any)}>
                 {METHODS.map(m => (
                   <option key={m} value={m}>{t(`pharmacy.dispense.methods.${m}`)}</option>
@@ -388,24 +400,19 @@ export default function DispensingModal({ prescription, pharmacyId, onClose, onD
                 placeholder={t('pharmacy.dispense.notesPlaceholder')} />
             </div>
 
-            {hasStockWarning && (
-              <div className="pharm-error si-bab8e8bc">
-                ⚠️ {t('pharmacy.dispense.stockWarningError')}
-              </div>
-            )}
             {hasUnmatchedItems && !hasStockWarning && (
               <div className="si-f7ad46ed">
                 ⚠️ {t('pharmacy.dispense.unmatchedWarning')}
               </div>
             )}
 
-            <p className="req-legend">* {t('common.requiredField')}</p>
+            <FormErrorSummary form={form} />
             <div className="pharm-modal-actions">
               <button type="button" className="module-btn" onClick={onClose}>{t('common.cancel')}</button>
               <button
                 type="submit"
                 className="module-btn primary"
-                disabled={saving || hasStockWarning || lineItems.every(l => !l.inventory_id)}
+                disabled={saving}
               >
                 {saving ? `⏳ ${t('common.saving')}` : `💊 ${t('pharmacy.dispense.confirm')}`}
               </button>

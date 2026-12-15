@@ -25,7 +25,31 @@ export const nutritionApi = {
     const response = await sharedClient.get('/nutrition/summary')
     return response.data
   },
-  async listNutritionAnimals(params: { search?: string; filter?: 'attention' | 'no_plan' | 'to_review'; limit?: number; offset?: number } = {}) {
+  async suggestBcsFromPhoto(animalId: string, imageBase64: string, mimeType: string) {
+    const response = await sharedClient.post(`/nutrition/animals/${animalId}/photo-bcs`, { imageBase64, mimeType, consent: true })
+    return response.data
+  },
+  async nutritionVetSummary(animalId: string, language: string) {
+    const response = await sharedClient.post(`/nutrition/animals/${animalId}/vet-summary`, { language })
+    return response.data
+  },
+  async petFeedDraft(animalId: string, input: { kind: 'label' | 'speech'; data: string; mimeType: string; language: string }) {
+    const response = await sharedClient.post(`/nutrition/animals/${animalId}/feed-draft`, { ...input, consent: true })
+    return response.data
+  },
+  async nutritionHerdReviews() {
+    const response = await sharedClient.get('/nutrition/herd-reviews')
+    return response.data
+  },
+  async nutritionFarmComparison() {
+    const response = await sharedClient.get('/nutrition/farm-comparison')
+    return response.data
+  },
+  async nutritionPetCards() {
+    const response = await sharedClient.get('/nutrition/pet-cards')
+    return response.data
+  },
+  async listNutritionAnimals(params: { search?: string; filter?: 'attention' | 'no_plan' | 'to_review'; species?: string; age?: 'under_1' | 'over_1'; risk?: 'flagged'; limit?: number; offset?: number } = {}) {
     const response = await sharedClient.get('/nutrition/animals', { params })
     return response.data
   },
@@ -97,6 +121,10 @@ export const nutritionApi = {
     const response = await sharedClient.post(`/nutrition/plans/${planId}/review`, data)
     return response.data
   },
+  async declineNutritionPlan(planId: string, reason: string) {
+    const response = await sharedClient.post(`/nutrition/plans/${planId}/decline`, { reason })
+    return response.data
+  },
   /** A vet prescribes a plan or ration as a diet - it becomes an ordinary prescription (migration 061). */
   async prescribeNutritionPlan(planId: string, data: { consultationId?: string | null; durationDays?: number | null; note?: string | null }) {
     const response = await sharedClient.post(`/nutrition/plans/${planId}/prescribe`, data)
@@ -114,8 +142,8 @@ export const nutritionApi = {
   async logFeeding(animalId: string, data: {
     planItemId?: string | null; ingredientId?: string | null; label?: string | null; kind?: 'meal' | 'treat'
     amountG?: number | null; kcal?: number | null; fedOn?: string | null
-  }) {
-    const response = await sharedClient.post(`/nutrition/animals/${animalId}/feeding`, data)
+  }, idempotencyKey?: string) {
+    const response = await sharedClient.post(`/nutrition/animals/${animalId}/feeding`, data, idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : undefined)
     return response.data
   },
   async deleteFeeding(id: string) {
@@ -152,10 +180,26 @@ export const nutritionApi = {
     const response = await sharedClient.put(`/nutrition/admin/species/${encodeURIComponent(code)}`, { nutritionModel })
     return response.data
   },
+  async nutritionAdminSetSpeciesMethaneClass(code: string, methaneClass: string | null) {
+    const response = await sharedClient.put(`/nutrition/admin/species/${encodeURIComponent(code)}`, { methaneClass })
+    return response.data
+  },
   async nutritionAdminSave(kind: 'energy-factors' | 'foods' | 'unsafe-foods' | 'requirement-sets', id: string | null, data: Record<string, unknown>) {
     const response = id
       ? await sharedClient.put(`/nutrition/admin/${kind}/${id}`, data)
       : await sharedClient.post(`/nutrition/admin/${kind}`, data)
+    return response.data
+  },
+  async nutritionAdminRecalls() {
+    const response = await sharedClient.get('/nutrition/admin/recalls')
+    return response.data
+  },
+  async nutritionAdminAddRecall(body: { product: string; matchTerms?: string[]; batches?: string; reason: string }) {
+    const response = await sharedClient.post('/nutrition/admin/recalls', body)
+    return response.data
+  },
+  async nutritionAdminWithdrawRecall(id: string) {
+    const response = await sharedClient.delete(`/nutrition/admin/recalls/${id}`)
     return response.data
   },
   async nutritionAdminUsage(days = 30) {

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
+import { useFormErrors, FormField, required, type FormSchema } from '../../forms'
 import { useSettings } from '../../context/SettingsContext'
 import '../../styles/modules.css'
 
@@ -37,6 +38,9 @@ const GroomingOrdersBoard: React.FC<Props> = ({ onNavigate }) => {
   const [busy, setBusy] = useState<string | null>(null)
   const [filter, setFilter] = useState('')
   const [declining, setDeclining] = useState<{ id: string; reason: string } | null>(null)
+  const declineLabel = t('groomingBoard.acceptance.reasonLabel')
+  const declineSchema: FormSchema = { reason: { label: declineLabel, rules: [required(declineLabel)] } }
+  const declineForm = useFormErrors(declineSchema, { reason: declining?.reason ?? '' })
   // Re-render on a timer so the "expires in N min" countdown stays honest without a refetch.
   const [, setTick] = useState(0)
 
@@ -124,16 +128,19 @@ const GroomingOrdersBoard: React.FC<Props> = ({ onNavigate }) => {
 
                     {declining && declining.id === o.id ? (
                       <div className="reason-prompt">
-                        <label htmlFor={`decline-${o.id}`}>{t('groomingBoard.acceptance.reasonLabel')}</label>
-                        <textarea
-                          id={`decline-${o.id}`}
-                          value={declining.reason}
-                          placeholder={t('groomingBoard.acceptance.reasonPlaceholder')}
-                          onChange={e => setDeclining({ id: o.id, reason: e.target.value })}
-                        />
+                        <FormField form={declineForm} name="reason" groupClass="reason-field" label={declineLabel} required>
+                          {p => (
+                            <textarea
+                              {...p}
+                              value={declining.reason}
+                              placeholder={t('groomingBoard.acceptance.reasonPlaceholder')}
+                              onChange={e => setDeclining({ id: o.id, reason: e.target.value })}
+                            />
+                          )}
+                        </FormField>
                         <div className="action-required-actions">
-                          <button className="btn btn-sm btn-danger" disabled={busy === o.id || !declining.reason.trim()}
-                            onClick={confirmDecline}>
+                          <button className="btn btn-sm btn-danger" disabled={busy === o.id}
+                            onClick={() => { if (declineForm.validate()) confirmDecline() }}>
                             {t('groomingBoard.acceptance.confirmDecline')}
                           </button>
                           <button className="btn btn-sm btn-outline" disabled={busy === o.id}

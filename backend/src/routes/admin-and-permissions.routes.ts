@@ -11,6 +11,7 @@ import VetProfileService from '../services/VetProfileService';
 import PermissionService from '../services/PermissionService';
 import HospitalNetworkController from '../controllers/HospitalNetworkController';
 import HospitalNetworkService from '../services/HospitalNetworkService';
+import WithdrawalService from '../services/withdrawal/WithdrawalService';
 import {
   changeUserRoleSchema, processRefundSchema, moderateReviewSchema, updateSystemSettingSchema,
   updatePermissionSchema, bulkUpdatePermissionsSchema, resetPermissionsSchema,
@@ -26,6 +27,7 @@ router.get('/dashboard/hospital-staff', authMiddleware, asyncHandler(async (req:
   res.json({ success: true, data: result });
 }));
 router.get('/dashboard/corporate', authMiddleware, roleMiddleware(['corporate_admin', 'admin']), asyncHandler((req: Request, res: Response) => HospitalNetworkController.getCorporateDashboard(req, res)));
+router.get('/admin/withdrawal/summary', authMiddleware, roleMiddleware(['admin']), asyncHandler(async (_req: Request, res: Response) => { res.json({ success: true, data: await WithdrawalService.adminCounts() }); }));
 router.get('/admin/dashboard', authMiddleware, roleMiddleware(['admin']), asyncHandler((req: Request, res: Response) => AdminController.getDashboardStats(req, res)));
 router.get('/admin/users', authMiddleware, roleMiddleware(['admin']), asyncHandler((req: Request, res: Response) => AdminController.listUsers(req, res)));
 router.get('/admin/users/pending', authMiddleware, roleMiddleware(['admin']), asyncHandler((req: Request, res: Response) => AdminController.listPendingUsers(req, res)));

@@ -1,0 +1,99 @@
+import { sharedClient } from '../core'
+
+// EN-04 farm data - backend routes/farm-data.routes.ts and the Places routes in catalog-and-roles.routes.ts (migration 090).
+export type Lang = 'en' | 'hi' | 'kn' | 'ml' | 'ta' | 'te'
+export type Texts = Partial<Record<Lang, string | null>>
+
+export interface Place {
+  code: number; name: string; labelHi: string | null; labelKn: string | null; labelMl: string | null
+  labelTa: string | null; labelTe: string | null; isActive: boolean
+}
+export interface StatePlace extends Place { isUnionTerritory: boolean }
+export interface DistrictPlace extends Place { stateCode: number }
+
+export interface NearPrice { ingredientId: string; pricePerKg: number; owners: number; fromMonth: string; toMonth: string }
+export type PlaceNames = Pick<Place, 'name' | 'labelHi' | 'labelKn' | 'labelMl' | 'labelTa' | 'labelTe'>
+export interface NearPrices { district: string | null; districtPlace?: PlaceNames | null; days: number; minOwners: number; items: NearPrice[] }
+
+export interface FodderEntry {
+  id: string; stateCode: number; state: string | null; month: number; action: 'sow' | 'buy'; season: string | null
+  ingredient: { id: string; label: string; labelKey?: string | null; labelHi?: string | null; labelKn?: string | null
+    labelMl?: string | null; labelTa?: string | null; labelTe?: string | null; models: string[] }
+  notes: Texts; source: string; createdAt: string; withdrawnAt: string | null
+}
+export interface DistrictAdvice {
+  id: string; stateCode: number; state: string | null; districtCode: number; district: string | null
+  speciesCodes: string[]; titles: Texts; actions: Texts; source: string; sourceDate: string; peopleRisk: boolean
+  validUntil: string; version: number; createdAt: string; withdrawnAt: string | null; affectsYou?: boolean; told?: number
+}
+
+export const farmDataApi = {
+  // ─── Places (official LGD list) ───
+  async listStates(): Promise<StatePlace[]> {
+    return (await sharedClient.get('/master-data/places/states')).data?.data || []
+  },
+  async listDistricts(stateCode: number): Promise<DistrictPlace[]> {
+    return (await sharedClient.get('/master-data/places/districts', { params: { stateCode } })).data?.data || []
+  },
+  async adminListStates(): Promise<StatePlace[]> {
+    return (await sharedClient.get('/admin/master-data/places/states')).data?.data || []
+  },
+  async adminListDistricts(stateCode: number): Promise<DistrictPlace[]> {
+    return (await sharedClient.get('/admin/master-data/places/districts', { params: { stateCode } })).data?.data || []
+  },
+  async adminAddDistrict(data: { code: number; stateCode: number; name: string } & Record<string, string | number | null>) {
+    return (await sharedClient.post('/admin/master-data/places/districts', data)).data
+  },
+  async adminUpdatePlace(kind: 'states' | 'districts', code: number, data: Record<string, string | null>) {
+    return (await sharedClient.put(`/admin/master-data/places/${kind}/${code}`, data)).data
+  },
+  async adminSetPlaceActive(kind: 'states' | 'districts', code: number, active: boolean) {
+    const op = active ? 'restore' : 'archive'
+    return (await sharedClient.patch(`/admin/master-data/places/${kind}/${code}/${op}`, {})).data
+  },
+
+  // ─── What a farm sees ───
+  async feedPricesNearYou(enterpriseId: string, ingredientIds: string[]): Promise<NearPrices> {
+    return (await sharedClient.get(`/enterprises/${enterpriseId}/feed-prices`, { params: { ingredientIds: ingredientIds.join(',') } })).data?.data
+  },
+  async findFeedByBarcode(enterpriseId: string, code: string): Promise<{ code: string | null; feed: any | null }> {
+    return (await sharedClient.get(`/enterprises/${enterpriseId}/feed/by-barcode`, { params: { code } })).data?.data
+  },
+  async farmFodderCalendar(enterpriseId: string): Promise<{ state: string | null; statePlace?: PlaceNames | null; missing: 'state' | null; items: FodderEntry[] }> {
+    return (await sharedClient.get(`/enterprises/${enterpriseId}/fodder-calendar`)).data?.data
+  },
+  async farmDistrictAdvice(enterpriseId: string): Promise<{ district: string | null; districtPlace?: PlaceNames | null; missing: 'district' | null; items: DistrictAdvice[] }> {
+    return (await sharedClient.get(`/enterprises/${enterpriseId}/district-advice`)).data?.data
+  },
+
+  // ─── Admin: farm advice ───
+  async adminListFodder(stateCode?: number): Promise<FodderEntry[]> {
+    return (await sharedClient.get('/admin/farm-advice/fodder', { params: stateCode ? { stateCode } : {} })).data?.data?.items || []
+  },
+  async adminAddFodder(data: { stateCode: number; month: number; action: 'sow' | 'buy'; ingredientId: string; season?: string | null; notes: Texts; source: string }) {
+    return (await sharedClient.post('/admin/farm-advice/fodder', data)).data?.data as FodderEntry
+  },
+  async adminWithdrawFodder(id: string) {
+    return (await sharedClient.delete(`/admin/farm-advice/fodder/${id}`)).data
+  },
+  async adminListOutbreaks(includeEnded = false): Promise<DistrictAdvice[]> {
+    return (await sharedClient.get('/admin/farm-advice/outbreaks', { params: includeEnded ? { all: '1' } : {} })).data?.data?.items || []
+  },
+  async adminAddOutbreak(data: Record<string, unknown>) {
+    return (await sharedClient.post('/admin/farm-advice/outbreaks', data)).data?.data as DistrictAdvice
+  },
+  async adminUpdateOutbreak(id: string, data: Record<string, unknown>) {
+    return (await sharedClient.put(`/admin/farm-advice/outbreaks/${id}`, data)).data?.data as DistrictAdvice
+  },
+  async adminWithdrawOutbreak(id: string) {
+    return (await sharedClient.delete(`/admin/farm-advice/outbreaks/${id}`)).data
+  },
+
+  // ─── Device keys ───
+  async issueDeviceKey(sensorId: string): Promise<{ key: string; address: string }> {
+    return (await sharedClient.post(`/iot/sensors/${sensorId}/key`, {})).data?.data
+  },
+  async stopDevice(sensorId: string) {
+    return (await sharedClient.post(`/iot/sensors/${sensorId}/stop`, {})).data
+  },
+}

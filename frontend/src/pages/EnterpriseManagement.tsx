@@ -3,8 +3,9 @@ import { useAuth } from '../context/AuthContext'
 import apiService from '../services/api'
 import './ModulePage.css'
 import { useScrollToForm } from '../hooks/useScrollToForm'
-import { Enterprise, ENTERPRISE_TYPE_LABELS, EnterpriseType, EnterpriseStats, EnterpriseMember } from '../types'
+import { Enterprise, EnterpriseType, EnterpriseStats, EnterpriseMember } from '../types'
 import { useTranslation } from 'react-i18next'
+import { useSearchParams } from 'react-router-dom'
 import { useMasterData } from '../context/MasterDataContext'
 import { EnterpriseMapOverview } from '../components/enterprise/EnterpriseMapOverview'
 import { EnterpriseCard } from '../components/enterprise/EnterpriseCard'
@@ -18,7 +19,7 @@ import { EnterpriseFormModal, EnterpriseFormData } from '../components/enterpris
 import { userMessage } from '../utils/userMessage'
 const EMPTY_FORM: EnterpriseFormData = {
   name: '', enterpriseType: '' as EnterpriseType, description: '',
-  address: '', city: '', state: '', country: 'US', postalCode: '',
+  address: '', city: '', state: '', stateCode: null, districtCode: null, country: 'IN', postalCode: '',
   totalArea: '', areaUnit: 'acres', licenseNumber: '', regulatoryId: '',
   taxId: '', phone: '', email: '', website: '',
   gpsLatitude: '', gpsLongitude: ''
@@ -60,6 +61,17 @@ const EnterpriseManagement: React.FC = () => {
   }
 
   useEffect(() => { fetchEnterprises() }, [])
+
+  // "/enterprises?edit=<farm id>" (the links that ask for a district or state) opens that farm's form straight away.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const wanted = searchParams.get('edit')
+  useEffect(() => {
+    if (!wanted || loading) return
+    const farm = enterprises.find(f => f.id === wanted)
+    if (farm) openEdit(farm)
+    setSearchParams({}, { replace: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wanted, loading, enterprises])
 
   const fetchStats = async (id: string) => {
     try {
@@ -133,7 +145,8 @@ const EnterpriseManagement: React.FC = () => {
     setFormData({
       name: ent.name, enterpriseType: ent.enterpriseType, description: ent.description || '',
       address: ent.address || '', city: ent.city || '', state: ent.state || '',
-      country: ent.country || 'US', postalCode: ent.postalCode || '',
+      stateCode: ent.stateCode ?? null, districtCode: ent.districtCode ?? null,
+      country: ent.country || 'IN', postalCode: ent.postalCode || '',
       totalArea: ent.totalArea?.toString() || '', areaUnit: ent.areaUnit || 'acres',
       licenseNumber: ent.licenseNumber || '', regulatoryId: ent.regulatoryId || '',
       taxId: ent.taxId || '', phone: ent.phone || '', email: ent.email || '', website: ent.website || '',
@@ -193,7 +206,7 @@ const EnterpriseManagement: React.FC = () => {
 
   const filtered = enterprises.filter(e =>
     e.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    (ENTERPRISE_TYPE_LABELS[e.enterpriseType] || '').toLowerCase().includes(searchTerm.toLowerCase())
+    t(`enterpriseManagement.types.${e.enterpriseType}`, { defaultValue: '' }).toLowerCase().includes(searchTerm.toLowerCase())
   )
 
   return (

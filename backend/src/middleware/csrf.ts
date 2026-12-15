@@ -57,13 +57,13 @@ export function csrfProtection(req: Request, res: Response, next: NextFunction):
       hasCookie: !!cookieToken,
       hasHeader: !!headerToken,
     });
-    res.status(403).json({ error: 'CSRF token missing' });
+    res.status(403).json({ error: 'CSRF token missing', message: 'Your page has been open too long, so this was not saved. Reload the page and try again.' });
     return;
   }
 
   if (!crypto.timingSafeEqual(Buffer.from(cookieToken), Buffer.from(submittedToken))) {
     logger.warn('CSRF token mismatch', { path: req.path, method: req.method });
-    res.status(403).json({ error: 'CSRF token invalid' });
+    res.status(403).json({ error: 'CSRF token invalid', message: 'Your page has been open too long, so this was not saved. Reload the page and try again.' });
     return;
   }
 

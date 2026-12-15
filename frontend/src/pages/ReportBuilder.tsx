@@ -5,6 +5,7 @@ import { Enterprise, ReportTemplate, GeneratedReport } from '../types'
 import { useTranslation } from 'react-i18next'
 
 import { userMessage } from '../utils/userMessage'
+import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, numberBetween, type FormSchema } from '../forms'
 import { appLocale } from '../utils/appLocale'
 import { RowActions, ConfirmDeleteSheet, EditFieldsSheet, textOrEmpty, type SheetField } from '../components/mobile/RowActions'
 import { useMyFarmRole } from '../hooks/useMyFarmRole'
@@ -78,9 +79,18 @@ const ReportBuilderPage: React.FC = () => {
 
   useEffect(() => { fetchData() }, [selectedEnterpriseId])
 
+  const genSchema: FormSchema = {
+    days: { label: t('reportBuilder.days'), rules: [numberBetween(t('reportBuilder.days'), 1, 3650)] },
+    months: { label: t('reportBuilder.months'), rules: [numberBetween(t('reportBuilder.months'), 1, 120)] },
+  }
+  const genChecks = useFormErrors(genSchema, genForm)
+  const tplSchema: FormSchema = { name: { label: t('common.name'), rules: [required(t('common.name'))] } }
+  const tplChecks = useFormErrors(tplSchema, templateForm)
+
   const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault()
     setError(''); setSuccessMsg('')
+    if (!genChecks.validate()) return
     setGenerating(true)
     try {
       const result = await apiService.generateReport(selectedEnterpriseId, {
@@ -108,6 +118,7 @@ const ReportBuilderPage: React.FC = () => {
   const handleCreateTemplate = async (e: React.FormEvent) => {
     e.preventDefault()
     setError(''); setSuccessMsg('')
+    if (!tplChecks.validate()) return
     try {
       await apiService.createReportTemplate(selectedEnterpriseId, {
         enterpriseId: selectedEnterpriseId, name: templateForm.name,
@@ -201,7 +212,7 @@ const ReportBuilderPage: React.FC = () => {
                 ))}
               </div>
 
-              <form className="module-form si-70453e1a" onSubmit={handleGenerate}>
+              <form className="module-form si-70453e1a" onSubmit={handleGenerate} noValidate>
                 <div className="form-grid">
                   <div className="form-group"><label>{t('reportBuilder.reportName')}</label><input value={genForm.name} onChange={e => setGenForm({ ...genForm, name: e.target.value })} placeholder="Auto-generated if empty" /></div>
                   <div className="form-group"><label>{t('reportBuilder.format')}</label>
@@ -209,9 +220,14 @@ const ReportBuilderPage: React.FC = () => {
                       <option value="json">JSON</option><option value="csv">CSV</option><option value="pdf">PDF</option>
                     </select>
                   </div>
-                  <div className="form-group"><label>{t('reportBuilder.days')}</label><input type="number" inputMode="decimal" value={genForm.days} onChange={e => setGenForm({ ...genForm, days: e.target.value })} /></div>
-                  <div className="form-group"><label>{t('reportBuilder.months')}</label><input type="number" inputMode="decimal" value={genForm.months} onChange={e => setGenForm({ ...genForm, months: e.target.value })} /></div>
+                  <FormField form={genChecks} name="days" label={t('reportBuilder.days')}>
+                    {p => <input {...p} type="number" inputMode="decimal" value={genForm.days} onChange={e => setGenForm({ ...genForm, days: e.target.value })} />}
+                  </FormField>
+                  <FormField form={genChecks} name="months" label={t('reportBuilder.months')}>
+                    {p => <input {...p} type="number" inputMode="decimal" value={genForm.months} onChange={e => setGenForm({ ...genForm, months: e.target.value })} />}
+                  </FormField>
                 </div>
+                <FormErrorSummary form={genChecks} />
                 <button type="submit" className="btn-primary" disabled={generating}>
                   {generating ? `⏳ ${t('reportBuilder.generating')}` : `🚀 ${t('reportBuilder.tabs.generate')}`}
                 </button>
@@ -272,9 +288,12 @@ const ReportBuilderPage: React.FC = () => {
               </div>
 
               {showTemplateForm && (
-                <form className="module-form" onSubmit={handleCreateTemplate}>
+                <form className="module-form" onSubmit={handleCreateTemplate} noValidate>
+                  <RequiredLegend />
                   <div className="form-grid">
-                    <div className="form-group"><label>{t('common.name')} *</label><input required value={templateForm.name} onChange={e => setTemplateForm({ ...templateForm, name: e.target.value })} /></div>
+                    <FormField form={tplChecks} name="name" label={t('common.name')} required>
+                      {p => <input {...p} value={templateForm.name} onChange={e => setTemplateForm({ ...templateForm, name: e.target.value })} />}
+                    </FormField>
                     <div className="form-group"><label>{t('reportBuilder.reportType')}</label>
                       <select value={templateForm.reportType} onChange={e => setTemplateForm({ ...templateForm, reportType: e.target.value })}>
                         {REPORT_TYPES.map(rt => <option key={rt.value} value={rt.value}>{rt.label}</option>)}
@@ -282,6 +301,7 @@ const ReportBuilderPage: React.FC = () => {
                     </div>
                     <div className="form-group full-width"><label>{t('common.description')}</label><textarea value={templateForm.description} onChange={e => setTemplateForm({ ...templateForm, description: e.target.value })} /></div>
                   </div>
+                  <FormErrorSummary form={tplChecks} />
                   <button type="submit" className="btn-primary">{t('reportBuilder.createTemplate')}</button>
                 </form>
               )}

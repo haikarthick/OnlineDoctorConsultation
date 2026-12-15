@@ -5,6 +5,7 @@ import { useSettings } from '../../context/SettingsContext'
 import '../../styles/modules.css'
 
 import { userMessage } from '../../utils/userMessage'
+import { businessToday, businessDaysFromToday } from '../../utils/businessDate'
 interface FinanceReportsProps {
   onNavigate?: (path: string) => void
 }
@@ -16,8 +17,8 @@ interface FinanceReportsProps {
 const FinanceReports: React.FC<FinanceReportsProps> = () => {
   const { t } = useTranslation()
   const { formatCurrency } = useSettings()
-  const [from, setFrom] = useState(() => new Date(Date.now() - 30 * 86400000).toISOString().split('T')[0])
-  const [to, setTo] = useState(() => new Date().toISOString().split('T')[0])
+  const [from, setFrom] = useState(() => businessDaysFromToday(-30))
+  const [to, setTo] = useState(() => businessToday())
   const [data, setData] = useState<any>(null)
   const [loading, setLoading] = useState(true)
   const [exporting, setExporting] = useState(false)

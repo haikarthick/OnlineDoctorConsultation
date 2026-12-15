@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, requiredMsg, required, positiveNumber, type FormSchema } from '../../forms'
 import client from '../../services/api/client'
 import { useSettings } from '../../context/SettingsContext'
 import { useAutoRefresh } from '../../hooks/useAutoRefresh'
@@ -143,10 +144,15 @@ export default function PharmacyInventory({ pharmacyId, networkId, onRefresh }: 
     return <span className="pharm-badge ok">{t('pharmacy.stock.ok')}</span>
   }
 
+  const addSchema: FormSchema = {
+    med_id: { label: t('pharmacy.inventory.medicationLabel'), rules: [requiredMsg('pharmacy.inventory.medRequired')] },
+    quantity: { label: t('pharmacy.inventory.quantity'), rules: [required(t('pharmacy.inventory.quantity')), positiveNumber(t('pharmacy.inventory.quantity'))] },
+  }
+  const addChecks = useFormErrors(addSchema, addForm as unknown as Record<string, unknown>)
+
   const handleAddStock = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!addForm.med_id) { setAddError(t('pharmacy.inventory.medRequired')); return }
-    if (addForm.quantity <= 0) { setAddError(t('pharmacy.inventory.qtyPositive')); return }
+    if (!addChecks.validate()) return
     setAddSaving(true)
     setAddError('')
     try {
@@ -314,10 +320,11 @@ export default function PharmacyInventory({ pharmacyId, networkId, onRefresh }: 
                 <small className="si-40d2db53">{t('pharmacy.inventory.goToCatalogHint')}</small>
               </div>
             ) : (
-              <form onSubmit={handleAddStock}>
-                <div className="pharm-form-group">
-                  <label>{t('pharmacy.inventory.medicationLabel')} <span className="req-star">*</span></label>
-                  <select value={addForm.med_id} onChange={e => {
+              <form onSubmit={handleAddStock} noValidate>
+                <RequiredLegend />
+                <FormField form={addChecks} name="med_id" groupClass="pharm-form-group" label={t('pharmacy.inventory.medicationLabel')} required>
+                  {p => (
+                  <select {...p} value={addForm.med_id} onChange={e => {
                     const med = medications.find(m => m.id === e.target.value)
                     setAddForm(f => ({ ...f, med_id: e.target.value, unit: med?.unit || 'unit' }))
                   }}>
@@ -328,18 +335,18 @@ export default function PharmacyInventory({ pharmacyId, networkId, onRefresh }: 
                       </option>
                     ))}
                   </select>
-                </div>
+                  )}
+                </FormField>
                 <div className="pharm-form-row">
                   <div className="pharm-form-group">
                     <label>{t('pharmacy.inventory.batchNumber')}</label>
                     <input value={addForm.batch_number} onChange={e => setAddForm(f => ({ ...f, batch_number: e.target.value }))}
                       placeholder="e.g. BATCH2026001" />
                   </div>
-                  <div className="pharm-form-group">
-                    <label>{t('pharmacy.inventory.quantity')} <span className="req-star">*</span></label>
-                    <input type="number" inputMode="decimal" min="1" value={addForm.quantity}
-                      onChange={e => setAddForm(f => ({ ...f, quantity: parseInt(e.target.value) || 1 }))} />
-                  </div>
+                  <FormField form={addChecks} name="quantity" groupClass="pharm-form-group" label={t('pharmacy.inventory.quantity')} required>
+                    {p => <input {...p} type="number" inputMode="numeric" min="1" value={addForm.quantity}
+                      onChange={e => setAddForm(f => ({ ...f, quantity: parseInt(e.target.value) || 0 }))} />}
+                  </FormField>
                 </div>
                 <div className="pharm-form-row">
                   <div className="pharm-form-group">
@@ -370,10 +377,10 @@ export default function PharmacyInventory({ pharmacyId, networkId, onRefresh }: 
                     </div>
                   )}
                 </div>
-                <p className="req-legend">* {t('common.requiredField')}</p>
+                <FormErrorSummary form={addChecks} />
                 <div className="pharm-modal-actions">
                   <button type="button" className="module-btn" onClick={() => setShowAddStock(false)}>{t('common.cancel')}</button>
-                  <button type="submit" className="module-btn primary" disabled={addSaving || !addForm.med_id}>
+                  <button type="submit" className="module-btn primary" disabled={addSaving}>
                     {addSaving ? `⏳ ${t('common.saving')}` : `📦 ${t('pharmacy.inventory.addStockBtn')}`}
                   </button>
                 </div>

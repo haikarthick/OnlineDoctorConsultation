@@ -64,6 +64,9 @@ self.addEventListener('fetch', (event) => {
   // also no benefit to offline-caching a third-party payment script.
   if (url.origin !== self.location.origin) return;
 
+  // A shared batch must stop the moment the farm stops sharing it, so its answer is never kept (TRC-015).
+  if (url.pathname.includes('/public/batches/')) return;
+
   // API routes: Network-first with fallback to cache
   if (API_ROUTES.test(url.pathname)) {
     event.respondWith(networkFirst(request));

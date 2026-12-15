@@ -10,6 +10,8 @@ interface Props {
   timeFormatSaved: boolean
   dateFormat: string
   setDateFormat: (v: string) => void
+  businessTimezone: string
+  setBusinessTimezone: (v: string) => void
   savingInline: string | null
   savedInline: string | null
   onSaveInline: (key: string, value: string) => void
@@ -17,9 +19,11 @@ interface Props {
 
 const DATE_FORMATS = ['MMM d, yyyy', 'dd/MM/yyyy', 'MM/dd/yyyy', 'yyyy-MM-dd']
 
+const TIME_ZONES: string[] = (Intl as unknown as { supportedValuesOf?: (key: string) => string[] }).supportedValuesOf?.('timeZone') ?? []
+
 const DisplayCard: React.FC<Props> = ({
   show, timeFormat, onTimeFormatChange, savingTimeFormat, timeFormatSaved,
-  dateFormat, setDateFormat, savingInline, savedInline, onSaveInline,
+  dateFormat, setDateFormat, businessTimezone, setBusinessTimezone, savingInline, savedInline, onSaveInline,
 }) => {
   const { t } = useTranslation()
   if (!show) return null
@@ -50,6 +54,25 @@ const DisplayCard: React.FC<Props> = ({
               ? new Date().toLocaleTimeString(appLocale(), { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: true })
               : new Date().toLocaleTimeString(appLocale(), { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })}
           </p>
+        </div>
+
+        {/* Business time zone: decides what "today" is everywhere */}
+        <div className="si-50d6616f">
+          <div className="si-45f02350">
+            <div className="si-0c982175">
+              <h3 className="si-3301c332"><label htmlFor="business-timezone">{t('systemSettings.businessTimezone')}</label></h3>
+              <p className="si-faa1c026">{t('systemSettings.businessTimezoneDesc')}</p>
+            </div>
+            <div className="si-ef8e09e5">
+              <select id="business-timezone" className="form-input" value={businessTimezone}
+                disabled={savingInline === 'display.businessTimezone'}
+                onChange={e => { setBusinessTimezone(e.target.value); onSaveInline('display.businessTimezone', e.target.value) }}>
+                {[...new Set([businessTimezone, 'Asia/Kolkata', ...TIME_ZONES])].map(z => <option key={z} value={z}>{z}</option>)}
+              </select>
+              {savingInline === 'display.businessTimezone' && <span className="si-48a0b045">{t('systemSettings.saving')}</span>}
+              {savedInline === 'display.businessTimezone' && <span className="si-ab4fa2e9">✅</span>}
+            </div>
+          </div>
         </div>
 
         {/* Date Format */}

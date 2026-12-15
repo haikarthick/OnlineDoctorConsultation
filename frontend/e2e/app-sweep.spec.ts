@@ -335,6 +335,9 @@ test.describe('@critical app sweep', () => {
             await page.goto(route, { waitUntil: 'domcontentloaded', timeout: 30_000 })
             await settle(page)
             tLoad = Date.now() - t0
+            // The sign-in screen itself, for a signed-in person, redirects away once the session is restored: give it that moment
+            // before judging (a slow machine otherwise reports a lost session that the very next screen disproves).
+            if (route === '/login') await page.waitForURL(u => u.pathname !== '/login', { timeout: 10_000 }).catch(() => { /* judged below */ })
             const landed = new URL(page.url()).pathname
             // A page this role may not open explains itself and is swept as that explanation; a
             // sign-in screen here would mean the sweep's own session broke.

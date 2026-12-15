@@ -688,12 +688,6 @@ INSERT INTO traceability_events (id, enterprise_id, batch_id, event_type, title,
   (gen_random_uuid(), 'e0000000-0000-0000-0000-000000000001', 'a6000000-0000-0000-0000-000000000001', 'quality_check','Bacteria & SCC Test',       'Standard plate count: 8,000 CFU/mL (pass). SCC: 180,000 cells/mL (pass).','On-farm Lab',  'f0000000-0000-0000-0000-000000000001', '2026-02-18 07:00:00'),
   (gen_random_uuid(), 'e0000000-0000-0000-0000-000000000001', 'a6000000-0000-0000-0000-000000000001', 'shipping',     'Tank Truck Pickup',         'Midwest Dairy Co-op tank truck collected batch. Bill of Lading #BOL-4482.','Farm Gate',    'f0000000-0000-0000-0000-000000000001', '2026-02-18 08:15:00');
 
-INSERT INTO qr_codes (id, enterprise_id, entity_type, entity_id, code_data, short_url, scan_count, is_active) VALUES
-  (gen_random_uuid(), 'e0000000-0000-0000-0000-000000000001', 'product_batch', 'a6000000-0000-0000-0000-000000000001',
-   '{"batch":"MILK-20260218-001","farm":"Green Pastures","organic":true,"grade":"A"}', 'https://vc.link/m/001', 12, true),
-  (gen_random_uuid(), 'e0000000-0000-0000-0000-000000000001', 'product_batch', 'a6000000-0000-0000-0000-000000000002',
-   '{"batch":"CHDR-20260215-001","product":"Aged Cheddar","aged_months":6}', 'https://vc.link/c/001', 34, true);
-
 -- ============================================================
 -- STEP 28: WORKFORCE (TASKS & SHIFTS)
 -- ============================================================
@@ -1222,17 +1216,6 @@ ON CONFLICT DO NOTHING;
 -- ============================================================
 -- STEP 56: HOSPITAL HOLIDAYS
 -- ============================================================
-INSERT INTO hospital_holidays (id, hospital_id, holiday_date, name, holiday_type, is_full_day, start_time, end_time, created_by) VALUES
-  (gen_random_uuid(), '2265ccba-0000-0000-0000-000000000001', '2026-12-25', 'Christmas Day',       'general',           false, NULL, NULL, 'b0000000-0000-0000-0000-000000000001'),
-  (gen_random_uuid(), '2265ccba-0000-0000-0000-000000000001', '2026-01-01', 'New Year''s Day',      'general',           false, NULL, NULL, 'b0000000-0000-0000-0000-000000000001'),
-  (gen_random_uuid(), '2265ccba-0000-0000-0000-000000000001', '2026-07-04', 'Independence Day',    'general',           true,  NULL, NULL, 'b0000000-0000-0000-0000-000000000001'),
-  (gen_random_uuid(), '2265ccba-0000-0000-0000-000000000001', '2026-11-26', 'Thanksgiving',        'general',           true,  NULL, NULL, 'b0000000-0000-0000-0000-000000000001'),
-  (gen_random_uuid(), '2265ccba-0000-0000-0000-000000000001', '2026-03-20', 'Staff Training Day',  'hospital_specific', true,  NULL, NULL, 'b0000000-0000-0000-0000-000000000001'),
-  (gen_random_uuid(), '2265ccba-0000-0000-0000-000000000002', '2026-12-25', 'Christmas Day',       'general',           true,  NULL, NULL, 'b0000000-0000-0000-0000-000000000002'),
-  (gen_random_uuid(), '2265ccba-0000-0000-0000-000000000002', '2026-01-01', 'New Year''s Day',      'general',           true,  NULL, NULL, 'b0000000-0000-0000-0000-000000000002'),
-  (gen_random_uuid(), '2265ccba-0000-0000-0000-000000000002', '2026-07-04', 'Independence Day',    'general',           true,  NULL, NULL, 'b0000000-0000-0000-0000-000000000002'),
-  (gen_random_uuid(), '2265ccba-0000-0000-0000-000000000002', '2026-02-16', 'Emergency Closure â€” Snowstorm', 'emergency_closure', true, NULL, NULL, 'b0000000-0000-0000-0000-000000000002')
-ON CONFLICT DO NOTHING;
 
 -- ============================================================
 -- STEP 57: MARKETPLACE BIDS

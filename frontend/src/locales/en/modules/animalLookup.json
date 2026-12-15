@@ -15,6 +15,7 @@
     "failed": "We could not look this up just now. Check your connection and try again.",
     "errors": {
       "AL_NOT_SHARED": "We could not open an animal with this ID card number. Check the number, or ask the owner to share the animal with you."
-    }
+    },
+    "enterCard": "Type the number printed on the animal's ID card."
   }
 }

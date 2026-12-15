@@ -196,10 +196,16 @@ describe('StepForm', () => {
     expect(submit).toHaveBeenCalledTimes(1)
   })
 
-  it('says why it cannot go on instead of failing silently', () => {
+  it('says why it cannot go on, and pressing Next is never a silent dead button (FRM-020)', () => {
     render(<Harness blocked="Choose an animal first" />)
     expect(screen.getByText('Choose an animal first')).toBeInTheDocument()
-    expect(screen.getByText('mobileUi.step.next')).toBeDisabled()
+    expect(screen.getByText('Choose an animal first')).toHaveAttribute('role', 'status')
+    expect(screen.getByText('mobileUi.step.next')).not.toBeDisabled()
+    fireEvent.click(screen.getByText('mobileUi.step.next'))
+    // still on the first step, and the reason is now an alert in the error colour
+    expect(screen.getByText('first')).toBeInTheDocument()
+    expect(screen.getByText('Choose an animal first')).toHaveAttribute('role', 'alert')
+    expect(screen.getByText('Choose an animal first')).toHaveClass('is-attempted')
   })
 })
 

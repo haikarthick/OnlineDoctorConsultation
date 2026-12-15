@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import apiService from '../services/api'
 import PasswordInput from '../components/PasswordInput'
+import { useFormErrors, FormField, PasswordChecklist, passwordRules, required, sameAs, type FormSchema } from '../forms'
 import './Auth.css'
 
 import { userMessage } from '../utils/userMessage'
@@ -11,8 +12,6 @@ interface ResetPasswordProps {
 }
 
 type PageState = 'validating' | 'invalid' | 'form' | 'success'
-
-const PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/
 
 export default function ResetPassword({ onGoToLogin }: ResetPasswordProps) {
   const { t } = useTranslation()
@@ -52,15 +51,17 @@ export default function ResetPassword({ onGoToLogin }: ResetPasswordProps) {
       })
   }, [token, t])
 
-  const passwordsMatch = newPassword === confirmPassword
-  const passwordStrong = PASSWORD_REGEX.test(newPassword)
-  const canSubmit = newPassword.length >= 8 && passwordsMatch && passwordStrong && !loading
+  const schema: FormSchema = {
+    newPassword: { id: 'rp-password', label: t('resetPassword.newPasswordLabel'), rules: [passwordRules(t('resetPassword.newPasswordLabel'))] },
+    confirmPassword: { id: 'rp-confirm', label: t('resetPassword.confirmPasswordLabel'), rules: [required(t('resetPassword.confirmPasswordLabel')), sameAs('newPassword')] },
+  }
+  const form = useFormErrors(schema, { newPassword, confirmPassword })
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (loading) return
     setError('')
-    if (!passwordsMatch) { setError(t('resetPassword.passwordsMismatch')); return }
-    if (!passwordStrong) { setError(t('resetPassword.passwordWeak')); return }
+    if (!form.validate()) return
     setLoading(true)
     try {
       await apiService.resetPassword(token, newPassword)
@@ -161,58 +162,29 @@ export default function ResetPassword({ onGoToLogin }: ResetPasswordProps) {
           </p>
         </div>
 
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={handleSubmit} noValidate>
+          <FormField form={form} name="newPassword" label={t('resetPassword.newPasswordLabel')} required className="si-7e63ec4f" labelClassName="si-701dd00b">
+            {p => (
+              <>
+                <PasswordInput {...p} className="form-input" value={newPassword} onChange={e => setNewPassword(e.target.value)} autoFocus autoComplete="new-password" enterKeyHint="next" />
+                <PasswordChecklist value={newPassword} />
+              </>
+            )}
+          </FormField>
+
+          <FormField form={form} name="confirmPassword" label={t('resetPassword.confirmPasswordLabel')} required className="si-af65fe13" labelClassName="si-701dd00b">
+            {p => <PasswordInput {...p} className="form-input" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} autoComplete="new-password" enterKeyHint="done" />}
+          </FormField>
+
           {error && (
-            <div className="message error si-7e63ec4f">{error}</div>
+            <div className="message error si-7e63ec4f" role="alert">{error}</div>
           )}
-
-          <div className="form-group si-7e63ec4f">
-            <label htmlFor="rp-password" className="si-701dd00b">
-              {t('resetPassword.newPasswordLabel')}
-            </label>
-            <PasswordInput
-              id="rp-password"
-              className="form-input"
-              value={newPassword}
-              onChange={e => setNewPassword(e.target.value)}
-              required
-              autoFocus
-              autoComplete="new-password"
-              aria-required="true"
-            />
-            {newPassword.length > 0 && (
-              <div className="si-291ca0c2">
-                <PasswordStrengthHint password={newPassword} t={t} />
-              </div>
-            )}
-          </div>
-
-          <div className="form-group si-af65fe13">
-            <label htmlFor="rp-confirm" className="si-701dd00b">
-              {t('resetPassword.confirmPasswordLabel')}
-            </label>
-            <PasswordInput
-              id="rp-confirm"
-              className="form-input"
-              style={{ borderColor: confirmPassword.length > 0 && !passwordsMatch ? '#ef4444' : undefined }}
-              value={confirmPassword}
-              onChange={e => setConfirmPassword(e.target.value)}
-              required
-              autoComplete="new-password"
-              aria-required="true"
-            />
-            {confirmPassword.length > 0 && !passwordsMatch && (
-              <p className="si-93a626a7">
-                {t('resetPassword.passwordsMismatch')}
-              </p>
-            )}
-          </div>
 
           <button
             type="submit"
             className="btn btn-primary si-9a254be0"
            
-            disabled={!canSubmit}
+            disabled={loading}
             aria-busy={loading}
           >
             {loading ? (
@@ -233,24 +205,6 @@ export default function ResetPassword({ onGoToLogin }: ResetPasswordProps) {
           </button>
         </form>
       </div>
-    </div>
-  )
-}
-
-function PasswordStrengthHint({ password, t }: { password: string; t: (k: string) => string }) {
-  const checks = [
-    { label: t('resetPassword.hint.length'), pass: password.length >= 8 },
-    { label: t('resetPassword.hint.upper'), pass: /[A-Z]/.test(password) },
-    { label: t('resetPassword.hint.lower'), pass: /[a-z]/.test(password) },
-    { label: t('resetPassword.hint.number'), pass: /\d/.test(password) },
-  ]
-  return (
-    <div className="si-6c006a30">
-      {checks.map(c => (
-        <span key={c.label} style={{ color: c.pass ? '#16a34a' : '#9ca3af', fontSize: 11 }}>
-          {c.pass ? '✓' : '○'} {c.label}
-        </span>
-      ))}
     </div>
   )
 }

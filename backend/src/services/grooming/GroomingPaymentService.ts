@@ -39,21 +39,21 @@ class GroomingPaymentService {
     const r = await database.query(
       `SELECT ${ORDER_PAYMENT_SELECT}
        FROM grooming_orders o JOIN grooming_providers gp ON gp.id = o.provider_id WHERE o.id = $1`, [orderId]);
-    if (r.rows.length === 0) throw new NotFoundError('GroomingOrder', orderId);
+    if (r.rows.length === 0) throw new NotFoundError('GroomingOrder', orderId, 'GR_ORDER_NOT_FOUND');
     const o = r.rows[0];
-    if (o.pet_owner_id !== userId) throw new ForbiddenError('This order is not yours');
+    if (o.pet_owner_id !== userId) throw new ForbiddenError('This order is not yours', 'GROOMING_ORDER_NOT_YOURS');
     return o;
   }
 
   /** Create a gateway checkout order + pending payment row; returns the frontend checkout payload. */
   async createCheckout(userId: string, orderId: string, deposit: boolean): Promise<any> {
     const o = await this.loadOwnedOrder(userId, orderId);
-    if (o.status !== 'payment_pending') throw new ValidationError('Order is not awaiting payment');
+    if (o.status !== 'payment_pending') throw new ValidationError('Order is not awaiting payment', undefined, 'GR_NOT_AWAITING_PAYMENT');
     // Deposit part-payment is safe now that a balance leg exists: confirmation books the earning
     // and invoices only what was actually collected, and the remainder becomes balance_due which
     // must be collected before the order can be completed.
     const amount = deposit ? Number(o.deposit_due) : Number(o.grand_total);
-    if (!(amount > 0)) throw new ValidationError('Nothing to pay');
+    if (!(amount > 0)) throw new ValidationError('Nothing to pay', undefined, 'GR_NOTHING_TO_PAY');
     const currency = o.currency || await GroomingModuleConfig.getCurrency();
     const gateway = await getActiveGateway();
 
@@ -101,18 +101,18 @@ class GroomingPaymentService {
       const GroomingRefundService = (await import('./GroomingRefundService')).default;
       const lateId = body.gatewayPaymentId || o.gateway_payment_id || '';
       await GroomingRefundService.refundExpiredCapture(orderId, lateId);
-      throw new ValidationError('This booking expired before the payment completed. The full amount has been refunded - please book again.');
+      throw new ValidationError('This booking expired before the payment completed. The full amount has been refunded - please book again.', undefined, 'GR_EXPIRED_REFUNDED');
     }
-    if (o.status !== 'payment_pending') throw new ValidationError('Order is not awaiting payment');
+    if (o.status !== 'payment_pending') throw new ValidationError('Order is not awaiting payment', undefined, 'GR_NOT_AWAITING_PAYMENT');
 
     const mode = o.gateway || 'demo';
     const gateway = await getGatewayForMode(mode);
     const gwOrderId = body.gatewayOrderId || o.gateway_order_id;
     const gwPaymentId = body.gatewayPaymentId || `demo_pay_${String(o.gateway_order_id || '').replace('demo_order_', '')}`;
     const signature = body.gatewaySignature || body.signature || 'demo';
-    if (!gateway.verifyCheckoutSignature(gwOrderId, gwPaymentId, signature)) throw new ValidationError('Payment verification failed');
+    if (!gateway.verifyCheckoutSignature(gwOrderId, gwPaymentId, signature)) throw new ValidationError('Payment verification failed', undefined, 'PY_VERIFY_FAILED');
 
-    if (!o.payment_id) throw new ValidationError('No payment initiated for this order');
+    if (!o.payment_id) throw new ValidationError('No payment initiated for this order', undefined, 'PY_NOT_FOUND');
     const payRow = await database.query(`SELECT amount FROM payments WHERE id = $1`, [o.payment_id]);
     const payAmount = Number(payRow.rows[0]?.amount) || Number(o.grand_total);
 
@@ -123,11 +123,11 @@ class GroomingPaymentService {
     if (mode !== 'demo') {
       const gwPayment = await gateway.fetchPayment(gwPaymentId);
       if (gwPayment.status !== 'captured' && gwPayment.status !== 'authorized') {
-        throw new ValidationError(`Payment is not captured at the gateway (status: ${gwPayment.status}).`);
+        throw new ValidationError(`Payment is not captured at the gateway (status: ${gwPayment.status}).`, undefined, 'PY_NOT_RECEIVED');
       }
       if (Math.abs(gwPayment.amount - payAmount) > 0.01) {
         logger.error('Grooming payment amount mismatch', { orderId, expected: payAmount, got: gwPayment.amount });
-        throw new ValidationError('Paid amount does not match the order amount. Please contact support.');
+        throw new ValidationError('Paid amount does not match the order amount. Please contact support.', undefined, 'PY_AMOUNT_MISMATCH');
       }
     }
 
@@ -302,7 +302,7 @@ class GroomingPaymentService {
         `SELECT ${ORDER_PAYMENT_SELECT}
          FROM grooming_orders o JOIN grooming_providers gp ON gp.id = o.provider_id
          WHERE o.id = $1 FOR UPDATE OF o`, [orderId]);
-      if (lockRes.rows.length === 0) throw new NotFoundError('GroomingOrder', orderId);
+      if (lockRes.rows.length === 0) throw new NotFoundError('GroomingOrder', orderId, 'GR_ORDER_NOT_FOUND');
       const o = lockRes.rows[0];
 
       // Idempotency guard: a retry must collapse onto whichever post-payment state this order
@@ -311,9 +311,9 @@ class GroomingPaymentService {
       if (o.status === 'confirmed' || o.status === 'pending_provider_acceptance') {
         return { orderId, status: o.status, invoiceNumber: o.invoice_number, alreadyPaid: true };
       }
-      if (o.status !== 'payment_pending') throw new ValidationError('Order is not awaiting payment');
+      if (o.status !== 'payment_pending') throw new ValidationError('Order is not awaiting payment', undefined, 'GR_NOT_AWAITING_PAYMENT');
       const paymentId = opts.paymentId || o.payment_id;
-      if (!paymentId) throw new ValidationError('No payment initiated for this order');
+      if (!paymentId) throw new ValidationError('No payment initiated for this order', undefined, 'PY_NOT_FOUND');
 
       const payRes = await client.query(`SELECT amount, status FROM payments WHERE id = $1 FOR UPDATE`, [paymentId]);
       const collected = Number(payRes.rows[0]?.amount) || Number(o.grand_total);
@@ -455,9 +455,9 @@ class GroomingPaymentService {
   async createBalanceCheckout(userId: string, orderId: string): Promise<any> {
     const o = await this.loadOwnedOrder(userId, orderId);
     const balance = Number(o.balance_due) || 0;
-    if (!(balance > 0)) throw new ValidationError('This order has no balance to pay');
+    if (!(balance > 0)) throw new ValidationError('This order has no balance to pay', undefined, 'GR_NOTHING_TO_PAY');
     if (['cancelled_by_customer', 'cancelled_by_provider', 'payment_expired', 'closed'].includes(o.status)) {
-      throw new ValidationError('This order is no longer payable');
+      throw new ValidationError('This order is no longer payable', undefined, 'GR_NOT_PAYABLE');
     }
     const currency = o.currency || await GroomingModuleConfig.getCurrency();
     const gateway = await getActiveGateway();
@@ -494,7 +494,7 @@ class GroomingPaymentService {
     const payRes = await database.query(
       `SELECT id, amount, gateway, gateway_order_id FROM payments
        WHERE grooming_order_id = $1 AND status = 'pending' ORDER BY created_at DESC LIMIT 1`, [orderId]);
-    if (payRes.rows.length === 0) throw new ValidationError('No balance payment initiated for this order');
+    if (payRes.rows.length === 0) throw new ValidationError('No balance payment initiated for this order', undefined, 'PY_NOT_FOUND');
     const pay = payRes.rows[0];
 
     const mode = pay.gateway || o.gateway || 'demo';
@@ -502,15 +502,15 @@ class GroomingPaymentService {
     const gwOrderId = body.gatewayOrderId || pay.gateway_order_id;
     const gwPaymentId = body.gatewayPaymentId || `demo_pay_${String(pay.gateway_order_id || '').replace('demo_order_', '')}`;
     const signature = body.gatewaySignature || body.signature || 'demo';
-    if (!gateway.verifyCheckoutSignature(gwOrderId, gwPaymentId, signature)) throw new ValidationError('Payment verification failed');
+    if (!gateway.verifyCheckoutSignature(gwOrderId, gwPaymentId, signature)) throw new ValidationError('Payment verification failed', undefined, 'PY_VERIFY_FAILED');
 
     if (mode !== 'demo') {
       const gwPayment = await gateway.fetchPayment(gwPaymentId);
       if (gwPayment.status !== 'captured' && gwPayment.status !== 'authorized') {
-        throw new ValidationError(`Payment is not captured at the gateway (status: ${gwPayment.status}).`);
+        throw new ValidationError(`Payment is not captured at the gateway (status: ${gwPayment.status}).`, undefined, 'PY_NOT_RECEIVED');
       }
       if (Math.abs(gwPayment.amount - Number(pay.amount)) > 0.01) {
-        throw new ValidationError('Paid amount does not match the balance due. Please contact support.');
+        throw new ValidationError('Paid amount does not match the balance due. Please contact support.', undefined, 'PY_AMOUNT_MISMATCH');
       }
     }
     return this.finalizeBalancePayment(orderId, pay.id, gwPaymentId, mode, userId);
@@ -532,7 +532,7 @@ class GroomingPaymentService {
         `SELECT ${ORDER_PAYMENT_SELECT}
          FROM grooming_orders o JOIN grooming_providers gp ON gp.id = o.provider_id
          WHERE o.id = $1 FOR UPDATE OF o`, [orderId]);
-      if (lockRes.rows.length === 0) throw new NotFoundError('GroomingOrder', orderId);
+      if (lockRes.rows.length === 0) throw new NotFoundError('GroomingOrder', orderId, 'GR_ORDER_NOT_FOUND');
       const o = lockRes.rows[0];
       if (!(Number(o.balance_due) > 0)) return { orderId, balanceDue: 0, alreadyPaid: true };
 

@@ -1,7 +1,9 @@
+import { useTranslation } from 'react-i18next';
 import { usePWA } from '../hooks/usePWA';
 import './PWAPrompt.css';
 
 export function PWAPrompt() {
+  const { t } = useTranslation();
   const { canInstall, updateAvailable, install, applyUpdate, dismissUpdate } = usePWA();
 
   if (updateAvailable) {
@@ -10,13 +12,13 @@ export function PWAPrompt() {
         <div className="pwa-banner-content">
           <span className="pwa-banner-icon">🔄</span>
           <div className="pwa-banner-text">
-            <strong>Update Available</strong>
-            <span>A new version of waytovet is ready.</span>
+            <strong>{t('pwa.updateTitle')}</strong>
+            <span>{t('pwa.updateText')}</span>
           </div>
         </div>
         <div className="pwa-banner-actions">
-          <button className="pwa-btn pwa-btn-secondary" onClick={dismissUpdate}>Later</button>
-          <button className="pwa-btn pwa-btn-primary" onClick={applyUpdate}>Update Now</button>
+          <button className="pwa-btn pwa-btn-secondary" onClick={dismissUpdate}>{t('pwa.later')}</button>
+          <button className="pwa-btn pwa-btn-primary" onClick={applyUpdate}>{t('pwa.updateNow')}</button>
         </div>
       </div>
     );
@@ -28,12 +30,12 @@ export function PWAPrompt() {
         <div className="pwa-banner-content">
           <span className="pwa-banner-icon">📲</span>
           <div className="pwa-banner-text">
-            <strong>Install waytovet</strong>
-            <span>Add to your home screen for quick access.</span>
+            <strong>{t('pwa.installTitle')}</strong>
+            <span>{t('pwa.installText')}</span>
           </div>
         </div>
         <div className="pwa-banner-actions">
-          <button className="pwa-btn pwa-btn-primary" onClick={install}>Install</button>
+          <button className="pwa-btn pwa-btn-primary" onClick={install}>{t('pwa.install')}</button>
         </div>
       </div>
     );

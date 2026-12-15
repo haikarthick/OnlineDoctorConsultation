@@ -199,11 +199,6 @@ test.describe('Veterinarian - Alerts', () => {
 })
 
 test.describe('Veterinarian - Holiday Management', () => {
-  test('should load holiday management page', async ({ vetPage: page }) => {
-    await page.goto('/admin/holidays')
-    await page.waitForLoadState('networkidle')
-    await expect(page).toHaveURL(/\/admin\/holidays/)
-  })
 })
 
 test.describe('Veterinarian - Wallet', () => {

@@ -60,7 +60,7 @@ class VideoSessionService {
     );
 
     if (result.rows.length === 0) {
-      throw new NotFoundError('Video Session', id);
+      throw new NotFoundError('Video Session', id, 'MD_VIDEO_NOT_FOUND');
     }
     return result.rows[0];
   }
@@ -95,7 +95,7 @@ class VideoSessionService {
       ['active', now, now, id]
     );
 
-    if (result.rows.length === 0) throw new NotFoundError('Video Session', id);
+    if (result.rows.length === 0) throw new NotFoundError('Video Session', id, 'MD_VIDEO_NOT_FOUND');
 
     // Update consultation status to in_progress
     const session = result.rows[0];

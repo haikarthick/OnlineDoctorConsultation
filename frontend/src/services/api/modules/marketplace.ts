@@ -174,8 +174,8 @@ export const marketplaceApi = {
     return response.data
   },
 
-  async adminResolveMarketplaceReport(id: string, status: string, resolution?: string) {
-    const response = await sharedClient.patch(`/marketplace/admin/reports/${id}`, { status, resolution })
+  async adminResolveMarketplaceReport(id: string, status: string, resolution?: string, videoReason?: string) {
+    const response = await sharedClient.patch(`/marketplace/admin/reports/${id}`, { status, resolution, ...(videoReason ? { videoReason } : {}) })
     return response.data
   },
 

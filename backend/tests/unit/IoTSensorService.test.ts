@@ -11,7 +11,8 @@ describe('IoTSensorService', () => {
       const sensor = { id: 's1', enterprise_id: 'e1', name: 'Temp Sensor', sensor_type: 'temperature' };
       (database.query as jest.Mock).mockResolvedValue({ rows: [sensor] });
       const result = await iotService.createSensor({ enterprise_id: 'e1', name: 'Temp Sensor', sensor_type: 'temperature' });
-      expect(result).toEqual(sensor);
+      // The device key itself is never returned, only whether one is set.
+      expect(result).toEqual({ ...sensor, has_key: false });
     });
   });
 

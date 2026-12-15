@@ -1,5 +1,6 @@
 import React from 'react'
 import type { TFunction } from 'i18next'
+import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, chosen, numberBetween, type FormSchema } from '../../forms'
 import type { HospitalDepartment, HospitalDoctor } from '../../types'
 import { HOSPITAL_ROLES, EMPLOYMENT_TYPES } from './vetHospitalManageShared'
 
@@ -34,17 +35,25 @@ const AddEditDoctorModal: React.FC<Props> = ({
   vetSearchLoading, selectedVetName, setSelectedVetName, specFilter, setSpecFilter, filteredVets,
   allSpecializations, existingDoctorIdsCount, departments, currency, onClose, onSubmit,
 }) => {
+  const schema: FormSchema = {
+    doctorId: { label: t('vetHospitalManage.modal.selectVet'), rules: editDoctor ? [] : [chosen(t('vetHospitalManage.modal.selectVet'))] },
+    consultationFee: { label: t('vetHospitalManage.modal.consultationFee', { currency }), rules: [numberBetween(t('vetHospitalManage.modal.consultationFee', { currency }), 0, 10000000)] },
+  }
+  const form = useFormErrors(schema, doctorForm as unknown as Record<string, unknown>)
+  const submit = (e: React.FormEvent) => { e.preventDefault(); if (form.validate()) onSubmit(e) }
   if (!show) return null
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal-content si-197ba518" onClick={e => e.stopPropagation()}>
         <button className="modal-close" onClick={onClose}>✕</button>
         <h2>{editDoctor ? t('vetHospitalManage.modal.editDoctor') : t('vetHospitalManage.modal.addDoctor')}</h2>
-        <form onSubmit={onSubmit} className="vh-form">
+        <form onSubmit={submit} noValidate className="vh-form">
+          <RequiredLegend />
           {modalMsg && <div className={`modal-alert ${modalMsg.isError ? 'error' : 'success'}`}>{modalMsg.text}</div>}
           {!editDoctor && (
-            <div className="form-group">
-              <label>{t('vetHospitalManage.modal.selectVet')}</label>
+            <FormField form={form} name="doctorId" label={t('vetHospitalManage.modal.selectVet')} required>
+              {p => (
+              <div id={p.id} aria-invalid={p['aria-invalid']} aria-describedby={p['aria-describedby']} tabIndex={-1}>
               {selectedVetName ? (
                 <div className="vet-selected-chip">
                   <span>👨‍⚕️ {selectedVetName}</span>
@@ -108,8 +117,9 @@ const AddEditDoctorModal: React.FC<Props> = ({
                   )}
                 </>
               )}
-              <input type="hidden" required value={doctorForm.doctorId} />
-            </div>
+              </div>
+              )}
+            </FormField>
           )}
           <div className="form-row">
             <div className="form-group">
@@ -138,14 +148,14 @@ const AddEditDoctorModal: React.FC<Props> = ({
               </select>
             </div>
           </div>
-          <div className="form-group">
-            <label>{t('vetHospitalManage.modal.consultationFee', { currency })}</label>
-            <input type="number" inputMode="decimal" value={doctorForm.consultationFee} onChange={e => setDoctorForm(f => ({ ...f, consultationFee: e.target.value }))} placeholder="e.g. 500" min="0" />
-          </div>
+          <FormField form={form} name="consultationFee" label={t('vetHospitalManage.modal.consultationFee', { currency })}>
+            {p => <input {...p} type="number" inputMode="decimal" value={doctorForm.consultationFee} onChange={e => setDoctorForm(f => ({ ...f, consultationFee: e.target.value }))} placeholder="e.g. 500" min="0" />}
+          </FormField>
           <label className="vh-toggle si-5afcd5fa">
             <input type="checkbox" checked={doctorForm.isPrimaryHospital} onChange={e => setDoctorForm(f => ({ ...f, isPrimaryHospital: e.target.checked }))} />
             {t('vetHospitalManage.modal.primaryHospital')}
           </label>
+          <FormErrorSummary form={form} />
           <div className="form-actions">
             <button type="button" className="btn-secondary" onClick={onClose}>{t('common.cancel')}</button>
             <button type="submit" className="btn-primary">{editDoctor ? t('vetHospitalManage.settings.saveBtn') : t('vetHospitalManage.modal.addDoctor')}</button>

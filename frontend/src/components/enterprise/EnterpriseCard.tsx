@@ -1,5 +1,6 @@
 import React from 'react'
-import { Enterprise, ENTERPRISE_TYPE_LABELS } from '../../types'
+import { useTranslation } from 'react-i18next'
+import { Enterprise } from '../../types'
 import { typeIcon } from './enterpriseShared'
 
 // ─── Single enterprise card in the results grid ───
@@ -13,6 +14,7 @@ export const EnterpriseCard: React.FC<{
   onEdit: (ent: Enterprise) => void
   onDelete: (id: string) => void
 }> = ({ ent, isSelected, canManage, editLabel, deleteLabel, onSelect, onEdit, onDelete }) => {
+  const { t } = useTranslation()
   return (
     <div
       className={`card card-clickable ${isSelected ? 'card-selected' : ''}`}
@@ -22,13 +24,13 @@ export const EnterpriseCard: React.FC<{
         <span className="si-fc27df36">{typeIcon(ent.enterpriseType)}</span>
         <div>
           <h3 className="si-2a119c30">{ent.name}</h3>
-          <span className="badge si-8c23064b">{ENTERPRISE_TYPE_LABELS[ent.enterpriseType] || ent.enterpriseType}</span>
+          <span className="badge si-8c23064b">{t(`enterpriseManagement.types.${ent.enterpriseType}`, { defaultValue: ent.enterpriseType })}</span>
         </div>
       </div>
       {ent.address && <p className="si-cf622af4">📍 {ent.city ? `${ent.city}, ${ent.state || ''}` : ent.address}</p>}
       <div className="si-53035512">
-        <span>👥 {ent.memberCount || 0} members</span>
-        <span>🐾 {ent.animalCount || 0} animals</span>
+        <span>👥 {ent.memberCount || 0} {t('enterpriseManagement.members')}</span>
+        <span>🐾 {ent.animalCount || 0} {t('enterpriseManagement.animals')}</span>
       </div>
       <div className="si-3429dc13">
         <button className="btn btn-sm btn-secondary" onClick={e => { e.stopPropagation(); onEdit(ent) }}>{editLabel}</button>

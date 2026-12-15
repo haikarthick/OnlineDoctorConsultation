@@ -1,3 +1,4 @@
+import { requireLinkedRefs } from '../middleware/partyAccess';
 import { Router, Request, Response } from 'express';
 import { authMiddleware, roleMiddleware, validateBody } from '../middleware/auth';
 import { requireAnimalAccess } from '../middleware/hospitalDataIsolation';
@@ -17,7 +18,7 @@ const router = Router();
 // HIGH FIX-5: Added requireAnimalAccess for stats endpoint to prevent leaking per-animal counts
 router.get('/medical-records/stats', authMiddleware, requireAnimalAccess('query:animalId', 'stats'), requireAnimal('query:animalId'), asyncHandler((req: Request, res: Response) => MedicalRecordController.getStats(req, res)));
 router.get('/medical-records/audit', authMiddleware, asyncHandler((req: Request, res: Response) => MedicalRecordController.getAuditLog(req, res)));
-router.post('/medical-records', authMiddleware, roleMiddleware(['veterinarian', 'farmer', 'admin']), validateBody(createMedicalRecordSchema), asyncHandler((req: Request, res: Response) => MedicalRecordController.createRecord(req, res)));
+router.post('/medical-records', authMiddleware, roleMiddleware(['veterinarian', 'farmer', 'admin']), requireAnimal('body:animalId'), requireLinkedRefs(), validateBody(createMedicalRecordSchema), asyncHandler((req: Request, res: Response) => MedicalRecordController.createRecord(req, res)));
 router.get('/medical-records', authMiddleware, asyncHandler((req: Request, res: Response) => MedicalRecordController.listRecords(req, res)));
 router.get('/medical-records/:id', authMiddleware, requireRecordAccess('medical_records'), asyncHandler((req: Request, res: Response) => MedicalRecordController.getRecord(req, res)));
 // A saved record is never edited in place (owner decision 2026-11-25): it is corrected by an addendum, a new dated note on the record.
@@ -26,7 +27,7 @@ router.post('/medical-records/:id/addenda', authMiddleware, requireRecordAccess(
 router.delete('/medical-records/:id', authMiddleware, requireRecordAccess('medical_records'), asyncHandler((req: Request, res: Response) => MedicalRecordController.deleteRecord(req, res)));
 
 // ─── Vaccination routes ──────────────────────────────────────
-router.post('/vaccinations', authMiddleware, requireAnimalAccess('body:animalId', 'vaccinations'), requireAnimal('body:animalId'), validateBody(createVaccinationSchema), asyncHandler((req: Request, res: Response) => MedicalRecordController.createVaccination(req, res)));
+router.post('/vaccinations', authMiddleware, requireAnimalAccess('body:animalId', 'vaccinations'), requireAnimal('body:animalId'), requireLinkedRefs(), validateBody(createVaccinationSchema), asyncHandler((req: Request, res: Response) => MedicalRecordController.createVaccination(req, res)));
 router.get('/vaccinations/animal/:animalId', authMiddleware, requireAnimalAccess('params:animalId', 'vaccinations'), requireAnimal('params:animalId'), asyncHandler((req: Request, res: Response) => MedicalRecordController.listVaccinations(req, res)));
 // A wrong vaccination is marked "entered by mistake" (reason required), never overwritten or deleted.
 router.post('/vaccinations/:id/mistake', authMiddleware, requireRecordAccess('vaccination_records'), validateBody(markMistakeSchema), asyncHandler((req: Request, res: Response) => MedicalRecordController.markVaccinationMistake(req, res)));
@@ -44,7 +45,7 @@ router.post('/allergies/:id/mistake', authMiddleware, requireRecordAccess('aller
 
 // ─── Lab Result routes ──────────────────────────────────────
 // CRITICAL FIX: Added requireAnimalAccess for all lab result routes
-router.post('/lab-results', authMiddleware, requireAnimalAccess('body:animalId', 'lab_results'), requireAnimal('body:animalId'), validateBody(createLabResultSchema), asyncHandler((req: Request, res: Response) => MedicalRecordController.createLabResult(req, res)));
+router.post('/lab-results', authMiddleware, requireAnimalAccess('body:animalId', 'lab_results'), requireAnimal('body:animalId'), requireLinkedRefs(), validateBody(createLabResultSchema), asyncHandler((req: Request, res: Response) => MedicalRecordController.createLabResult(req, res)));
 router.get('/lab-results/animal/:animalId', authMiddleware, requireAnimalAccess('params:animalId', 'lab_results'), requireAnimal('params:animalId'), asyncHandler((req: Request, res: Response) => MedicalRecordController.listLabResults(req, res)));
 router.put('/lab-results/:id', authMiddleware, requireRecordAccess('lab_results'), validateBody(updateLabResultSchema), asyncHandler((req: Request, res: Response) => MedicalRecordController.updateLabResult(req, res)));
 

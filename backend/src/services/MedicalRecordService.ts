@@ -4,6 +4,8 @@ import { DatabaseError, NotFoundError, ValidationError } from '../utils/errors';
 import logger from '../utils/logger';
 import VaccineProtocolService from './VaccineProtocolService';
 import BodyMeasurementService from './BodyMeasurementService';
+import { liveBookingSql, grantingConsultationSql } from './vetClientRule';
+import { lineWithdrawal, itemFor } from './withdrawal/withdrawalMath';
 
 // ─── Interfaces ─────────────────────────────────────────────
 export interface MedicalRecord {
@@ -153,6 +155,8 @@ export interface MedicalTimeline {
   status?: string;
   createdBy?: string;
   createdByName?: string;
+  /** What a prescription or the farm's own treatment holds back (milk / eggs and meat through these dates), from the one withdrawal sum. */
+  withdrawal?: { milkUntil: string | null; meatUntil: string | null } | null;
   metadata?: any;
 }
 
@@ -226,7 +230,14 @@ const RECORD_FROM = `
 `;
 
 // ─── Service ────────────────────────────────────────────────
-export class MedicalRecordService {
+export /** The latest milk / meat dates among a prescription's lines, or null when nothing is held back (WDR-015). */
+function heldBack(lines: Array<{ applies: boolean; milkUntil: string | null; meatUntil: string | null }>): { milkUntil: string | null; meatUntil: string | null } | null {
+  const latest = (pick: (l: { milkUntil: string | null; meatUntil: string | null }) => string | null) => lines.map(pick).filter((d): d is string => !!d).sort().pop() || null;
+  const milkUntil = latest(l => l.milkUntil); const meatUntil = latest(l => l.meatUntil);
+  return milkUntil || meatUntil ? { milkUntil, meatUntil } : null;
+}
+
+class MedicalRecordService {
 
   // ═══ MEDICAL RECORDS CRUD ═════════════════════════════════
 
@@ -246,7 +257,7 @@ export class MedicalRecordService {
           group_id, cycle_id, event_date, head_count_treated, affected_count, mortality_count,
           created_at, updated_at
         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,
-                  $19,$20,COALESCE($21::date, CURRENT_DATE),$22,$23,$24,NOW(),NOW())
+                  $19,$20,COALESCE($21::date, app_today()),$22,$23,$24,NOW(),NOW())
         RETURNING id
       `;
       // A record has ONE subject. When a group is given, the cycle defaults to that group's
@@ -284,7 +295,7 @@ export class MedicalRecordService {
     try {
       const query = `SELECT ${RECORD_SELECT} ${RECORD_FROM} WHERE mr.id = $1`;
       const result = await database.query(query, [recordId]);
-      if (result.rows.length === 0) throw new NotFoundError('MedicalRecord', recordId);
+      if (result.rows.length === 0) throw new NotFoundError('MedicalRecord', recordId, 'MD_RECORD_NOT_FOUND');
       return result.rows[0];
     } catch (error) {
       if (error instanceof NotFoundError) throw error;
@@ -490,7 +501,7 @@ export class MedicalRecordService {
         WHERE vr.id = $1
       `;
       const result = await database.query(query, [id]);
-      if (result.rows.length === 0) throw new NotFoundError('VaccinationRecord', id);
+      if (result.rows.length === 0) throw new NotFoundError('VaccinationRecord', id, 'MD_RECORD_NOT_FOUND');
       return result.rows[0];
     } catch (error) {
       if (error instanceof NotFoundError) throw error;
@@ -599,7 +610,7 @@ export class MedicalRecordService {
                COALESCE(u.first_name || ' ' || u.last_name, '') as "reportedByName"
         FROM allergy_records ar LEFT JOIN users u ON u.id = ar.reported_by WHERE ar.id = $1
       `, [id]);
-      if (result.rows.length === 0) throw new NotFoundError('AllergyRecord', id);
+      if (result.rows.length === 0) throw new NotFoundError('AllergyRecord', id, 'MD_RECORD_NOT_FOUND');
       return result.rows[0];
     } catch (error) {
       if (error instanceof NotFoundError) throw error;
@@ -673,7 +684,7 @@ export class MedicalRecordService {
         LEFT JOIN animals a ON a.id = lr.animal_id
         WHERE lr.id = $1
       `, [id]);
-      if (result.rows.length === 0) throw new NotFoundError('LabResult', id);
+      if (result.rows.length === 0) throw new NotFoundError('LabResult', id, 'MD_RECORD_NOT_FOUND');
       return result.rows[0];
     } catch (error) {
       if (error instanceof NotFoundError) throw error;
@@ -721,7 +732,7 @@ export class MedicalRecordService {
       // MEDIUM FIX-9: Check rowCount to return 404 instead of 500 for missing records
       const result = await database.query(`UPDATE lab_results SET ${sets.join(', ')}, updated_at = NOW() WHERE id = $1`, [id, ...vals]);
       if (result.rowCount === 0) {
-        throw new NotFoundError(`Lab result ${id} not found`);
+        throw new NotFoundError(`Lab result ${id} not found`, undefined, 'MD_RECORD_NOT_FOUND');
       }
       await logMedicalAudit(id, 'lab_result', 'UPDATE', updatedBy, updatedByName, null, updates);
       return this.getLabResult(id);
@@ -767,7 +778,7 @@ export class MedicalRecordService {
                  OR (mr.group_id IS NOT NULL AND EXISTS (
                        SELECT 1 FROM animal_group_memberships m
                         WHERE m.animal_id = $1 AND m.cycle_id = mr.cycle_id
-                          AND mr.event_date BETWEEN m.joined_at AND COALESCE(m.left_at, CURRENT_DATE))))
+                          AND mr.event_date BETWEEN m.joined_at AND COALESCE(m.left_at, app_today()))))
             AND mr.status != 'archived'${dateClause} ORDER BY mr.created_at DESC LIMIT $2
         `, params));
         queryTypes.push('medical_record');
@@ -791,7 +802,7 @@ export class MedicalRecordService {
                  OR (vr.group_id IS NOT NULL AND EXISTS (
                        SELECT 1 FROM animal_group_memberships m
                         WHERE m.animal_id = $1 AND m.cycle_id = vr.cycle_id
-                          AND vr.date_administered BETWEEN m.joined_at AND COALESCE(m.left_at, CURRENT_DATE))))
+                          AND vr.date_administered BETWEEN m.joined_at AND COALESCE(m.left_at, app_today()))))
             ${dateClause} ORDER BY vr.date_administered DESC LIMIT $2
         `, params));
         queryTypes.push('vaccination');
@@ -819,6 +830,7 @@ export class MedicalRecordService {
         if (filters?.dateTo) { params.push(filters.dateTo); dateClause += ` AND p.created_at <= $${params.length}`; }
         queries.push(database.query(`
           SELECT p.id, p.medications, p.instructions, p.created_at as date, p.is_active,
+                 COALESCE(p.course_start_on, ((p.created_at AT TIME ZONE 'UTC') AT TIME ZONE app_timezone())::date)::text AS course_start, p.last_dose_on::text AS last_dose_on,
                  COALESCE(u.first_name || ' ' || u.last_name, '') as "createdByName"
           FROM prescriptions p LEFT JOIN users u ON u.id = p.veterinarian_id
           WHERE p.animal_id = $1${dateClause} ORDER BY p.created_at DESC LIMIT $2
@@ -834,6 +846,7 @@ export class MedicalRecordService {
         if (filters?.dateTo) { params.push(filters.dateTo); dateClause += ` AND s.started_on <= $${params.length}`; }
         queries.push(database.query(`
           SELECT s.id, s.medicine_name, s.treatment_days, s.started_on as date, s.is_active,
+                 s.started_on::text AS course_start, s.last_dose_on::text AS last_dose_on, s.withdrawal_milk_days, s.withdrawal_meat_days,
                  COALESCE(u.first_name || ' ' || u.last_name, '') as "createdByName"
           FROM self_treatments s LEFT JOIN users u ON u.id = s.entered_by
           WHERE s.animal_id = $1${dateClause} ORDER BY s.started_on DESC LIMIT $2
@@ -932,7 +945,9 @@ export class MedicalRecordService {
               timeline.push({
                 id: r.id, type: 'prescription', title: `Prescription: ${meds || 'Medications'}`,
                 description: r.instructions || '', date: r.date,
-                status: r.is_active ? 'active' : 'expired', createdByName: r.createdByName
+                status: r.is_active ? 'active' : 'expired', createdByName: r.createdByName,
+                // What this prescription holds back, from the one withdrawal sum (WDR-015); nothing for a pet or a diet
+                withdrawal: heldBack((Array.isArray(r.medications) ? r.medications : []).map((m: any) => lineWithdrawal(m, String(r.course_start).slice(0, 10), r.last_dose_on ? String(r.last_dose_on).slice(0, 10) : null))),
               });
               break;
             }
@@ -940,7 +955,8 @@ export class MedicalRecordService {
               timeline.push({
                 id: r.id, type: 'self_treatment', title: `Treated by the farm: ${r.medicine_name}`,
                 description: `${r.treatment_days} day${Number(r.treatment_days) === 1 ? '' : 's'}`, date: r.date,
-                status: r.is_active ? 'active' : 'expired', createdByName: r.createdByName
+                status: r.is_active ? 'active' : 'expired', createdByName: r.createdByName,
+                withdrawal: heldBack([(() => { const i = itemFor({ source: 'self', sourceId: String(r.id), medicine: String(r.medicine_name), kind: 'medicine', startedOn: String(r.course_start).slice(0, 10), treatmentDays: Number(r.treatment_days) || 1, lastDoseOn: r.last_dose_on ? String(r.last_dose_on).slice(0, 10) : null, milkDays: Number(r.withdrawal_milk_days) || 0, meatDays: Number(r.withdrawal_meat_days) || 0 }); return { applies: true, treatmentDays: null, lastDose: i.lastDose, milkDays: 0, meatDays: 0, milkUntil: i.milkUntil, meatUntil: i.meatUntil }; })()]),
               });
               break;
             case 'weight':
@@ -1025,10 +1041,10 @@ export class MedicalRecordService {
       if (animalId) {
         const [records, vaccinations, allergies, labs, upcoming, prescriptions, consultations] = await Promise.all([
           database.query(`SELECT COUNT(*) as count, record_type as type FROM medical_records mr WHERE mr.animal_id = $1 GROUP BY record_type`, [animalId]),
-          database.query(`SELECT COUNT(*) as total, COUNT(CASE WHEN next_due_date <= CURRENT_DATE + INTERVAL '30 days' AND next_due_date >= CURRENT_DATE THEN 1 END) as upcoming FROM vaccination_records WHERE animal_id = $1 AND entered_by_mistake_at IS NULL`, [animalId]),
+          database.query(`SELECT COUNT(*) as total, COUNT(CASE WHEN next_due_date <= app_today() + INTERVAL '30 days' AND next_due_date >= app_today() THEN 1 END) as upcoming FROM vaccination_records WHERE animal_id = $1 AND entered_by_mistake_at IS NULL`, [animalId]),
           database.query(`SELECT COUNT(*) as total, COUNT(CASE WHEN is_active THEN 1 END) as active FROM allergy_records WHERE animal_id = $1`, [animalId]),
           database.query(`SELECT COUNT(*) as total, COUNT(CASE WHEN status = 'pending' THEN 1 END) as pending FROM lab_results WHERE animal_id = $1`, [animalId]),
-          database.query(`SELECT COUNT(*) as count FROM medical_records WHERE animal_id = $1 AND follow_up_date IS NOT NULL AND follow_up_date >= CURRENT_DATE AND follow_up_date <= CURRENT_DATE + INTERVAL '7 days'`, [animalId]),
+          database.query(`SELECT COUNT(*) as count FROM medical_records WHERE animal_id = $1 AND follow_up_date IS NOT NULL AND follow_up_date >= app_today() AND follow_up_date <= app_today() + INTERVAL '7 days'`, [animalId]),
           database.query(`SELECT COUNT(*) as total, COUNT(CASE WHEN is_active THEN 1 END) as active FROM prescriptions WHERE animal_id = $1`, [animalId]),
           database.query(`SELECT COUNT(*) as total, COUNT(CASE WHEN status = 'completed' THEN 1 END) as completed FROM consultations WHERE animal_id = $1`, [animalId]),
         ]);
@@ -1061,7 +1077,7 @@ export class MedicalRecordService {
 
       if (userId && !isAdmin) {
         userFilter = `WHERE mr.user_id = $${paramIdx} OR mr.created_by = $${paramIdx} OR mr.veterinarian_id = $${paramIdx}`;
-        vetAnimalFilter = `WHERE (a.owner_id = $${paramIdx} OR a.id IN (SELECT animal_id FROM consultations WHERE veterinarian_id = $${paramIdx} AND animal_id IS NOT NULL) OR a.id IN (SELECT animal_id FROM bookings WHERE veterinarian_id = $${paramIdx} AND animal_id IS NOT NULL))`;
+        vetAnimalFilter = `WHERE (a.owner_id = $${paramIdx} OR a.id IN (SELECT c.animal_id FROM consultations c WHERE c.veterinarian_id = $${paramIdx} AND c.animal_id IS NOT NULL AND ${grantingConsultationSql('c')}) OR a.id IN (SELECT b.animal_id FROM bookings b WHERE b.veterinarian_id = $${paramIdx} AND b.animal_id IS NOT NULL AND ${liveBookingSql('b')}))`;
         prescriptionFilter = `WHERE p.veterinarian_id = $${paramIdx} OR p.pet_owner_id = $${paramIdx}`;
         consultationFilter = `WHERE c.veterinarian_id = $${paramIdx} OR c.user_id = $${paramIdx}`;
         // Every filter above refers to the SAME placeholder ($1), so exactly ONE value is bound. (It used
@@ -1073,10 +1089,10 @@ export class MedicalRecordService {
 
       const [records, vaccinations, allergies, labs, upcoming, prescriptions, consultations] = await Promise.all([
         database.query(`SELECT COUNT(*) as count, record_type as type FROM medical_records mr ${userFilter} GROUP BY record_type`, params.slice(0, userFilter ? 1 : 0)),
-        database.query(`SELECT COUNT(*) as total, COUNT(CASE WHEN next_due_date <= CURRENT_DATE + INTERVAL '30 days' AND next_due_date >= CURRENT_DATE THEN 1 END) as upcoming FROM vaccination_records vr LEFT JOIN animals a ON a.id = vr.animal_id ${vetAnimalFilter}${vetAnimalFilter ? ' AND' : ' WHERE'} vr.entered_by_mistake_at IS NULL`, vetAnimalFilter ? params.slice(0, 1) : []),
+        database.query(`SELECT COUNT(*) as total, COUNT(CASE WHEN next_due_date <= app_today() + INTERVAL '30 days' AND next_due_date >= app_today() THEN 1 END) as upcoming FROM vaccination_records vr LEFT JOIN animals a ON a.id = vr.animal_id ${vetAnimalFilter}${vetAnimalFilter ? ' AND' : ' WHERE'} vr.entered_by_mistake_at IS NULL`, vetAnimalFilter ? params.slice(0, 1) : []),
         database.query(`SELECT COUNT(*) as total, COUNT(CASE WHEN ar.is_active THEN 1 END) as active FROM allergy_records ar LEFT JOIN animals a ON a.id = ar.animal_id ${vetAnimalFilter}`, vetAnimalFilter ? params.slice(0, 1) : []),
         database.query(`SELECT COUNT(*) as total, COUNT(CASE WHEN lr.status = 'pending' THEN 1 END) as pending FROM lab_results lr LEFT JOIN animals a ON a.id = lr.animal_id ${vetAnimalFilter}`, vetAnimalFilter ? params.slice(0, 1) : []),
-        database.query(`SELECT COUNT(*) as count FROM medical_records mr ${userFilter ? userFilter.replace(/^WHERE (.*)$/, 'WHERE ($1) AND') : 'WHERE'} follow_up_date IS NOT NULL AND follow_up_date >= CURRENT_DATE AND follow_up_date <= CURRENT_DATE + INTERVAL '7 days'`, params.slice(0, userFilter ? 1 : 0)),
+        database.query(`SELECT COUNT(*) as count FROM medical_records mr ${userFilter ? userFilter.replace(/^WHERE (.*)$/, 'WHERE ($1) AND') : 'WHERE'} follow_up_date IS NOT NULL AND follow_up_date >= app_today() AND follow_up_date <= app_today() + INTERVAL '7 days'`, params.slice(0, userFilter ? 1 : 0)),
         database.query(`SELECT COUNT(*) as total, COUNT(CASE WHEN p.is_active THEN 1 END) as active FROM prescriptions p ${prescriptionFilter}`, prescriptionFilter ? params.slice(0, 1) : []),
         database.query(`SELECT COUNT(*) as total, COUNT(CASE WHEN c.status = 'completed' THEN 1 END) as completed FROM consultations c ${consultationFilter}`, consultationFilter ? params.slice(0, 1) : []),
       ]);
@@ -1257,8 +1273,8 @@ export class MedicalRecordService {
 
       if (filters.animalId) { idx++; conditions.push(`vr.animal_id = $${idx}`); params.push(filters.animalId); }
       if (filters.groupId) { idx++; conditions.push(`(a.group_id = $${idx} OR vr.group_id = $${idx})`); params.push(filters.groupId); }
-      if (filters.overdueOnly) { conditions.push(`vr.next_due_date < CURRENT_DATE`); }
-      if (filters.upcomingOnly) { conditions.push(`vr.next_due_date BETWEEN CURRENT_DATE AND CURRENT_DATE + INTERVAL '30 days'`); }
+      if (filters.overdueOnly) { conditions.push(`vr.next_due_date < app_today()`); }
+      if (filters.upcomingOnly) { conditions.push(`vr.next_due_date BETWEEN app_today() AND app_today() + INTERVAL '30 days'`); }
 
       const where = `WHERE ${conditions.join(' AND ')}`;
       const limit = Math.min(filters.limit || 50, 200);
@@ -1279,8 +1295,8 @@ export class MedicalRecordService {
                vr.head_count_treated as "headCountTreated",
                vr.campaign_id as "campaignId",
                CASE
-                 WHEN vr.next_due_date < CURRENT_DATE THEN 'overdue'
-                 WHEN vr.next_due_date <= CURRENT_DATE + INTERVAL '30 days' THEN 'upcoming'
+                 WHEN vr.next_due_date < app_today() THEN 'overdue'
+                 WHEN vr.next_due_date <= app_today() + INTERVAL '30 days' THEN 'upcoming'
                  ELSE 'current'
                END as "dueStatus"
         FROM vaccination_records vr
@@ -1331,9 +1347,9 @@ export class MedicalRecordService {
         ),
         database.query(
           `SELECT COUNT(*) as total,
-                  COUNT(CASE WHEN vr.next_due_date < CURRENT_DATE THEN 1 END) as overdue,
-                  COUNT(CASE WHEN vr.next_due_date BETWEEN CURRENT_DATE AND CURRENT_DATE + INTERVAL '30 days' THEN 1 END) as upcoming_due,
-                  COUNT(CASE WHEN vr.date_administered >= CURRENT_DATE - INTERVAL '30 days' THEN 1 END) as recent
+                  COUNT(CASE WHEN vr.next_due_date < app_today() THEN 1 END) as overdue,
+                  COUNT(CASE WHEN vr.next_due_date BETWEEN app_today() AND app_today() + INTERVAL '30 days' THEN 1 END) as upcoming_due,
+                  COUNT(CASE WHEN vr.date_administered >= app_today() - INTERVAL '30 days' THEN 1 END) as recent
            FROM vaccination_records vr
            LEFT JOIN animals a ON a.id = vr.animal_id
            LEFT JOIN animal_groups agx ON agx.id = vr.group_id
@@ -1364,8 +1380,8 @@ export class MedicalRecordService {
            LEFT JOIN animal_groups agx ON agx.id = mr.group_id
            WHERE (a.enterprise_id = $1 OR agx.enterprise_id = $1)
              AND mr.follow_up_date IS NOT NULL
-             AND mr.follow_up_date >= CURRENT_DATE
-             AND mr.follow_up_date <= CURRENT_DATE + INTERVAL '7 days'`,
+             AND mr.follow_up_date >= app_today()
+             AND mr.follow_up_date <= app_today() + INTERVAL '7 days'`,
           [enterpriseId]
         ),
         database.query(
@@ -1385,7 +1401,7 @@ export class MedicalRecordService {
                        ELSE COUNT(DISTINCT a.id) END as "animalCount",
                   -- Records reached through a member animal OR attached to the group itself.
                   COUNT(DISTINCT mr.id) as "recordCount",
-                  COUNT(DISTINCT CASE WHEN vr.next_due_date < CURRENT_DATE THEN vr.id END) as "overdueVaccinations"
+                  COUNT(DISTINCT CASE WHEN vr.next_due_date < app_today() THEN vr.id END) as "overdueVaccinations"
            FROM animal_groups ag
            LEFT JOIN animals a ON a.group_id = ag.id AND a.is_active = true
            LEFT JOIN medical_records mr ON mr.animal_id = a.id OR mr.group_id = ag.id

@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next'
 import AnimalSelect from './AnimalSelect'
 import type { Animal, AnimalGroup } from './herdMedicalShared'
 import type { TFunction } from 'i18next'
+import type { FormErrors } from '../../forms'
+import HmField from './HmField'
 
 interface SubjectPickerProps {
   subjectType: string
@@ -12,6 +14,8 @@ interface SubjectPickerProps {
   animals: Animal[]
   groups: AnimalGroup[]
   speciesLabel: (species: string, t: TFunction) => string
+  /** The modal's form errors: the chosen animal or group is then checked and marked like every other field. */
+  form?: FormErrors
 }
 
 /**
@@ -22,7 +26,7 @@ interface SubjectPickerProps {
  * to remove. Groups already in batch mode are labelled with their head count so the farmer
  * can see what the record will cover.
  */
-const SubjectPicker: React.FC<SubjectPickerProps> = ({ subjectType, animalId, groupId, onChange, animals, groups, speciesLabel }) => {
+const SubjectPicker: React.FC<SubjectPickerProps> = ({ subjectType, animalId, groupId, onChange, animals, groups, speciesLabel, form }) => {
   const { t } = useTranslation()
   const batchGroups = groups.filter(g => g.managementMode === 'batch')
   const selectedGroup = groups.find(g => g.id === groupId)
@@ -47,14 +51,38 @@ const SubjectPicker: React.FC<SubjectPickerProps> = ({ subjectType, animalId, gr
       </div>
 
       {subjectType === 'animal' ? (
-        <AnimalSelect animals={animals} value={animalId} onChange={v => onChange({ animalId: v })} required speciesLabel={speciesLabel} />
+        form ? (
+          <HmField form={form} name="animalId" label={t('herdMedical.modal.animal')} required>
+            {p => <AnimalSelect fieldProps={p} animals={animals} value={animalId} onChange={v => onChange({ animalId: v })} speciesLabel={speciesLabel} />}
+          </HmField>
+        ) : (
+          <AnimalSelect animals={animals} value={animalId} onChange={v => onChange({ animalId: v })} speciesLabel={speciesLabel} />
+        )
       ) : (
         <>
+          {form ? (
+            <HmField form={form} name="groupId" label={t('herdMedical.modal.subjectGroup')} required>
+              {p => (
+            <select
+              {...p}
+              className="search-input si-7d984748"
+              value={groupId}
+              onChange={e => onChange({ groupId: e.target.value })}
+            >
+              <option value="">{t('herdMedical.modal.selectGroup')}</option>
+              {groups.map(g => (
+                <option key={g.id} value={g.id}>
+                  {g.name}{g.managementMode === 'batch' ? ` - ${g.currentCount ?? 0} ${t('herdMedical.modal.head')}` : ''}
+                </option>
+              ))}
+            </select>
+              )}
+            </HmField>
+          ) : (
           <select
             className="search-input si-7d984748"
             value={groupId}
             onChange={e => onChange({ groupId: e.target.value })}
-            required
           >
             <option value="">{t('herdMedical.modal.selectGroup')}</option>
             {groups.map(g => (
@@ -63,6 +91,7 @@ const SubjectPicker: React.FC<SubjectPickerProps> = ({ subjectType, animalId, gr
               </option>
             ))}
           </select>
+          )}
           <p className="hm-subject-hint">
             {batchGroups.length === 0
               ? t('herdMedical.modal.noBatchGroups')

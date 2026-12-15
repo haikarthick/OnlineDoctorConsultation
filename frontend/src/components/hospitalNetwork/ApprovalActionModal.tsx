@@ -33,7 +33,7 @@ const ApprovalActionModal: React.FC<ApprovalActionModalProps> = ({
             <label className="module-label">{t('networkApproval.addNotes')}</label>
             <textarea className="module-input" rows={4} value={approvalNotes}
               onChange={e => setApprovalNotes(e.target.value)}
-              placeholder="Describe the reason or required changes..." />
+              placeholder={t('hospitalNetworks.mf.approvalReasonPh')} />
           </div>
           <div className="hn-modal-actions">
             <button type="button" className="module-btn" onClick={onClose}>{t('common.cancel')}</button>

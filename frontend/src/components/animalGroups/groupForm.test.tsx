@@ -75,7 +75,10 @@ describe('GroupFormModal', () => {
   it('cannot go on without an animal, then without a type - and says which', () => {
     render(<Harness />)
     expect(screen.getByText('farmProfile.groupForm.chooseSpeciesFirst')).toBeInTheDocument()
-    expect(screen.getByText('mobileUi.step.next')).toBeDisabled()
+    // never a dead button (FRM-020): pressing Next stays here and turns the reason into an alert
+    expect(screen.getByText('mobileUi.step.next')).not.toBeDisabled()
+    fireEvent.click(screen.getByText('mobileUi.step.next'))
+    expect(screen.getByText('farmProfile.groupForm.chooseSpeciesFirst')).toHaveAttribute('role', 'alert')
     fireEvent.click(screen.getByText('Cattle'))
     expect(screen.getByText('farmProfile.groupForm.chooseType')).toBeInTheDocument()
   })
@@ -122,7 +125,9 @@ describe('GroupFormModal', () => {
     render(<Harness start={{ ...emptyGroupForm, species: 'Cattle', groupType: 'lactating' }} />)
     fireEvent.click(screen.getByText('mobileUi.step.next'))
     expect(screen.getByText('farmProfile.groupForm.enterName')).toBeInTheDocument()
-    expect(screen.getByText('animalGroups.modal.createBtn')).toBeDisabled() // the last step's button creates the group
+    expect(screen.getByText('animalGroups.modal.createBtn')).not.toBeDisabled() // the last step's button creates the group; pressed without a name it explains instead of going dead
+    fireEvent.click(screen.getByText('animalGroups.modal.createBtn'))
+    expect(screen.getByText('farmProfile.groupForm.enterName')).toHaveAttribute('role', 'alert')
     expect(screen.getByText('farmProfile.groupForm.plannedCount')).toBeInTheDocument()
     expect(screen.getByText('farmProfile.groupForm.plannedHint')).toBeInTheDocument()
     expect(screen.getByLabelText('animalGroups.modal.breed')).toBeInTheDocument() // a picker, not free text

@@ -533,7 +533,7 @@ class GroomingRefundService {
        FROM grooming_orders o
        JOIN grooming_providers gp ON gp.id = o.provider_id
        JOIN payments p ON p.id = o.payment_id WHERE o.id = $1`, [orderId]);
-    if (r.rows.length === 0) throw new NotFoundError('GroomingOrder', orderId);
+    if (r.rows.length === 0) throw new NotFoundError('GroomingOrder', orderId, 'GR_ORDER_NOT_FOUND');
     const o = r.rows[0];
     const amount = Number(o.amount) || 0;
     if (!(amount > 0)) return;

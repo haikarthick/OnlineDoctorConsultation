@@ -63,6 +63,23 @@ export const errorHandler = (
   });
 };
 
+/**
+ * For a handler with its own try/catch. A refusal (AppError) keeps its status, code and values, so the screen can say it
+ * in the person's language; anything else is a fault, answered 500 (safeErrorResponse hides technical text).
+ */
+export function sendCaughtError(res: Response, err: any): void {
+  if (err instanceof AppError) {
+    res.status(err.statusCode).json({
+      success: false,
+      message: err.message,
+      error: { message: err.message, code: err.errorCode, statusCode: err.statusCode, ...(err.params && { params: err.params }) },
+    });
+    return;
+  }
+  logger.error('Request failed', { error: err?.message });
+  res.status(500).json({ success: false, error: { message: err?.message } });
+}
+
 export const asyncHandler = (fn: Function) => {
   return (req: Request, res: Response, next: NextFunction) => {
     Promise.resolve(fn(req, res, next)).catch(next);

@@ -109,7 +109,7 @@ export const ROUTE_ROLES: Record<string, UserRole[]> = {
   '/admin/compliance':        ['admin'],
   '/admin/staff-settings':    ['admin'],
   '/admin/cancellation-dashboard': ['admin'],
-  '/admin/holidays':          ['admin', 'veterinarian'],
+  '/admin/holidays':          ['admin'],
 }
 
 // ── Navigation Menu Items (from Navigation.tsx) ─────────────
@@ -172,6 +172,6 @@ export const NAV_ITEMS: NavItem[] = [
   { id: 'admin-compliance', path: '/admin/compliance', roles: ['admin'], section: 'Administration' },
   { id: 'admin-staff-settings', path: '/admin/staff-settings', roles: ['admin'], section: 'Administration' },
   { id: 'admin-cancellation-dashboard', path: '/admin/cancellation-dashboard', roles: ['admin'], section: 'Administration' },
-  { id: 'admin-holidays', path: '/admin/holidays', roles: ['admin', 'veterinarian'], section: 'Administration' },
+  { id: 'admin-holidays', path: '/admin/holidays', roles: ['admin'], section: 'Administration' },
   { id: 'settings', path: '/settings', roles: ['veterinarian', 'pet_owner', 'farmer'], section: 'Preferences' },
 ]

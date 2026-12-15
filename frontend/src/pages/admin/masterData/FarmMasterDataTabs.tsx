@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../../services/api'
+import { useFormErrors, FormField, required, chosen, type FormSchema } from '../../../forms'
 import { useMasterData } from '../../../context/MasterDataContext'
 import {
   FARM_SEGMENTS, LOCALE_LABEL_FIELDS, LocaleLabelCols, MasterSpeciesOption, serverMessage,
@@ -58,6 +59,15 @@ const FarmMasterDataTabs: React.FC<Props> = ({ tab, speciesRows, onError, onSucc
   const [editingId, setEditingId] = useState<string | null>(null)
   const [formData, setFormData] = useState<Record<string, any>>({})
   const [saving, setSaving] = useState(false)
+  const valueLabel = t('masterData.col.value', 'Value (internal code)')
+  const labelLabel = t('masterData.col.label', 'Label')
+  const entrySchema: FormSchema = {
+    value: { label: valueLabel, rules: [(v, all) => (all.needsValue === 'true' ? required(valueLabel)(v, all) : null)] },
+    label: { label: labelLabel, rules: [required(labelLabel)] },
+  }
+  const scopeLabel = t('farmProfile.admin.appliesTo')
+  const scopeForm = useFormErrors({ scope: { label: scopeLabel, id: 'md-group-type-scope', rules: [chosen(scopeLabel)] } } as FormSchema, { scope })
+  const entryForm = useFormErrors(entrySchema, { value: formData.value || '', label: formData.label || '', needsValue: String(tab === 'groupTypes') })
 
   const scopeSpeciesId = scope.startsWith('species:') ? scope.slice('species:'.length) : ''
   const scopeSegment = scope.startsWith('segment:') ? scope.slice('segment:'.length) : ''
@@ -118,7 +128,7 @@ const FarmMasterDataTabs: React.FC<Props> = ({ tab, speciesRows, onError, onSucc
   })
 
   const save = async () => {
-    if (saving) return
+    if (saving || !entryForm.validate()) return
     setSaving(true)
     clearMessages()
     try {
@@ -198,8 +208,9 @@ const FarmMasterDataTabs: React.FC<Props> = ({ tab, speciesRows, onError, onSucc
       {tab === 'groupTypes' && (
         <>
           <div className="module-form-group md-scope-picker">
-            <label className="module-label" htmlFor="md-group-type-scope">{t('farmProfile.admin.appliesTo')}</label>
-            <select id="md-group-type-scope" className="module-input" value={scope} onChange={e => setScope(e.target.value)}>
+            <FormField form={scopeForm} name="scope" groupClass="md-scope-field" labelClassName="module-label" label={scopeLabel} required>
+              {p => (
+            <select {...p} className="module-input" value={scope} onChange={e => setScope(e.target.value)}>
               <option value="">{t('farmProfile.admin.selectScopePrompt')}</option>
               <optgroup label={t('farmProfile.admin.scopeSpecies')}>
                 {farmSpecies.map(s => <option key={s.id} value={`species:${s.id}`}>{s.icon || ''} {s.label}</option>)}
@@ -208,10 +219,12 @@ const FarmMasterDataTabs: React.FC<Props> = ({ tab, speciesRows, onError, onSucc
                 {FARM_SEGMENTS.filter(seg => seg !== 'pet').map(seg => <option key={seg} value={`segment:${seg}`}>{t(`farmProfile.segments.${seg}`)}</option>)}
               </optgroup>
             </select>
+              )}
+            </FormField>
             <p className="module-hint md-hint">{t('farmProfile.admin.scopeHint')}</p>
           </div>
           <div className="md-toolbar">
-            <button className="module-btn primary" onClick={openAdd} disabled={!scope}>+ {t('masterData.addNew', 'Add New')}</button>
+            <button className="module-btn primary" onClick={() => { if (scopeForm.validate()) openAdd() }}>+ {t('masterData.addNew', 'Add New')}</button>
           </div>
         </>
       )}
@@ -291,16 +304,16 @@ const FarmMasterDataTabs: React.FC<Props> = ({ tab, speciesRows, onError, onSucc
             <button className="edit-form-close" onClick={() => setShowModal(false)} aria-label={t('common.close', 'Close')}>✕</button>
             <h2>{editingId ? t('masterData.editEntry', 'Edit Entry') : t('masterData.addNew', 'Add New')}</h2>
 
-            <div className="module-form-group">
-              <label className="module-label">{t('masterData.col.value', 'Value (internal code)')}</label>
-              <input className="module-input" value={(tab === 'groupTypes' ? formData.value : formData.code) || ''} disabled={!!editingId || tab === 'recordTypes'}
-                onChange={e => setField('value', e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '_'))} placeholder="lactating" />
-              {tab === 'groupTypes' && !editingId && <p className="module-hint md-hint">{t('farmProfile.admin.groupTypeValueHint')}</p>}
-            </div>
-            <div className="module-form-group">
-              <label className="module-label">{t('masterData.col.label', 'Label')}</label>
-              <input className="module-input" value={formData.label || ''} onChange={e => setField('label', e.target.value)} />
-            </div>
+            <FormField form={entryForm} name="value" groupClass="module-form-group" labelClassName="module-label" label={valueLabel} required={tab === 'groupTypes'}
+              hint={tab === 'groupTypes' && !editingId ? t('farmProfile.admin.groupTypeValueHint') : undefined}>
+              {p => (
+                <input {...p} className="module-input" value={(tab === 'groupTypes' ? formData.value : formData.code) || ''} disabled={!!editingId || tab === 'recordTypes'}
+                  onChange={e => setField('value', e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '_'))} placeholder="lactating" />
+              )}
+            </FormField>
+            <FormField form={entryForm} name="label" groupClass="module-form-group" labelClassName="module-label" label={labelLabel} required>
+              {p => <input {...p} className="module-input" value={formData.label || ''} onChange={e => setField('label', e.target.value)} />}
+            </FormField>
             <p className="module-hint md-hint">{t('farmProfile.admin.localeLabelsHint')}</p>
             {LOCALE_LABEL_FIELDS.map(({ field, col }) => (
               <div className="module-form-group" key={field}>
@@ -363,7 +376,7 @@ const FarmMasterDataTabs: React.FC<Props> = ({ tab, speciesRows, onError, onSucc
 
             <div className="form-actions">
               <button type="button" className="btn btn-outline" onClick={() => setShowModal(false)}>{t('common.cancel')}</button>
-              <button type="button" className="btn btn-primary" disabled={saving || !formData.label || (tab === 'groupTypes' && !formData.value)} onClick={save}>
+              <button type="button" className="btn btn-primary" disabled={saving} onClick={save}>
                 {saving ? t('common.saving') : t('common.save')}
               </button>
             </div>

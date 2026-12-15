@@ -1,4 +1,5 @@
 import database from '../../utils/database';
+import { networkHospitalIdsSql } from './networkHospitals';
 import logger from '../../utils/logger';
 import type { NetworkDashboard, AccessLogEntry } from './types';
   // ─── Dashboard ─────────────────────────────────────────────────
@@ -9,8 +10,7 @@ import type { NetworkDashboard, AccessLogEntry } from './types';
         [networkId]
       ),
       database.query(
-        `SELECT COUNT(DISTINCT hospital_id) AS count FROM hospital_network_members
-         WHERE network_id = $1 AND hospital_id IS NOT NULL AND is_active = true AND (valid_until IS NULL OR valid_until > NOW())`,
+        `SELECT COUNT(*) AS count FROM ${networkHospitalIdsSql('$1')} AS ids`,
         [networkId]
       ),
       database.query(
@@ -80,7 +80,7 @@ import type { NetworkDashboard, AccessLogEntry } from './types';
       // Today's queue (if hospital assigned)
       hospital_id ? database.query(
         `SELECT COUNT(*) as count FROM appointment_queue 
-         WHERE hospital_id = $1 AND created_at::date = CURRENT_DATE`,
+         WHERE hospital_id = $1 AND app_date(created_at) = app_today()`,
         [hospital_id]
       ) : Promise.resolve({ rows: [{ count: '0' }] }),
       // Active inpatients

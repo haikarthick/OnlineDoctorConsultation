@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
+import { useFormErrors, FormField, required, type FormSchema } from '../../forms'
 import { useSettings } from '../../context/SettingsContext'
 import '../../styles/modules.css'
 
@@ -25,6 +26,9 @@ const GroomingProvidersAdmin: React.FC<Props> = () => {
   const [busy, setBusy] = useState<string | null>(null)
   const [rejectModal, setRejectModal] = useState<string | null>(null)
   const [reason, setReason] = useState('')
+  const rejectLabel = t('groomingAdmin.rejectReasonLabel')
+  const rejectSchema: FormSchema = { reason: { label: rejectLabel, rules: [required(rejectLabel)] } }
+  const rejectForm = useFormErrors(rejectSchema, { reason })
   const [recon, setRecon] = useState<any>(null)
   const [report, setReport] = useState<any>(null)
   // Dispute response modal
@@ -309,13 +313,12 @@ const GroomingProvidersAdmin: React.FC<Props> = () => {
           <div className="modal si-3196bd33" onClick={e => e.stopPropagation()}>
             <div className="modal-header"><h2>{t('groomingAdmin.rejectTitle')}</h2><button className="modal-close" onClick={() => setRejectModal(null)}>✕</button></div>
             <div className="modal-body">
-              <div className="form-group">
-                <label className="form-label">{t('groomingAdmin.rejectReasonLabel')}</label>
-                <textarea className="form-input" rows={3} value={reason} onChange={e => setReason(e.target.value)} placeholder={t('groomingAdmin.rejectReasonPlaceholder')} />
-              </div>
+              <FormField form={rejectForm} name="reason" label={rejectLabel} required>
+                {p => <textarea {...p} className="form-input" rows={3} value={reason} onChange={e => setReason(e.target.value)} placeholder={t('groomingAdmin.rejectReasonPlaceholder')} />}
+              </FormField>
               <div className="si-f5f9f5f6">
                 <button className="btn btn-outline" onClick={() => setRejectModal(null)}>{t('groomingAdmin.cancel')}</button>
-                <button className="btn btn-primary" disabled={!reason.trim() || busy === rejectModal} onClick={doReject}>{t('groomingAdmin.confirmReject')}</button>
+                <button className="btn btn-primary" disabled={busy === rejectModal} onClick={() => { if (rejectForm.validate()) doReject() }}>{t('groomingAdmin.confirmReject')}</button>
               </div>
             </div>
           </div>

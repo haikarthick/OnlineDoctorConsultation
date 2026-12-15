@@ -10,7 +10,7 @@ class GroomingReportService {
   async providerReport(userId: string, providerId: string, isAdmin: boolean): Promise<any> {
     if (!isAdmin) {
       const role = await GroomingProviderService.resolveProviderAccess(userId, providerId);
-      if (role !== 'owner' && role !== 'manager') throw new NotFoundError('GroomingProvider', providerId);
+      if (role !== 'owner' && role !== 'manager') throw new NotFoundError('GroomingProvider', providerId, 'GR_PROVIDER_NOT_FOUND');
     }
     const statusCounts = await database.query(
       `SELECT status, COUNT(*)::int AS count FROM grooming_orders WHERE provider_id = $1 GROUP BY status`, [providerId]);

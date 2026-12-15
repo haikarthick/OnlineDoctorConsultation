@@ -20,7 +20,6 @@ const LEGEND_STATUSES: { status: CalendarDay['status']; labelKey: string }[] = [
   { status: 'available', labelKey: 'manageSchedule.available' },
   { status: 'custom', labelKey: 'manageSchedule.customHours' },
   { status: 'unavailable', labelKey: 'manageSchedule.dayOff' },
-  { status: 'holiday', labelKey: 'manageSchedule.holiday' },
   { status: 'no_schedule', labelKey: 'manageSchedule.noSchedule' },
 ]
 
@@ -73,7 +72,7 @@ const CalendarTab: React.FC<CalendarTabProps> = ({
               <div className={`ms-cal-daynum ${isToday ? 'is-today' : ''}`}>{dayNum}</div>
               {cd.status !== 'no_schedule' && !isPast && (
                 <div className="ms-cal-status-icon">
-                  {cd.status === 'holiday' ? '🎉' : cd.status === 'unavailable' ? '🚫' : cd.status === 'custom' ? '⚙️' : '✅'}
+                  {cd.status === 'unavailable' ? '🚫' : cd.status === 'custom' ? '⚙️' : '✅'}
                   {cd.reason && <div className="si-3b8d5aa2" title={cd.reason}>{cd.reason}</div>}
                 </div>
               )}

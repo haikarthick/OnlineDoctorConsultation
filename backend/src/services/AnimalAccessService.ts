@@ -1,5 +1,7 @@
 import database from '../utils/database';
 import FarmAccessService, { roleCan } from './FarmAccessService';
+import { checkAnimalAccess } from '../middleware/hospitalDataIsolation';
+import { liveBookingSql, grantingConsultationSql } from './vetClientRule';
 
 /**
  * THE rule for "may this person see or change this animal's data?" - for every module (owner rule 2026-11-22:
@@ -11,13 +13,13 @@ import FarmAccessService, { roleCan } from './FarmAccessService';
  *   - an admin;
  *   - its owner;
  *   - on its farm's team (FarmAccessService) - read for any farm role, change for roles that record clinically;
- *   - a vet with a reason: a booking or consultation for the animal or its group (not cancelled/missed), or the
- *     farm vet of its farm;
+ *   - a vet with a reason: a live booking or consultation for the animal or its group (services/vetClientRule), or
+ *     the farm vet of its farm;
  *   - a member of a hospital network the animal is actively enrolled in (what network staff already list);
  *   - granted an active patient-data consent (to them, their hospital or their network) - read only unless the
  *     consent allows notes or prescribing.
- * Hospital-PRIVATE animals keep their own, stricter rule (middleware/hospitalDataIsolation.checkAnimalAccess),
- * evaluated first and unchanged.
+ * Hospital-PRIVATE animals keep their own, stricter rule (middleware/hospitalDataIsolation.checkAnimalAccess). It is
+ * asked HERE, so every caller gets it: for a private animal its answer is final.
  */
 
 export type AccessMode = 'read' | 'write';
@@ -49,10 +51,22 @@ class AnimalAccessService {
     if (hasRole(user.role, user.roles, 'admin')) return { found: true, allowed: true, via: 'admin' };
     if (a.owner_id === user.userId) return { found: true, allowed: true, via: 'owner' };
 
+    // The owner's own farm team first: a hospital network never takes the farm's access away.
     if (a.enterprise_id) {
       const farmRole = await FarmAccessService.roleOf(a.enterprise_id, user.userId);
       if (farmRole && (mode === 'read' || roleCan(farmRole, 'clinical'))) return { found: true, allowed: true, via: 'farm' };
       if (farmRole && mode === 'write') return { found: true, allowed: false, via: 'farm' };
+    }
+
+    const isolation = await checkAnimalAccess(user.userId, user.role || '', animalId);
+    if (isolation.isPrivate) {
+      if (!isolation.allowed) return { found: true, allowed: false };
+      // A consent that only lets someone look must not let them write.
+      if (mode === 'write' && isolation.consentId) {
+        const g = await database.query('SELECT allow_create_notes, allow_prescribe FROM patient_data_consent WHERE id = $1', [isolation.consentId]);
+        if (!g.rows[0]?.allow_create_notes && !g.rows[0]?.allow_prescribe) return { found: true, allowed: false, via: 'consent' };
+      }
+      return { found: true, allowed: true, via: isolation.accessType === 'network_member' ? 'network' : 'consent' };
     }
 
     if (hasRole(user.role, user.roles, 'veterinarian')) {
@@ -60,29 +74,22 @@ class AnimalAccessService {
         `SELECT 1 WHERE
            EXISTS (SELECT 1 FROM bookings b WHERE b.veterinarian_id = $1
                     AND (b.animal_id = $2 OR ($3::uuid IS NOT NULL AND b.group_id = $3::uuid))
-                    AND b.status NOT IN ('cancelled', 'missed'))
+                    AND ${liveBookingSql('b')})
            OR EXISTS (SELECT 1 FROM consultations c WHERE c.veterinarian_id = $1
                     AND (c.animal_id = $2 OR ($3::uuid IS NOT NULL AND c.group_id = $3::uuid))
-                    AND c.status <> 'cancelled')`,
+                    AND ${grantingConsultationSql('c')})`,
         [user.userId, animalId, a.group_id]
       );
       if (v.rows.length) return { found: true, allowed: true, via: 'vet' };
     }
 
-    const n = await database.query(
-      `SELECT 1 FROM animal_care_contexts acc
-         JOIN hospital_network_members m ON m.network_id = acc.network_id
-        WHERE acc.animal_id = $1 AND acc.is_active = true AND acc.enrollment_status = 'active'
-          AND m.user_id = $2 AND m.is_active = true AND (m.valid_until IS NULL OR m.valid_until > NOW())
-        LIMIT 1`,
-      [animalId, user.userId]
-    );
-    if (n.rows.length) return { found: true, allowed: true, via: 'network' };
+    if (await this.enrolledNetworkMember(animalId, user.userId)) return { found: true, allowed: true, via: 'network' };
 
     const c = await database.query(
       `SELECT pdc.allow_create_notes, pdc.allow_prescribe
          FROM patient_data_consent pdc
         WHERE pdc.animal_id = $1 AND pdc.is_active = true AND pdc.allow_view = true
+          AND pdc.owner_id = (SELECT oa.owner_id FROM animals oa WHERE oa.id = pdc.animal_id)
           AND (pdc.valid_until IS NULL OR pdc.valid_until > NOW()) AND pdc.valid_from <= NOW()
           AND (pdc.granted_to_user_id = $2
                OR pdc.granted_to_hospital_id IN (SELECT hospital_id FROM hospital_network_members
@@ -99,6 +106,27 @@ class AnimalAccessService {
       return { found: true, allowed: mode === 'read' || canWrite, via: 'consent' };
     }
     return { found: true, allowed: false };
+  }
+
+  private async enrolledNetworkMember(animalId: string, userId: string): Promise<boolean> {
+    const n = await database.query(
+      `SELECT 1 FROM animal_care_contexts acc
+         JOIN hospital_network_members m ON m.network_id = acc.network_id
+        WHERE acc.animal_id = $1 AND acc.is_active = true AND acc.enrollment_status = 'active'
+          AND m.user_id = $2 AND m.is_active = true AND (m.valid_until IS NULL OR m.valid_until > NOW())
+        LIMIT 1`,
+      [animalId, userId]
+    );
+    return n.rows.length > 0;
+  }
+
+  /**
+   * Naming the doctor on a booking opens the animal to them, so only the people the animal belongs to may do it:
+   * its owner, its farm team, or an admin. A vet or hospital that was let in cannot pass it on, or book itself.
+   */
+  async mayBookFor(user: { userId: string; role?: string; roles?: string[] }, animalId: string): Promise<boolean> {
+    const a = await this.check(user, animalId, 'write');
+    return a.allowed && (a.via === 'owner' || a.via === 'farm' || a.via === 'admin');
   }
 
   /** May this person see / change a farm group (batch herd, flock, pond)? Farm team, booked vet, admin. */

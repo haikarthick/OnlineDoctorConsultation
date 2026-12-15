@@ -230,6 +230,7 @@ export default function InpatientManagement() {
           admitForm={admitForm}
           admitError={admitError}
           admitSubmitting={admitSubmitting}
+          hospitalId={hospitalId}
           t={t}
           onSelectAnimal={a => { setAdmitAnimal(a); setAdmitError('') }}
           onFormChange={setAdmitForm}

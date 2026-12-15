@@ -1,7 +1,9 @@
 import React from 'react'
 import type { TFunction } from 'i18next'
 
-interface ImportResults { created: number; failed: number; errors: string[] }
+/** One failed row, as data: which row, what is wrong and the value found - said in the person's language below. */
+export interface ImportProblem { row: number; label: string; code: string; field?: string; value?: string; message?: string }
+interface ImportResults { created: number; failed: number; errors: string[]; problems?: ImportProblem[] }
 
 interface Props {
   onClose: () => void
@@ -16,11 +18,22 @@ interface Props {
   importLoading: boolean
   handleBulkImport: () => void
   speciesLabel: (species: string | undefined, t: TFunction) => string
+  enterpriseOptions: Array<{ id: string; name: string }>
+  importEnterpriseId: string
+  setImportEnterpriseId: (id: string) => void
+}
+
+/** The sentence for one failed row in the person's language; a refusal the server already worded is shown as it is. */
+function problemText(t: TFunction, p: ImportProblem, fallback: string): string {
+  if (p.code === 'IMPORT_REFUSED') return `${p.label}: ${p.message || fallback}`
+  const key = `animals.importProblem.${p.code}`
+  return t(key, { label: p.label, field: p.field, value: p.value, defaultValue: fallback })
 }
 
 const BulkImportModal: React.FC<Props> = ({
   onClose, t, csvInputRef, handleCSVFile, downloadTemplate, importError, importPreview,
-  setImportPreview, importResults, importLoading, handleBulkImport, speciesLabel
+  setImportPreview, importResults, importLoading, handleBulkImport, speciesLabel,
+  enterpriseOptions, importEnterpriseId, setImportEnterpriseId
 }) => (
   <div className="edit-form-overlay" onClick={onClose}>
     <div className="edit-form-panel edit-form-modal si-be8d250d" onClick={e => e.stopPropagation()}>
@@ -43,6 +56,16 @@ const BulkImportModal: React.FC<Props> = ({
           </div>
           <p className="si-c3b93ebb">{t('animals.maxAnimals')}</p>
         </>
+      )}
+
+      {!importResults && enterpriseOptions.length > 0 && (
+        <div className="an-import-farm">
+          <label htmlFor="an-import-farm-select">{t('animals.importInto')}</label>
+          <select id="an-import-farm-select" value={importEnterpriseId} onChange={e => setImportEnterpriseId(e.target.value)}>
+            <option value="">{t('animals.importNoFarm')}</option>
+            {enterpriseOptions.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
+          </select>
+        </div>
       )}
 
       {importPreview.length > 0 && !importResults && (
@@ -68,15 +91,15 @@ const BulkImportModal: React.FC<Props> = ({
                   </tr>
                 ))}
                 {importPreview.length > 20 && (
-                  <tr><td colSpan={4} className="si-ce2b8b2e">…and {importPreview.length - 20} more</td></tr>
+                  <tr><td colSpan={4} className="si-ce2b8b2e">{t('animals.importAndMore', { count: importPreview.length - 20 })}</td></tr>
                 )}
               </tbody>
             </table>
           </div>
           <div className="si-f5f9f5f6">
-            <button className="btn-small" onClick={() => setImportPreview([])}>✕ Clear</button>
+            <button className="btn-small" onClick={() => setImportPreview([])}>✕ {t('animals.importClear')}</button>
             <button className="btn-primary" onClick={handleBulkImport} disabled={importLoading}>
-              {importLoading ? '⏳ Importing...' : `✅ Import ${importPreview.length} animals`}
+              {importLoading ? `⏳ ${t('animals.importing')}` : `✅ ${t('animals.importCount', { count: importPreview.length })}`}
             </button>
           </div>
         </>
@@ -98,11 +121,14 @@ const BulkImportModal: React.FC<Props> = ({
           {importResults.errors.length > 0 && (
             <div className="si-54785ed0">
               <strong>{t('animals.importErrors')}:</strong>
-              {importResults.errors.map((e, i) => <div key={i} className="si-011cf8c3">• {e}</div>)}
+              {importResults.errors.map((e, i) => {
+                const p = importResults.problems?.[i]
+                return <div key={i} className="si-011cf8c3">• {p ? problemText(t, p, e) : e}</div>
+              })}
             </div>
           )}
           <div className="si-3f63b982">
-            <button className="btn-primary" onClick={onClose}>✓ Done</button>
+            <button className="btn-primary" onClick={onClose}>✓ {t('animals.importDone')}</button>
           </div>
         </div>
       )}

@@ -24,6 +24,7 @@ import CertificatesTab from '../components/medicalRecords/CertificatesTab'
 import RecordModals from '../components/medicalRecords/RecordModals'
 
 import { userMessage } from '../utils/userMessage'
+import { businessToday, businessDaysFromToday } from '../utils/businessDate'
 const MedicalRecords: React.FC = () => {
   const { t } = useTranslation()
 
@@ -361,7 +362,7 @@ const MedicalRecords: React.FC = () => {
 
   const openVaccinationModal = useCallback(() => {
     setShowModal('vaccination')
-    setModalData({ dateAdministered: new Date().toISOString().split('T')[0] })
+    setModalData({ dateAdministered: businessToday() })
     setModalError('')
     const animalData = animals.find((a: any) => a.id === selectedAnimal)
     const species = animalData?.species
@@ -371,9 +372,8 @@ const MedicalRecords: React.FC = () => {
   const handleProtocolSelect = (protocolId: string) => {
     const proto = vaccineProtocols.find((p: any) => p.id === protocolId)
     if (!proto) { setModalData((prev: any) => ({ ...prev, protocolId: '', vaccineName: '', vaccineType: '', dosage: '', nextDueDate: '' })); return }
-    const today = new Date()
     const nextDue = proto.boosterIntervalDays > 0
-      ? new Date(today.getTime() + proto.boosterIntervalDays * 86400000).toISOString().split('T')[0]
+      ? businessDaysFromToday(proto.boosterIntervalDays)
       : ''
     setModalData((prev: any) => ({
       ...prev,

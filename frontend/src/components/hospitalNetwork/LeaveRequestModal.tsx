@@ -1,4 +1,6 @@
 import React from 'react'
+import { useTranslation } from 'react-i18next'
+import { useFormDataErrors, FormField, FormErrorSummary, RequiredLegend, required, chosen, notBefore, type FormSchema } from '../../forms'
 
 export interface LeaveRequestModalProps {
   onClose: () => void
@@ -7,6 +9,13 @@ export interface LeaveRequestModalProps {
 }
 
 const LeaveRequestModal: React.FC<LeaveRequestModalProps> = ({ onClose, onSubmit, t }) => {
+  const { t: tf } = useTranslation()
+  const schema: FormSchema = {
+    leave_type: { label: t('hospitalNetworks.leave.type'), rules: [chosen(t('hospitalNetworks.leave.type'))] },
+    start_date: { label: tf('forms.fields.startDate'), rules: [required(tf('forms.fields.startDate'))] },
+    end_date: { label: tf('forms.fields.endDate'), rules: [required(tf('forms.fields.endDate')), notBefore('start_date')] },
+  }
+  const { form, formProps, submit } = useFormDataErrors<HTMLFormElement>(schema)
   return (
     <div className="hn-modal-overlay" onClick={onClose}>
       <div className="hn-modal-content" onClick={e => e.stopPropagation()}>
@@ -14,30 +23,31 @@ const LeaveRequestModal: React.FC<LeaveRequestModalProps> = ({ onClose, onSubmit
           <h3>🏖️ {t('hospitalNetworks.leave.requestLeave')}</h3>
           <button type="button" className="hn-modal-close" onClick={onClose}>✕</button>
         </div>
-        <form onSubmit={onSubmit}>
-          <div className="module-form-group">
-            <label className="module-label">{t('hospitalNetworks.leave.type')} *</label>
-            <select name="leave_type" className="module-input" required>
+        <form {...formProps} noValidate onSubmit={submit(onSubmit)}>
+          <RequiredLegend />
+          <FormField form={form} name="leave_type" groupClass="module-form-group" labelClassName="module-label" label={t('hospitalNetworks.leave.type')} required>
+            {p => (
+            <select {...p} className="module-input">
               <option value="annual">{t('hospitalNetworks.leave.annualLeave')}</option>
               <option value="sick">{t('hospitalNetworks.leave.sickLeave')}</option>
               <option value="personal">{t('hospitalNetworks.leave.personalLeave')}</option>
               <option value="emergency">{t('hospitalNetworks.leave.emergencyLeave')}</option>
             </select>
-          </div>
+            )}
+          </FormField>
           <div className="module-form-row">
-            <div className="module-form-group">
-              <label className="module-label">{t('hospitalNetworks.leave.dates')} *</label>
-              <input type="date" name="start_date" className="module-input" required />
-            </div>
-            <div className="module-form-group">
-              <label className="module-label">&nbsp;</label>
-              <input type="date" name="end_date" className="module-input" required />
-            </div>
+            <FormField form={form} name="start_date" groupClass="module-form-group" labelClassName="module-label" label={tf('forms.fields.startDate')} required>
+              {p => <input {...p} type="date" className="module-input" />}
+            </FormField>
+            <FormField form={form} name="end_date" groupClass="module-form-group" labelClassName="module-label" label={tf('forms.fields.endDate')} required>
+              {p => <input {...p} type="date" className="module-input" />}
+            </FormField>
           </div>
           <div className="module-form-group">
             <label className="module-label">{t('hospitalNetworks.transfers.reason')}</label>
             <textarea name="reason" className="module-input" rows={3} />
           </div>
+          <FormErrorSummary form={form} />
           <div className="hn-modal-actions">
             <button type="button" className="module-btn" onClick={onClose}>{t('common.cancel')}</button>
             <button type="submit" className="module-btn primary">{t('hospitalNetworks.leave.requestLeave')}</button>

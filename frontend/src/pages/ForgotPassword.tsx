@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import apiService from '../services/api'
+import { useFormErrors, FormField, required, email as emailRule, cleanEmail, type FormSchema } from '../forms'
 import './Auth.css'
 
 interface ForgotPasswordProps {
@@ -12,14 +13,16 @@ export default function ForgotPassword({ onGoToLogin }: ForgotPasswordProps) {
   const [email, setEmail] = useState('')
   const [loading, setLoading] = useState(false)
   const [submitted, setSubmitted] = useState(false)
-  const [error, setError] = useState('')
+  const schema: FormSchema = { email: { id: 'fp-email', label: t('forgotPassword.emailLabel'), rules: [required(t('forgotPassword.emailLabel')), emailRule] } }
+  const form = useFormErrors(schema, { email })
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    setError('')
+    if (loading) return
+    if (!form.validate()) return
     setLoading(true)
     try {
-      await apiService.forgotPassword(email.trim().toLowerCase())
+      await apiService.forgotPassword(cleanEmail(email))
       setSubmitted(true)
     } catch {
       // Even on network error, show success to prevent enumeration.
@@ -66,33 +69,31 @@ export default function ForgotPassword({ onGoToLogin }: ForgotPasswordProps) {
             </button>
           </div>
         ) : (
-          <form onSubmit={handleSubmit}>
-            {error && (
-              <div className="message error si-7e63ec4f">{error}</div>
-            )}
-            <div className="form-group si-478be2e9">
-              <label htmlFor="fp-email" className="si-701dd00b">
-                {t('forgotPassword.emailLabel')}
-              </label>
-              <input
-                id="fp-email"
-                type="email"
-                className="form-input si-3ebd46a5"
-               
-                placeholder="you@email.com"
-                value={email}
-                onChange={e => setEmail(e.target.value)}
-                required
-                autoFocus
-                autoComplete="email"
-                aria-required="true"
-              />
-            </div>
+          <form onSubmit={handleSubmit} noValidate>
+            <FormField form={form} name="email" label={t('forgotPassword.emailLabel')} required className="si-478be2e9" labelClassName="si-701dd00b">
+              {p => (
+                <input
+                  {...p}
+                  type="email"
+                  inputMode="email"
+                  className="form-input si-3ebd46a5"
+                  placeholder={t('register.emailPlaceholder')}
+                  value={email}
+                  onChange={e => setEmail(e.target.value)}
+                  autoFocus
+                  autoComplete="email"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  enterKeyHint="send"
+                />
+              )}
+            </FormField>
             <button
               type="submit"
               className="btn btn-primary si-9a254be0"
              
-              disabled={loading || !email.trim()}
+              disabled={loading}
               aria-busy={loading}
             >
               {loading ? (

@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { AuthRequest } from '../middleware/auth';
 import PrescriptionService from '../services/PrescriptionService';
+import WithdrawalService from '../services/withdrawal/WithdrawalService';
 import { ForbiddenError, ValidationError } from '../utils/errors';
 import database from '../utils/database';
 
@@ -8,7 +9,7 @@ class PrescriptionController {
   async createPrescription(req: Request, res: Response) {
     const authReq = req as AuthRequest;
     if (authReq.userRole !== 'veterinarian' && authReq.userRole !== 'admin') {
-      throw new ForbiddenError('Only veterinarians can create prescriptions');
+      throw new ForbiddenError('Only veterinarians can create prescriptions', 'RX_VET_ONLY');
     }
 
     const prescription = await PrescriptionService.createPrescription(authReq.userId!, req.body, authReq.userRole);
@@ -23,7 +24,7 @@ class PrescriptionController {
     if (prescription.veterinarianId !== authReq.userId && 
         prescription.petOwnerId !== authReq.userId && 
         authReq.userRole !== 'admin') {
-      throw new ForbiddenError('Not authorized to view this prescription');
+      throw new ForbiddenError('Not authorized to view this prescription', 'RX_VIEW_DENIED');
     }
 
     res.json({ success: true, data: prescription });
@@ -67,10 +68,10 @@ class PrescriptionController {
         [animalId]
       );
       if (animalResult.rows.length === 0) {
-        throw new ForbiddenError('Animal not found');
+        throw new ForbiddenError('Animal not found', 'ANIMAL_ACCESS_DENIED');
       }
       if (animalResult.rows[0].owner_id !== authReq.userId) {
-        throw new ForbiddenError('Not authorized to view prescriptions for this animal');
+        throw new ForbiddenError('Not authorized to view prescriptions for this animal', 'RX_VIEW_DENIED');
       }
     }
 
@@ -91,9 +92,11 @@ class PrescriptionController {
   async deactivatePrescription(req: Request, res: Response) {
     const authReq = req as AuthRequest;
     if (authReq.userRole !== 'veterinarian' && authReq.userRole !== 'admin') {
-      throw new ForbiddenError('Only veterinarians can deactivate prescriptions');
+      throw new ForbiddenError('Only veterinarians can deactivate prescriptions', 'RX_VET_ONLY');
     }
 
+    // A cancel must not silently erase doses already given: the withdrawal service asks "last dose on" first (WDR-019).
+    await WithdrawalService.prepareCancel(req.params.id, { lastDoseOn: req.body?.lastDoseOn ?? null, noDoseGiven: req.body?.noDoseGiven === true }, authReq.userId!);
     const prescription = await PrescriptionService.deactivatePrescription(req.params.id);
     res.json({ success: true, data: prescription });
   }

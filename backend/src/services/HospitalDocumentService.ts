@@ -227,7 +227,7 @@ export class HospitalDocumentService {
     const existing = await database.query(
       `SELECT * FROM hospital_documents WHERE id = $1`, [docId],
     );
-    if (!existing.rows[0]) throw new NotFoundError('Document not found');
+    if (!existing.rows[0]) throw new NotFoundError('Document not found', undefined, 'HSP_DOCUMENT_NOT_FOUND');
 
     const result = await database.query(
       `UPDATE hospital_documents
@@ -326,7 +326,7 @@ export class HospitalDocumentService {
         FROM hospital_documents d
         JOIN vet_hospitals h ON h.id = d.hospital_id
         WHERE d.expiry_date IS NOT NULL
-          AND d.expiry_date = CURRENT_DATE + INTERVAL '30 days'
+          AND d.expiry_date = app_today() + INTERVAL '30 days'
           AND d.status = 'approved'
           AND h.verification_status = 'approved'
       `);
@@ -351,7 +351,7 @@ export class HospitalDocumentService {
         FROM hospital_documents d
         JOIN vet_hospitals h ON h.id = d.hospital_id
         WHERE d.expiry_date IS NOT NULL
-          AND d.expiry_date < CURRENT_DATE
+          AND d.expiry_date < app_today()
           AND d.status = 'approved'
           AND h.verification_status = 'approved'
           AND h.is_active = true
@@ -473,9 +473,9 @@ export class HospitalDocumentService {
     const res = await database.query(
       `SELECT owner_id FROM vet_hospitals WHERE id = $1`, [hospitalId],
     );
-    if (!res.rows[0]) throw new NotFoundError('Hospital not found');
+    if (!res.rows[0]) throw new NotFoundError('Hospital not found', undefined, 'HSP_NOT_FOUND');
     if (res.rows[0].owner_id !== userId) {
-      throw new ForbiddenError('Only the hospital owner can upload documents');
+      throw new ForbiddenError('Only the hospital owner can upload documents', 'HOSP_DOC_UPLOAD_ROLE');
     }
   }
 

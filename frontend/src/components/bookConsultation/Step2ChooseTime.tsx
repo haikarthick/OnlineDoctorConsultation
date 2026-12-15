@@ -2,6 +2,7 @@ import React from 'react'
 import { useTranslation } from 'react-i18next'
 import { TimeSlot } from '../../types'
 import { filterFutureSlots } from './bookConsultationShared'
+import { useFormErrors, FormField, required, type FormSchema } from '../../forms'
 
 interface Step2ChooseTimeProps {
   selectedDate: string
@@ -12,6 +13,8 @@ interface Step2ChooseTimeProps {
   onBookingTypeChange: (type: string) => void
   isFarmerOrEnterprise: boolean
   slotsLoading: boolean
+  /** The doctor is not available on the chosen day (the reason is theirs alone). */
+  dayOff?: boolean
   availableSlots: TimeSlot[]
   selectedSlot: TimeSlot | null
   onSelectSlot: (slot: TimeSlot) => void
@@ -22,17 +25,22 @@ interface Step2ChooseTimeProps {
 
 const Step2ChooseTime: React.FC<Step2ChooseTimeProps> = ({
   selectedDate, onDateChange, dateSearching, autoSelectedDate, bookingType, onBookingTypeChange,
-  isFarmerOrEnterprise, slotsLoading, availableSlots, selectedSlot, onSelectSlot, onBack, onContinue, formatSlotTime
+  isFarmerOrEnterprise, slotsLoading, dayOff, availableSlots, selectedSlot, onSelectSlot, onBack, onContinue, formatSlotTime
 }) => {
   const { t } = useTranslation()
+  const slotLabel = t('bookConsultation.availableSlots')
+  const dateLabel = t('bookConsultation.selectDate')
+  const schema: FormSchema = { date: { label: dateLabel, rules: [required(dateLabel)] }, slot: { label: slotLabel, rules: [required(slotLabel)] } }
+  const form = useFormErrors(schema, { date: selectedDate, slot: selectedSlot?.startTime ?? '' })
   return (
     <div>
       <h2 className="si-7e63ec4f">{t('bookConsultation.chooseDateTime')}</h2>
       <div className="card si-478be2e9">
         <div className="card-body">
           <div className="form-row">
-            <div className="form-group">
-              <label className="form-label">{t('bookConsultation.selectDate')}</label>
+            <FormField form={form} name="date" label={dateLabel} required>
+              {dp => (
+              <>
               {dateSearching ? (
                 <div className="si-7a759a78">
                   <div className="loading-spinner si-34eb3f90" />
@@ -41,6 +49,7 @@ const Step2ChooseTime: React.FC<Step2ChooseTimeProps> = ({
               ) : (
                 <>
                   <input
+                    {...dp}
                     type="date"
                     className="form-input"
                     value={selectedDate}
@@ -54,7 +63,9 @@ const Step2ChooseTime: React.FC<Step2ChooseTimeProps> = ({
                   )}
                 </>
               )}
-            </div>
+              </>
+              )}
+            </FormField>
             <div className="form-group">
               <label className="form-label">{t('bookConsultation.consultationType')}</label>
               <select
@@ -81,6 +92,9 @@ const Step2ChooseTime: React.FC<Step2ChooseTimeProps> = ({
             <h3>{t('bookConsultation.availableSlots')}</h3>
           </div>
           <div className="card-body">
+            <FormField form={form} name="slot" labelClassName="ff-sr" label={slotLabel} required>
+            {({ id, 'aria-invalid': ai, 'aria-describedby': ad }) => (
+            <div id={id} tabIndex={-1} aria-invalid={ai} aria-describedby={ad}>
             {slotsLoading ? (
               <div className="loading-container si-944918f6">
                 <div className="loading-spinner" />
@@ -89,7 +103,9 @@ const Step2ChooseTime: React.FC<Step2ChooseTimeProps> = ({
               const futureSlots = filterFutureSlots(availableSlots, selectedDate)
               return futureSlots.length === 0 ? (
                 <div className="empty-state si-95d82b41">
-                  <p>{availableSlots.length === 0
+                  <p>{dayOff
+                    ? t('manageSchedule.doctorDayOff')
+                    : availableSlots.length === 0
                     ? t('bookConsultation.noSlotsAvailable')
                     : t('bookConsultation.allSlotsPassed')}</p>
                 </div>
@@ -107,6 +123,9 @@ const Step2ChooseTime: React.FC<Step2ChooseTimeProps> = ({
                 </div>
               )
             })()}
+            </div>
+            )}
+            </FormField>
           </div>
         </div>
       )}
@@ -115,8 +134,7 @@ const Step2ChooseTime: React.FC<Step2ChooseTimeProps> = ({
         <button className="btn btn-outline" onClick={onBack}>{t('bookConsultation.back')}</button>
         <button
           className="btn btn-primary btn-lg"
-          disabled={!selectedSlot}
-          onClick={onContinue}
+          onClick={() => { if (form.validate()) onContinue() }}
         >
           Continue →
         </button>

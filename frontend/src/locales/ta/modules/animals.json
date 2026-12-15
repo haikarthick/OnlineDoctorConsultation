@@ -193,7 +193,24 @@
     "csvHeaders": "தேவையானவை: name, species. விருப்பமானவை: breed, gender, animalClass, dateOfBirth, weight, color, microchipId, earTagId, breedingStatus (not_bred, bred, pregnant, not_pregnant), parity, lastBirthDate, avgDailyMilkLitres",
     "healthPassport": "சுகாதார பாஸ்போர்ட்",
     "downloadPassport": "சுகாதார பாஸ்போர்ட் பதிவிறக்கு",
-    "generatingPassport": "உருவாக்கப்படுகிறது..."
+    "generatingPassport": "உருவாக்கப்படுகிறது...",
+    "importNeedsRows": "கோப்பில் தலைப்பு வரிசையும், அதன் கீழ் குறைந்தது ஒரு விலங்கும் இருக்க வேண்டும்.",
+    "importNeedsNames": "எந்த வரிசையிலும் பெயர் இல்லை. முதல் வரிசையில் 'name' என்ற நெடுவரிசை இருக்கிறதா என்று பார்க்கவும்.",
+    "importInto": "இந்த விலங்குகளைச் சேர்க்க வேண்டிய இடம்",
+    "importNoFarm": "என் சொந்த விலங்குகள் (பண்ணை இல்லை)",
+    "importAndMore": "…மேலும் {{count}}",
+    "importClear": "அழி",
+    "importing": "இறக்குமதி செய்கிறது...",
+    "importCount": "{{count}} விலங்குகளை இறக்குமதி செய்",
+    "importDone": "முடிந்தது",
+    "importProblem": {
+      "IMPORT_REQUIRED": "{{label}}: பெயர் மற்றும் இனம் இரண்டையும் எழுதவும்.",
+      "IMPORT_NUMBER": "{{label}}: \"{{field}}\" ஒரு எண்ணாக இருக்க வேண்டும் (கிடைத்தது: \"{{value}}\").",
+      "IMPORT_DATE": "{{label}}: \"{{field}}\" கடந்த காலத்தின் உண்மையான தேதியாக, YYYY-MM-DD வடிவில் இருக்க வேண்டும் (கிடைத்தது: \"{{value}}\").",
+      "IMPORT_GENDER": "{{label}}: \"gender\" என்பதில் male, female அல்லது unknown மட்டுமே இருக்க வேண்டும் (கிடைத்தது: \"{{value}}\").",
+      "IMPORT_STATUS": "{{label}}: \"breedingStatus\" என்பதில் not_bred, bred, pregnant அல்லது not_pregnant மட்டுமே இருக்க வேண்டும் (கிடைத்தது: \"{{value}}\").",
+      "IMPORT_NOT_SAVED": "{{label}}: சேமிக்கப்படவில்லை. இந்த வரிசையைச் சரிபார்த்து மீண்டும் இறக்குமதி செய்யவும்."
+    }
   },
   "animalGroups": {
     "pageTitle": "🐾 விலங்குக் குழுக்கள்",

@@ -27,6 +27,21 @@ describe('AuthContext', () => {
     vi.restoreAllMocks()
   })
 
+  it('does not sign in a registration that is waiting for approval', async () => {
+    vi.spyOn(global, 'fetch').mockResolvedValue(new Response(JSON.stringify({ success: true, pending: true }), { status: 201 }))
+    const { result } = renderHook(() => useAuth(), { wrapper })
+
+    let reply: unknown
+    await act(async () => {
+      reply = await result.current.register({ email: 'v@example.com', password: 'x', firstName: 'V', lastName: 'V', role: 'veterinarian' } as Parameters<typeof result.current.register>[0])
+    })
+
+    expect(reply).toEqual({ pending: true })
+    expect(result.current.isAuthenticated).toBe(false)
+    expect(localStorage.getItem('authToken')).toBeNull()
+    expect(mockNavigate).not.toHaveBeenCalled()
+  })
+
   describe('persistence on mount', () => {
     it('hydrates from localStorage when both authToken and authUser are present', async () => {
       const storedUser = { id: '1', email: 'vet@example.com', firstName: 'Val', lastName: 'Vet', role: 'veterinarian', roles: ['veterinarian'] }

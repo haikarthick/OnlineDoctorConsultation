@@ -4,6 +4,7 @@ import apiService from '../../services/api'
 import { useSettings } from '../../context/SettingsContext'
 import { userMessage } from '../../utils/userMessage'
 import '../../styles/modules.css'
+import { businessToday, businessDaysFromToday } from '../../utils/businessDate'
 
 interface DoctorRow {
   id: string
@@ -37,8 +38,8 @@ const CommissionSettings: React.FC<CommissionSettingsProps> = ({ onNavigate }) =
   const [taxCodes, setTaxCodes] = useState<any[]>([])
   const [taxEdits, setTaxEdits] = useState<Record<string, string>>({})
   const [taxBusy, setTaxBusy] = useState<string | null>(null)
-  const [gstFrom, setGstFrom] = useState(() => new Date(Date.now() - 30 * 86400000).toISOString().split('T')[0])
-  const [gstTo, setGstTo] = useState(() => new Date().toISOString().split('T')[0])
+  const [gstFrom, setGstFrom] = useState(() => businessDaysFromToday(-30))
+  const [gstTo, setGstTo] = useState(() => businessToday())
 
   const loadTaxCodes = useCallback(async () => {
     try {

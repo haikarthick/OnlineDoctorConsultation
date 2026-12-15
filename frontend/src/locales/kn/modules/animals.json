@@ -193,7 +193,24 @@
     "csvHeaders": "ಕಡ್ಡಾಯ: name, species. ಐಚ್ಛಿಕ: breed, gender, animalClass, dateOfBirth, weight, color, microchipId, earTagId, breedingStatus (not_bred, bred, pregnant, not_pregnant), parity, lastBirthDate, avgDailyMilkLitres",
     "healthPassport": "ಆರೋಗ್ಯ ಪಾಸ್‌ಪೋರ್ಟ್",
     "downloadPassport": "ಆರೋಗ್ಯ ಪಾಸ್‌ಪೋರ್ಟ್ ಡೌನ್‌ಲೋಡ್",
-    "generatingPassport": "ರಚಿಸಲಾಗುತ್ತಿದೆ..."
+    "generatingPassport": "ರಚಿಸಲಾಗುತ್ತಿದೆ...",
+    "importNeedsRows": "ಫೈಲ್‌ನಲ್ಲಿ ಹೆಡರ್ ಸಾಲು ಮತ್ತು ಅದರ ಕೆಳಗೆ ಕನಿಷ್ಠ ಒಂದು ಪ್ರಾಣಿ ಇರಬೇಕು.",
+    "importNeedsNames": "ಯಾವ ಸಾಲಿನಲ್ಲೂ ಹೆಸರು ಇಲ್ಲ. ಮೊದಲ ಸಾಲಿನಲ್ಲಿ 'name' ಎಂಬ ಕಾಲಮ್ ಇದೆಯೇ ಎಂದು ಪರಿಶೀಲಿಸಿ.",
+    "importInto": "ಈ ಪ್ರಾಣಿಗಳನ್ನು ಇಲ್ಲಿ ಸೇರಿಸಿ",
+    "importNoFarm": "ನನ್ನ ಸ್ವಂತ ಪ್ರಾಣಿಗಳು (ಫಾರ್ಮ್ ಇಲ್ಲ)",
+    "importAndMore": "…ಮತ್ತು ಇನ್ನೂ {{count}}",
+    "importClear": "ತೆರವುಗೊಳಿಸಿ",
+    "importing": "ಆಮದು ಆಗುತ್ತಿದೆ...",
+    "importCount": "{{count}} ಪ್ರಾಣಿಗಳನ್ನು ಆಮದು ಮಾಡಿ",
+    "importDone": "ಮುಗಿಯಿತು",
+    "importProblem": {
+      "IMPORT_REQUIRED": "{{label}}: ಹೆಸರು ಮತ್ತು ಜಾತಿ ಎರಡನ್ನೂ ಬರೆಯಿರಿ.",
+      "IMPORT_NUMBER": "{{label}}: \"{{field}}\" ಒಂದು ಸಂಖ್ಯೆ ಆಗಿರಬೇಕು (ಸಿಕ್ಕಿದ್ದು: \"{{value}}\").",
+      "IMPORT_DATE": "{{label}}: \"{{field}}\" ಕಳೆದುಹೋದ ನಿಜವಾದ ದಿನಾಂಕ ಆಗಿರಬೇಕು, YYYY-MM-DD ರೂಪದಲ್ಲಿ (ಸಿಕ್ಕಿದ್ದು: \"{{value}}\").",
+      "IMPORT_GENDER": "{{label}}: \"gender\" ನಲ್ಲಿ male, female ಅಥವಾ unknown ಮಾತ್ರ ಇರಬೇಕು (ಸಿಕ್ಕಿದ್ದು: \"{{value}}\").",
+      "IMPORT_STATUS": "{{label}}: \"breedingStatus\" ನಲ್ಲಿ not_bred, bred, pregnant ಅಥವಾ not_pregnant ಮಾತ್ರ ಇರಬೇಕು (ಸಿಕ್ಕಿದ್ದು: \"{{value}}\").",
+      "IMPORT_NOT_SAVED": "{{label}}: ಉಳಿಸಲಾಗಿಲ್ಲ. ಈ ಸಾಲನ್ನು ಪರಿಶೀಲಿಸಿ ಮತ್ತೆ ಆಮದು ಮಾಡಿ."
+    }
   },
   "animalGroups": {
     "pageTitle": "🐾 ಪ್ರಾಣಿ ಗುಂಪುಗಳು",

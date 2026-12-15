@@ -7,6 +7,7 @@ import { useScrollToForm } from '../hooks/useScrollToForm'
 import { useAutoRefresh } from '../hooks/useAutoRefresh'
 
 import { userMessage } from '../utils/userMessage'
+import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, type FormSchema, type Rule } from '../forms'
 import { appLocale } from '../utils/appLocale'
 const SEVERITY_COLORS: Record<string, string> = { info: '#3b82f6', warning: '#f97316', critical: '#ef4444' }
 const RULE_TYPES = ['vaccination_due', 'breeding_due', 'low_feed_stock', 'document_expiry', 'health_threshold', 'custom']
@@ -59,9 +60,17 @@ const AlertCenter: React.FC = () => {
   useEffect(() => { fetchData() }, [selectedEnterpriseId])
   useAutoRefresh('alerts', fetchData)
 
+  const validJson: Rule = v => { try { JSON.parse(v); return null } catch { return { key: 'alertCenter.toasts.invalidJson' } } }
+  const ruleSchema: FormSchema = {
+    name: { label: t('alertCenter.ruleModal.name'), rules: [required(t('alertCenter.ruleModal.name'))] },
+    conditions: { label: t('alertCenter.ruleModal.conditions'), rules: [validJson] },
+  }
+  const ruleChecks = useFormErrors(ruleSchema, ruleFormData)
+
   const handleCreateRule = async (e: React.FormEvent) => {
     e.preventDefault()
     setError(''); setSuccessMsg('')
+    if (!ruleChecks.validate()) return
     let conditions: any
     try { conditions = JSON.parse(ruleFormData.conditions) } catch { setError(t('alertCenter.toasts.invalidJson')); return }
     const payload = {
@@ -180,13 +189,13 @@ const AlertCenter: React.FC = () => {
           {showRuleForm && <div className="edit-form-overlay" onClick={() => { setShowRuleForm(false); setEditingRuleId(null) }} />}
           {showRuleForm && (
             <div ref={formRef} className="edit-form-panel">
-            <form className="module-form" onSubmit={handleCreateRule}>
+            <form className="module-form" onSubmit={handleCreateRule} noValidate>
+              <RequiredLegend />
               <h3>{editingRuleId ? t('alertCenter.ruleModal.editTitle') : t('alertCenter.ruleModal.createTitle')}</h3>
               <div className="form-grid">
-                <div className="form-group">
-                  <label>{t('alertCenter.ruleModal.name')}</label>
-                  <input required value={ruleFormData.name} onChange={e => setRuleFormData({ ...ruleFormData, name: e.target.value })} />
-                </div>
+                <FormField form={ruleChecks} name="name" label={t('alertCenter.ruleModal.name')} required>
+                  {p => <input {...p} value={ruleFormData.name} onChange={e => setRuleFormData({ ...ruleFormData, name: e.target.value })} />}
+                </FormField>
                 <div className="form-group">
                   <label>{t('alertCenter.ruleModal.type')}</label>
                   <select value={ruleFormData.ruleType} onChange={e => setRuleFormData({ ...ruleFormData, ruleType: e.target.value })}>
@@ -200,11 +209,10 @@ const AlertCenter: React.FC = () => {
                   </select>
                 </div>
               </div>
-              <div className="form-group">
-                <label>{t('alertCenter.ruleModal.conditions')}</label>
-                <textarea rows={4} value={ruleFormData.conditions} onChange={e => setRuleFormData({ ...ruleFormData, conditions: e.target.value })} className="si-d70e5ad0" />
-                <small>Examples: {`{"daysAhead": 14}`} for vaccination_due, {`{"minScore": 50}`} for health_threshold</small>
-              </div>
+              <FormField form={ruleChecks} name="conditions" label={t('alertCenter.ruleModal.conditions')} hint={<>Examples: {`{"daysAhead": 14}`} for vaccination_due, {`{"minScore": 50}`} for health_threshold</>}>
+                {p => <textarea {...p} rows={4} value={ruleFormData.conditions} onChange={e => setRuleFormData({ ...ruleFormData, conditions: e.target.value })} className="si-d70e5ad0" />}
+              </FormField>
+              <FormErrorSummary form={ruleChecks} />
               <div className="form-actions">
                 <button type="submit" className="btn btn-primary">{editingRuleId ? t('alertCenter.ruleModal.updateBtn') : t('alertCenter.ruleModal.createBtn')}</button>
                 <button type="button" className="btn btn-secondary" onClick={() => { setShowRuleForm(false); setEditingRuleId(null) }}>{t('common.cancel')}</button>

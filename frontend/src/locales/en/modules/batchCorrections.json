@@ -24,6 +24,7 @@
     "errors": {
       "BM_ANIMAL_NOT_ON_FARM": "That animal is not on this farm, so it cannot be kept from this batch.",
       "BM_ALREADY_KEPT": "This animal was already kept as an individual."
-    }
+    },
+    "noChange": "The count is the same as now. Change the number to what you counted, or cancel."
   }
 }

@@ -2,6 +2,11 @@ import { sharedClient } from '../core'
 
 export const networkReferralsAdminApi = {
   // ── Network Referrals ──
+  async resolveDispute(id: string, data: { resolution: string; status: string }) {
+    const response = await sharedClient.put(`/disputes/${id}/resolve`, data)
+    return response.data
+  },
+
   async createNetworkReferral(data: {
     networkId: string;
     fromHospitalId: string;
@@ -13,7 +18,7 @@ export const networkReferralsAdminApi = {
     priority?: string;
     clinicalNotes?: string;
   }): Promise<any> {
-    const response = await sharedClient.post('/network-referrals', data)
+    const response = await sharedClient.post('/network-referrals', Object.fromEntries(Object.entries(data).filter(([, v]) => v !== '' && v !== undefined)))
     return response.data
   },
 

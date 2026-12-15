@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useAuth } from '../context/AuthContext'
 import { useSettings } from '../context/SettingsContext'
 import apiService from '../services/api'
+import { useFormErrors, FormField, required, type FormSchema } from '../forms'
 import CertificatePrintView, { CertificatePrintData, CertificateTemplate } from '../components/CertificatePrintView'
 import '../styles/modules.css'
 import './VetCertificates.css'
@@ -70,6 +71,9 @@ const VetCertificates: React.FC<VetCertificatesProps> = ({ onNavigate }) => {
   // Revoke modal
   const [revokeTarget, setRevokeTarget] = useState<CertItem | null>(null)
   const [revokeReason, setRevokeReason] = useState('')
+  const revokeLabel = t('vetCertificates.revokeReason')
+  const revokeSchema: FormSchema = { reason: { label: revokeLabel, rules: [required(revokeLabel)] } }
+  const revokeForm = useFormErrors(revokeSchema, { reason: revokeReason })
   const [revoking, setRevoking] = useState(false)
 
   // Issue confirm
@@ -519,25 +523,27 @@ const VetCertificates: React.FC<VetCertificatesProps> = ({ onNavigate }) => {
               {t('vetCertificates.confirmRevoke')}<br />
               <strong>{certTypeLabel(revokeTarget.certificateType)}</strong> - {revokeTarget.certificateNumber}
             </p>
-            <div className="module-form-group">
-              <label className="module-label">{t('vetCertificates.revokeReason')} *</label>
-              <textarea
-                className="module-input"
-                rows={3}
-                value={revokeReason}
-                onChange={e => setRevokeReason(e.target.value)}
-                placeholder="Enter reason for revocation..."
-                autoFocus
-              />
-            </div>
+            <FormField form={revokeForm} name="reason" groupClass="module-form-group" labelClassName="module-label" label={revokeLabel} required>
+              {p => (
+                <textarea
+                  {...p}
+                  className="module-input"
+                  rows={3}
+                  value={revokeReason}
+                  onChange={e => setRevokeReason(e.target.value)}
+                  placeholder="Enter reason for revocation..."
+                  autoFocus
+                />
+              )}
+            </FormField>
             <div className="si-6e55f9fd">
               <button className="module-btn" onClick={() => { setRevokeTarget(null); setRevokeReason('') }} disabled={revoking}>
                 {t('common.cancel')}
               </button>
               <button
                 className="module-btn primary si-78f4ab70"
-                onClick={handleRevoke}
-                disabled={revoking || !revokeReason.trim()}
+                onClick={() => { if (revokeForm.validate()) handleRevoke() }}
+                disabled={revoking}
                
               >
                 {revoking ? t('common.saving') : `🚫 ${t('vetCertificates.revoke')}`}

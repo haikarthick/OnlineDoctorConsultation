@@ -91,11 +91,11 @@ class FarmProfileService {
   async assertRecordTypeAllowed(input: FarmProfileInput, recordTypeCode: string, subject: RecordSubject): Promise<FarmProfile> {
     const profile = await this.resolve(input);
     if (!profile.speciesKnown) {
-      throw new ValidationError(`'${input.speciesCode || ''}' is not a species in master data, so '${recordTypeCode}' cannot be recorded for it. Pick the species from the list.`);
+      throw new ValidationError(`'${input.speciesCode || ''}' is not a species in master data, so '${recordTypeCode}' cannot be recorded for it. Pick the species from the list.`, undefined, 'FMG_SPECIES_UNKNOWN');
     }
     if (!isRecordTypeAllowed(profile, recordTypeCode, subject)) {
       const what = subject === 'animal' ? 'this animal' : 'this group';
-      throw new ValidationError(`'${recordTypeCode}' does not apply to ${what} (${input.speciesCode}${input.animalClass ? `, ${input.animalClass}` : ''}${input.groupType ? `, ${input.groupType}` : ''}). Check the species, class or group type.`);
+      throw new ValidationError(`'${recordTypeCode}' does not apply to ${what} (${input.speciesCode}${input.animalClass ? `, ${input.animalClass}` : ''}${input.groupType ? `, ${input.groupType}` : ''}). Check the species, class or group type.`, undefined, 'FMG_NOT_FOR_ANIMAL');
     }
     return profile;
   }

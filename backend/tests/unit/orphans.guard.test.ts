@@ -23,6 +23,7 @@ const NOT_CALLED_BY_THE_APP: Array<{ test: RegExp; why: string }> = [
   { test: /^\/public\/marketplace\//, why: 'the signed-out marketplace pages call these with plain axios and the API base URL, not through the signed-in client' },
   { test: /^\/auth\/(logout|refresh)$/, why: 'AuthContext (fetch) and the token refresher in services/api/core.ts (axios) build the URL from the API base variable' },
   { test: /^\/(debug\/db-state|repair-schema)$/, why: 'operator-only emergency routes behind EMERGENCY_DIAGNOSTIC_TOKEN, called with curl, never by a screen' },
+  { test: /^\/device-readings$/, why: 'a farm\'s own milk meter or feed scale posts here with its device key (NUT-241); the Sensors screen shows the address' },
   { test: /^\/nutrition\/admin\//, why: 'NutritionAdmin builds its paths from variables (nutritionAdminList / nutritionAdminSave in services/api/modules/nutrition.ts)' },
 ];
 

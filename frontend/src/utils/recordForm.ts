@@ -38,6 +38,11 @@ export function definedOnly<T extends Record<string, unknown>>(o: T): Partial<T>
 }
 
 /** The farm roles that only look: they are not offered Edit or Delete (the server refuses them with a plain sentence anyway). */
+/** Adding or changing farm records (the server's 'record' action): a farm vet or viewer only looks. */
+export function mayRecordOnFarm(role: string | null | undefined): boolean {
+  return ['owner', 'manager', 'supervisor', 'worker'].includes(role || '')
+}
+
 export function mayChangeFarmRecords(role: string | null | undefined): boolean {
   return role !== 'viewer'
 }

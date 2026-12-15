@@ -29,6 +29,10 @@ app.set('trust proxy', 1);
 app.use(helmet({
   contentSecurityPolicy: {
     directives: {
+      // Helmet's default adds upgrade-insecure-requests. Real deployments are https so it is harmless there, but Safari/WebKit
+      // (unlike Chromium) also upgrades http://127.0.0.1 sub-requests to https, so the app never loads in the iPhone browser
+      // test. Only the runtime-verify harness sets CSP_ALLOW_HTTP=1; nothing else changes.
+      ...(process.env.CSP_ALLOW_HTTP === '1' ? { upgradeInsecureRequests: null } : {}),
       defaultSrc: ["'self'"],
       // Razorpay checkout (payment module): script-src loads checkout.js,
       // frame-src is required for the hosted payment iframe (was 'none' -
@@ -171,7 +175,7 @@ app.get(`/api/${config.app.apiVersion}/csrf-token`, csrfTokenRoute);
 // there is no authenticated session to hijack before login, and
 // they already use rate-limiting + password validation for protection.
 app.use(`/api/${config.app.apiVersion}`, (req, res, next) => {
-  const authExemptPaths = ['/auth/login', '/auth/register', '/auth/refresh', '/auth/logout', '/vet-hospitals/invites/accept', '/farm-invitations/register'];
+  const authExemptPaths = ['/auth/login', '/auth/register', '/auth/refresh', '/auth/logout', '/vet-hospitals/invites/accept', '/farm-invitations/register', '/device-readings'];
   if (authExemptPaths.some(p => req.path === p || req.path.endsWith(p))) {
     return next();
   }

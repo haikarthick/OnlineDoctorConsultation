@@ -69,27 +69,6 @@ export const scheduleApi2 = {
   async deleteBlockedSlot(id: string) {
     const response = await sharedClient.delete(`/schedules/blocked-slots/${id}`)
     return response.data
-  },
-
-  // ─── Hospital Holidays ────────────────────────────────────
-  async createHoliday(data: { hospitalId?: string; holidayDate: string; name: string; holidayType?: string; isFullDay?: boolean; startTime?: string; endTime?: string }) {
-    const response = await sharedClient.post('/holidays', data)
-    return response.data
-  },
-
-  async listHolidays(params?: { hospitalId?: string; fromDate?: string; toDate?: string; year?: number }) {
-    const response = await sharedClient.get('/holidays', { params })
-    return response.data
-  },
-
-  async updateHoliday(id: string, data: { holidayDate?: string; name?: string; holidayType?: string; isFullDay?: boolean; startTime?: string; endTime?: string }) {
-    const response = await sharedClient.put(`/holidays/${id}`, data)
-    return response.data
-  },
-
-  async deleteHoliday(id: string) {
-    const response = await sharedClient.delete(`/holidays/${id}`)
-    return response.data
   }
 
 }

@@ -16,9 +16,10 @@ interface Review {
 /**
  * What the pharmacist said about a prescription, for the vet who wrote it: the decision, the reason or the change they ask for,
  * who said it and when. Opens on a tap (phone-friendly - the old hover text never showed on a phone). The vet is also notified when a
- * prescription is rejected or needs clarification; this is where the full words are.
+ * prescription is rejected or needs clarification; this is where the full words are. The pharmacy's review and dispensing dialogs show
+ * the same list, so the next pharmacist sees what was already decided and why.
  */
-export const PharmacyReviewPanel: React.FC<{ prescriptionId: string }> = ({ prescriptionId }) => {
+export const PharmacyReviewPanel: React.FC<{ prescriptionId: string; /** The pharmacy's own dialog: earlier decisions, without the advice written for the vet. */ forPharmacy?: boolean }> = ({ prescriptionId, forPharmacy }) => {
   const { t, i18n } = useTranslation()
   const [open, setOpen] = useState(false)
   const [items, setItems] = useState<Review[] | null>(null)
@@ -46,13 +47,13 @@ export const PharmacyReviewPanel: React.FC<{ prescriptionId: string }> = ({ pres
   return (
     <div className="rx-review-panel">
       <button type="button" className="btn btn-sm btn-outline" aria-expanded={open} onClick={() => void toggle()}>
-        {open ? t('prescriptions.pharmacy.hideReview') : t('prescriptions.pharmacy.seeReview')}
+        {open ? t('prescriptions.pharmacy.hideReview') : t(forPharmacy ? 'prescriptions.pharmacy.earlierReviews' : 'prescriptions.pharmacy.seeReview')}
       </button>
       {open && (
         <div className="rx-review-body" role="region" aria-label={t('prescriptions.pharmacy.reviewTitle')}>
           {busy && <p className="rx-review-hint">{t('common.loading')}</p>}
           {error && <p className="rx-review-error" role="alert">{error}</p>}
-          {!busy && !error && items && items.length === 0 && <p className="rx-review-hint">{t('prescriptions.pharmacy.noReviewYet')}</p>}
+          {!busy && !error && items && items.length === 0 && <p className="rx-review-hint">{t(forPharmacy ? 'prescriptions.pharmacy.noEarlierReview' : 'prescriptions.pharmacy.noReviewYet')}</p>}
           {(items || []).map(r => (
             <div key={r.id} className={`rx-review-item rx-review-${r.review_status}`}>
               <strong>{decision(r.review_status)}</strong>
@@ -60,7 +61,7 @@ export const PharmacyReviewPanel: React.FC<{ prescriptionId: string }> = ({ pres
               {r.rejection_reason && <p><em>{t('prescriptions.pharmacy.reasonLabel')}:</em> {r.rejection_reason}</p>}
               {r.suggested_modifications && <p><em>{t('prescriptions.pharmacy.changeLabel')}:</em> {r.suggested_modifications}</p>}
               {findings(r.findings).length > 0 && <p><em>{t('prescriptions.pharmacy.notesLabel')}:</em> {findings(r.findings).join(' ')}</p>}
-              {r.review_status !== 'approved' && <p className="rx-review-hint">{t('prescriptions.pharmacy.nextStep')}</p>}
+              {!forPharmacy && r.review_status !== 'approved' && <p className="rx-review-hint">{t('prescriptions.pharmacy.nextStep')}</p>}
             </div>
           ))}
         </div>

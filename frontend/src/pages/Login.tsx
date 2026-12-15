@@ -8,6 +8,7 @@ import { WayToVetLogo } from '../components/WayToVetLogo'
 import './Auth.css'
 
 import { userMessage } from '../utils/userMessage'
+import { useFormErrors, FormField, requiredMsg, emailOrMobile, cleanEmail, type FormSchema } from '../forms'
 interface LoginProps {
   onSwitchToRegister: () => void
   onGoHome?: () => void
@@ -28,6 +29,7 @@ export default function Login({ onSwitchToRegister, onGoHome, onForgotPassword }
   // be rendered as a red failure alongside "wrong password".
   const [accountStatus, setAccountStatus] = useState('')
   const [loading, setLoading] = useState(false)
+  const [loggedIn, setLoggedIn] = useState(false)
   const [dbWaking, setDbWaking] = useState(false)
   const [retryCountdown, setRetryCountdown] = useState(0)
   const autoRetryRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -57,6 +59,13 @@ export default function Login({ onSwitchToRegister, onGoHome, onForgotPassword }
     autoRetryRef.current = setTimeout(() => attemptLogin(email, password, true), seconds * 1000)
   }
 
+  // Both boxes are checked together when Sign In is pressed; each says what to do in the person's language (FRM-002/003/015).
+  const schema: FormSchema = {
+    identifier: { id: 'login-email', label: t('login.email'), rules: [requiredMsg('forms.loginIdRequired'), emailOrMobile('forms.loginIdFormat')] },
+    password: { id: 'login-password', label: t('login.password'), rules: [requiredMsg('forms.loginPasswordRequired')] },
+  }
+  const form = useFormErrors(schema, { identifier: email, password })
+
   const attemptLogin = async (email: string, password: string, isAutoRetry = false) => {
     setLoading(true)
     if (!isAutoRetry) {
@@ -70,7 +79,8 @@ export default function Login({ onSwitchToRegister, onGoHome, onForgotPassword }
 
     try {
       await login(email, password)
-      setMessage('✓ Login successful! Redirecting...')
+      setLoggedIn(true)
+      setMessage(t('login.success'))
       setDbWaking(false)
     } catch (error) {
       const msg = userMessage(error, 'login.error')
@@ -174,57 +184,58 @@ export default function Login({ onSwitchToRegister, onGoHome, onForgotPassword }
 
             {message && !accountStatus && (
               <div
-                className={`message ${message.includes('✓') ? 'success' : 'error'}`}
-                role="status"
-                aria-live="polite"
+                className={`message ${loggedIn ? 'success' : 'error'}`}
+                role={loggedIn ? 'status' : 'alert'}
               >
                 {message}
               </div>
             )}
 
-            <form onSubmit={e => { e.preventDefault(); attemptLogin(email, password) }} className="login-form" aria-label={t('login.signIn')}>
-              <div className="form-group">
-                <label htmlFor="login-email">{t('login.email')}</label>
-                <input
-                  id="login-email"
-                  type="text"
-                  inputMode="email"
-                  placeholder={t('login.identifierPlaceholder')}
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
-                  autoComplete="username"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  aria-required="true"
-                />
-              </div>
+            <form
+              onSubmit={e => { e.preventDefault(); if (loading) return; if (!form.validate()) return; attemptLogin(cleanEmail(email), password) }}
+              className="login-form"
+              aria-label={t('login.signIn')}
+              noValidate
+            >
+              <FormField form={form} name="identifier" label={t('login.email')}>
+                {p => (
+                  <input
+                    {...p}
+                    type="text"
+                    inputMode="email"
+                    placeholder={t('login.identifierPlaceholder')}
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    autoComplete="username"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    enterKeyHint="next"
+                  />
+                )}
+              </FormField>
 
-              <div className="form-group">
-                <div className="si-84e16d8f">
-                  <label htmlFor="login-password">{t('login.password')}</label>
-                  {onForgotPassword && (
-                    <button
-                      type="button"
-                      className="link-btn si-c87a3f67"
-                     
-                      onClick={onForgotPassword}
-                      tabIndex={0}
-                    >
-                      {t('login.forgotPassword')}
-                    </button>
-                  )}
-                </div>
-                <PasswordInput
-                  id="login-password"
-                  placeholder={t('login.passwordPlaceholder')}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                  autoComplete="current-password"
-                  aria-required="true"
-                />
-              </div>
+              <FormField
+                form={form}
+                name="password"
+                label={t('login.password')}
+                labelAside={onForgotPassword && (
+                  <button type="button" className="link-btn si-c87a3f67" onClick={onForgotPassword}>
+                    {t('login.forgotPassword')}
+                  </button>
+                )}
+              >
+                {p => (
+                  <PasswordInput
+                    {...p}
+                    placeholder={t('login.passwordPlaceholder')}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    autoComplete="current-password"
+                    enterKeyHint="go"
+                  />
+                )}
+              </FormField>
 
               <button type="submit" className="btn btn-primary login-submit" disabled={loading} aria-busy={loading}>
                 {loading ? (

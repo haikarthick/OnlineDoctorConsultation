@@ -263,6 +263,131 @@
         "expired": "Expired",
         "cancelled": "Cancelled"
       }
+    },
+    "mf": {
+      "hospitalName": "Hospital name",
+      "hospitalNamePh": "e.g. Chennai Branch - North",
+      "hospitalTypes": {
+        "multi_specialty": "Multi specialty",
+        "specialty": "Specialty",
+        "clinic": "Clinic",
+        "emergency": "Emergency",
+        "referral": "Referral"
+      },
+      "phone": "Phone",
+      "email": "Email",
+      "address": "Address",
+      "streetPh": "Street address",
+      "city": "City",
+      "state": "State",
+      "country": "Country",
+      "postalCode": "Postal code",
+      "branchDescPh": "Brief description of this branch...",
+      "branchCreateTitle": "Create branch hospital",
+      "branchEditTitle": "Edit branch hospital",
+      "creating": "Creating...",
+      "saveChanges": "Save changes",
+      "specialties": {
+        "cardiology": "Cardiology",
+        "surgery": "Surgery",
+        "emergency": "Emergency",
+        "orthopedics": "Orthopedics",
+        "dermatology": "Dermatology",
+        "ophthalmology": "Ophthalmology",
+        "neurology": "Neurology",
+        "oncology": "Oncology",
+        "internal_medicine": "Internal medicine",
+        "general_practice": "General practice"
+      },
+      "networkName": "Network name",
+      "networkNamePh": "e.g. PawCare Group",
+      "legalName": "Legal name",
+      "legalNamePh": "Registered legal name",
+      "idPrefixPh": "e.g. APOLLO, NH1, TNGOV",
+      "registrationNumber": "Registration number",
+      "taxId": "Tax ID",
+      "networkType": "Network type",
+      "networkTypes": {
+        "private": "Private",
+        "government": "Government",
+        "ngo": "NGO",
+        "cooperative": "Cooperative",
+        "franchise": "Franchise"
+      },
+      "countryPh": "e.g. India",
+      "hqCity": "Headquarters city",
+      "hqState": "Headquarters state",
+      "dataProtection": "Data protection",
+      "dpoName": "DPO name",
+      "dpoNamePh": "Data Protection Officer",
+      "dpoEmail": "DPO email",
+      "dataResidency": "Data residency region",
+      "dataResidencyPh": "e.g. Asia-South1",
+      "searchUser": "Search user",
+      "personFromList": "a person from the list",
+      "filterPh": "Filter by name or email...",
+      "staffHint": "Staff and doctors at this network's hospitals who are not members yet.",
+      "searching": "Searching...",
+      "noMatch": "No one at this network's hospitals matches \"{{query}}\".",
+      "allMembers": "Everyone at this network's hospitals is already a member.",
+      "inviteHint": "To bring in someone who does not work at a branch hospital yet, invite them by email.",
+      "inviteInstead": "Invite them by email instead",
+      "networkRole": "Network role",
+      "assignBranch": "Assign to branch hospital",
+      "notAssigned": "Not assigned to a specific hospital",
+      "notes": "Notes",
+      "notesPh": "e.g. Head of Cardiology",
+      "memberRequiredNote": "* Required field. The person must already have a waytovet account.",
+      "adding": "Adding...",
+      "copy": "Copy",
+      "customRoles": "Custom roles",
+      "staffRoles": {
+        "nurse": "Nurse",
+        "technician": "Technician",
+        "receptionist": "Receptionist",
+        "lab_tech": "Lab technician",
+        "radiologist": "Radiologist",
+        "anesthesiologist": "Anesthesiologist",
+        "pharmacist": "Pharmacist",
+        "intern": "Intern",
+        "admin_staff": "Admin staff"
+      },
+      "species": {
+        "dog": "Dog",
+        "cat": "Cat",
+        "cattle": "Cattle",
+        "horse": "Horse",
+        "bird": "Bird",
+        "other": "Other"
+      },
+      "noNetworks": "No networks found",
+      "adjustFilters": "Try adjusting your filters.",
+      "createFirst": "Create the first hospital network to get started.",
+      "sure": "Sure?",
+      "yes": "Yes",
+      "awaitingTitle": "Waiting for approval from the platform admin",
+      "pendingApproval": "Pending approval",
+      "statMembers": "Members",
+      "statHospitals": "Hospitals",
+      "statPatients": "Patients",
+      "statConsents": "Active consents",
+      "recordTypes": {
+        "animal_profile": "Animal profile",
+        "consultations": "Consultations",
+        "prescriptions": "Prescriptions",
+        "vaccinations": "Vaccinations"
+      },
+      "branch": "Branch",
+      "verified": "Verified",
+      "editBranch": "Edit branch hospital",
+      "removeBranch": "Remove branch hospital",
+      "editMember": "Edit member",
+      "removeMember": "Remove member",
+      "pending": "Pending",
+      "noAnimals": "No animals registered",
+      "removeAsk": "Are you sure you want to remove {{name}} from this network?",
+      "removeNote": "The hospital record will be deactivated and removed from the network. This cannot be undone.",
+      "approvalReasonPh": "Describe the reason or required changes..."
     }
   },
   "networkRoleMatrix": {
@@ -377,7 +502,15 @@
     "actions": "Actions",
     "petOwner": "Pet Owner",
     "confirmAccept": "Accept this referral? This will notify the referring hospital and pet owner.",
-    "confirmReject": "Reject this referral? The referring hospital will be notified."
+    "confirmReject": "Reject this referral? The referring hospital will be notified.",
+    "modal": {
+      "network": "Network",
+      "selectNetwork": "Select network",
+      "receivingHospital": "Receiving hospital",
+      "selectNetworkFirst": "Select a network first",
+      "reason": "Reason",
+      "requiredNote": "* Required field"
+    }
   },
   "networkMemberships": {
     "title": "My Hospital Network Memberships",
@@ -513,7 +646,12 @@
         "doctor": "Doctor",
         "hospital": "Hospital",
         "network": "Network"
-      }
+      },
+      "searchDoctor": "Search for a doctor",
+      "searchHospital": "Search for a hospital",
+      "searchNetwork": "Search for a hospital network",
+      "chooseRecipient": "Pick the doctor, hospital or network from the list, so we know who may see this animal's records.",
+      "granting": "Granting…"
     }
   },
   "referrals": {
@@ -561,6 +699,11 @@
       "refunded": "Refunded",
       "expired": "Expired",
       "completed": "Completed"
+    },
+    "fields": {
+      "slot": "Appointment date and time",
+      "patient": "Patient to refer",
+      "reason": "Reason for the referral"
     }
   },
   "seatLimit": {

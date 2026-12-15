@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
+import { useFormErrors, FormField, required, type FormSchema } from '../../forms'
 import '../../styles/modules.css'
 
 import { userMessage } from '../../utils/userMessage'
@@ -21,6 +22,10 @@ const LegalPolicies: React.FC<LegalPoliciesProps> = () => {
   const [stats, setStats] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [editing, setEditing] = useState<{ docType: string; title: string; content: string; requiresReacceptance: boolean } | null>(null)
+  const titleLabel = t('legalAdmin.docTitle')
+  const contentLabel = t('legalAdmin.docContent')
+  const policySchema: FormSchema = { title: { label: titleLabel, rules: [required(titleLabel)] }, content: { label: contentLabel, rules: [required(contentLabel)] } }
+  const policyForm = useFormErrors(policySchema, { title: editing?.title ?? '', content: editing?.content ?? '' })
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState('')
 
@@ -136,19 +141,27 @@ const LegalPolicies: React.FC<LegalPoliciesProps> = () => {
             <h2 className="si-e57614ee">{t('legalAdmin.publishTitle')} - {t(`legalAdmin.docTypes.${editing.docType}`)}</h2>
             <p className="si-ea95bef1">{t('legalAdmin.publishHint')}</p>
 
-            <label className="si-2262bb4a">{t('legalAdmin.docTitle')}</label>
-            <input
-              value={editing.title}
-              onChange={(e) => setEditing({ ...editing, title: e.target.value })}
-              className="si-134b590c"
-            />
+            <FormField form={policyForm} name="title" labelClassName="si-2262bb4a" label={titleLabel} required>
+              {p => (
+                <input
+                  {...p}
+                  value={editing.title}
+                  onChange={(e) => setEditing({ ...editing, title: e.target.value })}
+                  className="si-134b590c"
+                />
+              )}
+            </FormField>
 
-            <label className="si-2262bb4a">{t('legalAdmin.docContent')}</label>
-            <textarea
-              value={editing.content}
-              onChange={(e) => setEditing({ ...editing, content: e.target.value })}
-              className="si-771c4134"
-            />
+            <FormField form={policyForm} name="content" labelClassName="si-2262bb4a" label={contentLabel} required>
+              {p => (
+                <textarea
+                  {...p}
+                  value={editing.content}
+                  onChange={(e) => setEditing({ ...editing, content: e.target.value })}
+                  className="si-771c4134"
+                />
+              )}
+            </FormField>
 
             <label className="si-8a93465c">
               <input
@@ -163,7 +176,7 @@ const LegalPolicies: React.FC<LegalPoliciesProps> = () => {
               <button className="btn btn-outline si-6acd75e8" onClick={() => setEditing(null)} disabled={saving}>
                 {t('common.cancel')}
               </button>
-              <button className="btn btn-primary si-6acd75e8" onClick={publish} disabled={saving || !editing.title.trim() || !editing.content.trim()}>
+              <button className="btn btn-primary si-6acd75e8" onClick={() => { if (policyForm.validate()) publish() }} disabled={saving}>
                 {saving ? t('common.loading') : t('legalAdmin.publishButton')}
               </button>
             </div>

@@ -48,6 +48,7 @@ export const PERMISSION_CATEGORIES = {
       'admin_vaccine_protocols',
       'admin_master_data',
       'admin_nutrition',
+      'admin_farm_advice',
       'admin_certificates',
       'dispute_management',
       'hospital_network_subscription',
@@ -195,8 +196,11 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, string[]> = {
     'hospital_browse', 'hospital_create', 'hospital_manage',
     'hospital_departments', 'hospital_services', 'hospital_staff',
     'hospital_workflow', 'inpatient_manage', 'admin_staff_settings',
-    // Enterprise (vet serves enterprise clients per Home page)
-    'enterprise_campaigns', 'herd_medical',
+    // Enterprise (vet serves enterprise clients per Home page). 'enterprise_groups' and 'genomic_lineage' open the screens only;
+    // what a vet sees on them is decided per farm and group by FarmAccessService (farm team or appointment).
+    'enterprise_campaigns', 'herd_medical', 'enterprise_groups', 'genomic_lineage',
+    // Opens the screen only: a vet sees the batches of farms whose team they are on, and the farm role decides what they may do.
+    'supply_chain',
     // Advanced (vet needs analytics for clinical oversight)
     'health_analytics', 'alert_manage',
     // Innovation (vet-relevant modules)
@@ -204,8 +208,6 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, string[]> = {
     'vet_earnings',
     // Intelligence
     'ai_copilot', 'marketplace_access', 'wellness_portal',
-    // Holiday management
-    'admin_holidays',
     // Hospital Network
     'hospital_network_view', 'hospital_network_manage',
     // Patient consent
@@ -369,6 +371,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, string[]> = {
     'vaccination_passport', 'admin_vaccine_protocols', 'vet_certificates',
     // Master Data
     'admin_master_data', 'admin_nutrition', 'nutrition',
+    // Farm data: fodder calendar, outbreak advice, price and device rules (migration 090)
+    'admin_farm_advice',
     // Certificates admin
     'admin_certificates',
     // Hospital Network (full access)
@@ -519,6 +523,7 @@ export const PERMISSION_LABELS: Record<string, string> = {
   // Nutrition
   nutrition: 'Animal Nutrition',
   admin_nutrition: 'Nutrition Master Data',
+  admin_farm_advice: 'Farm Advice & Rules',
   // Dispute Management
   dispute_management: 'Dispute Management',
   // Grooming & Spa

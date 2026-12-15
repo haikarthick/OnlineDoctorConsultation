@@ -27,7 +27,7 @@ class WithdrawalService {
   /** Doctor requests withdrawal of the full available balance. */
   async requestWithdrawal(doctorId: string): Promise<any> {
     if (!(await PaymentModuleConfig.isEnabled())) {
-      throw new ValidationError('Payments are not enabled on this platform.');
+      throw new ValidationError('Payments are not enabled on this platform.', undefined, 'PY_DISABLED');
     }
 
     // Payout details must exist before money can be sent anywhere (§10 doctor)
@@ -37,7 +37,7 @@ class WithdrawalService {
     );
     const prof = profile.rows[0];
     if (!prof || (!(prof.payout_account_number && prof.payout_ifsc) && !prof.payout_upi)) {
-      throw new ValidationError('Please add your payout bank account (or UPI) details before requesting a withdrawal.');
+      throw new ValidationError('Please add your payout bank account (or UPI) details before requesting a withdrawal.', undefined, 'PO_NEEDS_BANK');
     }
 
     const open = await database.query(
@@ -45,7 +45,7 @@ class WithdrawalService {
       [doctorId]
     );
     if (open.rows.length > 0) {
-      throw new ValidationError('You already have a withdrawal request in progress.');
+      throw new ValidationError('You already have a withdrawal request in progress.', undefined, 'PO_IN_PROGRESS');
     }
 
     const minAmount = await PaymentModuleConfig.getMinWithdrawalAmount();
@@ -63,10 +63,10 @@ class WithdrawalService {
       );
       const available = round2(rows.rows.reduce((s: number, r: any) => s + parseFloat(String(r.net_amount)), 0));
       if (available <= 0) {
-        throw new ValidationError('No positive available balance to withdraw.');
+        throw new ValidationError('No positive available balance to withdraw.', undefined, 'PO_NO_BALANCE');
       }
       if (available < minAmount) {
-        throw new ValidationError(`Minimum withdrawal amount is ${minAmount}. Your available balance is ${available}.`);
+        throw new ValidationError(`Minimum withdrawal amount is ${minAmount}. Your available balance is ${available}.`, undefined, 'PO_MINIMUM', { min: minAmount, available });
       }
 
       const withdrawalId = uuidv4();
@@ -103,7 +103,7 @@ class WithdrawalService {
       [withdrawalId, doctorId]
     );
     if (res.rows.length === 0) {
-      throw new ValidationError('Only your own pending requests can be cancelled.');
+      throw new ValidationError('Only your own pending requests can be cancelled.', undefined, 'PO_CANCEL_PENDING_ONLY');
     }
     await this.unlockRows(withdrawalId);
     logger.info('Withdrawal cancelled by doctor', { withdrawalId, doctorId });
@@ -157,7 +157,7 @@ class WithdrawalService {
        WHERE id = $3 AND status = 'requested' RETURNING doctor_id`,
       [adminId, note || null, withdrawalId]
     );
-    if (res.rows.length === 0) throw new ValidationError('Only pending requests can be approved.');
+    if (res.rows.length === 0) throw new ValidationError('Only pending requests can be approved.', undefined, 'ADM_STEP_NOT_ALLOWED');
     await this.notifyDoctor(res.rows[0].doctor_id, 'Withdrawal Approved',
       'Your withdrawal request has been approved and will be settled shortly.');
   }
@@ -169,7 +169,7 @@ class WithdrawalService {
        WHERE id = $3 AND status IN ('requested', 'approved') RETURNING doctor_id`,
       [adminId, reason, withdrawalId]
     );
-    if (res.rows.length === 0) throw new ValidationError('Only pending or approved requests can be rejected.');
+    if (res.rows.length === 0) throw new ValidationError('Only pending or approved requests can be rejected.', undefined, 'ADM_STEP_NOT_ALLOWED');
     await this.unlockRows(withdrawalId);
     await this.notifyDoctor(res.rows[0].doctor_id, 'Withdrawal Rejected',
       `Your withdrawal request was rejected: ${reason}. The amount is back in your available balance.`);
@@ -183,7 +183,7 @@ class WithdrawalService {
        WHERE id = $4 AND status IN ('requested', 'approved') RETURNING doctor_id, net_paid_amount`,
       [adminId, utrReference, note || null, withdrawalId]
     );
-    if (res.rows.length === 0) throw new ValidationError('Only pending or approved requests can be settled.');
+    if (res.rows.length === 0) throw new ValidationError('Only pending or approved requests can be settled.', undefined, 'ADM_STEP_NOT_ALLOWED');
     await database.query(
       `UPDATE doctor_earnings SET status = 'withdrawn', updated_at = NOW() WHERE withdrawal_id = $1 AND status = 'locked'`,
       [withdrawalId]
@@ -205,7 +205,7 @@ class WithdrawalService {
    * balance in one step, bypassing the minimum threshold. Requires a note.
    */
   async adminDiscretionaryPayout(doctorId: string, adminId: string, utrReference: string, note: string): Promise<any> {
-    if (!note || !note.trim()) throw new ValidationError('A note is required for discretionary payouts.');
+    if (!note || !note.trim()) throw new ValidationError('A note is required for discretionary payouts.', undefined, 'ADM_NOTE');
     const tdsRate = await PaymentModuleConfig.getTdsRatePercent();
 
     const client = await database.getPool().connect();
@@ -218,7 +218,7 @@ class WithdrawalService {
         [doctorId]
       );
       const available = round2(rows.rows.reduce((s: number, r: any) => s + parseFloat(String(r.net_amount)), 0));
-      if (available <= 0) throw new ValidationError('This doctor has no positive available balance.');
+      if (available <= 0) throw new ValidationError('This doctor has no positive available balance.', undefined, 'ADM_NOTHING_TO_SETTLE');
 
       const withdrawalId = uuidv4();
       const tdsAmount = round2(available * tdsRate / 100);

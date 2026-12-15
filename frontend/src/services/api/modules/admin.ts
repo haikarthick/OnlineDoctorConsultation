@@ -7,6 +7,11 @@ export const adminApi = {
     return response.data
   },
 
+  async getWithdrawalSummary() {
+    const response = await sharedClient.get('/admin/withdrawal/summary')
+    return response.data
+  },
+
   async getAdminPharmacyOverview() {
     const response = await sharedClient.get('/admin/pharmacy-overview')
     return response.data

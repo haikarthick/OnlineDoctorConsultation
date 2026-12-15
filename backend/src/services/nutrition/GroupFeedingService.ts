@@ -4,9 +4,10 @@ import { ForbiddenError, NotFoundError, ValidationError, CodedError } from '../.
 import AnimalAccessService from '../AnimalAccessService';
 import { ANIMAL_NO_ACCESS_MESSAGE } from '../AnimalAccessService';
 import { groupDailyFeed, fcr, type FeedingCurveRow, type TemperatureFactor } from './engine/groupFeeding';
-import { evaluateGroupFeed, type RiskFlag } from './engine/rules';
+import { evaluateGroupFeed, evaluateRationFeed, type RiskFlag } from './engine/rules';
 import { RULE_VERSION } from './engine/models';
 import { recordOutcome } from './NutritionService';
+import { businessDaysFromToday } from '../../utils/businessDate';
 
 /**
  * Daily feed and FCR for a flock, pig batch or pond (docs/NUTRITION_PLAN.md Phase 2). Everything it reads is OWNED
@@ -41,6 +42,7 @@ class GroupFeedingService {
     // per-head table - the card hands over to the herd ration instead of saying "no table".
     const m = await database.query(`SELECT nutrition_model FROM master_species WHERE code = $1`, [grp.species]);
     if (['ruminant_dm', 'equine_dm'].includes(m.rows[0]?.nutrition_model)) {
+      await this.syncHerdRationFeed(groupId).catch(() => { /* an alert failure must not hide the card */ });
       return { status: 'herd_ration' as const, group: this.groupInfo(grp), model: m.rows[0].nutrition_model as string };
     }
 
@@ -70,7 +72,7 @@ class GroupFeedingService {
     // A pond's count is what was STOCKED; once the farmer records deaths the count is live and no survival is assumed on top.
     const headCountIsLive = num(grp.placed_count) !== null && (num(grp.cycle_count) ?? 0) < (num(grp.placed_count) ?? 0);
 
-    const since = grp.started_at || new Date(Date.now() - 365 * 86400000).toISOString().slice(0, 10);
+    const since = grp.started_at || businessDaysFromToday(-365);
     // Feed given is counted in kg only (a migrated "Log use" row kept in bags has no kg figure - migration 063).
     const recs = await database.query(
       `SELECT record_type, record_date::text AS record_date, quantity, detail, cost
@@ -102,18 +104,27 @@ class GroupFeedingService {
     const feedRows = recs.rows.filter((r: any) => r.record_type === 'feed');
     const product = rows[0].product as 'meat' | 'eggs';
     let productKg: number | null = null;
-    let feedKg = sum(feedRows);
+    let feedUsed: any[] = feedRows;
+    let eggCount: number | null = null;
     if (product === 'eggs') {
       const eggRows = recs.rows.filter((r: any) => r.record_type === 'eggs');
       const eggs = sum(eggRows);
+      eggCount = eggs > 0 ? eggs : null;
       productKg = eggs > 0 && num(rows[0].egg_mass_g) ? (eggs * Number(rows[0].egg_mass_g)) / 1000 : null;
-      if (eggRows.length) feedKg = sum(feedRows.filter((r: any) => r.record_date >= eggRows[0].record_date));
+      if (eggRows.length) feedUsed = feedRows.filter((r: any) => r.record_date >= eggRows[0].record_date);
     } else if (lastSample && firstSample && lastSample !== firstSample) {
       // Meat gain between the two samples, for the animals alive now (count changes between samples are not tracked here).
       const gainKg = headCount * ((num(lastSample.detail.averageWeight) as number) - (num(firstSample.detail.averageWeight) as number)) / 1000;
       productKg = gainKg > 0 ? gainKg : null;
-      feedKg = sum(feedRows.filter((r: any) => r.record_date >= firstSample.record_date && r.record_date <= lastSample.record_date));
+      feedUsed = feedRows.filter((r: any) => r.record_date >= firstSample.record_date && r.record_date <= lastSample.record_date);
     }
+
+    const feedKg = sum(feedUsed);
+    // Cost per unit of output (NUT-143): the cost stored on the SAME feed entries the FCR counts. If any of those entries has no price,
+    // the cost is not known and nothing is shown - never an understated figure.
+    const allPriced = feedUsed.length > 0 && feedUsed.every((r: any) => num(r.cost) !== null);
+    const feedCost = allPriced ? feedUsed.reduce((s2: number, r: any) => s2 + Number(r.cost), 0) : null;
+    const perUnit = (units: number | null) => (feedCost !== null && units !== null && units > 0 ? Math.round((feedCost / units) * 100) / 100 : null);
 
     // Fed well below / above the table this week (Phase 4 rule). Judged on the RECORDED inputs only - a "what if"
     // weight or temperature typed on the card never raises or closes an alert.
@@ -144,10 +155,29 @@ class GroupFeedingService {
       curve: { key, title: rows[0].title, product, source: rows[0].source, status: rows[0].status, basis: rows[0].basis },
       inputs: { headCount, ageDays, avgWeightG, waterTempC, avgWeightDate: lastSample?.record_date ?? null, waterDate: lastWater?.record_date ?? null, pricePerKg: stockPricePerKg },
       today,
-      cycle: { since, feedKg: Math.round(feedKg * 10) / 10, productKg: productKg === null ? null : Math.round(productKg * 10) / 10, fcr: fcr(feedKg, productKg) },
+      cycle: { since, feedKg: Math.round(feedKg * 10) / 10, productKg: productKg === null ? null : Math.round(productKg * 10) / 10, fcr: fcr(feedKg, productKg), feedCost: feedCost === null ? null : Math.round(feedCost * 100) / 100, costPerKg: perUnit(productKg), costPerEgg: perUnit(eggCount) },
       flags: flags.rows.map((x: any) => ({ id: x.id, type: x.flag_type, severity: x.severity, params: x.params || {} })),
       canAct: access.via === 'admin' || (await AnimalAccessService.checkGroup(caller, groupId, 'write')).allowed,
     };
+  }
+
+  /**
+   * NUT-179: a herd on a ration fed well below or above it over the last week (feed recorded for the herd in Daily records,
+   * against the herd total of the active ration). Same rule and same alerts as a feeding table.
+   */
+  async syncHerdRationFeed(groupId: string): Promise<void> {
+    const plan = await database.query(
+      `SELECT result->'herd'->'lines' AS lines FROM nutrition_plans WHERE group_id = $1 AND status = 'active' AND nutrition_model IN ('ruminant_dm', 'equine_dm') ORDER BY created_at DESC LIMIT 1`, [groupId]);
+    const lines: Array<{ kgAsFedPerDay?: number }> = Array.isArray(plan.rows[0]?.lines) ? plan.rows[0].lines : [];
+    const planned = lines.reduce((s, l) => s + (Number(l.kgAsFedPerDay) || 0), 0);
+    let flagged: RiskFlag[] = [];
+    if (planned > 0) {
+      const rec = await database.query(
+        `SELECT record_date::text AS date, SUM(quantity) AS kg FROM farm_daily_records
+          WHERE group_id = $1 AND record_type = 'feed' AND record_date >= app_today() - 7 AND quantity IS NOT NULL GROUP BY record_date`, [groupId]);
+      flagged = evaluateRationFeed({ plannedKgPerDay: planned, recorded: rec.rows.map((r: any) => ({ date: String(r.date), kg: num(r.kg) || 0 })) });
+    }
+    await this.syncFeedFlags(groupId, flagged);
   }
 
   /** Raise / refresh the herd feed alerts that apply now and close the ones that no longer do (with an outcome label). */

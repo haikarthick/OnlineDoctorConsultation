@@ -1,6 +1,7 @@
 import type { Dispatch, SetStateAction } from 'react'
 import type { TFunction } from 'i18next'
 import { ChipSelect } from '../mobile/ChipSelect'
+import { businessToday } from '../../utils/businessDate'
 
 export interface WalkInForm {
   ownerName: string; ownerPhone: string; ownerEmail: string; ownerAddress: string
@@ -169,7 +170,7 @@ export default function WalkInRegisterForm({
             </div>
             <div>
               <label className="si-2561596d">{t('hospitalWorkflow.walkIn.animalDob')} <span className="si-17788c1c">(optional)</span></label>
-              <input type="date" value={walkInForm.animalDob} onChange={e => setWalkInForm(f => ({ ...f, animalDob: e.target.value }))} max={new Date().toISOString().split('T')[0]} className="si-d0e0df59" />
+              <input type="date" value={walkInForm.animalDob} onChange={e => setWalkInForm(f => ({ ...f, animalDob: e.target.value }))} max={businessToday()} className="si-d0e0df59" />
             </div>
           </div>
           <div className="si-347df862">

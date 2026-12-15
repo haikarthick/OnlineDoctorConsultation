@@ -3,13 +3,14 @@ import apiService from '../../services/api'
 import { MEMBER_ROLES, NetworkHospital } from './hospitalNetworksShared'
 
 import { userMessage } from '../../utils/userMessage'
+import { useFormErrors, FormField, type FormSchema, type Rule } from '../../forms'
 export interface AddMemberModalProps {
   networkId: string
   networkHospitals: NetworkHospital[]
   onClose: () => void
   onAdded: () => void
   onInviteInstead: () => void
-  t: (key: string) => string
+  t: (key: string, options?: Record<string, unknown>) => string
 }
 
 const AddMemberModal: React.FC<AddMemberModalProps> = ({ networkId, networkHospitals, onClose, onAdded, onInviteInstead, t }) => {
@@ -40,8 +41,11 @@ const AddMemberModal: React.FC<AddMemberModalProps> = ({ networkId, networkHospi
     return () => clearTimeout(timer)
   }, [searchQuery, selectedUser, networkId])
 
+  const pickRule: Rule = (_v, all) => (all.picked === 'true' ? null : { key: 'forms.choose', params: { field: t('hospitalNetworks.mf.personFromList') } })
+  const pickSchema: FormSchema = { user: { label: t('hospitalNetworks.mf.searchUser'), rules: [pickRule] } }
+  const pickForm = useFormErrors(pickSchema, { user: searchQuery, picked: String(!!selectedUser) })
   const handleAdd = async () => {
-    if (!selectedUser) { setError('Please search and select a user first'); return }
+    if (!pickForm.validate() || !selectedUser) return
     setSaving(true); setError('')
     try {
       await apiService.addNetworkMember(networkId, {
@@ -61,24 +65,28 @@ const AddMemberModal: React.FC<AddMemberModalProps> = ({ networkId, networkHospi
       <div className="hn-modal hn-modal-sm" onClick={e => e.stopPropagation()}>
         <div className="hn-modal-header">
           <h2>➕ {t('hospitalNetworks.detail.addMember')}</h2>
-          <button type="button" className="hn-modal-close" onClick={onClose} aria-label="Close">✕</button>
+          <button type="button" className="hn-modal-close" onClick={onClose} aria-label={t('common.close')}>✕</button>
         </div>
         <div className="hn-modal-body">
           {error && <div className="module-alert error">{error}</div>}
 
           <div className="module-form-group">
-            <label className="module-label">Search User <span className="si-19136384">*</span></label>
-            <input
-              className="module-input"
-              value={searchQuery}
-              onChange={e => { setSearchQuery(e.target.value); setSelectedUser(null) }}
-              placeholder="Filter by name or email..."
-              autoFocus
-            />
+            <FormField form={pickForm} name="user" groupClass="module-form-group-bare" labelClassName="module-label" label={t('hospitalNetworks.mf.searchUser')} required>
+              {p => (
+                <input
+                  {...p}
+                  className="module-input"
+                  value={searchQuery}
+                  onChange={e => { setSearchQuery(e.target.value); setSelectedUser(null) }}
+                  placeholder={t('hospitalNetworks.mf.filterPh')}
+                  autoFocus
+                />
+              )}
+            </FormField>
             <p className="hn-field-hint">
-              Staff and doctors at this network&apos;s hospitals who are not members yet.
+              {t('hospitalNetworks.mf.staffHint')}
             </p>
-            {searching && <p className="si-acff8193">🔍 Searching...</p>}
+            {searching && <p className="si-acff8193">🔍 {t('hospitalNetworks.mf.searching')}</p>}
 
             {searchResults.length > 0 && !selectedUser && (
               <div className="si-22cbcd6a">
@@ -100,18 +108,18 @@ const AddMemberModal: React.FC<AddMemberModalProps> = ({ networkId, networkHospi
               <div className="si-fa4fc649">
                 <p className="si-519a52ea">
                   {searchQuery
-                    ? `No one at this network's hospitals matches "${searchQuery}".`
-                    : 'Everyone at this network’s hospitals is already a member.'}
+                    ? t('hospitalNetworks.mf.noMatch', { query: searchQuery })
+                    : t('hospitalNetworks.mf.allMembers')}
                 </p>
                 <p className="si-79d4f0fa">
-                  To bring in someone who does not work at a branch hospital yet, invite them by email.
+                  {t('hospitalNetworks.mf.inviteHint')}
                 </p>
                 <button
                   type="button"
                   onClick={onInviteInstead}
                   className="si-20f10f40"
                 >
-                  ✉️ Invite them by email instead →
+                  ✉️ {t('hospitalNetworks.mf.inviteInstead')} →
                 </button>
               </div>
             )}
@@ -128,37 +136,34 @@ const AddMemberModal: React.FC<AddMemberModalProps> = ({ networkId, networkHospi
           </div>
 
           <div className="module-form-group">
-            <label className="module-label">Network Role</label>
+            <label className="module-label">{t('hospitalNetworks.mf.networkRole')}</label>
             <select className="module-input" value={networkRole} onChange={e => setNetworkRole(e.target.value)}>
-              {MEMBER_ROLES.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
+              {MEMBER_ROLES.map(r => <option key={r.value} value={r.value}>{t(`networkRoleMatrix.roles.${r.value}`, { defaultValue: r.label })}</option>)}
             </select>
           </div>
 
           {networkHospitals.length > 0 && (
             <div className="module-form-group">
-              <label className="module-label">Assign to Branch Hospital <span className="si-f7764c70">(optional)</span></label>
+              <label className="module-label">{t('hospitalNetworks.mf.assignBranch')} <span className="si-f7764c70">({t('common.optional')})</span></label>
               <select className="module-input" value={hospitalId} onChange={e => setHospitalId(e.target.value)}>
-                <option value="">- Not assigned to specific hospital -</option>
+                <option value="">{t('hospitalNetworks.mf.notAssigned')}</option>
                 {networkHospitals.map(h => <option key={h.id} value={h.id}>{h.name}</option>)}
               </select>
             </div>
           )}
 
           <div className="module-form-group">
-            <label className="module-label">Notes <span className="si-f7764c70">(optional)</span></label>
-            <input className="module-input" value={notes} onChange={e => setNotes(e.target.value)} placeholder="e.g. Head of Cardiology" />
+            <label className="module-label">{t('hospitalNetworks.mf.notes')} <span className="si-f7764c70">({t('common.optional')})</span></label>
+            <input className="module-input" value={notes} onChange={e => setNotes(e.target.value)} placeholder={t('hospitalNetworks.mf.notesPh')} />
           </div>
 
-          {!selectedUser && (
-            <p className="si-513c70eb">⚠️ Required: Search and select a user above to enable adding</p>
-          )}
-          <p className="si-2c2a1863">* Required field. User must already have a waytovet account.</p>
+          <p className="si-2c2a1863">{t('hospitalNetworks.mf.memberRequiredNote')}</p>
         </div>
 
         <div className="hn-modal-actions si-70412b08">
           <button type="button" className="module-btn" onClick={onClose}>{t('common.cancel')}</button>
-          <button type="button" className="module-btn primary" disabled={saving || !selectedUser} onClick={handleAdd}>
-            {saving ? '⏳ Adding...' : `➕ ${t('hospitalNetworks.detail.addMember')}`}
+          <button type="button" className="module-btn primary" disabled={saving} onClick={handleAdd}>
+            {saving ? `⏳ ${t('hospitalNetworks.mf.adding')}` : `➕ ${t('hospitalNetworks.detail.addMember')}`}
           </button>
         </div>
       </div>

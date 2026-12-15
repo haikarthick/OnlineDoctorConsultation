@@ -195,7 +195,10 @@
       "matchDiffers": "These label days differ from the vet's line. The farm follows the vet's prescription.",
       "matchFailed": "Could not save which product this is. Check your signal and choose it again.",
       "herdBadge": "Herd",
-      "herdBadgeCount": "Herd - {{count}} animals"
+      "herdBadgeCount": "Herd - {{count}} animals",
+      "viewWaiting": "Waiting",
+      "viewSentBack": "Sent back",
+      "noSentBack": "Nothing has been sent back to a vet."
     },
     "dispense": {
       "title": "Dispense Medication",

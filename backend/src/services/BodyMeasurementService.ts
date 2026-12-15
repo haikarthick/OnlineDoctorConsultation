@@ -69,32 +69,37 @@ class BodyMeasurementService {
   }
 
   async record(input: MeasurementInput, client?: any): Promise<MeasurementRow> {
-    const weight = input.weight === undefined || input.weight === null || (input.weight as unknown) === '' ? null : Number(input.weight);
-    if (weight !== null && (!Number.isFinite(weight) || weight <= 0 || weight > 20000)) {
-      throw new ValidationError('Weight must be a number above zero.');
+    let weight = input.weight === undefined || input.weight === null || (input.weight as unknown) === '' ? null : Number(input.weight);
+    let unit = (input.unit || 'kg').toLowerCase();
+    // A quintal (100 kg, how many farmers weigh large stock) is stored as kg, so every reader of the weight stays right.
+    if (unit === 'quintal' || unit === 'q') {
+      if (weight !== null && Number.isFinite(weight)) weight = Math.round(weight * 100 * 1000) / 1000;
+      unit = 'kg';
     }
-    const unit = (input.unit || 'kg').toLowerCase();
-    if (!(unit in TO_KG)) throw new ValidationError('Weight unit must be kg, g or lbs.');
+    if (weight !== null && (!Number.isFinite(weight) || weight <= 0 || weight > 20000)) {
+      throw new ValidationError('Weight must be a number above zero.', undefined, 'FM_WEIGHT_NUMBER');
+    }
+    if (!(unit in TO_KG)) throw new ValidationError('Weight unit must be kg, g, lbs or quintal.', undefined, 'FM_WEIGHT_UNIT');
 
     let bcs: number | null = input.bodyConditionScore === undefined || input.bodyConditionScore === null ? null : Number(input.bodyConditionScore);
     let scale: 5 | 9 | null = input.bcsScale ?? null;
     if (bcs !== null) {
-      if (!Number.isFinite(bcs)) throw new ValidationError('Body condition score must be a number.');
+      if (!Number.isFinite(bcs)) throw new ValidationError('Body condition score must be a number.', undefined, 'FM_BCS_NUMBER');
       if (!scale) scale = inferBcsScale(await this.modelFor(input.animalId), bcs);
-      if (bcs < 1 || bcs > scale) throw new ValidationError(`Body condition score must be between 1 and ${scale}.`);
+      if (bcs < 1 || bcs > scale) throw new ValidationError(`Body condition score must be between 1 and ${scale}.`, undefined, 'FM_BCS_RANGE', { scale: Number(scale) });
       bcs = Math.round(bcs * 2) / 2; // half points are the finest anyone scores
     }
     const muscle = input.muscleCondition ?? null;
     if (muscle !== null && !(MUSCLE_CONDITIONS as readonly string[]).includes(muscle)) {
-      throw new ValidationError('Muscle condition must be normal, mild, moderate or marked loss.');
+      throw new ValidationError('Muscle condition must be normal, mild, moderate or marked loss.', undefined, 'FM_MUSCLE');
     }
     if (weight === null && bcs === null && muscle === null) {
-      throw new ValidationError('Enter a weight, a body condition score or a muscle condition.');
+      throw new ValidationError('Enter a weight, a body condition score or a muscle condition.', undefined, 'FM_MEASUREMENT_EMPTY');
     }
 
     const q = client ? client.query.bind(client) : database.query.bind(database);
     const exists = await q(`SELECT id FROM animals WHERE id = $1`, [input.animalId]);
-    if (exists.rows.length === 0) throw new NotFoundError('Animal');
+    if (exists.rows.length === 0) throw new NotFoundError('Animal', undefined, 'AN_NOT_FOUND');
 
     const ins = await q(
       `INSERT INTO weight_history (animal_id, weight, unit, body_condition_score, bcs_scale, muscle_condition,

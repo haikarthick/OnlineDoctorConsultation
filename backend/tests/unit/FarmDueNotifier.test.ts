@@ -3,11 +3,13 @@ import FarmDueNotifier, { summarise } from '../../src/services/FarmDueNotifier';
 import FarmDueService from '../../src/services/FarmDueService';
 import NotificationService from '../../src/services/NotificationService';
 import { isFarmRecordsEnabled } from '../../src/services/farmRecords/FarmRecordsConfig';
+import WithdrawalService from '../../src/services/withdrawal/WithdrawalService';
 
 jest.mock('../../src/utils/database');
 jest.mock('../../src/services/FarmDueService');
 jest.mock('../../src/services/NotificationService');
 jest.mock('../../src/services/farmRecords/FarmRecordsConfig');
+jest.mock('../../src/services/withdrawal/WithdrawalService');
 
 const query = database.query as jest.Mock;
 const listForFarm = FarmDueService.listForFarm as jest.Mock;
@@ -73,5 +75,37 @@ describe('FarmDueNotifier', () => {
     query.mockImplementation(async (sql: string) => (/SELECT id, name FROM enterprises/.test(sql) ? { rows: [{ id: 'e1', name: 'A' }, { id: 'e2', name: 'B' }] } : { rows: [] }));
     expect(await FarmDueNotifier.run()).toBe(0);
     expect(listForFarm).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('WDR-035 withdrawal "ends tomorrow" reminder', () => {
+  const status = WithdrawalService.status as jest.Mock;
+  const farm = (seen = false) => query.mockImplementation(async (sql: string) => {
+    if (/SELECT id, name FROM enterprises/.test(sql)) return { rows: [{ id: 'e1', name: 'F' }] };
+    if (/enterprise_members em/.test(sql)) return { rows: [{ user_id: 'owner' }, { user_id: 'mgr' }] };
+    if (/FROM notifications/.test(sql)) return { rows: seen ? [{ x: 1 }] : [] };
+    return { rows: [] };
+  });
+  const ending = item({ kind: 'withdrawal_ending', date: '2026-12-10', inDays: 1, animalId: 'a1', name: 'Lakshmi', detail: 'milk' });
+
+  it('tells each person once that the withdrawal ends tomorrow, in a coded, translatable note', async () => {
+    listForFarm.mockResolvedValue([ending]); farm(); status.mockResolvedValue({ milkUntil: '2026-12-10', meatUntil: null });
+    expect(await FarmDueNotifier.run()).toBe(2);
+    const meta = create.mock.calls[0][5];
+    expect(meta.dedupeKey).toBe('wd-end:a1:milk:2026-12-10');
+    expect(meta.i18n.body.code).toBe('NOTIF_WD_END_MILK');
+  });
+  it('does not repeat for the same course', async () => {
+    listForFarm.mockResolvedValue([ending]); farm(true); status.mockResolvedValue({ milkUntil: '2026-12-10', meatUntil: null });
+    expect(await FarmDueNotifier.run()).toBe(0);
+  });
+  it('says nothing when a later course keeps the animal held back', async () => {
+    listForFarm.mockResolvedValue([ending]); farm(); status.mockResolvedValue({ milkUntil: '2026-12-20', meatUntil: null });
+    expect(await FarmDueNotifier.run()).toBe(0);
+  });
+  it('the daily digest no longer carries withdrawals', async () => {
+    listForFarm.mockResolvedValue([item({ kind: 'withdrawal_ending', inDays: 2, detail: 'milk' })]); farm();
+    expect(await FarmDueNotifier.run()).toBe(0);
+    expect(create).not.toHaveBeenCalled();
   });
 });

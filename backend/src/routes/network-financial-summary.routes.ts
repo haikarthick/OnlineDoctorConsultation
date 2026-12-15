@@ -7,6 +7,10 @@ import database from '../utils/database';
 import HospitalNetworkService from '../services/HospitalNetworkService';
 import animalService from '../services/AnimalService';
 import enterpriseService from '../services/EnterpriseService';
+import FarmAccessService from '../services/FarmAccessService';
+import { AppError } from '../utils/errors';
+import { businessToday } from '../utils/businessDate';
+import { sendCaughtError } from '../utils/errorHandler';
 
 const router = Router();
 
@@ -160,7 +164,7 @@ router.get('/admin/revenue-trends', authMiddleware, roleMiddleware(['admin']), a
     );
     res.json({ success: true, data: { daily: daily.rows, topVets: topVets.rows } });
   } catch (err: any) {
-    res.status(500).json({ success: false, error: err.message });
+    sendCaughtError(res, err);
   }
 }));
 
@@ -182,23 +186,38 @@ router.post('/animals/bulk-import', authMiddleware, roleMiddleware(['admin', 'fa
     return res.status(400).json({ success: false, error: 'Maximum 500 animals per import' });
   }
   // Importing into a farm needs access to that farm (admins excepted), like every other write.
-  if (enterpriseId && authReq.userRole !== 'admin' && !(await enterpriseService.hasAccess(enterpriseId, authReq.userId!))) {
-    return res.status(403).json({ success: false, error: 'You do not have access to that farm' });
-  }
-  const results = { created: 0, failed: 0, errors: [] as string[] };
+  // A farm viewer only looks: adding animals needs a role that records (the refusal says which role they have).
+  if (enterpriseId) await FarmAccessService.assert(enterpriseId, { userId: authReq.userId!, role: authReq.userRole }, 'record');
+  // `errors` is the sentence per failed row (kept for older screens); `problems` carries the same fact as data - which row,
+  // which field, what was found - so the screen can say it in the person's own language.
+  const results = { created: 0, failed: 0, errors: [] as string[], problems: [] as Array<{ row: number; label: string; code: string; field?: string; value?: string; message?: string }> };
+  const isRealDate = (v: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v;
+  const GENDERS = ['male', 'female', 'unknown'];
+  const STATUSES = ['not_bred', 'bred', 'pregnant', 'not_pregnant'];
+  const today = businessToday();
   for (const [index, row] of animals.entries()) {
     const label = row?.name ? String(row.name) : `Row ${index + 2}`;
+    const fail = (code: string, sentence: string, extra: { field?: string; value?: string; message?: string } = {}) => {
+      results.failed++;
+      results.errors.push(`${label}: ${sentence}`);
+      results.problems.push({ row: index + 2, label, code, ...extra });
+    };
     try {
-      if (!row || !row.name || !row.species) {
-        results.failed++;
-        results.errors.push(`${label}: name and species are required`);
-        continue;
-      }
+      if (!row || !row.name || !row.species) { fail('IMPORT_REQUIRED', 'name and species are required'); continue; }
       const dto: Record<string, any> = {};
       for (const key of IMPORT_TEXT_FIELDS) {
         const value = row[key];
         if (value !== undefined && value !== null && String(value).trim() !== '') dto[key] = String(value).trim();
       }
+      if (dto.gender) {
+        dto.gender = dto.gender.toLowerCase();
+        if (!GENDERS.includes(dto.gender)) { fail('IMPORT_GENDER', `"gender" must be male, female or unknown (found "${dto.gender}")`, { field: 'gender', value: dto.gender }); continue; }
+      }
+      if (dto.breedingStatus && !STATUSES.includes(dto.breedingStatus)) {
+        fail('IMPORT_STATUS', `"breedingStatus" must be one of ${STATUSES.join(', ')} (found "${dto.breedingStatus}")`, { field: 'breedingStatus', value: dto.breedingStatus }); continue;
+      }
+      const badDate = (['dateOfBirth', 'lastBirthDate'] as const).find((k) => dto[k] && (!isRealDate(dto[k]) || dto[k] > today));
+      if (badDate) { fail('IMPORT_DATE', `"${badDate}" must be a real past date written as YYYY-MM-DD (found "${dto[badDate]}")`, { field: badDate, value: dto[badDate] }); continue; }
       let bad: string | null = null;
       for (const key of IMPORT_NUMBER_FIELDS) {
         const value = row[key];
@@ -207,18 +226,14 @@ router.post('/animals/bulk-import', authMiddleware, roleMiddleware(['admin', 'fa
         if (!Number.isFinite(n) || n < 0) { bad = key; break; }
         dto[key] = n;
       }
-      if (bad) {
-        results.failed++;
-        results.errors.push(`${label}: "${bad}" must be a number`);
-        continue;
-      }
+      if (bad) { fail('IMPORT_NUMBER', `"${bad}" must be a number`, { field: bad, value: String(row[bad]) }); continue; }
       if (enterpriseId) dto.enterpriseId = enterpriseId;
       await animalService.createAnimal(authReq.userId!, dto as any);
       results.created++;
     } catch (err: any) {
-      results.failed++;
-      // The service's own message (for example which field cannot be set for this animal).
-      results.errors.push(`${label}: ${err.message}`);
+      // A refusal the service worded for people is shown as it is; anything else never reaches the screen as raw text.
+      if (err instanceof AppError && err.statusCode < 500) fail('IMPORT_REFUSED', err.message, { message: err.message });
+      else fail('IMPORT_NOT_SAVED', 'not saved. Check this row and import it again.');
     }
   }
   res.json({ success: true, data: results });
@@ -231,18 +246,14 @@ router.post('/disputes', authMiddleware, asyncHandler(async (req: Request, res: 
   if (!subject || !description || !disputeType) {
     return res.status(400).json({ success: false, error: 'subject, description, and disputeType are required' });
   }
-  try {
-    const { v4: uuidv4 } = require('uuid');
-    const id = uuidv4();
-    await database.query(
-      `INSERT INTO disputes (id, reported_by, booking_id, consultation_id, subject, description, dispute_type, status, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, 'open', NOW(), NOW())`,
-      [id, authReq.userId, bookingId || null, consultationId || null, subject, description, disputeType]
-    );
-    res.status(201).json({ success: true, data: { id } });
-  } catch (err: any) {
-    res.status(500).json({ success: false, error: err.message });
-  }
+  const { v4: uuidv4 } = require('uuid');
+  const id = uuidv4();
+  await database.query(
+    `INSERT INTO disputes (id, reported_by, booking_id, consultation_id, subject, description, dispute_type, status, created_at, updated_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, 'open', NOW(), NOW())`,
+    [id, authReq.userId, bookingId || null, consultationId || null, subject, description, disputeType]
+  );
+  res.status(201).json({ success: true, data: { id } });
 }));
 
 router.get('/disputes', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
@@ -250,8 +261,7 @@ router.get('/disputes', authMiddleware, asyncHandler(async (req: Request, res: R
   const isAdmin = authReq.userRole === 'admin';
   const whereClause = isAdmin ? '' : 'WHERE d.reported_by = $1';
   const params: any[] = isAdmin ? [] : [authReq.userId];
-  try {
-    const result = await database.query(
+  const result = await database.query(
       `SELECT d.id, d.subject, d.description, d.dispute_type as "disputeType", d.status,
               d.booking_id as "bookingId", d.consultation_id as "consultationId",
               d.resolution, d.resolved_at as "resolvedAt", d.resolved_by as "resolvedBy",
@@ -263,10 +273,7 @@ router.get('/disputes', authMiddleware, asyncHandler(async (req: Request, res: R
        ORDER BY d.created_at DESC LIMIT 50`,
       params
     );
-    res.json({ success: true, data: result.rows });
-  } catch (err: any) {
-    res.status(500).json({ success: false, error: err.message });
-  }
+  res.json({ success: true, data: result.rows });
 }));
 
 router.put('/disputes/:id/resolve', authMiddleware, roleMiddleware(['admin']), asyncHandler(async (req: Request, res: Response) => {
@@ -277,16 +284,12 @@ router.put('/disputes/:id/resolve', authMiddleware, roleMiddleware(['admin']), a
   }
   const validStatus = ['resolved', 'dismissed', 'escalated'];
   const newStatus = validStatus.includes(status) ? status : 'resolved';
-  try {
-    await database.query(
-      `UPDATE disputes SET status = $1, resolution = $2, resolved_by = $3, resolved_at = NOW(), updated_at = NOW()
-       WHERE id = $4`,
-      [newStatus, resolution, authReq.userId, req.params.id]
-    );
-    res.json({ success: true, message: 'Dispute resolved' });
-  } catch (err: any) {
-    res.status(500).json({ success: false, error: err.message });
-  }
+  await database.query(
+    `UPDATE disputes SET status = $1, resolution = $2, resolved_by = $3, resolved_at = NOW(), updated_at = NOW()
+     WHERE id = $4`,
+    [newStatus, resolution, authReq.userId, req.params.id]
+  );
+  res.json({ success: true, message: 'Dispute resolved' });
 }));
 
 

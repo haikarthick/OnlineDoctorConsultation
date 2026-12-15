@@ -160,7 +160,7 @@ class VaccineScheduleService {
       `SELECT 1 FROM vaccine_schedule vs JOIN vaccination_records vr ON vr.animal_id = vs.animal_id
        WHERE vs.id = $1 AND vr.id = $2 AND vr.entered_by_mistake_at IS NULL`, [scheduleId, vaccinationRecordId]);
     if (same.rows.length === 0) {
-      throw new ValidationError('That vaccination entry does not belong to this animal, so the dose was not marked as given. Save the dose again from this animal\'s plan.');
+      throw new ValidationError('That vaccination entry does not belong to this animal, so the dose was not marked as given. Save the dose again from this animal\'s plan.', undefined, 'MD_DOSE_OTHER_ANIMAL');
     }
     await database.query(
       `UPDATE vaccine_schedule
@@ -388,7 +388,7 @@ class VaccineScheduleService {
         ) AS overdue_count,
         COUNT(vs_pending.id) FILTER (
           WHERE vs_pending.status = 'pending'
-            AND vs_pending.due_date BETWEEN CURRENT_DATE AND CURRENT_DATE + 30
+            AND vs_pending.due_date BETWEEN app_today() AND app_today() + 30
         ) AS due_soon_count
       FROM animals a
       JOIN users u ON u.id = a.owner_id
@@ -433,7 +433,7 @@ class VaccineScheduleService {
     await database.query(
       `UPDATE vaccine_schedule
        SET status = 'overdue', updated_at = NOW()
-       WHERE status = 'pending' AND due_date < CURRENT_DATE`
+       WHERE status = 'pending' AND due_date < app_today()`
     );
 
     // 2. Fetch pending/overdue within 7 days for notifications
@@ -446,7 +446,7 @@ class VaccineScheduleService {
        JOIN animals a ON a.id = vs.animal_id
        JOIN vaccine_protocols vp ON vp.id = vs.protocol_id
        WHERE vs.status IN ('pending','overdue')
-         AND vs.due_date <= CURRENT_DATE + 7
+         AND vs.due_date <= app_today() + 7
          AND (vs.reminder_sent = false OR vs.status = 'overdue')
        ORDER BY vs.due_date`
     );

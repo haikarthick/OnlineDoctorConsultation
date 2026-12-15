@@ -398,7 +398,9 @@
       "accepted": "Accepted",
       "verified": "Verified",
       "detailDisclaimer": "This listing is published on an animal classifieds board. waytovet does not facilitate direct sales. All transactions occur offline. Comply with PCA Act 1960 and applicable state regulations.",
-      "adoptDontShop": "🐾 Adopt, Don't Shop: Consider adopting from shelters and rescue organizations"
+      "adoptDontShop": "🐾 Adopt, Don't Shop: Consider adopting from shelters and rescue organizations",
+      "welfareRequired": "Tick the animal welfare statement to publish.",
+      "termsRequired": "Tick the Terms & Conditions box to publish."
     },
     "monetization": {
       "subtabs": {
@@ -577,13 +579,26 @@
         "miscategorized": "Wrong category",
         "offensive": "Offensive content",
         "wrong_info": "Misleading information",
-        "other": "Other"
+        "other": "Other",
+        "video": "The video"
       },
       "status": {
         "open": "Open",
         "reviewing": "Reviewing",
         "actioned": "Actioned",
         "dismissed": "Dismissed"
+      },
+      "videoNote": "We hide the video from buyers while an admin checks it. The listing stays visible.",
+      "videoChecking": "Your video is being checked. Your listing is visible without it until the check is done.",
+      "videoGone": "The seller has removed or replaced this video.",
+      "videoWhy": "Why remove it?",
+      "videoRemove": "Remove video",
+      "videoKeep": "Keep video",
+      "videoReasons": {
+        "not_this_animal": "Does not show the animal for sale",
+        "offensive": "Cruelty or content not allowed",
+        "contact_details": "Shows a phone number or contact details",
+        "not_clear": "The animal cannot be seen clearly"
       }
     },
     "services": {

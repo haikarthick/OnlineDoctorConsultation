@@ -140,7 +140,7 @@ const PatientConsentPage: React.FC = () => {
     e.preventDefault()
     if (!selectedAnimal) return
     if (!form.grantToId.trim()) {
-      setErrorMsg('Please enter an ID for the recipient.')
+      setErrorMsg(t('patientConsent.modal.chooseRecipient'))
       return
     }
     setSubmitting(true)

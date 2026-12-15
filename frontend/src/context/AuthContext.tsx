@@ -95,6 +95,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         // Let the caller render a blocked-but-legitimate account as information rather than
         // as a failure the user is expected to correct.
         if (data.accountStatus) err.accountStatus = data.accountStatus
+        err.response = { status: response.status, data }
         throw err
       }
     } catch (error) {
@@ -112,6 +113,10 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       })
 
       const result = await response.json()
+
+      // A role that needs approval gets NO token. Treating that reply as a sign-in stored the text
+      // "undefined" as the token, and the person was bounced to /login without being told why.
+      if (response.ok && result.pending) return { pending: true }
 
       if (response.ok) {
         const authToken = result.data?.token || result.token
@@ -134,7 +139,9 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         if (result.data?.refreshToken) localStorage.setItem('refreshToken', result.data.refreshToken)
         navigate(returnPathFrom(location.state, takeReturnTo()), { replace: true })
       } else {
-        throw new UserFacingError(result.error?.message || result.message || result.error || 'Registration failed')
+        const err = new UserFacingError(result.error?.message || result.message || result.error || 'Registration failed')
+        err.response = { status: response.status, data: result }
+        throw err
       }
     } catch (error) {
       throw error

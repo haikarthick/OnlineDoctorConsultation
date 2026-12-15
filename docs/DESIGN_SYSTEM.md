@@ -210,7 +210,7 @@ consistency one. `:hover` and `:focus-visible` in CSS cover both.
 
 Carried over from the usability standard — Admin screens are held to these too:
 
-- **No raw i18n keys rendered.** Every label resolves; every new key lands in all six locales
+- **No raw i18n keys rendered.** Every label resolves; every new key lands in all six locales (except admin-only screens, which are English-only and use no keys: `docs/modules/admin-language.md`)
   (`en, hi, kn, ml, ta, te`). Edit `src/locales/<lang>/modules/<module>.json` (split by module
   since 2026-11-13 — a single ~8,400-line file per locale was unmanageable to edit); add the key
   to the module file matching the feature, not a new file. `public/locales` is generated from
@@ -265,7 +265,7 @@ signed up again. Every layer was individually "correct"; the product still lied 
 - [ ] Blocked-but-legitimate states are informational, not red errors.
 - [ ] Every blocked/empty/pending state names the next action — including "wait, do nothing".
 - [ ] Success is explicitly confirmed; the user is never left wondering whether it saved.
-- [ ] The new copy exists in all six locales.
+- [ ] The new copy exists in all six locales (not needed on an admin-only screen: `docs/modules/admin-language.md`).
 
 Regression guards live in `AuthContext.test.tsx` ("blocked account states") and
 `Login.test.tsx`. Both fail if the message extraction regresses — verified by reverting the fix.
@@ -280,6 +280,41 @@ bottom sheet, chips, number stepper, quick date, step form, save state) and one 
 `<select>` for a short list, or a bespoke save handler. Their sizes and colours are tokens
 (`--tap-min`, `--tabbar-height`, `--brand`, ...). Every numeric input declares `inputMode`
 (enforced by a test). Full guide and the "I want to change X" table: `docs/modules/mobile-ui.md`.
+
+## 5c. Forms: never a silent button — MANDATORY
+
+A person who missed a field and pressed Create account must SEE what to fix, in their own language, on any
+phone or desktop. "I pressed the button and nothing happened" is a defect on every screen. Owner request
+2026-12-09; ledger `docs/modules/forms-ledger.md`; guide `docs/modules/forms.md`. Build every form with the
+shared layer in `frontend/src/forms/` (`useFormErrors`, `FormField`, `FormErrorSummary`, `PasswordChecklist`,
+`rules.ts`) - never hand-roll messages.
+
+1. **A submit button is never disabled because input is missing.** It is disabled only while a save runs.
+   The terms box is checked on submit like any field. (Guard H18 fails the build on a new dead submit button.)
+2. **Pressing submit checks every field at once**, marks each bad one (red border + icon + text, never colour
+   alone), scrolls the first into the upper third of the screen (above a phone keyboard) and focuses it. Two
+   or more problems also get a short list of tap targets above the button.
+3. **Each message says what is wrong and how to fix it**, in the person's language, under its own field
+   (`forms.json` x 6 locales). Never "all fields required", never the browser's bubble: every form has `noValidate`.
+4. **Timing:** no error while typing the first time; a field with something wrong is marked when the person
+   leaves it; after a failed submit it re-checks as they type and the message goes the moment it is right. A
+   field only passed through empty is not an error yet.
+5. **Required fields carry `*`** (legend "A * means you must fill in that field"); on a form where most fields
+   are required, optional ones say "(optional)". Password fields show the rules as a live checklist, allow
+   paste and use `autocomplete="new-password"`.
+6. **A server refusal about one field is shown on that field** (`forms/serverFields.ts` maps the code to the
+   field); only refusals about the whole form stay in a banner, placed above the button the person pressed.
+7. **Forgiving input:** spaces trimmed, email case ignored, phone accepted as typed (`98765 43210`, `+91-...`).
+   A failed check never clears what was typed.
+8. **Phone rules:** every input is at least 16px on a touch screen (one global rule in `modules.css` - iOS
+   zooms into anything smaller), tap targets at least 44px, the submit bar is sticky above the iPhone home bar,
+   `inputMode`, `enterKeyHint` and `autoComplete` set on personal fields. Motion respects reduced motion.
+9. **Accessibility:** `aria-invalid`, `aria-describedby` to the message, `role="alert"` on the summary.
+10. **Placeholders are examples, not values** (lighter, italic); the label is never the placeholder.
+
+Verified by `frontend/e2e/forms-device.spec.ts` on an Android Chrome and an iPhone Safari (WebKit) project.
+Screens not yet moved onto the pattern are listed in `frontend/src/guards/formsPattern.allowlist.json`
+(a ratchet: it only shrinks; work package WP-12).
 
 ## 6. The ratchet — how the debt gets paid
 

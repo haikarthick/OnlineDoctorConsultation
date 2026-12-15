@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { BottomSheet } from '../mobile/BottomSheet'
 import { correctionError } from './correctionMessage'
+import { useFormErrors, FormField, minLength, required, type FormSchema } from '../../forms'
 import './RecordCorrections.css'
 
 interface Addendum { id: string; note: string; authorName?: string | null; createdAt: string }
@@ -37,6 +38,9 @@ export function AddendaPanel({ recordId, fmtDate }: Props) {
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<{ text: string; ok: boolean } | null>(null)
+  const noteLabel = t('recordCorrections.addendumLabel')
+  const schema: FormSchema = { note: { label: noteLabel, rules: [required(noteLabel), minLength(noteLabel, 3)] } }
+  const form = useFormErrors(schema, { note: text })
 
   const load = useCallback(async () => {
     try {
@@ -51,7 +55,7 @@ export function AddendaPanel({ recordId, fmtDate }: Props) {
   useEffect(() => { setLoading(true); load() }, [load])
 
   const save = async () => {
-    if (busy || text.trim().length < 3) return
+    if (busy || !form.validate()) return
     setBusy(true); setMessage(null)
     try {
       await apiService.addRecordAddendum(recordId, text.trim())
@@ -87,12 +91,12 @@ export function AddendaPanel({ recordId, fmtDate }: Props) {
       <BottomSheet open={open} title={t('recordCorrections.addCorrection')} onClose={() => setOpen(false)}>
         <div className="rc-sheet">
           <p className="rc-hint">{t('recordCorrections.addendaHint')}</p>
-          <label>{t('recordCorrections.addendumLabel')}
-            <textarea value={text} onChange={e => setText(e.target.value)} maxLength={2000} placeholder={t('recordCorrections.addendumPlaceholder')} />
-          </label>
+          <FormField form={form} name="note" label={noteLabel} required>
+            {p => <textarea {...p} value={text} onChange={e => setText(e.target.value)} maxLength={2000} placeholder={t('recordCorrections.addendumPlaceholder')} />}
+          </FormField>
           <div className="rc-actions">
             <button type="button" className="module-btn" onClick={() => setOpen(false)}>{t('common.cancel')}</button>
-            <button type="button" className="module-btn primary" disabled={busy || text.trim().length < 3} onClick={save}>
+            <button type="button" className="module-btn primary" disabled={busy} onClick={save}>
               {busy ? t('recordCorrections.saving') : t('recordCorrections.saveCorrection')}
             </button>
           </div>

@@ -12,7 +12,8 @@ export interface SendRequest {
   /** Values for the template's variables (inviter, farm, role, link ...). */
   vars: Record<string, string>;
 }
-export interface SendResult { ok: boolean; messageId?: string; error?: string }
+/** notSetUp: the admin has not entered the provider's keys or templates yet - nothing was tried. */
+export interface SendResult { ok: boolean; messageId?: string; error?: string; notSetUp?: boolean }
 export interface SmsProviderAdapter { send(req: SendRequest, settings: SmsSettings): Promise<SendResult> }
 
 const TIMEOUT_MS = 10000;
@@ -33,8 +34,8 @@ export const msg91: SmsProviderAdapter = {
   async send(req, settings) {
     const authKey = settings.get('sms.msg91.authKey');
     const flowId = settings.get(`sms.template.${req.template}.id`);
-    if (!authKey) return { ok: false, error: 'MSG91 auth key is not set.' };
-    if (!flowId) return { ok: false, error: `The DLT template id for "${req.template}" is not set.` };
+    if (!authKey) return { ok: false, notSetUp: true, error: 'MSG91 auth key is not set.' };
+    if (!flowId) return { ok: false, notSetUp: true, error: `The DLT template id for "${req.template}" is not set.` };
     try {
       const res = await postWithTimeout('https://control.msg91.com/api/v5/flow/', {
         method: 'POST',
@@ -57,9 +58,9 @@ export const twilio: SmsProviderAdapter = {
     const token = settings.get('sms.twilio.authToken');
     const from = settings.get('sms.twilio.from');
     const text = settings.get(`sms.template.${req.template}.text`);
-    if (!sid || !token) return { ok: false, error: 'Twilio account SID or auth token is not set.' };
-    if (!from) return { ok: false, error: 'The Twilio sender is not set.' };
-    if (!text) return { ok: false, error: `The message text for "${req.template}" is not set.` };
+    if (!sid || !token) return { ok: false, notSetUp: true, error: 'Twilio account SID or auth token is not set.' };
+    if (!from) return { ok: false, notSetUp: true, error: 'The Twilio sender is not set.' };
+    if (!text) return { ok: false, notSetUp: true, error: `The message text for "${req.template}" is not set.` };
     try {
       const res = await postWithTimeout(`https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(sid)}/Messages.json`, {
         method: 'POST',

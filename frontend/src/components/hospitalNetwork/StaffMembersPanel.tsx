@@ -51,12 +51,12 @@ const StaffMembersPanel: React.FC<StaffMembersPanelProps> = ({
                 <RoleBadge role={m.networkRole} />
                 <button
                   className="hn-edit-btn"
-                  title="Edit member"
+                  title={t('hospitalNetworks.mf.editMember')}
                   onClick={() => onEditMember(m)}
                 >✏️</button>
                 <button
                   className="hn-remove-btn"
-                  title="Remove member"
+                  title={t('hospitalNetworks.mf.removeMember')}
                   onClick={() => onRemoveMember(m)}
                 >✕</button>
               </div>
@@ -73,7 +73,7 @@ const StaffMembersPanel: React.FC<StaffMembersPanelProps> = ({
               <div key={inv.id} className="hn-pending-invite-item">
                 <div className="hn-pending-invite-row1">
                   <span className="hn-pending-invite-email">{inv.inviteeEmail ?? inv.invitee_email}</span>
-                  <span className="hn-pending-badge">PENDING</span>
+                  <span className="hn-pending-badge">{t('hospitalNetworks.mf.pending')}</span>
                 </div>
                 <div className="hn-pending-invite-row2">
                   <span className="hn-pending-invite-position">{inv.staffPosition ?? inv.staff_position}</span>

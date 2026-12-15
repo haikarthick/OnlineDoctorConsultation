@@ -97,7 +97,7 @@ export class AnimalGroupService {
        WHERE ag.id = $1`,
       [id]
     );
-    if (result.rows.length === 0) throw new NotFoundError('Animal group not found');
+    if (result.rows.length === 0) throw new NotFoundError('Animal group not found', undefined, 'FMG_GROUP_NOT_FOUND');
     const row = result.rows[0];
     const mapped = this.mapRow(row);
     // Only an individual-mode group is counted by its animals rows. A batch group's population

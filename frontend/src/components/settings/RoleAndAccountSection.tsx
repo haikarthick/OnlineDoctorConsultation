@@ -28,7 +28,6 @@ interface RoleAndAccountSectionProps {
   setRcVetSpecializations: (v: string) => void
   rcReason: string
   setRcReason: (v: string) => void
-  vetDetailsMissing: boolean
   rcSubmitting: boolean
   onSubmitRoleChange: () => void
   onCancelRoleChange: (id: string) => void
@@ -84,7 +83,6 @@ const RoleAndAccountSection: React.FC<RoleAndAccountSectionProps> = (props) => {
         setRcVetSpecializations={props.setRcVetSpecializations}
         rcReason={props.rcReason}
         setRcReason={props.setRcReason}
-        vetDetailsMissing={props.vetDetailsMissing}
         rcSubmitting={props.rcSubmitting}
         onSubmit={props.onSubmitRoleChange}
         onCancel={props.onCancelRoleChange}

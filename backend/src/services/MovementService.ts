@@ -59,7 +59,7 @@ export class MovementService {
     const check = async (table: 'animals' | 'animal_groups' | 'locations', id: string | undefined, message: string) => {
       if (!id) return;
       const r = await database.query(`SELECT 1 FROM ${table} WHERE id = $1 AND enterprise_id = $2`, [id, data.enterpriseId]);
-      if (r.rows.length === 0) throw new ValidationError(message);
+      if (r.rows.length === 0) throw new ValidationError(message, undefined, 'FMG_NOT_ON_FARM');
     };
     await check('animals', data.animalId, 'That animal is not on this farm. Add it to the farm first, or choose another animal.');
     await check('animal_groups', data.groupId, 'That group is not on this farm. Choose a group from this farm.');
@@ -70,7 +70,7 @@ export class MovementService {
   /** The farm a movement belongs to (so the caller can check the person's role on it). */
   async farmOf(id: string): Promise<string> {
     const found = await database.query(`SELECT enterprise_id FROM movement_records WHERE id = $1`, [id]);
-    if (found.rows.length === 0) throw new NotFoundError('We could not find that movement. It may have been removed.');
+    if (found.rows.length === 0) throw new NotFoundError('We could not find that movement. It may have been removed.', undefined, 'FMG_MOVEMENT_NOT_FOUND');
     return found.rows[0].enterprise_id;
   }
 
@@ -81,7 +81,7 @@ export class MovementService {
       `UPDATE movement_records SET status = $1, approved_by = $2 WHERE id = $3 AND status = 'pending' RETURNING id`,
       [status, decidedBy, id]
     );
-    if (r.rows.length === 0) throw new ValidationError('This movement has already been decided. Refresh the list to see what was decided.');
+    if (r.rows.length === 0) throw new ValidationError('This movement has already been decided. Refresh the list to see what was decided.', undefined, 'FMG_MOVEMENT_DECIDED');
     return status;
   }
 

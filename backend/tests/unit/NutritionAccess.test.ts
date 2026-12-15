@@ -7,6 +7,7 @@ jest.mock('../../src/utils/database');
 jest.mock('../../src/middleware/hospitalDataIsolation', () => ({
   checkAnimalAccess: jest.fn(),
   logClinicalAccess: jest.fn().mockResolvedValue(undefined),
+  isolationCode: jest.fn().mockReturnValue('HOSPITAL_DATA_ISOLATED'),
 }));
 jest.mock('../../src/services/FarmAccessService', () => {
   const actual = jest.requireActual('../../src/services/FarmAccessService');
@@ -69,7 +70,7 @@ describe('NutritionAccess - one gate for every nutrition endpoint', () => {
   it('a hospital-private animal keeps its existing isolation rule', async () => {
     animal(petRow);
     (checkAnimalAccess as jest.Mock).mockResolvedValueOnce({ allowed: false, isPrivate: true, reason: 'Access requires explicit patient consent.' });
-    await expect(NutritionAccess.forAnimal('a1', { userId: 'vet', role: 'veterinarian' })).rejects.toThrow(/consent/);
+    await expect(NutritionAccess.forAnimal('a1', { userId: 'vet', role: 'veterinarian' })).rejects.toMatchObject({ errorCode: 'HOSPITAL_DATA_ISOLATED', message: expect.stringMatching(/consent/) });
   });
 
   it('admin passes; a missing or inactive animal is "not found"', async () => {

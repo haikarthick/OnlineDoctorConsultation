@@ -42,16 +42,6 @@ const mockBlockedSlot = {
   createdAt: new Date(),
 };
 
-const mockHoliday = {
-  id: 'hol-1',
-  hospitalId: null,
-  holidayDate: '2099-12-25',
-  name: 'Christmas',
-  holidayType: 'public',
-  isFullDay: true,
-  createdBy: 'admin-1',
-  createdAt: new Date(),
-};
 
 describe('ScheduleService', () => {
   beforeEach(() => {
@@ -125,11 +115,9 @@ describe('ScheduleService', () => {
   describe('getAvailability', () => {
     it('should return availability for a date', async () => {
       (database.query as jest.Mock)
-        .mockResolvedValueOnce({ rows: [] })                     // 1. holiday check
         .mockResolvedValueOnce({ rows: [] })                     // 2. override check
         .mockResolvedValueOnce({ rows: [{ startTime: '09:00', endTime: '17:00', slotDuration: 30 }] })  // 3. schedule
         .mockResolvedValueOnce({ rows: [] })                     // 4. blocked slots
-        .mockResolvedValueOnce({ rows: [] })                     // 5. partial holidays
         .mockResolvedValueOnce({ rows: [] });                    // 6. existing bookings
 
       const result = await ScheduleService.getAvailability('vet-1', '2099-06-16'); // a Monday
@@ -220,43 +208,24 @@ describe('ScheduleService', () => {
     });
   });
 
-  // ─── Holidays ─────────────────────
-  describe('createHoliday', () => {
-    it('should create a holiday', async () => {
-      (database.query as jest.Mock).mockResolvedValue({ rows: [mockHoliday] });
-
-      const result = await ScheduleService.createHoliday({
-        holidayDate: '2099-12-25',
-        name: 'Christmas',
-        holidayType: 'public',
-        isFullDay: true,
-      }, 'admin-1');
-
-      expect(result.name).toBe('Christmas');
-    });
-  });
-
-  describe('listHolidays', () => {
-    it('should list holidays', async () => {
-      (database.query as jest.Mock).mockResolvedValue({ rows: [mockHoliday] });
-
-      const result = await ScheduleService.listHolidays();
-      expect(result).toHaveLength(1);
+  // ─── A doctor's own day off (there is no platform holiday) ───
+  describe('assertVetAvailable', () => {
+    it('allows a free day', async () => {
+      (database.query as jest.Mock).mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({ rows: [] });
+      await expect(ScheduleService.assertVetAvailable('vet-1', '2099-06-16', '10:00', '10:30')).resolves.toBeUndefined();
     });
 
-    it('should filter by year', async () => {
-      (database.query as jest.Mock).mockResolvedValue({ rows: [mockHoliday] });
-
-      await ScheduleService.listHolidays({ year: 2099 });
-      expect(database.query).toHaveBeenCalled();
+    it("refuses the doctor's day off in plain words", async () => {
+      (database.query as jest.Mock).mockResolvedValueOnce({ rows: [{ ok: 1 }] });
+      await expect(ScheduleService.assertVetAvailable('vet-1', '2099-06-16', '10:00', '10:30')).rejects.toThrow('not available on that day');
     });
-  });
 
-  describe('deleteHoliday', () => {
-    it('should delete a holiday', async () => {
-      (database.query as jest.Mock).mockResolvedValue({ rows: [{ id: 'hol-1' }] });
-
-      await expect(ScheduleService.deleteHoliday('hol-1')).resolves.not.toThrow();
+    it('refuses an overlap with blocked time, and allows the slot that starts when the block ends', async () => {
+      const block = { rows: [{ startTime: '12:00', endTime: '13:00' }] };
+      (database.query as jest.Mock).mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce(block);
+      await expect(ScheduleService.assertVetAvailable('vet-1', '2099-06-16', '12:30', '13:00')).rejects.toThrow('not available at that time');
+      (database.query as jest.Mock).mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce(block);
+      await expect(ScheduleService.assertVetAvailable('vet-1', '2099-06-16', '13:00', '13:30')).resolves.toBeUndefined();
     });
   });
 
@@ -265,7 +234,6 @@ describe('ScheduleService', () => {
     it('should return monthly availability summary', async () => {
       (database.query as jest.Mock)
         .mockResolvedValueOnce({ rows: [] })                     // listDateOverrides
-        .mockResolvedValueOnce({ rows: [] })                     // listHolidays
         .mockResolvedValueOnce({ rows: [mockSchedule] });        // getSchedules
 
       const result = await ScheduleService.getMonthlyAvailabilitySummary('vet-1', 2099, 6);

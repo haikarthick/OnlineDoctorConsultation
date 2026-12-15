@@ -1,5 +1,22 @@
 {
   "common": {
+    "referred": "रेफ़र किया गया",
+    "no_show": "नहीं आए",
+    "payment_pending": "भुगतान बाकी",
+    "payment_expired": "भुगतान का समय समाप्त",
+    "draft": "मसौदा",
+    "archived": "संग्रहित",
+    "waiting": "प्रतीक्षा में",
+    "paused": "रुका हुआ",
+    "ended": "समाप्त",
+    "failed": "असफल",
+    "valid": "मान्य",
+    "revoked": "रद्द किया गया",
+    "expired": "अवधि समाप्त",
+    "administered": "दिया गया",
+    "overdue": "समय निकल गया",
+    "skipped": "छोड़ा गया",
+    "waived": "ज़रूरी नहीं",
     "loading": "लोड हो रहा है...",
     "cancel": "रद्द करें",
     "save": "सहेजें",
@@ -223,7 +240,9 @@
     "groomingEarnings": "ग्रूमिंग कमाई",
     "groomingApply": "अपना व्यवसाय सूचीबद्ध करें",
     "groomingSchedule": "कार्य समय",
-    "payables": "देय राशि"
+    "payables": "देय राशि",
+    "doctorHolidays": "डॉक्टर की छुट्टियाँ",
+    "farmAdvice": "फ़ार्म सलाह और नियम"
   },
   "languageSwitcher": {
     "label": "भाषा",
@@ -292,5 +311,14 @@
     "passwordReset": "पासवर्ड रीसेट",
     "staffInvite": "स्टाफ आमंत्रण",
     "saved": "टेम्पलेट सफलतापूर्वक सहेजा गया"
+  },
+  "pwa": {
+    "updateTitle": "अपडेट उपलब्ध है",
+    "updateText": "waytovet का नया संस्करण तैयार है।",
+    "later": "बाद में",
+    "updateNow": "अभी अपडेट करें",
+    "installTitle": "waytovet इंस्टॉल करें",
+    "installText": "जल्दी खोलने के लिए इसे होम स्क्रीन पर जोड़ें।",
+    "install": "इंस्टॉल करें"
   }
 }

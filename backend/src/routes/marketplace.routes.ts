@@ -1,5 +1,5 @@
 import { Router, Request, Response, NextFunction } from 'express';
-import { requireAnimal, requireRecordAccess, requireFarmRecord, requireFarm } from '../middleware/recordAccess';
+import { requireAnimal, requireRecordAccess, requireFarmRecord, requireFarm, requireBodyFarm } from '../middleware/recordAccess';
 import { timingSafeEqual } from 'crypto';
 import { authMiddleware, roleMiddleware, validateBody } from '../middleware/auth';
 import { asyncHandler } from '../utils/errorHandler';
@@ -30,7 +30,7 @@ const router = Router();
 router.get('/marketplace/dashboard', authMiddleware, asyncHandler((req: Request, res: Response) => Tier4Controller.getMarketplaceDashboard(req, res)));
 router.get('/marketplace/listings', authMiddleware, asyncHandler((req: Request, res: Response) => Tier4Controller.listMarketplaceListings(req, res)));
 router.get('/marketplace/listings/:id', authMiddleware, asyncHandler((req: Request, res: Response) => Tier4Controller.getMarketplaceListing(req, res)));
-router.post('/marketplace/listings', authMiddleware, validateBody(createMarketplaceListingSchema), asyncHandler(async (req: Request, res: Response) => {
+router.post('/marketplace/listings', authMiddleware, requireBodyFarm(), validateBody(createMarketplaceListingSchema), asyncHandler(async (req: Request, res: Response) => {
   res.on('finish', () => { if (res.statusCode < 300) { emitRoleRefresh('admin', 'marketplace') } })
   await Tier4Controller.createMarketplaceListing(req, res)
 }));
@@ -105,7 +105,7 @@ router.get('/enterprises/:enterpriseId/sustainability/carbon-footprint', authMid
 // ─── Client Portal & Wellness ───────────────────────
 router.get('/wellness/dashboard', authMiddleware, asyncHandler((req: Request, res: Response) => Tier4Controller.getWellnessDashboard(req, res)));
 router.get('/wellness/scorecards', authMiddleware, asyncHandler((req: Request, res: Response) => Tier4Controller.listWellnessScorecards(req, res)));
-router.post('/wellness/scorecards', authMiddleware, requireAnimal('body:animalId'), validateBody(createWellnessScorecardSchema), asyncHandler((req: Request, res: Response) => Tier4Controller.createWellnessScorecard(req, res)));
+router.post('/wellness/scorecards', authMiddleware, requireAnimal('body:animalId'), requireBodyFarm(), validateBody(createWellnessScorecardSchema), asyncHandler((req: Request, res: Response) => Tier4Controller.createWellnessScorecard(req, res)));
 router.get('/wellness/reminders', authMiddleware, asyncHandler((req: Request, res: Response) => Tier4Controller.listWellnessReminders(req, res)));
 router.post('/wellness/reminders', authMiddleware, requireAnimal('body:animalId'), validateBody(createWellnessReminderSchema), asyncHandler((req: Request, res: Response) => Tier4Controller.createWellnessReminder(req, res)));
 router.patch('/wellness/reminders/:id/complete', authMiddleware, requireRecordAccess('wellness_reminders'), asyncHandler((req: Request, res: Response) => Tier4Controller.completeReminder(req, res)));

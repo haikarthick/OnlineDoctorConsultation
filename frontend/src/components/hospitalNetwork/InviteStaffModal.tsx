@@ -1,5 +1,6 @@
 import React from 'react'
 import { NetworkHospital } from './hospitalNetworksShared'
+import { useFormErrors, FormField, required, email, chosen, type FormSchema } from '../../forms'
 
 export interface InviteStaffFormState { email: string; name: string; position: string; hospitalId: string }
 
@@ -22,6 +23,13 @@ const InviteStaffModal: React.FC<InviteStaffModalProps> = ({
   inviteStaffLoading, inviteStaffSuccess, inviteStaffError, inviteLink,
   onClose, onSendInvite, t,
 }) => {
+  const emailLabel = t('hospitalStaff.inviteeEmail')
+  const posLabel = t('hospitalStaff.staffPosition')
+  const schema: FormSchema = {
+    email: { label: emailLabel, rules: [required(emailLabel), email] },
+    position: { label: posLabel, rules: [chosen(posLabel)] },
+  }
+  const form = useFormErrors(schema, { email: inviteStaffForm.email, position: inviteStaffForm.position })
   return (
     <div className="hn-modal-overlay" onClick={onClose}>
       <div className="hn-modal" onClick={e => e.stopPropagation()}>
@@ -40,7 +48,7 @@ const InviteStaffModal: React.FC<InviteStaffModalProps> = ({
                 <div className="si-bab2d193">
                   <input readOnly value={inviteLink} className="si-444032bb" />
                   <button type="button" className="si-69f59685"
-                    onClick={() => { navigator.clipboard.writeText(inviteLink) }}>Copy</button>
+                    onClick={() => { navigator.clipboard.writeText(inviteLink) }}>{t('hospitalNetworks.mf.copy')}</button>
                 </div>
               </div>
             )}
@@ -56,11 +64,12 @@ const InviteStaffModal: React.FC<InviteStaffModalProps> = ({
             </p>
             <div className="module-form">
               <div className="module-form-row">
-                <div className="module-form-group">
-                  <label className="module-label">{t('hospitalStaff.inviteeEmail')} *</label>
-                  <input type="email" className="module-input" value={inviteStaffForm.email}
-                    onChange={e => setInviteStaffForm(f => ({ ...f, email: e.target.value }))} />
-                </div>
+                <FormField form={form} name="email" groupClass="module-form-group" labelClassName="module-label" label={emailLabel} required>
+                  {p => (
+                    <input {...p} type="email" className="module-input" value={inviteStaffForm.email}
+                      onChange={e => setInviteStaffForm(f => ({ ...f, email: e.target.value }))} />
+                  )}
+                </FormField>
                 <div className="module-form-group">
                   <label className="module-label">{t('hospitalStaff.inviteeName')}</label>
                   <input type="text" className="module-input" value={inviteStaffForm.name}
@@ -68,28 +77,21 @@ const InviteStaffModal: React.FC<InviteStaffModalProps> = ({
                 </div>
               </div>
               <div className="module-form-row">
-                <div className="module-form-group">
-                  <label className="module-label">{t('hospitalStaff.staffPosition')} *</label>
-                  <select className="module-input" value={inviteStaffForm.position}
+                <FormField form={form} name="position" groupClass="module-form-group" labelClassName="module-label" label={posLabel} required>
+                  {p => (
+                  <select {...p} className="module-input" value={inviteStaffForm.position}
                     onChange={e => setInviteStaffForm(f => ({ ...f, position: e.target.value }))}>
-                    <option value="nurse">Nurse</option>
-                    <option value="technician">Technician</option>
-                    <option value="receptionist">Receptionist</option>
-                    <option value="lab_tech">Lab Technician</option>
-                    <option value="radiologist">Radiologist</option>
-                    <option value="anesthesiologist">Anesthesiologist</option>
-                    <option value="pharmacist">Pharmacist</option>
-                    <option value="intern">Intern</option>
-                    <option value="admin_staff">Admin Staff</option>
+                    {['nurse', 'technician', 'receptionist', 'lab_tech', 'radiologist', 'anesthesiologist', 'pharmacist', 'intern', 'admin_staff'].map(r => <option key={r} value={r}>{t(`hospitalNetworks.mf.staffRoles.${r}`)}</option>)}
                     {customNetworkRoles.length > 0 && (
-                      <optgroup label="── Custom Roles ──">
+                      <optgroup label={`── ${t('hospitalNetworks.mf.customRoles')} ──`}>
                         {customNetworkRoles.map(r => (
                           <option key={r.role_key} value={r.role_key}>{r.display_name}</option>
                         ))}
                       </optgroup>
                     )}
                   </select>
-                </div>
+                  )}
+                </FormField>
                 <div className="module-form-group">
                   <label className="module-label">{t('hospitalNetworks.detail.hospital')}</label>
                   <select className="module-input" value={inviteStaffForm.hospitalId}
@@ -99,8 +101,8 @@ const InviteStaffModal: React.FC<InviteStaffModalProps> = ({
                   </select>
                 </div>
               </div>
-              <button className="module-btn primary" disabled={inviteStaffLoading || !inviteStaffForm.email || !inviteStaffForm.position}
-                onClick={onSendInvite}>
+              <button className="module-btn primary" disabled={inviteStaffLoading}
+                onClick={() => { if (form.validate()) onSendInvite() }}>
                 {inviteStaffLoading ? t('common.saving') : t('hospitalStaff.sendInvite')}
               </button>
             </div>

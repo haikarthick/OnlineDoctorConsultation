@@ -41,5 +41,22 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'] },
       dependencies: ['auth-setup'],
     },
+
+    // Phones (FRM-021). Only the device spec runs here: it opens the public forms with a touch screen and a phone-sized
+    // viewport and checks that submitting them empty tells the person what to fix, above where the keyboard would be.
+    // Android Chrome is a Chromium emulation, so it runs everywhere. The iPhone project needs the WebKit engine
+    // (`npx playwright install webkit`); CI installs it and sets E2E_WEBKIT=1, a laptop without it skips the project.
+    {
+      name: 'android-chrome',
+      testMatch: /forms-device\.spec\.ts/,
+      use: { ...devices['Pixel 7'] },
+    },
+    ...(process.env.E2E_WEBKIT === '1'
+      ? [{
+          name: 'iphone-safari',
+          testMatch: /forms-device\.spec\.ts/,
+          use: { ...devices['iPhone 13'] },
+        }]
+      : []),
   ],
 })

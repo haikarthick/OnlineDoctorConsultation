@@ -1,6 +1,7 @@
 import database from '../../utils/database';
 import { NotFoundError, ForbiddenError, ValidationError, CodedError } from '../../utils/errors';
 import { resolveNetworkAccess } from '../../middleware/networkAccess';
+import { networkHospitalIdsSql } from './networkHospitals';
   // ─── Leave Management ───────────────────────────────────────
   export async function createLeaveRequest(data: {
     networkId: string; hospitalId?: string; userId: string;
@@ -10,7 +11,7 @@ import { resolveNetworkAccess } from '../../middleware/networkAccess';
       `SELECT id FROM hospital_network_members WHERE network_id = $1 AND user_id = $2 AND is_active = true AND (valid_until IS NULL OR valid_until > NOW())`,
       [data.networkId, data.userId]
     );
-    if (member.rows.length === 0) throw new ValidationError('Not a member of this network');
+    if (member.rows.length === 0) throw new ValidationError('Not a member of this network', undefined, 'HSP_NOT_IN_NETWORK');
 
     const result = await database.query(
       `INSERT INTO staff_leave_requests (network_id, hospital_id, user_id, leave_type, start_date, end_date, reason)
@@ -81,7 +82,7 @@ import { resolveNetworkAccess } from '../../middleware/networkAccess';
         ? [status, rejectionReason || null, requestId, networkId, userId]
         : [status, rejectionReason || null, requestId, networkId]
     );
-    if (result.rows.length === 0) throw new NotFoundError('Leave request');
+    if (result.rows.length === 0) throw new NotFoundError('Leave request', undefined, 'HSP_LEAVE_NOT_FOUND');
     return result.rows[0];
   }
 
@@ -99,7 +100,7 @@ import { resolveNetworkAccess } from '../../middleware/networkAccess';
     if (!access.allowed) throw new CodedError(403, 'HN_TRANSFER_FORBIDDEN', 'Your role in this network cannot move patients between hospitals. Ask a hospital director or the network admin.');
 
     const inNetwork = await database.query(
-      `SELECT hospital_id FROM hospital_network_hospitals WHERE network_id = $1 AND hospital_id = ANY($2::uuid[])`,
+      `SELECT wanted.hospital_id FROM unnest($2::uuid[]) AS wanted(hospital_id) WHERE wanted.hospital_id IN ${networkHospitalIdsSql('$1')}`,
       [data.networkId, [data.fromHospitalId, data.toHospitalId]]
     );
     const have = new Set(inNetwork.rows.map((r: any) => r.hospital_id));

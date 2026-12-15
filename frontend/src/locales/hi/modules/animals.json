@@ -193,7 +193,24 @@
     "csvHeaders": "आवश्यक: name, species. वैकल्पिक: breed, gender, animalClass, dateOfBirth, weight, color, microchipId, earTagId, breedingStatus (not_bred, bred, pregnant, not_pregnant), parity, lastBirthDate, avgDailyMilkLitres",
     "healthPassport": "स्वास्थ्य पासपोर्ट",
     "downloadPassport": "स्वास्थ्य पासपोर्ट डाउनलोड करें",
-    "generatingPassport": "उत्पन्न हो रहा है..."
+    "generatingPassport": "उत्पन्न हो रहा है...",
+    "importNeedsRows": "फ़ाइल में एक हेडर पंक्ति और उसके नीचे कम से कम एक पशु होना चाहिए।",
+    "importNeedsNames": "किसी पंक्ति में नाम नहीं है। देखें कि पहली पंक्ति में 'name' नाम का कॉलम है।",
+    "importInto": "इन पशुओं को यहाँ जोड़ें",
+    "importNoFarm": "मेरे अपने पशु (कोई फ़ार्म नहीं)",
+    "importAndMore": "…और {{count}} अन्य",
+    "importClear": "हटाएँ",
+    "importing": "आयात हो रहा है...",
+    "importCount": "{{count}} पशु आयात करें",
+    "importDone": "हो गया",
+    "importProblem": {
+      "IMPORT_REQUIRED": "{{label}}: नाम और प्रजाति दोनों लिखें।",
+      "IMPORT_NUMBER": "{{label}}: \"{{field}}\" एक संख्या होनी चाहिए (मिला: \"{{value}}\")।",
+      "IMPORT_DATE": "{{label}}: \"{{field}}\" बीती हुई असली तारीख होनी चाहिए, YYYY-MM-DD रूप में (मिला: \"{{value}}\")।",
+      "IMPORT_GENDER": "{{label}}: \"gender\" में male, female या unknown ही लिखें (मिला: \"{{value}}\")।",
+      "IMPORT_STATUS": "{{label}}: \"breedingStatus\" में not_bred, bred, pregnant या not_pregnant ही लिखें (मिला: \"{{value}}\")।",
+      "IMPORT_NOT_SAVED": "{{label}}: सेव नहीं हुआ। इस पंक्ति को जाँचें और फिर से आयात करें।"
+    }
   },
   "animalGroups": {
     "pageTitle": "🐾 पशु समूह",

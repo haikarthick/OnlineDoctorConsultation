@@ -4,6 +4,7 @@ import apiService from '../../services/api'
 import { BottomSheet } from '../mobile/BottomSheet'
 import { ChipSelect } from '../mobile/ChipSelect'
 import { codedMessage } from '../../utils/codedMessage'
+import { useFormErrors, FormField, required, numberBetween, positiveNumber, type FormSchema } from '../../forms'
 import '../mobile/ownerTools.css'
 
 export interface GroomingServiceRow {
@@ -43,9 +44,21 @@ export function EditServiceSheet({ providerId, service, onClose, onSaved }: Prop
     setRule(service.paymentRule === 'deposit' ? 'deposit' : 'full'); setDeposit(service.depositAmount != null ? String(service.depositAmount) : ''); setPaused(!!service.isPaused); setError('')
   }, [service])
 
-  const valid = name.trim().length > 0 && Number(price) >= 0 && price !== '' && Number(minutes) > 0 && (rule === 'full' || Number(deposit) > 0)
+  const nameLabel = t('grooming.serviceName')
+  const priceLabel = t('grooming.price')
+  const minutesLabel = t('grooming.durationMin')
+  const taxLabel = t('grooming.taxPercent')
+  const depositLabel = t('groomingConsole.depositAmount')
+  const schema: FormSchema = {
+    name: { label: nameLabel, rules: [required(nameLabel)] },
+    price: { label: priceLabel, rules: [required(priceLabel), numberBetween(priceLabel, 0, 10000000)] },
+    minutes: { label: minutesLabel, rules: [required(minutesLabel), numberBetween(minutesLabel, 1, 1440)] },
+    tax: { label: taxLabel, rules: [numberBetween(taxLabel, 0, 100)] },
+    deposit: { label: depositLabel, rules: [(v, all) => (all.rule === 'deposit' ? (required(depositLabel)(v, all) ?? positiveNumber(depositLabel)(v, all)) : null)] },
+  }
+  const form = useFormErrors(schema, { name, price, minutes, tax, deposit, rule })
   const save = async () => {
-    if (!service || busy || !valid) return
+    if (!service || busy || !form.validate()) return
     setBusy(true); setError('')
     try {
       await apiService.updateGroomingService(providerId, service.id, {
@@ -60,25 +73,25 @@ export function EditServiceSheet({ providerId, service, onClose, onSaved }: Prop
   return (
     <BottomSheet open={!!service} title={t('groomingConsole.editTitle')} onClose={onClose}>
       <div className="ot-form">
-        <label>{t('grooming.serviceName')}
-          <input value={name} maxLength={200} onChange={e => setName(e.target.value)} />
-        </label>
-        <label>{t('grooming.price')}
-          <input type="number" inputMode="decimal" min={0} value={price} onChange={e => setPrice(e.target.value)} />
-        </label>
-        <label>{t('grooming.durationMin')}
-          <input type="number" inputMode="numeric" min={1} max={1440} value={minutes} onChange={e => setMinutes(e.target.value)} />
-        </label>
-        <label>{t('grooming.taxPercent')}
-          <input type="number" inputMode="decimal" min={0} max={100} value={tax} onChange={e => setTax(e.target.value)} />
-        </label>
+        <FormField form={form} name="name" label={nameLabel} required>
+          {p => <input {...p} value={name} maxLength={200} onChange={e => setName(e.target.value)} />}
+        </FormField>
+        <FormField form={form} name="price" label={priceLabel} required>
+          {p => <input {...p} type="number" inputMode="decimal" min={0} value={price} onChange={e => setPrice(e.target.value)} />}
+        </FormField>
+        <FormField form={form} name="minutes" label={minutesLabel} required>
+          {p => <input {...p} type="number" inputMode="numeric" min={1} max={1440} value={minutes} onChange={e => setMinutes(e.target.value)} />}
+        </FormField>
+        <FormField form={form} name="tax" label={taxLabel} optional>
+          {p => <input {...p} type="number" inputMode="decimal" min={0} max={100} value={tax} onChange={e => setTax(e.target.value)} />}
+        </FormField>
         <ChipSelect<'full' | 'deposit'> label={t('grooming.paymentRule')} value={rule} onChange={setRule} variant="segmented" options={[
           { value: 'full', label: t('grooming.payFull') }, { value: 'deposit', label: t('grooming.payDeposit') },
         ]} />
         {rule === 'deposit' && (
-          <label>{t('groomingConsole.depositAmount')}
-            <input type="number" inputMode="decimal" min={0} value={deposit} onChange={e => setDeposit(e.target.value)} />
-          </label>
+          <FormField form={form} name="deposit" label={depositLabel} required>
+            {p => <input {...p} type="number" inputMode="decimal" min={0} value={deposit} onChange={e => setDeposit(e.target.value)} />}
+          </FormField>
         )}
         <label className="ot-check">
           <input type="checkbox" checked={paused} onChange={e => setPaused(e.target.checked)} />
@@ -88,7 +101,7 @@ export function EditServiceSheet({ providerId, service, onClose, onSaved }: Prop
         {error && <div className="ot-error" role="alert">{error}</div>}
         <div className="ot-actions">
           <button type="button" className="module-btn" onClick={onClose}>{t('common.cancel')}</button>
-          <button type="button" className="module-btn primary" disabled={busy || !valid} onClick={save}>{t('groomingConsole.save')}</button>
+          <button type="button" className="module-btn primary" disabled={busy} onClick={save}>{t('groomingConsole.save')}</button>
         </div>
       </div>
     </BottomSheet>

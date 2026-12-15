@@ -2,6 +2,7 @@ import React from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChatMessage } from '../../types'
 import { formatDuration } from './consultationRoomShared'
+import { businessToday } from '../../utils/businessDate'
 
 interface EndedSessionViewProps {
   isCompleted: boolean
@@ -47,7 +48,7 @@ const EndedSessionView: React.FC<EndedSessionViewProps> = ({
             <p className="si-c338391d">🎬 {t('consultationRoom.recordingAvailable')}</p>
             <video src={recordingUrl} controls className="si-a7540650" />
             <br />
-            <a href={recordingUrl} download={`consultation-${conId}-${new Date().toISOString().slice(0, 10)}.webm`}
+            <a href={recordingUrl} download={`consultation-${conId}-${businessToday()}.webm`}
               className="btn btn-outline si-315b6ed5">
               ⬇️ {t('consultationRoom.downloadRecording')}
             </a>

@@ -1,6 +1,7 @@
 import React from 'react'
+import { useTranslation } from 'react-i18next'
 import MapView from '../MapView'
-import { Enterprise, ENTERPRISE_TYPE_LABELS } from '../../types'
+import { Enterprise } from '../../types'
 import { typeIcon } from './enterpriseShared'
 
 // ─── Enterprise locations map overview (toggled from the page header) ───
@@ -8,14 +9,15 @@ export const EnterpriseMapOverview: React.FC<{
   enterprises: Enterprise[]
   selectedEnterprise: Enterprise | null
 }> = ({ enterprises, selectedEnterprise }) => {
+  const { t } = useTranslation()
   const withCoords = enterprises.filter(e => e.gpsLatitude && e.gpsLongitude)
 
   return (
     <div className="si-a87c8813">
       <div className="si-5214c8b8">
-        <h3 className="si-44087c4b">🗺️ Enterprise Locations</h3>
+        <h3 className="si-44087c4b">{t('enterpriseManagement.map.title')}</h3>
         <p className="si-29492778">
-          {withCoords.length} of {enterprises.length} enterprises have GPS coordinates
+          {t('enterpriseManagement.map.count', { have: withCoords.length, total: enterprises.length })}
         </p>
       </div>
       <MapView
@@ -29,10 +31,10 @@ export const EnterpriseMapOverview: React.FC<{
           popup: (
             <div>
               <strong>{typeIcon(ent.enterpriseType)} {ent.name}</strong><br />
-              <span className="si-756a9f21">{ENTERPRISE_TYPE_LABELS[ent.enterpriseType] || ent.enterpriseType}</span><br />
+              <span className="si-756a9f21">{t(`enterpriseManagement.types.${ent.enterpriseType}`, { defaultValue: ent.enterpriseType })}</span><br />
               {ent.city && <span className="si-756a9f21">{ent.city}{ent.state ? `, ${ent.state}` : ''}</span>}
               <div className="si-692258ce">
-                👥 {ent.memberCount || 0} members · 🐾 {ent.animalCount || 0} animals
+                👥 {ent.memberCount || 0} {t('enterpriseManagement.members')} · 🐾 {ent.animalCount || 0} {t('enterpriseManagement.animals')}
               </div>
             </div>
           ),

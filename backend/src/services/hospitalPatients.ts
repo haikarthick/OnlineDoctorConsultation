@@ -1,0 +1,100 @@
+import database from '../utils/database';
+import { CodedError } from '../utils/errors';
+import { liveBookingSql, grantingConsultationSql } from './vetClientRule';
+
+/**
+ * WHO IS A HOSPITAL'S PATIENT - one rule for the desk search, check-in, cases, admissions and desk referrals.
+ *
+ * A hospital works only on animals it already has a real link to. Knowing an animal's id is not a link. The links are:
+ *   1. the hospital registered the animal itself (walk-in)           - hospital_patients
+ *   2. a live appointment with one of the hospital's doctors         - bookings / consultations
+ *   3. the owner accepted the hospital's network enrolment           - animal_care_contexts
+ *   4. the owner gave the hospital (or its network) view consent     - patient_data_consent
+ * `hospital` and `animal` are SQL expressions (a parameter such as $1, or a column) - never user input.
+ */
+export const hospitalNetworkSql = (hospital: string): string =>
+  `(SELECT COALESCE(hh.branch_network_id, (SELECT j.network_id FROM hospital_network_hospitals j WHERE j.hospital_id = hh.id AND j.is_active = true LIMIT 1))
+      FROM vet_hospitals hh WHERE hh.id = ${hospital})`;
+
+export const hospitalPatientSql = (hospital: string, animal: string): string => `(
+  EXISTS (SELECT 1 FROM hospital_patients hp WHERE hp.hospital_id = ${hospital} AND hp.animal_id = ${animal})
+  OR EXISTS (SELECT 1 FROM bookings hb WHERE hb.animal_id = ${animal} AND ${liveBookingSql('hb')}
+       AND (hb.hospital_id = ${hospital} OR hb.veterinarian_id IN (SELECT hd.doctor_id FROM hospital_doctors hd WHERE hd.hospital_id = ${hospital} AND hd.is_active = true)))
+  OR EXISTS (SELECT 1 FROM consultations hc WHERE hc.animal_id = ${animal} AND ${grantingConsultationSql('hc')}
+       AND hc.veterinarian_id IN (SELECT hd.doctor_id FROM hospital_doctors hd WHERE hd.hospital_id = ${hospital} AND hd.is_active = true))
+  OR EXISTS (SELECT 1 FROM animal_care_contexts acc WHERE acc.animal_id = ${animal} AND acc.is_active = true AND acc.enrollment_status = 'active'
+       AND (acc.hospital_id = ${hospital} OR acc.network_id = ${hospitalNetworkSql(hospital)}))
+  OR EXISTS (SELECT 1 FROM patient_data_consent pc WHERE pc.animal_id = ${animal} AND pc.is_active = true AND pc.revoked_at IS NULL
+       AND pc.allow_view = true AND (pc.valid_until IS NULL OR pc.valid_until > NOW())
+       AND (pc.granted_to_hospital_id = ${hospital} OR pc.granted_to_network_id = ${hospitalNetworkSql(hospital)}))
+)`;
+
+export const NOT_PATIENT_MESSAGE =
+  "This animal is not a patient of this hospital, so nothing was saved. Register the animal as a walk-in first, or ask the owner to book an appointment or share the animal's records with the hospital.";
+export const NOT_YOUR_HOSPITAL_RECORD_MESSAGE =
+  'That booking, visit or case does not belong to this hospital, so nothing was saved. Choose one from this hospital\'s own list.';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const isUuid = (v: unknown): v is string => typeof v === 'string' && UUID.test(v);
+
+/** Remember that this hospital registered this animal itself (a walk-in), so it stays the hospital's patient. */
+export async function recordHospitalPatient(hospitalId: string, animalId: string, userId: string | null, source = 'walk_in'): Promise<void> {
+  await database.query(
+    `INSERT INTO hospital_patients (hospital_id, animal_id, source, added_by) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`,
+    [hospitalId, animalId, source, userId]
+  );
+}
+
+export interface DeskSubject {
+  animalId?: string | null; ownerId?: string | null; bookingId?: string | null; queueEntryId?: string | null; caseId?: string | null;
+}
+
+/**
+ * Everything a desk action names must belong with THIS hospital. Returns the owner the server decided on: the animal's
+ * own owner (a different owner id in the request is ignored, not trusted).
+ */
+export async function assertHospitalSubject(hospitalId: string, s: DeskSubject): Promise<{ ownerId: string | null }> {
+  const refuse = (code: string, message: string): never => { throw new CodedError(403, code, message); };
+  for (const v of [s.animalId, s.ownerId, s.bookingId, s.queueEntryId, s.caseId]) {
+    if (v !== undefined && v !== null && v !== '' && !isUuid(v)) refuse('HOSP_NOT_PATIENT', NOT_PATIENT_MESSAGE);
+  }
+  let ownerId: string | null = s.ownerId || null;
+  if (s.animalId) {
+    const a = await database.query(
+      `SELECT a.owner_id FROM animals a WHERE a.id = $2 AND ${hospitalPatientSql('$1', 'a.id')}`, [hospitalId, s.animalId]
+    );
+    if (!a.rows[0]) refuse('HOSP_NOT_PATIENT', NOT_PATIENT_MESSAGE);
+    ownerId = a.rows[0].owner_id;
+  } else if (ownerId) {
+    // An owner with no animal named: only someone who already owns one of this hospital's patients.
+    const o = await database.query(
+      `SELECT 1 FROM animals a WHERE a.owner_id = $2 AND ${hospitalPatientSql('$1', 'a.id')} LIMIT 1`, [hospitalId, ownerId]
+    );
+    if (!o.rows[0]) refuse('HOSP_NOT_PATIENT', NOT_PATIENT_MESSAGE);
+  }
+  if (s.bookingId) {
+    const b = await database.query(
+      `SELECT 1 FROM bookings b WHERE b.id = $2 AND (b.hospital_id = $1
+          OR b.veterinarian_id IN (SELECT hd.doctor_id FROM hospital_doctors hd WHERE hd.hospital_id = $1 AND hd.is_active = true))`,
+      [hospitalId, s.bookingId]
+    );
+    if (!b.rows[0]) refuse('HOSP_RECORD_NOT_HERS', NOT_YOUR_HOSPITAL_RECORD_MESSAGE);
+  }
+  for (const [table, id] of [['appointment_queue', s.queueEntryId], ['workflow_cases', s.caseId]] as const) {
+    if (!id) continue;
+    const r = await database.query(`SELECT 1 FROM ${table} WHERE id = $2 AND hospital_id = $1`, [hospitalId, id]);
+    if (!r.rows[0]) refuse('HOSP_RECORD_NOT_HERS', NOT_YOUR_HOSPITAL_RECORD_MESSAGE);
+  }
+  return { ownerId };
+}
+
+/** The hospitals this person works for (owner, active doctor, staff, or member of its network). Used when no hospital is chosen. */
+export async function hospitalIdsOfPerson(userId: string): Promise<string[]> {
+  const r = await database.query(
+    `SELECT h.id FROM vet_hospitals h WHERE h.is_active IS NOT FALSE AND (h.owner_id = $1
+        OR EXISTS (SELECT 1 FROM hospital_doctors d WHERE d.hospital_id = h.id AND d.doctor_id = $1 AND d.is_active = true)
+        OR EXISTS (SELECT 1 FROM staff_positions s WHERE s.hospital_id = h.id AND s.user_id = $1 AND s.is_active = true))`,
+    [userId]
+  );
+  return r.rows.map((x: any) => x.id);
+}

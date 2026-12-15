@@ -8,7 +8,10 @@ import PrescriptionPrintView, { PrescriptionPrintData, PrescriptionTemplate } fr
 import '../../styles/modules.css'
 import { useAutoRefresh } from '../../hooks/useAutoRefresh'
 
-import { userMessage } from '../../utils/userMessage'
+import { userMessage, serverErrorCode } from '../../utils/userMessage'
+import { BottomSheet } from '../../components/mobile/BottomSheet'
+import { RxLineWithdrawal, type RxLineWithdrawalData } from '../../components/prescription/RxLineWithdrawal'
+import { DateQuick, localIsoDate } from '../../components/mobile/DateQuick'
 interface PrescriptionsProps {
   onNavigate: (path: string) => void
 }
@@ -24,6 +27,7 @@ interface PrescriptionItem {
   animalGender?: string
   animalClass?: string
   medications: { name: string; dosage: string; frequency: string; duration: string; route?: string; instructions?: string }[]
+  withdrawalLines?: RxLineWithdrawalData[]
   instructions?: string
   validUntil?: string
   isActive: boolean
@@ -95,17 +99,27 @@ const Prescriptions: React.FC<PrescriptionsProps> = ({ onNavigate }) => {
     setFiltered(result)
   }, [prescriptions, searchTerm, statusFilter])
 
-  const handleDeactivate = async (id: string) => {
-    if (!window.confirm(t('prescriptions.confirmDeactivate'))) return
+  // WDR-019: a cancel does not erase doses already given - the server asks "last dose on" first and the sheet below answers it
+  const [askLastDose, setAskLastDose] = useState<string | null>(null)
+  const [lastDose, setLastDose] = useState(localIsoDate())
+
+  const cancelPrescription = async (id: string, body?: { lastDoseOn?: string | null; noDoseGiven?: boolean }) => {
     try {
       setDeactivating(id)
-      await apiService.deactivatePrescription(id)
+      await apiService.deactivatePrescription(id, body)
       setPrescriptions(prev => prev.map(rx => rx.id === id ? { ...rx, isActive: false } : rx))
+      setAskLastDose(null)
     } catch (err: any) {
-      setError(userMessage(err, 'prescriptions.failedToDeactivate'))
+      if (serverErrorCode(err) === 'WD_CANCEL_ASK_LAST_DOSE') { setLastDose(localIsoDate()); setAskLastDose(id) }
+      else setError(userMessage(err, 'prescriptions.failedToDeactivate'))
     } finally {
       setDeactivating(null)
     }
+  }
+
+  const handleDeactivate = async (id: string) => {
+    if (!window.confirm(t('prescriptions.confirmDeactivate'))) return
+    await cancelPrescription(id)
   }
 
   const handlePrint = async (rx: PrescriptionItem) => {
@@ -147,13 +161,14 @@ const Prescriptions: React.FC<PrescriptionsProps> = ({ onNavigate }) => {
         diagnosis: rxData?.diagnosis || rx.diagnosis,
         chiefComplaints: rxData?.chiefComplaints,
         instructions: rxData?.instructions || rx.instructions,
-        medications: (rxData?.medications || rx.medications).map((m: any) => ({
+        medications: (rxData?.medications || rx.medications).map((m: any, idx: number) => ({
           name: m.name,
           dosage: m.dosage,
           frequency: m.frequency,
           duration: m.duration,
           route: m.route,
           instructions: m.instructions,
+          withdrawal: (rxData?.withdrawalLines || rx.withdrawalLines || [])[idx],
         })),
         isNetworkCoordinated: rx.isNetworkCoordinated,
         pharmacyName: rx.pharmacyName,
@@ -189,6 +204,14 @@ const Prescriptions: React.FC<PrescriptionsProps> = ({ onNavigate }) => {
           onClose={() => { setPrintData(null); setPrintTemplate(null) }}
         />
       )}
+
+      <BottomSheet open={!!askLastDose} title={t('withdrawal.cancelTitle')} onClose={() => setAskLastDose(null)}>
+        <p className="wd-hint">{t('serverMessages.WD_CANCEL_ASK_LAST_DOSE')}</p>
+        <DateQuick label={t('withdrawal.lastDoseOn')} value={lastDose} onChange={setLastDose} />
+        <button type="button" className="btn btn-primary nutri-wide-btn" disabled={!!deactivating} onClick={() => askLastDose && void cancelPrescription(askLastDose, { lastDoseOn: lastDose })}>{t('withdrawal.cancelWithDate')}</button>
+        <button type="button" className="btn btn-outline nutri-wide-btn" disabled={!!deactivating} onClick={() => askLastDose && void cancelPrescription(askLastDose, { noDoseGiven: true })}>{t('withdrawal.cancelNoDose')}</button>
+        <button type="button" className="btn btn-secondary nutri-wide-btn" onClick={() => setAskLastDose(null)}>{t('withdrawal.cancelBack')}</button>
+      </BottomSheet>
 
       <div className="module-header">
         <div>
@@ -345,6 +368,7 @@ const Prescriptions: React.FC<PrescriptionsProps> = ({ onNavigate }) => {
                       <strong>{med.name}</strong> - {med.dosage} • {med.frequency}
                       {med.duration && ` • ${med.duration}`}
                       {med.instructions && <span className="si-23033f05"> ({med.instructions})</span>}
+                      <RxLineWithdrawal w={rx.withdrawalLines?.[i]} />
                     </div>
                   ))}
                 </div>

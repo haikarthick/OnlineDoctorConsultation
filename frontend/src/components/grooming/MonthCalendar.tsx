@@ -13,7 +13,7 @@ interface Props {
   onPick: (isoDate: string) => void
 }
 
-interface DayInfo { date: string; hasAvailability: boolean; closedReason?: string }
+interface DayInfo { date: string; hasAvailability: boolean; closedReason?: string; closedCode?: string }
 
 const todayIso = () => { const d = new Date(); return isoDay(d.getFullYear(), d.getMonth() + 1, d.getDate()) }
 
@@ -67,7 +67,7 @@ export function MonthCalendar({ providerId, serviceId, value, onPick }: Props) {
           return (
             <button key={iso} type="button" role="gridcell" disabled={disabled} aria-pressed={value === iso}
               className={`gm-day is-${state}${value === iso ? ' is-selected' : ''}`}
-              title={state === 'full' ? (days[iso]?.closedReason || t('groomingCalendar.full')) : undefined}
+              title={state === 'full' ? (days[iso]?.closedCode ? t(`serverMessages.${days[iso].closedCode}`) : days[iso]?.closedReason || t('groomingCalendar.full')) : undefined}
               onClick={() => onPick(iso)}>{d}</button>
           )
         })}

@@ -28,7 +28,8 @@ const FloatingLanguageSelector: React.FC = () => {
   }
 
   // Authenticated users have the language switcher in the sidebar
-  if (user) return null
+  // The public batch page has no sidebar, so a signed-in person needs the button there too.
+  if (user && !location.pathname.startsWith('/b/')) return null
   // Home page has its own embedded language switcher in the nav bar
   if (location.pathname === '/') return null
 

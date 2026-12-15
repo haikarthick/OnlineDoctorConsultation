@@ -4,7 +4,15 @@ import logger from '../../utils/logger';
 import type { PatientConsent, PatientConsentDTO } from './types';
 import { mapConsentRow } from './rowMappersAndDeactivate';
   // ─── Patient Consent ──────────────────────────────────────────
-  export async function createConsent(data: PatientConsentDTO, ownerId: string): Promise<PatientConsent> {
+  export const CONSENT_NOT_YOURS_MESSAGE =
+    "Only the animal's owner can share its records, so nothing was shared. Open this page from your own animals, or ask the owner to share them.";
+
+  export async function createConsent(data: PatientConsentDTO, callerId: string, callerIsAdmin = false): Promise<PatientConsent> {
+    // Consent opens an animal's records, so only its owner (or an admin, for the owner) may give it. It is always stored
+    // under the real owner's name: that is what the access rules trust.
+    const animal = await database.query('SELECT owner_id FROM animals WHERE id = $1', [data.animalId]);
+    const ownerId: string | undefined = animal.rows[0]?.owner_id;
+    if (!ownerId || (ownerId !== callerId && !callerIsAdmin)) throw new ForbiddenError(CONSENT_NOT_YOURS_MESSAGE, 'CONSENT_NOT_YOURS');
     try {
       const result = await database.query(
         `INSERT INTO patient_data_consent
@@ -69,7 +77,7 @@ import { mapConsentRow } from './rowMappersAndDeactivate';
       [consentId, ownerId, reason]
     );
     if (result.rowCount === 0) {
-      throw new ForbiddenError('Consent not found or you do not own it');
+      throw new ForbiddenError('Consent not found or you do not own it', 'CONSENT_NOT_YOURS');
     }
   }
 

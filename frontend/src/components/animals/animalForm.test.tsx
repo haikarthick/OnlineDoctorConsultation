@@ -145,7 +145,9 @@ describe('AnimalFormModal', () => {
   it('cannot go on until an animal and a name are chosen, and says why', () => {
     render(<Harness />)
     expect(screen.getByText('farmProfile.form.chooseAnimalFirst')).toBeInTheDocument()
-    expect(screen.getByText('mobileUi.step.next')).toBeDisabled()
+    // never a dead button (FRM-020): pressing Next stays on the step and the reason becomes an alert
+    fireEvent.click(screen.getByText('mobileUi.step.next'))
+    expect(screen.getByText('farmProfile.form.chooseAnimalFirst')).toHaveAttribute('role', 'alert')
     fireEvent.click(screen.getByText('Cattle'))
     expect(screen.getByText('farmProfile.form.enterName')).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('animals.registerModal.name'), { target: { value: 'Lakshmi' } })

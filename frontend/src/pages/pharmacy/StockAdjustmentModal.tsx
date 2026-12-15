@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, positiveNumber, type FormSchema } from '../../forms'
 import client from '../../services/api/client'
 import { StockHistory } from './StockHistory'
 
@@ -34,11 +35,15 @@ export default function StockAdjustmentModal({ pharmacyId, item, onClose, onDone
   })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const schema: FormSchema = {
+    adjustment_qty: { label: t('pharmacy.stock.quantity'), rules: [required(t('pharmacy.stock.quantity')), positiveNumber(t('pharmacy.stock.quantity'))] },
+    reason: { label: t('pharmacy.stock.reason'), rules: [required(t('pharmacy.stock.reason'))] },
+  }
+  const checks = useFormErrors(schema, form as unknown as Record<string, unknown>)
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!form.reason.trim()) { setError(t('pharmacy.stock.reasonRequired')); return }
-    if (form.adjustment_qty <= 0) { setError(t('pharmacy.stock.qtyPositive')); return }
+    if (!checks.validate()) return
     setSaving(true)
     setError('')
     try {
@@ -70,9 +75,10 @@ export default function StockAdjustmentModal({ pharmacyId, item, onClose, onDone
 
         {error && <div className="pharm-error">⚠️ {error}</div>}
 
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={handleSubmit} noValidate>
+          <RequiredLegend />
           <div className="pharm-form-group">
-            <label>{t('pharmacy.stock.adjustmentType')} <span className="req-star">*</span></label>
+            <label>{t('pharmacy.stock.adjustmentType')}</label>
             <select value={form.adjustment_type} onChange={e => setForm(f => ({ ...f, adjustment_type: e.target.value as any }))}>
               {TYPES.map(typ => (
                 <option key={typ} value={typ}>{t(`pharmacy.stock.types.${typ}`)}</option>
@@ -80,20 +86,18 @@ export default function StockAdjustmentModal({ pharmacyId, item, onClose, onDone
             </select>
           </div>
           <div className="pharm-form-row">
-            <div className="pharm-form-group">
-              <label>{t('pharmacy.stock.quantity')} <span className="req-star">*</span></label>
-              <input type="number" inputMode="decimal" min="1" value={form.adjustment_qty} onChange={e => setForm(f => ({ ...f, adjustment_qty: parseInt(e.target.value) || 1 }))} />
-            </div>
+            <FormField form={checks} name="adjustment_qty" groupClass="pharm-form-group" label={t('pharmacy.stock.quantity')} required>
+              {p => <input {...p} type="number" inputMode="numeric" min="1" value={form.adjustment_qty} onChange={e => setForm(f => ({ ...f, adjustment_qty: parseInt(e.target.value) || 0 }))} />}
+            </FormField>
             <div className="pharm-form-group">
               <label>{t('pharmacy.table.batch')}</label>
               <input value={form.batch_number} onChange={e => setForm(f => ({ ...f, batch_number: e.target.value }))} />
             </div>
           </div>
-          <div className="pharm-form-group">
-            <label>{t('pharmacy.stock.reason')} <span className="req-star">*</span></label>
-            <textarea rows={2} value={form.reason} onChange={e => setForm(f => ({ ...f, reason: e.target.value }))} placeholder={t('pharmacy.stock.reasonPlaceholder')} />
-          </div>
-          <p className="req-legend">* {t('common.requiredField')}</p>
+          <FormField form={checks} name="reason" groupClass="pharm-form-group" label={t('pharmacy.stock.reason')} required>
+            {p => <textarea {...p} rows={2} value={form.reason} onChange={e => setForm(f => ({ ...f, reason: e.target.value }))} placeholder={t('pharmacy.stock.reasonPlaceholder')} />}
+          </FormField>
+          <FormErrorSummary form={checks} />
           <div className="pharm-modal-actions">
             <button type="button" className="module-btn" onClick={onClose}>{t('common.cancel')}</button>
             <button type="submit" className="module-btn primary" disabled={saving}>

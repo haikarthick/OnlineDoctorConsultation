@@ -33,6 +33,14 @@ export const WithdrawalBanner: React.FC<{ animalId?: string; groupId?: string }>
       {s.milkUntil && <p>{t('withdrawal.holdMilk', { date: shortDate(s.milkUntil, i18n.language) })}</p>}
       {s.meatUntil && <p>{t('withdrawal.holdMeat', { date: shortDate(s.meatUntil, i18n.language) })}</p>}
       {lead?.medicine && <p className="wd-hint">{t('withdrawal.because', { medicine: lead.medicine })}</p>}
+      {(s.members || []).length > 0 && (
+        <ul className="wd-list">
+          {(s.members || []).map(m => (
+            <li key={m.animalId} className="wd-hint">{t('withdrawal.memberLine', { name: m.name })}{m.milkUntil ? ` · ${t('withdrawal.milkThrough', { date: shortDate(m.milkUntil, i18n.language) })}` : ''}{m.meatUntil ? ` · ${t('withdrawal.meatThrough', { date: shortDate(m.meatUntil, i18n.language) })}` : ''}</li>
+          ))}
+        </ul>
+      )}
+      <p className="wd-next">{t(groupId ? 'withdrawal.nextStepGroup' : 'withdrawal.nextStep')}</p>
     </div>
   )
 }

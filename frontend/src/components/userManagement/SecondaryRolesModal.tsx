@@ -2,6 +2,7 @@ import React from 'react'
 import { useTranslation } from 'react-i18next'
 import type { User } from './userManagementShared'
 import { getRoleBadge } from './userManagementShared'
+import { useFormErrors, FormField, chosen, type FormSchema } from '../../forms'
 
 interface SecondaryRolesModalProps {
   showSecondaryRolesModal: User | null
@@ -25,6 +26,9 @@ const SecondaryRolesModal: React.FC<SecondaryRolesModalProps> = ({
   onAddRole, onRemoveRole,
 }) => {
   const { t } = useTranslation()
+  const roleLabel = t('userManagement.addRole')
+  const roleSchema: FormSchema = { role: { label: roleLabel, rules: [chosen(roleLabel)] } }
+  const roleForm = useFormErrors(roleSchema, { role: addRoleValue })
   if (!showSecondaryRolesModal) return null
   return (
     <div className="modal-overlay" onClick={() => setShowSecondaryRolesModal(null)}>
@@ -66,20 +70,22 @@ const SecondaryRolesModal: React.FC<SecondaryRolesModalProps> = ({
               </div>
               <div className="si-04321f8b">
                 <h3 className="si-23235cf3">{t('userManagement.addRole')}</h3>
-                <div className="form-group">
-                  <select className="form-input" value={addRoleValue} onChange={e => setAddRoleValue(e.target.value)}>
-                    <option value="">{t('userManagement.selectRole')}</option>
-                    {['pet_owner', 'farmer', 'veterinarian', 'admin', 'corporate_admin', 'hospital_staff']
-                      .filter(r => r !== showSecondaryRolesModal.role && !secondaryRoles.some(sr => sr.role === r))
-                      .map(r => <option key={r} value={r}>{r.replace('_', ' ')}</option>)}
-                  </select>
-                </div>
+                <FormField form={roleForm} name="role" label={roleLabel} required>
+                  {p => (
+                    <select {...p} className="form-input" value={addRoleValue} onChange={e => setAddRoleValue(e.target.value)}>
+                      <option value="">{t('userManagement.selectRole')}</option>
+                      {['pet_owner', 'farmer', 'veterinarian', 'admin', 'corporate_admin', 'hospital_staff']
+                        .filter(r => r !== showSecondaryRolesModal.role && !secondaryRoles.some(sr => sr.role === r))
+                        .map(r => <option key={r} value={r}>{r.replace('_', ' ')}</option>)}
+                    </select>
+                  )}
+                </FormField>
                 <div className="form-group">
                   <input className="form-input" placeholder="Notes (optional)" value={addRoleNotes} onChange={e => setAddRoleNotes(e.target.value)} />
                 </div>
                 <div className="si-f0412db6">
                   <button className="btn btn-outline" onClick={() => setShowSecondaryRolesModal(null)}>{t('userManagement.cancel')}</button>
-                  <button className="btn btn-primary" disabled={!addRoleValue} onClick={onAddRole}>
+                  <button className="btn btn-primary" onClick={() => { if (roleForm.validate()) onAddRole() }}>
                     {t('userManagement.addRole')}
                   </button>
                 </div>

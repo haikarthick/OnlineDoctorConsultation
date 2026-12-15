@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react'
+import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, requiredMsg, type FormSchema, type Rule } from '../../forms'
 import { useTranslation } from 'react-i18next'
 import { useSettings } from '../../context/SettingsContext'
 import apiService from '../../services/api'
@@ -120,13 +121,19 @@ const WriteReview: React.FC<WriteReviewProps> = ({ consultationId, vetId, onNavi
     setError('')
   }
 
+  const ratingChosen: Rule = v => (v === '0' || v === '' ? { key: 'writeReview.errorSelectRating' } : null)
+  const commentLong: Rule = v => (v.trim().length > 0 && v.trim().length < 10 ? { key: 'writeReview.errorMinChars' } : null)
+  const schema: FormSchema = {
+    rating: { label: t('writeReview.overallRating'), rules: [ratingChosen] },
+    comment: { label: t('writeReview.yourReview'), rules: [requiredMsg('writeReview.errorWriteComment'), commentLong] },
+  }
+  const form = useFormErrors(schema, { rating: String(rating), comment })
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
 
-    if (rating === 0) { setError(t('writeReview.errorSelectRating')); return }
-    if (!comment.trim()) { setError(t('writeReview.errorWriteComment')); return }
-    if (comment.trim().length < 10) { setError(t('writeReview.errorMinChars')); return }
+    if (!form.validate()) return
     if (!selectedConsultation) { setError('No consultation selected'); return }
 
     try {
@@ -145,8 +152,6 @@ const WriteReview: React.FC<WriteReviewProps> = ({ consultationId, vetId, onNavi
       setSubmitting(false)
     }
   }
-
-  const isSubmitDisabled = rating === 0 || comment.trim().length < 10
 
   /* ────── SUCCESS ────── */
   if (submitted && selectedConsultation) {
@@ -285,13 +290,12 @@ const WriteReview: React.FC<WriteReviewProps> = ({ consultationId, vetId, onNavi
           </div>
         )}
 
-        <form onSubmit={handleSubmit}>
+        <form onSubmit={handleSubmit} noValidate>
+          <RequiredLegend />
           {/* Star Rating */}
-          <div className="module-form-group">
-            <label className="module-label">
-              {t('writeReview.overallRating')} <span className="si-f84f41a5">*</span>
-            </label>
-            <div className="wr-stars">
+          <FormField form={form} name="rating" groupClass="module-form-group" labelClassName="module-label" label={t('writeReview.overallRating')} required>
+            {p => (
+            <div id={p.id} aria-invalid={p['aria-invalid']} aria-describedby={p['aria-describedby']} tabIndex={-1} className="wr-stars">
               {[1, 2, 3, 4, 5].map(star => (
                 <span
                   key={star}
@@ -302,26 +306,25 @@ const WriteReview: React.FC<WriteReviewProps> = ({ consultationId, vetId, onNavi
                 >★</span>
               ))}
             </div>
-            <p className="wr-rating-label">
-              {(hoverRating || rating) > 0 ? t(`writeReview.${RATING_LABELS[hoverRating || rating]}`) : ''}
-            </p>
-          </div>
+            )}
+          </FormField>
+          <p className="wr-rating-label">
+            {(hoverRating || rating) > 0 ? t(`writeReview.${RATING_LABELS[hoverRating || rating]}`) : ''}
+          </p>
 
           {/* Comment */}
-          <div className="module-form-group">
-            <label className="module-label">
-              {t('writeReview.yourReview')} <span className="si-f84f41a5">*</span>
-            </label>
+          <FormField form={form} name="comment" groupClass="module-form-group" labelClassName="module-label" label={t('writeReview.yourReview')} required hint={t('writeReview.charCount', { count: comment.length })}>
+            {p => (
             <textarea
+              {...p}
               className="module-input si-3f7753b6"
               rows={5}
               placeholder={t('writeReview.reviewPlaceholder')}
               value={comment}
               onChange={e => setComment(e.target.value)}
-             
             />
-            <p className="wr-char-count">{t('writeReview.charCount', { count: comment.length })}</p>
-          </div>
+            )}
+          </FormField>
 
           {/* Quick Tags */}
           <div className="module-form-group">
@@ -361,10 +364,7 @@ const WriteReview: React.FC<WriteReviewProps> = ({ consultationId, vetId, onNavi
             </label>
           </div>
 
-          {/* Disabled helper text */}
-          {isSubmitDisabled && (
-            <div className="wr-helper-text">⚠️ {t('writeReview.helpRequired')}</div>
-          )}
+          <FormErrorSummary form={form} />
 
           {/* Submit */}
           <div className="si-7c261ac2">
@@ -378,13 +378,12 @@ const WriteReview: React.FC<WriteReviewProps> = ({ consultationId, vetId, onNavi
             <button
               type="submit"
               className="module-btn primary"
-              disabled={submitting || isSubmitDisabled}
+              disabled={submitting}
             >
               {submitting ? t('writeReview.submitting') : t('writeReview.submitReview')}
             </button>
           </div>
 
-          <p className="wr-form-legend">* {t('common.requiredField', { defaultValue: 'Required field' })}</p>
         </form>
       </div>
     </div>

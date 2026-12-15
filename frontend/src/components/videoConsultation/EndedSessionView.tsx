@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useSettings } from '../../context/SettingsContext'
 import { VideoSession, ChatMessage } from '../../types'
 import { formatDuration } from './videoConsultationShared'
+import { businessToday } from '../../utils/businessDate'
 
 interface EndedSessionViewProps {
   session: VideoSession
@@ -43,7 +44,7 @@ const EndedSessionView: React.FC<EndedSessionViewProps> = ({
                 <br />
                 <a
                   href={recordingUrl}
-                  download={`consultation-${conId}-${new Date().toISOString().slice(0,10)}.webm`}
+                  download={`consultation-${conId}-${businessToday()}.webm`}
                   className="btn btn-outline si-315b6ed5"
 
                 >

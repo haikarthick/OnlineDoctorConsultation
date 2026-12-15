@@ -8,9 +8,9 @@ import { conditionBand } from './condition';
 export type WeightStatus = 'underweight' | 'normal' | 'overweight' | 'obese' | 'unknown';
 
 /** Body condition (1-9) -> the words the scorecard uses. */
-export function weightStatusFrom(bcs9: number | null): WeightStatus {
+export function weightStatusFrom(bcs9: number | null, model?: string | null): WeightStatus {
   if (bcs9 === null || !Number.isFinite(bcs9)) return 'unknown';
-  const band = conditionBand(bcs9);
+  const band = conditionBand(bcs9, model);
   if (band === 'very_thin' || band === 'thin') return 'underweight';
   if (band === 'ideal') return 'normal';
   return band === 'overweight' ? 'overweight' : 'obese';

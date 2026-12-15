@@ -5,6 +5,7 @@ import { useSettings } from '../../context/SettingsContext'
 import '../../styles/modules.css'
 
 import { userMessage } from '../../utils/userMessage'
+import { useFormErrors, FormField, required, type FormSchema } from '../../forms'
 interface Props { onNavigate?: (path: string) => void }
 
 /**
@@ -51,8 +52,11 @@ const Payables: React.FC<Props> = () => {
     setPayDialog(row)
   }
 
+  const refLabel = t('payables.reference')
+  const paySchema: FormSchema = { reference: { label: refLabel, rules: [required(refLabel)] } }
+  const payFormErrors = useFormErrors(paySchema, { reference: payForm.reference })
   const confirmPay = async () => {
-    if (!payDialog || !payForm.reference.trim()) return
+    if (!payDialog || !payFormErrors.validate()) return
     try {
       setBusy(payDialog.providerId); setErr(''); setMsg('')
       await apiService.adminSettleGrooming(payDialog.providerId, {
@@ -222,12 +226,13 @@ const Payables: React.FC<Props> = () => {
                     <option value="other">{t('payables.other')}</option>
                   </select>
                 </label>
-                <label className="inline-form-grow">
-                  <span className="field-caption">{t('payables.reference')} *</span>
-                  <input className="module-input" value={payForm.reference}
-                    placeholder={t('payables.referencePlaceholder')}
-                    onChange={e => setPayForm({ ...payForm, reference: e.target.value })} />
-                </label>
+                <FormField form={payFormErrors} name="reference" groupClass="inline-form-grow" labelClassName="field-caption" label={refLabel} required>
+                  {p => (
+                    <input {...p} className="module-input" value={payForm.reference}
+                      placeholder={t('payables.referencePlaceholder')}
+                      onChange={e => setPayForm({ ...payForm, reference: e.target.value })} />
+                  )}
+                </FormField>
                 <label>
                   <span className="field-caption">{t('payables.tdsOverride')}</span>
                   <input className="module-input" type="number" inputMode="decimal" min={0} step="0.01" value={payForm.tdsAmount}
@@ -244,7 +249,7 @@ const Payables: React.FC<Props> = () => {
             </div>
             <div className="modal-footer">
               <button className="btn btn-outline" onClick={() => setPayDialog(null)}>{t('common.cancel')}</button>
-              <button className="btn btn-primary" disabled={!payForm.reference.trim() || busy === payDialog.providerId}
+              <button className="btn btn-primary" disabled={busy === payDialog.providerId}
                 onClick={confirmPay}>
                 {busy === payDialog.providerId ? t('payables.recording') : t('payables.confirmPaid')}
               </button>

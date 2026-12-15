@@ -23,7 +23,10 @@ import {
   createMasterAnimalClassSchema, updateMasterAnimalClassSchema,
   createMasterMarketplaceCategorySchema, updateMasterMarketplaceCategorySchema,
   createMasterMarketplaceConditionSchema, updateMasterMarketplaceConditionSchema,
+  createMasterDistrictSchema, updateMasterPlaceSchema,
 } from '../middleware/validation';
+import PlacesService from '../services/farm/PlacesService';
+import { businessToday } from '../utils/businessDate';
 
 const router = Router();
 
@@ -153,6 +156,36 @@ router.get('/master-data/marketplace/categories', asyncHandler(async (_req: Requ
 }));
 router.get('/master-data/marketplace/conditions', asyncHandler(async (_req: Request, res: Response) => {
   res.json({ success: true, data: await MasterDataService.listMarketplaceConditions(true) });
+}));
+// States and districts (official LGD list, migration 090): the one list every place picker uses.
+router.get('/master-data/places/states', asyncHandler(async (_req: Request, res: Response) => {
+  res.json({ success: true, data: await PlacesService.states(true) });
+}));
+router.get('/master-data/places/districts', asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await PlacesService.districts(Number(req.query.stateCode), true) });
+}));
+
+// ─── Admin: Places (keep the LGD list up to date) ───────────────
+router.get('/admin/master-data/places/states', authMiddleware, roleMiddleware(['admin']), asyncHandler(async (_req: Request, res: Response) => {
+  res.json({ success: true, data: await PlacesService.states(false) });
+}));
+router.get('/admin/master-data/places/districts', authMiddleware, roleMiddleware(['admin']), asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await PlacesService.districts(Number(req.query.stateCode), false) });
+}));
+router.post('/admin/master-data/places/districts', authMiddleware, roleMiddleware(['admin']), validateBody(createMasterDistrictSchema), asyncHandler(async (req: Request, res: Response) => {
+  res.status(201).json({ success: true, data: await PlacesService.addDistrict(req.body) });
+}));
+router.put('/admin/master-data/places/:kind/:code', authMiddleware, roleMiddleware(['admin']), validateBody(updateMasterPlaceSchema), asyncHandler(async (req: Request, res: Response) => {
+  const kind = req.params.kind === 'states' ? 'state' : req.params.kind === 'districts' ? 'district' : null;
+  if (!kind) throw new ValidationError('Choose a state or a district.', undefined, 'PLACE_KIND');
+  await PlacesService.updatePlace(kind, Number(req.params.code), req.body);
+  res.json({ success: true });
+}));
+router.patch('/admin/master-data/places/:kind/:code/:op', authMiddleware, roleMiddleware(['admin']), asyncHandler(async (req: Request, res: Response) => {
+  const kind = req.params.kind === 'states' ? 'state' : req.params.kind === 'districts' ? 'district' : null;
+  if (!kind || !['archive', 'restore'].includes(req.params.op)) throw new ValidationError('Choose a state or a district.', undefined, 'PLACE_KIND');
+  await PlacesService.setActive(kind, Number(req.params.code), req.params.op === 'restore');
+  res.json({ success: true });
 }));
 
 // ─── Admin CRUD: Species ───────────────────────────────────────
@@ -296,7 +329,7 @@ router.post('/animals/:animalId/vaccine-assignments', authMiddleware, requireAni
 router.patch('/animals/:animalId/vaccine-assignments/:protocolId/waive', authMiddleware, requireAnimal('params:animalId'), asyncHandler(async (req: Request, res: Response) => {
   // Skipping a plan is a health decision: the reason is required and kept (it shows on the passport).
   const reason = String(req.body?.reason || '').trim();
-  if (reason.length < 3) throw new ValidationError('Say why this plan is being skipped (for example "not needed on this farm" or "vet advised against it").');
+  if (reason.length < 3) throw new ValidationError('Say why this plan is being skipped (for example "not needed on this farm" or "vet advised against it").', undefined, 'HSP_SKIP_REASON');
   await VaccineProtocolService.waiverProtocol(req.params.animalId, req.params.protocolId, reason);
   res.json({ success: true, message: 'Protocol waived' });
 }));
@@ -311,7 +344,7 @@ router.patch('/vaccine-schedule/:scheduleId/administer', authMiddleware, require
   const { vaccinationRecordId, administeredAt } = req.body;
   if (!vaccinationRecordId) return res.status(400).json({ success: false, message: 'vaccinationRecordId required' });
   await VaccineScheduleService.markDoseAdministered(
-    req.params.scheduleId, vaccinationRecordId, administeredAt || new Date().toISOString().split('T')[0]
+    req.params.scheduleId, vaccinationRecordId, administeredAt || businessToday()
   );
   res.json({ success: true, message: 'Dose marked administered' });
 }));
@@ -327,7 +360,7 @@ router.get('/vaccination-passport/animal/:animalId', authMiddleware, requireAnim
     );
     if (!rows[0]) return res.status(404).json({ success: false, message: 'Animal not found' });
     if (rows[0].owner_id !== authReq.userId) {
-      return res.status(403).json({ success: false, message: 'Access denied' });
+      return res.status(403).json({ success: false, message: 'Access denied', error: { message: 'Access denied', code: 'ACCESS_DENIED' } });
     }
   }
   const passport = await VaccineScheduleService.getAnimalPassport(req.params.animalId);
@@ -343,7 +376,7 @@ router.get('/vaccination-passport/compliance-summary', authMiddleware, asyncHand
   // animals. A vet used to get EVERY owner's compliance figures here.
   if (!isAdmin && enterpriseId) {
     if (!(await FarmAccessService.can(enterpriseId, { userId: authReq.userId!, role: authReq.userRole }, 'read'))) {
-      return res.status(403).json({ success: false, message: "You can see this farm's vaccination summary only if you are on its team. Ask the farm owner to add you." });
+      return res.status(403).json({ success: false, message: "You can see this farm's vaccination summary only if you are on its team. Ask the farm owner to add you.", error: { message: "You can see this farm's vaccination summary only if you are on its team. Ask the farm owner to add you.", code: 'VACC_FARM_TEAM_ONLY' } });
     }
   }
   const ownerId = isAdmin || enterpriseId ? undefined : authReq.userId;
@@ -362,7 +395,7 @@ router.get('/vaccination-passport/group/:groupId', authMiddleware, asyncHandler(
   // The farm's team (any farm role) or a vet with an appointment for the group; admin. A vet used to see any group.
   const access = await AnimalAccessService.checkGroup({ userId: authReq.userId!, role: authReq.userRole, roles: authReq.userRoles }, req.params.groupId, 'read');
   if (access.found && !access.allowed) {
-    return res.status(403).json({ success: false, message: "You can see this group's vaccinations only if you are on its farm team or have an appointment for it. Ask the farm owner." });
+    return res.status(403).json({ success: false, message: "You can see this group's vaccinations only if you are on its farm team or have an appointment for it. Ask the farm owner.", error: { message: "You can see this group's vaccinations only if you are on its farm team or have an appointment for it. Ask the farm owner.", code: 'VACC_GROUP_TEAM_ONLY' } });
   }
   const passport = await VaccineProtocolService.getGroupVaccinationPassport(req.params.groupId);
   res.json({ success: true, data: passport });
@@ -392,7 +425,7 @@ router.get('/vaccine-certificate-log/animal/:animalId', authMiddleware, requireA
       [req.params.animalId]
     );
     if (rows[0] && rows[0].owner_id !== authReq.userId) {
-      return res.status(403).json({ success: false, message: 'Access denied' });
+      return res.status(403).json({ success: false, message: 'Access denied', error: { message: 'Access denied', code: 'ACCESS_DENIED' } });
     }
   }
   const logs = await VaccineProtocolService.getCertificateLogs(req.params.animalId);

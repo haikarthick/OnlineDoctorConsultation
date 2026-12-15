@@ -76,11 +76,11 @@ class ComplianceService {
   async getComplianceSummary(enterpriseId: string): Promise<any> {
     const expiringSoon = await database.query(
       `SELECT * FROM compliance_documents WHERE enterprise_id = $1 AND is_active = true
-       AND expiry_date BETWEEN CURRENT_DATE AND CURRENT_DATE + 30 ORDER BY expiry_date`, [enterpriseId]
+       AND expiry_date BETWEEN app_today() AND app_today() + 30 ORDER BY expiry_date`, [enterpriseId]
     );
     const expired = await database.query(
       `SELECT * FROM compliance_documents WHERE enterprise_id = $1 AND is_active = true
-       AND expiry_date < CURRENT_DATE AND status != 'expired' ORDER BY expiry_date`, [enterpriseId]
+       AND expiry_date < app_today() AND status != 'expired' ORDER BY expiry_date`, [enterpriseId]
     );
     const byType = await database.query(
       `SELECT document_type, status, COUNT(*) as count FROM compliance_documents

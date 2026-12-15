@@ -14,6 +14,7 @@ import {
   createPlatformReferralSchema, acceptReferralSchema, declineReferralSchema,
   walletWithdrawalRequestSchema,
 } from '../middleware/validation';
+import { businessToday, businessDaysFromToday } from '../utils/businessDate';
 
 const router = Router();
 
@@ -147,8 +148,8 @@ router.put('/admin/tax-codes/:sacCode', authMiddleware, roleMiddleware(['admin']
 
 // Finance overview (§11): GMV, commission, refunds, liabilities, TDS, health
 router.get('/admin/reports/finance/overview', authMiddleware, roleMiddleware(['admin']), asyncHandler(async (req: Request, res: Response) => {
-  const from = (req.query.from as string) || new Date(Date.now() - 30 * 86400000).toISOString().split('T')[0];
-  const to = (req.query.to as string) || new Date().toISOString().split('T')[0];
+  const from = (req.query.from as string) || businessDaysFromToday(-30);
+  const to = (req.query.to as string) || businessToday();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) {
     return res.status(400).json({ success: false, error: 'from/to must be YYYY-MM-DD' });
   }
@@ -237,8 +238,8 @@ router.get('/admin/reports/finance/overview', authMiddleware, roleMiddleware(['a
 }));
 
 router.get('/admin/reports/gst-export', authMiddleware, roleMiddleware(['admin']), asyncHandler(async (req: Request, res: Response) => {
-  const from = (req.query.from as string) || new Date(Date.now() - 30 * 86400000).toISOString().split('T')[0];
-  const to = (req.query.to as string) || new Date().toISOString().split('T')[0];
+  const from = (req.query.from as string) || businessDaysFromToday(-30);
+  const to = (req.query.to as string) || businessToday();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) {
     return res.status(400).json({ success: false, error: 'from/to must be YYYY-MM-DD' });
   }

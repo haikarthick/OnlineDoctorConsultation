@@ -33,6 +33,7 @@ export const RationPlanCard: React.FC<Props> = ({ plan, herd = false, children }
         {t('nutrition.ration.cost', { cost: money(r?.totalCostPerDay) })}
         {r?.costPerLitre !== null && r?.costPerLitre !== undefined ? ` · ${t('nutrition.ration.costLitre', { cost: money(r.costPerLitre) })}` : ''}
       </p>
+      {r?.priceNow && <p className="nutri-note is-warning" role="status">{t(r.priceNow.changePct > 0 ? 'nutrition.ration.priceUp' : 'nutrition.ration.priceDown', { was: money(r.priceNow.was), now: money(r.priceNow.now), pct: Math.abs(r.priceNow.changePct) })}</p>}
       {plan.dailyDmKg !== null && plan.dailyDmKg !== undefined && <p className="nutri-hint">{t('nutrition.ration.perDay', { kg: plan.dailyDmKg })}</p>}
       {r?.work && <p className="nutri-hint">{t('nutrition.ration.workLine', { work: t(`nutrition.activity.${r.work}`) })}</p>}
       <ul className="nutri-list">

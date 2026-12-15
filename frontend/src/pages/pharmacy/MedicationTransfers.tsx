@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, chosen, type FormSchema, type Rule } from '../../forms'
 import client from '../../services/api/client'
 import { useSettings } from '../../context/SettingsContext'
 import { useAutoRefresh } from '../../hooks/useAutoRefresh'
@@ -128,17 +129,19 @@ export default function MedicationTransfers({ networkId }: Props) {
     setFormLines([{ medId: '', quantity: 1, unit: 'unit' }])
   }
 
+  const differs: Rule = (v, vals) => (v && v === vals.sourceHospitalId ? { key: 'pharmacy.transfers.sameHospital' } : null)
+  const needLine: Rule = v => (v ? null : { key: 'pharmacy.transfers.formIncomplete' })
+  const schema: FormSchema = {
+    sourceHospitalId: { label: t('pharmacy.transfers.sourceHospital'), rules: [chosen(t('pharmacy.transfers.sourceHospital'))] },
+    destHospitalId: { label: t('pharmacy.transfers.destHospital'), rules: [chosen(t('pharmacy.transfers.destHospital')), differs] },
+    lines: { label: t('pharmacy.transfers.medications'), rules: [needLine] },
+  }
+  const validLines = formLines.filter(l => l.medId && l.quantity > 0)
+  const checks = useFormErrors(schema, { ...form, lines: validLines.length > 0 ? 'ok' : '' })
+
   const submitCreate = async (e: React.FormEvent) => {
     e.preventDefault()
-    const validLines = formLines.filter(l => l.medId && l.quantity > 0)
-    if (!form.sourceHospitalId || !form.destHospitalId || validLines.length === 0) {
-      setError(t('pharmacy.transfers.formIncomplete'))
-      return
-    }
-    if (form.sourceHospitalId === form.destHospitalId) {
-      setError(t('pharmacy.transfers.sameHospital'))
-      return
-    }
+    if (!checks.validate()) return
     setSaving(true)
     setError('')
     try {
@@ -314,26 +317,30 @@ export default function MedicationTransfers({ networkId }: Props) {
               <h2>🚚 {t('pharmacy.transfers.newRequest')}</h2>
               <button type="button" className="pharm-modal-close" onClick={() => { setShowCreate(false); resetForm() }}>✕</button>
             </div>
-            <form onSubmit={submitCreate}>
+            <form onSubmit={submitCreate} noValidate>
+              <RequiredLegend />
               <div className="pharm-form-row">
-                <div className="pharm-form-group">
-                  <label>{t('pharmacy.transfers.sourceHospital')} <span className="req-star">*</span></label>
-                  <select value={form.sourceHospitalId} onChange={e => setForm(f => ({ ...f, sourceHospitalId: e.target.value }))}>
+                <FormField form={checks} name="sourceHospitalId" groupClass="pharm-form-group" label={t('pharmacy.transfers.sourceHospital')} required>
+                  {p => (
+                  <select {...p} value={form.sourceHospitalId} onChange={e => setForm(f => ({ ...f, sourceHospitalId: e.target.value }))}>
                     <option value="">{t('pharmacy.transfers.selectHospital')}</option>
                     {hospitals.map(h => <option key={h.id} value={h.id}>{h.name}</option>)}
                   </select>
-                </div>
-                <div className="pharm-form-group">
-                  <label>{t('pharmacy.transfers.destHospital')} <span className="req-star">*</span></label>
-                  <select value={form.destHospitalId} onChange={e => setForm(f => ({ ...f, destHospitalId: e.target.value }))}>
+                  )}
+                </FormField>
+                <FormField form={checks} name="destHospitalId" groupClass="pharm-form-group" label={t('pharmacy.transfers.destHospital')} required>
+                  {p => (
+                  <select {...p} value={form.destHospitalId} onChange={e => setForm(f => ({ ...f, destHospitalId: e.target.value }))}>
                     <option value="">{t('pharmacy.transfers.selectHospital')}</option>
                     {hospitals.map(h => <option key={h.id} value={h.id}>{h.name}</option>)}
                   </select>
-                </div>
+                  )}
+                </FormField>
               </div>
 
-              <label className="si-86032ed0">{t('pharmacy.transfers.medications')} <span className="req-star">*</span></label>
-              <div className="si-51b511c9">
+              <FormField form={checks} name="lines" groupClass="pharm-form-group" labelClassName="si-86032ed0" label={t('pharmacy.transfers.medications')} required>
+              {p => (
+              <div id={p.id} aria-invalid={p['aria-invalid']} aria-describedby={p['aria-describedby']} tabIndex={-1} className="si-51b511c9">
                 {formLines.map((line, idx) => (
                   <div key={idx} className="pharm-form-row si-403e4828">
                     <div className="pharm-form-group si-d7d15c11">
@@ -357,6 +364,8 @@ export default function MedicationTransfers({ networkId }: Props) {
                   </div>
                 ))}
               </div>
+              )}
+              </FormField>
               <button type="button" className="module-btn small" onClick={addLine}>+ {t('pharmacy.transfers.addLine')}</button>
 
               <div className="pharm-form-group">
@@ -364,7 +373,7 @@ export default function MedicationTransfers({ networkId }: Props) {
                 <textarea rows={2} value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} />
               </div>
 
-              <p className="req-legend">* {t('common.requiredField')}</p>
+              <FormErrorSummary form={checks} />
               <div className="pharm-modal-actions">
                 <button type="button" className="module-btn" onClick={() => { setShowCreate(false); resetForm() }}>{t('common.cancel')}</button>
                 <button type="submit" className="module-btn primary" disabled={saving}>

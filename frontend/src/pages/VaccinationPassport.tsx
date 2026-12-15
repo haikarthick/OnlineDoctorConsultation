@@ -15,6 +15,7 @@ import { PrintPreviewModal } from '../components/vaccinationPassport/PrintPrevie
 
 import { userMessage } from '../utils/userMessage'
 import { appLocale } from '../utils/appLocale'
+import { businessToday } from '../utils/businessDate'
 interface VaccinationPassportProps {
   onNavigate: (path: string) => void
 }
@@ -72,8 +73,8 @@ const VaccinationPassport: React.FC<VaccinationPassportProps> = ({ onNavigate: _
     setError('')
     try {
       // For all roles: load animals first, then fetch passport for each
-      const animalsResp = await (apiService as any).client.get('/animals', { params: { limit: 500 } })
-      const rawData = animalsResp.data?.data
+      const animalsResp: any = await apiService.listAnimals({ limit: 500 })
+      const rawData = animalsResp?.data
       // Backend always returns { data: { animals: [], total: n } } - extract the animals array
       const animals: { id: string }[] = Array.isArray(rawData?.animals)
         ? rawData.animals
@@ -188,7 +189,7 @@ const VaccinationPassport: React.FC<VaccinationPassportProps> = ({ onNavigate: _
     if (animal.protocols.length === 0) return
     setDownloadingAnimal(animal.animalId)
     try {
-      const stamp = new Date().toISOString().slice(0, 10)
+      const stamp = businessToday()
       const fileName = `VaxPassport_${animal.animalName}_${stamp}.html`
 
       const protocolRows = animal.protocols

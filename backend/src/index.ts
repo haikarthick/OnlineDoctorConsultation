@@ -9,6 +9,7 @@ import { initSocketIO } from './utils/socketIO';
 import { startScheduler } from './utils/scheduler';
 import { fixDemoPasswords } from './utils/fixDemoPasswords';
 import VaccineScheduleService from './services/VaccineScheduleService';
+import { loadBusinessTimeZone } from './utils/businessDate';
 
 /**
  * Self-ping keep-alive for Render free-tier.
@@ -62,6 +63,8 @@ const connectWithRetry= async (maxAttempts = 10): Promise<void> => {
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
       await database.connect();
+      await loadBusinessTimeZone();
+      setInterval(() => { void loadBusinessTimeZone(); }, 60 * 1000).unref();
       return;
     } catch (err: any) {
       if (attempt === maxAttempts) throw err;
@@ -144,7 +147,7 @@ const startServer = async () => {
                   a.name as "animalName", a.owner_id as "ownerId"
            FROM vaccination_records v
            JOIN animals a ON a.id = v.animal_id
-           WHERE v.next_due_date = CURRENT_DATE + INTERVAL '7 days'
+           WHERE v.next_due_date = app_today() + INTERVAL '7 days'
              AND v.is_valid = true`,
           []
         );

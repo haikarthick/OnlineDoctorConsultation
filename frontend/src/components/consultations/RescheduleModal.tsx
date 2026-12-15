@@ -1,5 +1,6 @@
 import type { TFunction } from 'i18next'
 import { BookingRow, TimeSlot, filterFutureSlots, isExpiredPending } from './consultationsShared'
+import { useFormErrors, FormField, required, type FormSchema } from '../../forms'
 
 interface Props {
   t: TFunction
@@ -15,6 +16,8 @@ interface Props {
   vetList: { id: string; name: string; specialization?: string }[]
   vetListLoading: boolean
   isPetOwner: boolean
+  /** Only the person who booked (or an admin) may pick another doctor. */
+  canChangeDoctor: boolean
   maxReschedules: number
   patientNoShowRescheduleLimit: number
   fmt: (d: string) => string
@@ -29,9 +32,14 @@ interface Props {
 const RescheduleModal = ({
   t, rescheduleBooking, rescheduleDate, rescheduleSlots, rescheduleSelectedSlot, rescheduleDateMsg,
   rescheduleSlotsLoading, rescheduleSubmitting, rescheduleError, rescheduleVetId, vetList, vetListLoading,
-  isPetOwner, maxReschedules, patientNoShowRescheduleLimit, fmt, formatSlotTime,
+  isPetOwner, canChangeDoctor, maxReschedules, patientNoShowRescheduleLimit, fmt, formatSlotTime,
   onClose, onVetChange, onDateChange, onSelectSlot, onSubmit,
-}: Props) => (
+}: Props) => {
+  const dateLabel = t('consultations.reschedule.dateLabel')
+  const slotLabel = t('consultations.reschedule.slotsTitle')
+  const schema: FormSchema = { date: { label: dateLabel, rules: [required(dateLabel)] }, slot: { label: slotLabel, rules: [required(slotLabel)] } }
+  const form = useFormErrors(schema, { date: rescheduleDate, slot: rescheduleSelectedSlot?.startTime ?? '' })
+  return (
   <div className="si-10f9485f" onClick={onClose}>
     <div className="si-f9e05bb3" onClick={e => e.stopPropagation()}>
       <div className="si-fe2d5bfb">
@@ -80,7 +88,7 @@ const RescheduleModal = ({
       )}
 
       {/* Doctor selection */}
-      <div className="si-7e63ec4f">
+      {canChangeDoctor && <div className="si-7e63ec4f">
         <label className="si-e68e52cd">
           {isExpiredPending(rescheduleBooking) ? t('consultations.reschedule.selectDoctor') : t('consultations.reschedule.selectDoctorOptional')}
         </label>
@@ -100,26 +108,29 @@ const RescheduleModal = ({
             ))}
           </select>
         )}
-      </div>
+      </div>}
 
       {/* New date picker */}
-      <div className="si-7e63ec4f">
-        <label className="si-e68e52cd">{t('consultations.reschedule.dateLabel')}</label>
+      <FormField form={form} name="date" groupClass="si-7e63ec4f" labelClassName="si-e68e52cd" label={dateLabel} required>
+        {p => (
         <input
+          {...p}
           type="date"
           className="si-d0e0df59"
           value={rescheduleDate}
           min={(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; })()}
           onChange={(e) => onDateChange(e.target.value)}
         />
-      </div>
+        )}
+      </FormField>
 
       {/* Available slots */}
       {rescheduleDate && (() => {
         const futureSlots = filterFutureSlots(rescheduleSlots, rescheduleDate)
         return (
-        <div className="si-478be2e9">
-          <label className="si-efbbcec8">{t('consultations.reschedule.slotsTitle')}</label>
+        <FormField form={form} name="slot" groupClass="si-478be2e9" labelClassName="si-efbbcec8" label={slotLabel} required>
+        {({ id, 'aria-invalid': ai, 'aria-describedby': ad }) => (
+        <div id={id} tabIndex={-1} aria-invalid={ai} aria-describedby={ad}>
           {rescheduleSlotsLoading ? (
             <div className="si-5686f5eb">
               <div className="loading-spinner si-8d6ac58b" />
@@ -146,6 +157,8 @@ const RescheduleModal = ({
             </div>
           )}
         </div>
+        )}
+        </FormField>
         )
       })()}
 
@@ -167,15 +180,16 @@ const RescheduleModal = ({
       <div className="si-7be0b9bd">
         <button type="button" onClick={onClose} className="si-60c838b7">{t('common.cancel')}</button>
         <button
-          onClick={onSubmit}
-          disabled={!rescheduleDate || !rescheduleSelectedSlot || rescheduleSubmitting}
-          className={`consult-confirm-btn${(!rescheduleDate || !rescheduleSelectedSlot) ? ' is-disabled' : ''}`}
+          onClick={() => { if (form.validate()) onSubmit() }}
+          disabled={rescheduleSubmitting}
+          className="consult-confirm-btn"
         >
           {rescheduleSubmitting ? t('consultations.reschedule.confirming') : t('consultations.reschedule.confirmBtn')}
         </button>
       </div>
     </div>
   </div>
-)
+  )
+}
 
 export default RescheduleModal

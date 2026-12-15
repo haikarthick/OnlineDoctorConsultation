@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import apiService from '../services/api'
+import { useFormErrors, FormField, required, positiveNumber, type FormSchema } from '../forms'
 import './ModulePage.css'
 import { Enterprise, FeedItem, FeedAnalytics } from '../types'
 import { useTranslation } from 'react-i18next'
@@ -13,21 +14,26 @@ import { NumberStepper } from '../components/mobile/NumberStepper'
 import { SaveState } from '../components/mobile/SaveState'
 import { StepForm, type FormStep } from '../components/mobile/StepForm'
 import { userMessage } from '../utils/userMessage'
+import { BarcodeField } from '../components/places/BarcodeField'
+import { NearPrice } from '../components/places/NearPrice'
+import { FodderCalendar } from '../components/places/FodderCalendar'
 
 const FEED_TYPES = ['hay', 'grain', 'pellet', 'silage', 'mineral', 'supplement', 'concentrate', 'forage', 'medicated', 'other']
-const UNITS = ['kg', 'bag', 'bale', 'ton', 'g', 'lb', 'pcs', 'liter', 'gallon']
+const UNITS = ['kg', 'bag', 'bale', 'quintal', 'ton', 'g', 'lb', 'pcs', 'liter', 'gallon']
 /** Units that are a weight convert to kg by themselves; any other unit asks "how many kg is one". */
-const WEIGHT_UNITS = ['kg', 'g', 'ton', 'lb']
+const WEIGHT_UNITS = ['kg', 'g', 'quintal', 'ton', 'lb']
 
 interface LibraryFeed { id: string; label: string; labelKey?: string | null; kind: string }
 
 interface FeedForm {
   feedType: string; feedName: string; ingredientId: string; brand: string; batchNumber: string; currentStock: string; unit: string
   kgPerUnit: string; minimumStock: string; costPerUnit: string; expiryDate: string; storageLocation: string; supplier: string
+  /** The code printed on the bag (NUT-238): saved once, then a scan finds this feed. */
+  barcode: string
 }
 const emptyForm = (): FeedForm => ({
   feedType: 'concentrate', feedName: '', ingredientId: '', brand: '', batchNumber: '', currentStock: '', unit: 'kg', kgPerUnit: '',
-  minimumStock: '50', costPerUnit: '', expiryDate: '', storageLocation: '', supplier: '',
+  minimumStock: '50', costPerUnit: '', expiryDate: '', storageLocation: '', supplier: '', barcode: '',
 })
 /** The bar's height in 5% steps (a class each - no inline style): 0..20. */
 const barStep = (value: number, peak: number) => Math.min(20, Math.max(0, Math.round((value / Math.max(1, peak)) * 20)))
@@ -52,7 +58,7 @@ const FeedInventory: React.FC = () => {
   const [library, setLibrary] = useState<LibraryFeed[]>([])
   const [analytics, setAnalytics] = useState<FeedAnalytics | null>(null)
   const [loading, setLoading] = useState(false)
-  const [tab, setTab] = useState<'inventory' | 'analytics'>('inventory')
+  const [tab, setTab] = useState<'inventory' | 'analytics' | 'fodder'>('inventory')
   const [showForm, setShowForm] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [step, setStep] = useState(0)
@@ -61,6 +67,17 @@ const FeedInventory: React.FC = () => {
   const [restockQty, setRestockQty] = useState('')
   const [restockPrice, setRestockPrice] = useState('')
   const [deleting, setDeleting] = useState<FeedItem | null>(null)
+  // Scan a bag: a known code opens that feed's "buy more"; a new code starts a new feed with the code filled in.
+  const [scanOpen, setScanOpen] = useState(false)
+  const [scanCode, setScanCode] = useState('')
+  const restockLabel = t('feedInventory.restockQty')
+  const scanLabel = t('barcode.scanBag')
+  const restockSchema: FormSchema = { qty: { label: restockLabel, rules: [required(restockLabel), positiveNumber(restockLabel)] } }
+  const scanSchema: FormSchema = { code: { label: scanLabel, id: 'scan-bag-field', rules: [required(scanLabel)] } }
+  const restockForm = useFormErrors(restockSchema, { qty: restockQty })
+  const scanForm = useFormErrors(scanSchema, { code: scanCode })
+  const [scanNote, setScanNote] = useState('')
+  const [scanBusy, setScanBusy] = useState(false)
   const [error, setError] = useState('')
   const [successMsg, setSuccessMsg] = useState('')
 
@@ -115,6 +132,7 @@ const FeedInventory: React.FC = () => {
       costPerUnit: toNumber(form.costPerUnit),
       brand: form.brand || null, batchNumber: form.batchNumber || null, supplier: form.supplier || null,
       storageLocation: form.storageLocation || null, expiryDate: form.expiryDate || null,
+      barcode: form.barcode.trim() || null,
     }
     if (editingId) await apiService.updateFeed(editingId, payload)
     else await apiService.createFeed(selectedEnterpriseId, payload)
@@ -129,7 +147,7 @@ const FeedInventory: React.FC = () => {
       batchNumber: feed.batchNumber || '', currentStock: String(feed.currentStock), unit: feed.unit,
       kgPerUnit: feed.kgPerUnit && !WEIGHT_UNITS.includes(feed.unit) ? String(feed.kgPerUnit) : '',
       minimumStock: String(feed.minimumStock), costPerUnit: String(feed.costPerUnit), expiryDate: feed.expiryDate?.split('T')[0] || '',
-      storageLocation: feed.storageLocation || '', supplier: feed.supplier || '',
+      storageLocation: feed.storageLocation || '', supplier: feed.supplier || '', barcode: feed.barcode || '',
     })
     setShowForm(true)
   }
@@ -149,11 +167,33 @@ const FeedInventory: React.FC = () => {
   }, t('feedInventory.toasts.restockFailed'))
   const openRestock = (f: FeedItem) => { restock.reset(); setRestockQty(''); setRestockPrice(f.costPerUnit ? String(f.costPerUnit) : ''); setRestockFeed(f) }
   const submitRestock = async () => {
+    if (!restockForm.validate()) return
     if (await restock.run()) {
       setRestockFeed(null); setRestockQty(''); setRestockPrice('')
       setSuccessMsg(t('feedInventory.toasts.restocked'))
       void fetchData()
     }
+  }
+
+  // ── Scan a bag ──
+  const lookUpCode = async (code: string) => {
+    if (!code.trim() || scanBusy) return
+    setScanBusy(true); setScanNote('')
+    try {
+      const found = await apiService.findFeedByBarcode(selectedEnterpriseId, code)
+      if (found?.feed) {
+        setScanOpen(false); setScanCode('')
+        const known = feeds.find(x => x.id === found.feed.id) || (found.feed as FeedItem)
+        openRestock(known)
+      } else {
+        setScanOpen(false); setScanCode('')
+        setForm({ ...emptyForm(), barcode: found?.code || code.trim() })
+        setEditingId(null); setStep(0); saveFeed.reset(); setShowForm(true)
+        setSuccessMsg(t('barcode.newBag'))
+      }
+    } catch (err: any) {
+      setScanNote(userMessage(err, 'barcode.lookupFailed'))
+    } finally { setScanBusy(false) }
   }
 
   // ── Delete ──
@@ -222,6 +262,7 @@ const FeedInventory: React.FC = () => {
       id: 'more', title: t('feedInventory.steps.more'),
       content: (
         <>
+          <BarcodeField id="feed-barcode" value={form.barcode} onChange={v => setF('barcode', v)} />
           <div className="feed-field">
             <label htmlFor="feed-expiry">{t('feedInventory.form.expiryDate')}</label>
             <input id="feed-expiry" type="date" className="an-field" value={form.expiryDate} onChange={e => setF('expiryDate', e.target.value)} />
@@ -262,7 +303,9 @@ const FeedInventory: React.FC = () => {
           <div className="tab-bar">
             <button className={`tab-btn ${tab === 'inventory' ? 'active' : ''}`} onClick={() => setTab('inventory')}>{t('feedInventory.tabs.inventory')}</button>
             <button className={`tab-btn ${tab === 'analytics' ? 'active' : ''}`} onClick={() => setTab('analytics')}>{t('feedInventory.tabs.analytics')}</button>
+            <button className={`tab-btn ${tab === 'fodder' ? 'active' : ''}`} onClick={() => setTab('fodder')}>{t('fodder.tab')}</button>
             <button className="btn btn-primary" onClick={openNew}>{t('feedInventory.addFeed')}</button>
+            <button className="btn btn-secondary" onClick={() => { setScanCode(''); setScanNote(''); setScanOpen(true) }}>{t('barcode.scanBag')}</button>
           </div>
 
           <div className="alert alert-info feed-given-note" role="note">
@@ -287,11 +330,31 @@ const FeedInventory: React.FC = () => {
           )}
 
           <BottomSheet open={!!restockFeed} title={t('feedInventory.restockTitle', { name: restockFeed?.feedName || '' })} onClose={() => { setRestockFeed(null); restock.reset() }}>
-            <NumberStepper label={t('feedInventory.restockQty')} value={restockQty} onChange={setRestockQty} min={0} unit={restockFeed ? unitLabel(restockFeed.unit) : undefined} />
+            <FormField form={restockForm} name="qty" label={restockLabel} required>
+              {({ id, 'aria-invalid': ai, 'aria-describedby': ad }) => (
+                <div id={id} tabIndex={-1} aria-invalid={ai} aria-describedby={ad}>
+                  <NumberStepper label={restockLabel} value={restockQty} onChange={setRestockQty} min={0} unit={restockFeed ? unitLabel(restockFeed.unit) : undefined} />
+                </div>
+              )}
+            </FormField>
             <NumberStepper label={t('feedInventory.restockPrice', { unit: restockFeed ? unitLabel(restockFeed.unit) : '' })} value={restockPrice} onChange={setRestockPrice} min={0}
               hint={t('feedInventory.restockPriceHint')} />
+            {restockFeed && <NearPrice enterpriseId={selectedEnterpriseId} ingredientId={restockFeed.ingredientId} />}
             <SaveState status={restock.status} error={restock.error} offline={restock.offline} onRetry={restock.retry} />
-            <button type="button" className="btn btn-primary feed-sheet-action" disabled={!restockQty || toNumber(restockQty) <= 0 || restock.status === 'saving'} onClick={submitRestock}>{t('feedInventory.restock')}</button>
+            <button type="button" className="btn btn-primary feed-sheet-action" disabled={restock.status === 'saving'} onClick={submitRestock}>{t('feedInventory.restock')}</button>
+          </BottomSheet>
+
+          <BottomSheet open={scanOpen} title={t('barcode.scanBag')} onClose={() => setScanOpen(false)}>
+            <p className="fd-hint">{t('barcode.scanIntro')}</p>
+            <FormField form={scanForm} name="code" label={scanLabel} required>
+              {({ id, 'aria-invalid': ai, 'aria-describedby': ad }) => (
+                <div id={id} tabIndex={-1} aria-invalid={ai} aria-describedby={ad}>
+                  <BarcodeField id="scan-bag" value={scanCode} onChange={setScanCode} onCode={lookUpCode} />
+                </div>
+              )}
+            </FormField>
+            {scanNote && <p className="fd-hint" role="status">{scanNote}</p>}
+            <button type="button" className="btn btn-primary feed-sheet-action" disabled={scanBusy} onClick={() => { if (scanForm.validate()) lookUpCode(scanCode) }}>{t('barcode.find')}</button>
           </BottomSheet>
 
           <BottomSheet open={!!deleting} title={t('feedInventory.toasts.deleteConfirm')} onClose={() => { setDeleting(null); removeFeed.reset() }}>
@@ -300,7 +363,8 @@ const FeedInventory: React.FC = () => {
             <button type="button" className="btn btn-danger feed-sheet-action" disabled={removeFeed.status === 'saving'} onClick={submitDelete}>{t('common.delete')}</button>
           </BottomSheet>
 
-          {loading ? <p className="loading-text">{t('common.loading')}</p> : tab === 'inventory' ? (
+          {tab === 'fodder' ? <div className="card full-width"><h3>{t('fodder.title')}</h3><FodderCalendar enterpriseId={selectedEnterpriseId} /></div>
+          : loading ? <p className="loading-text">{t('common.loading')}</p> : tab === 'inventory' ? (
             <div className="card full-width">
               <h3>{t('feedInventory.inventoryTitle')}</h3>
               {feeds.length === 0 ? <p className="empty-text">{t('feedInventory.emptyInventory')}</p> : (

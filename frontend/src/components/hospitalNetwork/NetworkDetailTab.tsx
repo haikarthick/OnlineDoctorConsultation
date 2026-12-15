@@ -24,6 +24,10 @@ export interface NetworkDetailTabProps {
   showBrandingPanel: boolean
   setShowBrandingPanel: React.Dispatch<React.SetStateAction<boolean>>
   userNetworkRole?: string
+  /** The caller's own branch, for branch roles. */
+  userBranchHospitalId?: string
+  /** The caller's allowed actions in this network (from the server's permission matrix); null while unknown. */
+  myActions?: Record<string, boolean> | null
   userRole?: string
   formatDate: (d: string) => string
   onEditNetwork: () => void
@@ -79,6 +83,14 @@ const NetworkDetailTab: React.FC<NetworkDetailTabProps> = (props) => {
               networkId={selectedNetwork?.id}
               onEditBranch={props.onEditBranch}
               onDeleteBranch={props.onDeleteBranch}
+              canEditBranch={(h) => {
+                if (props.userRole === 'admin') return true
+                // The matrix decides (a permission switched off hides the button); a branch role edits only its own branch.
+                const allowed = props.myActions ? props.myActions.editBranchHospital === true : props.userNetworkRole === 'corporate_admin' || props.userNetworkRole === 'hospital_director'
+                if (!allowed) return false
+                return props.userNetworkRole === 'corporate_admin' || h.id === props.userBranchHospitalId
+              }}
+              canRemoveBranch={props.userRole === 'admin' || (props.userNetworkRole === 'corporate_admin' && (props.myActions ? props.myActions.editBranchHospital === true : true))}
               t={t}
             />
 

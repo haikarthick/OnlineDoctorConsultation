@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, numberBetween, type FormSchema } from '../../forms'
 import client from '../../services/api/client'
 import { useSettings } from '../../context/SettingsContext'
 import { useAutoRefresh } from '../../hooks/useAutoRefresh'
@@ -124,9 +125,18 @@ export default function MedicationCatalog({ networkId }: Props) {
     setShowModal(true)
   }
 
+  const schema: FormSchema = {
+    name: { label: t('pharmacy.catalog.nameLabel'), rules: [required(t('pharmacy.catalog.nameLabel'))] },
+    unit_cost: { label: t('pharmacy.catalog.unitCost'), rules: [numberBetween(t('pharmacy.catalog.unitCost'), 0, 100000000)] },
+    selling_price: { label: t('pharmacy.catalog.sellingPrice'), rules: [numberBetween(t('pharmacy.catalog.sellingPrice'), 0, 100000000)] },
+    withdrawal_milk_days: { label: t('pharmacy.catalog.withdrawalMilk'), rules: [numberBetween(t('pharmacy.catalog.withdrawalMilk'), 0, 365)] },
+    withdrawal_meat_days: { label: t('pharmacy.catalog.withdrawalMeat'), rules: [numberBetween(t('pharmacy.catalog.withdrawalMeat'), 0, 365)] },
+  }
+  const checks = useFormErrors(schema, form as unknown as Record<string, unknown>)
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!form.name.trim()) { setModalError(t('pharmacy.catalog.nameRequired')); return }
+    if (!checks.validate()) return
     setSaving(true)
     setModalError('')
     try {
@@ -281,14 +291,14 @@ export default function MedicationCatalog({ networkId }: Props) {
               <button type="button" className="pharm-modal-close" onClick={() => setShowModal(false)}>✕</button>
             </div>
             {modalError && <div className="pharm-error">⚠️ {modalError}</div>}
-            <form onSubmit={handleSave}>
+            <form onSubmit={handleSave} noValidate>
+              <RequiredLegend />
               {/* Basic info */}
               <div className="pharm-form-row">
-                <div className="pharm-form-group">
-                  <label>{t('pharmacy.catalog.nameLabel')} <span className="req-star">*</span></label>
-                  <input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
-                    placeholder="e.g. Amoxicillin" />
-                </div>
+                <FormField form={checks} name="name" groupClass="pharm-form-group" label={t('pharmacy.catalog.nameLabel')} required>
+                  {p => <input {...p} value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
+                    placeholder="e.g. Amoxicillin" />}
+                </FormField>
                 <div className="pharm-form-group">
                   <label>{t('pharmacy.catalog.genericName')}</label>
                   <input value={form.generic_name} onChange={e => setForm(f => ({ ...f, generic_name: e.target.value }))}
@@ -334,16 +344,14 @@ export default function MedicationCatalog({ networkId }: Props) {
 
               {/* Pricing */}
               <div className="pharm-form-row">
-                <div className="pharm-form-group">
-                  <label>{t('pharmacy.catalog.unitCost')}</label>
-                  <input type="number" inputMode="decimal" min="0" step="0.01" value={form.unit_cost}
-                    onChange={e => setForm(f => ({ ...f, unit_cost: parseFloat(e.target.value) || 0 }))} />
-                </div>
-                <div className="pharm-form-group">
-                  <label>{t('pharmacy.catalog.sellingPrice')}</label>
-                  <input type="number" inputMode="decimal" min="0" step="0.01" value={form.selling_price}
-                    onChange={e => setForm(f => ({ ...f, selling_price: parseFloat(e.target.value) || 0 }))} />
-                </div>
+                <FormField form={checks} name="unit_cost" groupClass="pharm-form-group" label={t('pharmacy.catalog.unitCost')}>
+                  {p => <input {...p} type="number" inputMode="decimal" min="0" step="0.01" value={form.unit_cost}
+                    onChange={e => setForm(f => ({ ...f, unit_cost: parseFloat(e.target.value) || 0 }))} />}
+                </FormField>
+                <FormField form={checks} name="selling_price" groupClass="pharm-form-group" label={t('pharmacy.catalog.sellingPrice')}>
+                  {p => <input {...p} type="number" inputMode="decimal" min="0" step="0.01" value={form.selling_price}
+                    onChange={e => setForm(f => ({ ...f, selling_price: parseFloat(e.target.value) || 0 }))} />}
+                </FormField>
               </div>
 
               {/* Stock levels */}
@@ -390,17 +398,14 @@ export default function MedicationCatalog({ networkId }: Props) {
                 </div>
                 {form.product_kind === 'medicine' && (
                   <>
-                    <div className="pharm-form-group">
-                      <label>{t('pharmacy.catalog.withdrawalMilk')}</label>
-                      <input type="number" inputMode="numeric" min="0" max="365" value={form.withdrawal_milk_days}
-                        onChange={e => setForm(f => ({ ...f, withdrawal_milk_days: e.target.value.replace(/\D/g, '').slice(0, 3) }))} />
-                    </div>
-                    <div className="pharm-form-group">
-                      <label>{t('pharmacy.catalog.withdrawalMeat')}</label>
-                      <input type="number" inputMode="numeric" min="0" max="365" value={form.withdrawal_meat_days}
-                        onChange={e => setForm(f => ({ ...f, withdrawal_meat_days: e.target.value.replace(/\D/g, '').slice(0, 3) }))} />
-                      <small className="si-66fcce46">{t('pharmacy.catalog.withdrawalNote')}</small>
-                    </div>
+                    <FormField form={checks} name="withdrawal_milk_days" groupClass="pharm-form-group" label={t('pharmacy.catalog.withdrawalMilk')}>
+                      {p => <input {...p} type="number" inputMode="numeric" min="0" max="365" value={form.withdrawal_milk_days}
+                        onChange={e => setForm(f => ({ ...f, withdrawal_milk_days: e.target.value.replace(/\D/g, '').slice(0, 3) }))} />}
+                    </FormField>
+                    <FormField form={checks} name="withdrawal_meat_days" groupClass="pharm-form-group" label={t('pharmacy.catalog.withdrawalMeat')} hint={t('pharmacy.catalog.withdrawalNote')}>
+                      {p => <input {...p} type="number" inputMode="numeric" min="0" max="365" value={form.withdrawal_meat_days}
+                        onChange={e => setForm(f => ({ ...f, withdrawal_meat_days: e.target.value.replace(/\D/g, '').slice(0, 3) }))} />}
+                    </FormField>
                   </>
                 )}
                 <div className="pharm-form-group si-86b7241a">
@@ -413,7 +418,7 @@ export default function MedicationCatalog({ networkId }: Props) {
                 </div>
               </div>
 
-              <p className="req-legend">* {t('common.requiredField')}</p>
+              <FormErrorSummary form={checks} />
               <div className="pharm-modal-actions">
                 <button type="button" className="module-btn" onClick={() => setShowModal(false)}>{t('common.cancel')}</button>
                 <button type="submit" className="module-btn primary" disabled={saving}>

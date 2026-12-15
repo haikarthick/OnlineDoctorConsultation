@@ -78,11 +78,11 @@ const NetworksListTab: React.FC<NetworksListTabProps> = ({
       ) : filteredNetworks.length === 0 ? (
         <div className="hn-empty-state">
           <div className="hn-empty-icon">🏢</div>
-          <div className="hn-empty-title">No networks found</div>
+          <div className="hn-empty-title">{t('hospitalNetworks.mf.noNetworks')}</div>
           <div className="hn-empty-desc">
             {searchTerm || statusFilter !== 'all'
-              ? 'Try adjusting your filters.'
-              : 'Create the first hospital network to get started.'}
+              ? t('hospitalNetworks.mf.adjustFilters')
+              : t('hospitalNetworks.mf.createFirst')}
           </div>
         </div>
       ) : (
@@ -133,9 +133,9 @@ const NetworksListTab: React.FC<NetworksListTabProps> = ({
                       {!network.isApproved && userRole === 'admin' && (
                         approveState[network.id] === 'confirming' ? (
                           <div className="hn-confirm-row">
-                            <span className="hn-confirm-label">Sure?</span>
-                            <button type="button" className="module-btn small primary" onClick={() => onApproveConfirm(network)}>Yes</button>
-                            <button type="button" className="module-btn small" onClick={() => onApproveCancel(network.id)}>No</button>
+                            <span className="hn-confirm-label">{t('hospitalNetworks.mf.sure')}</span>
+                            <button type="button" className="module-btn small primary" onClick={() => onApproveConfirm(network)}>{t('common.yes')}</button>
+                            <button type="button" className="module-btn small" onClick={() => onApproveCancel(network.id)}>{t('common.no')}</button>
                           </div>
                         ) : (
                           <button type="button" className="module-btn small hn-btn-approve" onClick={() => onApproveClick(network)}>
@@ -145,7 +145,7 @@ const NetworksListTab: React.FC<NetworksListTabProps> = ({
                       )}
                       {/* Pending badge for non-admin users */}
                       {!network.isApproved && userRole !== 'admin' && (
-                        <span className="module-badge badge-pending" title="Awaiting platform admin approval">⏳ Pending Admin Approval</span>
+                        <span className="module-badge badge-pending" title={t('hospitalNetworks.mf.awaitingTitle')}>⏳ {t('hospitalNetworks.mf.pendingApproval')}</span>
                       )}
                     </div>
                   </td>

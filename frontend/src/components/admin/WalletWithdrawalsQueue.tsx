@@ -5,6 +5,7 @@ import { useSettings } from '../../context/SettingsContext'
 import { userMessage } from '../../utils/userMessage'
 import { appLocale } from '../../utils/appLocale'
 import { BottomSheet } from '../mobile/BottomSheet'
+import { useFormErrors, FormField, required, type FormSchema } from '../../forms'
 import './WalletWithdrawalsQueue.css'
 
 interface WalletWithdrawal {
@@ -55,6 +56,9 @@ export function WalletWithdrawalsQueue() {
 
   useEffect(() => { void load() }, [load])
 
+  const textLabel = step?.kind === 'settle' ? t('settlementsAdmin.utrPlaceholder') : t('walletWithdrawalsAdmin.reasonLabel')
+  const stepSchema: FormSchema = { text: { label: textLabel, rules: [required(textLabel)] } }
+  const stepForm = useFormErrors(stepSchema, { text: step?.text ?? '' })
   const run = async (fn: () => Promise<unknown>, okText: string) => {
     if (busy) return // a second tap while the first is still running must never pay twice
     setBusy(true)
@@ -129,9 +133,9 @@ export function WalletWithdrawalsQueue() {
             {step.kind === 'settle' ? (
               <>
                 <p className="wwq-muted">{t('settlementsAdmin.settleHint')}</p>
-                <label>{t('settlementsAdmin.utrPlaceholder')}
-                  <input value={step.text} onChange={e => setStep({ ...step, text: e.target.value })} autoComplete="off" />
-                </label>
+                <FormField form={stepForm} name="text" label={textLabel} required>
+                  {p => <input {...p} value={step.text} onChange={e => setStep({ ...step, text: e.target.value })} autoComplete="off" />}
+                </FormField>
                 <label>{t('settlementsAdmin.notePlaceholder')}
                   <input value={step.note} onChange={e => setStep({ ...step, note: e.target.value })} autoComplete="off" />
                 </label>
@@ -139,15 +143,15 @@ export function WalletWithdrawalsQueue() {
             ) : (
               <>
                 <p className="wwq-muted">{t('walletWithdrawalsAdmin.rejectHint')}</p>
-                <label>{t('walletWithdrawalsAdmin.reasonLabel')}
-                  <textarea value={step.text} onChange={e => setStep({ ...step, text: e.target.value })} rows={3} />
-                </label>
+                <FormField form={stepForm} name="text" label={textLabel} required>
+                  {p => <textarea {...p} value={step.text} onChange={e => setStep({ ...step, text: e.target.value })} rows={3} />}
+                </FormField>
               </>
             )}
             <div className="record-sheet-actions">
               <button type="button" className="module-btn" onClick={() => setStep(null)}>{t('common.cancel')}</button>
-              <button type="button" className="module-btn primary" disabled={busy || !step.text.trim()}
-                onClick={() => run(
+              <button type="button" className="module-btn primary" disabled={busy}
+                onClick={() => stepForm.validate() && run(
                   step.kind === 'settle'
                     ? () => apiService.adminSettleWalletWithdrawal(step.row.id, step.text.trim(), step.note.trim() || undefined)
                     : () => apiService.adminRejectWalletWithdrawal(step.row.id, step.text.trim()),

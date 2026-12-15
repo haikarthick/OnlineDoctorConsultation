@@ -1,5 +1,6 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { focusField } from '../../forms/useFormErrors'
 
 export interface FormStep {
   id: string
@@ -8,6 +9,8 @@ export interface FormStep {
   content: React.ReactNode
   /** Why the user cannot go on yet, in plain words ("Choose an animal first"). Empty = can go on. */
   blockedReason?: string
+  /** The id of the field the reason is about: pressing Next then scrolls to it and focuses it (FRM-020). */
+  blockedFieldId?: string
 }
 
 interface StepFormProps {
@@ -42,9 +45,16 @@ export const StepForm: React.FC<StepFormProps> = ({ steps, current, onStepChange
   const step = steps[index]
   const isLast = index === steps.length - 1
   const blocked = !!step.blockedReason
+  // The button is never dead (FRM-001/020): pressing it on a blocked step turns the reason red, scrolls to the field and focuses it.
+  const [tried, setTried] = useState<string | null>(null)
+  const attempted = blocked && tried === step.id
+  const refuse = (s: FormStep) => {
+    setTried(s.id)
+    if (s.blockedFieldId) window.setTimeout(() => focusField(s.blockedFieldId as string), 0)
+  }
 
   return (
-    <form className="step-form" onSubmit={e => { e.preventDefault(); if (blocked || busy) return; if (isLast) onSubmit(); else onStepChange(index + 1) }} noValidate>
+    <form className="step-form" onSubmit={e => { e.preventDefault(); if (busy) return; if (blocked) { refuse(step); return } if (isLast) onSubmit(); else onStepChange(index + 1) }} noValidate>
       {steps.length > 1 && (
         <div className="step-form-progress">
           <span className="step-form-count">{t('mobileUi.step.stepOf', { current: index + 1, total: steps.length })}</span>
@@ -57,9 +67,14 @@ export const StepForm: React.FC<StepFormProps> = ({ steps, current, onStepChange
       <div className="step-form-body">{step.content}</div>
       <div className="step-form-footer">
         {footer}
-        {blocked && <p className="step-form-blocked" role="status">{step.blockedReason}</p>}
+        {blocked && <p className={`step-form-blocked${attempted ? ' is-attempted' : ''}`} role={attempted ? 'alert' : 'status'} id={`${step.id}-blocked`}>{step.blockedReason}</p>}
         {saveNowLabel && !isLast && (
-          <button type="button" className="step-form-save-now" onClick={() => { if (!blocked && !busy) onSubmit() }} disabled={busy || steps.slice(0, index + 1).some(s => !!s.blockedReason)}>
+          <button type="button" className="step-form-save-now" onClick={() => {
+            if (busy) return
+            const firstBlocked = steps.findIndex((s, i) => i <= index && !!s.blockedReason)
+            if (firstBlocked >= 0) { if (firstBlocked !== index) onStepChange(firstBlocked); refuse(steps[firstBlocked]); return }
+            onSubmit()
+          }} disabled={busy}>
             {saveNowLabel}
           </button>
         )}
@@ -67,7 +82,7 @@ export const StepForm: React.FC<StepFormProps> = ({ steps, current, onStepChange
           {index > 0
             ? <button type="button" className="step-form-back" onClick={() => onStepChange(index - 1)} disabled={busy}>{t('mobileUi.step.back')}</button>
             : onCancel && <button type="button" className="step-form-back" onClick={onCancel} disabled={busy}>{t('common.cancel')}</button>}
-          <button type="submit" className="step-form-next" disabled={blocked || busy}>
+          <button type="submit" className="step-form-next" disabled={busy} aria-describedby={blocked ? `${step.id}-blocked` : undefined}>
             {isLast ? submitLabel : t('mobileUi.step.next')}
           </button>
         </div>

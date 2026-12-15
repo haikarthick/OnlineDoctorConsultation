@@ -21,10 +21,10 @@ test.describe('Authentication - Login', () => {
 
   test('should show error for empty submission', async ({ page }) => {
     await page.click('.login-submit')
-    // HTML5 validation or app-level error
-    const emailField = page.locator('#login-email')
-    const isInvalid = await emailField.evaluate((el: HTMLInputElement) => !el.validity.valid)
-    expect(isInvalid).toBe(true)
+    // Both boxes are marked and each says what to enter; focus goes to the first.
+    await expect(page.locator('#login-email')).toHaveAttribute('aria-invalid', 'true')
+    await expect(page.locator('#login-password')).toHaveAttribute('aria-invalid', 'true')
+    await expect(page.locator('#login-email')).toBeFocused()
   })
 
   test('should show error for invalid credentials', async ({ page }) => {
@@ -32,7 +32,7 @@ test.describe('Authentication - Login', () => {
     await page.fill('#login-password', 'WrongPassword')
     await page.click('.login-submit')
     // Wait for error message
-    await expect(page.locator('.message.error, [role="status"]')).toBeVisible({ timeout: 10_000 })
+    await expect(page.locator('.message.error, [role="alert"], [role="status"]').first()).toBeVisible({ timeout: 10_000 })
   })
 
   // Test login for each role
@@ -122,16 +122,15 @@ test.describe('Authentication - Registration', () => {
     await page.fill('#reg-phone', '+1234567890')
     await page.fill('#reg-password', 'TestPass123')
     await page.fill('#reg-confirmPassword', 'DifferentPass')
-    // Create Account stays disabled until the terms are accepted; accept them so the password check is what is tested.
     await page.check('input[type="checkbox"]')
     await page.click('.register-submit')
-    const errorMsg = page.locator('.message.error')
-    await expect(errorMsg).toBeVisible({ timeout: 5_000 })
-    await expect(errorMsg).toContainText(/do not match/i)
+    // The sentence sits on the confirm-password field itself, and that field is marked and focused.
+    await expect(page.locator('#reg-confirmPassword')).toHaveAttribute('aria-invalid', 'true')
+    await expect(page.locator('.ff-error').filter({ hasText: /two passwords are different/i })).toBeVisible({ timeout: 5_000 })
     await expect(page).toHaveURL(/\/register/)
   })
 
-  test('should validate minimum password length', async ({ page }) => {
+  test('should explain the password rules when the password is too weak', async ({ page }) => {
     await page.goto('/register')
     await settleServiceWorker(page)
     await page.fill('#reg-firstName', 'Test')
@@ -142,19 +141,21 @@ test.describe('Authentication - Registration', () => {
     await page.fill('#reg-confirmPassword', '12345')
     await page.check('input[type="checkbox"]')
     await page.click('.register-submit')
-    // The form (not the browser) explains the rule in words: at least 8 characters.
-    const errorMsg = page.locator('.message.error')
-    await expect(errorMsg).toBeVisible({ timeout: 5_000 })
-    await expect(errorMsg).toContainText(/at least 8 characters/i)
+    await expect(page.locator('#reg-password')).toHaveAttribute('aria-invalid', 'true')
+    await expect(page.locator('.ff-error').filter({ hasText: /does not meet every rule/i })).toBeVisible({ timeout: 5_000 })
+    await expect(page.locator('.ff-pw')).toContainText(/at least 8 characters/i)
     await expect(page).toHaveURL(/\/register/)
   })
 
-  test('create account is disabled until the terms are accepted', async ({ page }) => {
+  test('create account is never a dead button: with the terms unticked it says what is missing', async ({ page }) => {
     await page.goto('/register')
     await settleServiceWorker(page)
-    await expect(page.locator('.register-submit')).toBeDisabled()
-    await page.check('input[type="checkbox"]')
     await expect(page.locator('.register-submit')).toBeEnabled()
+    await page.click('.register-submit')
+    await expect(page.locator('#reg-firstName')).toHaveAttribute('aria-invalid', 'true')
+    await expect(page.locator('#reg-terms')).toHaveAttribute('aria-invalid', 'true')
+    await expect(page.locator('.ff-summary')).toBeVisible()
+    await expect(page).toHaveURL(/\/register/)
   })
 })
 

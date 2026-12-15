@@ -1,5 +1,6 @@
 import { VetProfile, TimeSlot } from '../../types'
 import { appLocale } from '../../utils/appLocale'
+import { businessToday, businessDaysFromToday } from '../../utils/businessDate'
 
 export interface VetWithAvailability extends VetProfile {
   availableSlots?: TimeSlot[]
@@ -29,12 +30,10 @@ export const TIME_RANGES: Record<string, { label: string; from: string; to: stri
 
 export function getDateChips() {
   return Array.from({ length: 7 }, (_, i) => {
-    const d = new Date()
-    d.setDate(d.getDate() + i)
-    const dateStr = d.toISOString().split('T')[0]
+    const dateStr = businessDaysFromToday(i)
     const label = i === 0 ? 'Today'
       : i === 1 ? 'Tomorrow'
-      : d.toLocaleDateString(appLocale(), { weekday: 'short', month: 'short', day: 'numeric' })
+      : new Date(dateStr + 'T12:00:00').toLocaleDateString(appLocale(), { weekday: 'short', month: 'short', day: 'numeric' })
     return { dateStr, label }
   })
 }
@@ -42,7 +41,7 @@ export function getDateChips() {
 /** Filter out past time slots for today using browser local time + 15min buffer */
 export function filterPastSlots(slots: TimeSlot[], forDate: string): TimeSlot[] {
   const now = new Date()
-  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+  const todayStr = businessToday()
   if (forDate !== todayStr) return slots
   const nowMinutes = now.getHours() * 60 + now.getMinutes() + 15
   return slots.filter(s => {
@@ -53,8 +52,8 @@ export function filterPastSlots(slots: TimeSlot[], forDate: string): TimeSlot[] 
 
 export function formatDateLabel(dateStr: string): string {
   if (!dateStr) return ''
-  const today    = new Date().toISOString().split('T')[0]
-  const tomorrow = new Date(Date.now() + 86400000).toISOString().split('T')[0]
+  const today    = businessToday()
+  const tomorrow = businessDaysFromToday(1)
   if (dateStr === today)    return 'Today'
   if (dateStr === tomorrow) return 'Tomorrow'
   return new Date(dateStr + 'T12:00:00').toLocaleDateString(appLocale(), {

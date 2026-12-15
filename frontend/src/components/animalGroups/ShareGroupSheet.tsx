@@ -6,6 +6,7 @@ import { SaveState } from '../mobile/SaveState'
 import { useSaveAction } from '../../hooks/useSaveAction'
 import { useSettings } from '../../context/SettingsContext'
 import { userMessage } from '../../utils/userMessage'
+import { useFormErrors, FormField, chosen, type FormSchema } from '../../forms'
 
 interface Sharing { id: string; networkName: string; hospitalName?: string | null; status: string; validUntil?: string | null; sharedSince: string; endedReason?: string | null; medicalRecords: boolean; vaccinationRecords: boolean; prescriptions: boolean }
 interface OpenCode { id: string; expiresAt: string }
@@ -43,7 +44,10 @@ export const ShareGroupSheet: React.FC<{ group: { id: string; name: string } | n
   const stop = useSaveAction(async (contextId: string) => { if (group) await apiService.stopGroupNetworkShare(group.id, contextId) }, t('groupSharing.stopFailed'))
   const cancel = useSaveAction(async (codeId: string) => { if (group) await apiService.cancelGroupShareCode(group.id, codeId) }, t('groupSharing.cancelFailed'))
 
-  const onCreate = async () => { if (await create.run()) void load() }
+  const scopeLabel = t('groupSharing.whatToShare')
+  const scopeSchema: FormSchema = { scope: { label: scopeLabel, rules: [chosen(scopeLabel)] } }
+  const scopeForm = useFormErrors(scopeSchema, { scope: Object.values(scope).some(Boolean) ? 'yes' : '' })
+  const onCreate = async () => { if (scopeForm.validate() && await create.run()) void load() }
   const onStop = async (id: string) => { if (await stop.run(id)) void load() }
   const onCancel = async (id: string) => { if (await cancel.run(id)) void load() }
   const copy = async () => {
@@ -85,15 +89,21 @@ export const ShareGroupSheet: React.FC<{ group: { id: string; name: string } | n
         </section>
       ) : (
         <section className="share-section">
-          <h4>{t('groupSharing.whatToShare')}</h4>
-          {(['medicalRecords', 'vaccinationRecords', 'prescriptions'] as const).map(k => (
-            <label key={k} className="share-check">
-              <input type="checkbox" checked={scope[k]} onChange={e => setScope(s => ({ ...s, [k]: e.target.checked }))} />
-              <span>{t('groupSharing.scope.' + k)}</span>
-            </label>
-          ))}
+          <h4>{scopeLabel}</h4>
+          <FormField form={scopeForm} name="scope" label={t('groupSharing.whatToShare')} required>
+            {({ id, 'aria-invalid': ai, 'aria-describedby': ad }) => (
+              <div id={id} tabIndex={-1} aria-invalid={ai} aria-describedby={ad}>
+                {(['medicalRecords', 'vaccinationRecords', 'prescriptions'] as const).map(k => (
+                  <label key={k} className="share-check">
+                    <input type="checkbox" checked={scope[k]} onChange={e => setScope(s => ({ ...s, [k]: e.target.checked }))} />
+                    <span>{t('groupSharing.scope.' + k)}</span>
+                  </label>
+                ))}
+              </div>
+            )}
+          </FormField>
           <SaveState status={create.status} error={create.error} offline={create.offline} onRetry={create.retry} />
-          <button type="button" className="btn btn-primary share-action" disabled={create.status === 'saving' || !(scope.medicalRecords || scope.vaccinationRecords || scope.prescriptions)} onClick={onCreate}>
+          <button type="button" className="btn btn-primary share-action" disabled={create.status === 'saving'} onClick={onCreate}>
             {t('groupSharing.createCode')}
           </button>
         </section>

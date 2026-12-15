@@ -12,6 +12,9 @@
     "validUntil": "valid until {{date}}",
     "headTreated": "{{count}} treated",
     "holdMilk": "Hold milk for {{count}} day(s)",
-    "holdMeat": "Hold meat for {{count}} day(s)"
+    "holdMeat": "Hold meat for {{count}} day(s)",
+    "pharmacyRejected": "Rejected by pharmacy",
+    "pharmacyQuestion": "Pharmacy has a question",
+    "askVet": "The pharmacy has not cleared this prescription. Ask the vet before giving the medicine."
   }
 }

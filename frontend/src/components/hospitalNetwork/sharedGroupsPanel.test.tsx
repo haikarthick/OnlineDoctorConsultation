@@ -19,7 +19,7 @@ describe('SharedGroupsPanel', () => {
   it('adds a group with the code the farm gave, and refreshes the list', async () => {
     render(<SharedGroupsPanel networkId="n1" />)
     await screen.findByText(/Flock A/)
-    fireEvent.change(screen.getByLabelText('groupSharing.network.codeLabel'), { target: { value: ' ABCD-2345 ' } })
+    fireEvent.change(screen.getByLabelText(/groupSharing.network.codeLabel/), { target: { value: ' ABCD-2345 ' } })
     fireEvent.click(screen.getByText('groupSharing.network.add'))
     await waitFor(() => expect(enroll).toHaveBeenCalledWith('n1', { code: 'ABCD-2345' }))
     expect(await screen.findByText('groupSharing.network.added')).toBeTruthy()
@@ -39,7 +39,7 @@ describe('SharedGroupsPanel', () => {
     enroll.mockRejectedValue({ response: { status: 400, data: { message: 'That code is not valid, has expired, or has already been used. Ask the farm owner to create a new one.' } } })
     render(<SharedGroupsPanel networkId="n1" />)
     await screen.findByText(/Flock A/)
-    fireEvent.change(screen.getByLabelText('groupSharing.network.codeLabel'), { target: { value: 'ZZZZ-ZZZZ' } })
+    fireEvent.change(screen.getByLabelText(/groupSharing.network.codeLabel/), { target: { value: 'ZZZZ-ZZZZ' } })
     fireEvent.click(screen.getByText('groupSharing.network.add'))
     expect(await screen.findByText(/not valid, has expired/)).toBeTruthy()
   })

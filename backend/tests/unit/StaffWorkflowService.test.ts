@@ -2,6 +2,12 @@
 import staffWorkflowService from '../../src/services/StaffWorkflowService';
 
 jest.mock('../../src/utils/database');
+// Who is a hospital's patient is its own tested rule (runtime-verify PHASE 6r); here the desk steps are tested with the rule satisfied.
+jest.mock('../../src/services/hospitalPatients', () => ({
+  ...jest.requireActual('../../src/services/hospitalPatients'),
+  assertHospitalSubject: jest.fn().mockResolvedValue({ ownerId: 'o1' }),
+  recordHospitalPatient: jest.fn().mockResolvedValue(undefined),
+}));
 
 describe('StaffWorkflowService', () => {
   beforeEach(() => jest.clearAllMocks());

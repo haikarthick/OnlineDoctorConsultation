@@ -52,8 +52,8 @@ export const medicalRecordsApi = {
     return response.data
   },
 
-  async deactivatePrescription(id: string) {
-    const response = await sharedClient.put(`/prescriptions/${id}/deactivate`)
+  async deactivatePrescription(id: string, body?: { lastDoseOn?: string | null; noDoseGiven?: boolean }) {
+    const response = await sharedClient.put(`/prescriptions/${id}/deactivate`, body || {})
     return response.data
   },
 
@@ -132,6 +132,11 @@ export const medicalRecordsApi = {
 
   async listAnimals(params?: { limit?: number; offset?: number; view?: string; ownerId?: string }) {
     const response = await sharedClient.get('/animals', { params })
+    return response.data
+  },
+
+  async bulkImportAnimals(animals: Record<string, unknown>[], enterpriseId?: string) {
+    const response = await sharedClient.post('/animals/bulk-import', { animals, ...(enterpriseId ? { enterpriseId } : {}) })
     return response.data
   },
 
