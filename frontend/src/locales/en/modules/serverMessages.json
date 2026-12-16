@@ -667,6 +667,9 @@
     "DEVICE_MILK_NOT_HERE": "Milk is recorded only for an animal or group that gives milk. Choose a milking animal or herd.",
     "DEVICE_SCALE_FEED_KG": "Say how many kg one {{unit}} of {{feed}} weighs (Feed Inventory > Edit), then add the scale.",
     "DEVICE_SETUP_CHANGED": "What this device measures is no longer on the farm (an animal, group or feed was removed or changed). The farm owner sets it up again on the Sensors screen.",
-    "NOTIF_DEVICE_RANGE_POND_BODY": "{{device}} read {{value}} {{unit}}, outside the range you set. Check the pond water, the aerator and the fish."
+    "NOTIF_DEVICE_RANGE_POND_BODY": "{{device}} read {{value}} {{unit}}, outside the range you set. Check the pond water, the aerator and the fish.",
+    "HSP_INVITE_NOT_VET": "This invitation is for a veterinarian, but this email already belongs to a different kind of account, so nothing was changed. If you are a veterinarian, ask for a role change in Settings, Role & Account Type, then open this invitation again.",
+    "HSP_INVITE_PASSWORD_WRONG": "That is not the password of your existing waytovet account, so you have not joined yet. Enter the password you sign in with, or use Forgot password.",
+    "HSP_INVITE_LICENCE_REQUIRED": "Enter your veterinary registration number, so an admin can check it before your account opens."
   }
 }

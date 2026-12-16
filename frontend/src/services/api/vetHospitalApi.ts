@@ -215,8 +215,8 @@ export const vetHospitalApi = {
     return res.data.data;
   },
 
-  acceptInvite: async (token: string, password: string): Promise<any> => {
-    const res = await apiClient.post(`/vet-hospitals/invites/accept`, { token, password });
+  acceptInvite: async (token: string, password: string, licenseNumber?: string): Promise<any> => {
+    const res = await apiClient.post(`/vet-hospitals/invites/accept`, { token, password, licenseNumber });
     return res.data.data;
   },
 };

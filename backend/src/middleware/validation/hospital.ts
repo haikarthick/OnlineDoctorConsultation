@@ -19,7 +19,7 @@ export const createHospitalSchema = Joi.object({
   address: longText(500).optional().allow('', null),
   city: shortText(100).optional().allow('', null),
   state: shortText(100).optional().allow('', null),
-  country: shortText(100).default('US'),
+  country: shortText(100).default('IN'),
   postalCode: shortText(20).optional().allow('', null),
   gpsLatitude: Joi.number().min(-90).max(90).optional().allow(null),
   gpsLongitude: Joi.number().min(-180).max(180).optional().allow(null),
@@ -89,7 +89,7 @@ export const createHospitalServiceSchema = Joi.object({
   description: longText().optional().allow('', null),
   priceMin: positiveNumber.optional().allow(null),
   priceMax: positiveNumber.optional().allow(null),
-  currency: shortText(10).default('USD'),
+  currency: shortText(10).default('INR'),
   durationMinutes: positiveInt.optional().allow(null),
   requiresAppointment: Joi.boolean().default(true),
 });

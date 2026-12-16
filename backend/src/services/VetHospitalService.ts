@@ -189,7 +189,7 @@ export class VetHospitalService {
           address TEXT,
           city VARCHAR(100),
           state VARCHAR(100),
-          country VARCHAR(100) DEFAULT 'US',
+          country VARCHAR(100) DEFAULT 'IN',
           postal_code VARCHAR(20),
           gps_latitude DECIMAL(10,7),
           gps_longitude DECIMAL(10,7),
@@ -278,7 +278,7 @@ export class VetHospitalService {
           description TEXT,
           price_min DECIMAL(10,2),
           price_max DECIMAL(10,2),
-          currency VARCHAR(10) DEFAULT 'USD',
+          currency VARCHAR(10) DEFAULT 'INR',
           duration_minutes INTEGER,
           requires_appointment BOOLEAN DEFAULT true,
           is_available BOOLEAN DEFAULT true,
@@ -354,7 +354,7 @@ export class VetHospitalService {
           id, data.name, data.tagline || null, data.hospitalType || 'multi_specialty',
           data.registrationNumber, data.accreditationBody, data.accreditationNumber,
           data.accreditationExpiry || null, data.description,
-          data.address, data.city, data.state, data.country || 'US',
+          data.address, data.city, data.state, data.country || 'IN',
           data.postalCode, data.gpsLatitude, data.gpsLongitude,
           data.phone, data.emergencyPhone, data.email, data.website,
           data.logoUrl, data.coverImageUrl, data.establishedYear,
@@ -768,7 +768,7 @@ export class VetHospitalService {
       `INSERT INTO hospital_services (id, hospital_id, service_name, category, description, price_min, price_max, currency, duration_minutes, requires_appointment)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
       [id, hospitalId, data.serviceName, data.category, data.description,
-       data.priceMin || null, data.priceMax || null, data.currency || 'USD',
+       data.priceMin || null, data.priceMax || null, data.currency || 'INR',
        data.durationMinutes || null, data.requiresAppointment !== false]
     );
     return this.mapServiceRow(result.rows[0]);
@@ -937,7 +937,7 @@ export class VetHospitalService {
   }, invitedBy: string): Promise<any> {
     // Check if there's already a pending invite for this email+hospital
     const existing = await database.query(
-      `SELECT id FROM hospital_invites WHERE hospital_id = $1 AND email = $2 AND status = 'pending' AND expires_at > NOW()`,
+      `SELECT id FROM hospital_invites WHERE hospital_id = $1 AND LOWER(email) = $2 AND status = 'pending' AND expires_at > NOW()`,
       [hospitalId, data.email.toLowerCase()]
     );
     if (existing.rows.length > 0) {
@@ -947,7 +947,7 @@ export class VetHospitalService {
     // Check if user already exists and is already linked to this hospital
     const existingUser = await database.query(
       `SELECT u.id FROM users u JOIN hospital_doctors hd ON hd.doctor_id = u.id
-       WHERE u.email = $1 AND hd.hospital_id = $2 AND hd.is_active = true`,
+       WHERE LOWER(u.email) = $1 AND hd.hospital_id = $2 AND hd.is_active = true`,
       [data.email.toLowerCase(), hospitalId]
     );
     if (existingUser.rows.length > 0) {
@@ -1029,61 +1029,93 @@ export class VetHospitalService {
       await database.query(`UPDATE hospital_invites SET status = 'expired' WHERE id = $1`, [invite.id]);
       throw new ConflictError('This invitation has expired', undefined, 'HSP_INVITE_EXPIRED');
     }
+    // What kind of account the invited email already has, so the screen asks for the right thing (VPR-001):
+    // 'none' = create one, 'vet' = sign in with the existing password, 'other' = refused before anything is typed.
+    const account = await database.query(`SELECT role FROM users WHERE LOWER(email) = LOWER($1) LIMIT 1`, [invite.email]);
+    invite.account_kind = !account.rows[0] ? 'none' : account.rows[0].role === 'veterinarian' ? 'vet' : 'other';
     return invite;
   }
 
-  async acceptInvite(token: string, password: string): Promise<{ user: any; hospital: any }> {
+  /**
+   * Accept a clinic invitation (VPR-001, owner rule: an invitation never changes who someone is).
+   * - The email already belongs to a veterinarian: they prove it is them with their own password and join; nothing else changes.
+   * - The email belongs to another kind of account (pet owner, farmer, admin...): refused, nothing written. A role change goes
+   *   through the reviewed role-change request, never through an invitation link.
+   * - A new person: created as a veterinarian WAITING FOR APPROVAL, with the registration number they give, exactly like
+   *   self sign-up (UserService.createUser: veterinarian = pending_approval). They can sign in once an admin has checked it.
+   */
+  async acceptInvite(token: string, password: string, licenseNumber?: string): Promise<{ user: any; hospital: any; pendingApproval: boolean; created: boolean; accountStatus: string }> {
     const invite = await this.getInviteByToken(token);
+    const bcrypt = await import('bcryptjs');
 
-    // Check if user already exists
-    const existingUser = await database.query(`SELECT * FROM users WHERE email = $1`, [invite.email]);
+    const existingUser = await database.query(
+      `SELECT id, role, password_hash, account_status FROM users WHERE LOWER(email) = LOWER($1) LIMIT 1`, [invite.email]);
     let userId: string;
+    let pendingApproval: boolean;
+    let newAccount: { passwordHash: string; license: string } | null = null;
+    let accountStatus = 'pending_approval';
 
     if (existingUser.rows.length > 0) {
-      userId = existingUser.rows[0].id;
-      // Update role to veterinarian if not already
-      if (existingUser.rows[0].role !== 'veterinarian') {
-        await database.query(`UPDATE users SET role = 'veterinarian' WHERE id = $1`, [userId]);
+      const u = existingUser.rows[0];
+      if (u.role !== 'veterinarian') {
+        throw new ConflictError(
+          'This invitation is for a veterinarian, but this email already belongs to a different kind of account, so nothing was changed. If you are a veterinarian, ask for a role change in Settings, Role & Account Type (an admin checks your registration), then open this invitation again. Otherwise ask the clinic to invite another email.',
+          undefined, 'HSP_INVITE_NOT_VET');
       }
+      const ok = u.password_hash ? await bcrypt.compare(password, u.password_hash) : false;
+      if (!ok) {
+        throw new ValidationError(
+          'That is not the password of your existing waytovet account, so you have not joined yet. Enter the password you sign in with, or use Forgot password on the sign-in page.',
+          undefined, 'HSP_INVITE_PASSWORD_WRONG');
+      }
+      userId = u.id;
+      pendingApproval = u.account_status === 'pending_approval';
+      accountStatus = u.account_status || 'active';
     } else {
-      // Create new user
-      const bcrypt = await import('bcryptjs');
-      const passwordHash = await bcrypt.hash(password, 12);
+      const license = String(licenseNumber || '').trim();
+      if (license.length < 3) {
+        throw new ValidationError(
+          'Enter your veterinary registration number, so an admin can check it before your account opens.',
+          undefined, 'HSP_INVITE_LICENCE_REQUIRED');
+      }
+      newAccount = { passwordHash: await bcrypt.hash(password, 12), license: license.slice(0, 100) };
       userId = uuidv4();
-      await database.query(
-        `INSERT INTO users (id, email, first_name, last_name, phone, password_hash, role, is_active)
-         VALUES ($1, $2, $3, $4, $5, $6, 'veterinarian', true)`,
-        [userId, invite.email, invite.first_name || 'Doctor', invite.last_name || '',
-         invite.phone || '', passwordHash]
-      );
-
-      // Create vet profile
-      try {
-        await database.query(
-          `INSERT INTO vet_profiles (user_id, license_number, specializations, years_of_experience, consultation_fee)
-           VALUES ($1, '', '{}', 0, 0)
-           ON CONFLICT (user_id) DO NOTHING`,
-          [userId]
-        );
-      } catch { /* vet_profiles might not have ON CONFLICT, ignore */ }
+      pendingApproval = true;
     }
 
-    // Link to hospital
-    await this.addDoctor(invite.hospital_id, {
-      doctorId: userId,
-      hospitalRole: invite.hospital_role || 'staff',
-      employmentType: 'full_time',
-      departmentId: invite.department_id || undefined,
+    // All or nothing: the new account (if any), the clinic link and the invite's "accepted" mark are one transaction, so a
+    // failure never leaves a vet without the clinic or an invite that can be used twice.
+    await database.transaction(async (client: any) => {
+      if (newAccount) {
+        await client.query(
+          `INSERT INTO users (id, email, first_name, last_name, phone, password_hash, role, is_active, account_status)
+           VALUES ($1, $2, $3, $4, $5, $6, 'veterinarian', false, 'pending_approval')`,
+          [userId, invite.email, invite.first_name || 'Doctor', invite.last_name || '', invite.phone || '', newAccount.passwordHash]
+        );
+        await client.query(
+          `INSERT INTO vet_profiles (user_id, license_number, specializations, years_of_experience, consultation_fee)
+           VALUES ($1, $2, '{}', 0, 0)
+           ON CONFLICT (user_id) DO NOTHING`,
+          [userId, newAccount.license]
+        );
+      }
+      // Claim the invite first: a second accept of the same link (two taps, two tabs) finds it no longer pending.
+      const claimed = await client.query(
+        `UPDATE hospital_invites SET status = 'accepted', updated_at = NOW() WHERE id = $1 AND status = 'pending' RETURNING id`,
+        [invite.id]
+      );
+      if (!claimed.rows.length) throw new ConflictError('This invitation has already been accepted', undefined, 'HSP_INVITE_USED');
+      await client.query(
+        `INSERT INTO hospital_doctors (id, hospital_id, doctor_id, department_id, hospital_role, employment_type)
+         VALUES ($1, $2, $3, $4, $5, 'full_time')
+         ON CONFLICT (hospital_id, doctor_id) DO UPDATE
+           SET hospital_role = EXCLUDED.hospital_role, is_active = true, updated_at = NOW()`,
+        [uuidv4(), invite.hospital_id, userId, invite.department_id || null, invite.hospital_role || 'staff']
+      );
     });
 
-    // Mark invite as accepted
-    await database.query(
-      `UPDATE hospital_invites SET status = 'accepted', updated_at = NOW() WHERE id = $1`,
-      [invite.id]
-    );
-
     const hospital = await this.getHospital(invite.hospital_id);
-    return { user: { id: userId, email: invite.email }, hospital };
+    return { user: { id: userId, email: invite.email }, hospital, pendingApproval, created: !!newAccount, accountStatus };
   }
 
   // Walk-in registration for standalone (non-network) hospitals.

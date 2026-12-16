@@ -201,14 +201,20 @@ class VetHospitalController {
 
   async getInviteByToken(req: AuthRequest, res: Response): Promise<void> {
     const invite = await VetHospitalService.getInviteByToken(req.params.token);
-    res.json({ success: true, data: invite });
+    // Public route: only what the invitation screen shows - never the token itself, who sent it, or internal ids.
+    res.json({ success: true, data: {
+      email: invite.email, first_name: invite.first_name, last_name: invite.last_name,
+      hospital_role: invite.hospital_role, hospital_name: invite.hospital_name, hospital_city: invite.hospital_city,
+      hospital_logo_url: invite.hospital_logo_url, hospital_type: invite.hospital_type,
+      expires_at: invite.expires_at, account_kind: invite.account_kind,
+    } });
   }
 
   async acceptInvite(req: AuthRequest, res: Response): Promise<void> {
-    const { token, password } = req.body;
+    const { token, password, licenseNumber } = req.body;
     if (!token || !password) throw new ValidationError('token and password are required', undefined, 'GEN_MISSING');
-    if (password.length < 8) throw new ValidationError('Password must be at least 8 characters', undefined, 'HSP_PASSWORD_SHORT');
-    const result = await VetHospitalService.acceptInvite(token, password);
+    if (typeof password !== 'string' || password.length < 8) throw new ValidationError('Password must be at least 8 characters', undefined, 'HSP_PASSWORD_SHORT');
+    const result = await VetHospitalService.acceptInvite(token, password, typeof licenseNumber === 'string' ? licenseNumber : undefined);
     res.json({ success: true, data: result });
   }
 

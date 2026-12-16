@@ -7996,6 +7996,206 @@ async function http(method, url, body, token, extra) {
       else ok('place from the list, rules refuse bad numbers, price only from 3+ other farms, barcode stays on its farm, device keys write only their device');
     }
 
+    // ── PHASE 6x: a clinic invitation never changes who someone is (vet-practice ledger VPR-001) ──
+    // The clinic owner-vet invites by email. An existing pet owner / farmer / admin is refused in words and nothing changes;
+    // an existing vet joins only with their own password and nothing else about them changes; a new person becomes a vet
+    // WAITING FOR APPROVAL with the registration number they typed, and signs in only after an admin approves.
+    // Email is log-only for the whole run (server env blanks RESEND/SMTP, FEATURE_EMAIL_NOTIFICATIONS=false).
+    if (serverHealthy && port) {
+      step('PHASE 6x Clinic invitation: never changes an existing role, vets prove it is them, new vets wait for approval');
+      const apiBase = `http://127.0.0.1:${port}/api/v1`;
+      const mark = serverLog.length;
+      const problems = [];
+      const journeys = new Map();
+      let current = 'setup';
+      const journey = (name) => { current = name; if (!journeys.has(name)) journeys.set(name, { checks: 0, failed: 0 }); };
+      const check = (cond, msg) => { const j = journeys.get(current) || { checks: 0, failed: 0 }; j.checks++; if (!cond) { j.failed++; problems.push(`[${current}] ${msg}`); } journeys.set(current, j); return cond; };
+      const msgOf = (r) => r.json?.message || r.json?.error?.message || (typeof r.json?.error === 'string' ? r.json.error : '') || '';
+      const codeOf = (r) => r.json?.error?.code || r.json?.errorCode || r.json?.code || '';
+      const plain = (r) => { const m = msgOf(r); return m.length >= 12 && !/status code|\bHTTP\b|\b[45]\d\d\b|\bat .+\(|undefined|\[object|Error:|violates|syntax|Request failed/i.test(m); };
+      const S = SCHEMA;
+      const rows = (q) => psqlJson('verifydb', q);
+      const sql = (q) => psql('verifydb', `SET search_path TO ${S}, public; ${q}`);
+      const lit = (s) => String(s).replace(/'/g, "''");
+      const coded = (label, r, code) => {
+        if (!check(r.status >= 400 && codeOf(r) === code, `${label}: expected a refusal with code ${code}, got HTTP ${r.status} code '${codeOf(r)}' (${msgOf(r).slice(0, 140)})`)) return;
+        check(plain(r), `${label}: code ${code} came back without plain words: '${msgOf(r).slice(0, 160)}'`);
+      };
+      const refusedInWords = (label, r) => {
+        if (!check(r.status >= 400, `${label}: expected a refusal, got HTTP ${r.status}`)) return;
+        check(plain(r), `${label}: refused (HTTP ${r.status}) without plain words: '${msgOf(r).slice(0, 160)}'`);
+      };
+      let seq = (Math.floor(Date.now() / 1000) % 100000000) + 71000;
+      const stamp = Date.now();
+      const signUp = async (tag, role, dbRole) => {
+        const email = `verify.vpr.${tag}.${stamp}.${seq}@example.com`;
+        const body = { firstName: 'Vpr', lastName: tag, email, phone: `8${String(seq++).padStart(9, '0')}`, password: 'Password1', confirmPassword: 'Password1', role, acceptTerms: true };
+        if (role === 'veterinarian') body.licenseNumber = `VERIFY-VPR-${tag}`;
+        await http('POST', `${apiBase}/auth/register`, body);
+        if (dbRole) sql(`UPDATE users SET role = '${dbRole}', account_status = 'active', is_active = true WHERE email = '${email}';`);
+        const login = await http('POST', `${apiBase}/auth/login`, { email, password: 'Password1' });
+        return { email, token: login.json?.data?.token, id: login.json?.data?.user?.id || rows(`SELECT id FROM ${S}.users WHERE email = '${email}'`)[0]?.id, login };
+      };
+      const user = (id) => rows(`SELECT role, account_status, is_active, password_hash FROM ${S}.users WHERE id = '${id}'`)[0] || {};
+      const docRows = (hid, uid) => Number(rows(`SELECT COUNT(*) AS n FROM ${S}.hospital_doctors WHERE hospital_id = '${hid}' AND doctor_id = '${uid}'`)[0]?.n);
+      const inviteStatus = (tok) => rows(`SELECT status FROM ${S}.hospital_invites WHERE invite_token = '${lit(tok)}'`)[0]?.status;
+
+      try {
+        journey('setup: admin, clinic owner-vet with a clinic, invitees');
+        const admin = await signUp('admin', 'pet_owner', 'admin');
+        check(!!admin.token, `the admin could not sign in (HTTP ${admin.login.status} ${msgOf(admin.login).slice(0, 100)})`);
+        // the clinic owner signs up as a vet; an admin approves through the real approve endpoint, as the admin screen does
+        const ownerVet = await signUp('ownervet', 'veterinarian');
+        check(ownerVet.login.status === 403 && /review/i.test(msgOf(ownerVet.login)), `a self-registered vet must wait for approval before signing in, got HTTP ${ownerVet.login.status} '${msgOf(ownerVet.login).slice(0, 100)}'`);
+        const apOwner = await http('POST', `${apiBase}/admin/users/${ownerVet.id}/approve`, {}, admin.token);
+        check(apOwner.status === 200, `admin approving the clinic owner-vet: HTTP ${apOwner.status} ${msgOf(apOwner).slice(0, 100)}`);
+        const ownerLogin = await http('POST', `${apiBase}/auth/login`, { email: ownerVet.email, password: 'Password1' });
+        ownerVet.token = ownerLogin.json?.data?.token;
+        check(!!ownerVet.token, `the approved owner-vet could not sign in: HTTP ${ownerLogin.status}`);
+        const petOwner = await signUp('petowner', 'pet_owner');
+        const farmer = await signUp('farmer', 'farmer');
+        const adminInvitee = await signUp('admininvitee', 'pet_owner', 'admin');
+        const existingVet = await signUp('existingvet', 'veterinarian');
+        await http('POST', `${apiBase}/admin/users/${existingVet.id}/approve`, {}, admin.token);
+        const otherVet = await signUp('othervet', 'veterinarian');
+        await http('POST', `${apiBase}/admin/users/${otherVet.id}/approve`, {}, admin.token);
+        otherVet.token = (await http('POST', `${apiBase}/auth/login`, { email: otherVet.email, password: 'Password1' })).json?.data?.token;
+        const stranger = await signUp('stranger', 'pet_owner');
+        for (const [k, u] of Object.entries({ petOwner, farmer, adminInvitee, existingVet, stranger, otherVet })) check(!!u.id, `could not create the ${k} account`);
+        check(!!petOwner.token && !!farmer.token && !!stranger.token && !!otherVet.token, 'pet owner, farmer, stranger or other vet could not sign in');
+
+        const hc = await http('POST', `${apiBase}/vet-hospitals`, { name: `Verify VPR Clinic ${stamp}`, hospitalType: 'clinic', city: 'Pune' }, ownerVet.token);
+        const H = hc.json?.data?.id;
+        if (!check(hc.status === 201 && !!H, `the owner-vet creating their clinic: HTTP ${hc.status} ${msgOf(hc).slice(0, 140)}`)) throw new Error('no clinic, cannot continue');
+
+        const invite = async (email, tok = ownerVet.token) => http('POST', `${apiBase}/vet-hospitals/${H}/invites`, { email, firstName: 'Invited', lastName: 'Person', hospitalRole: 'staff' }, tok);
+        const lookup = (tok) => http('GET', `${apiBase}/vet-hospitals/invites/token/${encodeURIComponent(tok)}`);
+        const accept = (body) => http('POST', `${apiBase}/vet-hospitals/invites/accept`, body);
+
+        journey('who may invite: only the clinic owner (stranger and an unrelated vet refused in words)');
+        refusedInWords('a stranger (pet owner) inviting a doctor to someone else\'s clinic', await invite(`verify.vpr.x1.${stamp}@example.com`, stranger.token));
+        refusedInWords('a vet who is not a member of the clinic inviting a doctor to it', await invite(`verify.vpr.x2.${stamp}@example.com`, otherVet.token));
+        refusedInWords('nobody signed in inviting a doctor', await invite(`verify.vpr.x3.${stamp}@example.com`, null));
+        check(Number(rows(`SELECT COUNT(*) AS n FROM ${S}.hospital_invites WHERE hospital_id = '${H}'`)[0]?.n) === 0, 'a refused invite still wrote a hospital_invites row');
+
+        // ── 1. existing non-vet accounts are refused, nothing changes ──
+        for (const [label, who, emailAs] of [
+          ['pet owner', petOwner, petOwner.email],
+          ['farmer (invited with the email typed in capitals)', farmer, farmer.email.toUpperCase()],
+          ['admin', adminInvitee, adminInvitee.email],
+        ]) {
+          journey(`existing ${label} invited: refused in words, role, account and invite unchanged`);
+          const before = user(who.id);
+          const inv = await invite(emailAs);
+          const tok = inv.json?.data?.invite_token;
+          if (!check(inv.status === 201 && !!tok, `the owner-vet inviting the ${label}: HTTP ${inv.status} ${msgOf(inv).slice(0, 120)}`)) continue;
+          check(String(inv.json?.data?.inviteUrl || '').endsWith(`/accept-invite?token=${tok}`), `the invite link must end in /accept-invite?token=<token>, got '${inv.json?.data?.inviteUrl}'`);
+          const lk = await lookup(tok);
+          check(lk.status === 200 && lk.json?.data?.account_kind === 'other', `opening the invite link for the ${label}: expected account_kind 'other', got HTTP ${lk.status} account_kind '${lk.json?.data?.account_kind}'`);
+          // the right password of that account, so only the role rule can refuse it
+          const r = await accept({ token: tok, password: 'Password1', licenseNumber: 'VERIFY-SNEAK-1' });
+          coded(`the ${label} accepting the clinic invite`, r, 'HSP_INVITE_NOT_VET');
+          check(!/[45]\d\d|status code|Request failed/i.test(JSON.stringify(r.json?.message || r.json?.error?.message || '')), `the refusal text names an HTTP status: '${msgOf(r).slice(0, 140)}'`);
+          const after = user(who.id);
+          check(after.role === before.role && after.account_status === before.account_status && after.is_active === before.is_active && after.password_hash === before.password_hash,
+            `the ${label}'s account changed after a refused invite: before ${JSON.stringify({ role: before.role, s: before.account_status, a: before.is_active })}, after ${JSON.stringify({ role: after.role, s: after.account_status, a: after.is_active })}${after.password_hash !== before.password_hash ? ', password changed' : ''}`);
+          check(docRows(H, who.id) === 0, `a hospital_doctors row exists for the refused ${label}`);
+          check(inviteStatus(tok) === 'pending', `the invite should stay pending after the refusal, got '${inviteStatus(tok)}'`);
+          check(Number(rows(`SELECT COUNT(*) AS n FROM ${S}.vet_profiles WHERE user_id = '${who.id}'`)[0]?.n) === 0, `a vet profile was created for the refused ${label}`);
+          // the person can still use their own account exactly as before
+          const relog = await http('POST', `${apiBase}/auth/login`, { email: who.email, password: 'Password1' });
+          check(relog.status === 200 && relog.json?.data?.user?.role === before.role, `the ${label} must still sign in as ${before.role}, got HTTP ${relog.status} role '${relog.json?.data?.user?.role}'`);
+        }
+
+        // ── 2. existing veterinarian: own password required, nothing else changes ──
+        journey('existing vet invited: wrong password refused, right password joins, account untouched');
+        {
+          const before = user(existingVet.id);
+          const inv = await invite(existingVet.email);
+          const tok = inv.json?.data?.invite_token;
+          if (check(inv.status === 201 && !!tok, `inviting the existing vet: HTTP ${inv.status} ${msgOf(inv).slice(0, 120)}`)) {
+            const lk = await lookup(tok);
+            check(lk.status === 200 && lk.json?.data?.account_kind === 'vet', `opening the invite link for an existing vet: expected account_kind 'vet', got HTTP ${lk.status} '${lk.json?.data?.account_kind}'`);
+            coded('the existing vet accepting with a password that is not theirs', await accept({ token: tok, password: 'WrongPass99' }), 'HSP_INVITE_PASSWORD_WRONG');
+            check(docRows(H, existingVet.id) === 0, 'a hospital_doctors row exists after the wrong password');
+            check(inviteStatus(tok) === 'pending', `the invite should stay pending after a wrong password, got '${inviteStatus(tok)}'`);
+            coded('accepting with a too-short password', await accept({ token: tok, password: 'short' }), 'HSP_PASSWORD_SHORT');
+            const ok = await accept({ token: tok, password: 'Password1' });
+            check(ok.status === 200 && ok.json?.success === true, `the existing vet accepting with their own password: HTTP ${ok.status} ${msgOf(ok).slice(0, 140)}`);
+            check(ok.json?.data?.pendingApproval === false, `an approved vet joining must not be pending approval, got pendingApproval=${JSON.stringify(ok.json?.data?.pendingApproval)}`);
+            check(docRows(H, existingVet.id) === 1, `expected exactly one hospital_doctors row for the vet, got ${docRows(H, existingVet.id)}`);
+            const after = user(existingVet.id);
+            check(after.role === 'veterinarian' && after.account_status === before.account_status && after.is_active === before.is_active && after.password_hash === before.password_hash,
+              `joining the clinic changed the vet's account: before ${JSON.stringify({ s: before.account_status, a: before.is_active })}, after ${JSON.stringify({ r: after.role, s: after.account_status, a: after.is_active })}${after.password_hash !== before.password_hash ? ', password hash changed' : ''}`);
+            check(inviteStatus(tok) === 'accepted', `the invite should be accepted, got '${inviteStatus(tok)}'`);
+            coded('opening the same invite link again after it was used', await lookup(tok), 'HSP_INVITE_USED');
+            // single source of truth: the owner-vet's doctors list shows the vet who joined, with their own licence
+            const docs = await http('GET', `${apiBase}/vet-hospitals/${H}/doctors`, null, ownerVet.token);
+            const list = Array.isArray(docs.json?.data) ? docs.json.data : (docs.json?.data?.doctors || docs.json?.data?.items || []);
+            const d = list.find(x => x.doctorId === existingVet.id);
+            check(docs.status === 200 && d && d.hospitalRole === 'staff' && d.licenseNumber === 'VERIFY-VPR-existingvet', `the owner-vet's doctors list must show the joined vet as staff with licence VERIFY-VPR-existingvet, got HTTP ${docs.status} ${JSON.stringify(d || null).slice(0, 160)}`);
+            const relog = await http('POST', `${apiBase}/auth/login`, { email: existingVet.email, password: 'Password1' });
+            check(relog.status === 200, `the vet must still sign in with the same password after joining, got HTTP ${relog.status}`);
+          }
+        }
+
+        // ── 3. new email: licence required, created waiting for approval, signs in after admin approval ──
+        journey('new person invited: licence required, created as vet waiting for approval, signs in after the admin approves');
+        {
+          const email = `verify.vpr.newvet.${stamp}@example.com`;
+          const inv = await invite(email);
+          const tok = inv.json?.data?.invite_token;
+          if (check(inv.status === 201 && !!tok, `inviting a new email: HTTP ${inv.status} ${msgOf(inv).slice(0, 120)}`)) {
+            const lk = await lookup(tok);
+            check(lk.status === 200 && lk.json?.data?.account_kind === 'none', `opening the invite link for a new email: expected account_kind 'none', got HTTP ${lk.status} '${lk.json?.data?.account_kind}'`);
+            check(lk.json?.data && !('invite_token' in lk.json.data) && !('invited_by' in lk.json.data) && !('id' in lk.json.data), `the public invite lookup must not return the token, the sender or internal ids, got keys ${Object.keys(lk.json?.data || {}).join(',')}`);
+            const userCount = () => Number(rows(`SELECT COUNT(*) AS n FROM ${S}.users WHERE LOWER(email) = LOWER('${email}')`)[0]?.n);
+            coded('a new person accepting without a registration number', await accept({ token: tok, password: 'NewVet@123' }), 'HSP_INVITE_LICENCE_REQUIRED');
+            check(userCount() === 0, 'a user was created although the registration number was missing');
+            coded('a new person accepting with a two-letter registration number', await accept({ token: tok, password: 'NewVet@123', licenseNumber: '  AB ' }), 'HSP_INVITE_LICENCE_REQUIRED');
+            check(userCount() === 0, 'a user was created with a too-short registration number');
+            check(inviteStatus(tok) === 'pending', `the invite should stay pending, got '${inviteStatus(tok)}'`);
+            const ok = await accept({ token: tok, password: 'NewVet@123', licenseNumber: 'KVC-2026-7781' });
+            check(ok.status === 200 && ok.json?.data?.pendingApproval === true, `the new person accepting with a registration number: expected success with pendingApproval=true, got HTTP ${ok.status} ${JSON.stringify(ok.json?.data?.pendingApproval)} ${msgOf(ok).slice(0, 120)}`);
+            const nu = rows(`SELECT u.id, u.role, u.account_status, u.is_active, vp.license_number FROM ${S}.users u LEFT JOIN ${S}.vet_profiles vp ON vp.user_id = u.id WHERE LOWER(u.email) = LOWER('${email}')`)[0] || {};
+            check(nu.role === 'veterinarian' && nu.account_status === 'pending_approval' && nu.is_active === false,
+              `the new user must be a veterinarian, pending_approval, not active; got ${JSON.stringify({ role: nu.role, s: nu.account_status, a: nu.is_active })}`);
+            check(nu.license_number === 'KVC-2026-7781', `vet_profiles.license_number must be the number typed, got '${nu.license_number}'`);
+            check(nu.id && docRows(H, nu.id) === 1, 'the new vet has no hospital_doctors row in the clinic');
+            check(inviteStatus(tok) === 'accepted', `the invite should be accepted, got '${inviteStatus(tok)}'`);
+            const early = await http('POST', `${apiBase}/auth/login`, { email, password: 'NewVet@123' });
+            check(early.status === 403 && !early.json?.data?.token && early.json?.accountStatus === 'pending_approval', `the new vet must not sign in before approval: got HTTP ${early.status} accountStatus '${early.json?.accountStatus}' token ${early.json?.data?.token ? 'ISSUED' : 'none'}`);
+            check(plain(early), `the sign-in refusal before approval is not in plain words: '${msgOf(early).slice(0, 140)}'`);
+            // the admin sees the new vet in the waiting list with the same registration number (one source of truth)
+            const pend = await http('GET', `${apiBase}/admin/users/pending`, null, admin.token);
+            const plist = Array.isArray(pend.json?.data) ? pend.json.data : (pend.json?.data?.users || pend.json?.data?.items || []);
+            const pe = plist.find(x => x.id === nu.id);
+            check(pend.status === 200 && pe && pe.licenseNumber === 'KVC-2026-7781', `the admin's waiting list must show the new vet with licence KVC-2026-7781, got HTTP ${pend.status} ${JSON.stringify(pe || null).slice(0, 160)}`);
+            refusedInWords('a pet owner approving the new vet', await http('POST', `${apiBase}/admin/users/${nu.id}/approve`, {}, petOwner.token));
+            check(user(nu.id).account_status === 'pending_approval', 'a non-admin approval call changed the new vet\'s status');
+            const ap = await http('POST', `${apiBase}/admin/users/${nu.id}/approve`, {}, admin.token);
+            check(ap.status === 200, `the admin approving the new vet: HTTP ${ap.status} ${msgOf(ap).slice(0, 120)}`);
+            const late = await http('POST', `${apiBase}/auth/login`, { email, password: 'NewVet@123' });
+            check(late.status === 200 && !!late.json?.data?.token && late.json?.data?.user?.role === 'veterinarian', `after approval the new vet must sign in as a veterinarian, got HTTP ${late.status} role '${late.json?.data?.user?.role}'`);
+            const mine = await http('GET', `${apiBase}/vet-hospitals/my`, null, late.json?.data?.token);
+            const myList = Array.isArray(mine.json?.data) ? mine.json.data : (mine.json?.data?.hospitals || mine.json?.data?.items || []);
+            check(mine.status === 200 && myList.some(h => h.id === H), `the new vet's own clinic list must show the clinic, got HTTP ${mine.status} ${myList.length} item(s)`);
+          }
+        }
+
+        journey('unknown invite link refused in words');
+        coded('opening an invite link with an unknown token', await lookup('0'.repeat(73)), 'HSP_INVITE_INVALID');
+        coded('accepting with an unknown token', await accept({ token: '1'.repeat(73), password: 'Password1' }), 'HSP_INVITE_INVALID');
+      } catch (e) { problems.push(`[${current}] PHASE 6x threw: ${String(e.stack || e.message).slice(0, 600)}`); }
+      const sqlErrs = serverLog.slice(mark).split('\n')
+        .filter(l => /syntax error|does not exist|violates|invalid input syntax|there is no unique|could not determine|DATABASE_ERROR|statusCode":5\d\d/i.test(l))
+        .map(l => l.replace(/\x1b\[[0-9;]*m/g, '').slice(-240));
+      const summary = [...journeys.entries()].map(([name, j]) => `${j.failed ? 'FAIL' : 'pass'}  ${name}  (${j.checks - j.failed}/${j.checks})`);
+      if (problems.length || sqlErrs.length) fail(`PHASE 6x: ${problems.length + sqlErrs.length} check(s) failed.`, [...problems, ...sqlErrs]);
+      else ok('clinic invitation: non-vets refused with nothing changed, vets join with their own password, new vets wait for approval');
+      log(`\n   PHASE 6x journeys:\n     ${summary.join('\n     ')}`);
+    }
+
     // ── PHASE 7: the browser ──
     let sweepAccounts = [];
     if (serverHealthy && port) {

@@ -181,6 +181,74 @@ describe('VetHospitalService', () => {
     });
   });
 
+  // VPR-001: an invitation never changes who someone is, and a new vet waits for approval like self sign-up.
+  describe('acceptInvite (VPR-001)', () => {
+    const bcrypt = require('bcryptjs');
+    const invite = { id: 'inv1', hospital_id: 'h1', email: 'Doc@Test.com', status: 'pending',
+      expires_at: new Date(Date.now() + 86400000).toISOString(), hospital_role: 'staff', first_name: 'Asha', last_name: 'R' };
+    const txQueries: string[] = [];
+    const setup = (existing: any | null) => {
+      txQueries.length = 0;
+      (database.query as jest.Mock).mockImplementation(async (sql: string) => {
+        if (/FROM hospital_invites hi/.test(sql)) return { rows: [invite] };
+        if (/SELECT role FROM users WHERE LOWER\(email\)/.test(sql)) return { rows: existing ? [{ role: existing.role }] : [] };
+        if (/SELECT id, role, password_hash, account_status FROM users/.test(sql)) return { rows: existing ? [existing] : [] };
+        if (/SELECT role FROM users WHERE id = \$1 AND role = 'veterinarian'/.test(sql)) return { rows: [{ role: 'veterinarian' }] };
+        if (/INSERT INTO hospital_doctors/.test(sql)) return { rows: [{ id: 'hd1', hospital_id: 'h1', doctor_id: 'u1', hospital_role: 'staff' }] };
+        if (/FROM vet_hospitals/.test(sql)) return { rows: [mockHospitalRow] };
+        return { rows: [] };
+      });
+      (database as any).transaction = jest.fn(async (cb: any) => cb({ query: jest.fn(async (sql: string) => { txQueries.push(sql); return { rows: /UPDATE hospital_invites/.test(sql) ? [{ id: 'inv1' }] : [] }; }) }));
+    };
+    const writes = () => (database.query as jest.Mock).mock.calls.map(c => String(c[0])).filter(s => /^\s*(UPDATE|INSERT)/i.test(s));
+
+    it('refuses an email that belongs to a non-vet account and writes nothing (no role change)', async () => {
+      setup({ id: 'u1', role: 'pet_owner', password_hash: await bcrypt.hash('Secret#123', 4), account_status: 'active' });
+      await expect(vetHospitalService.acceptInvite('tok', 'Secret#123')).rejects.toMatchObject({ errorCode: 'HSP_INVITE_NOT_VET' });
+      expect(writes()).toEqual([]);
+    });
+
+    it('refuses an admin account the same way, so an invite can never demote an admin', async () => {
+      setup({ id: 'u1', role: 'admin', password_hash: await bcrypt.hash('Secret#123', 4), account_status: 'active' });
+      await expect(vetHospitalService.acceptInvite('tok', 'Secret#123')).rejects.toMatchObject({ errorCode: 'HSP_INVITE_NOT_VET' });
+      expect(writes().some(s => /UPDATE users/i.test(s))).toBe(false);
+    });
+
+    it('an existing vet must give their own password; a wrong one joins nothing', async () => {
+      setup({ id: 'u1', role: 'veterinarian', password_hash: await bcrypt.hash('Right#1234', 4), account_status: 'active' });
+      await expect(vetHospitalService.acceptInvite('tok', 'Wrong#1234')).rejects.toMatchObject({ errorCode: 'HSP_INVITE_PASSWORD_WRONG' });
+      expect(writes()).toEqual([]);
+    });
+
+    it('an existing vet with the right password joins without any change to their account', async () => {
+      setup({ id: 'u1', role: 'veterinarian', password_hash: await bcrypt.hash('Right#1234', 4), account_status: 'active' });
+      const r = await vetHospitalService.acceptInvite('tok', 'Right#1234');
+      expect(r.pendingApproval).toBe(false);
+      expect(writes().some(s => /UPDATE users/i.test(s))).toBe(false);
+      expect(txQueries.some(s => /INSERT INTO hospital_doctors/.test(s))).toBe(true);
+    });
+
+    it('a new person must give a registration number', async () => {
+      setup(null);
+      await expect(vetHospitalService.acceptInvite('tok', 'Secret#123', '  ')).rejects.toMatchObject({ errorCode: 'HSP_INVITE_LICENCE_REQUIRED' });
+      expect((database as any).transaction).not.toHaveBeenCalled();
+    });
+
+    it('a new person is created as a vet WAITING FOR APPROVAL with their registration number', async () => {
+      setup(null);
+      const r = await vetHospitalService.acceptInvite('tok', 'Secret#123', 'KA-VC-1234');
+      expect(r.pendingApproval).toBe(true);
+      expect(txQueries.find(s => /INSERT INTO users/.test(s))).toMatch(/'veterinarian', false, 'pending_approval'/);
+      expect(txQueries.some(s => /INSERT INTO vet_profiles/.test(s))).toBe(true);
+    });
+
+    it('tells the screen what kind of account the invited email has', async () => {
+      setup({ id: 'u1', role: 'farmer', password_hash: 'x', account_status: 'active' });
+      const inv = await vetHospitalService.getInviteByToken('tok');
+      expect(inv.account_kind).toBe('other');
+    });
+  });
+
   describe('listInvites', () => {
     it('should list hospital invites', async () => {
       (database.query as jest.Mock).mockResolvedValue({ rows: [{ id: 'inv1' }] });
