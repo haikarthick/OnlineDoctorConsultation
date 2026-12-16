@@ -33,7 +33,7 @@ function linesSql(where: { rx: string; self: string }): string {
            p.last_dose_on::text AS last_dose_on,
            ${DAYS("m->>'withdrawalMilkDays'")} AS milk_days, ${DAYS("m->>'withdrawalMeatDays'")} AS meat_days,
            (COALESCE(m->>'kind', 'medicine') IN ('medicine', 'medicated_feed') AND (m->>'withdrawalMilkDays') IS NULL AND (m->>'withdrawalMeatDays') IS NULL AND COALESCE((m->>'withdrawalNone')::text, '') <> 'true'
-             AND EXISTS (SELECT 1 FROM master_species ms2 WHERE ms2.code = COALESCE((SELECT species FROM animals WHERE id = p.animal_id), (SELECT species FROM animal_groups WHERE id = p.group_id)) AND ms2.farm_segment NOT IN ('pet', 'equine'))) AS label_missing,
+             AND EXISTS (SELECT 1 FROM master_species ms2 WHERE ms2.code = COALESCE((SELECT species FROM animals WHERE id = p.animal_id), (SELECT species FROM animal_groups WHERE id = p.group_id)) AND ms2.is_food_producing)) AS label_missing,
            p.veterinarian_id AS by_user, p.created_at
       FROM prescriptions p
       CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(p.medications) = 'array' THEN p.medications ELSE '[]'::jsonb END) m
@@ -297,13 +297,13 @@ class WithdrawalService {
   async adminCounts(): Promise<{ days: number; foodLines: number; withLabelDays: number; markedNone: number; missingLabelDays: number; warningsConfirmed: number }> {
     const lines = await database.query(
       `WITH l AS (
-         SELECT m, ms.farm_segment
+         SELECT m
            FROM prescriptions p
            CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(p.medications) = 'array' THEN p.medications ELSE '[]'::jsonb END) m
            LEFT JOIN animals a ON a.id = p.animal_id
            LEFT JOIN animal_groups g ON g.id = p.group_id
            JOIN master_species ms ON ms.code = COALESCE(a.species, g.species)
-          WHERE p.created_at > NOW() - INTERVAL '30 days' AND ms.farm_segment NOT IN ('pet', 'equine')
+          WHERE p.created_at > NOW() - INTERVAL '30 days' AND ms.is_food_producing
             AND COALESCE(m->>'kind', 'medicine') IN ('medicine', 'medicated_feed'))
        SELECT COUNT(*)::int AS food_lines,
               COUNT(*) FILTER (WHERE (m->>'withdrawalMilkDays') IS NOT NULL AND (m->>'withdrawalMeatDays') IS NOT NULL)::int AS with_days,
@@ -315,15 +315,14 @@ class WithdrawalService {
     return { days: 30, foodLines, withLabelDays, markedNone: Number(r.none_lines) || 0, missingLabelDays: Math.max(0, foodLines - withLabelDays), warningsConfirmed: Number(o.rows[0]?.n) || 0 };
   }
 
-  /** Is this a food-producing animal or herd (master data: the species' farm segment), so the vet must give label days? */
+  /** Is this a food-producing animal or herd (master data: the species' "used for food" answer), so the vet must give label days? */
   async isFoodProducing(subject: Subject): Promise<boolean> {
     const r = subject.groupId
-      ? await database.query(`SELECT ms.farm_segment FROM animal_groups g JOIN master_species ms ON ms.code = g.species WHERE g.id = $1`, [subject.groupId])
+      ? await database.query(`SELECT ms.is_food_producing FROM animal_groups g JOIN master_species ms ON ms.code = g.species WHERE g.id = $1`, [subject.groupId])
       : subject.animalId
-        ? await database.query(`SELECT ms.farm_segment FROM animals a JOIN master_species ms ON ms.code = a.species WHERE a.id = $1`, [subject.animalId])
+        ? await database.query(`SELECT ms.is_food_producing FROM animals a JOIN master_species ms ON ms.code = a.species WHERE a.id = $1`, [subject.animalId])
         : { rows: [] as any[] };
-    const seg = r.rows[0]?.farm_segment;
-    return !!seg && !['pet', 'equine'].includes(seg);
+    return r.rows[0]?.is_food_producing === true;
   }
 
   /**

@@ -9,7 +9,6 @@ import { SubjectSummary } from '../../components/shared/SubjectSummary'
 import { GroupSummary, groupFromConsultation, type ConsultationGroup } from '../../components/shared/GroupSummary'
 import { Medication } from '../../types'
 import PrescriptionLineForm, { type RecentLine } from '../../components/prescription/PrescriptionLineForm'
-import { isFoodSegment } from '../../utils/withdrawal'
 import { DateQuick, localIsoDate } from '../../components/mobile/DateQuick'
 import '../../styles/modules.css'
 
@@ -178,12 +177,12 @@ const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({ consultationId,
     apiService.myRecentPrescriptionLines().then((res: any) => setRecentLines(res?.data || [])).catch(() => setRecentLines([]))
   }, [isVet, isAdmin])
 
-  // A food-producing animal or herd (master data: the species' farm segment) needs the label's withdrawal days on each medicine line.
+  // A food-producing animal or herd (master data: the species' "used for food" answer) needs the label's withdrawal days on each medicine line.
   const subjectSpecies: string | null = consultationGroup?.groupSpecies
     || summaryAnimal?.species
     || [...animals, ...ownerAnimals].find(a => a.id === (selectedAnimalId || consultationAnimalId || urlAnimalId))?.species
     || null
-  const foodProducing = isFoodSegment(farmMaster.species.find(sp => sp.code === subjectSpecies)?.farmSegment)
+  const foodProducing = farmMaster.species.find(sp => sp.code === subjectSpecies)?.isFoodProducing === true
 
   const removeMedication = (index: number) => {
     setMedications(medications.filter((_, i) => i !== index))

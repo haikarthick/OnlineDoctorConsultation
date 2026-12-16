@@ -5,11 +5,6 @@ import { serverErrorCode, serverErrorParams, userMessage, UserFacingError } from
  * Withdrawal helpers shared by every screen (ledger WDR-*). The server is the authority; these only decide what to SHOW.
  */
 
-/** A species whose farm segment is pet or equine needs no label days on a prescription; every livestock segment does. */
-export function isFoodSegment(segment: string | null | undefined): boolean {
-  return !!segment && segment !== 'pet' && segment !== 'equine'
-}
-
 /** WDR-008: more than any ordinary label gives (treatment over 30 days, milk / eggs over 30, meat over 90) - the vet is asked to check once. */
 export function isUnusualCourse(l: { treatmentDays?: number; withdrawalMilkDays?: number; withdrawalMeatDays?: number }): boolean {
   return (l.treatmentDays ?? 0) > 30 || (l.withdrawalMilkDays ?? 0) > 30 || (l.withdrawalMeatDays ?? 0) > 90

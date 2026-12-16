@@ -533,6 +533,9 @@ async function http(method, url, body, token, extra) {
       step('PHASE 3  Schema snapshot (before the server has ever connected)');
       baseline = snapshot('verifydb');
       ok(`${baseline.constraints.length} constraints, ${baseline.columns.length} columns`);
+      // PHASE 6y (VPR-015) reads this: what a fresh install (init.sql + migrations, no seed, no server boot yet) holds.
+      try { globalThis.__vprProtocolsBeforeSeed = Number(psqlJson('verifydb', `SELECT COUNT(*)::int AS n FROM ${SCHEMA}.vaccine_protocols`)[0]?.n); }
+      catch (e) { globalThis.__vprProtocolsBeforeSeed = `error: ${String(e.stderr || e.message).split('\n')[0]}`; }
 
       step('PHASE 4  Booting the real compiled server');
       port = await freePort();
@@ -8194,6 +8197,381 @@ async function http(method, url, body, token, extra) {
       if (problems.length || sqlErrs.length) fail(`PHASE 6x: ${problems.length + sqlErrs.length} check(s) failed.`, [...problems, ...sqlErrs]);
       else ok('clinic invitation: non-vets refused with nothing changed, vets join with their own password, new vets wait for approval');
       log(`\n   PHASE 6x journeys:\n     ${summary.join('\n     ')}`);
+    }
+
+    // ── PHASE 6y: vet-practice runtime confirms (FACT-FINDING for docs/modules/vet-practice-ledger.md VPR-004 / 014 / 015 / 017) ──
+    // These journeys RECORD what the real schema and server do today; a known defect is printed as "observed: ..." and does
+    // not fail the run. The phase fails only when a setup step breaks, the phase throws, or the server logs a SQL error.
+    // Email is log-only for the whole run; no AI / SMS / payment is called (the two daily jobs run in a child process on this DB).
+    if (serverHealthy && port) {
+      step('PHASE 6y Vet-practice runtime confirms: animal ID formats, double vaccine reminders, protocols on a fresh install, what deletion keeps');
+      const apiBase = `http://127.0.0.1:${port}/api/v1`;
+      const mark = serverLog.length;
+      const problems = [];
+      const observed = [];
+      const journeys = new Map();
+      let current = 'setup';
+      const journey = (name) => { current = name; if (!journeys.has(name)) journeys.set(name, { checks: 0, failed: 0 }); };
+      const check = (cond, msg) => { const j = journeys.get(current) || { checks: 0, failed: 0 }; j.checks++; if (!cond) { j.failed++; problems.push(`[${current}] ${msg}`); } journeys.set(current, j); return cond; };
+      const obs = (msg) => observed.push(`[${current}] observed: ${msg}`);
+      const msgOf = (r) => r.json?.message || r.json?.error?.message || (typeof r.json?.error === 'string' ? r.json.error : '') || '';
+      const codeOf = (r) => r.json?.error?.code || r.json?.errorCode || r.json?.code || '';
+      const brief = (r) => `HTTP ${r.status}${codeOf(r) ? ` ${codeOf(r)}` : ''}${msgOf(r) ? ` '${msgOf(r).slice(0, 110)}'` : ''}`;
+      const S = SCHEMA;
+      const rows = (q) => psqlJson('verifydb', q);
+      const sql = (q) => psql('verifydb', `SET search_path TO ${S}, public; ${q}`);
+      // rows() with the app's search_path: app_today() calls app_date() unqualified, so it needs the schema on the path.
+      const rowsSp = (q) => {
+        const out = pgRun('psql', ['-h', '127.0.0.1', '-p', String(PG_PORT), '-U', 'postgres', '-d', 'verifydb', '-v', 'ON_ERROR_STOP=1', '-X', '-A', '-t', '-q', '-f', '-'],
+          { input: `SET search_path TO ${S}, public;\nSELECT COALESCE(json_agg(t), '[]'::json)::text FROM (${q}) t;\n` });
+        return JSON.parse(out.split('\n').map(l => l.trim()).filter(Boolean).pop() || '[]');
+      };
+      const lit = (s) => String(s).replace(/'/g, "''");
+      const uuid = () => require('crypto').randomUUID();
+      const listOf = (r) => (Array.isArray(r.json?.data) ? r.json.data : (r.json?.data?.items || r.json?.data?.animals || r.json?.data?.rows || []));
+      let seq = (Math.floor(Date.now() / 1000) % 100000000) + 73000;
+      const stamp = Date.now();
+      const signUp = async (tag, role, dbRole) => {
+        const email = `verify.vpry.${tag}.${stamp}.${seq}@example.com`;
+        const body = { firstName: 'Vpry', lastName: tag, email, phone: `7${String(seq++).padStart(9, '0')}`, password: 'Password1', confirmPassword: 'Password1', role, acceptTerms: true };
+        if (role === 'veterinarian') body.licenseNumber = `VERIFY-VPRY-${tag}`;
+        await http('POST', `${apiBase}/auth/register`, body);
+        if (dbRole) sql(`UPDATE users SET role = '${dbRole}', account_status = 'active', is_active = true WHERE email = '${email}';`);
+        const login = await http('POST', `${apiBase}/auth/login`, { email, password: 'Password1' });
+        return { email, token: login.json?.data?.token, id: login.json?.data?.user?.id || rows(`SELECT id FROM ${S}.users WHERE email = '${email}'`)[0]?.id, login };
+      };
+      // One daily job, run the way the scheduler runs it, in a child process on this database (never the live server's timers).
+      const runJob = (modPath, call) => new Promise((resolve) => {
+        const jobFile = path.join(DATA_DIR, `vpry_job_${call}_${Date.now()}.js`);
+        fs.writeFileSync(jobFile, [
+          `const path = require('path'); const d = process.argv[2];`,
+          `(async () => { const db = require(path.join(d, 'utils', 'database')).default; await db.connect();`,
+          `const svc = require(path.join(d, ${JSON.stringify(modPath)})).default;`,
+          `const n = await svc.${call}(); await new Promise((r) => setTimeout(r, 1500)); console.log('JOBRESULT=' + JSON.stringify(n === undefined ? null : n)); process.exit(0); })().catch((e) => { console.log('JOBERR ' + e.message); process.exit(1); });`,
+        ].join('\n'));
+        const p = spawn(process.execPath, [jobFile, path.join(BACKEND, 'dist')], { cwd: BACKEND, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...globalThis.__serverEnv, SEED_ON_STARTUP: 'false' } });
+        let out = ''; p.stdout.on('data', (d) => { out += d.toString(); }); p.stderr.on('data', (d) => { out += d.toString(); });
+        const t = setTimeout(() => killTree(p), 120000);
+        p.on('close', (code) => { clearTimeout(t); const m = out.match(/JOBRESULT=(.*)/); resolve({ code, result: m ? m[1].trim() : null, err: (out.match(/JOBERR .*/) || [''])[0], out }); });
+      });
+      // A raw statement inside a transaction that is ALWAYS rolled back (psql -f - with ON_ERROR_STOP: an error ends the session,
+      // which rolls the open transaction back too). Returns the JSON the final SELECT printed, or the first ERROR line.
+      const rolledBack = (stmts, countSql) => {
+        const script = `SET search_path TO ${S}, public;\nBEGIN;\n${stmts}\nSELECT (${countSql})::text;\nROLLBACK;\n`;
+        try {
+          const out = pgRun('psql', ['-h', '127.0.0.1', '-p', String(PG_PORT), '-U', 'postgres', '-d', 'verifydb', '-v', 'ON_ERROR_STOP=1', '-X', '-A', '-t', '-q', '-f', '-'], { input: script });
+          const line = out.split('\n').map(l => l.trim()).filter(Boolean).pop() || '';
+          return { ok: true, json: JSON.parse(line) };
+        } catch (e) {
+          const errLines = String(e.stderr || e.message).split('\n').filter(l => /ERROR|DETAIL/.test(l)).map(l => l.replace(/^psql:[^:]*:\d+:\s*/, ''));
+          return { ok: false, error: errLines.join(' | ').slice(0, 400) };
+        }
+      };
+
+      try {
+        journey('setup: admin, clinic owner-vet with a standalone clinic, pet owner, farmer, stranger, unbooked vet');
+        const admin = await signUp('admin', 'pet_owner', 'admin');
+        check(!!admin.token, `the admin could not sign in (${brief(admin.login)})`);
+        const ownerVet = await signUp('ownervet', 'veterinarian');
+        await http('POST', `${apiBase}/admin/users/${ownerVet.id}/approve`, {}, admin.token);
+        ownerVet.token = (await http('POST', `${apiBase}/auth/login`, { email: ownerVet.email, password: 'Password1' })).json?.data?.token;
+        const otherVet = await signUp('othervet', 'veterinarian');
+        await http('POST', `${apiBase}/admin/users/${otherVet.id}/approve`, {}, admin.token);
+        otherVet.token = (await http('POST', `${apiBase}/auth/login`, { email: otherVet.email, password: 'Password1' })).json?.data?.token;
+        const petOwner = await signUp('petowner', 'pet_owner');
+        const farmer = await signUp('farmer', 'farmer');
+        const stranger = await signUp('stranger', 'pet_owner');
+        check(!!ownerVet.token && !!otherVet.token && !!petOwner.token && !!farmer.token && !!stranger.token, 'one of the vet / pet owner / farmer / stranger accounts could not sign in');
+        const hc = await http('POST', `${apiBase}/vet-hospitals`, { name: `Verify VPRY Clinic ${stamp}`, hospitalType: 'clinic', city: 'Pune' }, ownerVet.token);
+        const H = hc.json?.data?.id;
+        if (!check(hc.status === 201 && !!H, `the owner-vet creating their clinic: ${brief(hc)}`)) throw new Error('no clinic, cannot continue');
+
+        // ── VPR-004: two animal-ID formats ──
+        journey('VPR-004 a desk walk-in and an owner-added animal: ID format and who finds each by its ID card number');
+        {
+          const walkName = `VpryWalk${stamp}`;
+          const wk = await http('POST', `${apiBase}/hospitals/${H}/register-walkin`, { patientName: 'Ramesh Kumar', patientPhone: `9${String(seq++).padStart(9, '0')}`, animalName: walkName, animalSpecies: 'Dog', animalGender: 'male' }, ownerVet.token);
+          const walkId = wk.json?.data?.animalId;
+          check(wk.status === 200 && !!walkId, `the owner-vet registering a walk-in at their own clinic: ${brief(wk)}`);
+          const strangerWalk = await http('POST', `${apiBase}/hospitals/${H}/register-walkin`, { patientName: 'X Y', animalName: 'Nope', animalSpecies: 'Dog' }, stranger.token);
+          const vetWalk = await http('POST', `${apiBase}/hospitals/${H}/register-walkin`, { patientName: 'X Y', animalName: 'Nope', animalSpecies: 'Dog' }, otherVet.token);
+          check(strangerWalk.status >= 400 && vetWalk.status >= 400, `a stranger / a vet of another practice registering a walk-in at this clinic was not refused: ${brief(strangerWalk)} / ${brief(vetWalk)}`);
+          obs(`walk-in by a stranger -> ${brief(strangerWalk)}; by a vet not in the clinic -> ${brief(vetWalk)}`);
+
+          const homeName = `VpryHome${stamp}`;
+          const an = await http('POST', `${apiBase}/animals`, { name: homeName, species: 'Dog', gender: 'female' }, petOwner.token);
+          const homeId = an.json?.data?.id;
+          check(an.status < 300 && !!homeId, `the pet owner adding an animal: ${brief(an)}`);
+          const uidOf = (id) => rows(`SELECT unique_id FROM ${S}.animals WHERE id = '${id}'`)[0]?.unique_id || null;
+          const walkUid = walkId ? uidOf(walkId) : null;
+          const homeUid = homeId ? uidOf(homeId) : null;
+          obs(`walk-in unique_id = '${walkUid}' (matches VC-SPE-YY-NNNNNN: ${/^VC-[A-Z]{3}-\d{2}-\d{5,6}$/.test(walkUid || '')}); owner-added unique_id = '${homeUid}' (matches VC-SPE-YY-NNNNNN: ${/^VC-[A-Z]{3}-\d{2}-\d{5,6}$/.test(homeUid || '')}); the response to the owner carried uniqueId '${an.json?.data?.uniqueId}'`);
+          const seqRow = rows(`SELECT species, year, last_seq FROM ${S}.animal_id_sequences WHERE species = 'DOG' ORDER BY year DESC LIMIT 1`)[0];
+          obs(`animal_id_sequences DOG row after both: ${JSON.stringify(seqRow || null)} (the walk-in does not take a number from it)`);
+          const walkOwner = walkId ? rows(`SELECT u.email, u.role, u.phone IS NOT NULL AS has_phone FROM ${S}.animals a JOIN ${S}.users u ON u.id = a.owner_id WHERE a.id = '${walkId}'`)[0] : null;
+          obs(`walk-in owner account: ${JSON.stringify(walkOwner)}`);
+          if (walkId) {
+            const prof = await http('GET', `${apiBase}/animals/${walkId}`, null, ownerVet.token);
+            const recs = await http('GET', `${apiBase}/medical-records?animalId=${walkId}`, null, ownerVet.token);
+            const hp = rows(`SELECT source FROM ${S}.hospital_patients WHERE hospital_id = '${H}' AND animal_id = '${walkId}'`)[0];
+            obs(`the clinic's own vet opening the walk-in they just registered (hospital_patients source '${hp?.source}'): animal profile -> ${prof.status === 200 ? 'opens' : brief(prof)}; medical records list -> ${recs.status === 200 ? `opens (${listOf(recs).length})` : brief(recs)}`);
+          }
+
+          // the same clinic's patient list holds the owner-added animal too (as a booking or a share would), so the search rule is the only difference
+          if (homeId) sql(`INSERT INTO hospital_patients (hospital_id, animal_id, source, added_by) VALUES ('${H}', '${homeId}', 'walk_in', '${ownerVet.id}') ON CONFLICT DO NOTHING;`);
+          const desk = async (q, tok, withHospital = true) => http('GET', `${apiBase}/workflow/animals/search?q=${encodeURIComponent(q)}${withHospital ? `&hospitalId=${H}` : ''}`, null, tok);
+          const found = (r, id) => listOf(r).some(x => x.id === id);
+          for (const [label, id, uid, name] of [['walk-in', walkId, walkUid, walkName], ['owner-added (also a clinic patient)', homeId, homeUid, homeName]]) {
+            if (!id || !uid) continue;
+            const byUid = await desk(uid, ownerVet.token);
+            const byName = await desk(name, ownerVet.token);
+            const byUidNoH = await desk(uid, ownerVet.token, false);
+            const byUidAdmin = await desk(uid, admin.token, false);
+            const byCard = await http('GET', `${apiBase}/animals/search/by-uid?uid=${encodeURIComponent(uid)}`, null, ownerVet.token);
+            check(byName.status === 200 && found(byName, id), `the clinic desk search by the ${label} animal's NAME did not find it (control): ${brief(byName)} ${listOf(byName).length} result(s)`);
+            obs(`${label} ${uid}: desk search by ID card number (clinic) -> HTTP ${byUid.status} found=${found(byUid, id)}; same without hospitalId -> found=${found(byUidNoH, id)}; admin desk search by ID -> found=${found(byUidAdmin, id)}; desk search by name -> found=${found(byName, id)}; vet ID-card lookup /animals/search/by-uid -> ${byCard.status === 200 && byCard.json?.data?.id === id ? 'found' : brief(byCard)}`);
+          }
+          if (homeUid) {
+            const ownCard = await http('GET', `${apiBase}/animals/search/by-uid?uid=${encodeURIComponent(homeUid)}`, null, petOwner.token);
+            const strangerCard = await http('GET', `${apiBase}/animals/search/by-uid?uid=${encodeURIComponent(homeUid)}`, null, stranger.token);
+            const unbookedCard = await http('GET', `${apiBase}/animals/search/by-uid?uid=${encodeURIComponent(homeUid)}`, null, otherVet.token);
+            check(strangerCard.status >= 400 && unbookedCard.status >= 400, `a stranger / an unbooked vet reached the owner's animal by its ID card: ${brief(strangerCard)} / ${brief(unbookedCard)}`);
+            obs(`owner's own ID-card lookup -> ${ownCard.status === 200 ? 'found' : brief(ownCard)}; stranger -> ${brief(strangerCard)}; unbooked vet -> ${brief(unbookedCard)}`);
+            const strangerDesk = await desk(homeUid, stranger.token, false);
+            const unbookedDesk = await desk(homeName, otherVet.token, false);
+            check(strangerDesk.status >= 400 || !found(strangerDesk, homeId), `a stranger found the clinic's patient through the desk search: ${brief(strangerDesk)}`);
+            check(!found(unbookedDesk, homeId), 'an unbooked vet of another practice found the clinic\'s patient by name through the desk search');
+            obs(`desk search as a stranger -> ${brief(strangerDesk)}; as a vet of another practice (by name) -> ${listOf(unbookedDesk).length} result(s)`);
+          }
+          const ownList = await http('GET', `${apiBase}/animals?limit=200`, null, petOwner.token);
+          const mineHome = listOf(ownList).find(x => x.id === homeId);
+          obs(`the owner's animals list (GET /animals) has no search parameter; it returns the animal with uniqueId '${mineHome?.uniqueId}' (any search there is on the phone)`);
+          // A walk-in typed with the email of an existing account lands on THAT account (observation for VPR desk linking).
+          const linkName = `VpryLinked${stamp}`;
+          const wk2 = await http('POST', `${apiBase}/hospitals/${H}/register-walkin`, { patientName: 'Someone Else', patientEmail: petOwner.email, animalName: linkName, animalSpecies: 'Cat' }, ownerVet.token);
+          const linkedId = wk2.json?.data?.animalId;
+          const linkedOwner = linkedId ? rows(`SELECT owner_id FROM ${S}.animals WHERE id = '${linkedId}'`)[0]?.owner_id : null;
+          const ownList2 = await http('GET', `${apiBase}/animals?limit=200`, null, petOwner.token);
+          obs(`walk-in typed with an existing pet owner's email -> ${brief(wk2)}; the animal's owner is that existing account: ${linkedOwner === petOwner.id}; it now shows in that owner's own animals list: ${listOf(ownList2).some(x => x.id === linkedId)}; unique_id '${linkedId ? uidOf(linkedId) : null}'`);
+        }
+
+        // ── VPR-014: double vaccination reminders ──
+        journey('VPR-014 a farm cow on a vaccine plan with a recorded dose: reminders the owner gets for ONE booster, and the first planned dose on the due list');
+        {
+          const ec = await http('POST', `${apiBase}/enterprises`, { name: `Verify VPRY Farm ${stamp}`, enterpriseType: 'dairy', city: 'Pune' }, farmer.token);
+          let ent = ec.json?.data?.id;
+          if (!ent) { ent = uuid(); sql(`INSERT INTO enterprises (id, name, enterprise_type, owner_id) VALUES ('${ent}', 'Verify VPRY Farm', 'dairy', '${farmer.id}');`); obs(`POST /enterprises did not create the farm (${brief(ec)}), created directly`); }
+          const flag = rows(`SELECT value FROM ${S}.system_settings WHERE key = 'farm.records.enabled'`)[0]?.value;
+          obs(`farm.records.enabled = '${flag}'`);
+          const protoList = await http('GET', `${apiBase}/vaccine-protocols?species=Cattle`, null, farmer.token);
+          const listed = listOf(protoList);
+          const proto = rows(`SELECT id, name, booster_interval_days, COALESCE(series_dose_count, 1) AS series FROM ${S}.vaccine_protocols
+            WHERE EXISTS (SELECT 1 FROM unnest(species) s WHERE LOWER(s) = 'cattle') AND booster_interval_days > 0 AND COALESCE(series_dose_count, 1) = 1
+            ORDER BY name LIMIT 1`)[0];
+          obs(`vaccine plans the farmer's screen lists for Cattle: ${listed.length} (HTTP ${protoList.status}); plan used: ${proto ? `'${proto.name}' booster every ${proto.booster_interval_days} days` : 'NONE'}`);
+          if (!check(!!proto, 'no single-dose cattle vaccine plan with a booster in this database (the demo seed should have them)')) throw new Error('no cattle protocol');
+          const day = rowsSp(`SELECT app_today()::text AS today, (app_today() + 2)::text AS due, (app_today() + 2 - ${Number(proto.booster_interval_days)})::text AS given`)[0];
+          const mkCow = async (nm) => {
+            const r = await http('POST', `${apiBase}/animals`, { name: nm, species: 'Cattle', gender: 'female', dateOfBirth: '2021-03-01', enterpriseId: ent }, farmer.token);
+            check(r.status < 300 && !!r.json?.data?.id, `the farmer adding cow ${nm} to the farm: ${brief(r)}`);
+            return r.json?.data?.id;
+          };
+          const cowName = `VpryCow${stamp}`;
+          const cow = await mkCow(cowName);
+          const asg = await http('POST', `${apiBase}/animals/${cow}/vaccine-assignments`, { protocolId: proto.id }, farmer.token);
+          check(asg.status === 201, `putting the cow on the vaccine plan: ${brief(asg)}`);
+          const sched1 = listOf(await http('GET', `${apiBase}/vaccine-schedule/animal/${cow}`, null, farmer.token));
+          const dose1 = sched1.find(r => Number(r.doseNumber) === 1);
+          // the farmer records the dose given (D days ago) with the next date the booster is due, as the Add vaccination form does
+          const vx = await http('POST', `${apiBase}/vaccinations`, { animalId: cow, vaccineName: proto.name, protocolId: proto.id, dateAdministered: day.given, nextDueDate: day.due }, farmer.token);
+          const vid = vx.json?.data?.id;
+          check(vx.status < 300 && !!vid, `the farmer recording the dose: ${brief(vx)}`);
+          if (dose1 && vid) {
+            const adm = await http('PATCH', `${apiBase}/vaccine-schedule/${dose1.id}/administer`, { vaccinationRecordId: vid, administeredAt: day.given }, farmer.token);
+            check(adm.status < 300, `marking plan dose 1 as given with that record: ${brief(adm)}`);
+          } else check(false, `no plan dose 1 for the cow (schedule ${JSON.stringify(sched1).slice(0, 160)})`);
+          const sched2 = rows(`SELECT dose_number, due_date::text AS due, status FROM ${S}.vaccine_schedule WHERE animal_id = '${cow}' ORDER BY dose_number`);
+          const vrec = rows(`SELECT next_due_date::text AS next FROM ${S}.vaccination_records WHERE animal_id = '${cow}'`);
+          obs(`today ${day.today}; the booster is due ${day.due}: vaccine_schedule rows ${JSON.stringify(sched2)}; vaccination_records next_due_date ${JSON.stringify(vrec)} - two stores hold the same booster`);
+
+          // a second cow: only planned, nothing recorded yet (the FIRST dose)
+          const cow2Name = `VpryCowNew${stamp}`;
+          const cow2 = await mkCow(cow2Name);
+          const asg2 = await http('POST', `${apiBase}/animals/${cow2}/vaccine-assignments`, { protocolId: proto.id }, farmer.token);
+          check(asg2.status === 201, `putting the second cow on the plan: ${brief(asg2)}`);
+          const sched3 = rows(`SELECT dose_number, due_date::text AS due, status FROM ${S}.vaccine_schedule WHERE animal_id = '${cow2}' ORDER BY dose_number`);
+
+          const dueRes = await http('GET', `${apiBase}/farm-records/due?enterpriseId=${ent}`, null, farmer.token);
+          const items = dueRes.json?.data?.items || [];
+          check(dueRes.status === 200, `the farm due list: ${brief(dueRes)}`);
+          const cowItems = items.filter(i => i.animalId === cow);
+          const cow2Items = items.filter(i => i.animalId === cow2);
+          obs(`farm due list (Daily records): ${items.length} item(s); recorded-dose cow -> ${JSON.stringify(cowItems.map(i => ({ kind: i.kind, date: i.date, detail: i.detail })))}; planned-only cow (plan dose 1 ${JSON.stringify(sched3)}) -> ${cow2Items.length ? JSON.stringify(cow2Items.map(i => ({ kind: i.kind, date: i.date }))) : 'NOT on the due list'}`);
+          // the vet's / passport view of the same plan
+          const pass = await http('GET', `${apiBase}/vaccination-passport/animal/${cow2}`, null, farmer.token);
+          obs(`the passport for the planned-only cow -> HTTP ${pass.status}, ${(pass.json?.data?.protocols || []).length} plan(s), doses ${JSON.stringify(((pass.json?.data?.protocols || [])[0]?.doses || []).map(d => ({ n: d.doseNumber, due: d.dueDate, s: d.status })))}`);
+
+          const notes = (animalName) => rows(`SELECT type, title, LEFT(message, 140) AS message, metadata->>'type' AS meta_type FROM ${S}.notifications
+            WHERE user_id = '${farmer.id}' AND (title ILIKE '%${lit(animalName)}%' OR message ILIKE '%${lit(animalName)}%') ORDER BY created_at`);
+          const before = notes(cowName).length;
+          const j1 = await runJob('services/VaccineScheduleService', 'runDailyReminderJob');
+          check(j1.code === 0, `VaccineScheduleService.runDailyReminderJob failed: ${j1.err || j1.out.slice(-300)}`);
+          const afterPlan = notes(cowName);
+          const j2 = await runJob('services/FarmDueNotifier', 'run');
+          check(j2.code === 0, `FarmDueNotifier.run failed: ${j2.err || j2.out.slice(-300)}`);
+          const afterBoth = notes(cowName);
+          obs(`notifications the farmer had about ${cowName} before the jobs: ${before}; after VaccineScheduleService.runDailyReminderJob: ${afterPlan.length}; after FarmDueNotifier.run (returned ${j2.result}): ${afterBoth.length}`);
+          obs(`the notes for that ONE booster: ${JSON.stringify(afterBoth.map(n => ({ type: n.type, meta: n.meta_type, title: n.title })))}`);
+          const cow2Notes = notes(cow2Name);
+          obs(`notes about the planned-only cow ${cow2Name}: ${JSON.stringify(cow2Notes.map(n => ({ type: n.type, meta: n.meta_type, title: n.title })))}`);
+          // running both again the same day
+          await runJob('services/VaccineScheduleService', 'runDailyReminderJob'); await runJob('services/FarmDueNotifier', 'run');
+          obs(`after running both jobs a second time the same day: ${notes(cowName).length} note(s) about ${cowName}`);
+          // stranger / unbooked vet on the farm due list
+          const sDue = await http('GET', `${apiBase}/farm-records/due?enterpriseId=${ent}`, null, stranger.token);
+          const vDue = await http('GET', `${apiBase}/farm-records/due?enterpriseId=${ent}`, null, otherVet.token);
+          check(sDue.status >= 400 && vDue.status >= 400, `a stranger / an unbooked vet read the farm due list: ${brief(sDue)} / ${brief(vDue)}`);
+          obs(`farm due list as a stranger -> ${brief(sDue)}; as an unbooked vet -> ${brief(vDue)}`);
+        }
+
+        // ── VPR-015: vaccine protocols on a fresh install ──
+        journey('VPR-015 vaccine plans on a fresh install (init.sql + migrations) and after the demo seed');
+        {
+          const pre = globalThis.__vprProtocolsBeforeSeed;
+          const post = rows(`SELECT COUNT(*)::int AS n,
+              COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM unnest(species) s WHERE LOWER(s) = 'dog'))::int AS dog,
+              COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM unnest(species) s WHERE LOWER(s) = 'cat'))::int AS cat,
+              COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM unnest(species) s WHERE LOWER(s) = 'cattle'))::int AS cattle,
+              COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM unnest(species) s WHERE LOWER(s) IN ('chicken','poultry')))::int AS poultry
+            FROM ${S}.vaccine_protocols`)[0];
+          const seeded = rows(`SELECT COUNT(*)::int AS n FROM ${S}.users WHERE email ILIKE '%@vetcare%' OR email ILIKE '%demo%'`)[0]?.n;
+          check(typeof pre === 'number', `the fresh-install count was not captured: ${pre}`);
+          obs(`vaccine_protocols after init.sql + every migration, before the server ever booted: ${pre}`);
+          obs(`after boot with SEED_ON_STARTUP=true (demo seed + fixDemoPasswords protocol top-up; ${seeded} demo-looking accounts): ${post.n} (dog ${post.dog}, cat ${post.cat}, cattle ${post.cattle}, poultry ${post.poultry}); a production boot without SEED_ON_STARTUP runs neither`);
+        }
+
+        // ── VPR-017: what deletion keeps ──
+        journey('VPR-017 a client with an animal, a vet prescription, a vaccination and a clinic patient link: app deletions keep records; raw FK cascades (rolled back)');
+        {
+          const client = await signUp('client', 'pet_owner');
+          const an = await http('POST', `${apiBase}/animals`, { name: `VpryKeep${stamp}`, species: 'Dog', gender: 'male' }, client.token);
+          const A = an.json?.data?.id;
+          if (!check(an.status < 300 && !!A, `the client adding an animal: ${brief(an)}`)) throw new Error('no animal for VPR-017');
+          const P = uuid();
+          sql(`INSERT INTO prescriptions (id, veterinarian_id, pet_owner_id, animal_id, medications, instructions) VALUES ('${P}', '${ownerVet.id}', '${client.id}', '${A}', '[{"name":"Amoxicillin","dosage":"250 mg"}]'::jsonb, 'twice a day');`);
+          const vx = await http('POST', `${apiBase}/vaccinations`, { animalId: A, vaccineName: 'Rabies', dateAdministered: '2026-11-01', nextDueDate: '2027-11-01' }, client.token);
+          check(vx.status < 300, `the client recording a vaccination: ${brief(vx)}`);
+          sql(`INSERT INTO hospital_patients (hospital_id, animal_id, source, added_by) VALUES ('${H}', '${A}', 'walk_in', '${ownerVet.id}') ON CONFLICT DO NOTHING;`);
+          const MR = uuid();
+          sql(`INSERT INTO medical_records (id, user_id, animal_id, veterinarian_id, record_type, title, content, created_by) VALUES ('${MR}', '${client.id}', '${A}', '${ownerVet.id}', 'diagnosis', 'Verify VPRY note', 'ear infection', '${ownerVet.id}');`);
+          const countSql = `json_build_object(
+              'user', (SELECT COUNT(*) FROM users WHERE id = '${client.id}'),
+              'animal', (SELECT COUNT(*) FROM animals WHERE id = '${A}'),
+              'animal_active', (SELECT is_active FROM animals WHERE id = '${A}'),
+              'prescription', (SELECT COUNT(*) FROM prescriptions WHERE id = '${P}'),
+              'prescription_animal_id_kept', (SELECT animal_id IS NOT NULL FROM prescriptions WHERE id = '${P}'),
+              'vaccinations', (SELECT COUNT(*) FROM vaccination_records WHERE animal_id = '${A}'),
+              'hospital_patient', (SELECT COUNT(*) FROM hospital_patients WHERE animal_id = '${A}'),
+              'medical_record', (SELECT COUNT(*) FROM medical_records WHERE id = '${MR}'),
+              'medical_record_animal_id_kept', (SELECT animal_id IS NOT NULL FROM medical_records WHERE id = '${MR}'),
+              'consultations', (SELECT COUNT(*) FROM consultations WHERE animal_id = '${A}'))`;
+          const state = () => rows(`SELECT ${countSql.replace(/FROM (users|animals|prescriptions|vaccination_records|hospital_patients|medical_records|consultations)\b/g, `FROM ${S}.$1`)} AS s`)[0]?.s;
+          const start = state();
+          obs(`starting state: ${JSON.stringify(start)}`);
+
+          // the deployed schema's delete rules for the practice tables (pg_constraint, not init.sql text)
+          const fk = rows(`SELECT cl.relname AS tbl, a.attname AS col, rf.relname AS ref, c.confdeltype AS rule
+              FROM pg_constraint c JOIN pg_class cl ON cl.oid = c.conrelid JOIN pg_class rf ON rf.oid = c.confrelid
+              JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY (c.conkey)
+             WHERE c.contype = 'f' AND c.connamespace = '${S}'::regnamespace AND rf.relname IN ('users', 'animals')
+               AND cl.relname IN ('animals','prescriptions','vaccination_records','hospital_patients','consultations','medical_records','vaccine_schedule','bookings','lab_results','weight_history','allergies','animal_vaccine_assignments','prescription_items','medical_record_addenda')
+             ORDER BY cl.relname, a.attname`);
+          const R = { a: 'NO ACTION', r: 'RESTRICT', c: 'CASCADE', n: 'SET NULL', d: 'SET DEFAULT' };
+          obs(`FK delete rules (deployed schema): ${fk.map(f => `${f.tbl}.${f.col}->${f.ref} ${R[f.rule] || f.rule}`).join('; ')}`);
+          const all = rows(`SELECT rf.relname AS ref, c.confdeltype AS rule, COUNT(*)::int AS n FROM pg_constraint c JOIN pg_class rf ON rf.oid = c.confrelid
+             WHERE c.contype = 'f' AND c.connamespace = '${S}'::regnamespace AND rf.relname IN ('users', 'animals') GROUP BY 1, 2 ORDER BY 1, 2`);
+          obs(`all FKs to users/animals by rule: ${all.map(x => `${x.ref} ${R[x.rule] || x.rule}=${x.n}`).join(', ')}`);
+
+          // raw deletions, each rolled back
+          const e1 = rolledBack(`DELETE FROM users WHERE id = '${client.id}';`, countSql);
+          obs(`ROLLBACK test 1 - raw DELETE FROM users (the client, no consultation): ${e1.ok ? `succeeded, would leave ${JSON.stringify(e1.json)}` : `refused by the database: ${e1.error}`}`);
+          // 1b: the same client with only a prescription, a vaccination and a clinic link (no medical record, no consultation)
+          const e1b = rolledBack(`DELETE FROM medical_records WHERE id = '${MR}';\nDELETE FROM users WHERE id = '${client.id}';`, countSql);
+          obs(`ROLLBACK test 1b - raw DELETE FROM users (the client with only a prescription, a vaccination and a clinic patient link): ${e1b.ok ? `succeeded, would leave ${JSON.stringify(e1b.json)}` : `refused by the database: ${e1b.error}`}`);
+          const e2 = rolledBack(`INSERT INTO consultations (user_id, veterinarian_id, animal_id) VALUES ('${client.id}', '${ownerVet.id}', '${A}');\nDELETE FROM users WHERE id = '${client.id}';`, countSql);
+          obs(`ROLLBACK test 2 - same, with one consultation for the animal: ${e2.ok ? `succeeded, would leave ${JSON.stringify(e2.json)}` : `refused by the database: ${e2.error}`}`);
+          const e3 = rolledBack(`DELETE FROM animals WHERE id = '${A}';`, countSql);
+          obs(`ROLLBACK test 3 - raw DELETE FROM animals (no consultation): ${e3.ok ? `succeeded, would leave ${JSON.stringify(e3.json)}` : `refused by the database: ${e3.error}`}`);
+          const e4 = rolledBack(`DELETE FROM users WHERE id = '${ownerVet.id}';`, countSql);
+          obs(`ROLLBACK test 4 - raw DELETE FROM users (the prescribing vet): ${e4.ok ? `succeeded, would leave ${JSON.stringify(e4.json)}` : `refused by the database: ${e4.error}`}`);
+          const afterRb = state();
+          check(JSON.stringify(afterRb) === JSON.stringify(start), `a rolled-back test changed the data: before ${JSON.stringify(start)}, after ${JSON.stringify(afterRb)}`);
+
+          // what the app actually exposes
+          const noUserDelete = await http('DELETE', `${apiBase}/admin/users/${client.id}`, null, admin.token);
+          obs(`DELETE /admin/users/:id as the admin -> ${brief(noUserDelete)} (no hard user delete route in the app)`);
+          const strangerDel = await http('DELETE', `${apiBase}/animals/${A}`, null, stranger.token);
+          const vetDel = await http('DELETE', `${apiBase}/animals/${A}`, null, ownerVet.token);
+          check(strangerDel.status >= 400 && vetDel.status >= 400, `a stranger / the clinic vet could remove the client's animal: ${brief(strangerDel)} / ${brief(vetDel)}`);
+          obs(`removing the client's animal as a stranger -> ${brief(strangerDel)}; as the clinic's own vet -> ${brief(vetDel)}`);
+          const del = await http('DELETE', `${apiBase}/animals/${A}`, null, client.token);
+          check(del.status < 300, `the owner removing their animal: ${brief(del)}`);
+          obs(`owner DELETE /animals/:id -> ${brief(del)}; database now ${JSON.stringify(state())}`);
+          const deskAfter = await http('GET', `${apiBase}/workflow/animals/search?q=${encodeURIComponent(`VpryKeep${stamp}`)}&hospitalId=${H}`, null, ownerVet.token);
+          const ownAfter = await http('GET', `${apiBase}/animals?limit=200`, null, client.token);
+          const vetRx = await http('GET', `${apiBase}/prescriptions/me`, null, ownerVet.token);
+          const vetRxList = listOf(vetRx);
+          obs(`after the owner removed it: clinic desk search still finds it: ${listOf(deskAfter).some(x => x.id === A)}; owner's list still shows it: ${listOf(ownAfter).some(x => x.id === A)}; the vet's own prescriptions list (HTTP ${vetRx.status}) still has the prescription: ${vetRxList.some(x => x.id === P)}`);
+          const sus = await http('POST', `${apiBase}/admin/users/${client.id}/suspend`, { reason: 'verify VPR-017 account closed' }, admin.token);
+          obs(`admin suspends the client -> ${brief(sus)}; user row ${JSON.stringify(rows(`SELECT account_status, is_active FROM ${S}.users WHERE id = '${client.id}'`)[0])}; database ${JSON.stringify(state())}`);
+          const relog = await http('POST', `${apiBase}/auth/login`, { email: client.email, password: 'Password1' });
+          obs(`the suspended client signing in -> ${brief(relog)}`);
+          const deskAfter2 = await http('GET', `${apiBase}/workflow/animals/search?q=${encodeURIComponent(`VpryKeep${stamp}`)}&hospitalId=${H}`, null, ownerVet.token);
+          obs(`after the suspension: the clinic desk search still finds the animal: ${listOf(deskAfter2).some(x => x.id === A)}`);
+        }
+      } catch (e) { problems.push(`[${current}] PHASE 6y threw: ${String(e.stack || e.message).slice(0, 600)}`); }
+      const sqlErrs = serverLog.slice(mark).split('\n')
+        .filter(l => /syntax error|does not exist|violates|invalid input syntax|there is no unique|could not determine|DATABASE_ERROR|statusCode":5\d\d/i.test(l))
+        .map(l => l.replace(/\x1b\[[0-9;]*m/g, '').slice(-240));
+      const summary = [...journeys.entries()].map(([name, j]) => `${j.failed ? 'FAIL' : 'pass'}  ${name}  (${j.checks - j.failed}/${j.checks})`);
+      log(`\n   PHASE 6y observations:\n     ${observed.join('\n     ')}`);
+      if (problems.length || sqlErrs.length) fail(`PHASE 6y: ${problems.length + sqlErrs.length} check(s) failed.`, [...problems, ...sqlErrs]);
+      else ok('vet-practice facts recorded (see observations above)');
+      log(`\n   PHASE 6y journeys:\n     ${summary.join('\n     ')}`);
+    }
+
+    // ── PHASE 6z: which species are used for food (VPR-016). Donkey and rabbit ask for label withdrawal days; horse and dog do not. ──
+    if (serverHealthy && port) {
+      step('PHASE 6z Food animals: donkey and rabbit ask for withdrawal days, horse and dog do not; an admin must answer for a new species');
+      const apiBase = `http://127.0.0.1:${port}/api/v1`;
+      const problems = [];
+      const check = (c, m) => { if (!c) problems.push(m); };
+      const q = (t) => psqlJson('verifydb', t);
+      try {
+        const flags = Object.fromEntries(q(`SELECT code, is_food_producing FROM ${SCHEMA}.master_species WHERE code IN ('Donkey','Rabbit','Horse','Dog','Cattle')`).map(r => [r.code, r.is_food_producing]));
+        check(flags.Donkey === true && flags.Rabbit === true && flags.Cattle === true && flags.Horse === false && flags.Dog === false, `species answers wrong: ${JSON.stringify(flags)}`);
+        const stamp = Date.now();
+        const email = `verify.vfood.${stamp}@example.com`;
+        await http('POST', `${apiBase}/auth/register`, { firstName: 'Vfood', lastName: 'Admin', email, phone: `6${String(stamp % 1000000000).padStart(9, '0')}`, password: 'Password1', confirmPassword: 'Password1', role: 'pet_owner', acceptTerms: true });
+        psql('verifydb', `UPDATE ${SCHEMA}.users SET role = 'admin', account_status = 'active', is_active = true WHERE email = '${email}';`);
+        const tok = (await http('POST', `${apiBase}/auth/login`, { email, password: 'Password1' })).json?.data?.token;
+        const me = q(`SELECT id FROM ${SCHEMA}.users WHERE email = '${email}'`)[0].id;
+        for (const [species, food] of [['Donkey', true], ['Rabbit', true], ['Horse', false], ['Dog', false]]) {
+          const animal = require('crypto').randomUUID();
+          psql('verifydb', `INSERT INTO ${SCHEMA}.animals (id, owner_id, name, species, unique_id) VALUES ('${animal}', '${me}', 'Vfood ${species}', '${species}', 'VF-${species.slice(0, 3)}-${String(stamp).slice(-9)}');`);
+          const rx = await http('POST', `${apiBase}/prescriptions`, { petOwnerId: me, animalId: animal, diagnosis: 'Verify', medications: [{ name: 'Verify product', dosage: '1 ml', frequency: 'Daily' }] }, tok);
+          if (food) check(rx.status === 400 && /withdrawal|treatment lasts/i.test(rx.json?.message || rx.json?.error?.message || ''), `${species}: a medicine without withdrawal days got HTTP ${rx.status}`);
+          else check(rx.status === 201 || rx.status === 200, `${species}: an ordinary prescription got HTTP ${rx.status}`);
+        }
+        const body = { code: `Vfood${stamp}`, label: 'Verify species' };
+        const without = await http('POST', `${apiBase}/admin/master-data/species`, body, tok);
+        check(without.status === 400, `a new species with no food answer got HTTP ${without.status}`);
+        const withIt = await http('POST', `${apiBase}/admin/master-data/species`, { ...body, isFoodProducing: true }, tok);
+        check((withIt.status === 201 || withIt.status === 200) && q(`SELECT is_food_producing FROM ${SCHEMA}.master_species WHERE code = '${body.code}'`)[0]?.is_food_producing === true, `a new food species was not saved as food (HTTP ${withIt.status})`);
+        psql('verifydb', `DELETE FROM ${SCHEMA}.master_species WHERE code = '${body.code}';`);
+      } catch (e) { problems.push(`PHASE 6z threw: ${String(e.stack || e.message).slice(0, 600)}`); }
+      if (problems.length) fail(`PHASE 6z: ${problems.length} check(s) failed.`, problems);
+      else ok('food species answers, prescriptions and the admin question behave');
     }
 
     // ── PHASE 7: the browser ──

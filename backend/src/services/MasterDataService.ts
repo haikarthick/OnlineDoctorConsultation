@@ -26,6 +26,7 @@ export interface MasterSpecies {
   defaultManagementMode: 'individual' | 'batch';
   // Farm profile capability flags (migration 043) - read by the farm profile resolver.
   farmSegment: string;
+  isFoodProducing: boolean;
   producesMilk: boolean;
   producesEggs: boolean;
   producesWool: boolean;
@@ -180,6 +181,7 @@ function mapSpecies(row: any): MasterSpecies {
     isProtected: row.is_protected, isMarketplaceEligible: row.is_marketplace_eligible,
     defaultManagementMode: row.default_management_mode || 'individual',
     farmSegment: row.farm_segment || 'pet',
+    isFoodProducing: !!row.is_food_producing,
     producesMilk: !!row.produces_milk, producesEggs: !!row.produces_eggs, producesWool: !!row.produces_wool,
     isAquatic: !!row.is_aquatic, litterExpected: !!row.litter_expected,
     gestationDays: row.gestation_days ?? null, incubationDays: row.incubation_days ?? null,
@@ -223,7 +225,7 @@ function mapRecordType(row: any, rules: MasterRecordTypeRule[]): MasterRecordTyp
 
 /** Input key -> column for the farm-profile species fields (migration 043), shared by create and update. */
 const SPECIES_FARM_COLUMNS: Record<string, string> = {
-  defaultManagementMode: 'default_management_mode', farmSegment: 'farm_segment',
+  defaultManagementMode: 'default_management_mode', farmSegment: 'farm_segment', isFoodProducing: 'is_food_producing',
   producesMilk: 'produces_milk', producesEggs: 'produces_eggs', producesWool: 'produces_wool',
   isAquatic: 'is_aquatic', litterExpected: 'litter_expected',
   gestationDays: 'gestation_days', incubationDays: 'incubation_days', birthEventTerm: 'birth_event_term',
@@ -241,7 +243,7 @@ function bindValue(col: string, value: any): any {
 }
 
 type SpeciesFarmInput = {
-  defaultManagementMode?: 'individual' | 'batch'; farmSegment?: string;
+  defaultManagementMode?: 'individual' | 'batch'; farmSegment?: string; isFoodProducing?: boolean;
   producesMilk?: boolean; producesEggs?: boolean; producesWool?: boolean; isAquatic?: boolean; litterExpected?: boolean;
   gestationDays?: number | null; incubationDays?: number | null; birthEventTerm?: string;
   scientificName?: string | null; waterType?: string | null; waterQualityRanges?: Record<string, any> | null;
@@ -313,14 +315,14 @@ class MasterDataService {
     const result = await database.query(
       `INSERT INTO master_species (code, label, label_key, label_hi, label_kn, label_ml, label_ta, label_te, icon, category, has_ear_tag, sort_order, is_marketplace_eligible,
          default_management_mode, farm_segment, produces_milk, produces_eggs, produces_wool, is_aquatic, litter_expected,
-         gestation_days, incubation_days, birth_event_term, scientific_name, water_type, water_quality_ranges)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26) RETURNING *`,
+         gestation_days, incubation_days, birth_event_term, scientific_name, water_type, water_quality_ranges, is_food_producing)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27) RETURNING *`,
       [input.code, input.label, input.labelKey ?? null, input.labelHi ?? null, input.labelKn ?? null, input.labelMl ?? null, input.labelTa ?? null, input.labelTe ?? null, input.icon ?? null, input.category ?? null, input.hasEarTag ?? false, input.sortOrder ?? 0, input.isMarketplaceEligible ?? false,
        input.defaultManagementMode ?? 'individual', input.farmSegment ?? 'pet',
        input.producesMilk ?? false, input.producesEggs ?? false, input.producesWool ?? false, input.isAquatic ?? false, input.litterExpected ?? false,
        bindValue('gestation_days', input.gestationDays), bindValue('incubation_days', input.incubationDays),
        input.birthEventTerm ?? 'birth', bindValue('scientific_name', input.scientificName), bindValue('water_type', input.waterType),
-       bindValue('water_quality_ranges', input.waterQualityRanges ?? null)]
+       bindValue('water_quality_ranges', input.waterQualityRanges ?? null), input.isFoodProducing === true]
     );
     return mapSpecies(result.rows[0]);
   }

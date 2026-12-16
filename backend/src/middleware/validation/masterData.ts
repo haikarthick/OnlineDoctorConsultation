@@ -27,6 +27,7 @@ const speciesFarmFields = {
   scientificName: Joi.string().max(150).allow('', null).optional(),
   waterType: Joi.string().valid('fresh', 'brackish', 'marine').allow('', null).optional(),
   waterQualityRanges: Joi.object().unknown(true).allow(null).optional(),
+  isFoodProducing: Joi.boolean().optional(),
 };
 export const createMasterSpeciesSchema = Joi.object({
   code: Joi.string().min(1).max(50).required(),
@@ -43,6 +44,8 @@ export const createMasterSpeciesSchema = Joi.object({
   sortOrder: Joi.number().integer().optional(),
   isMarketplaceEligible: Joi.boolean().optional(),
   ...speciesFarmFields,
+  // No default: the admin must say whether this animal is used for food, so withdrawal warnings are never silently off.
+  isFoodProducing: Joi.boolean().required().messages({ 'any.required': 'Choose whether this animal is used for food.' }),
 });
 export const updateMasterSpeciesSchema = Joi.object({
   label: Joi.string().min(1).max(100).optional(),

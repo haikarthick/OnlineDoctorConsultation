@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { isFoodSegment, isWithdrawalConfirm, sendWithWithdrawalConfirm, setWithdrawalAsker, warningOf } from './withdrawal'
+import { isWithdrawalConfirm, sendWithWithdrawalConfirm, setWithdrawalAsker, warningOf } from './withdrawal'
 
 vi.mock('./userMessage', async () => {
   const actual = await vi.importActual<typeof import('./userMessage')>('./userMessage')
@@ -12,13 +12,6 @@ const t = ((k: string) => k) as any
 afterEach(() => { vi.restoreAllMocks(); setWithdrawalAsker(null) })
 
 describe('withdrawal helpers', () => {
-  it('pets and horses need no label days; every livestock segment does', () => {
-    expect(isFoodSegment('pet')).toBe(false)
-    expect(isFoodSegment('equine')).toBe(false)
-    expect(isFoodSegment(null)).toBe(false)
-    for (const s of ['dairy', 'poultry', 'pig', 'small_ruminant', 'aquaculture', 'other_livestock']) expect(isFoodSegment(s)).toBe(true)
-  })
-
   it('recognises the server\'s "please confirm" answer, and nothing else', () => {
     expect(isWithdrawalConfirm(warning)).toBe(true)
     expect(isWithdrawalConfirm({ response: { data: { error: { code: 'VALIDATION_ERROR' } } } })).toBe(false)

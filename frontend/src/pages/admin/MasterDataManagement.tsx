@@ -19,7 +19,7 @@ interface SpeciesRow {
   icon: string | null; category: string | null;
   hasEarTag: boolean; sortOrder: number; isActive: boolean; isProtected: boolean; isMarketplaceEligible: boolean
   // Farm profile flags (migration 043)
-  farmSegment: string; defaultManagementMode: 'individual' | 'batch'
+  farmSegment: string; isFoodProducing: boolean; defaultManagementMode: 'individual' | 'batch'
   producesMilk: boolean; producesEggs: boolean; producesWool: boolean; isAquatic: boolean; litterExpected: boolean
   gestationDays: number | null; incubationDays: number | null; birthEventTerm: string
   scientificName: string | null; waterType: string | null
@@ -176,6 +176,7 @@ const MasterDataManagement: React.FC = () => {
     clearMessages()
     try {
       if (tab === 'species') {
+        if (typeof formData.isFoodProducing !== 'boolean') { setError('Choose whether this animal is used for food.'); return }
         if (editingId) await apiService.adminUpdateMasterSpecies(editingId, formData)
         else await apiService.adminCreateMasterSpecies(formData)
       } else if (tab === 'breeds') {
@@ -450,6 +451,15 @@ const MasterDataManagement: React.FC = () => {
                   <label className="module-label">{t('farmProfile.admin.col.farmSegment')}</label>
                   <select className="module-input" value={formData.farmSegment || 'pet'} onChange={e => setFormData((f: any) => ({ ...f, farmSegment: e.target.value }))}>
                     {FARM_SEGMENTS.map(seg => <option key={seg} value={seg}>{t(`farmProfile.segments.${seg}`)}</option>)}
+                  </select>
+                </div>
+                <div className="module-form-group">
+                  <label className="module-label" htmlFor="md-food">Used for food (milk, eggs or meat)? *</label>
+                  <select id="md-food" className="module-input" required value={typeof formData.isFoodProducing === 'boolean' ? String(formData.isFoodProducing) : ''}
+                    onChange={e => setFormData((f: any) => ({ ...f, isFoodProducing: e.target.value === '' ? undefined : e.target.value === 'true' }))}>
+                    <option value="">Choose yes or no</option>
+                    <option value="true">Yes - withdrawal days and warnings apply</option>
+                    <option value="false">No - pet or working animal</option>
                   </select>
                 </div>
                 <div className="module-form-group">
