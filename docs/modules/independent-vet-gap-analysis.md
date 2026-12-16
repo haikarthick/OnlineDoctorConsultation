@@ -206,6 +206,16 @@ Phase 1 correctness work.
 Still open (raised in §7-§11): IV-D8 the two-layer access rule, IV-D9 linking an animal that is already on the platform,
 IV-D10 practice stock owned by the practice (option B), IV-D11 the subscription shape, IV-D12 legal check of the VCI clause.
 
+### 6.1 Owner clarifications (2026-12-16, second round)
+- **Retention: no end date.** A practice's own records stay as long as the practice uses the system (30 years or more).
+- **Each vet is self-contained:** own clinic, own pharmacy and stock, own suppliers and prices, own patients, own workflow.
+  No other vet or clinic sees them. Only the prescription leaves the clinic: it goes to the owner and into the animal's own
+  record (so the next vet and the farmer know the medicine and its milk/meat withdrawal days).
+- **Pharmacy = option B confirmed** in that sense: the existing module, owned by the clinic instead of a network.
+- **Desk linking must stay simple** (shared family phones are common): replaced the SMS-code idea with §7.3.
+- **VCI legal check before public pages: agreed.**
+- Still to confirm: the two-layer rule (explained again in §7.1) and the subscription detail (§10.1).
+
 ---
 
 ## 7. Patient history in a practice: use cases (IV-D1)
@@ -250,6 +260,24 @@ the rest only when the animal is actually in front of it again.
 | U16 | Receptionist | No login for standalone clinics (P0-5) | Sees patient list, owner contact, appointments, payment records; clinical notes only if the practice owner allows it (role matrix like the farm role matrix) |
 | U17 | Practice stops paying the subscription | Not defined | Read-only, never deleted, export available; the owner's view of their animal is never affected |
 | U18 | Emergency at night, owner unreachable for approval | Not defined | Register as walk-in, treat, link to the existing animal later when the owner approves (U8); nothing is lost |
+
+### 7.3 Finding an animal at the desk without codes (replaces the SMS-code idea for U8)
+The person bringing the animal often does not have the phone the account is on (shared family phone, a farm worker, a
+neighbour). So the desk never asks for a code:
+1. Search by **any one exact identifier**: any family phone number, the owner's name plus village/area, the ear-tag number,
+   microchip, or the platform animal ID (`animals.unique_id`, `ear_tag_id`, `microchip_id` already exist).
+2. The match shows only enough to recognise the animal: photo, name, species, colour, owner's first name and village. **No
+   records.** The receptionist confirms by sight and taps "Check in".
+3. Check-in links the existing animal, so its history follows it, and opens layer 2 for this visit.
+4. The account's phone gets a notice: "Ganga was checked in at Dr Meena's clinic today. Not you? Tap here." The owner can stop
+   it, and every check-in is logged.
+5. No match: register as new in a few taps. If it later looks like the same animal (same tag, same owner phone), the owner or
+   clinic gets a one-tap "merge" suggestion.
+6. The visit keeps a "brought by" name and phone, so receipts and reminders can also go to the person who actually came.
+
+This trades an up-front approval for a notice afterwards. Because a clinic could falsely check in an animal, search needs an
+exact identifier (no browsing lists), shows no records before check-in, and every check-in is logged and notified. Owner to
+confirm this trade-off.
 
 U8 and U9 are new findings and are real bugs today (duplicate animals and split owners), not only enhancements.
 
@@ -313,6 +341,29 @@ bundled the clinic software with a paid directory listing, which drew criticism 
    `network_subscriptions` (`init.sql:1879-1920`) with the practice as a second owner, as in §8.
 3. **WhatsApp fair use**: because the platform pays per message, each plan includes a monthly allowance (free tier small:
    vaccine and appointment reminders only), with top-ups. Without a cap the free tier has an unbounded cost.
+
+### 10.1 Subscription in detail (for the owner to price)
+| | **Free (solo vet)** | **Clinic** (one location) | **Hospital** (larger single site) | Network (exists today) |
+|---|---|---|---|---|
+| Who | One vet, tele or small room | 1-3 vets + front desk | Departments, beds | Several branches |
+| Profile + public page, schedule, online consults | Yes | Yes | Yes | Yes |
+| Own patients, notes, prescriptions, certificates, visit records + receipts | Yes | Yes | Yes | Yes |
+| Logins | The vet only | Included seats (e.g. 3); extra seats per month | More seats | Network seats |
+| Front desk: queue, check-in, walk-ins | Basic | Yes | Yes | Yes |
+| Pharmacy and stock (full module) | Owner's choice (see note) | Yes | Yes | Yes |
+| Inpatient, departments | No | No | Yes | Yes |
+| Day-end, GST and stock reports | Simple day total | Yes | Yes + by department | Yes |
+| WhatsApp messages / month (platform pays) | Small allowance: vaccine + appointment reminders | Larger | Larger | Per plan |
+| Trial | n/a | 30 days (`network_subscriptions.status 'trial'` exists) | 30 days | exists |
+
+- **Billing cycle:** monthly, or yearly at a discount (two months free is common).
+- **Seats:** counted as active logins in the clinic (vet, receptionist, pharmacist), the same seat logic networks use.
+- **Lapse:** read-only and export, never deleted; patients and owners are never affected (U17).
+- **Upgrade path:** Free -> Clinic -> Hospital -> Network with the same data, nothing to move.
+- **Note on stock in Free:** most solo clinics dispense; putting stock in Free brings more vets in, putting it in Clinic gives
+  a clear reason to pay. Owner's call.
+- **Prices:** not set here. Inputs needed: WhatsApp cost per message on the chosen provider, hosting cost per clinic, and 2-3
+  quotes from Indian clinic tools (Pemilyy, ClinicDesq and others publish prices only after a demo).
 
 **Ideas that would set us apart:**
 - **Paid never buys rank.** "Find a vet" ranks by distance, availability, species and real reviews only, never by plan. That is
