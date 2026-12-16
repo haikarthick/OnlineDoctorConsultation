@@ -444,7 +444,8 @@ export class HospitalDocumentService {
     if (allApproved) {
       await database.query(
         `UPDATE vet_hospitals
-         SET verification_status = 'approved', is_verified = true, updated_at = NOW()
+         SET verification_status = 'approved', is_verified = true, verification_note = 'All required documents approved',
+             verification_set_at = NOW(), updated_at = NOW()
          WHERE id = $1`,
         [hospitalId],
       );

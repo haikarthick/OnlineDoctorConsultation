@@ -1,3 +1,4 @@
+import logger from '../utils/logger';
 import { Response } from 'express';
 import { AuthRequest } from '../middleware/auth';
 import VetHospitalService from '../services/VetHospitalService';
@@ -58,8 +59,8 @@ class VetHospitalController {
 
   async verifyHospital(req: AuthRequest, res: Response): Promise<void> {
     if (req.userRole !== 'admin') throw new ForbiddenError('Admin only', 'ADMIN_ONLY');
-    const { verified } = req.body;
-    const hospital = await VetHospitalService.verifyHospital(req.params.id, verified !== false);
+    const { verified, reason } = req.body;
+    const hospital = await VetHospitalService.verifyHospital(req.params.id, verified !== false, String(reason || '').trim(), req.userId!);
     res.json({ success: true, data: hospital });
   }
 
@@ -211,10 +212,23 @@ class VetHospitalController {
   }
 
   async acceptInvite(req: AuthRequest, res: Response): Promise<void> {
-    const { token, password, licenseNumber } = req.body;
+    const { token, password, licenseNumber, acceptTerms } = req.body;
     if (!token || !password) throw new ValidationError('token and password are required', undefined, 'GEN_MISSING');
     if (typeof password !== 'string' || password.length < 8) throw new ValidationError('Password must be at least 8 characters', undefined, 'HSP_PASSWORD_SHORT');
-    const result = await VetHospitalService.acceptInvite(token, password, typeof licenseNumber === 'string' ? licenseNumber : undefined);
+    const result = await VetHospitalService.acceptInvite(token, password, typeof licenseNumber === 'string' ? licenseNumber : undefined, acceptTerms === true);
+    // A new account records its acceptance of the policies, like self sign-up does (VPR-195).
+    if (result.created) {
+      try {
+        const LegalService = (await import('../services/LegalService')).default;
+        const { registrationDocTypesForRole } = await import('../services/LegalService');
+        await LegalService.recordAcceptances({
+          userId: result.user.id, userEmail: result.user.email, docTypes: registrationDocTypesForRole('veterinarian'),
+          context: 'invite', ipAddress: req.ip, userAgent: req.headers['user-agent'],
+        });
+      } catch (consentErr) {
+        logger.error('Policy acceptance recording failed at clinic invite', { userId: result.user.id, error: consentErr });
+      }
+    }
     res.json({ success: true, data: result });
   }
 

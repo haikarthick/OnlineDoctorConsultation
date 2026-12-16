@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react'
 import { useSearchParams, useNavigate, Link } from 'react-router-dom'
 import { vetHospitalApi } from '../services/api/vetHospitalApi'
 import PasswordInput from '../components/PasswordInput'
-import { useFormErrors, FormField, FormErrorSummary, PasswordChecklist, passwordRules, required, sameAs, minLength, type FormSchema } from '../forms'
+import { useFormErrors, FormField, FormErrorSummary, PasswordChecklist, passwordRules, required, sameAs, minLength, ticked, type FormSchema } from '../forms'
 import './ModulePage.css'
 import './VetHospitals.css'
 import { useTranslation } from 'react-i18next'
@@ -54,15 +54,17 @@ const AcceptInvite: React.FC = () => {
         licenseNumber: { id: 'invite-license', label: t('acceptInvite.licenseNumber'), rules: [required(t('acceptInvite.licenseNumber')), minLength(t('acceptInvite.licenseNumber'), 3)] },
         password: { id: 'invite-password', label: t('acceptInvite.createPassword'), rules: [passwordRules(t('acceptInvite.createPassword'))] },
         confirmPassword: { id: 'invite-confirm', label: t('acceptInvite.confirmPassword'), rules: [required(t('acceptInvite.confirmPassword')), sameAs('password')] },
+        terms: { id: 'invite-terms', label: t('register.termsLink'), rules: [ticked('register.validation.acceptTermsRequired')] },
       }
-  const form = useFormErrors(schema, { password, confirmPassword, licenseNumber })
+  const [acceptTerms, setAcceptTerms] = useState(false)
+  const form = useFormErrors(schema, { password, confirmPassword, licenseNumber, terms: String(acceptTerms) })
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!form.validate()) return
     setSubmitting(true); setError('')
     try {
-      const res = await vetHospitalApi.acceptInvite(token, password, kind === 'none' ? licenseNumber.trim() : undefined)
+      const res = await vetHospitalApi.acceptInvite(token, password, kind === 'none' ? licenseNumber.trim() : undefined, kind === 'none' ? acceptTerms : undefined)
       setSuccess({ created: !!res?.created, accountStatus: String(res?.accountStatus || 'active') })
     } catch (err: any) {
       setError(userMessage(err, 'acceptInvite.failedToAccept'))
@@ -188,6 +190,20 @@ const AcceptInvite: React.FC = () => {
                     autoComplete="new-password"
                   />
                 )}
+              </FormField>
+            )}
+            {kind === 'none' && (
+              <FormField form={form} name="terms" variant="check" required label={(
+                <>
+                  {t('register.acceptPrefix')}{' '}
+                  <a href="/policies/terms" target="_blank" rel="noopener noreferrer">{t('register.termsLink')}</a>
+                  {' '}{t('register.acceptAnd')}{' '}
+                  <a href="/policies/privacy" target="_blank" rel="noopener noreferrer">{t('register.privacyLink')}</a>
+                  {' '}{t('register.acceptAnd')}{' '}
+                  <a href="/policies/doctor_agreement" target="_blank" rel="noopener noreferrer">{t('register.doctorAgreementLink')}</a>
+                </>
+              )}>
+                {p => <input {...p} type="checkbox" checked={acceptTerms} onChange={e => setAcceptTerms(e.target.checked)} />}
               </FormField>
             )}
             <FormErrorSummary form={form} />

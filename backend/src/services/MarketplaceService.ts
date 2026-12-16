@@ -5,6 +5,7 @@
  * Compliant with PCA Act 1960, Dog Breeding Rules 2017, Pet Shop Rules 2018.
  * Enhanced with livestock-specific fields, admin controls, and market intelligence.
  */
+import { endClinicRegistrationsSql } from './hospitalPatients';
 import WithdrawalService from './withdrawal/WithdrawalService';
 import pool from '../utils/database';
 import { v4 as uuidv4 } from 'uuid';
@@ -633,6 +634,7 @@ class MarketplaceService {
               `UPDATE animals SET owner_id = $1, updated_at = NOW() WHERE id = $2 AND owner_id = $3`,
               [o.buyer_id, l.linked_animal_id, o.seller_id]
             );
+            await client.query(endClinicRegistrationsSql, [l.linked_animal_id]);
           }
         }
       } else {

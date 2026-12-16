@@ -422,7 +422,8 @@ describe('Extended Validation Schemas', () => {
   });
 
   describe('verifyHospitalSchema', () => {
-    it('accepts valid', () => { expect(verifyHospitalSchema.validate({ verified: true }).error).toBeUndefined(); });
+    it('accepts valid', () => { expect(verifyHospitalSchema.validate({ verified: true, reason: 'Licence checked' }).error).toBeUndefined(); });
+    it('needs a reason', () => { expect(verifyHospitalSchema.validate({ verified: true }).error).toBeDefined(); });
   });
 
   describe('uploadHospitalDocSchema', () => {

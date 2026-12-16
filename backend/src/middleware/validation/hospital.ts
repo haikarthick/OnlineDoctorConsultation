@@ -101,6 +101,8 @@ export const updateHospitalServiceSchema = createHospitalServiceSchema
 
 export const verifyHospitalSchema = Joi.object({
   verified: Joi.boolean().required(),
+  reason: Joi.string().trim().min(5).max(500).required().messages({
+    'any.required': 'Give the reason for changing this clinic\'s verification.', 'string.min': 'Give the reason in a few words.', 'string.empty': 'Give the reason for changing this clinic\'s verification.' }),
 });
 
 // ─── Hospital Documents ───────────────────────────────────────

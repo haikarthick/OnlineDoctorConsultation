@@ -1,4 +1,4 @@
-import { recordHospitalPatient } from './hospitalPatients';
+import { recordHospitalPatient, notifyOwnerOfClinicVisit } from './hospitalPatients';
 import { v4 as uuidv4 } from 'uuid';
 import database from '../utils/database';
 import { DatabaseError, NotFoundError, ForbiddenError, ConflictError, ValidationError } from '../utils/errors';
@@ -50,6 +50,7 @@ export interface VetHospital {
   isVerified: boolean;
   isActive: boolean;
   verificationStatus: string;
+  verificationNote?: string | null;
   drugLicenseExpiry?: string | null;
   tradeLicenseExpiry?: string | null;
   registrationRenewalDate?: string | null;
@@ -559,10 +560,12 @@ export class VetHospitalService {
     await database.query(`UPDATE vet_hospitals SET is_active = false, updated_at = NOW() WHERE id = $1`, [id]);
   }
 
-  async verifyHospital(id: string, verified: boolean): Promise<VetHospital> {
+  /** An admin's override of the clinic's verified mark (documents normally decide it). The reason is kept (VPR-007). */
+  async verifyHospital(id: string, verified: boolean, reason: string, adminId: string): Promise<VetHospital> {
     const result = await database.query(
-      `UPDATE vet_hospitals SET is_verified = $1, updated_at = NOW() WHERE id = $2 RETURNING *`,
-      [verified, id]
+      `UPDATE vet_hospitals SET is_verified = $1, verification_note = $3, verification_set_by = $4, verification_set_at = NOW(),
+              updated_at = NOW() WHERE id = $2 RETURNING *`,
+      [verified, id, reason, adminId]
     );
     if (!result.rows[0]) throw new NotFoundError('Vet hospital not found', undefined, 'HSP_NOT_FOUND');
     return this.mapHospitalRow(result.rows[0]);
@@ -666,12 +669,16 @@ export class VetHospitalService {
        LEFT JOIN vet_profiles vp ON vp.user_id = hd.doctor_id
        LEFT JOIN hospital_departments dept ON hd.department_id = dept.id
        WHERE hd.hospital_id = $1 AND hd.is_active = true
+         -- a doctor waiting for approval or paused is shown only to the clinic's owner and admin (VPR-196)
+         AND ((u.is_active = true AND COALESCE(u.account_status, 'active') = 'active')
+           OR $2::boolean
+           OR EXISTS (SELECT 1 FROM vet_hospitals own WHERE own.id = $1 AND own.owner_id = $3::uuid))
        ORDER BY
          CASE hd.hospital_role
            WHEN 'owner' THEN 1 WHEN 'medical_director' THEN 2
            WHEN 'department_head' THEN 3 WHEN 'consultant' THEN 4
            ELSE 5 END, u.first_name`,
-      [hospitalId]
+      [hospitalId, requestingUserRole === 'admin', requestingUserId || null]
     );
     return result.rows.map((r: any) => this.mapDoctorRow(r));
   }
@@ -875,6 +882,7 @@ export class VetHospitalService {
       acceptedSpecies: row.accepted_species || [], operatingHours: row.operating_hours || {},
       ownerId: row.owner_id, isVerified: row.is_verified, isActive: row.is_active,
       verificationStatus: row.verification_status || 'pending_documents',
+      verificationNote: row.verification_note ?? null,
       drugLicenseExpiry: row.drug_license_expiry || null,
       tradeLicenseExpiry: row.trade_license_expiry || null,
       registrationRenewalDate: row.registration_renewal_date || null,
@@ -1045,7 +1053,7 @@ export class VetHospitalService {
    * - A new person: created as a veterinarian WAITING FOR APPROVAL, with the registration number they give, exactly like
    *   self sign-up (UserService.createUser: veterinarian = pending_approval). They can sign in once an admin has checked it.
    */
-  async acceptInvite(token: string, password: string, licenseNumber?: string): Promise<{ user: any; hospital: any; pendingApproval: boolean; created: boolean; accountStatus: string }> {
+  async acceptInvite(token: string, password: string, licenseNumber?: string, acceptTerms?: boolean): Promise<{ user: any; hospital: any; pendingApproval: boolean; created: boolean; accountStatus: string }> {
     const invite = await this.getInviteByToken(token);
     const bcrypt = await import('bcryptjs');
 
@@ -1078,6 +1086,9 @@ export class VetHospitalService {
         throw new ValidationError(
           'Enter your veterinary registration number, so an admin can check it before your account opens.',
           undefined, 'HSP_INVITE_LICENCE_REQUIRED');
+      }
+      if (acceptTerms !== true) {
+        throw new ValidationError('Please accept the Terms of Service and Privacy Policy to continue.', undefined, 'HSP_INVITE_TERMS');
       }
       newAccount = { passwordHash: await bcrypt.hash(password, 12), license: license.slice(0, 100) };
       userId = uuidv4();
@@ -1194,6 +1205,7 @@ export class VetHospitalService {
       const animalId = animalRes.rows[0].id;
       // The hospital registered this animal itself: it stays this hospital's patient (desk search, check-in, admission).
       await recordHospitalPatient(data.hospitalId, animalId, data.registeredBy || null, 'walk_in');
+      await notifyOwnerOfClinicVisit(data.hospitalId, animalId);
 
       logger.info('Walk-in patient registered (standalone)', { animalId, hospitalId: data.hospitalId });
       return { ownerId: ownerId!, animalId };

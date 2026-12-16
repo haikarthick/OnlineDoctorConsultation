@@ -220,6 +220,7 @@
     "confirmVerify": "Confirm Verify"
   },
   "hospitalWorkflow": {
+    "animalSearchPlaceholder": "Type animal name, ID card number, owner name or microchip",
     "title": "Hospital Workflow",
     "subtitle": "Queue management, clinical workflow, and specialist referrals",
     "queueAndTriage": "Queue & Triage",

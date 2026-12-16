@@ -1,5 +1,7 @@
 import database from '../utils/database';
 import { CodedError } from '../utils/errors';
+import logger from '../utils/logger';
+import NotificationService from './NotificationService';
 import { liveBookingSql, grantingConsultationSql, VET_ACCESS_DAYS } from './vetClientRule';
 
 /**
@@ -17,7 +19,7 @@ export const hospitalNetworkSql = (hospital: string): string =>
       FROM vet_hospitals hh WHERE hh.id = ${hospital})`;
 
 export const hospitalPatientSql = (hospital: string, animal: string): string => `(
-  EXISTS (SELECT 1 FROM hospital_patients hp WHERE hp.hospital_id = ${hospital} AND hp.animal_id = ${animal})
+  EXISTS (SELECT 1 FROM hospital_patients hp WHERE hp.hospital_id = ${hospital} AND hp.animal_id = ${animal} AND hp.source <> 'former_owner')
   OR EXISTS (SELECT 1 FROM bookings hb WHERE hb.animal_id = ${animal} AND ${liveBookingSql('hb')}
        AND (hb.hospital_id = ${hospital} OR hb.veterinarian_id IN (SELECT hd.doctor_id FROM hospital_doctors hd WHERE hd.hospital_id = ${hospital} AND hd.is_active = true)))
   OR EXISTS (SELECT 1 FROM consultations hc WHERE hc.animal_id = ${animal} AND ${grantingConsultationSql('hc')}
@@ -43,9 +45,10 @@ export const clinicWalkInVisitSql = (vet: string, animal: string): string => `EX
      AND (h.owner_id = ${vet} OR EXISTS (SELECT 1 FROM hospital_doctors d WHERE d.hospital_id = h.id AND d.doctor_id = ${vet} AND d.is_active = true))
      AND (hp.created_at >= NOW() - INTERVAL '${VET_ACCESS_DAYS} days'
        OR EXISTS (SELECT 1 FROM appointment_queue q WHERE q.hospital_id = h.id AND q.animal_id = hp.animal_id AND q.status <> 'no_show'
-                    AND (q.status <> 'discharged' OR q.checked_in_at >= NOW() - INTERVAL '${VET_ACCESS_DAYS} days'))
+                    AND q.checked_in_at >= NOW() - INTERVAL '${VET_ACCESS_DAYS} days')
        OR EXISTS (SELECT 1 FROM inpatient_admissions i WHERE i.hospital_id = h.id AND i.animal_id = hp.animal_id
-                    AND (i.status NOT IN ('discharged', 'transferred', 'deceased') OR i.discharged_at >= NOW() - INTERVAL '${VET_ACCESS_DAYS} days'))))`;
+                    AND (CASE WHEN i.status IN ('discharged', 'transferred', 'deceased') THEN i.discharged_at
+                              ELSE COALESCE(i.updated_at, i.admitted_at) END) >= NOW() - INTERVAL '${VET_ACCESS_DAYS} days')))`;
 
 export const NOT_PATIENT_MESSAGE =
   "This animal is not a patient of this hospital, so nothing was saved. Register the animal as a walk-in first, or ask the owner to book an appointment or share the animal's records with the hospital.";
@@ -115,4 +118,37 @@ export async function hospitalIdsOfPerson(userId: string): Promise<string[]> {
     [userId]
   );
   return r.rows.map((x: any) => x.id);
+}
+
+/**
+ * The animal changed owner: a clinic's own registration belonged to the previous family, so it stops counting (the row is
+ * kept, nothing is deleted).
+ */
+export const endClinicRegistrationsSql = `UPDATE hospital_patients SET source = 'former_owner' WHERE animal_id = $1`;
+
+/**
+ * Tell the owner afterwards that a standalone clinic checked their animal in (owner decision 2026-12-16: no code at the desk,
+ * a notice afterwards). Placeholder walk-in accounts cannot sign in, so they get none. Never blocks the visit.
+ */
+export async function notifyOwnerOfClinicVisit(hospitalId: string, animalId: string): Promise<void> {
+  try {
+    const r = await database.query(
+      `SELECT a.owner_id, a.name, h.name AS clinic
+         FROM animals a
+         JOIN users u ON u.id = a.owner_id
+         JOIN vet_hospitals h ON h.id = $1
+        WHERE a.id = $2 AND u.email NOT LIKE '%@placeholder.local' AND h.branch_network_id IS NULL
+          AND NOT EXISTS (SELECT 1 FROM hospital_network_hospitals j WHERE j.hospital_id = h.id AND j.is_active = true)`,
+      [hospitalId, animalId]
+    );
+    const row = r.rows[0];
+    if (!row) return;
+    const params = { name: row.name, clinic: row.clinic };
+    await NotificationService.createNotification(row.owner_id, 'system', `Check-in at ${row.clinic}`,
+      `${row.name} was checked in at ${row.clinic}. Its doctors can see ${row.name}'s records during this visit and for ${VET_ACCESS_DAYS} days after. If you did not visit them, contact support.`,
+      'in_app', { type: 'clinic_visit', animalId, hospitalId,
+        i18n: { title: { code: 'NOTIF_CLINIC_VISIT_TITLE', params }, body: { code: 'NOTIF_CLINIC_VISIT_BODY', params: { ...params, days: VET_ACCESS_DAYS } } } });
+  } catch (err: any) {
+    logger.warn('Could not tell the owner about a clinic check-in', { hospitalId, animalId, error: err.message });
+  }
 }

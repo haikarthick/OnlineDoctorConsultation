@@ -2,7 +2,7 @@ import { v4 as uuidv4 } from 'uuid';
 import database from '../utils/database';
 import logger from '../utils/logger';
 import { CodedError } from '../utils/errors';
-import { hospitalPatientSql, hospitalIdsOfPerson, assertHospitalSubject } from './hospitalPatients';
+import { hospitalPatientSql, hospitalIdsOfPerson, assertHospitalSubject, notifyOwnerOfClinicVisit } from './hospitalPatients';
 
 const WORKFLOW_STAGES = ['triage', 'examination', 'treatment', 'observation', 'discharge'] as const;
 
@@ -249,6 +249,8 @@ class StaffWorkflowService {
         data.ownerId || null, data.assignedVetId || null, queueNumber,
         data.priority || 'normal', data.reason || null]);
     logger.info('Patient checked into queue', { id, hospitalId: data.hospitalId, queueNumber });
+    // A booking means the owner asked for the visit; otherwise they are told afterwards.
+    if (data.animalId && !data.bookingId) await notifyOwnerOfClinicVisit(data.hospitalId, data.animalId);
     return result.rows[0];
   }
 

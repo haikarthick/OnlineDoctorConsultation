@@ -59,7 +59,7 @@ export default function AnimalSearchPicker({ onSelect, selectedAnimal, label, on
     <div ref={wrapperRef} style={{ position: 'relative' }}>
       <label style={{ fontWeight: 500, fontSize: 13, color: '#374151', marginBottom: 4, display: 'block' }}>{label || '🔍 Search Patient (Animal)'}</label>
       <input
-        placeholder="Type animal name, owner name, or microchip..."
+        placeholder={t('hospitalWorkflow.animalSearchPlaceholder')}
         value={query}
         onChange={e => handleInput(e.target.value)}
         onFocus={() => { if (results.length) setShowDropdown(true) }}
@@ -91,7 +91,7 @@ export default function AnimalSearchPicker({ onSelect, selectedAnimal, label, on
               style={{ padding: '10px 14px', cursor: 'pointer', borderBottom: '1px solid #f3f4f6', transition: 'background .1s' }}
               onMouseEnter={e => (e.currentTarget.style.background = '#f0f9ff')}
               onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}>
-              <div style={{ fontWeight: 600, fontSize: 14 }}>🐾 {a.name} <span style={{ fontWeight: 400, color: '#6b7280', fontSize: 12 }}>({speciesLabel(a.species, t)}{a.breed ? ` - ${a.breed}` : ''})</span></div>
+              <div style={{ fontWeight: 600, fontSize: 14 }}>🐾 {a.name} <span style={{ fontWeight: 400, color: '#6b7280', fontSize: 12 }}>({speciesLabel(a.species, t)}{a.breed ? ` - ${a.breed}` : ''}){a.unique_id ? ` • ${a.unique_id}` : ''}</span></div>
               <div style={{ fontSize: 12, color: '#64748b' }}>Owner: {a.owner_first_name} {a.owner_last_name}{a.owner_phone ? ` • ${a.owner_phone}` : ''}</div>
             </div>
           ))}

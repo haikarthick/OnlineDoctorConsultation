@@ -8158,7 +8158,8 @@ async function http(method, url, body, token, extra) {
             coded('a new person accepting with a two-letter registration number', await accept({ token: tok, password: 'NewVet@123', licenseNumber: '  AB ' }), 'HSP_INVITE_LICENCE_REQUIRED');
             check(userCount() === 0, 'a user was created with a too-short registration number');
             check(inviteStatus(tok) === 'pending', `the invite should stay pending, got '${inviteStatus(tok)}'`);
-            const ok = await accept({ token: tok, password: 'NewVet@123', licenseNumber: 'KVC-2026-7781' });
+            coded('a new person accepting without ticking the terms', await accept({ token: tok, password: 'NewVet@123', licenseNumber: 'KVC-2026-7781' }), 'HSP_INVITE_TERMS');
+            const ok = await accept({ token: tok, password: 'NewVet@123', licenseNumber: 'KVC-2026-7781', acceptTerms: true });
             check(ok.status === 200 && ok.json?.data?.pendingApproval === true, `the new person accepting with a registration number: expected success with pendingApproval=true, got HTTP ${ok.status} ${JSON.stringify(ok.json?.data?.pendingApproval)} ${msgOf(ok).slice(0, 120)}`);
             const nu = rows(`SELECT u.id, u.role, u.account_status, u.is_active, vp.license_number FROM ${S}.users u LEFT JOIN ${S}.vet_profiles vp ON vp.user_id = u.id WHERE LOWER(u.email) = LOWER('${email}')`)[0] || {};
             check(nu.role === 'veterinarian' && nu.account_status === 'pending_approval' && nu.is_active === false,
@@ -8362,9 +8363,24 @@ async function http(method, url, body, token, extra) {
           const linkedOwner = linkedId ? rows(`SELECT owner_id FROM ${S}.animals WHERE id = '${linkedId}'`)[0]?.owner_id : null;
           const ownList2 = await http('GET', `${apiBase}/animals?limit=200`, null, petOwner.token);
           obs(`walk-in typed with an existing pet owner's email -> ${brief(wk2)}; the animal's owner is that existing account: ${linkedOwner === petOwner.id}; it now shows in that owner's own animals list: ${listOf(ownList2).some(x => x.id === linkedId)}; unique_id '${linkedId ? uidOf(linkedId) : null}'`);
+          check(rows(`SELECT 1 FROM ${S}.notifications WHERE user_id = '${petOwner.id}' AND metadata->>'type' = 'clinic_visit'`).length >= 1, 'VPR-202: the owner was not told that the clinic registered their animal');
+          if (walkId) {
+            // an old, never-closed queue entry must not keep the animal open
+            sql(`UPDATE hospital_patients SET created_at = NOW() - INTERVAL '40 days' WHERE hospital_id = '${H}' AND animal_id = '${walkId}';`);
+            sql(`INSERT INTO appointment_queue (hospital_id, animal_id, queue_number, status, checked_in_at) VALUES ('${H}', '${walkId}', 901, 'waiting', NOW() - INTERVAL '35 days');`);
+            const stale = await http('GET', `${apiBase}/animals/${walkId}`, null, ownerVet.token);
+            check(stale.status >= 400, `VPR-202: a 35-day-old open check-in kept the animal open: ${brief(stale)}`);
+            sql(`UPDATE appointment_queue SET checked_in_at = NOW() WHERE hospital_id = '${H}' AND animal_id = '${walkId}';`);
+            const open = await http('GET', `${apiBase}/animals/${walkId}`, null, ownerVet.token);
+            check(open.status === 200, `VPR-202: during a visit the clinic vet must open the animal: ${brief(open)}`);
+            sql(`UPDATE hospital_patients SET source = 'former_owner' WHERE hospital_id = '${H}' AND animal_id = '${walkId}';`);
+            const sold = await http('GET', `${apiBase}/animals/${walkId}`, null, ownerVet.token);
+            check(sold.status >= 400, `VPR-202: after the animal changed owner the old clinic must not open it: ${brief(sold)}`);
+          }
         }
 
         // ── VPR-014: double vaccination reminders ──
+
         journey('VPR-014 a farm cow on a vaccine plan with a recorded dose: reminders the owner gets for ONE booster, and the first planned dose on the due list');
         {
           const ec = await http('POST', `${apiBase}/enterprises`, { name: `Verify VPRY Farm ${stamp}`, enterpriseType: 'dairy', city: 'Pune' }, farmer.token);
@@ -8439,6 +8455,24 @@ async function http(method, url, body, token, extra) {
           // running both again the same day
           await runJob('services/VaccineScheduleService', 'runDailyReminderJob'); await runJob('services/FarmDueNotifier', 'run');
           obs(`after running both jobs a second time the same day: ${notes(cowName).length} note(s) about ${cowName}`);
+          // an old record with NO next date must not hide the first planned dose
+          const cow3 = await mkCow(`VpryCowOld${stamp}`);
+          await http('POST', `${apiBase}/vaccinations`, { animalId: cow3, vaccineName: proto.name, dateAdministered: rowsSp(`SELECT (app_today() - 400)::text AS d`)[0].d }, farmer.token);
+          await http('POST', `${apiBase}/animals/${cow3}/vaccine-assignments`, { protocolId: proto.id }, farmer.token);
+          const due3 = (await http('GET', `${apiBase}/farm-records/due?enterpriseId=${ent}`, null, farmer.token)).json?.data?.items || [];
+          check(due3.filter(x => x.animalId === cow3 && x.kind === 'vaccination_due').length === 1, `VPR-014: an old record with no next date hid the planned dose: ${JSON.stringify(due3.filter(x => x.animalId === cow3))}`);
+          // a recorded booster due in exactly 7 days, no plan: a pet gets one note, a farm cow none from this job
+          const petName = `VprySeven${stamp}`;
+          const pet7 = (await http('POST', `${apiBase}/animals`, { name: petName, species: 'Dog', gender: 'male' }, petOwner.token)).json?.data?.id;
+          const cow7 = await mkCow(`VpryCowSeven${stamp}`);
+          const d7 = rowsSp(`SELECT (app_today() + 7)::text AS due, (app_today() - 358)::text AS given`)[0];
+          for (const [aid, tok] of [[pet7, petOwner.token], [cow7, farmer.token]]) await http('POST', `${apiBase}/vaccinations`, { animalId: aid, vaccineName: 'Verify Seven Vaccine', dateAdministered: d7.given, nextDueDate: d7.due }, tok);
+          const j7 = await runJob('services/VaccineScheduleService', 'runRecordReminderJob');
+          check(j7.code === 0, `runRecordReminderJob failed: ${j7.err || j7.out.slice(-300)}`);
+          await runJob('services/VaccineScheduleService', 'runDailyReminderJob');
+          const about = (uid, name) => rows(`SELECT title FROM ${S}.notifications WHERE user_id = '${uid}' AND message LIKE '%${lit(name)}%'`).length;
+          check(about(petOwner.id, petName) === 1, `VPR-014: a pet's booster due in 7 days must give one note, got ${about(petOwner.id, petName)}`);
+          check(about(farmer.id, `VpryCowSeven${stamp}`) === 0, `VPR-014: a farm animal is covered by the farm reminder, got ${about(farmer.id, `VpryCowSeven${stamp}`)} extra note(s)`);
           // stranger / unbooked vet on the farm due list
           const sDue = await http('GET', `${apiBase}/farm-records/due?enterpriseId=${ent}`, null, stranger.token);
           const vDue = await http('GET', `${apiBase}/farm-records/due?enterpriseId=${ent}`, null, otherVet.token);
@@ -8450,6 +8484,7 @@ async function http(method, url, body, token, extra) {
         journey('VPR-015 vaccine plans on a fresh install (init.sql + migrations) and after the demo seed');
         {
           const pre = globalThis.__vprProtocolsBeforeSeed;
+          check(Number(pre) > 0, `VPR-015: a fresh install must hold the starter vaccine plans, got ${pre}`);
           const post = rows(`SELECT COUNT(*)::int AS n,
               COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM unnest(species) s WHERE LOWER(s) = 'dog'))::int AS dog,
               COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM unnest(species) s WHERE LOWER(s) = 'cat'))::int AS cat,
@@ -8510,6 +8545,18 @@ async function http(method, url, body, token, extra) {
           // 1b: the same client with only a prescription, a vaccination and a clinic link (no medical record, no consultation)
           const e1b = rolledBack(`DELETE FROM medical_records WHERE id = '${MR}';\nDELETE FROM users WHERE id = '${client.id}';`, countSql);
           obs(`ROLLBACK test 1b - raw DELETE FROM users (the client with only a prescription, a vaccination and a clinic patient link): ${e1b.ok ? `succeeded, would leave ${JSON.stringify(e1b.json)}` : `refused by the database: ${e1b.error}`}`);
+          check(!e1b.ok, 'VPR-017: deleting a person who has clinical records must be refused by the database');
+          // VPR-006: a clinic's rating follows the reviews of visits booked at it
+          const rv = rolledBack(`INSERT INTO bookings (id, pet_owner_id, veterinarian_id, animal_id, hospital_id, scheduled_date, time_slot_start, time_slot_end, status) VALUES ('11111111-2222-4333-8444-555555555501', '${client.id}', '${ownerVet.id}', '${A}', '${H}', CURRENT_DATE, '06:00', '06:30', 'completed');`
+            + `\nINSERT INTO consultations (id, user_id, veterinarian_id, animal_id, booking_id) VALUES ('11111111-2222-4333-8444-555555555502', '${client.id}', '${ownerVet.id}', '${A}', '11111111-2222-4333-8444-555555555501');`
+            + `\nINSERT INTO reviews (consultation_id, reviewer_id, veterinarian_id, rating) VALUES ('11111111-2222-4333-8444-555555555502', '${client.id}', '${ownerVet.id}', 4);`,
+            `SELECT json_build_object('rating', rating, 'total', total_reviews) FROM vet_hospitals WHERE id = '${H}'`);
+          check(rv.ok && Number(rv.json?.rating) === 4 && Number(rv.json?.total) === 1, `VPR-006: the clinic rating must follow its visit reviews, got ${JSON.stringify(rv.json || rv.error)}`);
+          // VPR-007: an admin changes a clinic's verification only with a reason, which is kept
+          const noWhy = await http('PUT', `${apiBase}/vet-hospitals/${H}/verify`, { verified: true }, admin.token);
+          check(noWhy.status === 400, `VPR-007: verifying with no reason got HTTP ${noWhy.status}`);
+          const why = await http('PUT', `${apiBase}/vet-hospitals/${H}/verify`, { verified: true, reason: 'Registration checked by phone' }, admin.token);
+          check(why.status === 200 && rows(`SELECT verification_note FROM ${S}.vet_hospitals WHERE id = '${H}'`)[0]?.verification_note === 'Registration checked by phone', `VPR-007: the reason was not kept: ${brief(why)}`);
           const e2 = rolledBack(`INSERT INTO consultations (user_id, veterinarian_id, animal_id) VALUES ('${client.id}', '${ownerVet.id}', '${A}');\nDELETE FROM users WHERE id = '${client.id}';`, countSql);
           obs(`ROLLBACK test 2 - same, with one consultation for the animal: ${e2.ok ? `succeeded, would leave ${JSON.stringify(e2.json)}` : `refused by the database: ${e2.error}`}`);
           const e3 = rolledBack(`DELETE FROM animals WHERE id = '${A}';`, countSql);

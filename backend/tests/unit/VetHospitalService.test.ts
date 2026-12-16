@@ -78,7 +78,7 @@ describe('VetHospitalService', () => {
   describe('verifyHospital', () => {
     it('should verify a hospital', async () => {
       (database.query as jest.Mock).mockResolvedValue({ rows: [{ ...mockHospitalRow, is_verified: true, verification_status: 'approved' }] });
-      const result = await vetHospitalService.verifyHospital('h1', true);
+      const result = await vetHospitalService.verifyHospital('h1', true, 'Licence checked', 'admin1');
       expect(result).toHaveProperty('isVerified', true);
     });
   });
@@ -236,7 +236,7 @@ describe('VetHospitalService', () => {
 
     it('a new person is created as a vet WAITING FOR APPROVAL with their registration number', async () => {
       setup(null);
-      const r = await vetHospitalService.acceptInvite('tok', 'Secret#123', 'KA-VC-1234');
+      const r = await vetHospitalService.acceptInvite('tok', 'Secret#123', 'KA-VC-1234', true);
       expect(r.pendingApproval).toBe(true);
       expect(txQueries.find(s => /INSERT INTO users/.test(s))).toMatch(/'veterinarian', false, 'pending_approval'/);
       expect(txQueries.some(s => /INSERT INTO vet_profiles/.test(s))).toBe(true);

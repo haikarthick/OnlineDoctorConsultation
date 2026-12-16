@@ -1,6 +1,13 @@
 import database from '../utils/database';
 import logger from '../utils/logger';
 import { isFarmRecordsEnabled } from './farmRecords/FarmRecordsConfig';
+import NotificationService from './NotificationService';
+
+/** SQL over `animals a`: its owner already gets the farm's daily due reminder (FarmDueNotifier), so no second note. */
+const FARM_REMINDER_COVERS = `(a.enterprise_id IS NOT NULL AND a.status = 'active' AND (
+  EXISTS (SELECT 1 FROM enterprises e WHERE e.id = a.enterprise_id AND e.owner_id = a.owner_id)
+  OR EXISTS (SELECT 1 FROM enterprise_members m WHERE m.enterprise_id = a.enterprise_id AND m.user_id = a.owner_id
+              AND m.is_active = true AND m.role IN ('owner', 'manager', 'supervisor'))))`;
 import { ValidationError } from '../utils/errors';
 import VaccineProtocolService, { VaccineProtocol } from './VaccineProtocolService';
 
@@ -453,10 +460,7 @@ class VaccineScheduleService {
        WHERE vs.status IN ('pending','overdue')
          AND vs.due_date <= app_today() + 7
          AND (vs.reminder_sent = false OR vs.status = 'overdue')
-         AND NOT ($1::boolean AND a.enterprise_id IS NOT NULL AND a.status = 'active' AND (
-               EXISTS (SELECT 1 FROM enterprises e WHERE e.id = a.enterprise_id AND e.owner_id = a.owner_id)
-            OR EXISTS (SELECT 1 FROM enterprise_members m WHERE m.enterprise_id = a.enterprise_id AND m.user_id = a.owner_id
-                        AND m.is_active = true AND m.role IN ('owner', 'manager', 'supervisor'))))
+         AND NOT ($1::boolean AND ${FARM_REMINDER_COVERS})
        ORDER BY vs.due_date`,
       [farmReminderOn]
     );
@@ -512,6 +516,44 @@ class VaccineScheduleService {
     }
 
     logger.info(`[VaccineSchedule] Reminder job complete. Processed ${dueRows.rows.length} rows.`);
+  }
+
+  /**
+   * A recorded vaccination whose next date is 7 days away. Skipped when the farm reminder covers the animal, or a plan dose
+   * of the same vaccine falls due by then (runDailyReminderJob tells them), so one booster sends one note (VPR-014).
+   */
+  async runRecordReminderJob(): Promise<void> {
+    const farmReminderOn = await isFarmRecordsEnabled();
+    const upcoming = await database.query(
+      `SELECT v.id, v.animal_id AS "animalId", v.vaccine_name AS "vaccineName", v.next_due_date::text AS "nextDueDate",
+              a.name AS "animalName", a.owner_id AS "ownerId"
+         FROM vaccination_records v
+         JOIN animals a ON a.id = v.animal_id
+        WHERE v.next_due_date = app_today() + 7 AND v.is_valid = true AND v.entered_by_mistake_at IS NULL
+          AND NOT ($1::boolean AND ${FARM_REMINDER_COVERS})
+          AND NOT EXISTS (SELECT 1 FROM vaccine_schedule vs JOIN vaccine_protocols p ON p.id = vs.protocol_id
+                           WHERE vs.animal_id = v.animal_id AND vs.status IN ('pending', 'overdue')
+                             AND lower(p.name) = lower(v.vaccine_name) AND vs.due_date <= v.next_due_date
+                             AND vs.due_date > v.date_administered::date + 14)`,
+      [farmReminderOn]
+    );
+    for (const row of upcoming.rows) {
+      try {
+        const existing = await database.query(
+          `SELECT id FROM notifications WHERE user_id = $1 AND type = 'reminder'
+             AND metadata->>'vaccinationId' = $2 AND created_at > NOW() - INTERVAL '3 days'`,
+          [row.ownerId, row.id]
+        );
+        if (existing.rows.length > 0) continue;
+        await NotificationService.createNotification(
+          row.ownerId, 'reminder', 'Vaccination Due in 7 Days',
+          `${row.animalName}'s ${row.vaccineName} vaccination is due on ${row.nextDueDate}. Please schedule an appointment.`,
+          'all', { animalId: row.animalId, vaccinationId: row.id }
+        );
+      } catch (err: any) {
+        logger.warn('[VaccinationReminder] One reminder failed', { vaccinationId: row.id, error: err.message });
+      }
+    }
   }
 
   // ── Mapper ───────────────────────────────────────────────────

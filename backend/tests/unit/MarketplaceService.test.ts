@@ -190,10 +190,12 @@ describe('MarketplaceService', () => {
         .mockResolvedValueOnce({ rows: [{ id: 'l1', category: 'animal', linked_animal_id: 'a1', seller_id: 's1', title: 'Cow' }] }) // SELECT listing FOR UPDATE
         .mockResolvedValueOnce({ rows: [] })           // UPDATE listing → rehomed
         .mockResolvedValueOnce({ rows: [] })           // UPDATE animals owner
+        .mockResolvedValueOnce({ rows: [] })           // the previous family's clinic registration stops counting
         .mockResolvedValueOnce({ rows: [{ id: 'o1', status: 'completed' }] }); // final SELECT
       const result = await marketplaceService.confirmDeal('o1', 'u1');
       expect(result.status).toBe('completed');
       const animalUpdate = (pool.query as jest.Mock).mock.calls.find(c => /UPDATE animals SET owner_id/.test(c[0]));
+      expect((pool.query as jest.Mock).mock.calls.some(c => /former_owner/.test(c[0]))).toBe(true);
       expect(animalUpdate).toBeDefined();
     });
 

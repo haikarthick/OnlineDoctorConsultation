@@ -40,8 +40,8 @@ export const vetHospitalApi = {
     await apiClient.delete(`/vet-hospitals/${id}`);
   },
 
-  verifyHospital: async (id: string, verified: boolean): Promise<VetHospital> => {
-    const res = await apiClient.put(`/vet-hospitals/${id}/verify`, { verified });
+  verifyHospital: async (id: string, verified: boolean, reason: string): Promise<VetHospital> => {
+    const res = await apiClient.put(`/vet-hospitals/${id}/verify`, { verified, reason });
     return res.data.data;
   },
 
@@ -215,8 +215,8 @@ export const vetHospitalApi = {
     return res.data.data;
   },
 
-  acceptInvite: async (token: string, password: string, licenseNumber?: string): Promise<any> => {
-    const res = await apiClient.post(`/vet-hospitals/invites/accept`, { token, password, licenseNumber });
+  acceptInvite: async (token: string, password: string, licenseNumber?: string, acceptTerms?: boolean): Promise<any> => {
+    const res = await apiClient.post(`/vet-hospitals/invites/accept`, { token, password, licenseNumber, acceptTerms });
     return res.data.data;
   },
 };

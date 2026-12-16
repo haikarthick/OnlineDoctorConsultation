@@ -23,6 +23,8 @@ const VetHospitalAdmin: React.FC = () => {
   const [verifiedFilter, setVerifiedFilter] = useState<'' | 'true' | 'false'>('')
   const [verifyTarget, setVerifyTarget] = useState<VetHospital | null>(null)
   const [actionLoading, setActionLoading] = useState<string | null>(null)
+  const [reason, setReason] = useState('')
+  const [reasonError, setReasonError] = useState('')
   const [success, setSuccess] = useState('')
   const [error, setError] = useState('')
   const [adminTab, setAdminTab] = useState<'hospitals' | 'documents'>('hospitals')
@@ -64,10 +66,13 @@ const VetHospitalAdmin: React.FC = () => {
     else { setSuccess(msg); setTimeout(() => setSuccess(''), 3000) }
   }
 
+  const openVerify = (hospital: VetHospital) => { setReason(''); setReasonError(''); setVerifyTarget(hospital) }
+
   const handleVerify = async (hospital: VetHospital, verified: boolean) => {
+    if (reason.trim().length < 5) { setReasonError('Give the reason in a few words.'); return }
     setActionLoading(hospital.id)
     try {
-      const updated = await vetHospitalApi.verifyHospital(hospital.id, verified)
+      const updated = await vetHospitalApi.verifyHospital(hospital.id, verified, reason.trim())
       setHospitals(prev => prev.map(h => h.id === hospital.id ? updated : h))
       flash(verified ? `${hospital.name} verified` : `${hospital.name} unverified`)
       await vetHospitalApi.getAdminStats().then(setStats)
@@ -189,12 +194,12 @@ const VetHospitalAdmin: React.FC = () => {
                       {!h.isVerified
                         ? <button className="btn-primary si-bdd5e4ae"
                             disabled={actionLoading === h.id}
-                            onClick={() => setVerifyTarget(h)}>
+                            onClick={() => openVerify(h)}>
                             {actionLoading === h.id ? '…' : t('vetHospitalAdmin.verify')}
                           </button>
                         : <button className="btn-danger si-bdd5e4ae"
                             disabled={actionLoading === h.id}
-                            onClick={() => handleVerify(h, false)}>
+                            onClick={() => openVerify(h)}>
                             {actionLoading === h.id ? '…' : t('vetHospitalAdmin.unverify')}
                           </button>}
                     </div>
@@ -251,15 +256,20 @@ const VetHospitalAdmin: React.FC = () => {
         <div className="modal-overlay" onClick={() => setVerifyTarget(null)}>
           <div className="modal-content si-25615047" onClick={e => e.stopPropagation()}>
             <button className="modal-close" onClick={() => setVerifyTarget(null)}>✕</button>
-            <h2>{t('vetHospitalAdmin.verifyHospital')}</h2>
-            <p>{t('vetHospitalAdmin.verifyConfirm')} <strong>{verifyTarget.name}</strong>?</p>
-            <p className="si-2c46f209">
-              {t('vetHospitalAdmin.verifyMsg')}
-            </p>
+            <h2>{verifyTarget.isVerified ? 'Remove verification' : t('vetHospitalAdmin.verifyHospital')}</h2>
+            <p>{verifyTarget.isVerified ? 'Remove the verified mark from' : t('vetHospitalAdmin.verifyConfirm')} <strong>{verifyTarget.name}</strong>?</p>
+            {!verifyTarget.isVerified && <p className="si-2c46f209">{t('vetHospitalAdmin.verifyMsg')}</p>}
+            {verifyTarget.verificationNote && <p className="module-hint">Last note: {verifyTarget.verificationNote}</p>}
+            <div className="module-form-group">
+              <label className="module-label" htmlFor="verify-reason">Reason (kept on record) *</label>
+              <textarea id="verify-reason" className="module-input" required maxLength={500} aria-invalid={!!reasonError}
+                value={reason} onChange={e => { setReason(e.target.value); setReasonError('') }} />
+              {reasonError && <p className="module-hint" role="alert">{reasonError}</p>}
+            </div>
             <div className="si-19fe263f">
               <button className="btn-secondary" onClick={() => setVerifyTarget(null)}>{t('vetHospitalAdmin.cancel')}</button>
-              <button className="btn-primary" disabled={!!actionLoading} onClick={() => handleVerify(verifyTarget, true)}>
-                {actionLoading ? t('vetHospitalAdmin.verifying') : t('vetHospitalAdmin.confirmVerify')}
+              <button className="btn-primary" disabled={!!actionLoading} onClick={() => handleVerify(verifyTarget, !verifyTarget.isVerified)}>
+                {actionLoading ? t('vetHospitalAdmin.verifying') : (verifyTarget.isVerified ? 'Remove verification' : t('vetHospitalAdmin.confirmVerify'))}
               </button>
             </div>
           </div>

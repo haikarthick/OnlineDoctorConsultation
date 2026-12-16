@@ -47,6 +47,7 @@ export interface VetHospital {
   isVerified: boolean
   isActive: boolean
   verificationStatus?: 'pending_documents' | 'under_review' | 'approved' | 'rejected' | 'suspended'
+  verificationNote?: string | null
   drugLicenseExpiry?: string | null
   tradeLicenseExpiry?: string | null
   registrationRenewalDate?: string | null
