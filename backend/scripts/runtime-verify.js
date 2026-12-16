@@ -8162,6 +8162,9 @@ async function http(method, url, body, token, extra) {
             const ok = await accept({ token: tok, password: 'NewVet@123', licenseNumber: 'KVC-2026-7781', acceptTerms: true });
             check(ok.status === 200 && ok.json?.data?.pendingApproval === true, `the new person accepting with a registration number: expected success with pendingApproval=true, got HTTP ${ok.status} ${JSON.stringify(ok.json?.data?.pendingApproval)} ${msgOf(ok).slice(0, 120)}`);
             const nu = rows(`SELECT u.id, u.role, u.account_status, u.is_active, vp.license_number FROM ${S}.users u LEFT JOIN ${S}.vet_profiles vp ON vp.user_id = u.id WHERE LOWER(u.email) = LOWER('${email}')`)[0] || {};
+            // VPR-195: the acceptance of the policies is written for the new account
+            const accepted = Number(rows(`SELECT COUNT(*) AS n FROM ${S}.user_policy_acceptances WHERE user_id = '${nu.id}' AND context = 'invite'`)[0]?.n);
+            check(accepted > 0, 'VPR-195: no policy acceptance row was written at the clinic invite');
             check(nu.role === 'veterinarian' && nu.account_status === 'pending_approval' && nu.is_active === false,
               `the new user must be a veterinarian, pending_approval, not active; got ${JSON.stringify({ role: nu.role, s: nu.account_status, a: nu.is_active })}`);
             check(nu.license_number === 'KVC-2026-7781', `vet_profiles.license_number must be the number typed, got '${nu.license_number}'`);
@@ -8591,6 +8594,11 @@ async function http(method, url, body, token, extra) {
           const vetRx = await http('GET', `${apiBase}/prescriptions/me`, null, ownerVet.token);
           const vetRxList = listOf(vetRx);
           obs(`after the owner removed it: clinic desk search still finds it: ${listOf(deskAfter).some(x => x.id === A)}; owner's list still shows it: ${listOf(ownAfter).some(x => x.id === A)}; the vet's own prescriptions list (HTTP ${vetRx.status}) still has the prescription: ${vetRxList.some(x => x.id === P)}`);
+          const moved = await http('POST', `${apiBase}/bookings`, { veterinarianId: ownerVet.id, animalId: A, scheduledDate: '2099-02-16', timeSlotStart: '10:00', timeSlotEnd: '10:30', bookingType: 'video_call', reasonForVisit: 'verify move' }, client.token);
+          const movedId = moved.json?.data?.id;
+          check(!!movedId, `VPR-196: booking an active vet: ${brief(moved)}`);
+          const mine = await http('GET', `${apiBase}/vet-hospitals/my`, null, ownerVet.token);
+          check(mine.status === 200 && !JSON.stringify(mine.json).includes('verificationNote'), `VPR-007: the admin's note reaches the clinic: ${brief(mine)}`);
           // VPR-009: the mark needs a recorded register check, and a changed number loses it
           const vp = () => rows(`SELECT is_verified, license_council FROM ${S}.vet_profiles WHERE user_id = '${ownerVet.id}'`)[0] || {};
           const lic = await http('PUT', `${apiBase}/admin/vet-profiles/${ownerVet.id}`, { licenseNumber: `VPRY-${stamp}`, registerCouncil: 'Tamil Nadu State Veterinary Council' }, admin.token);
@@ -8601,6 +8609,8 @@ async function http(method, url, body, token, extra) {
           await http('POST', `${apiBase}/admin/users/${ownerVet.id}/suspend`, { reason: 'verify VPR-196' }, admin.token);
           const bk = await http('POST', `${apiBase}/bookings`, { veterinarianId: ownerVet.id, animalId: A, scheduledDate: '2099-01-15', timeSlotStart: '10:00', timeSlotEnd: '10:30', bookingType: 'video_call', reasonForVisit: 'verify' }, client.token);
           check(bk.status === 400 && bk.json?.error?.code === 'BK_VET_NOT_ACTIVE', `VPR-196: a suspended vet was bookable or refused without the message: ${brief(bk)}`);
+          const mv = await http('PUT', `${apiBase}/bookings/${movedId}/reschedule`, { scheduledDate: '2099-02-17', timeSlotStart: '10:00', timeSlotEnd: '10:30' }, client.token);
+          check(mv.status === 400 && mv.json?.error?.code === 'BK_VET_NOT_ACTIVE', `VPR-196: an appointment was moved onto a suspended vet: ${brief(mv)}`);
           await http('POST', `${apiBase}/admin/users/${ownerVet.id}/reactivate`, {}, admin.token);
           const sus = await http('POST', `${apiBase}/admin/users/${client.id}/suspend`, { reason: 'verify VPR-017 account closed' }, admin.token);
           obs(`admin suspends the client -> ${brief(sus)}; user row ${JSON.stringify(rows(`SELECT account_status, is_active FROM ${S}.users WHERE id = '${client.id}'`)[0])}; database ${JSON.stringify(state())}`);

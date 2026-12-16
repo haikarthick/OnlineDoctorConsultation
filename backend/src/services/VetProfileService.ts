@@ -248,7 +248,7 @@ export class VetProfileService {
   async recordRegisterCheck(userId: string, council: string, adminId: string): Promise<VetProfile> {
     await database.query(
       `UPDATE vet_profiles SET is_verified = true, license_council = $2, license_checked_by = $3, license_checked_at = NOW(), updated_at = NOW()
-        WHERE user_id = $1`, [userId, council, adminId]);
+        WHERE user_id = $1 AND COALESCE(license_number, '') <> ''`, [userId, council, adminId]);
     return this.getProfileByUserId(userId);
   }
 

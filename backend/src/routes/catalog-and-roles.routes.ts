@@ -535,6 +535,7 @@ router.put('/admin/role-change-requests/:id/approve', authMiddleware, roleMiddle
             clinic_name, consultation_fee, is_verified, is_available)
          VALUES ($1, $2, $3, $4, $5, $6, $7, false, true)
          ON CONFLICT (user_id) DO UPDATE SET
+           is_verified         = vet_profiles.is_verified AND (EXCLUDED.license_number = '' OR EXCLUDED.license_number IS NOT DISTINCT FROM vet_profiles.license_number),
            license_number      = COALESCE(NULLIF(EXCLUDED.license_number, ''), vet_profiles.license_number),
            specializations     = CASE WHEN cardinality(EXCLUDED.specializations) > 0 THEN EXCLUDED.specializations ELSE vet_profiles.specializations END,
            qualifications      = CASE WHEN cardinality(EXCLUDED.qualifications) > 0 THEN EXCLUDED.qualifications ELSE vet_profiles.qualifications END,

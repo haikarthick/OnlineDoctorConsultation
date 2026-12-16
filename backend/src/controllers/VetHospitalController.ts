@@ -22,7 +22,6 @@ class VetHospitalController {
 
   async getHospital(req: AuthRequest, res: Response): Promise<void> {
     const hospital = await VetHospitalService.getHospital(req.params.id, req.userId, req.userRole);
-    if (req.userRole !== 'admin' && hospital) delete (hospital as any).verificationNote; // the admin's own note
     res.json({ success: true, data: hospital });
   }
 
@@ -37,8 +36,8 @@ class VetHospitalController {
       limit: parseInt(limit) || 20,
       offset: parseInt(offset) || 0,
       userId: req.userId,
+      forAdmin: req.userRole === 'admin',
     });
-    if (req.userRole !== 'admin') for (const h of (result as any).hospitals || []) delete h.verificationNote;
     res.json({ success: true, data: result });
   }
 

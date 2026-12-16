@@ -419,7 +419,7 @@ export class VetHospitalService {
       [id]
     );
     if (!result.rows[0]) throw new NotFoundError('Vet hospital', id, 'HSP_NOT_FOUND');
-    const hospital = this.mapHospitalRow(result.rows[0]);
+    const hospital = this.mapHospitalRow(result.rows[0], requestingUserRole === 'admin');
     if (hospital.isNetworkBranch && requestingUserRole !== 'admin') {
       const isMember = requestingUserId ? await this.isNetworkMemberOfHospital(requestingUserId, id) : false;
       if (!isMember) throw new NotFoundError('Vet hospital', id, 'HSP_NOT_FOUND');
@@ -430,7 +430,7 @@ export class VetHospitalService {
   async listHospitals(filters: {
     search?: string; city?: string; hospitalType?: string; specialization?: string;
     hasEmergency?: boolean; is24Hours?: boolean; isVerified?: boolean;
-    limit?: number; offset?: number; userId?: string;
+    limit?: number; offset?: number; userId?: string; forAdmin?: boolean;
   }): Promise<{ hospitals: VetHospital[]; total: number }> {
     const { search, city, hospitalType, specialization, hasEmergency, is24Hours, isVerified, userId } = filters;
     const limit = Math.min(filters.limit || 20, 100);
@@ -485,7 +485,7 @@ export class VetHospitalService {
       [...params, limit, offset]
     );
     return {
-      hospitals: rows.rows.map((r: any) => this.mapHospitalRow(r)),
+      hospitals: rows.rows.map((r: any) => this.mapHospitalRow(r, filters.forAdmin)),
       total: parseInt(countResult.rows[0].count),
     };
   }
@@ -568,7 +568,7 @@ export class VetHospitalService {
       [verified, id, reason, adminId]
     );
     if (!result.rows[0]) throw new NotFoundError('Vet hospital not found', undefined, 'HSP_NOT_FOUND');
-    return this.mapHospitalRow(result.rows[0]);
+    return this.mapHospitalRow(result.rows[0], true);
   }
 
   // ─── Membership Management ─────────────────────────────────
@@ -861,7 +861,7 @@ export class VetHospitalService {
 
   // ─── Row Mappers ───────────────────────────────────────────
 
-  private mapHospitalRow(row: any): VetHospital {
+  private mapHospitalRow(row: any, forAdmin = false): VetHospital {
     return {
       id: row.id, name: row.name, tagline: row.tagline, hospitalType: row.hospital_type,
       registrationNumber: row.registration_number, accreditationBody: row.accreditation_body,
@@ -882,7 +882,7 @@ export class VetHospitalService {
       acceptedSpecies: row.accepted_species || [], operatingHours: row.operating_hours || {},
       ownerId: row.owner_id, isVerified: row.is_verified, isActive: row.is_active,
       verificationStatus: row.verification_status || 'pending_documents',
-      verificationNote: row.verification_note ?? null,
+      ...(forAdmin ? { verificationNote: row.verification_note ?? null } : {}),
       drugLicenseExpiry: row.drug_license_expiry || null,
       tradeLicenseExpiry: row.trade_license_expiry || null,
       registrationRenewalDate: row.registration_renewal_date || null,

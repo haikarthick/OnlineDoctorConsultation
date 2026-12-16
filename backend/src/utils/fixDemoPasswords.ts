@@ -40,27 +40,11 @@ export async function fixDemoPasswords(): Promise<void> {
 
       if (rows.length > 0 && rows[0].id !== u.id) {
         // User exists with WRONG ID (e.g. registered via UI with random UUID).
-        // Delete dependent data and recreate with the correct hardcoded ID.
+        // Set aside under another address and switched off; nothing is physically deleted (VPR-017).
         const oldId = rows[0].id;
-        const depDeletes = [
-          'DELETE FROM notifications WHERE user_id = $1',
-          'DELETE FROM audit_logs WHERE user_id = $1',
-          'DELETE FROM reviews WHERE user_id = $1',
-          'DELETE FROM payments WHERE user_id = $1',
-          'DELETE FROM prescriptions WHERE prescribed_by = $1',
-          'DELETE FROM medical_records WHERE veterinarian_id = $1',
-          'DELETE FROM consultations WHERE pet_owner_id = $1 OR veterinarian_id = $1',
-          'DELETE FROM bookings WHERE pet_owner_id = $1 OR veterinarian_id = $1',
-          'DELETE FROM vet_schedules WHERE veterinarian_id = $1',
-          'DELETE FROM vet_profiles WHERE user_id = $1',
-          'DELETE FROM animals WHERE owner_id = $1',
-          'DELETE FROM enterprise_members WHERE user_id = $1',
-        ];
-        for (const sql of depDeletes) {
-          try { await database.query(sql, [oldId]); } catch (_e) { /* table may not exist */ }
-        }
-        await database.query('DELETE FROM users WHERE id = $1', [oldId]);
-        logger.info(`Deleted user ${u.email} with wrong ID ${oldId}, will recreate with ${u.id}`);
+        await database.query(
+          `UPDATE users SET email = 'retired+' || id || '@demo.invalid', unique_id = NULL, is_active = false WHERE id = $1`, [oldId]);
+        logger.info(`Set aside demo user with wrong ID ${oldId}, will recreate with ${u.id}`);
         // Fall through to create below
       }
 

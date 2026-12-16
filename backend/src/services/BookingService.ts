@@ -158,10 +158,7 @@ class BookingService {
       }
     }
 
-    const vet = await database.query(`SELECT is_active, account_status FROM users WHERE id = $1`, [data.veterinarianId]);
-    if (vet.rows[0] && (vet.rows[0].is_active === false || (vet.rows[0].account_status || 'active') !== 'active')) {
-      throw new ValidationError('This doctor is not taking appointments yet. Choose another doctor, or try again later.', undefined, 'BK_VET_NOT_ACTIVE');
-    }
+    await this.assertVetActive(data.veterinarianId);
 
     await ScheduleService.assertVetAvailable(data.veterinarianId, data.scheduledDate, data.timeSlotStart, data.timeSlotEnd);
 
@@ -547,6 +544,14 @@ class BookingService {
     } catch { return defaultValue; }
   }
 
+  /** A vet still waiting for approval, or paused, takes no new or moved appointments (VPR-196). */
+  private async assertVetActive(vetId: string): Promise<void> {
+    const vet = await database.query(`SELECT is_active, account_status FROM users WHERE id = $1`, [vetId]);
+    if (vet.rows[0] && (vet.rows[0].is_active === false || (vet.rows[0].account_status || 'active') !== 'active')) {
+      throw new ValidationError('This doctor is not taking appointments yet. Choose another doctor, or try again later.', undefined, 'BK_VET_NOT_ACTIVE');
+    }
+  }
+
   async rescheduleBooking(id: string, newDate: string, newStart: string, newEnd: string, initiatorRole?: string, newVeterinarianId?: string): Promise<Booking> {
     // Prevent rescheduling to a past date (date-only check; time-of-day
     // validation is done on the frontend using the user's local timezone)
@@ -598,6 +603,7 @@ class BookingService {
     // Determine which vet to use (allow changing vet for reschedules)
     const vetId = newVeterinarianId || oldBooking.veterinarianId;
 
+    await this.assertVetActive(vetId);
     await ScheduleService.assertVetAvailable(vetId, newDate, newStart, newEnd);
 
     // Check for conflicting bookings on the new slot
