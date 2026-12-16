@@ -1,6 +1,6 @@
 # Independent vet and small clinic: capabilities, gaps, industry comparison (2026-12-16)
 
-Status: **analysis only, nothing built.** Owner decisions IV-D1 to IV-D7 at the end are open.
+Status: **analysis only, nothing built.** Owner answered IV-D1 to IV-D7 on 2026-12-16 (§6); follow-ups IV-D8 to IV-D12 open.
 Scope: a veterinarian who is NOT part of a hospital network: a tele-vet working alone, a solo clinic,
 a small clinic (2-5 vets plus a receptionist), and the ambulatory farm vet who visits farms.
 Every claim about our product cites the code. Claims about other products come from vendor listings
@@ -177,7 +177,7 @@ with their profile); the free-text clinic fields are read from it. Then:
 | S1 | Practice = `vet_hospitals` row for every vet; clinic name, address, hours read from one place | `vet_hospitals`, `vet_schedules` |
 | S2 | Practice patients: the platform access rule learns "patient of a practice you work in" (after IV-D1) | `hospital_patients`, `AnimalAccessService` |
 | S3 | Practice team: invite receptionist / vet into a standalone practice | `hospital_doctors`, `staff_positions` |
-| S4 | Visit bill: line items from services and dispensed stock, mixed GST, counter payment, share on WhatsApp | `invoices`, `InvoiceService`, `PaymentOrchestrator` |
+| S4 | Visit record (not a platform bill, IV-D3): services, dispensed stock, amount and payment mode, practice receipt on WhatsApp (§9) | `hospital_services`, pharmacy dispensing |
 | S5 | Practice stock: allow a pharmacy/stock store without a network | `hospital_pharmacies`, pharmacy inventory |
 | S6 | Reminders: appointment, recheck, vaccine; WhatsApp channel | `VaccineScheduleService`, notifications, SMS settings |
 | S7 | Clinic home: Today / Calendar / Patients / Bills / Stock / Reports menu for vets | `menuItems.ts`, `components/mobile/` |
@@ -191,22 +191,166 @@ Phase 1 correctness work.
 
 ---
 
-## 6. Owner decisions needed
+## 6. Owner decisions (answered 2026-12-16)
 
-- **IV-D1 Patient ownership.** May a practice keep seeing the records of an animal it treated, beyond 30
-  days? Options: (a) yes, read-only for the practice team, owner can revoke; (b) yes, until the owner
-  revokes, with a notice to the owner at first visit; (c) no, keep 30 days. Industry default is (a)/(b).
-- **IV-D2 Practice for every vet.** Create a practice automatically for every independent vet, or only
-  when they choose "I have a clinic"?
-- **IV-D3 Billing scope.** Bills for clinic visits through the platform (GST lines, counter cash/UPI)?
-  Does the platform take commission on counter payments (industry: no)?
-- **IV-D4 Stock.** Standalone practice stock as a light version of the pharmacy module, or the full one?
-- **IV-D5 WhatsApp.** Which provider and who pays per message (clinic subscription or platform)?
-- **IV-D6 Clinic subscription.** Free for solo vets? Paid plan for multi-vet practices, like networks?
-- **IV-D7 Public pages.** Public vet and clinic pages without login (needed for growth and sharing)?
+| # | Question | Owner answer | Detail |
+|---|---|---|---|
+| IV-D1 | Practice keeps a patient's records beyond 30 days? | **Yes.** A walk-in who returns after 6 months must come with their past history. | Rule proposed in §7, to confirm |
+| IV-D2 | Practice for every vet? | **Yes**, every vet can have one | §7 U15 |
+| IV-D3 | Bill clinic visits through the platform, commission on desk payments? | **No.** The owner pays the clinic directly in person; the platform only **records** the details for reference. No commission. | §9 |
+| IV-D4 | Stock: light or full pharmacy module? | **Use the full module we already have**; integrate it | §8 (one integration issue) |
+| IV-D5 | WhatsApp provider and who pays | **The platform pays** | §10 (fair-use cap) |
+| IV-D6 | Subscription | **A monthly subscription for a practice's hospital management module**; owner asked whether that is the industry norm and what would be more innovative | §10 |
+| IV-D7 | Public vet and clinic pages | Owner unsure; wants the best value for vets and end users. Note: **the growth plan's D2 (owner, 2026-12-10) already made vet profiles public by default with opt-out** (`docs/GROWTH_PLAN.md` GR-11/12) | §11 |
+
+Still open (raised in §7-§11): IV-D8 the two-layer access rule, IV-D9 linking an animal that is already on the platform,
+IV-D10 practice stock owned by the practice (option B), IV-D11 the subscription shape, IV-D12 legal check of the VCI clause.
 
 ---
 
+## 7. Patient history in a practice: use cases (IV-D1)
+
+### 7.1 Proposed rule: two layers
+Agreeing with the owner, with one refinement that keeps H15 ("no one reaches another person's data") intact:
+
+1. **The practice's own records stay with the practice for good.** Every visit, note, prescription, bill record and
+   vaccination the practice wrote can be read by the practice's active team for as long as records must be kept, with no
+   30-day limit. This is the owner's "he must know the past history" case, and the industry norm (the practice owns its file).
+2. **The animal's full history** (other vets, other clinics, the farm's own records) opens to the practice while there is an
+   **open visit**: a booking, a check-in at the desk or an admission, and 30 days after it (the existing
+   `VET_ACCESS_DAYS`). When the 6-month walk-in is checked in, the practice sees everything again at once.
+3. **Writing** new records needs an open visit, or the 30 days after it (late lab results, follow-up calls).
+4. **The owner always sees** which practices hold their animal's records and can stop the full-history layer (layer 2).
+   They cannot delete what a practice wrote (retention). Every read outside an open visit is logged in
+   `clinical_data_access_log` (exists).
+
+Why not just "the practice sees everything forever": a cow seen once at a roadside clinic would make every later farm record
+visible to that clinic forever, which is exactly what H15 forbids. The two layers give the clinic its own history always, and
+the rest only when the animal is actually in front of it again.
+
+### 7.2 Use cases checked against the code
+
+| # | Case | Today (verified) | With the proposed rule |
+|---|---|---|---|
+| U1 | Walk-in returns after 6 months, same vet | Desk finds it (`hospital_patients` is permanent, `services/hospitalPatients.ts:19-21`); the vet's own screens do not (`AnimalAccessService.ts:12-20` ignores `hospital_patients`; prescription picker uses `vetClientSql`, `vetClientRule.ts:38`) | Own records visible straight away; full history at check-in |
+| U2 | Same, seen by another vet of the clinic | Same as U1 | Every active practice vet reads the practice's records |
+| U3 | Booked online with the vet, comes back after 2 months | 30-day window over (`vetClientRule.ts:16-17`) | The booking made it a practice patient; own records visible; full history at the new booking/check-in |
+| U4 | Vet leaves the clinic | Access is personal to the vet (`veterinarian_id`), so the leaving vet keeps 30 days and the clinic keeps nothing extra | Records stay with the practice; the leaving vet loses practice access when `hospital_doctors.is_active` goes false |
+| U5 | Vet works at two clinics (visiting / part-time, allowed by `hospital_doctors.employment_type`) | One personal list mixing both | Each practice sees only its own records; the vet chooses which practice they are working in (the desk already has a hospital selector, `HospitalWorkflow.tsx:35`) |
+| U6 | Owner moves to another clinic | New clinic sees history only with a booking (correct) | Unchanged; the old clinic keeps only its own records |
+| U7 | Owner wants a clinic to stop seeing the animal | No owner screen for this outside networks (only `petowner/NetworkMemberships`) | New "Who can see my animal" list in the owner's animal page: stop layer 2; layer 1 stays (retention), shown in plain words |
+| U8 | Animal already on the platform (farmer's cow, pet with history) walks into a clinic for the first time | **Duplicate**: walk-in always INSERTs a new animal, and finds the owner only by **email** (`VetHospitalService.ts:1104-1110,1134`); farmers sign in by phone. History is split, the clinic never sees the earlier records | Desk searches the owner by phone; with the owner's OK (one-time SMS code or tap-to-approve in the app) the clinic links the **existing** animal, so the history follows it (IV-D9) |
+| U9 | Walk-in owner without an account signs up later | Placeholder user with `walkin-...@placeholder.local`; `phone` set but not `phone_e164` (the unique login key, `init.sql:5704`), so sign-up creates a **second** account and the owner never sees the clinic's records. No claim flow found | Sign-up with the same phone offers "A clinic registered your animals: add them to your account?"; one owner, one history |
+| U10 | Animal sold or transferred | No animal ownership-transfer flow (only enterprise transfer, `EnterpriseService.ts:274`) | Practice keeps its own records; layer 2 follows the new owner's choice. Transfer flow itself is out of scope, logged as a gap |
+| U11 | Animal died | Status `deceased` exists | Records read-only, kept |
+| U12 | Animal is private to a hospital network | Private rule is final (`middleware/hospitalDataIsolation.ts:52-64`) | Unchanged: the clinic sees its own records only, network history needs owner consent. Network zone untouched |
+| U13 | Ambulatory vet treats a herd on a farm | Farm vet rule exists (`AnimalAccessService.ts:16-17`) | Herd visits recorded under the vet's practice; farm vet rule unchanged |
+| U14 | Referral to a specialist | Referral gives the two doctors access (`network-permissions-and-workflow.routes.ts:398-401`) | Unchanged; the specialist's practice keeps its own records |
+| U15 | Tele-vet with no premises | Same 30-day rule | Their practice (IV-D2) keeps their consult records; full history only during an open consult |
+| U16 | Receptionist | No login for standalone clinics (P0-5) | Sees patient list, owner contact, appointments, payment records; clinical notes only if the practice owner allows it (role matrix like the farm role matrix) |
+| U17 | Practice stops paying the subscription | Not defined | Read-only, never deleted, export available; the owner's view of their animal is never affected |
+| U18 | Emergency at night, owner unreachable for approval | Not defined | Register as walk-in, treat, link to the existing animal later when the owner approves (U8); nothing is lost |
+
+U8 and U9 are new findings and are real bugs today (duplicate animals and split owners), not only enhancements.
+
+---
+
+## 8. Stock: integrating the full pharmacy module (IV-D4)
+
+The module is complete (stock with batch and expiry, suppliers, reorder, dispensing from prescriptions, withdrawal days,
+controlled-drug flag, GST invoice) but **it belongs to a network at every level**:
+- `hospital_pharmacies.network_id NOT NULL` (`init.sql:2323`); suppliers and the medicine catalogue are per network
+  (`routes/pharmacy.routes.ts:225,269,284`); prescriptions reach a pharmacy through `prescriptions.network_id`
+  (`:574-579`); who may open a pharmacy is checked against `hospital_network_members` (`:18-34`).
+
+Two ways to integrate:
+
+| | A. Each practice becomes a hidden one-branch network | **B. A pharmacy can belong to a network OR to a practice (recommended)** |
+|---|---|---|
+| Code reuse | Highest: pharmacy, staff invites, seats, subscriptions all work at once | High: same screens and services; the owner key and the access check gain a second branch |
+| Patient privacy | **Wrong for clinics**: network enrolment is consent-pending and **private by default** (`animal_care_contexts.visibility DEFAULT 'private'`, `init.sql:1683-1690`), which would hide the clinic's patients from the owner's other vets and farm vet | Unaffected: the two-layer rule of §7 |
+| What the vet sees | Branches, network roles, network patient IDs: heavy for a solo vet | Just "My clinic > Stock" |
+| Network zone | Touches change-protected network code; thousands of one-clinic "networks" in admin counts | Network behaviour unchanged |
+
+With B, the integration items are:
+1. Practice as a second owner on pharmacy, supplier and medicine tables (exactly one of network / practice).
+2. One access check: network member **or** active practice person (`standaloneHospitalPeople` already exists,
+   `network-permissions-and-workflow.routes.ts:354`).
+3. A practice prescription goes to the practice's own stock.
+4. Dispensing at a practice records the sale on the **visit record** (§9), not as a platform pharmacy invoice. Today dispensing
+   always writes a platform invoice and sets method `cash` even when unpaid (`pharmacy.routes.ts:718-731`).
+5. Same full module, simpler first screen for a solo vet: Stock in, Dispense, Expiring soon. Suppliers and reorders stay one
+   tap away (not a separate "light" module, so there is one module and one table per fact).
+6. A pharmacist or nurse is invited through the same practice invite as the receptionist (P0-5).
+
+---
+
+## 9. Billing as a record only (IV-D3)
+
+The owner pays the clinic in person; the platform keeps a record, takes no commission, and is not the issuer.
+- **Visit record**: services from the practice's service list, medicines dispensed, discount, total, paid amount, mode
+  (cash / UPI / card / due), notes.
+- **Receipt** in the practice's own name (and GSTIN if they have one), printable or sent on WhatsApp. Its number comes from a
+  per-practice sequence, never `COUNT(*)+1` (memory: invoice-numbering collision).
+- Not a platform invoice: no new `invoice_type` in the platform series, no row in commission, settlements or TDS.
+- Feeds the day-end report (§3 P1-10) and the owner's animal history ("visit on 12 Mar, Rs 650, paid UPI").
+- Online consultations keep the existing payment flow and commission. The two never mix.
+
+---
+
+## 10. Subscription and WhatsApp (IV-D5, IV-D6)
+
+**Industry norm:** yes, a monthly or yearly fee per clinic, often with a price per vet seat (one global listing shows about
+USD 289 per month). Indian clinic tools sell cheaper plans with WhatsApp included. Human-clinic software in India has also
+bundled the clinic software with a paid directory listing, which drew criticism when payment bought prominence.
+
+**Recommended shape (IV-D11):**
+1. **Free forever, solo vet**: profile and public page, schedule, consults, practice patient list (§7), notes, prescriptions,
+   visit records and receipts. Reason: every clinic that records on us makes the animal's shared history richer, and that is
+   our moat. A free solo tier brings vets in and keeps them.
+2. **Clinic plan (monthly or yearly per practice, priced by seats)**: more vets, receptionist and pharmacist logins, stock,
+   day-end and GST reports, WhatsApp reminder volume, bigger storage. Reuse `network_subscription_plans` and
+   `network_subscriptions` (`init.sql:1879-1920`) with the practice as a second owner, as in §8.
+3. **WhatsApp fair use**: because the platform pays per message, each plan includes a monthly allowance (free tier small:
+   vaccine and appointment reminders only), with top-ups. Without a cap the free tier has an unbounded cost.
+
+**Ideas that would set us apart:**
+- **Paid never buys rank.** "Find a vet" ranks by distance, availability, species and real reviews only, never by plan. That is
+  safer under the VCI code (§11) and builds trust with owners.
+- **Earn the plan down.** Commission the platform earns on a practice's online consults is credited against its subscription,
+  so a clinic that brings online work pays less or nothing.
+- **Grow without moving.** A practice can become a network with branches later; same data, nothing to migrate.
+- **Data never held hostage.** Lapsed plan = read-only plus export (U17). Records keep following the animal.
+- Later: concessions for rural livestock vets, possibly sponsored by a dairy cooperative (the owner parked FPO and partner work
+  on 2026-12-08, so not now).
+
+---
+
+## 11. Public vet and clinic pages (IV-D7)
+
+**Already decided (growth plan D2, 2026-12-10):** vet profiles are public by default as free advertising, with professional
+details only; the vet previews and can switch it off; personal phone and email are never shown (`GROWTH_PLAN.md` GR-11/12/13).
+This section adds what makes it worth it for both sides.
+
+**For the vet:** a shareable link (`/vet/<name>`, `/clinic/<name>`) for WhatsApp, visiting cards and Google; a "Book" and
+"Call clinic" button; reviews they can reply to; a verified registration badge competitors cannot fake; a QR poster for the
+clinic counter that opens the booking page.
+**For the owner/farmer:** who is near me, today, for my species; real fees; hours; languages; verified registration; real
+reviews; book or call without signing up first (sign-up at the moment of booking).
+
+**Rules that keep it safe:**
+- **VCI code of ethics (1992):** it calls advertising for clients unethical when it projects a position of superiority the vet
+  has not achieved, and discourages a vet's name being used in advertising (VCI regulations, sources below). So the page is
+  **factual only**: qualifications, registration, services, hours, fees, location, real reviews. No "best vet", no
+  discounts used to solicit clients, no paid ranking. A legal read of the actual clause is still needed before launch (IV-D12;
+  the growth plan says the same).
+- **Verified only:** a page goes live after the registration number is verified (`vet_profiles.is_verified`) and the clinic
+  after its documents are approved (`vet_hospitals.verification_status`).
+- **Reviews only from real visits** (a completed booking or a recorded visit), moderated, and the vet can reply.
+- **Clinic phone, never personal phone.** Address and map for a clinic; a tele-vet shows districts served only.
+- **Directory pages only where real vets exist** (GR-13's minimum count), so no thin pages.
+
+---
 ## Sources (industry)
 - [G2: veterinary practice management](https://www.g2.com/categories/veterinary-practice-management)
 - [cal.com: best veterinary PMS 2026](https://cal.com/blog/best-veterinary-practice-management-software)
@@ -223,3 +367,6 @@ Phase 1 correctness work.
 - [VetPMS](https://vetpms.com/vetpms-demo.php)
 
 Vendor listings are marketing; feature claims were not tested in a demo.
+- [VCI Code of Ethics Regulations 1992 (VCI site)](https://www.vci.dahd.gov.in/sites/default/files/IVPR/VCI-Code-of-Ethics-Regulations-1992%20%281%29.pdf)
+- [VCI code of ethics (FAOLEX copy)](https://faolex.fao.org/docs/pdf/IND221771.pdf)
+- [Disciplinary action for veterinarians (secondary summary)](https://vetscraft.com/disciplinary-action-for-veterinarians)
