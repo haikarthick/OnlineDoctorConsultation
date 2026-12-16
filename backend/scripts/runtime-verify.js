@@ -8598,6 +8598,7 @@ async function http(method, url, body, token, extra) {
           const moved = await http('POST', `${apiBase}/bookings`, { veterinarianId: ownerVet.id, animalId: A, scheduledDate: '2099-02-16', timeSlotStart: '10:00', timeSlotEnd: '10:30', bookingType: 'video_call', reasonForVisit: 'verify move' }, client.token);
           const movedId = moved.json?.data?.id;
           check(!!movedId, `VPR-196: booking an active vet: ${brief(moved)}`);
+          rows(`UPDATE ${S}.bookings SET status = 'confirmed' WHERE id = '${movedId}' RETURNING id`); // only a paid booking can be moved
           const mine = await http('GET', `${apiBase}/vet-hospitals/my`, null, ownerVet.token);
           check(mine.status === 200 && !JSON.stringify(mine.json).includes('verificationNote'), `VPR-007: the admin's note reaches the clinic: ${brief(mine)}`);
           // VPR-009: the mark needs a recorded register check, and a changed number loses it
