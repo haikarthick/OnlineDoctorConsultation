@@ -17,10 +17,10 @@ class StaffWorkflowService {
    * searches everything.
    */
   async searchAnimals(query: string, actor: { userId: string; role?: string; hospitalId?: string }, limit = 15) {
-    const columns = `a.id, a.name, a.species, a.breed, a.weight, a.date_of_birth, a.gender, a.microchip_id, a.color,
+    const columns = `a.id, a.name, a.species, a.breed, a.weight, a.date_of_birth, a.gender, a.microchip_id, a.unique_id, a.color,
         u.id AS owner_id, u.first_name AS owner_first_name, u.last_name AS owner_last_name,
         u.phone AS owner_phone, u.email AS owner_email`;
-    const match = `(a.name ILIKE $1 OR u.first_name ILIKE $1 OR u.last_name ILIKE $1 OR a.microchip_id ILIKE $1 OR a.species ILIKE $1)`;
+    const match = `(a.name ILIKE $1 OR u.first_name ILIKE $1 OR u.last_name ILIKE $1 OR a.microchip_id ILIKE $1 OR a.species ILIKE $1 OR a.unique_id ILIKE $1)`;
     const like = `%${query}%`;
     if (!actor.hospitalId && actor.role === 'admin') {
       const result = await database.query(

@@ -2,6 +2,7 @@ import database from '../utils/database';
 import FarmAccessService, { roleCan } from './FarmAccessService';
 import { checkAnimalAccess } from '../middleware/hospitalDataIsolation';
 import { liveBookingSql, grantingConsultationSql } from './vetClientRule';
+import { clinicWalkInVisitSql } from './hospitalPatients';
 
 /**
  * THE rule for "may this person see or change this animal's data?" - for every module (owner rule 2026-11-22:
@@ -81,6 +82,8 @@ class AnimalAccessService {
         [user.userId, animalId, a.group_id]
       );
       if (v.rows.length) return { found: true, allowed: true, via: 'vet' };
+      const w = await database.query(`SELECT 1 WHERE ${clinicWalkInVisitSql('$1', '$2')}`, [user.userId, animalId]);
+      if (w.rows.length) return { found: true, allowed: true, via: 'vet' };
     }
 
     if (await this.enrolledNetworkMember(animalId, user.userId)) return { found: true, allowed: true, via: 'network' };

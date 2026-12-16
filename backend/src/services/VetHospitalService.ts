@@ -4,6 +4,7 @@ import database from '../utils/database';
 import { DatabaseError, NotFoundError, ForbiddenError, ConflictError, ValidationError } from '../utils/errors';
 import logger from '../utils/logger';
 import HospitalDocumentService from './HospitalDocumentService';
+import AnimalService from './AnimalService';
 
 // ─── Interfaces ─────────────────────────────────────────────
 
@@ -1162,7 +1163,7 @@ export class VetHospitalService {
       }
 
       // Create the animal record
-      const animalUniqueId = `VC-${data.animalSpecies.substring(0, 3).toUpperCase()}-${Date.now().toString(36).toUpperCase()}`;
+      const animalUniqueId = await AnimalService.generateUniqueId(data.animalSpecies); // one ID format for every animal (VPR-004)
       const animalRes = await database.query(
         `INSERT INTO animals
            (name, species, breed, owner_id, unique_id, is_active,

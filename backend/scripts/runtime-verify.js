@@ -8306,6 +8306,7 @@ async function http(method, url, body, token, extra) {
           const walkUid = walkId ? uidOf(walkId) : null;
           const homeUid = homeId ? uidOf(homeId) : null;
           obs(`walk-in unique_id = '${walkUid}' (matches VC-SPE-YY-NNNNNN: ${/^VC-[A-Z]{3}-\d{2}-\d{5,6}$/.test(walkUid || '')}); owner-added unique_id = '${homeUid}' (matches VC-SPE-YY-NNNNNN: ${/^VC-[A-Z]{3}-\d{2}-\d{5,6}$/.test(homeUid || '')}); the response to the owner carried uniqueId '${an.json?.data?.uniqueId}'`);
+          check(/^VC-DOG-\d{2}-\d{6}$/.test(walkUid || ''), `VPR-004: a walk-in must get the same ID format as every animal, got '${walkUid}'`);
           const seqRow = rows(`SELECT species, year, last_seq FROM ${S}.animal_id_sequences WHERE species = 'DOG' ORDER BY year DESC LIMIT 1`)[0];
           obs(`animal_id_sequences DOG row after both: ${JSON.stringify(seqRow || null)} (the walk-in does not take a number from it)`);
           const walkOwner = walkId ? rows(`SELECT u.email, u.role, u.phone IS NOT NULL AS has_phone FROM ${S}.animals a JOIN ${S}.users u ON u.id = a.owner_id WHERE a.id = '${walkId}'`)[0] : null;
@@ -8314,6 +8315,13 @@ async function http(method, url, body, token, extra) {
             const prof = await http('GET', `${apiBase}/animals/${walkId}`, null, ownerVet.token);
             const recs = await http('GET', `${apiBase}/medical-records?animalId=${walkId}`, null, ownerVet.token);
             const hp = rows(`SELECT source FROM ${S}.hospital_patients WHERE hospital_id = '${H}' AND animal_id = '${walkId}'`)[0];
+            check(prof.status === 200, `VPR-004: the clinic's own vet must open the walk-in they registered: ${brief(prof)}`);
+            const strangerProf = await http('GET', `${apiBase}/animals/${walkId}`, null, otherVet.token);
+            check(strangerProf.status >= 400, `a vet of another practice opened this clinic's walk-in: ${brief(strangerProf)}`);
+            sql(`UPDATE hospital_patients SET created_at = NOW() - INTERVAL '31 days' WHERE hospital_id = '${H}' AND animal_id = '${walkId}';`);
+            const later = await http('GET', `${apiBase}/animals/${walkId}`, null, ownerVet.token);
+            check(later.status >= 400, `31 days after the only visit the clinic vet must no longer open the animal: ${brief(later)}`);
+            sql(`UPDATE hospital_patients SET created_at = NOW() WHERE hospital_id = '${H}' AND animal_id = '${walkId}';`);
             obs(`the clinic's own vet opening the walk-in they just registered (hospital_patients source '${hp?.source}'): animal profile -> ${prof.status === 200 ? 'opens' : brief(prof)}; medical records list -> ${recs.status === 200 ? `opens (${listOf(recs).length})` : brief(recs)}`);
           }
 
@@ -8329,6 +8337,7 @@ async function http(method, url, body, token, extra) {
             const byUidAdmin = await desk(uid, admin.token, false);
             const byCard = await http('GET', `${apiBase}/animals/search/by-uid?uid=${encodeURIComponent(uid)}`, null, ownerVet.token);
             check(byName.status === 200 && found(byName, id), `the clinic desk search by the ${label} animal's NAME did not find it (control): ${brief(byName)} ${listOf(byName).length} result(s)`);
+            check(found(byUid, id), `VPR-004: the desk search must find the ${label} animal by its ID card number`);
             obs(`${label} ${uid}: desk search by ID card number (clinic) -> HTTP ${byUid.status} found=${found(byUid, id)}; same without hospitalId -> found=${found(byUidNoH, id)}; admin desk search by ID -> found=${found(byUidAdmin, id)}; desk search by name -> found=${found(byName, id)}; vet ID-card lookup /animals/search/by-uid -> ${byCard.status === 200 && byCard.json?.data?.id === id ? 'found' : brief(byCard)}`);
           }
           if (homeUid) {
@@ -8422,6 +8431,9 @@ async function http(method, url, body, token, extra) {
           const afterBoth = notes(cowName);
           obs(`notifications the farmer had about ${cowName} before the jobs: ${before}; after VaccineScheduleService.runDailyReminderJob: ${afterPlan.length}; after FarmDueNotifier.run (returned ${j2.result}): ${afterBoth.length}`);
           obs(`the notes for that ONE booster: ${JSON.stringify(afterBoth.map(n => ({ type: n.type, meta: n.meta_type, title: n.title })))}`);
+          check(afterBoth.length === 1, `VPR-014: one booster must give the farmer exactly one note, got ${afterBoth.length}: ${JSON.stringify(afterBoth.map(n => n.title))}`);
+          check(cow2Items.filter(i => i.kind === 'vaccination_due').length === 1, `VPR-014: the first planned dose must be on the farm due list once, got ${JSON.stringify(cow2Items)}`);
+          check(cowItems.filter(i => i.kind === 'vaccination_due').length === 1, `VPR-014: the recorded cow's booster must be on the due list once, got ${JSON.stringify(cowItems)}`);
           const cow2Notes = notes(cow2Name);
           obs(`notes about the planned-only cow ${cow2Name}: ${JSON.stringify(cow2Notes.map(n => ({ type: n.type, meta: n.meta_type, title: n.title })))}`);
           // running both again the same day

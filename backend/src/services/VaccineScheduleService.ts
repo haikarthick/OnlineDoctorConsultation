@@ -1,5 +1,6 @@
 import database from '../utils/database';
 import logger from '../utils/logger';
+import { isFarmRecordsEnabled } from './farmRecords/FarmRecordsConfig';
 import { ValidationError } from '../utils/errors';
 import VaccineProtocolService, { VaccineProtocol } from './VaccineProtocolService';
 
@@ -425,6 +426,9 @@ class VaccineScheduleService {
    * Daily reminder job:
    * - Mark overdue any pending rows past due date
    * - Create notifications for dues within 7 days
+   *
+   * A farm animal whose owner gets the farm's daily due reminder (FarmDueNotifier, built from the same dates) is left
+   * out here, so one booster never sends two notes (VPR-014).
    */
   async runDailyReminderJob(): Promise<void> {
     logger.info('[VaccineSchedule] Running daily reminder job...');
@@ -437,6 +441,7 @@ class VaccineScheduleService {
     );
 
     // 2. Fetch pending/overdue within 7 days for notifications
+    const farmReminderOn = await isFarmRecordsEnabled();
     const dueRows = await database.query(
       `SELECT vs.id AS schedule_id, vs.animal_id, vs.protocol_id, vs.due_date, vs.status,
               vs.dose_number, vs.reminder_sent,
@@ -448,7 +453,12 @@ class VaccineScheduleService {
        WHERE vs.status IN ('pending','overdue')
          AND vs.due_date <= app_today() + 7
          AND (vs.reminder_sent = false OR vs.status = 'overdue')
-       ORDER BY vs.due_date`
+         AND NOT ($1::boolean AND a.enterprise_id IS NOT NULL AND a.status = 'active' AND (
+               EXISTS (SELECT 1 FROM enterprises e WHERE e.id = a.enterprise_id AND e.owner_id = a.owner_id)
+            OR EXISTS (SELECT 1 FROM enterprise_members m WHERE m.enterprise_id = a.enterprise_id AND m.user_id = a.owner_id
+                        AND m.is_active = true AND m.role IN ('owner', 'manager', 'supervisor'))))
+       ORDER BY vs.due_date`,
+      [farmReminderOn]
     );
 
     for (const row of dueRows.rows) {

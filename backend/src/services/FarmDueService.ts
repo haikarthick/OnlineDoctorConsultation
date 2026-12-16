@@ -7,7 +7,7 @@ import WithdrawalService from './withdrawal/WithdrawalService';
  *
  * Only dates the farm has actually recorded are used: an expected birth date (calculated when the
  * mating was recorded, from the species' gestation days in master data), a vaccination's next-due
- * date, and a medicine's withdrawal end. Nothing is guessed from a species name (no "check
+ * date, the first dose of a vaccination plan the animal was put on (no dose recorded yet), and a medicine's withdrawal end. Nothing is guessed from a species name (no "check
  * pregnancy at day 45"): a rule like that needs a sourced value in master data first.
  *
  * Read access only - every member of the farm may see it.
@@ -65,12 +65,29 @@ class FarmDueService {
       [enterpriseId, VACCINATION_WINDOW_DAYS]
     );
 
+    // A vaccine plan's dose that has no recorded vaccination yet (usually the first). Once any dose of that vaccine is
+    // recorded, its next-due date above is the one that counts, so nothing is listed twice.
+    const planned = await database.query(
+      `SELECT a.id, a.name, vp.name AS vaccine_name, s.due::text AS due, (s.due - app_today()) AS in_days
+         FROM animals a
+         JOIN LATERAL (
+           SELECT protocol_id, MIN(due_date) AS due FROM vaccine_schedule
+            WHERE animal_id = a.id AND status IN ('pending', 'overdue') GROUP BY protocol_id
+         ) s ON true
+         JOIN vaccine_protocols vp ON vp.id = s.protocol_id
+        WHERE a.enterprise_id = $1 AND a.status = 'active' AND s.due <= app_today() + $2::int
+          AND NOT EXISTS (SELECT 1 FROM vaccination_records r WHERE r.animal_id = a.id
+                             AND r.entered_by_mistake_at IS NULL AND lower(r.vaccine_name) = lower(vp.name))
+        ORDER BY s.due`,
+      [enterpriseId, VACCINATION_WINDOW_DAYS]
+    );
+
     // Withdrawal ends come from the ONE withdrawal service (prescriptions + the farmer's own treatments).
     const withdrawals = await WithdrawalService.listForFarm(enterpriseId, { endingWithinDays: WITHDRAWAL_WINDOW_DAYS });
 
     const items: DueItem[] = [
       ...births.rows.map((r: any): DueItem => ({ kind: 'birth_expected', date: r.due, inDays: Number(r.in_days), animalId: r.id, groupId: null, name: r.name, detail: null })),
-      ...vaccinations.rows.map((r: any): DueItem => ({ kind: 'vaccination_due', date: r.due, inDays: Number(r.in_days), animalId: r.id, groupId: null, name: r.name, detail: r.vaccine_name })),
+      ...[...vaccinations.rows, ...planned.rows].map((r: any): DueItem => ({ kind: 'vaccination_due', date: r.due, inDays: Number(r.in_days), animalId: r.id, groupId: null, name: r.name, detail: r.vaccine_name })),
       ...withdrawals.map((r): DueItem => ({ kind: 'withdrawal_ending', date: r.until, inDays: r.inDays, animalId: r.animalId, groupId: r.groupId, name: r.name, detail: r.what })),
     ];
     // Overdue first, then soonest.

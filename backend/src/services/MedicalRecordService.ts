@@ -1,4 +1,5 @@
 import { v4 as uuidv4 } from 'uuid';
+import AnimalService from './AnimalService';
 import database from '../utils/database';
 import { DatabaseError, NotFoundError, ValidationError } from '../utils/errors';
 import logger from '../utils/logger';
@@ -1167,9 +1168,9 @@ class MedicalRecordService {
 
   async ensureAnimalUniqueId(animalId: string): Promise<string> {
     try {
-      const existing = await database.query(`SELECT unique_id FROM animals WHERE id = $1`, [animalId]);
+      const existing = await database.query(`SELECT unique_id, species FROM animals WHERE id = $1`, [animalId]);
       if (existing.rows[0]?.unique_id) return existing.rows[0].unique_id;
-      const uniqueId = await generateUniqueId('PET', 'animals');
+      const uniqueId = await AnimalService.generateUniqueId(existing.rows[0]?.species || '');
       await database.query(`UPDATE animals SET unique_id = $1 WHERE id = $2`, [uniqueId, animalId]);
       return uniqueId;
     } catch (error) {

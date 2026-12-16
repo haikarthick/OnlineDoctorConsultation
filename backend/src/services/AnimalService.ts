@@ -191,7 +191,7 @@ export class AnimalService {
   }
 
   // Generate race-safe unique ID: VC-SPE-YY-NNNNN using atomic sequence table
-  private async generateUniqueId(species: string): Promise<string> {
+  async generateUniqueId(species: string): Promise<string> {
     const code = this.getSpeciesCode(species);
     const year = new Date().getFullYear() % 100; // 2-digit year
     try {

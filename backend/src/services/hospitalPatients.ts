@@ -1,6 +1,6 @@
 import database from '../utils/database';
 import { CodedError } from '../utils/errors';
-import { liveBookingSql, grantingConsultationSql } from './vetClientRule';
+import { liveBookingSql, grantingConsultationSql, VET_ACCESS_DAYS } from './vetClientRule';
 
 /**
  * WHO IS A HOSPITAL'S PATIENT - one rule for the desk search, check-in, cases, admissions and desk referrals.
@@ -28,6 +28,24 @@ export const hospitalPatientSql = (hospital: string, animal: string): string => 
        AND pc.allow_view = true AND (pc.valid_until IS NULL OR pc.valid_until > NOW())
        AND (pc.granted_to_hospital_id = ${hospital} OR pc.granted_to_network_id = ${hospitalNetworkSql(hospital)}))
 )`;
+
+/**
+ * A STANDALONE clinic's own walk-in patient, during a visit and for VET_ACCESS_DAYS after (owner decision 2026-12-16, the
+ * two-layer rule): its doctors (and its owner vet) may then open the animal. Only an animal this clinic registered itself
+ * counts, and a visit is the registration, a check-in or an admission. Hospitals inside a network keep their own rules.
+ * `vet` and `animal` are SQL expressions - never user input.
+ */
+export const clinicWalkInVisitSql = (vet: string, animal: string): string => `EXISTS (
+  SELECT 1 FROM hospital_patients hp JOIN vet_hospitals h ON h.id = hp.hospital_id
+   WHERE hp.animal_id = ${animal} AND hp.source = 'walk_in' AND h.is_active IS NOT FALSE
+     AND h.branch_network_id IS NULL
+     AND NOT EXISTS (SELECT 1 FROM hospital_network_hospitals j WHERE j.hospital_id = h.id AND j.is_active = true)
+     AND (h.owner_id = ${vet} OR EXISTS (SELECT 1 FROM hospital_doctors d WHERE d.hospital_id = h.id AND d.doctor_id = ${vet} AND d.is_active = true))
+     AND (hp.created_at >= NOW() - INTERVAL '${VET_ACCESS_DAYS} days'
+       OR EXISTS (SELECT 1 FROM appointment_queue q WHERE q.hospital_id = h.id AND q.animal_id = hp.animal_id AND q.status <> 'no_show'
+                    AND (q.status <> 'discharged' OR q.checked_in_at >= NOW() - INTERVAL '${VET_ACCESS_DAYS} days'))
+       OR EXISTS (SELECT 1 FROM inpatient_admissions i WHERE i.hospital_id = h.id AND i.animal_id = hp.animal_id
+                    AND (i.status NOT IN ('discharged', 'transferred', 'deceased') OR i.discharged_at >= NOW() - INTERVAL '${VET_ACCESS_DAYS} days'))))`;
 
 export const NOT_PATIENT_MESSAGE =
   "This animal is not a patient of this hospital, so nothing was saved. Register the animal as a walk-in first, or ask the owner to book an appointment or share the animal's records with the hospital.";
