@@ -8594,6 +8594,7 @@ async function http(method, url, body, token, extra) {
           const vetRx = await http('GET', `${apiBase}/prescriptions/me`, null, ownerVet.token);
           const vetRxList = listOf(vetRx);
           obs(`after the owner removed it: clinic desk search still finds it: ${listOf(deskAfter).some(x => x.id === A)}; owner's list still shows it: ${listOf(ownAfter).some(x => x.id === A)}; the vet's own prescriptions list (HTTP ${vetRx.status}) still has the prescription: ${vetRxList.some(x => x.id === P)}`);
+          await http('PUT', `${apiBase}/vet-profiles`, { consultationFee: 300 }, ownerVet.token); // bookable
           const moved = await http('POST', `${apiBase}/bookings`, { veterinarianId: ownerVet.id, animalId: A, scheduledDate: '2099-02-16', timeSlotStart: '10:00', timeSlotEnd: '10:30', bookingType: 'video_call', reasonForVisit: 'verify move' }, client.token);
           const movedId = moved.json?.data?.id;
           check(!!movedId, `VPR-196: booking an active vet: ${brief(moved)}`);
