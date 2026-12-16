@@ -214,7 +214,11 @@ IV-D10 practice stock owned by the practice (option B), IV-D11 the subscription 
 - **Pharmacy = option B confirmed** in that sense: the existing module, owned by the clinic instead of a network.
 - **Desk linking must stay simple** (shared family phones are common): replaced the SMS-code idea with §7.3.
 - **VCI legal check before public pages: agreed.**
-- Still to confirm: the two-layer rule (explained again in §7.1) and the subscription detail (§10.1).
+- **Two-layer rule (§7.1): approved.** **Desk check-in with notice afterwards (§7.3): approved.**
+- **Free plan has no pharmacy** (§10.1): stock and dispensing start at the Clinic plan.
+- **One family mobile number:** the desk guides the family to keep one waytovet number as the family account so every record
+  stays together (asked at check-in, printed on receipts and cards, other family numbers added as extra contact numbers).
+- 360 view across every role incl. admin: `docs/modules/vet-practice-360.md`, ledger `docs/modules/vet-practice-ledger.md`.
 
 ---
 
