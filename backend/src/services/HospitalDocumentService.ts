@@ -251,7 +251,7 @@ export class HospitalDocumentService {
       // Rejected - push hospital back to under_review so owner sees rejection
       await database.query(
         `UPDATE vet_hospitals
-         SET verification_status = 'rejected', is_verified = false, updated_at = NOW()
+         SET verification_status = 'rejected', is_verified = false, verification_note = NULL, updated_at = NOW()
          WHERE id = $1`,
         [hospitalId],
       );
@@ -361,7 +361,7 @@ export class HospitalDocumentService {
         // Suspend the hospital
         await database.query(
           `UPDATE vet_hospitals
-           SET verification_status = 'suspended', is_verified = false, updated_at = NOW()
+           SET verification_status = 'suspended', is_verified = false, verification_note = NULL, updated_at = NOW()
            WHERE id = $1`,
           [row.id],
         );

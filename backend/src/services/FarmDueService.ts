@@ -75,7 +75,8 @@ class FarmDueService {
              JOIN vaccine_protocols p ON p.id = vs.protocol_id
             WHERE vs.animal_id = a.id AND vs.status IN ('pending', 'overdue')
               AND NOT EXISTS (SELECT 1 FROM vaccination_records r WHERE r.animal_id = a.id AND r.entered_by_mistake_at IS NULL
-                               AND lower(r.vaccine_name) = lower(p.name) AND r.date_administered::date >= vs.due_date - 14)
+                               AND (r.protocol_id = vs.protocol_id OR lower(r.vaccine_name) = lower(p.name))
+                               AND r.date_administered::date >= vs.due_date - 14)
             GROUP BY vs.protocol_id
          ) s ON true
          JOIN vaccine_protocols vp ON vp.id = s.protocol_id

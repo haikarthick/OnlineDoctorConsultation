@@ -251,6 +251,7 @@
     "BK_ANIMAL_OTHER_FARM": "The animal you chose is not on this farm, so nothing was booked. Choose the farm the animal belongs to, or another animal.",
     "BK_GROUP_OTHER_FARM": "The group you chose is not on this farm, so nothing was booked. Choose the farm the group belongs to, or another group.",
     "BK_HOSPITAL_BOOKS": "This doctor's hospital takes its own bookings. Please contact the hospital.",
+    "BK_VET_NOT_ACTIVE": "This doctor is not taking appointments yet. Choose another doctor, or try again later.",
     "BK_SLOT_TAKEN": "That time is already booked. Choose another time.",
     "BK_SLOT_JUST_TAKEN": "Someone else booked that time just now. Choose another time.",
     "BK_NOT_FOUND": "That booking was not found. Refresh the screen and try again.",

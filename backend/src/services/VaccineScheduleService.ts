@@ -461,6 +461,9 @@ class VaccineScheduleService {
          AND vs.due_date <= app_today() + 7
          AND (vs.reminder_sent = false OR vs.status = 'overdue')
          AND NOT ($1::boolean AND ${FARM_REMINDER_COVERS})
+         AND NOT EXISTS (SELECT 1 FROM vaccination_records r WHERE r.animal_id = vs.animal_id AND r.entered_by_mistake_at IS NULL
+                           AND (r.protocol_id = vs.protocol_id OR lower(r.vaccine_name) = lower(vp.name))
+                           AND r.date_administered::date >= vs.due_date - 14)
        ORDER BY vs.due_date`,
       [farmReminderOn]
     );
@@ -533,7 +536,7 @@ class VaccineScheduleService {
           AND NOT ($1::boolean AND ${FARM_REMINDER_COVERS})
           AND NOT EXISTS (SELECT 1 FROM vaccine_schedule vs JOIN vaccine_protocols p ON p.id = vs.protocol_id
                            WHERE vs.animal_id = v.animal_id AND vs.status IN ('pending', 'overdue')
-                             AND lower(p.name) = lower(v.vaccine_name) AND vs.due_date <= v.next_due_date
+                             AND (p.id = v.protocol_id OR lower(p.name) = lower(v.vaccine_name)) AND vs.due_date <= v.next_due_date
                              AND vs.due_date > v.date_administered::date + 14)`,
       [farmReminderOn]
     );

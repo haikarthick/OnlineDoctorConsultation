@@ -70,6 +70,7 @@ export class VetProfileService {
                vp.clinic_name as "clinicName", vp.clinic_address as "clinicAddress",
                vp.consultation_fee as "consultationFee", vp.currency,
                vp.is_verified as "isVerified", vp.is_available as "isAvailable",
+               vp.license_council as "licenseCouncil", vp.license_checked_at as "licenseCheckedAt",
                vp.accepts_emergency as "acceptsEmergency",
                vp.available_days as "availableDays",
                vp.available_hours_start as "availableHoursStart",
@@ -243,6 +244,14 @@ export class VetProfileService {
     }
   }
 
+  /** An admin checked the registration number on this council's register (VPR-009). */
+  async recordRegisterCheck(userId: string, council: string, adminId: string): Promise<VetProfile> {
+    await database.query(
+      `UPDATE vet_profiles SET is_verified = true, license_council = $2, license_checked_by = $3, license_checked_at = NOW(), updated_at = NOW()
+        WHERE user_id = $1`, [userId, council, adminId]);
+    return this.getProfileByUserId(userId);
+  }
+
   async updateProfile(userId: string, updates: Partial<VetProfileCreateDTO>): Promise<VetProfile> {
     try {
       const fieldMap: Record<string, string> = {
@@ -265,6 +274,9 @@ export class VetProfileService {
 
       const sets = entries.map(([key], i) => `${fieldMap[key]} = $${i + 2}`);
       const values = entries.map(([_, v]) => v);
+      // A different registration number has not been checked yet, so the verified mark goes (VPR-009).
+      const lic = entries.findIndex(([k]) => k === 'licenseNumber');
+      if (lic >= 0) sets.push(`is_verified = (is_verified AND license_number IS NOT DISTINCT FROM $${lic + 2}::varchar)`);
 
       const query = `
         UPDATE vet_profiles SET ${sets.join(', ')}, updated_at = NOW()

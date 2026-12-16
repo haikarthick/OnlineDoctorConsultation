@@ -26,6 +26,8 @@ export interface PendingUser {
 }
 
 export interface VetProfileData {
+  registerCouncil?: string
+  checkedOn?: string
   consultationFee: string
   bio: string
   specializations: string

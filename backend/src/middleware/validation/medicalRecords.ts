@@ -71,7 +71,7 @@ const createVetProfileSchema = Joi.object({
 
 export const updateVetProfileSchema = createVetProfileSchema.fork(
   ['licenseNumber'], (schema) => schema.optional()
-).min(1);
+).keys({ registerCouncil: Joi.string().trim().max(150).allow('').optional() }).min(1);
 
 // ─── Medical Record ──────────────────────────────────────────
 export const createMedicalRecordSchema = Joi.object({

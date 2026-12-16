@@ -105,20 +105,13 @@ export async function fixDemoPasswords(): Promise<void> {
       ];
       for (const ownerId of petOwnerIds) {
         const { rows: testAnimals } = await database.query(
-          `SELECT id, name FROM animals WHERE owner_id = $1 AND id::text NOT LIKE 'aa000000-%'`,
+          `SELECT id, name FROM animals WHERE owner_id = $1 AND is_active = true AND id::text NOT LIKE 'aa000000-%'`,
           [ownerId]
         );
         if (testAnimals.length > 0) {
           for (const animal of testAnimals) {
-            // Remove all dependent rows first to satisfy FK constraints
-            await database.query('DELETE FROM vaccine_schedule WHERE animal_id = $1', [animal.id]);
-            await database.query('DELETE FROM vaccination_records WHERE animal_id = $1', [animal.id]);
-            await database.query('DELETE FROM animal_vaccine_assignments WHERE animal_id = $1', [animal.id]);
-            await database.query('DELETE FROM vaccine_certificate_log WHERE animal_id = $1', [animal.id]);
-            await database.query('DELETE FROM medical_records WHERE animal_id = $1', [animal.id]);
-            await database.query('DELETE FROM bookings WHERE animal_id = $1', [animal.id]);
-            await database.query('DELETE FROM consultations WHERE animal_id = $1', [animal.id]);
-            await database.query('DELETE FROM animals WHERE id = $1', [animal.id]);
+            // Switched off, never deleted: nothing with history is physically removed (VPR-017).
+            await database.query('UPDATE animals SET is_active = false WHERE id = $1', [animal.id]);
           }
           logger.info(`Demo cleanup: removed ${testAnimals.length} non-seeded animal(s) for owner ${ownerId}: ${testAnimals.map((a: any) => a.name).join(', ')}`);
         }

@@ -541,7 +541,6 @@ router.put('/admin/role-change-requests/:id/approve', authMiddleware, roleMiddle
            years_of_experience = GREATEST(EXCLUDED.years_of_experience, vet_profiles.years_of_experience),
            clinic_name         = COALESCE(NULLIF(EXCLUDED.clinic_name, ''), vet_profiles.clinic_name),
            consultation_fee    = CASE WHEN EXCLUDED.consultation_fee > 0 THEN EXCLUDED.consultation_fee ELSE vet_profiles.consultation_fee END,
-           is_verified         = true,
            is_available        = true,
            updated_at          = NOW()`,
         [

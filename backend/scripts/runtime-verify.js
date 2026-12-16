@@ -8473,6 +8473,16 @@ async function http(method, url, body, token, extra) {
           const about = (uid, name) => rows(`SELECT title FROM ${S}.notifications WHERE user_id = '${uid}' AND message LIKE '%${lit(name)}%'`).length;
           check(about(petOwner.id, petName) === 1, `VPR-014: a pet's booster due in 7 days must give one note, got ${about(petOwner.id, petName)}`);
           check(about(farmer.id, `VpryCowSeven${stamp}`) === 0, `VPR-014: a farm animal is covered by the farm reminder, got ${about(farmer.id, `VpryCowSeven${stamp}`)} extra note(s)`);
+          // a dose recorded from the medical records form (the plan dose is never marked) is not then reminded as overdue
+          const petR = `VpryGiven${stamp}`;
+          const pid = (await http('POST', `${apiBase}/animals`, { name: petR, species: 'Cattle', gender: 'female' }, petOwner.token)).json?.data?.id;
+          await http('POST', `${apiBase}/animals/${pid}/vaccine-assignments`, { protocolId: proto.id }, petOwner.token);
+          await http('POST', `${apiBase}/vaccinations`, { animalId: pid, vaccineName: proto.name, protocolId: proto.id, dateAdministered: day.today }, petOwner.token);
+          await runJob('services/VaccineScheduleService', 'runDailyReminderJob');
+          const givenNotes = rows(`SELECT 1 FROM ${S}.notifications WHERE user_id = '${petOwner.id}' AND message LIKE '%${lit(petR)}%'`).length;
+          check(givenNotes === 0, `VPR-014: a dose already recorded was reminded again (${givenNotes} note(s))`);
+          const dupes = rows(`SELECT COUNT(*)::int AS n FROM (SELECT disease, unnest(species) AS sp FROM ${S}.vaccine_protocols WHERE is_active = true AND disease = 'Rabies') t WHERE sp = 'dog'`)[0]?.n;
+          check(dupes <= 1, `VPR-015: ${dupes} active rabies plans for dogs`);
           // stranger / unbooked vet on the farm due list
           const sDue = await http('GET', `${apiBase}/farm-records/due?enterpriseId=${ent}`, null, stranger.token);
           const vDue = await http('GET', `${apiBase}/farm-records/due?enterpriseId=${ent}`, null, otherVet.token);
@@ -8581,6 +8591,17 @@ async function http(method, url, body, token, extra) {
           const vetRx = await http('GET', `${apiBase}/prescriptions/me`, null, ownerVet.token);
           const vetRxList = listOf(vetRx);
           obs(`after the owner removed it: clinic desk search still finds it: ${listOf(deskAfter).some(x => x.id === A)}; owner's list still shows it: ${listOf(ownAfter).some(x => x.id === A)}; the vet's own prescriptions list (HTTP ${vetRx.status}) still has the prescription: ${vetRxList.some(x => x.id === P)}`);
+          // VPR-009: the mark needs a recorded register check, and a changed number loses it
+          const vp = () => rows(`SELECT is_verified, license_council FROM ${S}.vet_profiles WHERE user_id = '${ownerVet.id}'`)[0] || {};
+          const lic = await http('PUT', `${apiBase}/admin/vet-profiles/${ownerVet.id}`, { licenseNumber: `VPRY-${stamp}`, registerCouncil: 'Tamil Nadu State Veterinary Council' }, admin.token);
+          check(lic.status === 200 && vp().is_verified === true && /Tamil Nadu/.test(vp().license_council || ''), `VPR-009: recording the register check did not verify: ${brief(lic)} ${JSON.stringify(vp())}`);
+          const own = await http('PUT', `${apiBase}/vet-profiles`, { licenseNumber: `VPRY2-${stamp}` }, ownerVet.token);
+          check(own.status < 300 && vp().is_verified === false, `VPR-009: a changed licence number kept the verified mark: ${brief(own)} ${JSON.stringify(vp())}`);
+          // VPR-196: a paused vet cannot be booked
+          await http('POST', `${apiBase}/admin/users/${ownerVet.id}/suspend`, { reason: 'verify VPR-196' }, admin.token);
+          const bk = await http('POST', `${apiBase}/bookings`, { veterinarianId: ownerVet.id, animalId: A, scheduledDate: '2099-01-15', timeSlotStart: '10:00', timeSlotEnd: '10:30', bookingType: 'video_call', reasonForVisit: 'verify' }, client.token);
+          check(bk.status === 400 && bk.json?.error?.code === 'BK_VET_NOT_ACTIVE', `VPR-196: a suspended vet was bookable or refused without the message: ${brief(bk)}`);
+          await http('POST', `${apiBase}/admin/users/${ownerVet.id}/reactivate`, {}, admin.token);
           const sus = await http('POST', `${apiBase}/admin/users/${client.id}/suspend`, { reason: 'verify VPR-017 account closed' }, admin.token);
           obs(`admin suspends the client -> ${brief(sus)}; user row ${JSON.stringify(rows(`SELECT account_status, is_active FROM ${S}.users WHERE id = '${client.id}'`)[0])}; database ${JSON.stringify(state())}`);
           const relog = await http('POST', `${apiBase}/auth/login`, { email: client.email, password: 'Password1' });

@@ -217,7 +217,9 @@ router.post('/admin/compliance/revoke-sessions/:userId', authMiddleware, roleMid
 router.get('/admin/cancellation-stats', authMiddleware, roleMiddleware(['admin']), asyncHandler((req: Request, res: Response) => BookingController.getCancellationStats(req, res)));
 router.get('/admin/vet-profiles/:userId', authMiddleware, roleMiddleware(['admin']), asyncHandler((req: Request, res: Response) => VetProfileController.getProfile(req, res)));
 router.put('/admin/vet-profiles/:userId', authMiddleware, roleMiddleware(['admin']), validateBody(updateVetProfileSchema), asyncHandler(async (req: Request, res: Response) => {
-  const profile = await VetProfileService.updateProfile(req.params.userId, req.body);
+  const { registerCouncil, ...changes } = req.body;
+  let profile = await VetProfileService.updateProfile(req.params.userId, changes);
+  if (registerCouncil) profile = await VetProfileService.recordRegisterCheck(req.params.userId, registerCouncil, (req as AuthRequest).userId!);
   res.json({ success: true, data: profile });
 }));
 

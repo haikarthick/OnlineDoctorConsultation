@@ -26,6 +26,7 @@ describe('BookingService', () => {
     it('should create a booking', async () => {
       const booking = { id: 'b1', petOwnerId: 'u1', veterinarianId: 'v1', status: 'pending' };
       (database.query as jest.Mock)
+        .mockResolvedValueOnce({ rows: [{ is_active: true, account_status: 'active' }] }) // the doctor
         .mockResolvedValueOnce({ rows: [] })         // the doctor's day off
         .mockResolvedValueOnce({ rows: [] })         // the doctor's blocked time
         .mockResolvedValueOnce({ rows: [] })         // conflict check

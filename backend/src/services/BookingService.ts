@@ -158,6 +158,11 @@ class BookingService {
       }
     }
 
+    const vet = await database.query(`SELECT is_active, account_status FROM users WHERE id = $1`, [data.veterinarianId]);
+    if (vet.rows[0] && (vet.rows[0].is_active === false || (vet.rows[0].account_status || 'active') !== 'active')) {
+      throw new ValidationError('This doctor is not taking appointments yet. Choose another doctor, or try again later.', undefined, 'BK_VET_NOT_ACTIVE');
+    }
+
     await ScheduleService.assertVetAvailable(data.veterinarianId, data.scheduledDate, data.timeSlotStart, data.timeSlotEnd);
 
     // Check for conflicting bookings (payment_pending holds the slot; released

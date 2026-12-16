@@ -42,6 +42,11 @@ const VetProfileModal: React.FC<VetProfileModalProps> = ({
                 </div>
               </div>
               <div className="form-group">
+                <label className="form-label" htmlFor="vp-council">Council register checked (gives the verified mark)</label>
+                <input id="vp-council" className="form-input" name="registerCouncil" maxLength={150} value={vetForm.registerCouncil || ''} onChange={onFormChange}
+                  placeholder={vetForm.checkedOn ? `Checked: ${vetForm.checkedOn}` : 'Not checked yet - name the register once you have checked the number'} />
+              </div>
+              <div className="form-group">
                   <label className="form-label">{t('userManagement.bio')}</label>
                 <textarea className="form-input si-3f7753b6" name="bio" value={vetForm.bio} onChange={onFormChange} rows={3} />
               </div>

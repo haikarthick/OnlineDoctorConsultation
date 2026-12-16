@@ -263,7 +263,7 @@ class AdminService {
             Number(p.yearsOfExperience) || 0,
             (p.clinicName || '').toString().trim(),
             Number(p.consultationFee) || 0,
-            license !== '',
+            false, // verified only after a recorded register check (VPR-009)
           ]
         );
       }

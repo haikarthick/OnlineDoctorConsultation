@@ -389,6 +389,8 @@ const UserManagement: React.FC<UserManagementProps> = ({ onNavigate }) => {
         isAvailable: p.isAvailable ?? true,
         acceptsEmergency: p.acceptsEmergency ?? false,
         profileImage: p.profileImage || '',
+        registerCouncil: '',
+        checkedOn: p.isVerified && p.licenseCouncil ? p.licenseCouncil : '',
       })
     } catch {
       // No vet profile - form stays empty
@@ -418,6 +420,7 @@ const UserManagement: React.FC<UserManagementProps> = ({ onNavigate }) => {
         languages: vetForm.languages.split(',').map(s => s.trim()).filter(Boolean),
         clinicName: vetForm.clinicName,
         clinicAddress: vetForm.clinicAddress,
+        ...(vetForm.registerCouncil?.trim() ? { registerCouncil: vetForm.registerCouncil.trim() } : {}),
         licenseNumber: vetForm.licenseNumber,
         yearsOfExperience: parseInt(vetForm.yearsOfExperience) || 0,
         availableDays: vetForm.availableDays,
