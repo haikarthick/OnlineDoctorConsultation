@@ -12,12 +12,6 @@
 #   2. Select this repo → click "Apply"
 # ─────────────────────────────────────────────────────────────
 
-databases:
-  - name: vetcare-db
-    plan: free
-    databaseName: vetcare
-    user: vetcare
-
 services:
   # ── DEV Environment ─────────────────────────────────────
   - type: web
@@ -33,10 +27,10 @@ services:
       # Also pinned via .nvmrc (which Render reads automatically each build). See lessons: deploy-safety.
       - key: NODE_VERSION
         value: "20"
+      # Set in the Render dashboard (Environment tab) to the dev database's Internal URL. Not tied to a database
+      # name here: a Blueprint sync would otherwise put an old or deleted database back over the dashboard value.
       - key: DATABASE_URL
-        fromDatabase:
-          name: vetcare-db
-          property: connectionString
+        sync: false
       - key: DB_SCHEMA
         value: vetcare_dev
       - key: NODE_ENV
