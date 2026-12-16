@@ -133,7 +133,7 @@ class AdminService {
     return result.rows;
   }
 
-  async approveUser(userId: string, adminId: string): Promise<any> {
+  async approveUser(userId: string, adminId: string, registerCouncil?: string): Promise<any> {
     const result = await database.query(
       `UPDATE users SET account_status = 'active', is_active = true, updated_at = NOW()
        WHERE id = $1 AND account_status = 'pending_approval'
@@ -142,11 +142,16 @@ class AdminService {
       [userId]
     );
     if (result.rows.length === 0) throw new NotFoundError('User', userId, 'ADM_USER_NOT_FOUND');
-    // Mark vet as verified on approval
+    // The vet can work once approved; the verified mark needs a recorded register check (VPR-009).
+    const council = String(registerCouncil || '').trim().slice(0, 150) || null;
     await database.query(
-      `UPDATE vet_profiles SET is_verified = true, is_available = true, updated_at = NOW() WHERE user_id = $1`,
-      [userId]
-    ).catch(() => {});
+      `UPDATE vet_profiles SET is_available = true, updated_at = NOW(),
+              is_verified = (is_verified OR $2::text IS NOT NULL), license_council = COALESCE($2, license_council),
+              license_checked_by = CASE WHEN $2::text IS NOT NULL THEN $3::uuid ELSE license_checked_by END,
+              license_checked_at = CASE WHEN $2::text IS NOT NULL THEN NOW() ELSE license_checked_at END
+        WHERE user_id = $1`,
+      [userId, council, adminId]
+    ).catch((err: any) => logger.error('Vet profile update on approval failed', { userId, error: err.message }));
     logger.info('User approved', { userId, adminId });
     return result.rows[0];
   }

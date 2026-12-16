@@ -522,8 +522,8 @@ router.put('/admin/role-change-requests/:id/approve', authMiddleware, roleMiddle
 
   // Provision the role's satellite profile in the SAME transaction as the role flip, so a
   // user approved into 'veterinarian' always gets a vet_profiles row and is immediately
-  // visible/bookable in Find Doctor (which INNER JOINs vet_profiles). Admin-approval counts
-  // as verification, so is_verified/is_available = true (mirrors AdminService.approveUser).
+  // visible/bookable in Find Doctor (which INNER JOINs vet_profiles). The verified mark needs a recorded register
+  // check (mirrors AdminService.approveUser).
   await db.transaction(async (client: any) => {
     await client.query(`UPDATE users SET role = $1, updated_at = NOW() WHERE id = $2`, [rcr.requested_role, rcr.uid]);
 
@@ -533,7 +533,7 @@ router.put('/admin/role-change-requests/:id/approve', authMiddleware, roleMiddle
         `INSERT INTO vet_profiles
            (user_id, license_number, specializations, qualifications, years_of_experience,
             clinic_name, consultation_fee, is_verified, is_available)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, true, true)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, false, true)
          ON CONFLICT (user_id) DO UPDATE SET
            license_number      = COALESCE(NULLIF(EXCLUDED.license_number, ''), vet_profiles.license_number),
            specializations     = CASE WHEN cardinality(EXCLUDED.specializations) > 0 THEN EXCLUDED.specializations ELSE vet_profiles.specializations END,
@@ -554,6 +554,12 @@ router.put('/admin/role-change-requests/:id/approve', authMiddleware, roleMiddle
           Number(p.consultationFee) || 0,
         ]
       );
+      const council = String(req.body?.registerCouncil || '').trim().slice(0, 150);
+      if (council) {
+        await client.query(
+          `UPDATE vet_profiles SET is_verified = true, license_council = $2, license_checked_by = $3, license_checked_at = NOW() WHERE user_id = $1`,
+          [rcr.uid, council, (req as any).userId]);
+      }
     }
 
     await client.query(

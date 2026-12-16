@@ -46,8 +46,8 @@ export const adminApi = {
     return response.data
   },
 
-  async adminApproveUser(userId: string) {
-    const response = await sharedClient.post(`/admin/users/${userId}/approve`)
+  async adminApproveUser(userId: string, registerCouncil?: string) {
+    const response = await sharedClient.post(`/admin/users/${userId}/approve`, { registerCouncil })
     return response.data
   },
 

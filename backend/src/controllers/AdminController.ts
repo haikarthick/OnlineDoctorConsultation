@@ -45,7 +45,7 @@ class AdminController {
 
   async approveUser(req: Request, res: Response) {
     const authReq = this.assertAdmin(req);
-    const user = await AdminService.approveUser(req.params.id, authReq.userId!);
+    const user = await AdminService.approveUser(req.params.id, authReq.userId!, typeof req.body?.registerCouncil === 'string' ? req.body.registerCouncil : undefined);
     await AdminService.createAuditLog({
       userId: authReq.userId!, action: 'APPROVE_USER', resource: 'users',
       resourceId: req.params.id, ipAddress: req.ip,

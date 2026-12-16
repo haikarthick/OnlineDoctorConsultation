@@ -43,8 +43,8 @@ export const patientConsentRolesApi = {
     const response = await sharedClient.get('/admin/role-change-requests', { params: { status } })
     return response.data
   },
-  async adminApproveRoleChangeRequest(id: string) {
-    const response = await sharedClient.put(`/admin/role-change-requests/${id}/approve`, {})
+  async adminApproveRoleChangeRequest(id: string, registerCouncil?: string) {
+    const response = await sharedClient.put(`/admin/role-change-requests/${id}/approve`, { registerCouncil })
     return response.data
   },
   async adminRejectRoleChangeRequest(id: string, rejection_reason: string) {

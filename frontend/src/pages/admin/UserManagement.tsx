@@ -109,10 +109,28 @@ const UserManagement: React.FC<UserManagementProps> = ({ onNavigate }) => {
     }
   }
 
-  const handleApproveRegistration = async (userId: string) => {
+  // A vet is approved with the register the admin checked the number on (VPR-009).
+  const [vetCheck, setVetCheck] = useState<{ id: string; kind: 'user' | 'role' } | null>(null)
+  const [council, setCouncil] = useState('')
+  const [councilError, setCouncilError] = useState('')
+  const askCouncil = (id: string, kind: 'user' | 'role') => { setCouncil(''); setCouncilError(''); setVetCheck({ id, kind }) }
+  const confirmVetCheck = () => {
+    if (council.trim().length < 3) { setCouncilError('Name the council register you checked the number on.'); return }
+    const target = vetCheck!
+    setVetCheck(null)
+    if (target.kind === 'user') approveRegistration(target.id, council.trim())
+    else approveRequest(target.id, council.trim())
+  }
+  const handleApproveRegistration = (userId: string) => {
+    const u = [...pendingUsers, ...users].find((x: any) => x.id === userId)
+    if (u?.role === 'veterinarian') askCouncil(userId, 'user')
+    else approveRegistration(userId)
+  }
+
+  const approveRegistration = async (userId: string, registerCouncil?: string) => {
     try {
       setProcessing(userId)
-      await apiService.adminApproveUser(userId)
+      await apiService.adminApproveUser(userId, registerCouncil)
       setPendingMsg('Account approved and user notified.')
       loadPendingUsers()
       loadUsers()
@@ -208,10 +226,15 @@ const UserManagement: React.FC<UserManagementProps> = ({ onNavigate }) => {
     }
   }
 
-  const handleApproveRequest = async (id: string) => {
+  const handleApproveRequest = (id: string) => {
+    if (roleRequests.find((r: any) => r.id === id)?.requestedRole === 'veterinarian' || roleRequests.find((r: any) => r.id === id)?.requested_role === 'veterinarian') askCouncil(id, 'role')
+    else approveRequest(id)
+  }
+
+  const approveRequest = async (id: string, registerCouncil?: string) => {
     try {
       setRequestProcessing(id)
-      await apiService.adminApproveRoleChangeRequest(id)
+      await apiService.adminApproveRoleChangeRequest(id, registerCouncil)
       setRequestMsg(t('adminRoleRequests.approveSuccess'))
       loadRoleRequests()
     } catch (err: any) {
@@ -513,6 +536,23 @@ const UserManagement: React.FC<UserManagementProps> = ({ onNavigate }) => {
 
         <SignOutEverywhereSheet user={signOutUser} onClose={() => setSignOutUser(null)} />
         <PolicyAcceptancesSheet user={policyUser} onClose={() => setPolicyUser(null)} />
+
+        {vetCheck && (
+          <div className="modal-overlay" onClick={() => setVetCheck(null)}>
+            <div className="modal-content" onClick={e => e.stopPropagation()}>
+              <h2>Approve vet</h2>
+              <p>Check the registration number on the council's register, then name that register.</p>
+              <div className="module-form-group">
+                <label className="module-label" htmlFor="vet-council">Council register checked *</label>
+                <input id="vet-council" className="module-input" required maxLength={150} aria-invalid={!!councilError} placeholder="e.g. Karnataka Veterinary Council"
+                  value={council} onChange={e => { setCouncil(e.target.value); setCouncilError('') }} />
+                {councilError && <p className="module-hint" role="alert">{councilError}</p>}
+              </div>
+              <button className="btn-secondary" onClick={() => setVetCheck(null)}>Cancel</button>{' '}
+              <button className="btn-primary" onClick={confirmVetCheck}>Checked - approve</button>
+            </div>
+          </div>
+        )}
 
         <RoleChangeModal
           showRoleModal={showRoleModal}
