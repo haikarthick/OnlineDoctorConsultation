@@ -1163,12 +1163,16 @@ export class VetHospitalService {
         const firstName = nameParts[0] || 'Walk-In';
         const lastName = nameParts.slice(1).join(' ') || 'Patient';
         const placeholderEmail = data.patientEmail || `walkin-${placeholderEmailSuffix}@placeholder.local`;
+        // A new person keeping a farm animal is a farmer; the species' master data says which it is (VPR-005). An
+        // existing account keeps its role. Horses and pets stay with pet_owner.
+        const kind = await database.query(`SELECT farm_segment FROM master_species WHERE lower(code) = lower($1) LIMIT 1`, [data.animalSpecies]);
+        const ownerRole = ['pet', 'equine'].includes(kind.rows[0]?.farm_segment ?? 'pet') ? 'pet_owner' : 'farmer';
         const userRes = await database.query(
           `INSERT INTO users (first_name, last_name, email, phone, password_hash, role, is_active)
-           VALUES ($1, $2, $3, $4, $5, 'pet_owner', true)
+           VALUES ($1, $2, $3, $4, $5, $6, true)
            ON CONFLICT (email) DO UPDATE SET first_name = EXCLUDED.first_name
            RETURNING id`,
-          [firstName, lastName, placeholderEmail, data.patientPhone || null, passwordHash]
+          [firstName, lastName, placeholderEmail, data.patientPhone || null, passwordHash, ownerRole]
         );
         ownerId = userRes.rows[0].id;
       }

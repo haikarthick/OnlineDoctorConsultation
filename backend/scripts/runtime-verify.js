@@ -8302,6 +8302,12 @@ async function http(method, url, body, token, extra) {
           check(strangerWalk.status >= 400 && vetWalk.status >= 400, `a stranger / a vet of another practice registering a walk-in at this clinic was not refused: ${brief(strangerWalk)} / ${brief(vetWalk)}`);
           obs(`walk-in by a stranger -> ${brief(strangerWalk)}; by a vet not in the clinic -> ${brief(vetWalk)}`);
 
+          // VPR-005: the owner of a farm animal is registered as a farmer, decided by the species' master data
+          const cow = await http('POST', `${apiBase}/hospitals/${H}/register-walkin`, { patientName: 'Selvi K', patientPhone: `9${String(seq++).padStart(9, '0')}`, animalName: `VpryCowWalk${stamp}`, animalSpecies: 'Cattle', animalGender: 'female' }, ownerVet.token);
+          const kindOf = (animal) => rows(`SELECT u.role FROM ${S}.animals a JOIN ${S}.users u ON u.id = a.owner_id WHERE a.id = '${animal}'`)[0]?.role;
+          check(cow.status === 200 && kindOf(cow.json?.data?.animalId) === 'farmer', `VPR-005: a cow's new owner is '${kindOf(cow.json?.data?.animalId)}': ${brief(cow)}`);
+          check(walkId && kindOf(walkId) === 'pet_owner', `VPR-005: a dog's new owner is '${kindOf(walkId)}'`);
+
           const homeName = `VpryHome${stamp}`;
           const an = await http('POST', `${apiBase}/animals`, { name: homeName, species: 'Dog', gender: 'female' }, petOwner.token);
           const homeId = an.json?.data?.id;
