@@ -8502,6 +8502,16 @@ async function http(method, url, body, token, extra) {
             check(wk.status === 200 && JSON.stringify(patients.json).includes(aid) && !!family && !family.email && theirs.status === 200 && theirs.json?.data?.total === 1, `VPR-205: patients/picker/owner list: ${patients.status} family ${JSON.stringify(family)} ${brief(theirs)}`);
             check(mine.status < 300 && other.status === 403, `VPR-205: prescription by the clinic vet ${brief(mine)}; by another vet ${brief(other)}`);
           }
+          // Audit 2026-12-18: a clinic id in the body never adds staff to another clinic; a doctor cannot be made an owner
+          {
+            const own = await http('POST', `${apiBase}/vet-hospitals`, { name: `Vpry Own ${stamp}`, hospitalType: 'clinic' }, otherVet.token);
+            const mineId = own.json?.data?.id || rows(`SELECT id FROM ${S}.vet_hospitals WHERE owner_id = '${otherVet.id}' LIMIT 1`)[0]?.id;
+            await http('POST', `${apiBase}/hospitals/${mineId}/staff`, { hospitalId: H, userId: otherVet.id, position: 'nurse' }, otherVet.token);
+            const sneaked = Number(rows(`SELECT COUNT(*) AS n FROM ${S}.staff_positions WHERE hospital_id = '${H}' AND user_id = '${otherVet.id}'`)[0]?.n);
+            check(!!mineId && sneaked === 0, `H15: a vet put themselves on another clinic's staff: ${sneaked} row(s), own clinic ${brief(own)}`);
+            const crown = await http('POST', `${apiBase}/vet-hospitals/${H}/doctors`, { doctorId: otherVet.id, hospitalRole: 'owner' }, ownerVet.token);
+            check(crown.json?.error?.code === 'HSP_OWNER_ROLE_FIXED', `H15: a second owner was made: ${brief(crown)}`);
+          }
           // VPR-030: the owner sees who can open the animal, ends a clinic visit early, and a stranger learns nothing
           {
             const own = await http('POST', `${apiBase}/animals`, { name: `VprySee${stamp}`, species: 'Dog', gender: 'female' }, petOwner.token);

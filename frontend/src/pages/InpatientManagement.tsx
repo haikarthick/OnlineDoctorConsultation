@@ -26,6 +26,7 @@ export default function InpatientManagement() {
   const [patients, setPatients] = useState<any[]>([])
   const [dashboard, setDashboard] = useState<any>(null)
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
   const [showAdmit, setShowAdmit] = useState(false)
   const [showVitals, setShowVitals] = useState<any>(null)
   const [vitalsError, setVitalsError] = useState('')
@@ -74,7 +75,8 @@ export default function InpatientManagement() {
       ])
       setPatients(p.data || [])
       setDashboard(d.data || null)
-    } catch { /* empty */ }
+      setLoadError('')
+    } catch (err) { setLoadError(userMessage(err)) }
     setLoading(false)
   }, [hospitalId, statusFilter])
 
@@ -161,6 +163,7 @@ export default function InpatientManagement() {
 
   return (
     <div className="module-page si-5cec5e87">
+      {loadError && <div className="card" role="alert">{loadError}</div>}
       <div className="si-a307e2db">
         <div>
           <h1 className="si-1bc3a9fe">🛏️ {t('inpatientManagement.title')}</h1>

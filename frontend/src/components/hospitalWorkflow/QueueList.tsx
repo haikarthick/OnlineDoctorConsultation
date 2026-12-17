@@ -8,9 +8,11 @@ interface QueueListProps {
   formatDateTime: (date: any) => string
   onTriage: (q: any) => void
   onStatusChange: (id: string, status: string) => void
+  clinical: boolean
+  canTriage: boolean
 }
 
-export default function QueueList({ queue, queueStatusFilter, t, speciesLabel, formatDateTime, onTriage, onStatusChange }: QueueListProps) {
+export default function QueueList({ queue, queueStatusFilter, t, speciesLabel, formatDateTime, onTriage, onStatusChange, clinical, canTriage }: QueueListProps) {
   let filtered = queue
   if (queueStatusFilter === 'emergency') {
     filtered = queue.filter(q => q.priority === 'emergency')
@@ -66,16 +68,16 @@ export default function QueueList({ queue, queueStatusFilter, t, speciesLabel, f
           <span className={`hw-priority-badge pri-${q.priority}`}>{q.priority}</span>
           <span className="si-9e05cc79">{(q.status || '').replace(/_/g, ' ')}</span>
           <div className="si-9f48dfc6">
-            {q.status === 'waiting' && (
+            {canTriage && q.status === 'waiting' && (
               <button onClick={() => onTriage(q)} className="si-ac0a504f">{t('hospitalWorkflow.triage')}</button>
             )}
-            {['waiting', 'in_triage'].includes(q.status) && (
+            {clinical && ['waiting', 'in_triage'].includes(q.status) && (
               <button onClick={() => onStatusChange(q.id, 'in_examination')} className="si-6a421f43">{t('hospitalWorkflow.startExam')}</button>
             )}
-            {q.status === 'in_examination' && (
+            {clinical && q.status === 'in_examination' && (
               <button onClick={() => onStatusChange(q.id, 'in_treatment')} className="si-d903510c">{t('hospitalWorkflow.treat')}</button>
             )}
-            {q.status !== 'discharged' && q.status !== 'no_show' && (
+            {clinical && q.status !== 'discharged' && q.status !== 'no_show' && (
               <button onClick={() => onStatusChange(q.id, 'discharged')} className="si-cf604be4">{t('hospitalWorkflow.discharge')}</button>
             )}
             {q.status === 'waiting' && (

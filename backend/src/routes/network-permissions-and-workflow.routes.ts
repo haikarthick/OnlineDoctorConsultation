@@ -358,6 +358,8 @@ router.post('/hospitals/:hospitalId/referrals', authMiddleware, asyncHandler(asy
 }));
 router.patch('/referrals/:id/status', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   if (!await checkResourceNetworkAccess(req, res, 'referrals')) return;
+  const onIt = await database.query('SELECT 1 FROM referrals WHERE id = $1 AND (from_vet_id = $2 OR to_vet_id = $2)', [req.params.id, (req as any).userId]);
+  if (!onIt.rows.length && !await mayDoClinical(req, res, '(SELECT hospital_id FROM referrals WHERE id = $1)', req.params.id)) return;
   return StaffWorkflowController.updateReferralStatus(req, res);
 }));
 // Inpatient / Boarding
@@ -409,6 +411,8 @@ async function isNotClinicalHere(req: Request, hospitalSql: string, id: string, 
         AND NOT EXISTS (SELECT 1 FROM hospital_network_hospitals j WHERE j.hospital_id = h.id AND j.is_active = true)
         AND h.owner_id IS DISTINCT FROM $2
         AND NOT EXISTS (SELECT 1 FROM hospital_doctors d WHERE d.hospital_id = h.id AND d.doctor_id = $2 AND d.is_active = true)
+        AND NOT EXISTS (SELECT 1 FROM staff_positions s JOIN users su ON su.id = s.user_id WHERE s.hospital_id = h.id AND s.user_id = $2 AND s.is_active = true
+                          AND s.position IN ('veterinarian', 'surgeon') AND su.role = 'veterinarian')
         AND NOT ($3::boolean AND EXISTS (SELECT 1 FROM staff_positions s WHERE s.hospital_id = h.id AND s.user_id = $2 AND s.is_active = true AND s.position = 'nurse'))`,
     [id, (req as any).userId, nurseToo]);
   return refused.rows.length > 0;

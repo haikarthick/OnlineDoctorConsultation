@@ -298,14 +298,14 @@ export default function HospitalWorkflow() {
       setTriageTarget(null)
       setTriageForm({ triageLevel: 3, triageNotes: '' })
       loadQueue()
-    } catch { /* empty */ }
+    } catch (err) { setLoadError(userMessage(err)) }
   }
 
   async function handleQueueStatus(id: string, status: string) {
     try {
       await apiService.updateQueueStatus(id, status)
       loadQueue()
-    } catch { /* empty */ }
+    } catch (err) { setLoadError(userMessage(err)) }
   }
 
   async function handleCreateCase() {
@@ -468,6 +468,8 @@ export default function HospitalWorkflow() {
             formatDateTime={formatDateTime}
             onTriage={q => { setTriageTarget(q); setTriageForm({ triageLevel: 3, triageNotes: '' }) }}
             onStatusChange={handleQueueStatus}
+            clinical={currentHospital?.clinical !== false}
+            canTriage={currentHospital?.clinical !== false || !!currentHospital?.nurse}
           />
 
           {showCheckIn && (

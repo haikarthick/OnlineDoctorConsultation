@@ -1,3 +1,4 @@
+import database from '../utils/database';
 import logger from '../utils/logger';
 import { Response } from 'express';
 import { AuthRequest } from '../middleware/auth';
@@ -85,7 +86,7 @@ class VetHospitalController {
   }
 
   async addDoctor(req: AuthRequest, res: Response): Promise<void> {
-    await this.ensureHospitalAccess(req.params.id, req.userId!, req.userRole!);
+    await this.ensureTeamAccess(req.params.id, req.userId!, req.userRole!, req.body?.hospitalRole);
     const { doctorId, departmentId, hospitalRole, title, employmentType, isPrimaryHospital, consultationFee } = req.body;
     if (!doctorId) throw new ValidationError('doctorId is required', undefined, 'GEN_MISSING');
     const member = await VetHospitalService.addDoctor(req.params.id, {
@@ -95,7 +96,7 @@ class VetHospitalController {
   }
 
   async updateDoctor(req: AuthRequest, res: Response): Promise<void> {
-    await this.ensureHospitalAccess(req.params.id, req.userId!, req.userRole!);
+    await this.ensureTeamAccess(req.params.id, req.userId!, req.userRole!, req.body?.hospitalRole);
     const doctor = await VetHospitalService.updateDoctor(req.params.id, req.params.doctorId, req.body);
     res.json({ success: true, data: doctor });
   }
@@ -179,7 +180,7 @@ class VetHospitalController {
   // ─── Doctor Invites ────────────────────────────────────────
 
   async inviteDoctor(req: AuthRequest, res: Response): Promise<void> {
-    await this.ensureHospitalAccess(req.params.id, req.userId!, req.userRole!);
+    await this.ensureTeamAccess(req.params.id, req.userId!, req.userRole!, req.body?.hospitalRole);
     const { email } = req.body;
     if (!email) throw new ValidationError('email is required', undefined, 'GEN_MISSING');
     const invite = await VetHospitalService.inviteDoctor(req.params.id, req.body, req.userId!);
@@ -188,7 +189,7 @@ class VetHospitalController {
   }
 
   async listInvites(req: AuthRequest, res: Response): Promise<void> {
-    await this.ensureHospitalAccess(req.params.id, req.userId!, req.userRole!);
+    await this.ensureTeamAccess(req.params.id, req.userId!, req.userRole!);
     const invites = await VetHospitalService.listInvites(req.params.id);
     const frontendUrl = getFrontendUrl();
     const enriched = invites.map(inv => ({ ...inv, inviteUrl: inv.status === 'pending' ? `${frontendUrl}/accept-invite?token=${inv.invite_token}` : undefined }));
@@ -196,7 +197,7 @@ class VetHospitalController {
   }
 
   async revokeInvite(req: AuthRequest, res: Response): Promise<void> {
-    await this.ensureHospitalAccess(req.params.id, req.userId!, req.userRole!);
+    await this.ensureTeamAccess(req.params.id, req.userId!, req.userRole!);
     await VetHospitalService.revokeInvite(req.params.id, req.params.inviteId);
     res.json({ success: true, message: 'Invite revoked' });
   }
@@ -242,6 +243,20 @@ class VetHospitalController {
     if (!['owner', 'medical_director', 'department_head'].includes(role)) {
       throw new ForbiddenError('Insufficient hospital role', 'ROLE_INSUFFICIENT');
     }
+  }
+
+  /**
+   * The doctors and invitations of a clinic outside any network are its owner's: a department head could otherwise make
+   * anyone an owner, who could then remove the real one. Nobody is made an owner from these screens. Networks: unchanged.
+   */
+  private async ensureTeamAccess(hospitalId: string, userId: string, userRole: string, newRole?: string): Promise<void> {
+    if (userRole === 'admin') return;
+    const { rows } = await database.query(
+      `SELECT 1 FROM vet_hospitals h WHERE h.id = $1 AND h.branch_network_id IS NULL
+          AND NOT EXISTS (SELECT 1 FROM hospital_network_hospitals j WHERE j.hospital_id = h.id AND j.is_active = true)`, [hospitalId]);
+    if (!rows.length) return this.ensureHospitalAccess(hospitalId, userId, userRole);
+    await this.ensureOwnerAccess(hospitalId, userId, userRole);
+    if (newRole === 'owner') throw new ValidationError('A clinic has one owner, so this person was not made an owner. Choose another role.', undefined, 'HSP_OWNER_ROLE_FIXED');
   }
 
   private async ensureOwnerAccess(hospitalId: string, userId: string, userRole: string): Promise<void> {

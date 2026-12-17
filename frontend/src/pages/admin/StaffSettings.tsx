@@ -4,10 +4,10 @@ import { vetHospitalApi } from '../../services/api/vetHospitalApi'
 import apiService from '../../services/api'
 import SearchSelect, { SearchSelectOption } from '../../components/SearchSelect'
 
+// the positions the database accepts (staff_positions.position)
 const POSITIONS = [
-  'veterinarian', 'senior_veterinarian', 'vet_technician', 'vet_nurse',
-  'receptionist', 'lab_technician', 'radiology_tech', 'surgeon',
-  'anesthesiologist', 'pharmacist', 'kennel_attendant', 'hospital_admin',
+  'veterinarian', 'surgeon', 'nurse', 'technician', 'receptionist', 'intern',
+  'radiologist', 'lab_tech', 'anesthesiologist', 'pharmacist', 'admin_staff',
 ] as const
 
 const DEPARTMENTS = [
@@ -17,9 +17,8 @@ const DEPARTMENTS = [
 ] as const
 
 const POSITION_ICONS: Record<string, string> = {
-  veterinarian: '👨‍⚕️', senior_veterinarian: '🏅', vet_technician: '🔬', vet_nurse: '👩‍⚕️',
-  receptionist: '🖥️', lab_technician: '🧪', radiology_tech: '📡', surgeon: '🔪',
-  anesthesiologist: '💉', pharmacist: '💊', kennel_attendant: '🐾', hospital_admin: '📊',
+  veterinarian: '👨‍⚕️', surgeon: '🔪', nurse: '👩‍⚕️', technician: '🔬', receptionist: '🖥️', intern: '🎓',
+  radiologist: '📡', lab_tech: '🧪', anesthesiologist: '💉', pharmacist: '💊', admin_staff: '📊',
 }
 
 export default function StaffSettings() {
@@ -32,7 +31,7 @@ export default function StaffSettings() {
   const [editId, setEditId] = useState<string | null>(null)
   const [filter, setFilter] = useState('')
 
-  const [form, setForm] = useState({ userId: '', position: 'vet_technician', department: '', notes: '' })
+  const [form, setForm] = useState({ userId: '', position: 'receptionist', department: '', notes: '' })
   const [editForm, setEditForm] = useState({ position: '', department: '', notes: '', isActive: true })
   const [userLabel, setUserLabel] = useState('')
 
@@ -63,7 +62,7 @@ export default function StaffSettings() {
     try {
       await apiService.addStaffPosition(hospitalId, form)
       setShowAdd(false)
-      setForm({ userId: '', position: 'vet_technician', department: '', notes: '' })
+      setForm({ userId: '', position: 'receptionist', department: '', notes: '' })
       setUserLabel('')
       loadStaff()
     } catch { /* empty */ }

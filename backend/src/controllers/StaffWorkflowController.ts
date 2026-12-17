@@ -60,7 +60,8 @@ class StaffWorkflowController {
   async addStaffPosition(req: Request, res: Response) {
     try {
       const { hospitalId } = req.params;
-      const data = await staffWorkflowService.addStaffPosition({ hospitalId, ...req.body });
+      // the clinic in the address is the one that was checked: a hospitalId in the body never replaces it
+      const data = await staffWorkflowService.addStaffPosition({ ...req.body, hospitalId });
       res.status(201).json({ data });
     } catch (err: any) { return failDesk(err); }
   }

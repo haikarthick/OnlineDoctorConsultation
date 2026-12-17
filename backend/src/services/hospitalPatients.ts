@@ -40,6 +40,8 @@ export const hospitalPatientSql = (hospital: string, animal: string): string => 
 export const clinicWalkInVisitSql = (vet: string, animal: string): string => `EXISTS (
   SELECT 1 FROM hospital_patients hp JOIN vet_hospitals h ON h.id = hp.hospital_id
    WHERE hp.animal_id = ${animal} AND hp.source = 'walk_in' AND h.is_active IS NOT FALSE
+     AND NOT EXISTS (SELECT 1 FROM animal_care_contexts pc WHERE pc.animal_id = hp.animal_id AND pc.is_active = true
+                       AND pc.visibility = 'private' AND pc.enrollment_status = 'active')
      AND h.branch_network_id IS NULL
      AND NOT EXISTS (SELECT 1 FROM hospital_network_hospitals j WHERE j.hospital_id = h.id AND j.is_active = true)
      AND (h.owner_id = ${vet} OR EXISTS (SELECT 1 FROM hospital_doctors d WHERE d.hospital_id = h.id AND d.doctor_id = ${vet} AND d.is_active = true AND (d.ends_at IS NULL OR d.ends_at > NOW())))
