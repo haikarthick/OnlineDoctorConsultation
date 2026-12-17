@@ -1,3 +1,4 @@
+import { animalIdTerm } from '../utils/animalId';
 import { ValidationError } from '../utils/errors';
 import database from '../utils/database';
 import logger from '../utils/logger';
@@ -343,7 +344,7 @@ class CertificateService {
       where += ` AND (u_vet.first_name ILIKE $${p} OR u_vet.last_name ILIKE $${p}
                  OR u_owner.first_name ILIKE $${p} OR u_owner.last_name ILIKE $${p}
                  OR a.name ILIKE $${p} OR a.unique_id ILIKE $${p} OR vc.certificate_number ILIKE $${p})`;
-      vals.push(`%${params.search}%`); p++;
+      vals.push(`%${animalIdTerm(params.search)}%`); p++;
     }
 
     const countResult = await database.query(

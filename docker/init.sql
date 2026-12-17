@@ -156,7 +156,7 @@ CREATE TABLE IF NOT EXISTS animals (
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
--- Platform-wide animal ID sequences (race-safe VC-SPE-YY-NNNNN generation)
+-- Platform-wide animal ID sequences (older VC- IDs only; new IDs are NNNN-NNNN, backend/src/utils/animalId.ts)
 CREATE TABLE IF NOT EXISTS animal_id_sequences (
   species  VARCHAR(20) NOT NULL,
   year     INTEGER     NOT NULL,

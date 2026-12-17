@@ -1,3 +1,4 @@
+import { animalIdTerm } from '../utils/animalId';
 import { v4 as uuidv4 } from 'uuid';
 import database from '../utils/database';
 import logger from '../utils/logger';
@@ -21,7 +22,7 @@ class StaffWorkflowService {
         u.id AS owner_id, u.first_name AS owner_first_name, u.last_name AS owner_last_name,
         u.phone AS owner_phone, u.email AS owner_email`;
     const match = `(a.name ILIKE $1 OR u.first_name ILIKE $1 OR u.last_name ILIKE $1 OR a.microchip_id ILIKE $1 OR a.species ILIKE $1 OR a.unique_id ILIKE $1)`;
-    const like = `%${query}%`;
+    const like = `%${animalIdTerm(query)}%`;
     if (!actor.hospitalId && actor.role === 'admin') {
       const result = await database.query(
         `SELECT ${columns} FROM animals a JOIN users u ON u.id = a.owner_id WHERE ${match} ORDER BY a.name ASC LIMIT $2`, [like, limit]);

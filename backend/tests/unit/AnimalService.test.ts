@@ -18,9 +18,9 @@ describe('AnimalService', () => {
         ownerId: 'u1',
         uniqueId: 'PET-00001',
       }
-      // 2 queries: generateUniqueId (INSERT ... ON CONFLICT ... RETURNING last_seq), then INSERT animal
+      // 2 queries: is the new ID free, then INSERT animal
       ;(database.query as jest.Mock)
-        .mockResolvedValueOnce({ rows: [{ last_seq: 1 }] }) // unique id sequence
+        .mockResolvedValueOnce({ rows: [] }) // the ID is free
         .mockResolvedValueOnce({ rows: [mockAnimal] }) // insert
 
       const result = await AnimalService.createAnimal('u1', { name: 'Buddy', species: 'Dog' })

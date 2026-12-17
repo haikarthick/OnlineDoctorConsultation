@@ -8315,10 +8315,13 @@ async function http(method, url, body, token, extra) {
           const uidOf = (id) => rows(`SELECT unique_id FROM ${S}.animals WHERE id = '${id}'`)[0]?.unique_id || null;
           const walkUid = walkId ? uidOf(walkId) : null;
           const homeUid = homeId ? uidOf(homeId) : null;
-          obs(`walk-in unique_id = '${walkUid}' (matches VC-SPE-YY-NNNNNN: ${/^VC-[A-Z]{3}-\d{2}-\d{5,6}$/.test(walkUid || '')}); owner-added unique_id = '${homeUid}' (matches VC-SPE-YY-NNNNNN: ${/^VC-[A-Z]{3}-\d{2}-\d{5,6}$/.test(homeUid || '')}); the response to the owner carried uniqueId '${an.json?.data?.uniqueId}'`);
-          check(/^VC-DOG-\d{2}-\d{6}$/.test(walkUid || ''), `VPR-004: a walk-in must get the same ID format as every animal, got '${walkUid}'`);
-          const seqRow = rows(`SELECT species, year, last_seq FROM ${S}.animal_id_sequences WHERE species = 'DOG' ORDER BY year DESC LIMIT 1`)[0];
-          obs(`animal_id_sequences DOG row after both: ${JSON.stringify(seqRow || null)} (the walk-in does not take a number from it)`);
+          obs(`walk-in unique_id = '${walkUid}'; owner-added unique_id = '${homeUid}'; the response to the owner carried uniqueId '${an.json?.data?.uniqueId}'`);
+          const shortId = /^[1-9]\d{3}-\d{4}$/;
+          check(shortId.test(walkUid || '') && shortId.test(homeUid || '') && walkUid !== homeUid, `VPR-004: walk-in and owner-added animals get one easy-to-say ID format, got '${walkUid}' and '${homeUid}'`);
+          if (walkUid) {
+            const spoken = await http('GET', `${apiBase}/animals/search/by-uid?uid=${encodeURIComponent(walkUid.replace('-', ' '))}`, null, ownerVet.token);
+            check(spoken.status === 200, `VPR-004: the ID typed with a space was not found: ${brief(spoken)}`);
+          }
           const walkOwner = walkId ? rows(`SELECT u.email, u.role, u.phone IS NOT NULL AS has_phone FROM ${S}.animals a JOIN ${S}.users u ON u.id = a.owner_id WHERE a.id = '${walkId}'`)[0] : null;
           obs(`walk-in owner account: ${JSON.stringify(walkOwner)}`);
           if (walkId) {

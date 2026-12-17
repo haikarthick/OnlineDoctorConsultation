@@ -1,3 +1,4 @@
+import { matchesAnimalId } from '../utils/animalId'
 import React, { useState, useEffect, useCallback } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import apiService from '../services/api'
@@ -254,7 +255,7 @@ const AnimalGroups: React.FC = () => {
   const availableAnimals = allMyAnimals.filter(a => {
     const notInGroup = !a.groupId || a.groupId !== manageGroup?.id
     const matchSearch = !animalSearch || a.name.toLowerCase().includes(animalSearch.toLowerCase()) ||
-      (a.uniqueId || '').toLowerCase().includes(animalSearch.toLowerCase()) ||
+      matchesAnimalId(a.uniqueId, animalSearch) ||
       (a.species || '').toLowerCase().includes(animalSearch.toLowerCase())
     return notInGroup && matchSearch
   })

@@ -1,4 +1,5 @@
-﻿import React, { useState, useEffect, useMemo } from 'react'
+﻿import { matchesAnimalId } from '../utils/animalId'
+import React, { useState, useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { useSpeciesCategories, useFarmProfile } from '../hooks/useFarmProfile'
@@ -223,7 +224,7 @@ const Animals: React.FC = () => {
   // Filter animals
   const filteredAnimals = animals.filter(a => {
     const matchSearch = !searchTerm || a.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (a.uniqueId || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+      matchesAnimalId(a.uniqueId, searchTerm) ||
       (a.earTagId || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
       (a.microchipId || '').toLowerCase().includes(searchTerm.toLowerCase())
     const matchSpecies = !speciesFilter || a.species === speciesFilter

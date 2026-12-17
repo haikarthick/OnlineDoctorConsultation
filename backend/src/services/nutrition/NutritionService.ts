@@ -1,3 +1,4 @@
+import { animalIdTerm } from '../../utils/animalId';
 import database from '../../utils/database';
 import logger from '../../utils/logger';
 import RecallService from './RecallService';
@@ -843,7 +844,7 @@ class NutritionService {
     if (model) { values.push(model); where.push(`(cardinality(models) = 0 OR $${values.length} = ANY(models) OR owner_id IS NOT NULL OR enterprise_id IS NOT NULL)`); }
     if (params.kind) { values.push(params.kind); where.push(`kind = $${values.length}`); }
     if (params.search) {
-      values.push(`%${String(params.search).trim().slice(0, 60)}%`);
+      values.push(`%${animalIdTerm(String(params.search).trim().slice(0, 60))}%`);
       where.push(`(label ILIKE $${values.length} OR label_hi ILIKE $${values.length} OR label_kn ILIKE $${values.length}
                   OR label_ml ILIKE $${values.length} OR label_ta ILIKE $${values.length} OR label_te ILIKE $${values.length})`);
     }
@@ -1108,7 +1109,7 @@ class NutritionService {
     }
     const where = [`a.is_active = true`, `(${scope.join(' OR ')})`];
     if (params.search) {
-      values.push(`%${String(params.search).trim().slice(0, 60)}%`);
+      values.push(`%${animalIdTerm(String(params.search).trim().slice(0, 60))}%`);
       where.push(`(a.name ILIKE $${values.length} OR a.unique_id ILIKE $${values.length} OR a.ear_tag_id ILIKE $${values.length})`);
     }
     // A herd of thousands is narrowed by design, not scrolled: what needs attention, what has no plan yet.

@@ -159,8 +159,8 @@ class AiCopilotService {
       const animalIds = animalsRes.rows.map((a: any) => a.id);
       if (animalIds.length === 0) return sections.join('\n\n');
 
-      // The animal(s) the question names - by platform ID (VC-COW-26-000005) or by name - get deep history.
-      const q = question.toLowerCase();
+      // The animal(s) the question names - by platform ID (4821-9375) or by name - get deep history.
+      const q = question.toLowerCase().replace(/\b(\d{4})\s+(\d{4})\b/g, '$1-$2');
       const escapeRe = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       const focus = animalsRes.rows.filter((a: any) =>
         (a.unique_id && q.includes(String(a.unique_id).toLowerCase())) ||

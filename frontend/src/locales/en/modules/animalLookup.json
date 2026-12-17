@@ -4,7 +4,7 @@
     "title": "Find an animal by its ID card",
     "hint": "Type the number printed on the animal's ID card. You can open an animal only if its owner has booked you, shared it with your hospital, or given you consent.",
     "label": "ID card number",
-    "placeholder": "For example VC-DOG-26-000001",
+    "placeholder": "For example 4821-9375",
     "search": "Find",
     "searching": "Looking...",
     "resultTitle": "Animal found",
