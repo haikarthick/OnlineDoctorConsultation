@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import DeskLookupService from '../services/DeskLookupService';
 import { authMiddleware, roleMiddleware, validateBody, AuthRequest } from '../middleware/auth';
 import { asyncHandler } from '../utils/errorHandler';
 import database from '../utils/database';
@@ -210,6 +211,9 @@ router.put('/admin/email-templates/:templateName', authMiddleware, roleMiddlewar
 
 router.get('/admin/audit-logs', authMiddleware, roleMiddleware(['admin']), asyncHandler((req: Request, res: Response) => AdminController.getAuditLogs(req, res)));
 router.get('/admin/compliance/dashboard', authMiddleware, roleMiddleware(['admin']), asyncHandler((req: Request, res: Response) => AdminController.getComplianceDashboard(req, res)));
+router.get('/admin/compliance/desk-activity', authMiddleware, roleMiddleware(['admin']), asyncHandler(async (_req: Request, res: Response) => {
+  res.json({ success: true, data: await DeskLookupService.activity() });
+}));
 router.get('/admin/compliance/phi-access', authMiddleware, roleMiddleware(['admin']), asyncHandler((req: Request, res: Response) => AdminController.getPhiAccessLog(req, res)));
 router.get('/admin/compliance/user-data/:userId', authMiddleware, asyncHandler((req: Request, res: Response) => AdminController.getUserDataSummary(req, res)));
 router.get('/admin/compliance/my-data', authMiddleware, asyncHandler((req: Request, res: Response) => AdminController.getUserDataSummary(req, res)));

@@ -8782,3 +8782,6 @@ INSERT INTO system_settings (key, value, category, description) VALUES
   ('sms.template.account_claim.id',   '', 'sms', 'DLT-approved template / MSG91 flow id for the message that lets a walk-in family set their password.'),
   ('sms.template.account_claim.text', 'Your animals are registered on WayToVet. Set your password: {link}', 'sms', 'Message text (Twilio) - must match the DLT-approved template. Variable: {link}.')
 ON CONFLICT (key) DO NOTHING;
+
+-- 101: the village or area a family lives in, so a clinic desk can find them by name and village (VPR-040, VPR-041).
+ALTER TABLE users ADD COLUMN IF NOT EXISTS village VARCHAR(120);

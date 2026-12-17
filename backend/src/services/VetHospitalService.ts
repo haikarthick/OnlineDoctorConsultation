@@ -1171,11 +1171,11 @@ export class VetHospitalService {
         const kind = await database.query(`SELECT farm_segment FROM master_species WHERE lower(code) = lower($1) LIMIT 1`, [data.animalSpecies]);
         const ownerRole = ['pet', 'equine'].includes(kind.rows[0]?.farm_segment ?? 'pet') ? 'pet_owner' : 'farmer';
         const userRes = await database.query(
-          `INSERT INTO users (first_name, last_name, email, phone, password_hash, role, is_active, desk_unclaimed, desk_hospital_id)
-           VALUES ($1, $2, $3, $4, $5, $6, true, true, $7)
+          `INSERT INTO users (first_name, last_name, email, phone, password_hash, role, is_active, desk_unclaimed, desk_hospital_id, village)
+           VALUES ($1, $2, $3, $4, $5, $6, true, true, $7, $8)
            ON CONFLICT (email) DO UPDATE SET first_name = EXCLUDED.first_name
            RETURNING id`,
-          [firstName, lastName, placeholderEmail, data.patientPhone || null, passwordHash, ownerRole, data.hospitalId]
+          [firstName, lastName, placeholderEmail, data.patientPhone || null, passwordHash, ownerRole, data.hospitalId, data.patientAddress?.trim().slice(0, 120) || null]
         );
         ownerId = userRes.rows[0].id;
         if (data.patientEmail) await DeskAccountService.sendClaimLink({ id: ownerId!, email: data.patientEmail, firstName });

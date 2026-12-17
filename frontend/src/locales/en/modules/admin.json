@@ -411,7 +411,9 @@
       "title": "Offer grooming & spa services",
       "desc": "Register a grooming business and start taking bookings. This is added to your existing account. You keep your current role and everything in it.",
       "btn": "Register my business"
-    }
+    },
+    "village": "Village or area",
+    "villageHint": "Helps your clinic find you when you do not remember a number."
   },
   "disputeManagement": {
     "title": "Dispute Management",

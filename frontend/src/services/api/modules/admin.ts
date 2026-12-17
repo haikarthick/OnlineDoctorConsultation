@@ -192,6 +192,11 @@ export const adminApi = {
     return response.data
   },
 
+  async getDeskActivity() {
+    const response = await sharedClient.get('/admin/compliance/desk-activity')
+    return response.data
+  },
+
   async getPhiAccessLog(params?: { limit?: number; offset?: number; userId?: string; entityType?: string; startDate?: string; endDate?: string }) {
     const response = await sharedClient.get('/admin/compliance/phi-access', { params })
     return response.data

@@ -123,6 +123,7 @@ const Settings: React.FC = () => {
   const [formData, setFormData] = useState({
     firstName: user?.firstName || '',
     lastName: user?.lastName || '',
+    village: (user as any)?.village || '',
     email: user?.email || '',
     phone: user?.phone || '',
   })
@@ -200,6 +201,7 @@ const Settings: React.FC = () => {
         firstName: formData.firstName,
         lastName: formData.lastName,
         phone: formData.phone,
+        village: formData.village,
       })
       showSaved('basic')
     } catch {

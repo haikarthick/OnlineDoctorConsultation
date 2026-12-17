@@ -2,8 +2,8 @@
  * Finding an animal already on the platform from the clinic desk (VPR-040..044; owner 2026-12-16: no code at the desk,
  * the family is told afterwards and can say "not me").
  *
- * Only ONE exact identifier finds anything - a family mobile number, the animal ID, an ear tag or a microchip - never a
- * name, so nobody can browse. A match card shows no records. Checking in needs the signed ticket that came with the
+ * Only ONE exact identifier finds anything - a family mobile number, the animal ID, an ear tag, a microchip, or the
+ * owner's name together with the village - never a name alone, so nobody can browse. A match card shows no records. Checking in needs the signed ticket that came with the
  * match, so an animal cannot be linked by knowing its internal id. Every search is logged and limited per person.
  * Animals under a hospital network are never returned: the network's own consent rules decide there.
  */
@@ -37,20 +37,28 @@ export function readTicket(ticket: string, hospitalId: string, userId: string): 
 }
 
 /** Which column an exact identifier names, or a refusal saying what to type. */
-export function exactIdentifier(typed: string): { where: string; value: string } {
+export function exactIdentifier(typed: string): { where: string; values: string[] } {
+  // "Name, village": both written exactly, so nobody can browse by a part of either.
+  const [name, village, ...rest] = String(typed || '').split(',').map(x => x.trim().toLowerCase().replace(/\s+/g, ' '));
+  if (name && village && !rest.length && /\p{L}/u.test(name)) {
+    return {
+      where: `(lower(u.first_name) = $1 OR lower(trim(u.first_name || ' ' || COALESCE(u.last_name, ''))) = $1) AND lower(trim(u.village)) = $2`,
+      values: [name, village],
+    };
+  }
   const term = animalIdTerm(String(typed || '').trim());
-  if (/^\d{4}-\d{4}$/.test(term) || /^VC-[A-Z]{3}-\d{2}-\d{5,6}$/i.test(term)) return { where: 'a.unique_id = $1', value: term.toUpperCase() };
+  if (/^\d{4}-\d{4}$/.test(term) || /^VC-[A-Z]{3}-\d{2}-\d{5,6}$/i.test(term)) return { where: 'a.unique_id = $1', values: [term.toUpperCase()] };
   const digits = term.replace(/[\s-]/g, '');
-  if (/^\d{15}$/.test(digits)) return { where: `regexp_replace(COALESCE(a.microchip_id, ''), '\\D', '', 'g') = $1`, value: digits };
+  if (/^\d{15}$/.test(digits)) return { where: `regexp_replace(COALESCE(a.microchip_id, ''), '\\D', '', 'g') = $1`, values: [digits] };
   const tag = `regexp_replace(COALESCE(a.ear_tag_id, ''), '\\D', '', 'g')`;
   // Twelve digits are an ear tag, and can also read as a number with its country code: look for both.
   if (/^\d{12}$/.test(digits)) {
     const e164 = normalizePhone(digits);
-    return { where: `(${tag} = $1 OR u.phone_e164 = '+' || $1)`, value: e164 ? e164.slice(1) : digits };
+    return { where: `(${tag} = $1 OR u.phone_e164 = '+' || $1)`, values: [e164 ? e164.slice(1) : digits] };
   }
   const phone = /^\+?\d{10,13}$/.test(digits) ? normalizePhone(digits) : null;
-  if (phone) return { where: 'u.phone_e164 = $1', value: phone };
-  throw new ValidationError('Type a full mobile number, animal ID, ear tag or microchip number. A name alone does not search.', undefined, 'DESK_EXACT');
+  if (phone) return { where: 'u.phone_e164 = $1', values: [phone] };
+  throw new ValidationError('Type a full mobile number, animal ID, ear tag or microchip number, or the owner\'s name and village with a comma between them. A name alone does not search.', undefined, 'DESK_EXACT');
 }
 
 class DeskLookupService {
@@ -63,11 +71,11 @@ class DeskLookupService {
     }
     const found = await database.query(
       `SELECT a.id, a.name, a.species, a.color, a.ear_tag_id AS "earTagId", a.unique_id AS "uniqueId", a.avatar_url AS "avatarUrl",
-              u.first_name AS "ownerFirstName"
+              u.first_name AS "ownerFirstName", u.village AS "ownerVillage", a.date_of_birth AS "dateOfBirth"
          FROM animals a JOIN users u ON u.id = a.owner_id
         WHERE ${id.where} AND a.is_active = true
           AND NOT EXISTS (SELECT 1 FROM animal_care_contexts c WHERE c.animal_id = a.id AND c.enrollment_status = 'active')
-        ORDER BY a.name LIMIT 10`, [id.value]);
+        ORDER BY a.name LIMIT 10`, id.values);
     await this.log(userId, 'desk_lookup', hospitalId, { matches: found.rows.length });
     return found.rows.map((r: any) => ({ ...r, id: undefined, ticket: deskTicket(hospitalId, userId, r.id) }));
   }
@@ -101,6 +109,26 @@ class DeskLookupService {
       await NotificationService.createNotification(a.id, 'system', 'A family says a clinic check-in was not theirs',
         `The owner of ${done.rows[0].name} turned down a clinic desk check-in. See the audit log (desk_visit_refused).`, 'in_app', { type: 'desk_visit_refused', hospitalId, animalId });
     }
+  }
+
+  /** What admin watches for misuse (VPR-044): per clinic, the last 7 days of desk searches, check-ins and "not me". */
+  async activity() {
+    const r = await database.query(
+      `SELECT h.id AS "hospitalId", h.name AS clinic,
+              COUNT(*) FILTER (WHERE l.action = 'desk_lookup')::int AS searches,
+              COUNT(*) FILTER (WHERE l.action = 'desk_check_in')::int AS "checkIns",
+              COUNT(*) FILTER (WHERE l.action = 'desk_visit_refused')::int AS refused,
+              COALESCE((SELECT MAX(n) FROM (SELECT COUNT(*)::int AS n FROM audit_logs p
+                  WHERE p.entity_id = h.id AND p.action = 'desk_lookup' AND p.timestamp > NOW() - INTERVAL '7 days'
+                  GROUP BY date_trunc('hour', p.timestamp)) hours), 0) AS "busiestHour"
+         FROM audit_logs l JOIN vet_hospitals h ON h.id = l.entity_id
+        WHERE l.resource = 'desk' AND l.timestamp > NOW() - INTERVAL '7 days'
+        GROUP BY h.id, h.name ORDER BY refused DESC, searches DESC LIMIT 100`);
+    // Unusual: a family said "not me", an hour that reached half the limit, or many searches that rarely end in a visit.
+    return r.rows.map((x: any) => ({
+      ...x,
+      unusual: x.refused > 0 || x.busiestHour >= SEARCHES_PER_HOUR / 2 || (x.searches >= 30 && x.checkIns * 5 < x.searches),
+    }));
   }
 
   private async log(userId: string, action: string, hospitalId: string, details: Record<string, unknown>) {

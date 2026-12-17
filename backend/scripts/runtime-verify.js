@@ -8374,6 +8374,23 @@ async function http(method, url, body, token, extra) {
           check(sneak.status === 403 && still.status >= 400, `VPR-043: registering again undid the owner's 'not me': ${brief(sneak)} / ${brief(still)}`);
           }
 
+          {
+          // VPR-040/041: the family is also found by first name and village, both written exactly
+          const village = `Rampur${stamp}`;
+          const reg = await http('POST', `${apiBase}/hospitals/${H}/register-walkin`, { patientName: 'Ganga', patientAddress: village, animalName: `VpryVill${stamp}`, animalSpecies: 'Goat', animalDob: '2023-01-10' }, ownerVet.token);
+          const by = await http('GET', `${apiBase}/hospitals/${H}/desk/lookup?q=${encodeURIComponent(`ganga, ${village}`)}`, null, ownerVet.token);
+          const card = by.json?.data?.find(x => x.name === `VpryVill${stamp}`);
+          check(reg.status === 200 && by.status === 200 && card?.ownerVillage === village && !!card.dateOfBirth, `VPR-040/041: name and village: ${brief(reg)} / ${brief(by)}`);
+          const half = await http('GET', `${apiBase}/hospitals/${H}/desk/lookup?q=${encodeURIComponent(`gan, ${village}`)}`, null, ownerVet.token);
+          check(half.status === 200 && (half.json?.data || []).length === 0, `VPR-040: a part of a name searched: ${brief(half)}`);
+          // VPR-044: admin sees the clinic's desk activity; nobody else does
+          const seen = await http('GET', `${apiBase}/admin/compliance/desk-activity`, null, admin.token);
+          const row = seen.json?.data?.find(x => x.hospitalId === H);
+          check(seen.status === 200 && row?.searches > 0 && row.refused > 0 && row.unusual === true, `VPR-044: desk activity: ${brief(seen)}`);
+          const notAdmin = await http('GET', `${apiBase}/admin/compliance/desk-activity`, null, ownerVet.token);
+          check(notAdmin.status === 403, `VPR-044: a vet read the desk activity: ${brief(notAdmin)}`);
+          }
+
           const homeName = `VpryHome${stamp}`;
           const an = await http('POST', `${apiBase}/animals`, { name: homeName, species: 'Dog', gender: 'female' }, petOwner.token);
           const homeId = an.json?.data?.id;

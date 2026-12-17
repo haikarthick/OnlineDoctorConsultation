@@ -75,7 +75,7 @@ export class UserService {
   async getUserById(userId: string): Promise<User | null> {
     try {
       const result = await database.query(
-        `SELECT id, email, first_name as "firstName", last_name as "lastName", role, phone,
+        `SELECT id, email, first_name as "firstName", last_name as "lastName", role, phone, village,
                 is_active as "isActive", account_status as "accountStatus",
                 created_at as "createdAt", updated_at as "updatedAt"
          FROM users WHERE id = $1`,

@@ -1,11 +1,15 @@
 import { useState } from 'react'
 import apiService from '../../services/api'
+import type { TFunction } from 'i18next'
 import { userMessage } from '../../utils/userMessage'
+import { useMasterData } from '../../context/MasterDataContext'
+import { calculateAge } from '../animals/animalsShared'
 
-interface Match { ticket: string; name: string; species: string; color?: string; earTagId?: string; avatarUrl?: string; uniqueId: string; ownerFirstName: string }
+interface Match { ticket: string; name: string; species: string; color?: string; earTagId?: string; avatarUrl?: string; uniqueId: string; ownerFirstName: string; ownerVillage?: string; dateOfBirth?: string }
 
 /** Find an animal that is already on the platform by one exact number, then check it in (VPR-040..042). */
-export default function DeskFindAnimal({ hospitalId, t, onCheckedIn }: { hospitalId: string; t: (k: string, o?: any) => string; onCheckedIn: (animal: any) => void }) {
+export default function DeskFindAnimal({ hospitalId, t, onCheckedIn }: { hospitalId: string; t: TFunction; onCheckedIn: (animal: any) => void }) {
+  const { speciesLabel } = useMasterData()
   const [q, setQ] = useState('')
   const [matches, setMatches] = useState<Match[] | null>(null)
   const [error, setError] = useState('')
@@ -33,8 +37,8 @@ export default function DeskFindAnimal({ hospitalId, t, onCheckedIn }: { hospita
       {matches?.map(m => (
         <div key={m.ticket} className="card">
           {m.avatarUrl && <img src={m.avatarUrl} alt="" width={64} height={64} />}
-          <strong>{m.name}</strong> · {[m.species, m.color, m.earTagId, m.uniqueId].filter(Boolean).join(' · ')}
-          <p className="module-hint">{t('hospitalWorkflow.desk.owner', { name: m.ownerFirstName })}</p>
+          <strong>{m.name}</strong> · {[speciesLabel(m.species, t), calculateAge(t, m.dateOfBirth), m.color, m.earTagId, m.uniqueId].filter(Boolean).join(' · ')}
+          <p className="module-hint">{[t('hospitalWorkflow.desk.owner', { name: m.ownerFirstName }), m.ownerVillage].filter(Boolean).join(' · ')}</p>
           <button type="button" className="btn btn-primary" aria-busy={busy} onClick={() => checkIn(m.ticket)}>{t('hospitalWorkflow.desk.checkIn')}</button>
         </div>
       ))}

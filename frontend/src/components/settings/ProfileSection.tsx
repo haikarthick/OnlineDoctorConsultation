@@ -2,7 +2,7 @@ import React from 'react'
 import { useTranslation } from 'react-i18next'
 
 interface ProfileSectionProps {
-  formData: { firstName: string; lastName: string; email: string; phone: string }
+  formData: { firstName: string; lastName: string; email: string; phone: string; village: string }
   onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => void
   onSave: () => void
   saving: boolean
@@ -30,6 +30,11 @@ const ProfileSection: React.FC<ProfileSectionProps> = ({ formData, onChange, onS
         <div className="form-group">
           <label>{t('settings.profile.phone')}</label>
           <input type="tel" name="phone" value={formData.phone} onChange={onChange} />
+        </div>
+        <div className="form-group">
+          <label htmlFor="profile-village">{t('settings.village')}</label>
+          <input id="profile-village" name="village" maxLength={120} value={formData.village} onChange={onChange} />
+          <p className="module-hint">{t('settings.villageHint')}</p>
         </div>
         <button className="btn-primary" onClick={onSave} disabled={saving}>
           {saving ? t('settings.saving') : t('settings.profile.saveChanges')}
