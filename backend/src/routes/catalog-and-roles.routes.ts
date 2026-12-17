@@ -601,7 +601,9 @@ const requireStandaloneDesk = asyncHandler(async (req: Request, res: Response, n
     `SELECT h.is_network_branch OR EXISTS (SELECT 1 FROM hospital_network_hospitals j WHERE j.hospital_id = h.id AND j.is_active = true) AS networked
        FROM vet_hospitals h WHERE h.id = $1`, [req.params.hospitalId]);
   const member = h.rows[0] && !h.rows[0].networked
-    && await VetHospitalService.getMemberRole(req.params.hospitalId, (req as AuthRequest).userId!);
+    && (await database.query(
+      `SELECT 1 FROM hospital_doctors WHERE hospital_id = $1 AND doctor_id = $2 AND is_active = true AND (ends_at IS NULL OR ends_at > NOW())`,
+      [req.params.hospitalId, (req as AuthRequest).userId])).rows.length > 0;
   if (!member) throw new CodedError(403, 'HOSP_NOT_MEMBER', 'You are not a member of this hospital');
   next();
 });

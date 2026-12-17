@@ -42,7 +42,7 @@ export const clinicWalkInVisitSql = (vet: string, animal: string): string => `EX
    WHERE hp.animal_id = ${animal} AND hp.source = 'walk_in' AND h.is_active IS NOT FALSE
      AND h.branch_network_id IS NULL
      AND NOT EXISTS (SELECT 1 FROM hospital_network_hospitals j WHERE j.hospital_id = h.id AND j.is_active = true)
-     AND (h.owner_id = ${vet} OR EXISTS (SELECT 1 FROM hospital_doctors d WHERE d.hospital_id = h.id AND d.doctor_id = ${vet} AND d.is_active = true))
+     AND (h.owner_id = ${vet} OR EXISTS (SELECT 1 FROM hospital_doctors d WHERE d.hospital_id = h.id AND d.doctor_id = ${vet} AND d.is_active = true AND (d.ends_at IS NULL OR d.ends_at > NOW())))
      AND (hp.created_at >= NOW() - INTERVAL '${VET_ACCESS_DAYS} days'
        OR EXISTS (SELECT 1 FROM appointment_queue q WHERE q.hospital_id = h.id AND q.animal_id = hp.animal_id AND q.status <> 'no_show'
                     AND q.checked_in_at >= NOW() - INTERVAL '${VET_ACCESS_DAYS} days')

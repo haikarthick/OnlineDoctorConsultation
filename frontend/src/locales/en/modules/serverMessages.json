@@ -687,6 +687,12 @@
     "HSP_INVITE_LICENCE_REQUIRED": "Enter your veterinary registration number, so an admin can check it before your account opens.",
     "DESK_OWN_EMAIL": "That is your own or your clinic's email. Enter the family's email, or leave it empty.",
     "DESK_EMAIL_IN_USE": "This email already has a waytovet account. Find the family under \"Already registered\" with their mobile number, animal ID or ear tag, or register without the email.",
-    "DESK_NO_PAST_RECORDS": "Your clinic has not written any record for this animal, so there is nothing to show here."
+    "DESK_NO_PAST_RECORDS": "Your clinic has not written any record for this animal, so there is nothing to show here.",
+    "NOTIF_APPT_TOMORROW_TITLE": "Appointment tomorrow at {{time}}",
+    "NOTIF_APPT_TOMORROW_BODY": "{{name}} - appointment with Dr {{vet}} tomorrow, {{date}}, at {{time}}. If you cannot come, reschedule or cancel it in My Consultations.",
+    "NOTIF_APPT_SOON_TITLE": "Appointment today at {{time}}",
+    "NOTIF_APPT_SOON_BODY": "{{name}} - appointment with Dr {{vet}} today at {{time}}.",
+    "NOTIF_RECHECK_TITLE": "Recheck due tomorrow for {{name}}",
+    "NOTIF_RECHECK_BODY": "Dr {{vet}} asked to see {{name}} again on {{date}}. Book an appointment if you have not yet."
   }
 }

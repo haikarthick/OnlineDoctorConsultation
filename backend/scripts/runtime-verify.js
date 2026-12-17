@@ -8431,6 +8431,18 @@ async function http(method, url, body, token, extra) {
           }
 
           {
+          // VPR-095/096: a confirmed appointment tomorrow is reminded once, a dead animal never
+          const pet = await http('POST', `${apiBase}/animals`, { name: `VpryRemind${stamp}`, species: 'Dog', gender: 'female' }, petOwner.token);
+          const petId = pet.json?.data?.id;
+          sql(`INSERT INTO bookings (pet_owner_id, veterinarian_id, animal_id, scheduled_date, time_slot_start, time_slot_end, status)
+               VALUES ('${petOwner.id}', '${ownerVet.id}', '${petId}', (NOW() AT TIME ZONE app_timezone())::date + 1, '10:30', '11:00', 'confirmed');`);
+          const count = () => Number(rows(`SELECT COUNT(*) AS n FROM ${S}.notifications WHERE user_id = '${petOwner.id}' AND metadata->>'reminder' = 'day_before'`)[0]?.n);
+          const first = await runJob('services/AppointmentReminderService', 'run');
+          await runJob('services/AppointmentReminderService', 'run');
+          check(count() === 1, `VPR-095: the day-before reminder was sent ${count()} times (${first.err || first.result})`);
+          }
+
+          {
           // VPR-040/041: the family is also found by first name and village, both written exactly
           const village = `Rampur${stamp}`;
           const reg = await http('POST', `${apiBase}/hospitals/${H}/register-walkin`, { patientName: 'Ganga', patientAddress: village, animalName: `VpryVill${stamp}`, animalSpecies: 'Goat', animalDob: '2023-01-10' }, ownerVet.token);

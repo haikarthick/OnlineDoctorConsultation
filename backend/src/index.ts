@@ -1,4 +1,5 @@
 ﻿import http from 'http';
+import AppointmentReminderService from './services/AppointmentReminderService';
 import https from 'https';
 import app from './app';
 import config from './config';
@@ -141,6 +142,12 @@ const startServer = async () => {
       logger.warn('[VaccinationReminder] Run failed', { error: err.message }));
     recordReminders();
     setInterval(recordReminders, 24 * 60 * 60 * 1000);
+
+    // Appointment and recheck reminders: every quarter hour, each one sent once.
+    const appointmentReminders = () => AppointmentReminderService.scheduled().catch((err: any) =>
+      logger.warn('[AppointmentReminder] Run failed', { error: err.message }));
+    appointmentReminders();
+    setInterval(appointmentReminders, 15 * 60 * 1000);
 
     // Await fixDemoPasswords so admin/demo users have correct passwords
     // BEFORE the first login request arrives. Previously this fired async

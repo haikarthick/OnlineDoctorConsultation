@@ -1,3 +1,4 @@
+import PracticeService from './PracticeService';
 import database from '../utils/database';
 import { AdminDashboardStats, AuditLog, SystemSetting, PaginatedResponse } from '../models/types';
 import { v4 as uuidv4 } from 'uuid';
@@ -152,6 +153,8 @@ class AdminService {
         WHERE user_id = $1`,
       [userId, council, adminId]
     ).catch((err: any) => logger.error('Vet profile update on approval failed', { userId, error: err.message }));
+    // Their own practice is ready from the start (VPR-020); a failure here never undoes the approval.
+    await PracticeService.ensureOwn(userId).catch((err: any) => logger.error('Practice could not be prepared on approval', { userId, error: err.message }));
     logger.info('User approved', { userId, adminId });
     return result.rows[0];
   }

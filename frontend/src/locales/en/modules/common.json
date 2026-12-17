@@ -242,7 +242,8 @@
     "groomingSchedule": "Working Hours",
     "payables": "Payables",
     "doctorHolidays": "Doctor Holidays",
-    "farmAdvice": "Farm Advice & Rules"
+    "farmAdvice": "Farm Advice & Rules",
+    "patients": "Patients"
   },
   "languageSwitcher": {
     "label": "Language",

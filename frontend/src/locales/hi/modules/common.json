@@ -242,7 +242,8 @@
     "groomingSchedule": "कार्य समय",
     "payables": "देय राशि",
     "doctorHolidays": "डॉक्टर की छुट्टियाँ",
-    "farmAdvice": "फ़ार्म सलाह और नियम"
+    "farmAdvice": "फ़ार्म सलाह और नियम",
+    "patients": "मरीज़"
   },
   "languageSwitcher": {
     "label": "भाषा",

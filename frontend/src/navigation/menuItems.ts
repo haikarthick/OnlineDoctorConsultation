@@ -62,7 +62,7 @@ export function buildMenuItems(t: TFunction, user: User | null): MenuItem[] {
       roles: ['admin'], section: 'Grooming & Spa' },
 
     // ── Animals & Health ──
-    { id: 'animals', label: t(isPetOwner ? 'nav.myPets' : (user?.role === 'veterinarian' ? 'nav.myPets' : 'nav.myAnimals')),
+    { id: 'animals', label: t(isPetOwner ? 'nav.myPets' : (user?.role === 'veterinarian' ? 'nav.patients' : 'nav.myAnimals')),
       icon: (isPetOwner || user?.role === 'veterinarian') ? '🐾' : '🐄', path: '/animals',
       roles: ['pet_owner', 'farmer', 'veterinarian'], section: 'Animals & Health' },
     { id: 'medical', label: t('nav.medicalRecords'), icon: '📋', path: '/medical-records',

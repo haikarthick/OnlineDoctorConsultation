@@ -404,7 +404,7 @@ class VaccineScheduleService {
       LEFT JOIN vaccine_schedule vs_pending ON vs_pending.animal_id = a.id
         AND vs_pending.protocol_id = ava.protocol_id
         AND vs_pending.status IN ('pending','overdue')
-      WHERE a.is_active = true
+      WHERE a.is_active = true AND COALESCE(a.status, '') <> 'deceased'
     `;
     const params: any[] = [];
     let idx = 1;

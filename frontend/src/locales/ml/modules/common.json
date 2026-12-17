@@ -242,7 +242,8 @@
     "groomingSchedule": "പ്രവൃത്തി സമയം",
     "payables": "നൽകാനുള്ളത്",
     "doctorHolidays": "ഡോക്ടർ അവധികൾ",
-    "farmAdvice": "ഫാം ഉപദേശവും നിയമങ്ങളും"
+    "farmAdvice": "ഫാം ഉപദേശവും നിയമങ്ങളും",
+    "patients": "രോഗികൾ"
   },
   "languageSwitcher": {
     "label": "ഭാഷ",

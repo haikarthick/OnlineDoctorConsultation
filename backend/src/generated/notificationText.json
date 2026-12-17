@@ -66,7 +66,13 @@
     "NOTIF_DEVICE_WITHDRAWAL_BODY": "{{device}} recorded milk from an animal under a medicine withdrawal (until {{until}}). Do not sell this milk. Open Daily records to see it.",
     "NOTIF_FARM_ADVICE_TITLE": "Animal disease advice for {{district}}",
     "NOTIF_FARM_ADVICE_BODY": "There is new animal disease advice for {{district}}. Open Daily records to read what to do.",
-    "NOTIF_DEVICE_RANGE_POND_BODY": "{{device}} read {{value}} {{unit}}, outside the range you set. Check the pond water, the aerator and the fish."
+    "NOTIF_DEVICE_RANGE_POND_BODY": "{{device}} read {{value}} {{unit}}, outside the range you set. Check the pond water, the aerator and the fish.",
+    "NOTIF_APPT_TOMORROW_TITLE": "Appointment tomorrow at {{time}}",
+    "NOTIF_APPT_TOMORROW_BODY": "{{name}} - appointment with Dr {{vet}} tomorrow, {{date}}, at {{time}}. If you cannot come, reschedule or cancel it in My Consultations.",
+    "NOTIF_APPT_SOON_TITLE": "Appointment today at {{time}}",
+    "NOTIF_APPT_SOON_BODY": "{{name}} - appointment with Dr {{vet}} today at {{time}}.",
+    "NOTIF_RECHECK_TITLE": "Recheck due tomorrow for {{name}}",
+    "NOTIF_RECHECK_BODY": "Dr {{vet}} asked to see {{name}} again on {{date}}. Book an appointment if you have not yet."
   },
   "hi": {
     "NOTIF_NUT_FLAG_ACT_TITLE": "भोजन चेतावनी: {{name}}",
@@ -135,7 +141,13 @@
     "NOTIF_DEVICE_WITHDRAWAL_BODY": "{{device}} ने दवा-रोक अवधि ({{until}} तक) वाले पशु का दूध दर्ज किया। यह दूध न बेचें। देखने के लिए दैनिक रिकॉर्ड खोलें।",
     "NOTIF_FARM_ADVICE_TITLE": "{{district}} के लिए पशु रोग सलाह",
     "NOTIF_FARM_ADVICE_BODY": "{{district}} के लिए नई पशु रोग सलाह है। क्या करना है, पढ़ने के लिए दैनिक रिकॉर्ड खोलें।",
-    "NOTIF_DEVICE_RANGE_POND_BODY": "{{device}} ने {{value}} {{unit}} पढ़ा, जो आपकी तय की गई सीमा से बाहर है। तालाब का पानी, एरेटर और मछलियों को जाँचें।"
+    "NOTIF_DEVICE_RANGE_POND_BODY": "{{device}} ने {{value}} {{unit}} पढ़ा, जो आपकी तय की गई सीमा से बाहर है। तालाब का पानी, एरेटर और मछलियों को जाँचें।",
+    "NOTIF_APPT_TOMORROW_TITLE": "कल {{time}} बजे अपॉइंटमेंट",
+    "NOTIF_APPT_TOMORROW_BODY": "{{name}} - डॉ. {{vet}} के साथ कल, {{date}} को {{time}} बजे अपॉइंटमेंट है। न आ सकें तो \"मेरे परामर्श\" में समय बदलें या रद्द करें।",
+    "NOTIF_APPT_SOON_TITLE": "आज {{time}} बजे अपॉइंटमेंट",
+    "NOTIF_APPT_SOON_BODY": "{{name}} - डॉ. {{vet}} के साथ आज {{time}} बजे अपॉइंटमेंट है।",
+    "NOTIF_RECHECK_TITLE": "कल {{name}} की दोबारा जाँच",
+    "NOTIF_RECHECK_BODY": "डॉ. {{vet}} ने {{date}} को {{name}} को दोबारा देखने को कहा था। अगर अभी अपॉइंटमेंट नहीं लिया है तो बुक करें।"
   },
   "kn": {
     "NOTIF_NUT_FLAG_ACT_TITLE": "ಆಹಾರ ಎಚ್ಚರಿಕೆ: {{name}}",
@@ -204,7 +216,13 @@
     "NOTIF_DEVICE_WITHDRAWAL_BODY": "{{device}} ಔಷಧ ತಡೆ ಅವಧಿಯಲ್ಲಿರುವ ({{until}} ವರೆಗೆ) ಪ್ರಾಣಿಯ ಹಾಲನ್ನು ದಾಖಲಿಸಿದೆ. ಈ ಹಾಲನ್ನು ಮಾರಬೇಡಿ. ನೋಡಲು ದೈನಂದಿನ ದಾಖಲೆಗಳನ್ನು ತೆರೆಯಿರಿ.",
     "NOTIF_FARM_ADVICE_TITLE": "{{district}} ಗಾಗಿ ಪ್ರಾಣಿ ರೋಗ ಸಲಹೆ",
     "NOTIF_FARM_ADVICE_BODY": "{{district}} ಗಾಗಿ ಹೊಸ ಪ್ರಾಣಿ ರೋಗ ಸಲಹೆ ಇದೆ. ಏನು ಮಾಡಬೇಕೆಂದು ಓದಲು ದೈನಂದಿನ ದಾಖಲೆಗಳನ್ನು ತೆರೆಯಿರಿ.",
-    "NOTIF_DEVICE_RANGE_POND_BODY": "{{device}} {{value}} {{unit}} ಓದಿದೆ, ನೀವು ಹೊಂದಿಸಿದ ವ್ಯಾಪ್ತಿಯ ಹೊರಗೆ. ಕೊಳದ ನೀರು, ಏರೇಟರ್ ಮತ್ತು ಮೀನುಗಳನ್ನು ಪರಿಶೀಲಿಸಿ."
+    "NOTIF_DEVICE_RANGE_POND_BODY": "{{device}} {{value}} {{unit}} ಓದಿದೆ, ನೀವು ಹೊಂದಿಸಿದ ವ್ಯಾಪ್ತಿಯ ಹೊರಗೆ. ಕೊಳದ ನೀರು, ಏರೇಟರ್ ಮತ್ತು ಮೀನುಗಳನ್ನು ಪರಿಶೀಲಿಸಿ.",
+    "NOTIF_APPT_TOMORROW_TITLE": "ನಾಳೆ {{time}} ಕ್ಕೆ ಅಪಾಯಿಂಟ್‌ಮೆಂಟ್",
+    "NOTIF_APPT_TOMORROW_BODY": "{{name}} - ಡಾ. {{vet}} ಅವರೊಂದಿಗೆ ನಾಳೆ, {{date}}, {{time}} ಕ್ಕೆ ಅಪಾಯಿಂಟ್‌ಮೆಂಟ್. ಬರಲಾಗದಿದ್ದರೆ \"ನನ್ನ ಸಮಾಲೋಚನೆಗಳು\" ನಲ್ಲಿ ಸಮಯ ಬದಲಿಸಿ ಅಥವಾ ರದ್ದುಮಾಡಿ.",
+    "NOTIF_APPT_SOON_TITLE": "ಇಂದು {{time}} ಕ್ಕೆ ಅಪಾಯಿಂಟ್‌ಮೆಂಟ್",
+    "NOTIF_APPT_SOON_BODY": "{{name}} - ಡಾ. {{vet}} ಅವರೊಂದಿಗೆ ಇಂದು {{time}} ಕ್ಕೆ ಅಪಾಯಿಂಟ್‌ಮೆಂಟ್.",
+    "NOTIF_RECHECK_TITLE": "ನಾಳೆ {{name}} ಮರುಪರಿಶೀಲನೆ",
+    "NOTIF_RECHECK_BODY": "ಡಾ. {{vet}} ಅವರು {{date}} ರಂದು {{name}} ಅನ್ನು ಮತ್ತೆ ನೋಡಲು ಹೇಳಿದ್ದರು. ಇನ್ನೂ ಅಪಾಯಿಂಟ್‌ಮೆಂಟ್ ಬುಕ್ ಮಾಡಿಲ್ಲದಿದ್ದರೆ ಬುಕ್ ಮಾಡಿ."
   },
   "ml": {
     "NOTIF_NUT_FLAG_ACT_TITLE": "തീറ്റ മുന്നറിയിപ്പ്: {{name}}",
@@ -273,7 +291,13 @@
     "NOTIF_DEVICE_WITHDRAWAL_BODY": "{{device}} മരുന്ന് നിയന്ത്രണ കാലയളവിലുള്ള ({{until}} വരെ) ഒരു മൃഗത്തിന്റെ പാൽ രേഖപ്പെടുത്തി. ഈ പാൽ വിൽക്കരുത്. കാണാൻ ദൈനംദിന രേഖകൾ തുറക്കുക.",
     "NOTIF_FARM_ADVICE_TITLE": "{{district}} ജില്ലയ്ക്കുള്ള മൃഗരോഗ ഉപദേശം",
     "NOTIF_FARM_ADVICE_BODY": "{{district}} ജില്ലയ്ക്ക് പുതിയ മൃഗരോഗ ഉപദേശമുണ്ട്. എന്തുചെയ്യണമെന്ന് വായിക്കാൻ ദൈനംദിന രേഖകൾ തുറക്കുക.",
-    "NOTIF_DEVICE_RANGE_POND_BODY": "{{device}} {{value}} {{unit}} എന്ന് വായിച്ചു, നിങ്ങൾ നിശ്ചയിച്ച പരിധിക്ക് പുറത്ത്. കുളത്തിലെ വെള്ളം, എയറേറ്റർ, മീനുകൾ എന്നിവ പരിശോധിക്കുക."
+    "NOTIF_DEVICE_RANGE_POND_BODY": "{{device}} {{value}} {{unit}} എന്ന് വായിച്ചു, നിങ്ങൾ നിശ്ചയിച്ച പരിധിക്ക് പുറത്ത്. കുളത്തിലെ വെള്ളം, എയറേറ്റർ, മീനുകൾ എന്നിവ പരിശോധിക്കുക.",
+    "NOTIF_APPT_TOMORROW_TITLE": "നാളെ {{time}}-ന് അപ്പോയിന്റ്‌മെന്റ്",
+    "NOTIF_APPT_TOMORROW_BODY": "{{name}} - ഡോ. {{vet}} എന്നവരുമായി നാളെ, {{date}}, {{time}}-ന് അപ്പോയിന്റ്‌മെന്റ്. വരാനാകില്ലെങ്കിൽ \"എന്റെ കൺസൾട്ടേഷനുകൾ\" എന്നതിൽ സമയം മാറ്റുക അല്ലെങ്കിൽ റദ്ദാക്കുക.",
+    "NOTIF_APPT_SOON_TITLE": "ഇന്ന് {{time}}-ന് അപ്പോയിന്റ്‌മെന്റ്",
+    "NOTIF_APPT_SOON_BODY": "{{name}} - ഡോ. {{vet}} എന്നവരുമായി ഇന്ന് {{time}}-ന് അപ്പോയിന്റ്‌മെന്റ്.",
+    "NOTIF_RECHECK_TITLE": "നാളെ {{name}}-ന്റെ പുനഃപരിശോധന",
+    "NOTIF_RECHECK_BODY": "ഡോ. {{vet}} {{date}}-ന് {{name}}-നെ വീണ്ടും കാണണമെന്ന് പറഞ്ഞിരുന്നു. ഇതുവരെ അപ്പോയിന്റ്‌മെന്റ് എടുത്തിട്ടില്ലെങ്കിൽ ബുക്ക് ചെയ്യുക."
   },
   "ta": {
     "NOTIF_NUT_FLAG_ACT_TITLE": "உணவு எச்சரிக்கை: {{name}}",
@@ -342,7 +366,13 @@
     "NOTIF_DEVICE_WITHDRAWAL_BODY": "{{device}} மருந்து நிறுத்தக் காலத்தில் உள்ள ({{until}} வரை) விலங்கின் பாலைப் பதிவு செய்தது. இந்தப் பாலை விற்க வேண்டாம். பார்க்க தினசரி பதிவுகளைத் திறக்கவும்.",
     "NOTIF_FARM_ADVICE_TITLE": "{{district}} க்கான கால்நடை நோய் ஆலோசனை",
     "NOTIF_FARM_ADVICE_BODY": "{{district}} க்குப் புதிய கால்நடை நோய் ஆலோசனை உள்ளது. என்ன செய்ய வேண்டும் என்பதைப் படிக்க தினசரி பதிவுகளைத் திறக்கவும்.",
-    "NOTIF_DEVICE_RANGE_POND_BODY": "{{device}} {{value}} {{unit}} எனக் காட்டியது, நீங்கள் அமைத்த வரம்புக்கு வெளியே. குளத்து நீர், காற்றூட்டி மற்றும் மீன்களைச் சரிபார்க்கவும்."
+    "NOTIF_DEVICE_RANGE_POND_BODY": "{{device}} {{value}} {{unit}} எனக் காட்டியது, நீங்கள் அமைத்த வரம்புக்கு வெளியே. குளத்து நீர், காற்றூட்டி மற்றும் மீன்களைச் சரிபார்க்கவும்.",
+    "NOTIF_APPT_TOMORROW_TITLE": "நாளை {{time}} மணிக்கு சந்திப்பு",
+    "NOTIF_APPT_TOMORROW_BODY": "{{name}} - டாக்டர் {{vet}} உடன் நாளை, {{date}}, {{time}} மணிக்கு சந்திப்பு. வர முடியாவிட்டால் \"என் ஆலோசனைகள்\" பகுதியில் நேரத்தை மாற்றவும் அல்லது ரத்து செய்யவும்.",
+    "NOTIF_APPT_SOON_TITLE": "இன்று {{time}} மணிக்கு சந்திப்பு",
+    "NOTIF_APPT_SOON_BODY": "{{name}} - டாக்டர் {{vet}} உடன் இன்று {{time}} மணிக்கு சந்திப்பு.",
+    "NOTIF_RECHECK_TITLE": "நாளை {{name}} மறுபரிசோதனை",
+    "NOTIF_RECHECK_BODY": "டாக்டர் {{vet}} {{date}} அன்று {{name}}-ஐ மீண்டும் பார்க்கச் சொன்னார். இன்னும் சந்திப்பு பதிவு செய்யவில்லை என்றால் பதிவு செய்யவும்."
   },
   "te": {
     "NOTIF_NUT_FLAG_ACT_TITLE": "ఆహార హెచ్చరిక: {{name}}",
@@ -411,6 +441,12 @@
     "NOTIF_DEVICE_WITHDRAWAL_BODY": "{{device}} మందు నిలుపుదల కాలంలో ఉన్న ({{until}} వరకు) జంతువు పాలను నమోదు చేసింది. ఈ పాలను అమ్మకండి. చూడటానికి రోజువారీ రికార్డులు తెరవండి.",
     "NOTIF_FARM_ADVICE_TITLE": "{{district}} కోసం పశు వ్యాధి సలహా",
     "NOTIF_FARM_ADVICE_BODY": "{{district}} కోసం కొత్త పశు వ్యాధి సలహా ఉంది. ఏమి చేయాలో చదవడానికి రోజువారీ రికార్డులు తెరవండి.",
-    "NOTIF_DEVICE_RANGE_POND_BODY": "{{device}} {{value}} {{unit}} చూపింది, మీరు పెట్టిన పరిధి వెలుపల. చెరువు నీరు, ఏరేటర్ మరియు చేపలను తనిఖీ చేయండి."
+    "NOTIF_DEVICE_RANGE_POND_BODY": "{{device}} {{value}} {{unit}} చూపింది, మీరు పెట్టిన పరిధి వెలుపల. చెరువు నీరు, ఏరేటర్ మరియు చేపలను తనిఖీ చేయండి.",
+    "NOTIF_APPT_TOMORROW_TITLE": "రేపు {{time}} కి అపాయింట్‌మెంట్",
+    "NOTIF_APPT_TOMORROW_BODY": "{{name}} - డాక్టర్ {{vet}}తో రేపు, {{date}}, {{time}} కి అపాయింట్‌మెంట్. రాలేకపోతే \"నా సంప్రదింపులు\"లో సమయం మార్చండి లేదా రద్దు చేయండి.",
+    "NOTIF_APPT_SOON_TITLE": "ఈరోజు {{time}} కి అపాయింట్‌మెంట్",
+    "NOTIF_APPT_SOON_BODY": "{{name}} - డాక్టర్ {{vet}}తో ఈరోజు {{time}} కి అపాయింట్‌మెంట్.",
+    "NOTIF_RECHECK_TITLE": "రేపు {{name}} తిరిగి పరీక్ష",
+    "NOTIF_RECHECK_BODY": "డాక్టర్ {{vet}} {{date}}న {{name}}ను మళ్లీ చూడాలని చెప్పారు. ఇంకా అపాయింట్‌మెంట్ బుక్ చేయకపోతే బుక్ చేయండి."
   }
 }
