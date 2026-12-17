@@ -8321,6 +8321,7 @@ async function http(method, url, body, token, extra) {
           check(offered.status === 409 && offered.json?.error?.code === 'AU_DESK_EMAIL' && !JSON.stringify(offered.json).includes(`vpry-desk-${stamp}@`), `VPR-048: sign-up after the clinic added the email: ${brief(offered)}`);
           const links = Number(rows(`SELECT COUNT(*) AS n FROM ${S}.password_reset_tokens WHERE user_id = '${first.json?.data?.ownerId}' AND used_at IS NULL`)[0]?.n);
           check(links === 1, `VPR-048: expected one set-password link for the desk account, found ${links}`);
+          {
           // VPR-040..043: an animal already on the platform is found by one exact number, checked in, and the owner can say no
           const own = await http('POST', `${apiBase}/animals`, { name: `VpryDesk${stamp}`, species: 'Dog', gender: 'female' }, petOwner.token);
           const ownId = own.json?.data?.id, ownUid = own.json?.data?.uniqueId;
@@ -8346,6 +8347,7 @@ async function http(method, url, body, token, extra) {
           check(no.status === 200 && closed.status >= 400, `VPR-043: 'not me' did not close the clinic's access: ${brief(no)} / ${brief(closed)}`);
           const retry = await http('POST', `${deskUrl}/check-in`, { ticket: card?.ticket }, ownerVet.token);
           check(retry.status === 403 && retry.json?.error?.code === 'DESK_OWNER_REFUSED', `VPR-043: the clinic checked it in again after 'not me': ${brief(retry)}`);
+          }
 
           const homeName = `VpryHome${stamp}`;
           const an = await http('POST', `${apiBase}/animals`, { name: homeName, species: 'Dog', gender: 'female' }, petOwner.token);
