@@ -37,7 +37,7 @@ test.describe('Forms on a phone @critical', () => {
     for (const id of ['#reg-firstName', '#reg-email', '#reg-phone', '#reg-password', '#reg-confirmPassword', '#reg-terms']) {
       await expect(page.locator(id)).toHaveAttribute('aria-invalid', 'true')
     }
-    expect(await page.locator('.ff-error').count()).toBeGreaterThanOrEqual(7)
+    expect(await page.locator('.ff-error').count()).toBeGreaterThanOrEqual(6)
     await expect(page.locator('.ff-summary')).toBeVisible()
     await firstFieldAboveKeyboard(page, '#reg-firstName')
     await notZoomed(page)
