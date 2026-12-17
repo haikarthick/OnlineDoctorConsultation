@@ -8439,6 +8439,11 @@ async function http(method, url, body, token, extra) {
             sql(`UPDATE animals SET status = 'active' WHERE id = '${rid}';`);
             await runJob('services/AppointmentReminderService', 'run');
             await runJob('services/AppointmentReminderService', 'run');
+            // midnight in the business timezone between writing the date and running the job moves "tomorrow" on a day
+            if (n() === 0) {
+              sql(`UPDATE medical_records SET follow_up_date = (NOW() AT TIME ZONE app_timezone())::date + 1 WHERE animal_id = '${rid}';`);
+              await runJob('services/AppointmentReminderService', 'run');
+            }
             check(dead === 0 && n() === 1, `VPR-096: recheck reminders ${dead} for a dead animal, ${n()} for a live one`);
           }
           // VPR-030: the owner sees who can open the animal, ends a clinic visit early, and a stranger learns nothing
