@@ -1,5 +1,5 @@
 import DeskAccountService from './DeskAccountService';
-import { recordHospitalPatient, notifyOwnerOfClinicVisit } from './hospitalPatients';
+import { recordClinicVisit, recordHospitalPatient, notifyOwnerOfClinicVisit } from './hospitalPatients';
 import { v4 as uuidv4 } from 'uuid';
 import database from '../utils/database';
 import { DatabaseError, NotFoundError, ForbiddenError, ConflictError, ValidationError } from '../utils/errors';
@@ -1187,7 +1187,7 @@ export class VetHospitalService {
           WHERE a.owner_id = $2 AND a.is_active = true AND lower(a.species) = lower($3) AND lower(trim(a.name)) = lower(trim($4))`,
         [data.hospitalId, ownerId, data.animalSpecies, data.animalName]);
       if (known?.rows?.length === 1) {
-        await recordHospitalPatient(data.hospitalId, known.rows[0].id, data.registeredBy || null, 'walk_in');
+        await recordClinicVisit(data.hospitalId, known.rows[0].id, data.registeredBy || null);
         await notifyOwnerOfClinicVisit(data.hospitalId, known.rows[0].id);
         return { ownerId: ownerId!, animalId: known.rows[0].id };
       }

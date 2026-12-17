@@ -1,0 +1,42 @@
+import { useState } from 'react'
+import apiService from '../../services/api'
+import { userMessage } from '../../utils/userMessage'
+
+interface Match { ticket: string; name: string; species: string; uniqueId: string; ownerFirstName: string }
+
+/** Find an animal that is already on the platform by one exact number, then check it in (VPR-040..042). */
+export default function DeskFindAnimal({ hospitalId, t, onCheckedIn }: { hospitalId: string; t: (k: string, o?: any) => string; onCheckedIn: (animal: any) => void }) {
+  const [q, setQ] = useState('')
+  const [matches, setMatches] = useState<Match[] | null>(null)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  async function run(action: () => Promise<void>) {
+    setBusy(true); setError('')
+    try { await action() } catch (err) { setError(userMessage(err, 'hospitalWorkflow.desk.failed')) } finally { setBusy(false) }
+  }
+  const find = () => run(async () => setMatches((await apiService.deskLookup(hospitalId, q.trim())).data))
+  const checkIn = (ticket: string) => run(async () => onCheckedIn((await apiService.deskCheckIn(hospitalId, ticket)).data))
+
+  return (
+    <div className="card">
+      <strong>{t('hospitalWorkflow.desk.title')}</strong>
+      <p className="module-hint">{t('hospitalWorkflow.desk.hint')}</p>
+      <div className="form-group">
+        <label className="form-label" htmlFor="desk-q">{t('hospitalWorkflow.desk.label')}</label>
+        <input id="desk-q" className="form-input" value={q} onChange={e => { setQ(e.target.value); setMatches(null) }}
+          onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); find() } }} />
+      </div>
+      <button type="button" className="btn btn-secondary" aria-busy={busy} onClick={find}>{t('hospitalWorkflow.desk.search')}</button>
+      {error && <p role="alert" className="module-hint">{error}</p>}
+      {matches && matches.length === 0 && <p className="module-hint">{t('hospitalWorkflow.desk.none')}</p>}
+      {matches?.map(m => (
+        <div key={m.ticket} className="card">
+          <strong>{m.name}</strong> · {m.species} · {m.uniqueId}
+          <p className="module-hint">{t('hospitalWorkflow.desk.owner', { name: m.ownerFirstName })}</p>
+          <button type="button" className="btn btn-primary" aria-busy={busy} onClick={() => checkIn(m.ticket)}>{t('hospitalWorkflow.desk.checkIn')}</button>
+        </div>
+      ))}
+    </div>
+  )
+}

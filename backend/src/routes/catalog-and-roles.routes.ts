@@ -27,6 +27,9 @@ import {
 } from '../middleware/validation';
 import PlacesService from '../services/farm/PlacesService';
 import { businessToday } from '../utils/businessDate';
+import DeskLookupService from '../services/DeskLookupService';
+import VetHospitalService from '../services/VetHospitalService';
+import { CodedError } from '../utils/errors';
 
 const router = Router();
 
@@ -585,5 +588,32 @@ router.put('/admin/role-change-requests/:id/reject', authMiddleware, roleMiddlew
   res.json({ success: true });
 }));
 
+
+// ─── Clinic desk: find an animal already on the platform (VPR-040..044) ─────
+/** Only the team of a clinic outside any hospital network; networks have their own desk and consent rules. */
+const requireStandaloneDesk = asyncHandler(async (req: Request, res: Response, next: any) => {
+  const h = await database.query(
+    `SELECT h.is_network_branch OR EXISTS (SELECT 1 FROM hospital_network_hospitals j WHERE j.hospital_id = h.id AND j.is_active = true) AS networked
+       FROM vet_hospitals h WHERE h.id = $1`, [req.params.hospitalId]);
+  const member = h.rows[0] && !h.rows[0].networked
+    && await VetHospitalService.getMemberRole(req.params.hospitalId, (req as AuthRequest).userId!);
+  if (!member) throw new CodedError(403, 'HOSP_NOT_MEMBER', 'You are not a member of this hospital');
+  next();
+});
+
+router.get('/hospitals/:hospitalId/desk/lookup', authMiddleware, requireStandaloneDesk, asyncHandler(async (req: Request, res: Response) => {
+  const data = await DeskLookupService.lookup(req.params.hospitalId, (req as AuthRequest).userId!, String(req.query.q || ''));
+  res.json({ success: true, data });
+}));
+
+router.post('/hospitals/:hospitalId/desk/check-in', authMiddleware, requireStandaloneDesk, asyncHandler(async (req: Request, res: Response) => {
+  const data = await DeskLookupService.checkIn(req.params.hospitalId, (req as AuthRequest).userId!, req.body?.ticket);
+  res.json({ success: true, data });
+}));
+
+router.post('/animals/:id/clinic-visits/:hospitalId/refuse', authMiddleware, requireAnimal('params:id'), asyncHandler(async (req: Request, res: Response) => {
+  await DeskLookupService.refuseVisit(req.params.id, req.params.hospitalId, (req as AuthRequest).userId!);
+  res.json({ success: true });
+}));
 
 export default router;

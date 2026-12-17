@@ -210,6 +210,13 @@
       "IMPORT_GENDER": "{{label}}: \"gender\" లో male, female లేదా unknown మాత్రమే ఉండాలి (దొరికింది: \"{{value}}\").",
       "IMPORT_STATUS": "{{label}}: \"breedingStatus\" లో not_bred, bred, pregnant లేదా not_pregnant మాత్రమే ఉండాలి (దొరికింది: \"{{value}}\").",
       "IMPORT_NOT_SAVED": "{{label}}: సేవ్ కాలేదు. ఈ వరుసను తనిఖీ చేసి మళ్లీ దిగుమతి చేయండి."
+    },
+    "clinicVisit": {
+      "question": "ఒక క్లినిక్ మీ పశువుల్లో ఒకదాన్ని చెక్ ఇన్ చేసింది. అది మీరు లేదా మీ కుటుంబమేనా?",
+      "yes": "అవును, మేమే",
+      "no": "కాదు, మేము వెళ్లలేదు",
+      "done": "అయింది. ఆ క్లినిక్ ఇక రికార్డులు చూడలేదు.",
+      "failed": "అది కాలేదు. దయచేసి మళ్లీ ప్రయత్నించండి."
     }
   },
   "animalGroups": {

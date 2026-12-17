@@ -1,3 +1,4 @@
+import DeskFindAnimal from './DeskFindAnimal'
 import type { Dispatch, SetStateAction } from 'react'
 import type { TFunction } from 'i18next'
 import AnimalSearchPicker from '../AnimalSearchPicker'
@@ -12,6 +13,7 @@ interface CheckInForm {
 }
 
 interface CheckInModalProps {
+  isNetwork: boolean
   checkInMode: 'search' | 'register'
   setCheckInMode: Dispatch<SetStateAction<'search' | 'register'>>
   checkInAnimal: any
@@ -48,7 +50,7 @@ interface CheckInModalProps {
 
 export default function CheckInModal(props: CheckInModalProps) {
   const {
-    checkInMode, setCheckInMode, checkInAnimal, setCheckInAnimal, checkInError, setCheckInError,
+    isNetwork, checkInMode, setCheckInMode, checkInAnimal, setCheckInAnimal, checkInError, setCheckInError,
     checkInForm, setCheckInForm, checkInSubmitting, handleCheckIn, closeCheckInModal, openRegisterMode,
     hospitalId, t, walkInError, setWalkInError,
   } = props
@@ -83,6 +85,7 @@ export default function CheckInModal(props: CheckInModalProps) {
                 onRegisterNew={openRegisterMode}
                 hospitalId={hospitalId || undefined}
               />
+              {!checkInAnimal && !isNetwork && <DeskFindAnimal hospitalId={hospitalId} t={t} onCheckedIn={a => { setCheckInAnimal(a); setCheckInError('') }} />}
               {!checkInAnimal && (
                 <div className="si-80df77c2">
                   ⚠️ <strong>{t('hospitalWorkflow.walkIn.searchRequired')}</strong>

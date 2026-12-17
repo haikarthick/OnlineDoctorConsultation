@@ -66,6 +66,15 @@ export async function recordHospitalPatient(hospitalId: string, animalId: string
   );
 }
 
+/** A visit at the desk (again): the clinic's window to the records starts from today. */
+export async function recordClinicVisit(hospitalId: string, animalId: string, userId: string | null): Promise<void> {
+  await database.query(
+    `INSERT INTO hospital_patients (hospital_id, animal_id, source, added_by) VALUES ($1, $2, 'walk_in', $3)
+     ON CONFLICT (hospital_id, animal_id) DO UPDATE SET source = 'walk_in', created_at = NOW(), added_by = EXCLUDED.added_by`,
+    [hospitalId, animalId, userId]
+  );
+}
+
 export interface DeskSubject {
   animalId?: string | null; ownerId?: string | null; bookingId?: string | null; queueEntryId?: string | null; caseId?: string | null;
 }

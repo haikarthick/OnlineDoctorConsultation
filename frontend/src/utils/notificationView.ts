@@ -48,6 +48,7 @@ export function notificationTarget(n: AppNotification): string | null {
     return '/nutrition'
   }
   if (kind === 'farm_due') return '/farm-records'
+  if (kind === 'clinic_visit' && m.animalId && m.hospitalId) return `/animals?visit=${m.hospitalId}&animal=${m.animalId}`
   if (kind.startsWith('farm_ownership')) return '/enterprises'
   if (kind.startsWith('farm_invite')) return '/enterprises'
   if (kind === 'booking' || m.bookingId) return '/my-bookings'

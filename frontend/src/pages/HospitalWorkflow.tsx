@@ -465,6 +465,7 @@ export default function HospitalWorkflow() {
 
           {showCheckIn && (
             <CheckInModal
+              isNetwork={!!networkId}
               checkInMode={checkInMode}
               setCheckInMode={setCheckInMode}
               checkInAnimal={checkInAnimal}

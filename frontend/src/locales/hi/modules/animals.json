@@ -210,6 +210,13 @@
       "IMPORT_GENDER": "{{label}}: \"gender\" में male, female या unknown ही लिखें (मिला: \"{{value}}\")।",
       "IMPORT_STATUS": "{{label}}: \"breedingStatus\" में not_bred, bred, pregnant या not_pregnant ही लिखें (मिला: \"{{value}}\")।",
       "IMPORT_NOT_SAVED": "{{label}}: सेव नहीं हुआ। इस पंक्ति को जाँचें और फिर से आयात करें।"
+    },
+    "clinicVisit": {
+      "question": "एक क्लिनिक ने आपके एक पशु को चेक इन किया है। क्या यह आप या आपका परिवार था?",
+      "yes": "हाँ, हम ही थे",
+      "no": "नहीं, हम नहीं गए",
+      "done": "हो गया। वह क्लिनिक अब रिकॉर्ड नहीं देख सकता।",
+      "failed": "यह नहीं हो पाया। कृपया फिर कोशिश करें।"
     }
   },
   "animalGroups": {

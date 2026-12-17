@@ -1,4 +1,5 @@
-﻿import { matchesAnimalId } from '../utils/animalId'
+﻿import ClinicVisitNotice from '../components/animals/ClinicVisitNotice'
+import { matchesAnimalId } from '../utils/animalId'
 import React, { useState, useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
@@ -344,6 +345,7 @@ const Animals: React.FC = () => {
 
   return (
     <div className="module-page">
+      <ClinicVisitNotice />
       <div className="module-header">
         <div>
           <h1>{isFarmer ? '🐄' : '🐾'} {isVet ? (vetView === 'my-pets' ? t('animals.pageTitles.petOwner') : t('animals.pageTitles.vet')) : isAdmin ? t('animals.pageTitles.admin') : isFarmer ? t('animals.pageTitles.farmer') : t('animals.pageTitles.petOwner')}</h1>

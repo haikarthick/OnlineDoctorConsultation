@@ -362,7 +362,17 @@
     },
     "noAnimalsFound": "No animals found",
     "noHospitals": "No hospitals assigned",
-    "noHospitalsDesc": "You are not assigned to any hospital in this network yet"
+    "noHospitalsDesc": "You are not assigned to any hospital in this network yet",
+    "desk": {
+      "title": "Already registered on waytovet?",
+      "hint": "Search by the full mobile number, animal ID, ear tag or microchip.",
+      "label": "Number to search",
+      "search": "Find",
+      "none": "No animal found with that number. Register it as new below.",
+      "owner": "Owner: {{name}}",
+      "checkIn": "Check in",
+      "failed": "That did not work. Please try again."
+    }
   },
   "hospitalStaff": {
     "validatingInvite": "Validating your invite...",

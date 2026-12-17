@@ -277,6 +277,18 @@ export const hospitalApi = {
     const response = await sharedClient.post(`/hospitals/${hospitalId}/register-walkin`, data)
     return response.data
   },
+  async deskLookup(hospitalId: string, q: string) {
+    const response = await sharedClient.get(`/hospitals/${hospitalId}/desk/lookup`, { params: { q } })
+    return response.data
+  },
+  async deskCheckIn(hospitalId: string, ticket: string) {
+    const response = await sharedClient.post(`/hospitals/${hospitalId}/desk/check-in`, { ticket })
+    return response.data
+  },
+  async refuseClinicVisit(animalId: string, hospitalId: string) {
+    const response = await sharedClient.post(`/animals/${animalId}/clinic-visits/${hospitalId}/refuse`, {})
+    return response.data
+  },
   async acceptEnrollment(contextId: string, consentScope?: string) {
     const response = await sharedClient.post(`/hospital-networks/enrollments/${contextId}/accept`, { consentScope })
     return response.data

@@ -8321,6 +8321,32 @@ async function http(method, url, body, token, extra) {
           check(offered.status === 409 && offered.json?.error?.code === 'AU_DESK_EMAIL' && !JSON.stringify(offered.json).includes(`vpry-desk-${stamp}@`), `VPR-048: sign-up after the clinic added the email: ${brief(offered)}`);
           const links = Number(rows(`SELECT COUNT(*) AS n FROM ${S}.password_reset_tokens WHERE user_id = '${first.json?.data?.ownerId}' AND used_at IS NULL`)[0]?.n);
           check(links === 1, `VPR-048: expected one set-password link for the desk account, found ${links}`);
+          // VPR-040..043: an animal already on the platform is found by one exact number, checked in, and the owner can say no
+          const own = await http('POST', `${apiBase}/animals`, { name: `VpryDesk${stamp}`, species: 'Dog', gender: 'female' }, petOwner.token);
+          const ownId = own.json?.data?.id, ownUid = own.json?.data?.uniqueId;
+          const deskUrl = `${apiBase}/hospitals/${H}/desk`;
+          const byName = await http('GET', `${deskUrl}/lookup?q=VpryDesk${stamp}`, null, ownerVet.token);
+          check(byName.status === 400 && byName.json?.error?.code === 'DESK_EXACT', `VPR-040: a name alone searched: ${brief(byName)}`);
+          const outsider = await http('GET', `${deskUrl}/lookup?q=${ownUid}`, null, otherVet.token);
+          check(outsider.status === 403, `VPR-040: a vet outside the clinic searched its desk: ${brief(outsider)}`);
+          const found = await http('GET', `${deskUrl}/lookup?q=${encodeURIComponent(String(ownUid).replace('-', ' '))}`, null, ownerVet.token);
+          const card = found.json?.data?.[0];
+          check(found.status === 200 && card?.name === `VpryDesk${stamp}` && !card.id && !card.ownerPhone && !!card.ticket, `VPR-041: match card: ${brief(found)}`);
+          const before = await http('GET', `${apiBase}/animals/${ownId}`, null, ownerVet.token);
+          check(before.status >= 400, `VPR-042: the clinic saw the animal before check-in: ${brief(before)}`);
+          const forged = await http('POST', `${deskUrl}/check-in`, { ticket: `${card?.ticket}x` }, ownerVet.token);
+          check(forged.status === 400, `VPR-042: a changed ticket checked an animal in: ${brief(forged)}`);
+          const inNow = await http('POST', `${deskUrl}/check-in`, { ticket: card?.ticket }, ownerVet.token);
+          const after = await http('GET', `${apiBase}/animals/${ownId}`, null, ownerVet.token);
+          check(inNow.status === 200 && after.status === 200, `VPR-042: check-in did not open the record: ${brief(inNow)} / ${brief(after)}`);
+          const notMine = await http('POST', `${apiBase}/animals/${ownId}/clinic-visits/${H}/refuse`, {}, stranger.token);
+          check(notMine.status >= 400, `VPR-043: a stranger turned down the visit: ${brief(notMine)}`);
+          const no = await http('POST', `${apiBase}/animals/${ownId}/clinic-visits/${H}/refuse`, {}, petOwner.token);
+          const closed = await http('GET', `${apiBase}/animals/${ownId}`, null, ownerVet.token);
+          check(no.status === 200 && closed.status >= 400, `VPR-043: 'not me' did not close the clinic's access: ${brief(no)} / ${brief(closed)}`);
+          const retry = await http('POST', `${deskUrl}/check-in`, { ticket: card?.ticket }, ownerVet.token);
+          check(retry.status === 403 && retry.json?.error?.code === 'DESK_OWNER_REFUSED', `VPR-043: the clinic checked it in again after 'not me': ${brief(retry)}`);
+
           const homeName = `VpryHome${stamp}`;
           const an = await http('POST', `${apiBase}/animals`, { name: homeName, species: 'Dog', gender: 'female' }, petOwner.token);
           const homeId = an.json?.data?.id;

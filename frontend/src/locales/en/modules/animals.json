@@ -210,6 +210,13 @@
       "IMPORT_GENDER": "{{label}}: \"gender\" must be male, female or unknown (found \"{{value}}\").",
       "IMPORT_STATUS": "{{label}}: \"breedingStatus\" must be not_bred, bred, pregnant or not_pregnant (found \"{{value}}\").",
       "IMPORT_NOT_SAVED": "{{label}}: not saved. Check this row and import it again."
+    },
+    "clinicVisit": {
+      "question": "A clinic checked in one of your animals. Was this you or your family?",
+      "yes": "Yes, it was us",
+      "no": "No, we did not go",
+      "done": "Done. That clinic can no longer see the records.",
+      "failed": "That did not work. Please try again."
     }
   },
   "animalGroups": {
