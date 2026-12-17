@@ -8469,6 +8469,17 @@ async function http(method, url, body, token, extra) {
             await http('DELETE', `${apiBase}/vet-hospitals/${H}/doctors/${otherVet.id}`, null, ownerVet.token);
             check(added.status === 403 && added.json?.error?.code === 'HSP_TEAM_OWNER_ONLY' && rowsNow === 0, `VPR-204: a doctor adding staff: ${brief(added)}, ${rowsNow} row(s)`);
           }
+          // VPR-204: a receptionist at a standalone clinic runs the desk and never reads or writes clinical work
+          {
+            const desk = await signUp('frontdesk', 'pet_owner', 'hospital_staff');
+            const hired = await http('POST', `${apiBase}/hospitals/${H}/staff`, { userId: desk.id, position: 'receptionist' }, ownerVet.token);
+            const queue = await http('GET', `${apiBase}/hospitals/${H}/queue`, null, desk.token);
+            const cases = await http('GET', `${apiBase}/hospitals/${H}/workflow/cases`, null, desk.token);
+            const ward = await http('GET', `${apiBase}/hospitals/${H}/inpatient`, null, desk.token);
+            const vets = await http('GET', `${apiBase}/hospitals/${H}/workflow/cases`, null, ownerVet.token);
+            check(hired.status < 300 && queue.status === 200 && cases.json?.error?.code === 'HSP_CLINIC_VETS_ONLY' && ward.status === 403 && vets.status === 200, `VPR-204: receptionist: added ${brief(hired)}, queue ${queue.status}, cases ${brief(cases)}, ward ${ward.status}; owner cases ${vets.status}`);
+            sql(`UPDATE staff_positions SET is_active = false WHERE hospital_id = '${H}' AND user_id = '${desk.id}';`);
+          }
           // VPR-030: the owner sees who can open the animal, ends a clinic visit early, and a stranger learns nothing
           {
             const own = await http('POST', `${apiBase}/animals`, { name: `VprySee${stamp}`, species: 'Dog', gender: 'female' }, petOwner.token);

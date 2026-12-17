@@ -298,10 +298,12 @@ router.post('/hospitals/:hospitalId/queue/check-in', authMiddleware, asyncHandle
 }));
 router.patch('/queue/:id/triage', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   if (!await checkResourceNetworkAccess(req, res, 'appointment_queue')) return;
+  if (!await mayDoClinical(req, res, '(SELECT hospital_id FROM appointment_queue WHERE id = $1)', req.params.id, true)) return;
   return StaffWorkflowController.triagePatient(req, res);
 }));
 router.patch('/queue/:id/status', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   if (!await checkResourceNetworkAccess(req, res, 'appointment_queue')) return;
+  if (req.body?.status !== 'no_show' && !await mayDoClinical(req, res, '(SELECT hospital_id FROM appointment_queue WHERE id = $1)', req.params.id, req.body?.status === 'in_triage')) return;
   return StaffWorkflowController.updateQueueStatus(req, res);
 }));
 router.get('/hospitals/:hospitalId/queue/stats', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
@@ -311,36 +313,44 @@ router.get('/hospitals/:hospitalId/queue/stats', authMiddleware, asyncHandler(as
 // Clinical Workflow
 router.get('/hospitals/:hospitalId/workflow/dashboard', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   if (!await checkInpatientNetworkAccess(req, res)) return;
+  if (!await mayDoClinical(req, res, '$1', req.params.hospitalId)) return;
   return StaffWorkflowController.getWorkflowDashboard(req, res);
 }));
 router.get('/hospitals/:hospitalId/workflow/cases', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   if (!await checkInpatientNetworkAccess(req, res)) return;
+  if (!await mayDoClinical(req, res, '$1', req.params.hospitalId)) return;
   return StaffWorkflowController.listWorkflowCases(req, res);
 }));
 router.post('/hospitals/:hospitalId/workflow/cases', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   if (!await checkInpatientNetworkAccess(req, res)) return;
+  if (!await mayDoClinical(req, res, '$1', req.params.hospitalId)) return;
   return StaffWorkflowController.createWorkflowCase(req, res);
 }));
 router.get('/workflow/cases/:id', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   if (!await checkResourceNetworkAccess(req, res, 'workflow_cases')) return;
+  if (!await mayDoClinical(req, res, '(SELECT hospital_id FROM workflow_cases WHERE id = $1)', req.params.id)) return;
   return StaffWorkflowController.getWorkflowCaseDetail(req, res);
 }));
 router.put('/workflow/cases/:id', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   if (!await checkResourceNetworkAccess(req, res, 'workflow_cases')) return;
+  if (!await mayDoClinical(req, res, '(SELECT hospital_id FROM workflow_cases WHERE id = $1)', req.params.id)) return;
   return StaffWorkflowController.updateWorkflowCase(req, res);
 }));
 router.patch('/workflow/cases/:id/transition', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   if (!await checkResourceNetworkAccess(req, res, 'workflow_cases')) return;
+  if (!await mayDoClinical(req, res, '(SELECT hospital_id FROM workflow_cases WHERE id = $1)', req.params.id)) return;
   return StaffWorkflowController.transitionWorkflowStage(req, res);
 }));
 // Referrals
 router.get('/vets/search', authMiddleware, asyncHandler((req: Request, res: Response) => StaffWorkflowController.searchVets(req, res)));
 router.get('/hospitals/:hospitalId/referrals', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   if (!await checkInpatientNetworkAccess(req, res)) return;
+  if (!await mayDoClinical(req, res, '$1', req.params.hospitalId)) return;
   return StaffWorkflowController.listReferrals(req, res);
 }));
 router.post('/hospitals/:hospitalId/referrals', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   if (!await checkInpatientNetworkAccess(req, res)) return;
+  if (!await mayDoClinical(req, res, '$1', req.params.hospitalId)) return;
   return StaffWorkflowController.createReferral(req, res);
 }));
 router.patch('/referrals/:id/status', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
@@ -380,6 +390,27 @@ async function ownerChangesStandaloneTeam(req: Request, res: Response, hospitalS
   if (!refused.rows.length) return true;
   const message = 'Only the owner of this clinic can add, change or remove its staff, so nothing was changed. Ask the clinic owner to do it.';
   res.status(403).json({ success: false, message, error: { message, code: 'HSP_TEAM_OWNER_ONLY' } });
+  return false;
+}
+
+/**
+ * Clinical work at a clinic outside any network belongs to its vets (the owner and its doctors); a nurse on its staff may
+ * also triage, record vitals and see the ward. Any other position, and any position added later, is refused. Front-desk
+ * work (finding a patient, check-in, the queue, "did not come") stays open to the whole team. Network hospitals keep
+ * their own rules, unchanged.
+ */
+async function mayDoClinical(req: Request, res: Response, hospitalSql: string, id: string, nurseToo = false): Promise<boolean> {
+  if ((req as any).userRole === 'admin') return true;
+  const refused = await database.query(
+    `SELECT 1 FROM vet_hospitals h WHERE h.id = ${hospitalSql} AND h.branch_network_id IS NULL
+        AND NOT EXISTS (SELECT 1 FROM hospital_network_hospitals j WHERE j.hospital_id = h.id AND j.is_active = true)
+        AND h.owner_id IS DISTINCT FROM $2
+        AND NOT EXISTS (SELECT 1 FROM hospital_doctors d WHERE d.hospital_id = h.id AND d.doctor_id = $2 AND d.is_active = true)
+        AND NOT ($3::boolean AND EXISTS (SELECT 1 FROM staff_positions s WHERE s.hospital_id = h.id AND s.user_id = $2 AND s.is_active = true AND s.position = 'nurse'))`,
+    [id, (req as any).userId, nurseToo]);
+  if (!refused.rows.length) return true;
+  const message = 'This is for the clinic\'s vets, so nothing was shown or changed. Ask a vet at the clinic to do it.';
+  res.status(403).json({ success: false, message, error: { message, code: 'HSP_CLINIC_VETS_ONLY' } });
   return false;
 }
 
@@ -441,29 +472,35 @@ async function checkResourceNetworkAccess(req: Request, res: Response, table: st
 
 router.get('/hospitals/:hospitalId/inpatient/dashboard', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   if (!await checkInpatientNetworkAccess(req, res)) return;
+  if (!await mayDoClinical(req, res, '$1', req.params.hospitalId, true)) return;
   return StaffWorkflowController.getInpatientDashboard(req, res);
 }));
 router.get('/hospitals/:hospitalId/inpatient', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   if (!await checkInpatientNetworkAccess(req, res)) return;
+  if (!await mayDoClinical(req, res, '$1', req.params.hospitalId, true)) return;
   return StaffWorkflowController.listInpatients(req, res);
 }));
 router.post('/hospitals/:hospitalId/inpatient/admit', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   res.on('finish', () => { if (res.statusCode < 300) { emitRoleRefresh('veterinarian', 'inpatients'); emitRoleRefresh('hospital_staff', 'inpatients') } })
   if (!await checkInpatientNetworkAccess(req, res)) return;
+  if (!await mayDoClinical(req, res, '$1', req.params.hospitalId)) return;
   return StaffWorkflowController.admitPatient(req, res);
 }));
 router.patch('/inpatient/:id/status', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   res.on('finish', () => { if (res.statusCode < 300) { emitRoleRefresh('veterinarian', 'inpatients'); emitRoleRefresh('hospital_staff', 'inpatients') } })
   if (!await checkResourceNetworkAccess(req, res, 'inpatient_admissions')) return;
+  if (!await mayDoClinical(req, res, '(SELECT hospital_id FROM inpatient_admissions WHERE id = $1)', req.params.id)) return;
   return StaffWorkflowController.updateInpatientStatus(req, res)
 }));
 router.post('/inpatient/:id/vitals', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   if (!await checkResourceNetworkAccess(req, res, 'inpatient_admissions')) return;
+  if (!await mayDoClinical(req, res, '(SELECT hospital_id FROM inpatient_admissions WHERE id = $1)', req.params.id, true)) return;
   return StaffWorkflowController.addVitalsLog(req, res);
 }));
 router.put('/inpatient/:id', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   res.on('finish', () => { if (res.statusCode < 300) { emitRoleRefresh('veterinarian', 'inpatients'); emitRoleRefresh('hospital_staff', 'inpatients') } })
   if (!await checkResourceNetworkAccess(req, res, 'inpatient_admissions')) return;
+  if (!await mayDoClinical(req, res, '(SELECT hospital_id FROM inpatient_admissions WHERE id = $1)', req.params.id)) return;
   await StaffWorkflowController.updateInpatientDetails(req, res)
 }));
 router.get('/animals/:animalId/hospital-visits', authMiddleware, requireAnimalAccess('params:animalId', 'hospital_visits'), requireAnimal('params:animalId'), asyncHandler((req: Request, res: Response) => StaffWorkflowController.getAnimalHospitalVisits(req, res)));
