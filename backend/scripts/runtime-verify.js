@@ -8461,6 +8461,14 @@ async function http(method, url, body, token, extra) {
             const all = Number(rows(`SELECT COUNT(*) AS n FROM ${S}.bookings`)[0]?.n);
             check(all > 0 && theirs.status === 200 && theirs.json?.data?.total === 0, `H15: a groomer with no booking lists ${theirs.json?.data?.total} of ${all}: ${brief(theirs)}`);
           }
+          // VPR-204: only the clinic owner changes the team; a doctor working there is refused and nothing is written
+          {
+            await http('POST', `${apiBase}/vet-hospitals/${H}/doctors`, { doctorId: otherVet.id, hospitalRole: 'staff' }, ownerVet.token);
+            const added = await http('POST', `${apiBase}/hospitals/${H}/staff`, { userId: petOwner.id, position: 'receptionist' }, otherVet.token);
+            const rowsNow = Number(rows(`SELECT COUNT(*) AS n FROM ${S}.staff_positions WHERE hospital_id = '${H}' AND user_id = '${petOwner.id}'`)[0]?.n);
+            await http('DELETE', `${apiBase}/vet-hospitals/${H}/doctors/${otherVet.id}`, null, ownerVet.token);
+            check(added.status === 403 && added.json?.error?.code === 'HSP_TEAM_OWNER_ONLY' && rowsNow === 0, `VPR-204: a doctor adding staff: ${brief(added)}, ${rowsNow} row(s)`);
+          }
           // VPR-030: the owner sees who can open the animal, ends a clinic visit early, and a stranger learns nothing
           {
             const own = await http('POST', `${apiBase}/animals`, { name: `VprySee${stamp}`, species: 'Dog', gender: 'female' }, petOwner.token);

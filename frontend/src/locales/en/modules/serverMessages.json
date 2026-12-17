@@ -695,6 +695,7 @@
     "NOTIF_RECHECK_TITLE": "Recheck due tomorrow for {{name}}",
     "NOTIF_RECHECK_BODY": "Dr {{vet}} asked to see {{name}} again on {{date}}. Book an appointment if you have not yet.",
     "AN_ACCESS_LIST_OWNER_ONLY": "Only the owner of this animal or their farm team can see who has access to it.",
-    "AN_STOP_NO_VISIT": "This clinic no longer has access from a visit, so there is nothing to stop. Close this view and open it again."
+    "AN_STOP_NO_VISIT": "This clinic no longer has access from a visit, so there is nothing to stop. Close this view and open it again.",
+    "HSP_TEAM_OWNER_ONLY": "Only the owner of this clinic can add, change or remove its staff, so nothing was changed. Ask the clinic owner to do it."
   }
 }

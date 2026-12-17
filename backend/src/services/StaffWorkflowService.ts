@@ -293,10 +293,10 @@ class StaffWorkflowService {
           ].filter(Boolean).join('\n');
           await database.query(`
             INSERT INTO medical_records (id, user_id, animal_id, veterinarian_id, record_type, title, content, created_at)
-            VALUES ($1, $2, $3, $4, 'follow_up', $5, $6, NOW())
+            VALUES ($1, $2, $3, COALESCE((SELECT id FROM users WHERE id = $4::uuid AND role = 'veterinarian'), (SELECT id FROM users WHERE id = $7::uuid AND role = 'veterinarian')), 'follow_up', $5, $6, NOW())
           `, [uuidv4(), qe.owner_id || userId, qe.animal_id, userId,
               `Hospital Visit: ${qe.hospital_name || 'Walk-in Queue'}`,
-              contentParts || 'Hospital queue visit discharge']);
+              contentParts || 'Hospital queue visit discharge', qe.assigned_vet_id || null]);
           logger.info('Medical record auto-created from queue discharge', { queueId, animalId: qe.animal_id });
         } catch (err: any) {
           logger.warn('Failed to auto-create medical record on queue discharge', { queueId, error: err.message });
@@ -321,9 +321,9 @@ class StaffWorkflowService {
             await database.query(`
               INSERT INTO workflow_cases (id, queue_entry_id, hospital_id, animal_id, owner_id,
                 assigned_vet_id, priority, chief_complaint, current_stage, status)
-              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'examination', 'active')
+              VALUES ($1, $2, $3, $4, $5, COALESCE((SELECT id FROM users WHERE id = $6::uuid AND role = 'veterinarian'), (SELECT id FROM users WHERE id = $9::uuid AND role = 'veterinarian')), $7, $8, 'examination', 'active')
             `, [caseId, queueId, qe.hospital_id, qe.animal_id || null, qe.owner_id || null,
-                userId, qe.priority || 'normal', qe.reason || null]);
+                userId, qe.priority || 'normal', qe.reason || null, qe.assigned_vet_id || null]);
             await database.query(`
               INSERT INTO workflow_transitions (id, case_id, from_stage, to_stage, transitioned_by, notes)
               VALUES ($1, $2, 'triage', 'examination', $3, 'Auto-created from queue entry')
@@ -458,10 +458,10 @@ class StaffWorkflowService {
         ].filter(Boolean).join('\n');
         await database.query(`
           INSERT INTO medical_records (id, user_id, animal_id, veterinarian_id, record_type, title, content, created_at)
-          VALUES ($1, $2, $3, $4, 'follow_up', $5, $6, NOW())
-        `, [uuidv4(), c.owner_id || userId, c.animal_id, c.assigned_vet_id || userId,
+          VALUES ($1, $2, $3, COALESCE((SELECT id FROM users WHERE id = $4::uuid AND role = 'veterinarian'), (SELECT id FROM users WHERE id = $7::uuid AND role = 'veterinarian')), 'follow_up', $5, $6, NOW())
+        `, [uuidv4(), c.owner_id || userId, c.animal_id, c.assigned_vet_id || null,
             `Workflow Discharge: ${c.chief_complaint || 'Clinical case'}`,
-            contentParts || 'Clinical workflow discharge']);
+            contentParts || 'Clinical workflow discharge', userId || null]);
         logger.info('Medical record auto-created from workflow discharge', { caseId, animalId: c.animal_id });
       } catch (err: any) {
         logger.warn('Failed to auto-create medical record on discharge', { caseId, error: err.message });
@@ -725,10 +725,10 @@ class StaffWorkflowService {
         ].filter(Boolean).join('\n');
         await database.query(`
           INSERT INTO medical_records (id, user_id, animal_id, veterinarian_id, record_type, title, content, created_at)
-          VALUES ($1, $2, $3, $4, 'other', $5, $6, NOW())
-        `, [uuidv4(), admission.owner_id || userId, admission.animal_id, userId || admission.admitted_by,
+          VALUES ($1, $2, $3, COALESCE((SELECT id FROM users WHERE id = $4::uuid AND role = 'veterinarian'), (SELECT id FROM users WHERE id = $7::uuid AND role = 'veterinarian')), 'other', $5, $6, NOW())
+        `, [uuidv4(), admission.owner_id || userId, admission.animal_id, userId || null,
             `Inpatient Discharge: ${admission.admission_type?.replace(/_/g, ' ') || 'Admission'}`,
-            contentParts || 'Inpatient discharge record']);
+            contentParts || 'Inpatient discharge record', admission.admitted_by || null]);
         logger.info('Medical record auto-created from inpatient discharge', { admissionId, animalId: admission.animal_id });
       } catch (err: any) {
         logger.warn('Failed to auto-create medical record on inpatient discharge', { admissionId, error: err.message });

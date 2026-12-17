@@ -274,14 +274,17 @@ router.get('/hospitals/:hospitalId/staff', authMiddleware, asyncHandler(async (r
 }));
 router.post('/hospitals/:hospitalId/staff', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   if (!await checkInpatientNetworkAccess(req, res)) return;
+  if (!await ownerChangesStandaloneTeam(req, res, '$1', req.params.hospitalId)) return;
   return StaffWorkflowController.addStaffPosition(req, res);
 }));
 router.put('/staff-positions/:id', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   if (!await checkResourceNetworkAccess(req, res, 'staff_positions')) return;
+  if (!await ownerChangesStandaloneTeam(req, res, '(SELECT hospital_id FROM staff_positions WHERE id = $1)', req.params.id)) return;
   return StaffWorkflowController.updateStaffPosition(req, res);
 }));
 router.delete('/staff-positions/:id', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   if (!await checkResourceNetworkAccess(req, res, 'staff_positions')) return;
+  if (!await ownerChangesStandaloneTeam(req, res, '(SELECT hospital_id FROM staff_positions WHERE id = $1)', req.params.id)) return;
   return StaffWorkflowController.removeStaffPosition(req, res);
 }));
 // Appointment Queue
@@ -360,6 +363,23 @@ async function standaloneHospitalPeople(hospitalId: string, userId: string, res:
   if (mine.rows.length) return true;
   const message = 'This belongs to a hospital you do not work for, so nothing was shown or changed. Ask the hospital to add you to its team.';
   res.status(403).json({ success: false, message, error: { message, code: 'HOSPITAL_NOT_YOURS' } });
+  return false;
+}
+
+/**
+ * Changing the team of a clinic outside any network is its owner's decision (or the platform admin's): without this any
+ * doctor or staff member could add, change or remove anyone. Network hospitals keep their own rule, unchanged.
+ */
+async function ownerChangesStandaloneTeam(req: Request, res: Response, hospitalSql: string, id: string): Promise<boolean> {
+  if ((req as any).userRole === 'admin') return true;
+  const refused = await database.query(
+    `SELECT 1 FROM vet_hospitals h WHERE h.id = ${hospitalSql} AND h.owner_id IS DISTINCT FROM $2
+        AND h.branch_network_id IS NULL
+        AND NOT EXISTS (SELECT 1 FROM hospital_network_hospitals j WHERE j.hospital_id = h.id AND j.is_active = true)`,
+    [id, (req as any).userId]);
+  if (!refused.rows.length) return true;
+  const message = 'Only the owner of this clinic can add, change or remove its staff, so nothing was changed. Ask the clinic owner to do it.';
+  res.status(403).json({ success: false, message, error: { message, code: 'HSP_TEAM_OWNER_ONLY' } });
   return false;
 }
 
