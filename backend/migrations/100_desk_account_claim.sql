@@ -9,6 +9,10 @@ WITH first_run AS (
 )
 UPDATE users u SET desk_unclaimed = true
  WHERE EXISTS (SELECT 1 FROM first_run) AND u.email LIKE 'walkin-%@placeholder.local' AND u.desk_unclaimed = false;
+-- Desk accounts made before the clinic was recorded on them.
+UPDATE users u SET desk_hospital_id = (SELECT hp.hospital_id FROM animals a JOIN hospital_patients hp ON hp.animal_id = a.id
+                                        WHERE a.owner_id = u.id AND hp.source = 'walk_in' ORDER BY hp.created_at LIMIT 1)
+ WHERE u.desk_unclaimed = true AND u.desk_hospital_id IS NULL;
 INSERT INTO system_settings (key, value, category, description) VALUES
   ('sms.template.account_claim.id',   '', 'sms', 'DLT-approved template / MSG91 flow id for the message that lets a walk-in family set their password.'),
   ('sms.template.account_claim.text', 'Your animals are registered on WayToVet. Set your password: {link}', 'sms', 'Message text (Twilio) - must match the DLT-approved template. Variable: {link}.')

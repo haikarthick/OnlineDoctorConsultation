@@ -55,7 +55,7 @@ router.post('/admin/users/:id/reset-password', authMiddleware, roleMiddleware(['
   }
 
   await database.query(
-    `UPDATE users SET password_hash = $1, updated_at = NOW() WHERE id = $2`,
+    `UPDATE users SET password_hash = $1, desk_unclaimed = false, updated_at = NOW() WHERE id = $2`, // support handed a desk family its password (VPR-048)
     [hashedPassword, req.params.id]
   );
 

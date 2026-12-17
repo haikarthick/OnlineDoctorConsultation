@@ -8321,6 +8321,15 @@ async function http(method, url, body, token, extra) {
           const acct = rows(`SELECT email FROM ${S}.users WHERE id = '${first.json?.data?.ownerId}'`)[0]?.email || '';
           const links = Number(rows(`SELECT COUNT(*) AS n FROM ${S}.password_reset_tokens WHERE user_id = '${first.json?.data?.ownerId}'`)[0]?.n);
           check(acct.endsWith('@placeholder.local') && links === 0, `VPR-002: the desk put an email on a family's account or sent a link: ${acct}, ${links} link(s)`);
+          // a typed number never reaches into another person's account, and the clinic's own record is found again
+          const holderPhone = rows(`SELECT phone FROM ${S}.users WHERE id = '${petOwner.id}'`)[0]?.phone;
+          if (holderPhone) {
+            const probe = { patientName: 'Someone', patientPhone: holderPhone, animalName: `VpryProbe${stamp}`, animalSpecies: 'Goat' };
+            const p1 = await http('POST', `${apiBase}/hospitals/${H}/register-walkin`, probe, ownerVet.token);
+            const p2 = await http('POST', `${apiBase}/hospitals/${H}/register-walkin`, probe, ownerVet.token);
+            check(p1.status === 200 && p1.json?.data?.ownerId !== petOwner.id, `VPR-002: a typed number attached an animal to another person's account: ${brief(p1)}`);
+            check(p2.json?.data?.ownerId === p1.json?.data?.ownerId && p2.json?.data?.animalId === p1.json?.data?.animalId, `VPR-003: a repeat visit made a second record: ${brief(p1)} / ${brief(p2)}`);
+          }
           const withMail = await http('POST', `${apiBase}/hospitals/${H}/register-walkin`, { ...famAnimal, patientPhone: `9${String(seq++).padStart(9, '0')}`, animalName: `VpryMail${stamp}`, patientEmail: `vpry-first-${stamp}@example.com` }, ownerVet.token);
           const mailLinks = Number(rows(`SELECT COUNT(*) AS n FROM ${S}.password_reset_tokens WHERE user_id = '${withMail.json?.data?.ownerId}' AND used_at IS NULL`)[0]?.n);
           check(withMail.status === 200 && mailLinks <= 1, `VPR-048: registration with an email: ${brief(withMail)}`);

@@ -1155,8 +1155,6 @@ export class VetHospitalService {
       }
       // The same family back at this clinic is not registered twice (VPR-003).
       if (!ownerId) ownerId = await DeskAccountService.findAtClinic(data.hospitalId, data.patientPhone);
-      // A family that already has an account is not given a second one; a new animal joins theirs and they are told.
-      if (!ownerId) ownerId = await DeskAccountService.familyByPhone(data.patientPhone);
 
       if (!ownerId) {
         const crypto = await import('crypto');

@@ -76,28 +76,22 @@ class DeskAccountService {
     if (sent.channel === 'failed') {
       throw new ConflictError('A clinic already registered your animals. We could not send the email with your set-password link just now. Please try again in a few minutes.', undefined, 'AU_DESK_SEND_FAILED');
     }
-    throw new ConflictError('A clinic already registered your animals with this mobile number. Contact support with this number; once we have confirmed it is you, we will send you a link to set your password.', undefined, 'AU_DESK_NO_CHANNEL');
+    throw new ConflictError('A clinic already registered your animals with this mobile number. Contact support with this number; once we have confirmed it is you, we will give you a password to sign in.', undefined, 'AU_DESK_NO_CHANNEL');
   }
 
   /**
    * The family back at the SAME clinic: the account THIS clinic's own desk made for this number, if still unclaimed.
-   * Nothing on the account is ever changed from the desk - an email typed later could be anyone's, and a set-password
-   * link sent to it would hand over the family's records.
+   * Matched on the number as written (last ten digits), because another account may hold the sign-in copy of it.
+   * Nothing on the account is changed from the desk, and no other account is ever matched by a typed number: phone
+   * numbers are not verified, so that could show a stranger's details to a clinic, or records to a stranger.
    */
   async findAtClinic(hospitalId: string, phone?: string | null): Promise<string | null> {
-    const e164 = normalizePhone(phone || '');
-    if (!e164) return null;
+    const digits = String(phone || '').replace(/\D/g, '').slice(-10);
+    if (digits.length < 10) return null;
     const found = await database.query(
-      `SELECT id FROM users WHERE desk_unclaimed = true AND desk_hospital_id = $1 AND phone_e164 = $2`, [hospitalId, e164]);
-    return found?.rows?.[0]?.id ?? null;
-  }
-
-  /** The family account that signs in with this number, if there is one. */
-  async familyByPhone(phone?: string | null): Promise<string | null> {
-    const e164 = normalizePhone(phone || '');
-    if (!e164) return null;
-    const found = await database.query(
-      `SELECT id FROM users WHERE phone_e164 = $1 AND desk_unclaimed = false AND is_active = true AND role IN ('pet_owner', 'farmer')`, [e164]);
+      `SELECT id FROM users WHERE desk_unclaimed = true AND desk_hospital_id = $1
+          AND right(regexp_replace(COALESCE(phone, ''), '\\D', '', 'g'), 10) = $2
+        ORDER BY created_at LIMIT 1`, [hospitalId, digits]);
     return found?.rows?.[0]?.id ?? null;
   }
 }

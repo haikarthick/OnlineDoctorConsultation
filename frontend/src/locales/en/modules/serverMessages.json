@@ -251,7 +251,7 @@
     "DESK_OWNER_REFUSED": "The owner said they did not visit this clinic. Ask them to book an appointment or share the animal in the app.",
     "DESK_NO_VISIT": "There is no clinic visit of yours to turn down here. It may already be closed.",
     "AU_DESK_SMS": "A clinic already registered your animals. We have sent a text message to {{to}}. Open its link to set your password, then sign in.",
-    "AU_DESK_NO_CHANNEL": "A clinic already registered your animals with this mobile number. Contact support with this number; once we have confirmed it is you, we will send you a link to set your password.",
+    "AU_DESK_NO_CHANNEL": "A clinic already registered your animals with this mobile number. Contact support with this number; once we have confirmed it is you, we will give you a password to sign in.",
     "AU_EMAIL_TAKEN": "That email is already registered. Sign in with it, or use a different email.",
     "AU_ENTER_LOGIN": "Enter your email or mobile number, and your password.",
     "AU_PHONE_TAKEN": "That mobile number is already registered. Sign in with it, or use a different number.",
