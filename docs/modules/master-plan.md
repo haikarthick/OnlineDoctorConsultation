@@ -156,3 +156,4 @@ Every screen and journey works without these. Reopen one only on the owner's wor
 - 2026-12-17: reminders slice (VPR-095/096, parts of 057, 029, 032, 020). Next: VPR-022 one place for clinic details, then 030, 034-036, 038.
 - 2026-12-17: reminders CI green and deployed; VPR-022 name and address done (migration 106). Next: VPR-030, 034-036, 038.
 - 2026-12-17: VPR-030 "Who can see this animal" built. Next: VPR-034-036 practice invites and roles, 038, then independent audit of 095/096/022/030.
+- 2026-12-17: independent audit of reminders, clinic record and access view: fixes in (migration 107). Next: VPR-034-036 practice invites and roles.

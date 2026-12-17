@@ -459,6 +459,7 @@ class VaccineScheduleService {
        JOIN vaccine_protocols vp ON vp.id = vs.protocol_id
        WHERE vs.status IN ('pending','overdue')
          AND vs.due_date <= app_today() + 7
+         AND COALESCE(a.status, '') <> 'deceased'
          AND (vs.reminder_sent = false OR vs.status = 'overdue')
          AND NOT ($1::boolean AND ${FARM_REMINDER_COVERS})
          AND NOT EXISTS (SELECT 1 FROM vaccination_records r WHERE r.animal_id = vs.animal_id AND r.entered_by_mistake_at IS NULL
@@ -531,6 +532,7 @@ class VaccineScheduleService {
          FROM vaccination_records v
          JOIN animals a ON a.id = v.animal_id
         WHERE v.next_due_date = app_today() + 7 AND v.is_valid = true AND v.entered_by_mistake_at IS NULL
+          AND COALESCE(a.status, '') <> 'deceased'
           AND NOT ($1::boolean AND ${FARM_REMINDER_COVERS})
           AND NOT EXISTS (SELECT 1 FROM vaccine_schedule vs JOIN vaccine_protocols p ON p.id = vs.protocol_id
                            WHERE vs.animal_id = v.animal_id AND vs.status IN ('pending', 'overdue')

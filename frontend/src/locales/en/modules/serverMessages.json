@@ -689,11 +689,12 @@
     "DESK_EMAIL_IN_USE": "This email already has a waytovet account. Find the family under \"Already registered\" with their mobile number, animal ID or ear tag, or register without the email.",
     "DESK_NO_PAST_RECORDS": "Your clinic has not written any record for this animal, so there is nothing to show here.",
     "NOTIF_APPT_TOMORROW_TITLE": "Appointment tomorrow at {{time}}",
-    "NOTIF_APPT_TOMORROW_BODY": "{{name}} - appointment with Dr {{vet}} tomorrow, {{date}}, at {{time}}. If you cannot come, reschedule or cancel it in My Consultations.",
+    "NOTIF_APPT_TOMORROW_BODY": "{{name}}appointment with Dr {{vet}} tomorrow, {{date}}, at {{time}}. If you cannot come, reschedule or cancel it in My Consultations.",
     "NOTIF_APPT_SOON_TITLE": "Appointment today at {{time}}",
-    "NOTIF_APPT_SOON_BODY": "{{name}} - appointment with Dr {{vet}} today at {{time}}.",
+    "NOTIF_APPT_SOON_BODY": "{{name}}appointment with Dr {{vet}} today at {{time}}.",
     "NOTIF_RECHECK_TITLE": "Recheck due tomorrow for {{name}}",
     "NOTIF_RECHECK_BODY": "Dr {{vet}} asked to see {{name}} again on {{date}}. Book an appointment if you have not yet.",
-    "AN_ACCESS_LIST_OWNER_ONLY": "Only the owner of this animal or their farm team can see who has access to it."
+    "AN_ACCESS_LIST_OWNER_ONLY": "Only the owner of this animal or their farm team can see who has access to it.",
+    "AN_STOP_NO_VISIT": "This clinic no longer has access from a visit, so there is nothing to stop. Close this view and open it again."
   }
 }

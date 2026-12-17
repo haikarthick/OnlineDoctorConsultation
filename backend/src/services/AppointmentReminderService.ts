@@ -25,16 +25,26 @@ const APPOINTMENTS = (when: string) => `
      AND COALESCE(a.status, '') <> 'deceased' AND ${when} AND ${notSent('b.pet_owner_id', BOOKING_REF)}
    LIMIT 500`;
 
+// The next-visit date is written on the visit (prescription writer) or on a medical record; either one counts, once.
 const RECHECKS = `
-  SELECT c.id::text AS ref, c.user_id AS "userId", a.name, to_char(c.follow_up_date, 'DD-MM-YYYY') AS date,
-         concat_ws(' ', v.first_name, v.last_name) AS vet
-    FROM consultations c
-    JOIN users v ON v.id = c.veterinarian_id
-    JOIN animals a ON a.id = c.animal_id
-   WHERE c.status = 'completed' AND c.follow_up_date = ${TODAY} + 1 AND COALESCE(a.status, '') <> 'deceased'
-     AND NOT EXISTS (SELECT 1 FROM bookings b WHERE b.animal_id = c.animal_id AND b.veterinarian_id = c.veterinarian_id
+  SELECT d.ref, a.owner_id AS "userId", a.name, to_char(d.due, 'DD-MM-YYYY') AS date, concat_ws(' ', v.first_name, v.last_name) AS vet, d.id
+    FROM (
+      SELECT DISTINCT ON (s.animal_id) s.animal_id, s.vet_id, s.due, s.id, concat_ws(' ', s.animal_id::text, s.due::text) AS ref
+        FROM (
+          SELECT id, animal_id, veterinarian_id AS vet_id, follow_up_date AS due FROM consultations
+           WHERE status = 'completed' AND follow_up_date = ${TODAY} + 1
+          UNION ALL
+          SELECT id, animal_id, veterinarian_id, follow_up_date FROM medical_records
+           WHERE status = 'active' AND is_confidential IS NOT TRUE AND follow_up_date = ${TODAY} + 1
+        ) s
+       ORDER BY s.animal_id, s.id
+    ) d
+    JOIN users v ON v.id = d.vet_id
+    JOIN animals a ON a.id = d.animal_id
+   WHERE COALESCE(a.status, '') <> 'deceased'
+     AND NOT EXISTS (SELECT 1 FROM bookings b WHERE b.animal_id = d.animal_id AND b.veterinarian_id = d.vet_id
                        AND b.status IN ('pending', 'confirmed') AND b.scheduled_date >= ${TODAY})
-     AND ${notSent('c.user_id', 'c.id::text')}
+     AND ${notSent('a.owner_id', 'd.ref')}
    LIMIT 500`;
 
 type Kind = 'day_before' | 'soon' | 'recheck';
@@ -80,7 +90,8 @@ class AppointmentReminderService {
     const due = await database.query(sql, [kind]);
     for (const r of due.rows) {
       const w = WORDS[kind];
-      const params = { name: r.name, time: r.time, date: r.date, vet: r.vet };
+      // the name carries its own separator, so a booking with no animal named reads cleanly
+      const params = { name: kind === 'recheck' || !r.name ? r.name : `${r.name}: `, time: r.time, date: r.date, vet: r.vet };
       try {
         await NotificationService.createNotification(r.userId, 'booking', w.title(r), w.body(r), 'in_app', {
           reminder: kind, ref: r.ref, ...(kind === 'recheck' ? { type: 'recheck' } : { bookingId: r.id }),

@@ -8422,6 +8422,25 @@ async function http(method, url, body, token, extra) {
           // VPR-022: a vet with their own practice is described by it, wherever the clinic name is shown
           const clinic = rolledBack('', `SELECT COUNT(*) FROM vet_profiles p JOIN vet_hospitals h ON h.owner_id = p.user_id AND h.id = '${H}' WHERE p.user_id = '${ownerVet.id}' AND vet_clinic_name(p.user_id, p.clinic_name) = h.name`);
           check(clinic.ok && clinic.json === 1, `VPR-022: the clinic shown for its owner is not the practice: ${JSON.stringify(clinic)}`);
+          // VPR-022: a profile edit renames the practice it names, and renaming the practice comes back to the profile
+          {
+            const two = rolledBack(`UPDATE vet_hospitals SET name = 'Vpry Renamed ${stamp}' WHERE id = '${H}';`, `SELECT COUNT(*) FROM vet_profiles WHERE user_id = '${ownerVet.id}' AND vet_clinic_name(user_id, clinic_name) = 'Vpry Renamed ${stamp}'`);
+            check(two.ok && two.json === 1, `VPR-022: the clinic name after renaming the practice: ${JSON.stringify(two)}`);
+          }
+          // VPR-096: a next-visit date on a medical record is recalled once, and never for an animal that has died
+          {
+            const made = await http('POST', `${apiBase}/animals`, { name: `VpryCheck${stamp}`, species: 'Dog', gender: 'female' }, petOwner.token);
+            const rid = made.json?.data?.id;
+            sql(`INSERT INTO medical_records (user_id, animal_id, veterinarian_id, record_type, content, follow_up_date) VALUES ('${petOwner.id}', '${rid}', '${ownerVet.id}', 'follow_up', 'x', (NOW() AT TIME ZONE app_timezone())::date + 1);`);
+            const n = () => Number(rows(`SELECT COUNT(*) AS n FROM ${S}.notifications WHERE metadata->>'reminder' = 'recheck' AND metadata->>'ref' LIKE '${rid}%'`)[0]?.n);
+            sql(`UPDATE animals SET status = 'deceased' WHERE id = '${rid}';`);
+            await runJob('services/AppointmentReminderService', 'run');
+            const dead = n();
+            sql(`UPDATE animals SET status = 'active' WHERE id = '${rid}';`);
+            await runJob('services/AppointmentReminderService', 'run');
+            await runJob('services/AppointmentReminderService', 'run');
+            check(dead === 0 && n() === 1, `VPR-096: recheck reminders ${dead} for a dead animal, ${n()} for a live one`);
+          }
           // VPR-030: the owner sees who can open the animal, ends a clinic visit early, and a stranger learns nothing
           {
             const own = await http('POST', `${apiBase}/animals`, { name: `VprySee${stamp}`, species: 'Dog', gender: 'female' }, petOwner.token);

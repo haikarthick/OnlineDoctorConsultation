@@ -220,7 +220,7 @@
     },
     "whoCanSee": {
       "title": "Who can see this animal",
-      "you": "You, and the people below. Nobody else.",
+      "you": "You, and the people below. waytovet support staff can also see it when they need to help you.",
       "farm": "Your farm team:",
       "vets": "Vets with your appointment:",
       "clinic": "Clinic you visited:",

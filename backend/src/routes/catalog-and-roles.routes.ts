@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import PracticeRecordsService from '../services/PracticeRecordsService';
+import logger from '../utils/logger';
 import PracticeService from '../services/PracticeService';
 import WhoCanSeeService from '../services/WhoCanSeeService';
 import { requireAnimal, requireRecordAccess } from '../middleware/recordAccess';
@@ -576,6 +577,9 @@ router.put('/admin/role-change-requests/:id/approve', authMiddleware, roleMiddle
       [authReq.userId, req.params.id]
     );
   });
+  if (rcr.requested_role === 'veterinarian') {
+    await PracticeService.ensureOwn(rcr.uid).catch((err: any) => logger.error('Practice could not be prepared on role change', { userId: rcr.uid, error: err.message }));
+  }
   res.json({ success: true, message: 'Role change approved. User must re-login to receive new permissions.' });
 }));
 

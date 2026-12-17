@@ -6,8 +6,7 @@
 import database from '../utils/database';
 import AnimalAccessService from './AnimalAccessService';
 import { ForbiddenError } from '../utils/errors';
-import { liveBookingSql, grantingConsultationSql } from './vetClientRule';
-import { clinicWalkInVisitSql } from './hospitalPatients';
+import { liveBookingSql, grantingConsultationSql, vetClientSql } from './vetClientRule';
 
 const NAME = `concat_ws(' ', u.first_name, u.last_name)`;
 const WROTE = ['consultations', 'prescriptions', 'medical_records', 'vaccination_records', 'lab_results', 'vet_certificates'];
@@ -25,13 +24,19 @@ class WhoCanSeeService {
          WHERE (b.animal_id = a.id OR (a.group_id IS NOT NULL AND b.group_id = a.group_id)) AND ${liveBookingSql('b')}
         UNION
         SELECT c.veterinarian_id FROM consultations c JOIN animals a ON a.id = $1
-         WHERE (c.animal_id = a.id OR (a.group_id IS NOT NULL AND c.group_id = a.group_id)) AND ${grantingConsultationSql('c')})
+         WHERE (c.animal_id = a.id OR (a.group_id IS NOT NULL AND c.group_id = a.group_id)) AND ${grantingConsultationSql('c')}
+        UNION
+        -- a vet with an appointment for another of this owner's animals can open the owner's list, and so this one
+        SELECT x.id FROM users x JOIN animals a ON a.id = $1
+         WHERE x.role = 'veterinarian' AND ${vetClientSql('x.id', 'a.owner_id')})
       ORDER BY 1`);
 
-    // a clinic is listed while its visit window lets its own doctors open the animal
+    // every clinic that has this animal on its list: its desk keeps finding it until the owner stops it
     const visiting = await q(`
-      SELECT v.id, v.name FROM vet_hospitals v
-       WHERE ${clinicWalkInVisitSql('v.owner_id', '$1').replace('hp.animal_id = $1', 'hp.animal_id = $1 AND hp.hospital_id = v.id')}
+      SELECT v.id, v.name FROM hospital_patients hp JOIN vet_hospitals v ON v.id = hp.hospital_id
+       WHERE hp.animal_id = $1 AND hp.source = 'walk_in' AND v.is_active IS NOT FALSE
+         AND v.is_network_branch IS NOT TRUE
+         AND NOT EXISTS (SELECT 1 FROM hospital_network_hospitals j WHERE j.hospital_id = v.id AND j.is_active = true)
        ORDER BY v.name`);
 
     const wrote = await q(`
@@ -64,7 +69,7 @@ class WhoCanSeeService {
       `UPDATE hospital_patients hp SET source = 'owner_stopped' FROM animals a
         WHERE a.id = hp.animal_id AND a.owner_id = $3 AND hp.animal_id = $1 AND hp.hospital_id = $2 AND hp.source = 'walk_in'
         RETURNING hp.hospital_id`, [animalId, hospitalId, user.userId]);
-    if (!done.rows.length) throw new ForbiddenError('There is no clinic visit of yours to stop here. It may already be closed.', 'DESK_NO_VISIT');
+    if (!done.rows.length) throw new ForbiddenError('This clinic no longer has access from a visit, so there is nothing to stop. Close this view and open it again.', 'AN_STOP_NO_VISIT');
     await database.query(
       `INSERT INTO audit_logs (user_id, action, resource, entity_type, entity_id, details) VALUES ($1, 'clinic_access_stopped', 'desk', 'vet_hospital', $2, $3)`,
       [user.userId, hospitalId, JSON.stringify({ animalId })]);
