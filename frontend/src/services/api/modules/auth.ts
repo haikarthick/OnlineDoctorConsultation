@@ -74,7 +74,7 @@ export const authApi = {
     return sharedClient.get(url, config)
   },
 
-  async updateProfile(data: { firstName?: string; lastName?: string; phone?: string; village?: string; avatar?: string }) {
+  async updateProfile(data: { firstName?: string; lastName?: string; phone?: string; village?: string; language?: string; avatar?: string }) {
     const response = await sharedClient.put('/auth/profile', data)
     return response.data
   },

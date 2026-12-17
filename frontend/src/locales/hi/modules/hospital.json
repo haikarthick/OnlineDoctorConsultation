@@ -358,7 +358,9 @@
       "customBreed": "कस्टम नस्ल का नाम",
       "customBreedPlaceholder": "नस्ल का नाम दर्ज करें",
       "animalEarTagId": "कान का टैग ID",
-      "animalEarTagPlaceholder": "उदा., ET-2024-001"
+      "animalEarTagPlaceholder": "उदा., ET-2024-001",
+      "noEmail": "उनका कोई ईमेल पता नहीं है",
+      "emailNeeded": "परिवार का ईमेल पता लिखें: साइन-इन लिंक, विज़िट की सूचना और रिमाइंडर इसी पर जाते हैं। अगर ईमेल नहीं है तो वह बॉक्स चुनें।"
     },
     "noAnimalsFound": "कोई पशु नहीं मिला",
     "noHospitals": "कोई अस्पताल सौंपा नहीं गया",

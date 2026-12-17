@@ -3,6 +3,7 @@ import database from '../utils/database';
 import { DatabaseError, NotFoundError } from '../utils/errors';
 import logger from '../utils/logger';
 import emailService from './EmailService';
+import { emailWords, emailBody, inTurn } from './notificationEmail';
 
 export interface Notification {
   id: string;
@@ -31,10 +32,10 @@ export class NotificationService {
       ]);
       logger.info('Notification created', { id, userId, type });
 
-      // If channel includes email, fire off an email asynchronously
-      if (channel === 'email' || channel === 'all') {
-        this.dispatchEmail(userId, title, message, type, metadata).catch(err =>
-          logger.error('Failed to dispatch email notification', { userId, error: err })
+      // Every notification is emailed too, unless the caller or the person says not (never blocks or fails the event).
+      if (metadata?.email !== false) {
+        inTurn(() => this.dispatchEmail(userId, title, message, type, metadata)).catch(err =>
+          logger.error('Failed to dispatch email notification', { userId, error: err?.message })
         );
       }
 
@@ -44,18 +45,18 @@ export class NotificationService {
     }
   }
 
-  /** Look up user email and send notification email */
+  /** Look up the person and send the notification to their email, in their language. */
   private async dispatchEmail(userId: string, title: string, message: string, type: string, metadata?: Record<string, any>) {
-    const userResult = await database.query('SELECT email, first_name as "firstName" FROM users WHERE id = $1', [userId]);
-    const user = userResult.rows[0];
-    if (!user?.email) return;
+    const userResult = await database.query(
+      `SELECT email, first_name as "firstName", language, email_notifications as "wanted" FROM users WHERE id = $1 AND is_active = true`, [userId]);
+    const user = userResult?.rows?.[0];
+    if (!user?.email || user.wanted === false) return;
 
     // Map notification type to email template if available
     const templateMap: Record<string, string> = {
       'consultation_booked': 'consultation_booked',
       'consultation_completed': 'consultation_completed',
       'payment_received': 'payment_receipt',
-      'password_reset': 'password_reset',
       'booking_cancelled': 'booking_cancelled',
       'booking_refund': 'booking_refund',
     };
@@ -68,19 +69,10 @@ export class NotificationService {
         template,
         data: { ...metadata, firstName: user.firstName, userName: user.firstName },
       });
-    } else {
-      // Generic email for other notification types
-      await emailService.send({
-        to: user.email,
-        subject: title,
-        html: `<div style="font-family:Arial,sans-serif;max-width:640px;margin:0 auto;padding:32px;background:#fff;border:1px solid #e5e7eb;border-radius:12px">
-          <h2 style="color:#667eea">${title}</h2>
-          <p>${message}</p>
-          <p style="margin-top:32px;color:#999;font-size:12px">- waytovet Notifications</p>
-        </div>`,
-        text: `${title}\n\n${message}\n\n- waytovet Notifications`,
-      });
+      return;
     }
+    const words = emailWords(title, message, metadata, user.language);
+    await emailService.send({ to: user.email, subject: words.title, ...emailBody(words.title, words.message) });
   }
 
   async listNotifications(userId: string, unreadOnly: boolean = false, limit: number = 20, offset: number = 0): Promise<{ notifications: Notification[]; total: number; unreadCount: number }> {

@@ -142,8 +142,8 @@ router.get('/notification-preferences', authMiddleware, asyncHandler(async (req:
 }));
 
 router.put('/notification-preferences', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
-  const { digestEmailsEnabled } = req.body;
-  await updateNotificationPreferences((req as any).userId, { digestEmailsEnabled });
+  const { digestEmailsEnabled, emailNotificationsEnabled } = req.body;
+  await updateNotificationPreferences((req as any).userId, { digestEmailsEnabled, emailNotificationsEnabled });
   res.json({ success: true, message: 'Notification preferences updated' });
 }));
 router.get('/hospital-networks/:id/hospitals', authMiddleware, asyncHandler((req: Request, res: Response) => HospitalNetworkController.listNetworkHospitals(req, res)));
@@ -644,10 +644,8 @@ router.post('/hospital-networks/:id/register-walkin', authMiddleware, requireNet
     // H3: Duplicate detection - microchip ID
     if (animalMicrochipId) {
       const existing = await database.query(
-        `SELECT a.id, a.name, a.species, u.email as "ownerEmail"
-         FROM animals a
-         JOIN users u ON u.id = a.owner_id
-         WHERE a.microchip_id = $1`,
+        // The warning names the animal only: the other family's name and email are never sent to a desk.
+        `SELECT a.name, a.species FROM animals a WHERE a.microchip_id = $1`,
         [animalMicrochipId]
       );
       if (existing.rows.length > 0) {
@@ -663,7 +661,7 @@ router.post('/hospital-networks/:id/register-walkin', authMiddleware, requireNet
     // H3: Duplicate detection - name + species + owner phone (fuzzy match)
     if (animalName && patientPhone) {
       const fuzzy = await database.query(
-        `SELECT a.id, a.name, a.species, u.first_name || ' ' || u.last_name as "ownerName", u.email as "ownerEmail"
+        `SELECT a.name, a.species
          FROM animals a
          JOIN users u ON u.id = a.owner_id
          WHERE LOWER(a.name) = LOWER($1) AND LOWER(a.species) = LOWER($2) AND u.phone = $3`,

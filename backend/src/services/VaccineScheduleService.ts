@@ -489,19 +489,12 @@ class VaccineScheduleService {
         );
         if (existing.rows.length > 0) continue;
 
-        await database.query(
-          `INSERT INTO notifications (user_id, type, title, message, channel, metadata)
-           VALUES ($1, $2, $3, $4, 'in_app', $5::jsonb)`,
-          [
-            row.owner_id, notifType, title, message,
-            JSON.stringify({
-              scheduleId: row.schedule_id,
-              animalId: row.animal_id,
-              protocolId: row.protocol_id,
-              dueDate: row.due_date,
-            }),
-          ]
-        );
+        await NotificationService.createNotification(row.owner_id, notifType, title, message, 'in_app', {
+          scheduleId: row.schedule_id,
+          animalId: row.animal_id,
+          protocolId: row.protocol_id,
+          dueDate: row.due_date,
+        });
 
         // Mark reminder_sent
         await database.query(

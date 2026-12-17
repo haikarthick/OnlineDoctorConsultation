@@ -1,5 +1,7 @@
 # Starter vaccine plans: for a veterinarian to confirm
 
+**Confirmed 2026-12-17:** the owner confirmed these intervals; they are the platform starter plans.
+
 These are the plans a new install starts with (switched-off duplicates are not listed). Please check each row, correct what is wrong and sign at the bottom. An admin then changes the values in **Admin > Vaccine protocols**.
 
 | Vaccine | Species | First dose (age, weeks) | Repeat every (days) | Doses in the first course | Gap in the first course (days) | Correct? / change to |

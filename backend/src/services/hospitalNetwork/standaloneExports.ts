@@ -151,24 +151,24 @@ export async function updateNetworkBranding(networkId: string, data: {
 
 // ─── P6-NOTIFICATIONS: Notification Preferences ──────────────────────────────
 
-export async function getNotificationPreferences(userId: string): Promise<{ digestEmailsEnabled: boolean }> {
+export async function getNotificationPreferences(userId: string): Promise<{ digestEmailsEnabled: boolean; emailNotificationsEnabled: boolean }> {
   try {
     const result = await database.query(
-      `SELECT digest_emails_enabled AS "digestEmailsEnabled" FROM users WHERE id = $1`,
+      `SELECT digest_emails_enabled AS "digestEmailsEnabled", email_notifications AS "emailNotificationsEnabled" FROM users WHERE id = $1`,
       [userId]
     );
-    if (result.rows.length === 0) return { digestEmailsEnabled: true };
-    return { digestEmailsEnabled: result.rows[0].digestEmailsEnabled ?? true };
+    const row = result.rows[0];
+    return { digestEmailsEnabled: row?.digestEmailsEnabled ?? true, emailNotificationsEnabled: row?.emailNotificationsEnabled ?? true };
   } catch (err) {
     throw new DatabaseError('Failed to get notification preferences', { originalError: err });
   }
 }
 
-export async function updateNotificationPreferences(userId: string, prefs: { digestEmailsEnabled?: boolean }): Promise<void> {
+export async function updateNotificationPreferences(userId: string, prefs: { digestEmailsEnabled?: boolean; emailNotificationsEnabled?: boolean }): Promise<void> {
   try {
     await database.query(
-      `UPDATE users SET digest_emails_enabled = COALESCE($2, digest_emails_enabled) WHERE id = $1`,
-      [userId, prefs.digestEmailsEnabled !== undefined ? prefs.digestEmailsEnabled : null]
+      `UPDATE users SET digest_emails_enabled = COALESCE($2, digest_emails_enabled), email_notifications = COALESCE($3, email_notifications) WHERE id = $1`,
+      [userId, prefs.digestEmailsEnabled ?? null, typeof prefs.emailNotificationsEnabled === 'boolean' ? prefs.emailNotificationsEnabled : null]
     );
   } catch (err) {
     throw new DatabaseError('Failed to update notification preferences', { originalError: err });

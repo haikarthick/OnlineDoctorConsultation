@@ -1,4 +1,5 @@
 import WithdrawalConfirmHost from './components/treatments/WithdrawalConfirmHost'
+import { useSaveLanguage } from './hooks/useSaveLanguage'
 import OutboxSender from './components/OutboxSender'
 import React, { Suspense, lazy, useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -203,6 +204,7 @@ function RoutedPage({ Component, paramKey }: { Component: React.FC<any>, paramKe
 function AppRoutes() {
   const navigate = useNavigate()
   const { user } = useAuth()
+  useSaveLanguage(user?.id)
   const { t } = useTranslation()
   const [maintenanceMode, setMaintenanceMode] = useState(false)
   const [maintenanceMessage, setMaintenanceMessage] = useState('')

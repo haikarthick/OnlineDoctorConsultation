@@ -358,7 +358,9 @@
       "customBreed": "Custom Breed Name",
       "customBreedPlaceholder": "Enter breed name",
       "animalEarTagId": "Ear Tag ID",
-      "animalEarTagPlaceholder": "e.g., ET-2024-001"
+      "animalEarTagPlaceholder": "e.g., ET-2024-001",
+      "noEmail": "They have no email address",
+      "emailNeeded": "Enter the family's email address: it is how they get their sign-in link, visit notices and reminders. If they have none, tick that box."
     },
     "noAnimalsFound": "No animals found",
     "noHospitals": "No hospitals assigned",

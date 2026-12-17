@@ -33,6 +33,8 @@ interface RoleAndAccountSectionProps {
   onCancelRoleChange: (id: string) => void
   roleRequests: any[]
   digestEnabled: boolean
+  emailEnabled: boolean
+  setEmailEnabled: (v: boolean) => void
   setDigestEnabled: (v: boolean) => void
   prefSaving: boolean
   prefSaved: boolean
@@ -92,6 +94,8 @@ const RoleAndAccountSection: React.FC<RoleAndAccountSectionProps> = (props) => {
 
       <NotificationPreferencesPanel
         digestEnabled={props.digestEnabled}
+        emailEnabled={props.emailEnabled}
+        setEmailEnabled={props.setEmailEnabled}
         setDigestEnabled={props.setDigestEnabled}
         prefSaving={props.prefSaving}
         prefSaved={props.prefSaved}

@@ -282,7 +282,7 @@ class EmailService {
   async send(options: EmailOptions): Promise<{ messageId: string; previewUrl?: string | false; mode?: string }> {
     // A person invited by mobile number only has a placeholder address in a reserved domain: never mail it.
     const toList = Array.isArray(options.to) ? options.to : [options.to];
-    if (toList.every(a => typeof a === 'string' && a.toLowerCase().endsWith('.invalid'))) {
+    if (toList.every(a => typeof a === 'string' && (a.toLowerCase().endsWith('.invalid') || a.toLowerCase().endsWith('@placeholder.local')))) {
       logger.info('Email skipped: placeholder address');
       return { messageId: 'skipped-placeholder', mode: 'skipped' };
     }

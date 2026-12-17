@@ -156,7 +156,7 @@ export async function notifyOwnerOfClinicVisit(hospitalId: string, animalId: str
          FROM animals a
          JOIN users u ON u.id = a.owner_id
          JOIN vet_hospitals h ON h.id = $1
-        WHERE a.id = $2 AND u.desk_unclaimed = false AND h.branch_network_id IS NULL
+        WHERE a.id = $2 AND (u.desk_unclaimed = false OR u.email NOT LIKE '%@placeholder.local') AND h.branch_network_id IS NULL
           AND NOT EXISTS (SELECT 1 FROM hospital_network_hospitals j WHERE j.hospital_id = h.id AND j.is_active = true)`,
       [hospitalId, animalId]
     );

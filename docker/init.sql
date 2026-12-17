@@ -8844,3 +8844,7 @@ ALTER TABLE vet_certificates ADD COLUMN IF NOT EXISTS practice_id UUID REFERENCE
 CREATE INDEX IF NOT EXISTS idx_vet_certificates_practice ON vet_certificates (practice_id, animal_id) WHERE practice_id IS NOT NULL;
 DROP TRIGGER IF EXISTS trg_vet_certificates_practice ON vet_certificates;
 CREATE TRIGGER trg_vet_certificates_practice BEFORE INSERT ON vet_certificates FOR EACH ROW EXECUTE FUNCTION set_record_practice('veterinarian_id');
+
+-- 104: every notification is also emailed unless the person switches it off; the email is written in their language.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS email_notifications BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS language VARCHAR(5);

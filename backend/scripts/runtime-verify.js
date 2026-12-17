@@ -6934,6 +6934,15 @@ async function http(method, url, body, token, extra) {
               await mustCreate(`a walk-in record (consentCollected ${consentCollected})`, staffVet, { d: wd, name: wname });
             }
             {
+              // VPR-012: the duplicate warning names the animal only, never the other family's name or email
+              const phone = `9${String(seq++).padStart(9, '0')}`;
+              const who = { hospitalId: h1, patientName: 'Secret Family', patientPhone: phone, patientEmail: `q7.secret.${Date.now()}@example.com`, animalName: `Q7 Twin ${Date.now()}`, animalSpecies: 'Dog' };
+              await works('walk-in registered before its twin', 'POST', `/hospital-networks/${nid}/register-walkin`, apiBoss.token, who);
+              const twin = await call('POST', `/hospital-networks/${nid}/register-walkin`, apiBoss.token, { ...who, patientName: 'Other', patientEmail: undefined });
+              check(twin.status === 409 && !/secret|@example\.com/i.test(JSON.stringify(twin.json?.existing || {})), `VPR-012: the duplicate warning must be a 409 without the other family's details: ${brief(twin)}`);
+            }
+            }
+            {
               const w = await mkOwned('Q7 Owner Seed Dog');
               await works('walk-in for an existing account, consent not collected', 'POST', `/hospital-networks/${nid}/register-walkin`, apiBoss.token, { hospitalId: h1, patientName: 'Walk Declines', patientEmail: w.o.email, animalName: 'Q7 Walkin Declined', animalSpecies: 'Dog', consentCollected: false });
               const wd = rows(`SELECT id FROM ${S}.animals WHERE name = 'Q7 Walkin Declined'`)[0]?.id;

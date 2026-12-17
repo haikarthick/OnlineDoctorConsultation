@@ -279,7 +279,9 @@
     "dailyDigestDesc": "Receive a daily summary of patient and referral activity",
     "emailNotifications": "Email Notifications",
     "preferenceSaved": "Notification preferences saved",
-    "loadFailed": "Couldn't load your saved notification preferences, showing defaults"
+    "loadFailed": "Couldn't load your saved notification preferences, showing defaults",
+    "emailAll": "Email me every notification",
+    "emailAllDesc": "Appointments, reminders and alerts also come to your email address."
   },
   "chat": {
     "couldNotStartSession": "Could not start chat session",

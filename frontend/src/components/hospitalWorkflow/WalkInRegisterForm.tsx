@@ -4,7 +4,7 @@ import { ChipSelect } from '../mobile/ChipSelect'
 import { businessToday } from '../../utils/businessDate'
 
 export interface WalkInForm {
-  ownerName: string; ownerPhone: string; ownerEmail: string; ownerAddress: string
+  ownerName: string; ownerPhone: string; ownerEmail: string; noEmail?: boolean; ownerAddress: string
   animalName: string; animalSpecies: string; animalBreed: string
   animalGender: string; animalClass: string; animalDob: string; animalWeight: string
   animalColor: string; animalMicrochipId: string; animalRegistrationNumber: string
@@ -94,8 +94,12 @@ export default function WalkInRegisterForm({
               <input placeholder="+91 9876543210" value={walkInForm.ownerPhone} onChange={e => setWalkInForm(f => ({ ...f, ownerPhone: e.target.value }))} className="si-d0e0df59" />
             </div>
             <div>
-              <label className="si-2561596d">{t('hospitalWorkflow.walkIn.ownerEmail')} <span className="si-17788c1c">(optional)</span></label>
-              <input placeholder="owner@email.com" type="email" value={walkInForm.ownerEmail} onChange={e => setWalkInForm(f => ({ ...f, ownerEmail: e.target.value }))} className="si-d0e0df59" />
+              <label className="si-2561596d">{t('hospitalWorkflow.walkIn.ownerEmail')}{!walkInForm.noEmail && ' *'}</label>
+              <input placeholder="owner@email.com" type="email" value={walkInForm.ownerEmail} disabled={walkInForm.noEmail} onChange={e => setWalkInForm(f => ({ ...f, ownerEmail: e.target.value }))} className="si-d0e0df59" />
+              <label className="module-hint">
+                <input type="checkbox" checked={!!walkInForm.noEmail} onChange={e => setWalkInForm(f => ({ ...f, noEmail: e.target.checked, ownerEmail: e.target.checked ? '' : f.ownerEmail }))} />
+                {' '}{t('hospitalWorkflow.walkIn.noEmail')}
+              </label>
             </div>
           </div>
           <div>

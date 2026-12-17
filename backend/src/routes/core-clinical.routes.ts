@@ -184,7 +184,7 @@ router.post('/auth/reset-password', validateBody(resetPasswordSchema), asyncHand
 
 router.put('/auth/profile', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   const authReq = req as AuthRequest;
-  const allowed: Record<string, string> = { firstName: 'first_name', lastName: 'last_name', phone: 'phone', village: 'village', avatar: 'avatar_url' };
+  const allowed: Record<string, string> = { firstName: 'first_name', lastName: 'last_name', phone: 'phone', village: 'village', language: 'language', avatar: 'avatar_url' };
   const updates: Record<string, unknown> = {};
   for (const [key, _col] of Object.entries(allowed)) {
     if (req.body[key] !== undefined) updates[key] = req.body[key];
@@ -193,6 +193,7 @@ router.put('/auth/profile', authMiddleware, asyncHandler(async (req: Request, re
     return res.status(400).json({ success: false, message: 'No valid fields to update' });
   }
   if (typeof updates.village === 'string') updates.village = updates.village.trim().slice(0, 120) || null;
+  if (updates.language !== undefined && !['en', 'hi', 'kn', 'ml', 'ta', 'te'].includes(String(updates.language))) delete updates.language;
   const user = await UserService.updateUser(authReq.userId!, updates);
   res.json({ success: true, data: user });
 }));

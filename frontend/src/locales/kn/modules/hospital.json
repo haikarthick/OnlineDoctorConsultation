@@ -358,7 +358,9 @@
       "customBreed": "ಕಸ್ಟಮ್ ತಳಿ ಹೆಸರು",
       "customBreedPlaceholder": "ತಳಿ ಹೆಸರು ನಮೂದಿಸಿ",
       "animalEarTagId": "ಕಿವಿ ಟ್ಯಾಗ್ ID",
-      "animalEarTagPlaceholder": "ಉದಾ., ET-2024-001"
+      "animalEarTagPlaceholder": "ಉದಾ., ET-2024-001",
+      "noEmail": "ಅವರಿಗೆ ಇಮೇಲ್ ವಿಳಾಸ ಇಲ್ಲ",
+      "emailNeeded": "ಕುಟುಂಬದ ಇಮೇಲ್ ವಿಳಾಸ ನಮೂದಿಸಿ: ಸೈನ್-ಇನ್ ಲಿಂಕ್, ಭೇಟಿ ಸೂಚನೆ ಮತ್ತು ಜ್ಞಾಪನೆಗಳು ಅದಕ್ಕೆ ಬರುತ್ತವೆ. ಇಮೇಲ್ ಇಲ್ಲದಿದ್ದರೆ ಆ ಬಾಕ್ಸ್ ಗುರುತಿಸಿ."
     },
     "noAnimalsFound": "ಯಾವುದೇ ಪ್ರಾಣಿಗಳು ಕಂಡುಬಂದಿಲ್ಲ",
     "noHospitals": "ಯಾವುದೇ ಆಸ್ಪತ್ರೆ ನೀಡಿಲ್ಲ",

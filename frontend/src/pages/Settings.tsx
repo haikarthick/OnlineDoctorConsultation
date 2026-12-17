@@ -54,6 +54,7 @@ const Settings: React.FC = () => {
 
   // P6-NOTIFICATIONS: notification preferences
   const [digestEnabled, setDigestEnabled] = useState(true)
+  const [emailEnabled, setEmailEnabled] = useState(true)
   const [prefSaving, setPrefSaving] = useState(false)
   const [prefSaved, setPrefSaved] = useState(false)
   const [prefLoadError, setPrefLoadError] = useState('')
@@ -61,6 +62,7 @@ const Settings: React.FC = () => {
   React.useEffect(() => {
     apiService.getNotificationPreferences().then((r: any) => {
       setDigestEnabled(r.data?.data?.digestEmailsEnabled ?? r.data?.digestEmailsEnabled ?? true)
+      setEmailEnabled(r.data?.data?.emailNotificationsEnabled ?? r.data?.emailNotificationsEnabled ?? true)
     }).catch(() => setPrefLoadError(t('notificationPreferences.loadFailed')))
   }, [t])
 
@@ -316,7 +318,7 @@ const Settings: React.FC = () => {
     setPrefSaving(true)
     setPrefSaved(false)
     try {
-      await apiService.updateNotificationPreferences({ digestEmailsEnabled: digestEnabled })
+      await apiService.updateNotificationPreferences({ digestEmailsEnabled: digestEnabled, emailNotificationsEnabled: emailEnabled })
       setPrefSaved(true)
       setTimeout(() => setPrefSaved(false), 3000)
     } catch (err: any) {
@@ -422,6 +424,8 @@ const Settings: React.FC = () => {
         onCancelRoleChange={handleCancelRoleChange}
         roleRequests={roleRequests}
         digestEnabled={digestEnabled}
+          emailEnabled={emailEnabled}
+          setEmailEnabled={setEmailEnabled}
         setDigestEnabled={setDigestEnabled}
         prefSaving={prefSaving}
         prefSaved={prefSaved}

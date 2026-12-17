@@ -203,6 +203,10 @@ export default function HospitalWorkflow() {
       setWalkInError(t('hospitalWorkflow.walkIn.requiredFields'))
       return
     }
+    if (!walkInForm.noEmail && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(walkInForm.ownerEmail.trim())) {
+      setWalkInError(t('hospitalWorkflow.walkIn.emailNeeded'))
+      return
+    }
     setWalkInError('')
     setWalkInRegistering(true)
     try {
