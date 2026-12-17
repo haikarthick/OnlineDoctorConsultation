@@ -6,6 +6,7 @@ import logger from '../utils/logger';
 import VaccineProtocolService from './VaccineProtocolService';
 import BodyMeasurementService from './BodyMeasurementService';
 import { liveBookingSql, grantingConsultationSql } from './vetClientRule';
+import { clinicWalkInVisitSql } from './hospitalPatients';
 import { lineWithdrawal, itemFor } from './withdrawal/withdrawalMath';
 
 // ─── Interfaces ─────────────────────────────────────────────
@@ -1078,7 +1079,7 @@ class MedicalRecordService {
 
       if (userId && !isAdmin) {
         userFilter = `WHERE mr.user_id = $${paramIdx} OR mr.created_by = $${paramIdx} OR mr.veterinarian_id = $${paramIdx}`;
-        vetAnimalFilter = `WHERE (a.owner_id = $${paramIdx} OR a.id IN (SELECT c.animal_id FROM consultations c WHERE c.veterinarian_id = $${paramIdx} AND c.animal_id IS NOT NULL AND ${grantingConsultationSql('c')}) OR a.id IN (SELECT b.animal_id FROM bookings b WHERE b.veterinarian_id = $${paramIdx} AND b.animal_id IS NOT NULL AND ${liveBookingSql('b')}))`;
+        vetAnimalFilter = `WHERE (a.owner_id = $${paramIdx} OR a.id IN (SELECT c.animal_id FROM consultations c WHERE c.veterinarian_id = $${paramIdx} AND c.animal_id IS NOT NULL AND ${grantingConsultationSql('c')}) OR a.id IN (SELECT b.animal_id FROM bookings b WHERE b.veterinarian_id = $${paramIdx} AND b.animal_id IS NOT NULL AND ${liveBookingSql('b')}) OR ${clinicWalkInVisitSql(`$${paramIdx}`, 'a.id')})`;
         prescriptionFilter = `WHERE p.veterinarian_id = $${paramIdx} OR p.pet_owner_id = $${paramIdx}`;
         consultationFilter = `WHERE c.veterinarian_id = $${paramIdx} OR c.user_id = $${paramIdx}`;
         // Every filter above refers to the SAME placeholder ($1), so exactly ONE value is bound. (It used

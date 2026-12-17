@@ -1,4 +1,5 @@
 import { vetClientSql } from '../services/vetClientRule';
+import { clinicWalkInVisitSql } from '../services/hospitalPatients';
 import { Router, Request, Response } from 'express';
 import { requireAnimal, requireRecordAccess, requireAnimalRefs, requireNewParentRefs } from '../middleware/recordAccess';
 import { requireConsultationParty, requireSessionParty, requirePrescriptionAuthor, requireOwnSchedule, requireVetSubject, requireLinkedRefs } from '../middleware/partyAccess';
@@ -333,9 +334,18 @@ router.get('/prescriptions/patients', authMiddleware, roleMiddleware(['admin', '
   const conditions: string[] = ["role IN ('pet_owner', 'farmer')", 'is_active = true'];
   if (search) { params.push(`%${search}%`); conditions.push(`(first_name ILIKE $${params.length} OR last_name ILIKE $${params.length} OR email ILIKE $${params.length})`); }
   const me = req as AuthRequest;
-  if (me.userRole !== 'admin') { params.push(me.userId); conditions.push(vetClientSql(`$${params.length}`, 'users.id')); }
+  // A clinic's walk-in families are listed too, without their email address: a visit is not an appointment they made.
+  let email = 'email';
+  if (me.userRole !== 'admin') {
+    params.push(me.userId);
+    const client = vetClientSql(`$${params.length}`, 'users.id');
+    const visiting = `EXISTS (SELECT 1 FROM animals va WHERE va.owner_id = users.id AND va.is_active = true AND ${clinicWalkInVisitSql(`$${params.length}`, 'va.id')})`;
+    conditions.push(`(${client} OR ${visiting})`);
+    email = `CASE WHEN ${client} THEN email END AS email`;
+    if (search) conditions[2] = `(first_name ILIKE $1 OR last_name ILIKE $1 OR (email ILIKE $1 AND ${client}))`;
+  }
   const { rows } = await database.query(
-    `SELECT id, first_name as "firstName", last_name as "lastName", email, role FROM users WHERE ${conditions.join(' AND ')} ORDER BY first_name, last_name LIMIT $${params.length + 1}`,
+    `SELECT id, first_name as "firstName", last_name as "lastName", ${email}, role FROM users WHERE ${conditions.join(' AND ')} ORDER BY first_name, last_name LIMIT $${params.length + 1}`,
     [...params, limit]
   );
   res.json({ success: true, data: { users: rows } });

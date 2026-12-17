@@ -8488,6 +8488,20 @@ async function http(method, url, body, token, extra) {
             check(row?.clinical === false, `VPR-204: the receptionist's clinic list: ${brief(mine)}`);
             sql(`UPDATE staff_positions SET is_active = false WHERE hospital_id = '${H}' AND user_id = '${desk.id}';`);
           }
+          // VPR-205: a walk-in can be found and prescribed for by the clinic's vet; another clinic's vet cannot
+          {
+            const wk = await http('POST', `${apiBase}/hospitals/${H}/register-walkin`, { patientName: 'Vpry Rx', patientPhone: `9${String(seq++).padStart(9, '0')}`, animalName: `VpryRxDog${stamp}`, animalSpecies: 'Dog', animalGender: 'male' }, ownerVet.token);
+            const aid = wk.json?.data?.animalId; const oid = wk.json?.data?.ownerId;
+            const patients = await http('GET', `${apiBase}/animals?view=patients&limit=500`, null, ownerVet.token);
+            const picker = await http('GET', `${apiBase}/prescriptions/patients?limit=500`, null, ownerVet.token);
+            const family = (picker.json?.data?.users || []).find(u => u.id === oid);
+            const theirs = await http('GET', `${apiBase}/animals?ownerId=${oid}`, null, ownerVet.token);
+            const rx = (token) => http('POST', `${apiBase}/prescriptions`, { animalId: aid, medications: [{ name: 'Test', dosage: '1', frequency: 'daily', duration: '3 days' }], instructions: 'x' }, token);
+            const other = await rx(otherVet.token);
+            const mine = await rx(ownerVet.token);
+            check(wk.status === 200 && JSON.stringify(patients.json).includes(aid) && !!family && !family.email && theirs.status === 200 && theirs.json?.data?.total === 1, `VPR-205: patients/picker/owner list: ${patients.status} family ${JSON.stringify(family)} ${brief(theirs)}`);
+            check(mine.status < 300 && other.status === 403, `VPR-205: prescription by the clinic vet ${brief(mine)}; by another vet ${brief(other)}`);
+          }
           // VPR-030: the owner sees who can open the animal, ends a clinic visit early, and a stranger learns nothing
           {
             const own = await http('POST', `${apiBase}/animals`, { name: `VprySee${stamp}`, species: 'Dog', gender: 'female' }, petOwner.token);

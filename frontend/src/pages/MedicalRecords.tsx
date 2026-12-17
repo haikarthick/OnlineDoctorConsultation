@@ -91,12 +91,13 @@ const MedicalRecords: React.FC = () => {
       if (isVet) params.view = 'patients'
       const res = await apiService.listAnimals(params)
       const list = res.data?.animals || res.data?.items || (Array.isArray(res.data) ? res.data : [])
-      setAnimals(list)
-      if (list.length > 0 && !selectedAnimal) {
-        // Use deep-linked animal if provided and exists in the list
-        const target = deepLinkAnimalId && list.find((a: any) => a.id === deepLinkAnimalId)
-        setSelectedAnimal(target ? target.id : list[0].id)
+      // A linked animal outside the first hundred is fetched by itself: another animal must never stand in for it.
+      if (deepLinkAnimalId && !list.some((a: any) => a.id === deepLinkAnimalId)) {
+        const one: any = await apiService.getAnimal(deepLinkAnimalId)
+        if (one?.data) list.unshift(one.data)
       }
+      setAnimals(list)
+      if (list.length > 0 && !selectedAnimal) setSelectedAnimal(deepLinkAnimalId || list[0].id)
     } catch (err: any) {
       console.error('Failed to load animals:', err?.message)
       setError(userMessage(err, 'medicalRecords.failedToLoad'))

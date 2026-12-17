@@ -3,6 +3,7 @@ import database from '../../utils/database';
 import logger from '../../utils/logger';
 import RecallService from './RecallService';
 import { askedBookingSql, grantingConsultationSql } from '../vetClientRule';
+import { clinicWalkInVisitSql } from '../hospitalPatients';
 import NutritionNotifier from './NutritionNotifier';
 import { conditionBand } from './engine/condition';
 import { activityScoreFrom, nutritionScoreFrom, weightStatusFrom, type WeightStatus } from './engine/wellness';
@@ -1106,6 +1107,7 @@ class NutritionService {
                            AND (b.status = 'confirmed' OR (b.status = 'completed' AND b.updated_at >= NOW() - INTERVAL '30 days'))
                            UNION SELECT c.animal_id FROM consultations c WHERE c.veterinarian_id = $1 AND c.animal_id IS NOT NULL AND ${grantingConsultationSql('c')}
                            AND (c.status IN ('confirmed', 'scheduled', 'in_progress') OR (c.status = 'completed' AND c.completed_at >= NOW() - INTERVAL '30 days')))`);
+      scope.push(clinicWalkInVisitSql('$1', 'a.id'));
     }
     const where = [`a.is_active = true`, `(${scope.join(' OR ')})`];
     if (params.search) {

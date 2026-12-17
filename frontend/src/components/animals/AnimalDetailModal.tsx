@@ -123,7 +123,7 @@ const AnimalDetailModal: React.FC<Props> = ({
         )}
       </div>
       <div className="si-6a645de2">
-        <button className="btn-small" onClick={() => navigate('/medical-records')}>{t('animals.detailModal.medicalRecords')}</button>
+        <button className="btn-small" onClick={() => navigate(`/medical-records?animalId=${detailAnimal.id}`)}>{t('animals.detailModal.medicalRecords')}</button>
         {canManageAnimals && <button className="btn-small si-f8147336" onClick={() => onEdit(detailAnimal)}>{t('animals.detailModal.editBtn')}</button>}
         <button className="btn-small si-c0374481" onClick={onClose}>{t('animals.detailModal.closeBtn')}</button>
       </div>

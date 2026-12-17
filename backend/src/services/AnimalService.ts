@@ -7,6 +7,7 @@ import BodyMeasurementService from './BodyMeasurementService';
 import { ANIMAL_BREEDING_STATUSES } from '../utils/breedingStatus';
 import logger from '../utils/logger';
 import { liveBookingSql, grantingConsultationSql } from './vetClientRule';
+import { clinicWalkInVisitSql } from './hospitalPatients';
 
 export interface Animal {
   id: string;
@@ -254,8 +255,9 @@ export class AnimalService {
     }
   }
 
-  async listAnimalsByOwner(ownerId: string, limit: number = 20, offset: number = 0): Promise<{ animals: Animal[]; total: number }> {
+  async listAnimalsByOwner(ownerId: string, limit: number = 20, offset: number = 0, visitVetId?: string): Promise<{ animals: Animal[]; total: number }> {
     try {
+      const visitOnly = (vet: string) => (visitVetId ? ` AND ${clinicWalkInVisitSql(vet, 'a.id')}` : '');
       const query = `
         SELECT a.id, a.owner_id as "ownerId", a.unique_id as "uniqueId", a.name, a.species, a.breed, a.date_of_birth as "dateOfBirth",
                a.gender, a.weight, a.color, a.microchip_id as "microchipId", a.ear_tag_id as "earTagId",
@@ -283,13 +285,13 @@ export class AnimalService {
                (SELECT acc.visibility FROM animal_care_contexts acc
                 WHERE acc.animal_id = a.id AND acc.is_active = true
                 ORDER BY acc.enrolled_at DESC LIMIT 1) AS "networkVisibility"
-        FROM animals a WHERE a.owner_id = $1 AND a.is_active = true
+        FROM animals a WHERE a.owner_id = $1 AND a.is_active = true${visitOnly('$4')}
         ORDER BY a.name ASC LIMIT $2 OFFSET $3
       `;
-      const countQuery = `SELECT COUNT(*) as count FROM animals WHERE owner_id = $1 AND is_active = true`;
+      const countQuery = `SELECT COUNT(*) as count FROM animals a WHERE a.owner_id = $1 AND a.is_active = true${visitOnly('$2')}`;
       const [animalsResult, countResult] = await Promise.all([
-        database.query(query, [ownerId, limit, offset]),
-        database.query(countQuery, [ownerId]),
+        database.query(query, visitVetId ? [ownerId, limit, offset, visitVetId] : [ownerId, limit, offset]),
+        database.query(countQuery, visitVetId ? [ownerId, visitVetId] : [ownerId]),
       ]);
       return {
         animals: animalsResult.rows,
@@ -324,6 +326,7 @@ export class AnimalService {
         WHERE a.is_active = true AND (
           a.id IN (SELECT b.animal_id FROM bookings b WHERE b.veterinarian_id = $1 AND b.animal_id IS NOT NULL AND ${liveBookingSql('b')})
           OR a.id IN (SELECT c.animal_id FROM consultations c WHERE c.veterinarian_id = $1 AND c.animal_id IS NOT NULL AND ${grantingConsultationSql('c')})
+          OR ${clinicWalkInVisitSql('$1', 'a.id')}
         )
         ORDER BY a.name ASC LIMIT $2 OFFSET $3
       `;
@@ -332,6 +335,7 @@ export class AnimalService {
         WHERE a.is_active = true AND (
           a.id IN (SELECT b.animal_id FROM bookings b WHERE b.veterinarian_id = $1 AND b.animal_id IS NOT NULL AND ${liveBookingSql('b')})
           OR a.id IN (SELECT c.animal_id FROM consultations c WHERE c.veterinarian_id = $1 AND c.animal_id IS NOT NULL AND ${grantingConsultationSql('c')})
+          OR ${clinicWalkInVisitSql('$1', 'a.id')}
         )
       `;
       const [animalsResult, countResult] = await Promise.all([

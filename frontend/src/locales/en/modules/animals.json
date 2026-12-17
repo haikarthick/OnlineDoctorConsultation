@@ -9,7 +9,7 @@
     "subtitles": {
       "petOwner": "Manage your pets and farm animals",
       "farmer": "Manage your livestock and farm animals",
-      "vet": "Animals from your consultations",
+      "vet": "Animals from your consultations and clinic visits",
       "vetMyPets": "Manage your personal pets and animals",
       "admin": "All registered animals in the system"
     },

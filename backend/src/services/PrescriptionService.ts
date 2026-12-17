@@ -6,6 +6,7 @@ import { Prescription, CreatePrescriptionDTO, Medication } from '../models/types
 import { CodedError, NotFoundError } from '../utils/errors';
 import logger from '../utils/logger';
 import { vetClientSql, liveBookingSql, grantingConsultationSql } from './vetClientRule';
+import { clinicWalkInVisitSql } from './hospitalPatients';
 import { businessToday, businessDaysFromToday } from '../utils/businessDate';
 
 class PrescriptionService {
@@ -79,6 +80,7 @@ class PrescriptionService {
       const ok = await database.query(
         `SELECT 1 FROM animals a WHERE a.id = $1 AND (
              a.owner_id = $3
+          OR ${clinicWalkInVisitSql('$3', 'a.id')}
           OR (a.owner_id = $2 AND ${vetClientSql('$3', '$2')})
           OR EXISTS (SELECT 1 FROM enterprises e WHERE e.id = a.enterprise_id AND e.owner_id = $3)
           OR EXISTS (SELECT 1 FROM enterprise_members em WHERE em.enterprise_id = a.enterprise_id AND em.user_id = $3 AND em.is_active = true AND em.role = 'farm_vet')
@@ -90,7 +92,7 @@ class PrescriptionService {
         )`,
         [animalId, petOwnerId, veterinarianId]
       );
-      if (ok.rows.length === 0) throw new CodedError(403, 'RX_ANIMAL_NOT_PATIENTS', 'You can prescribe only for an animal that belongs to this patient, or one you already have an appointment for. Choose one of the owner\'s animals.');
+      if (ok.rows.length === 0) throw new CodedError(403, 'RX_ANIMAL_NOT_PATIENTS', 'You can prescribe only for an animal that belongs to this patient, or one you already have an appointment or a clinic visit for. Choose one of the owner\'s animals.');
     }
 
     // A vet writes only for a group they are booked or in consultation for (a prescription lands in that farm's group

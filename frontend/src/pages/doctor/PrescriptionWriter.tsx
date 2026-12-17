@@ -437,16 +437,19 @@ const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({ consultationId,
                     <p className="wd-hint">{t('prescriptionWriter.courseStartHint')}</p>
                   </div>
                 )}
-                <div className="form-group">
-                  <label className="form-label">{t('prescriptionWriter.followUpDate')}</label>
-                  <input
-                    className="form-input"
-                    type="date"
-                    value={followUpDate}
-                    onChange={e => setFollowUpDate(e.target.value)}
-                    min={businessToday()}
-                  />
-                </div>
+                {/* The date is kept on the consultation; without one there is nowhere to keep it, so it is not asked. */}
+                {conId && (
+                  <div className="form-group">
+                    <label className="form-label">{t('prescriptionWriter.followUpDate')}</label>
+                    <input
+                      className="form-input"
+                      type="date"
+                      value={followUpDate}
+                      onChange={e => setFollowUpDate(e.target.value)}
+                      min={businessToday()}
+                    />
+                  </div>
+                )}
               </div>
             </div>
           </div>
