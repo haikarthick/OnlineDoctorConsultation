@@ -8454,6 +8454,13 @@ async function http(method, url, body, token, extra) {
             const after = await http('GET', `${apiBase}/hospitals/${H}/past-patients`, null, otherVet.token);
             check(added.status < 300 && before.status === 200 && removed.status === 200 && after.status === 403, `VPR-029: add ${brief(added)}, before ${before.status}, remove ${brief(removed)}, after ${brief(after)}`);
           }
+          // H15: a role the list does not name (anyone can register as a groomer) never gets other people's bookings
+          {
+            const nosy = await signUp('nosy', 'pet_owner', 'groomer');
+            const theirs = await http('GET', `${apiBase}/bookings?limit=100`, null, nosy.token);
+            const all = Number(rows(`SELECT COUNT(*) AS n FROM ${S}.bookings`)[0]?.n);
+            check(all > 0 && theirs.status === 200 && theirs.json?.data?.total === 0, `H15: a groomer with no booking lists ${theirs.json?.data?.total} of ${all}: ${brief(theirs)}`);
+          }
           // VPR-030: the owner sees who can open the animal, ends a clinic visit early, and a stranger learns nothing
           {
             const own = await http('POST', `${apiBase}/animals`, { name: `VprySee${stamp}`, species: 'Dog', gender: 'female' }, petOwner.token);

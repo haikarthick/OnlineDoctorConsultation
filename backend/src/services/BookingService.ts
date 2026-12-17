@@ -287,8 +287,11 @@ class BookingService {
     } else if (role === 'veterinarian') {
       queryParams.push(userId);
       whereClause = `WHERE b.veterinarian_id = $${queryParams.length}`;
+    } else if (role !== 'admin') {
+      // H15: only the platform admin sees other people's bookings. Every other role, named or not, sees its own.
+      queryParams.push(userId);
+      whereClause = `WHERE (b.pet_owner_id = $${queryParams.length} OR b.veterinarian_id = $${queryParams.length})`;
     }
-    // admin sees all
 
     if (params.status) {
       queryParams.push(params.status);
