@@ -8446,6 +8446,14 @@ async function http(method, url, body, token, extra) {
             }
             check(dead === 0 && n() === 1, `VPR-096: recheck reminders ${dead} for a dead animal, ${n()} for a live one`);
           }
+          // VPR-029: a vet the clinic owner removes loses the clinic's patients and records at once
+          {
+            const added = await http('POST', `${apiBase}/vet-hospitals/${H}/doctors`, { doctorId: otherVet.id, hospitalRole: 'staff' }, ownerVet.token);
+            const before = await http('GET', `${apiBase}/hospitals/${H}/past-patients`, null, otherVet.token);
+            const removed = await http('DELETE', `${apiBase}/vet-hospitals/${H}/doctors/${otherVet.id}`, null, ownerVet.token);
+            const after = await http('GET', `${apiBase}/hospitals/${H}/past-patients`, null, otherVet.token);
+            check(added.status < 300 && before.status === 200 && removed.status === 200 && after.status === 403, `VPR-029: add ${brief(added)}, before ${before.status}, remove ${brief(removed)}, after ${brief(after)}`);
+          }
           // VPR-030: the owner sees who can open the animal, ends a clinic visit early, and a stranger learns nothing
           {
             const own = await http('POST', `${apiBase}/animals`, { name: `VprySee${stamp}`, species: 'Dog', gender: 'female' }, petOwner.token);
