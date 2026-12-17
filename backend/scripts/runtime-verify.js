@@ -8309,6 +8309,10 @@ async function http(method, url, body, token, extra) {
           check(cow.status === 200 && kindOf(cow.json?.data?.animalId) === 'farmer', `VPR-005: a cow's new owner is '${kindOf(cow.json?.data?.animalId)}': ${brief(cow)}`);
           check(walkId && kindOf(walkId) === 'pet_owner', `VPR-005: a dog's new owner is '${kindOf(walkId)}'`);
 
+          const farmOf = (animal) => rows(`SELECT e.enterprise_type AS type, e.owner_id = a.owner_id AS own FROM ${S}.animals a LEFT JOIN ${S}.enterprises e ON e.id = a.enterprise_id WHERE a.id = '${animal}'`)[0];
+          check(farmOf(cow.json?.data?.animalId)?.type === 'dairy_farm' && /^t/.test(String(farmOf(cow.json?.data?.animalId)?.own)), `VPR-005: the desk cow is not on its family's farm: ${JSON.stringify(farmOf(cow.json?.data?.animalId))}`);
+          check(walkId && !farmOf(walkId)?.type, `VPR-005: a dog was put on a farm: ${JSON.stringify(farmOf(walkId))}`);
+
           // VPR-002/003: the desk family signs up themselves: no second account, and the link goes only to the address on record
           const famPhone = `9${String(seq++).padStart(9, '0')}`;
           const famAnimal = { patientName: 'Kamala D', patientPhone: famPhone, animalName: `VpryFam${stamp}`, animalSpecies: 'Goat', animalGender: 'female' };

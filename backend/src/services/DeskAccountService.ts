@@ -4,6 +4,7 @@
  * or mobile number already on that account - never to anything typed at sign-up - so nobody can take another
  * family's records by knowing their number.
  */
+import EnterpriseService from './EnterpriseService';
 import crypto from 'crypto';
 import database from '../utils/database';
 import logger from '../utils/logger';
@@ -85,6 +86,27 @@ class DeskAccountService {
    * Nothing on the account is changed from the desk, and no other account is ever matched by a typed number: phone
    * numbers are not verified, so that could show a stranger's details to a clinic, or records to a stranger.
    */
+  /**
+   * A farm animal of an account the desk made goes on that family's farm, made now if they have none, so it appears in
+   * their farm screens once they claim the account (VPR-005). The species' master data says whether it is a farm
+   * animal and which kind of farm; a person who signed up themselves arranges their own farm and is left alone.
+   */
+  async placeOnFarm(ownerId: string, animalId: string, species: string): Promise<void> {
+    const r = await database.query(
+      `SELECT u.first_name AS "firstName", u.village, s.farm_segment AS segment,
+              (SELECT e.id FROM enterprises e WHERE e.owner_id = u.id AND e.is_active = true ORDER BY e.created_at LIMIT 1) AS "farmId"
+         FROM users u JOIN master_species s ON lower(s.code) = lower($2)
+        WHERE u.id = $1 AND u.desk_unclaimed = true`,
+      [ownerId, species]);
+    const row = r.rows[0];
+    if (!row || ['pet', 'equine'].includes(row.segment)) return;
+    const type = ({ dairy: 'dairy_farm', poultry: 'poultry_farm', aquaculture: 'aquaculture' } as Record<string, string>)[row.segment] ?? 'mixed_farm';
+    const farmId = row.farmId ?? (await EnterpriseService.createEnterprise(ownerId, {
+      name: [row.firstName, row.village].filter(Boolean).join(', '), enterpriseType: type,
+    } as any)).id;
+    await database.query(`UPDATE animals SET enterprise_id = $1 WHERE id = $2 AND owner_id = $3 AND enterprise_id IS NULL`, [farmId, animalId, ownerId]);
+  }
+
   async findAtClinic(hospitalId: string, phone?: string | null): Promise<string | null> {
     const digits = String(phone || '').replace(/\D/g, '').slice(-10);
     if (digits.length < 10) return null;

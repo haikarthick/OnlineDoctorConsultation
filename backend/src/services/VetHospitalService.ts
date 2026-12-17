@@ -1230,6 +1230,8 @@ export class VetHospitalService {
         ]
       );
       const animalId = animalRes.rows[0].id;
+      // A farm animal of a family the desk registered goes on their farm, so their farm screens have it (VPR-005).
+      await DeskAccountService.placeOnFarm(ownerId!, animalId, data.animalSpecies);
       // The hospital registered this animal itself: it stays this hospital's patient (desk search, check-in, admission).
       await recordHospitalPatient(data.hospitalId, animalId, data.registeredBy || null, 'walk_in');
       await notifyOwnerOfClinicVisit(data.hospitalId, animalId);
