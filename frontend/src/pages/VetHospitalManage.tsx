@@ -20,6 +20,7 @@ import ServicesTab from '../components/vetHospitalManage/ServicesTab'
 import DocumentsTab from '../components/vetHospitalManage/DocumentsTab'
 import AppointmentsTab from '../components/vetHospitalManage/AppointmentsTab'
 import SettingsTab from '../components/vetHospitalManage/SettingsTab'
+import PastPatientsTab from '../components/vetHospitalManage/PastPatientsTab'
 import InviteDoctorModal from '../components/vetHospitalManage/InviteDoctorModal'
 import AddEditDoctorModal from '../components/vetHospitalManage/AddEditDoctorModal'
 import AddEditDepartmentModal from '../components/vetHospitalManage/AddEditDepartmentModal'
@@ -467,6 +468,9 @@ const VetHospitalManage: React.FC = () => {
   if (loading) return <div className="loading-container"><div className="loading-spinner" /></div>
   if (!hospital) return <div className="empty-state"><h3>{t('vetHospitalManage.noHospitalFound')}</h3><button className="btn-primary" onClick={() => navigate('/vet-hospitals')}>{t('vetHospitalManage.browseHospitals')}</button></div>
 
+  // A clinic's own past patients: a doctor of a standalone clinic (the server decides; this only hides a tab that would refuse).
+  const showPast = !!hospital && !(hospital as any).isNetworkBranch && !(hospital as any).branchNetworkId && doctors.some((d: any) => d.doctorId === user?.id)
+
   return (
     <div className="module-page">
       {/* Header */}
@@ -499,9 +503,9 @@ const VetHospitalManage: React.FC = () => {
 
       {/* Tabs */}
       <div className="vh-profile-tabs">
-        {(['overview','doctors','departments','services','appointments','documents','settings'] as Tab[]).map(tab => (
+        {(['overview', ...(showPast ? ['past'] : []), 'doctors','departments','services','appointments','documents','settings'] as Tab[]).map(tab => (
           <button key={tab} className={`vh-tab${activeTab === tab ? ' active' : ''}`} onClick={() => setActiveTab(tab)}>
-            {tab === 'overview' ? `📊 ${t('vetHospitalManage.tabs.overview')}` : tab === 'doctors' ? `👨‍⚕️ ${t('vetHospitalManage.tabs.doctors')} (${doctors.length})` :
+            {tab === 'past' ? `🗂️ ${t('vetHospitalManage.tabs.past')}` : tab === 'overview' ? `📊 ${t('vetHospitalManage.tabs.overview')}` : tab === 'doctors' ? `👨‍⚕️ ${t('vetHospitalManage.tabs.doctors')} (${doctors.length})` :
               tab === 'departments' ? `🏢 ${t('vetHospitalManage.tabs.depts')} (${departments.length})` :
               tab === 'services' ? `💊 ${t('vetHospitalManage.tabs.services')} (${services.length})` :
               tab === 'appointments' ? `📅 ${t('vetHospitalManage.tabs.appointments')}` :
@@ -510,6 +514,8 @@ const VetHospitalManage: React.FC = () => {
           </button>
         ))}
       </div>
+
+      {activeTab === 'past' && showPast && <PastPatientsTab key={hospital.id} hospitalId={hospital.id} t={t} />}
 
       {activeTab === 'overview' && (
         <OverviewTab t={t} hospital={hospital} doctors={doctors} departments={departments} services={services} stats={stats}

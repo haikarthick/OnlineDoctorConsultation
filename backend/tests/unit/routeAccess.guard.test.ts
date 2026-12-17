@@ -9,6 +9,7 @@ import * as path from 'path';
  *   requireAnimal(...)          - the platform rule (AnimalAccessService) for an animal id
  *   requireRecordAccess(...)    - the record's own animal/group decides, never the request body
  *   roleMiddleware(['admin'])   - admin-only
+ *   requirePracticeRecords      - a practice reading ONLY what it wrote (PracticeRecordsService filters by practice_id)
  * A route whose gate lives in its service instead (e.g. the nutrition module's NutritionAccess) is listed in
  * route-access-allowlist.json WITH the reason. That list may only SHRINK: a new route goes through a gate above.
  *
@@ -20,7 +21,7 @@ const ROUTES = path.join(__dirname, '..', '..', 'src', 'routes');
 const ALLOWLIST = path.join(__dirname, 'route-access-allowlist.json');
 
 const RECORD_PATH = /^\/(medical-records|vaccinations|allergies|lab-results|weight-history|vaccine-schedule)\/:\w+/;
-const GATES = /requireAnimal\(|requireRecordAccess\(|requireVetSubject\(|roleMiddleware\(\[\s*'admin'\s*\]\)/;
+const GATES = /requireAnimal\(|requireRecordAccess\(|requireVetSubject\(|requirePracticeRecords,|roleMiddleware\(\[\s*'admin'\s*\]\)/;
 
 interface RouteDef { file: string; method: string; path: string; key: string; block: string }
 

@@ -8419,6 +8419,15 @@ async function http(method, url, body, token, extra) {
           };
           check(practiceOf(ownerVet.id) === H, 'VPR-025: the clinic vet\'s record does not carry the clinic');
           check(practiceOf(petOwner.id) === null, 'VPR-025: an owner\'s own entry was stamped with a practice');
+          // VPR-026: the clinic reads what it wrote, however long ago, and nothing else
+          sql(`UPDATE hospital_patients SET created_at = NOW() - INTERVAL '90 days' WHERE hospital_id = '${H}' AND animal_id = '${walkId}';`);
+          const past = await http('GET', `${apiBase}/hospitals/${H}/past-patients`, null, ownerVet.token);
+          check(past.status === 200 && past.json?.data?.items?.some(x => x.id === walkId), `VPR-026: past patients: ${brief(past)}`);
+          const mineOnly = await http('GET', `${apiBase}/hospitals/${H}/past-patients/${walkId}/records`, null, ownerVet.token);
+          const body = JSON.stringify(mineOnly.json?.data || []);
+          check(mineOnly.status === 200 && body.includes(`VpryStamp ${stamp} ${ownerVet.id}`) && !body.includes(`VpryStamp ${stamp} ${petOwner.id}`), `VPR-026: the practice's own records only: ${brief(mineOnly)}`);
+          const theirs = await http('GET', `${apiBase}/hospitals/${H}/past-patients/${walkId}/records`, null, otherVet.token);
+          check(theirs.status === 403, `VPR-026: a vet outside the practice read its records: ${brief(theirs)}`);
           }
 
           {

@@ -686,6 +686,7 @@
     "HSP_INVITE_TERMS": "Please accept the Terms of Service and Privacy Policy to continue.",
     "HSP_INVITE_LICENCE_REQUIRED": "Enter your veterinary registration number, so an admin can check it before your account opens.",
     "DESK_OWN_EMAIL": "That is your own or your clinic's email. Enter the family's email, or leave it empty.",
-    "DESK_EMAIL_IN_USE": "This email already has a waytovet account. Find the family under \"Already registered\" with their mobile number, animal ID or ear tag, or register without the email."
+    "DESK_EMAIL_IN_USE": "This email already has a waytovet account. Find the family under \"Already registered\" with their mobile number, animal ID or ear tag, or register without the email.",
+    "DESK_NO_PAST_RECORDS": "Your clinic has not written any record for this animal, so there is nothing to show here."
   }
 }

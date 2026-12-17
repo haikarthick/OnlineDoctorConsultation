@@ -281,6 +281,16 @@ export const hospitalApi = {
     const response = await sharedClient.get(`/hospitals/${hospitalId}/desk/lookup`, { params: { q } })
     return response.data
   },
+  async getPastPatients(hospitalId: string, q: string, page: number) {
+    const response = await sharedClient.get(`/hospitals/${hospitalId}/past-patients`, { params: { q, page } })
+    return response.data
+  },
+
+  async getPastPatientRecords(hospitalId: string, animalId: string) {
+    const response = await sharedClient.get(`/hospitals/${hospitalId}/past-patients/${animalId}/records`)
+    return response.data
+  },
+
   async deskCheckIn(hospitalId: string, ticket: string) {
     const response = await sharedClient.post(`/hospitals/${hospitalId}/desk/check-in`, { ticket })
     return response.data

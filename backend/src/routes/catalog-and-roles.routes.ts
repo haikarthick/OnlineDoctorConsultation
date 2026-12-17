@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import PracticeRecordsService from '../services/PracticeRecordsService';
 import PracticeService from '../services/PracticeService';
 import { requireAnimal, requireRecordAccess } from '../middleware/recordAccess';
 import { authMiddleware, roleMiddleware, validateBody, AuthRequest } from '../middleware/auth';
@@ -604,6 +605,28 @@ const requireStandaloneDesk = asyncHandler(async (req: Request, res: Response, n
   if (!member) throw new CodedError(403, 'HOSP_NOT_MEMBER', 'You are not a member of this hospital');
   next();
 });
+
+// Layer 1 (VPR-026): the practice gate. A doctor of a standalone clinic, still serving there; the service then returns
+// only what THIS clinic wrote, whichever animal is named.
+const requirePracticeRecords = asyncHandler(async (req: Request, res: Response, next: any) => {
+  const r = await database.query(
+    `SELECT 1 FROM hospital_doctors d JOIN vet_hospitals h ON h.id = d.hospital_id
+      WHERE d.hospital_id = $1 AND d.doctor_id = $2 AND d.is_active = true AND (d.ends_at IS NULL OR d.ends_at > NOW())
+        AND h.is_active = true AND h.is_network_branch IS NOT TRUE
+        AND NOT EXISTS (SELECT 1 FROM hospital_network_hospitals j WHERE j.hospital_id = h.id AND j.is_active = true)`,
+    [req.params.hospitalId, (req as AuthRequest).userId]);
+  if (!r.rows.length) throw new CodedError(403, 'HOSP_NOT_MEMBER', 'You are not a member of this hospital');
+  next();
+});
+
+router.get('/hospitals/:hospitalId/past-patients', authMiddleware, requirePracticeRecords, asyncHandler(async (req: Request, res: Response) => {
+  const data = await PracticeRecordsService.patients(req.params.hospitalId, String(req.query.q || '').slice(0, 100), Number(req.query.page) || 1);
+  res.json({ success: true, data });
+}));
+
+router.get('/hospitals/:hospitalId/past-patients/:animalId/records', authMiddleware, requirePracticeRecords, asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await PracticeRecordsService.records(req.params.hospitalId, req.params.animalId) });
+}));
 
 router.get('/hospitals/:hospitalId/desk/lookup', authMiddleware, requireStandaloneDesk, asyncHandler(async (req: Request, res: Response) => {
   const data = await DeskLookupService.lookup(req.params.hospitalId, (req as AuthRequest).userId!, String(req.query.q || ''));

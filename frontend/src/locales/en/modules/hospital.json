@@ -67,7 +67,8 @@
       "services": "Services",
       "appointments": "Appointments",
       "documents": "Documents",
-      "settings": "Settings"
+      "settings": "Settings",
+      "past": "Past patients"
     },
     "overview": {
       "doctors": "Doctors",
@@ -177,7 +178,28 @@
     },
     "confirmRemoveDoctor": "Remove {{name}}?",
     "confirmDeleteDept": "Delete department \"{{name}}\"?",
-    "confirmDeleteService": "Delete service \"{{name}}\"?"
+    "confirmDeleteService": "Delete service \"{{name}}\"?",
+    "past": {
+      "hint": "Animals your clinic has written records for. You see only what your clinic wrote, and it stays with no end date.",
+      "search": "Animal name, ID or ear tag",
+      "empty": "Nothing yet. Animals appear here after someone at your clinic writes a record for them.",
+      "noMatch": "No past patient matches that. Check the spelling, or try the animal ID.",
+      "last": "Last record: {{date}}",
+      "view": "See our records",
+      "back": "Back to past patients",
+      "mistaken": "Marked as entered by mistake",
+      "loadFailed": "These records could not be loaded. Check your connection and try again.",
+      "prev": "Previous",
+      "next": "Next",
+      "kinds": {
+        "consultation": "Consultation",
+        "prescription": "Prescription",
+        "record": "Medical record",
+        "vaccination": "Vaccination",
+        "lab": "Lab result",
+        "certificate": "Certificate"
+      }
+    }
   },
   "vetHospitalAdmin": {
     "title": "Vet Hospital Admin",
