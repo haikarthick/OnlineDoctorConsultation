@@ -72,7 +72,7 @@ describe('Register form validation', () => {
     expect(btn).not.toBeDisabled()
     fireEvent.click(btn)
 
-    for (const k of ['register.firstName', 'register.lastName', 'register.email', 'register.phone', 'register.password', 'register.confirmPassword']) {
+    for (const k of ['register.firstName', 'register.email', 'register.phone', 'register.password', 'register.confirmPassword']) {
       expect(field(k)).toHaveAttribute('aria-invalid', 'true')
     }
     expect(document.querySelector('input[type="checkbox"]')).toHaveAttribute('aria-invalid', 'true')

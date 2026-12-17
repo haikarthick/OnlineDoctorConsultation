@@ -82,7 +82,7 @@ export default function Register({ onSwitchToLogin, onGoHome }: RegisterProps) {
   // What each field needs, in the person's words (FRM-002/003). Built per render because the labels follow the language.
   const schema: FormSchema = {
     firstName: { id: 'reg-firstName', label: t('register.firstName'), rules: [required(t('register.firstName')), personName(t('register.firstName'))] },
-    lastName: { id: 'reg-lastName', label: t('register.lastName'), rules: [required(t('register.lastName')), personName(t('register.lastName'))] },
+    lastName: { id: 'reg-lastName', label: t('register.lastName'), rules: [personName(t('register.lastName'), 1)] },
     email: { id: 'reg-email', label: t('register.email'), rules: [required(t('register.email')), emailRule] },
     phone: { id: 'reg-phone', label: t('register.phone'), rules: [required(t('register.phone')), mobile] },
     ...(isVet ? { licenseNumber: { id: 'reg-license', label: t('register.licenseNumber'), rules: [required(t('register.licenseNumber')), minLength(t('register.licenseNumber'), 3)] } } : {}),
@@ -229,7 +229,7 @@ export default function Register({ onSwitchToLogin, onGoHome }: RegisterProps) {
               <FormField form={form} name="firstName" label={t('register.firstName')} required>
                 {p => <input {...p} type="text" placeholder={t('register.firstNamePlaceholder')} value={formData.firstName} onChange={handleChange} autoComplete="given-name" enterKeyHint="next" />}
               </FormField>
-              <FormField form={form} name="lastName" label={t('register.lastName')} required>
+              <FormField form={form} name="lastName" label={t('register.lastName')}>
                 {p => <input {...p} type="text" placeholder={t('register.lastNamePlaceholder')} value={formData.lastName} onChange={handleChange} autoComplete="family-name" enterKeyHint="next" />}
               </FormField>
             </div>

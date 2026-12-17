@@ -30,7 +30,7 @@ export default function AcceptHospitalInvite() {
   const [acceptTerms, setAcceptTerms] = useState(false)
   const schema: FormSchema = {
     firstName: { id: 'invite-first', label: t('hospitalStaff.firstName'), rules: [required(t('hospitalStaff.firstName')), personName(t('hospitalStaff.firstName'))] },
-    lastName: { id: 'invite-last', label: t('hospitalStaff.lastName'), rules: [required(t('hospitalStaff.lastName')), personName(t('hospitalStaff.lastName'))] },
+    lastName: { id: 'invite-last', label: t('hospitalStaff.lastName'), rules: [personName(t('hospitalStaff.lastName'), 1)] },
     phone: { id: 'invite-phone', label: t('hospitalStaff.phone'), rules: [mobile] },
     password: { id: 'invite-password', label: t('hospitalStaff.password'), rules: [passwordRules(t('hospitalStaff.password'))] },
     confirmPassword: { id: 'invite-confirm', label: t('hospitalStaff.confirmPassword'), rules: [required(t('hospitalStaff.confirmPassword')), sameAs('password')] },
@@ -165,7 +165,7 @@ export default function AcceptHospitalInvite() {
             <FormField form={form} name="firstName" groupClass="invite-form-group" label={t('hospitalStaff.firstName')} required>
               {p => <input {...p} type="text" autoComplete="given-name" enterKeyHint="next" value={values.firstName} onChange={e => setForm(f => ({ ...f, firstName: e.target.value }))} />}
             </FormField>
-            <FormField form={form} name="lastName" groupClass="invite-form-group" label={t('hospitalStaff.lastName')} required>
+            <FormField form={form} name="lastName" groupClass="invite-form-group" label={t('hospitalStaff.lastName')}>
               {p => <input {...p} type="text" autoComplete="family-name" enterKeyHint="next" value={values.lastName} onChange={e => setForm(f => ({ ...f, lastName: e.target.value }))} />}
             </FormField>
           </div>

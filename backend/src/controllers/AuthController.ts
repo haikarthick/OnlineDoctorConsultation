@@ -40,7 +40,7 @@ export class AuthController {
         qualifications, clinicName, consultationFee,
       } = req.body;
 
-      if (!email || !password || !firstName || !lastName || !phone) {
+      if (!email || !password || !firstName || !phone) {
         throw new ValidationError('Missing required fields', undefined, 'AU_MISSING_FIELDS');
       }
 
@@ -74,7 +74,7 @@ export class AuthController {
       const user = await UserService.createUser({
         email,
         firstName,
-        lastName,
+        lastName: lastName || '',
         phone,
         password,
         role: role || 'pet_owner',

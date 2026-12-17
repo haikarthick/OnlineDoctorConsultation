@@ -41,7 +41,7 @@ const JoinFarm: React.FC = () => {
   // The create-account form: each box says what it needs, nothing goes dead (FRM-001/002/016).
   const schema: FormSchema = {
     first: { id: 'join-first', label: t('farmTeam.join.firstName'), rules: [required(t('farmTeam.join.firstName')), personName(t('farmTeam.join.firstName'))] },
-    last: { id: 'join-last', label: t('farmTeam.join.lastName'), rules: [required(t('farmTeam.join.lastName')), personName(t('farmTeam.join.lastName'))] },
+    last: { id: 'join-last', label: t('farmTeam.join.lastName'), rules: [personName(t('farmTeam.join.lastName'), 1)] },
     email: { id: 'join-email', label: t('farmTeam.join.email'), rules: [emailRule] },
     password: { id: 'join-password', label: t('farmTeam.join.password'), rules: [passwordRules(t('farmTeam.join.password'))] },
   }
@@ -149,7 +149,7 @@ const JoinFarm: React.FC = () => {
                     <FormField form={form} name="first" label={t('farmTeam.join.firstName')} required>
                       {p => <input {...p} className="module-input" type="text" autoComplete="given-name" enterKeyHint="next" value={first} onChange={e => setFirst(e.target.value)} />}
                     </FormField>
-                    <FormField form={form} name="last" label={t('farmTeam.join.lastName')} required>
+                    <FormField form={form} name="last" label={t('farmTeam.join.lastName')}>
                       {p => <input {...p} className="module-input" type="text" autoComplete="family-name" enterKeyHint="next" value={last} onChange={e => setLast(e.target.value)} />}
                     </FormField>
                     {!preview.byEmail && (

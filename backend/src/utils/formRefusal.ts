@@ -22,7 +22,7 @@ export const RULE_CODES: Record<string, string> = {
   'Please provide a valid email address': 'VAL_EMAIL',
   'First name must be at least 2 characters': 'VAL_FIRST_NAME_SHORT',
   'First name can only contain letters, spaces, hyphens, and apostrophes': 'VAL_FIRST_NAME_LETTERS',
-  'Last name must be at least 2 characters': 'VAL_LAST_NAME_SHORT',
+  'Last name can only contain letters, spaces, hyphens, and apostrophes': 'VAL_LAST_NAME_LETTERS',
   'Please provide a valid mobile number': 'VAL_PHONE',
   'Please enter a valid mobile number, for example 98765 43210.': 'VAL_PHONE',
   'Password must be at least 8 characters': 'VAL_PASSWORD_SHORT',

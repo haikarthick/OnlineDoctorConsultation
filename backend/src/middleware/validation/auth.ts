@@ -7,14 +7,15 @@ export const registerSchema = Joi.object({
     'string.email': 'Please provide a valid email address',
     'any.required': 'Email is required',
   }),
-  firstName: Joi.string().min(2).max(100).required().pattern(/^[a-zA-Z\s'-]+$/).messages({
+  // Names in any script, with initials ("K.") - the same rule the form applies (forms/rules.ts personName).
+  firstName: Joi.string().min(2).max(100).required().pattern(/^[\p{L}\p{M}\s'.-]+$/u).messages({
     'string.min': 'First name must be at least 2 characters',
     'string.pattern.base': 'First name can only contain letters, spaces, hyphens, and apostrophes',
     'any.required': 'First name is required',
   }),
-  lastName: Joi.string().min(2).max(100).required().pattern(/^[a-zA-Z\s'-]+$/).messages({
-    'string.min': 'Last name must be at least 2 characters',
-    'any.required': 'Last name is required',
+  // Optional (owner 2026-12-17): many people have no surname.
+  lastName: Joi.string().max(100).allow('').optional().pattern(/^[\p{L}\p{M}\s'.-]+$/u).messages({
+    'string.pattern.base': 'Last name can only contain letters, spaces, hyphens, and apostrophes',
   }),
   phone: Joi.string().required().pattern(/^\+?[\d\s()-]{7,20}$/).custom((value: string, helpers: any) => (normalizePhone(value) ? value : helpers.error('any.invalid'))).messages({
     'string.pattern.base': 'Please provide a valid mobile number',

@@ -120,7 +120,7 @@ const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({ consultationId,
         setLoadingPatients(true)
         const res = await apiService.listPatients({ limit: 200 })
         const users = res.data?.users || (Array.isArray(res.data) ? res.data : [])
-        setPatients(users.map((u: any) => ({ id: u.id, name: `${u.firstName || u.first_name} ${u.lastName || u.last_name}`, role: u.role })))
+        setPatients(users.map((u: any) => ({ id: u.id, name: `${u.firstName || u.first_name || ''} ${u.lastName || u.last_name || ''}`.trim(), role: u.role })))
       } catch { setPatients([]) }
       finally { setLoadingPatients(false) }
     }

@@ -8333,6 +8333,12 @@ async function http(method, url, body, token, extra) {
           const withMail = await http('POST', `${apiBase}/hospitals/${H}/register-walkin`, { ...famAnimal, patientPhone: `9${String(seq++).padStart(9, '0')}`, animalName: `VpryMail${stamp}`, patientEmail: `vpry-first-${stamp}@example.com` }, ownerVet.token);
           const mailLinks = Number(rows(`SELECT COUNT(*) AS n FROM ${S}.password_reset_tokens WHERE user_id = '${withMail.json?.data?.ownerId}' AND used_at IS NULL`)[0]?.n);
           check(withMail.status === 200 && mailLinks <= 1, `VPR-048: registration with an email: ${brief(withMail)}`);
+          // last name is optional, and names in any script with initials are accepted
+          const signUpAs = (firstName, lastName, key) => http('POST', `${apiBase}/auth/register`, { email: `vpry-name-${key}-${stamp}@example.com`, firstName, lastName, phone: `9${String(seq++).padStart(9, '0')}`, password: 'Password1', role: 'farmer', acceptTerms: true });
+          for (const [first, last, key] of [['Kamala', '', 'none'], ['Murugan', 'K.', 'initial'], ['கமலா', '', 'ta']]) {
+            const r = await signUpAs(first, last, key);
+            check(r.status === 201 || r.status === 200, `signing up as '${first}' '${last}' was refused: ${brief(r)}`);
+          }
           {
           // VPR-040..043: an animal already on the platform is found by one exact number, checked in, and the owner can say no
           const own = await http('POST', `${apiBase}/animals`, { name: `VpryDesk${stamp}`, species: 'Dog', gender: 'female' }, petOwner.token);

@@ -1164,7 +1164,7 @@ export class VetHospitalService {
         const passwordHash = await bcrypt.hash(placeholderPassword, 10);
         const nameParts = data.patientName.trim().split(/\s+/);
         const firstName = nameParts[0] || 'Walk-In';
-        const lastName = nameParts.slice(1).join(' ') || 'Patient';
+        const lastName = nameParts.slice(1).join(' ');
         const placeholderEmail = data.patientEmail || `walkin-${placeholderEmailSuffix}@placeholder.local`;
         // A new person keeping a farm animal is a farmer; the species' master data says which it is (VPR-005). An
         // existing account keeps its role. Horses and pets stay with pet_owner.

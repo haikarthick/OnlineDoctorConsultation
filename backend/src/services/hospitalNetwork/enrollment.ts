@@ -1,3 +1,4 @@
+import DeskAccountService from '../DeskAccountService';
 import AnimalService from '../AnimalService';
 import database from '../../utils/database';
 import { AppError, DatabaseError, NotFoundError, ForbiddenError, ValidationError, ConflictError, CodedError } from '../../utils/errors';
@@ -348,16 +349,18 @@ import { assertNetworkHospital, networkHospitalIdsSql } from './networkHospitals
         const placeholderPassword = crypto.randomBytes(32).toString('hex');
         const nameParts = data.patientName.trim().split(/\s+/);
         const firstName = nameParts[0] || 'Walk-In';
-        const lastName = nameParts.slice(1).join(' ') || 'Patient';
+        const lastName = nameParts.slice(1).join(' ');
         const userRes = await database.query(
-          `INSERT INTO users (first_name, last_name, email, phone, password_hash, role, is_active)
-           VALUES ($1, $2, $3, $4, $5, 'pet_owner', true)
+          `INSERT INTO users (first_name, last_name, email, phone, password_hash, role, is_active, desk_unclaimed)
+           VALUES ($1, $2, $3, $4, $5, 'pet_owner', true, true)
            ON CONFLICT (email) DO UPDATE SET first_name = EXCLUDED.first_name
            RETURNING id`,
           [firstName, lastName, data.patientEmail || `walkin-${Date.now()}@placeholder.local`,
            data.patientPhone || null, placeholderPassword]
         );
         ownerId = userRes.rows[0].id;
+        // The family can claim this account (owner approved 2026-12-17); nothing about network access changes.
+        if (data.patientEmail) await DeskAccountService.sendClaimLink({ id: ownerId!, email: data.patientEmail, firstName });
       }
 
       // Create the animal record

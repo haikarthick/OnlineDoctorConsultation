@@ -29,10 +29,10 @@ export const minLength = (label: string, min: number): Rule => v =>
   (isBlank(v) || v.trim().length >= min ? ok : { key: 'forms.minLength', params: { field: label, min } })
 
 /** Letters of ANY script (Hindi, Tamil, Kannada ...), spaces, dots, hyphens and apostrophes - a name is never rejected for its script. */
-export const personName = (label: string): Rule => (v): FieldError => {
+export const personName = (label: string, min = 2): Rule => (v): FieldError => {
   if (isBlank(v)) return ok
   const s = v.trim()
-  if (s.length < 2) return { key: 'forms.minLength', params: { field: label, min: 2 } }
+  if (s.length < min) return { key: 'forms.minLength', params: { field: label, min } }
   return /^[\p{L}\p{M}\s'.-]+$/u.test(s) ? ok : { key: 'forms.nameLetters', params: { field: label } }
 }
 
