@@ -12,24 +12,31 @@ import database from '../utils/database';
 import config from '../config';
 import { normalizePhone } from './sms/phone';
 import { animalIdTerm } from '../utils/animalId';
-import { recordClinicVisit, notifyOwnerOfClinicVisit } from './hospitalPatients';
+import { recordClinicVisit, notifyOwnerOfClinicVisit, refusedThisClinic } from './hospitalPatients';
 import NotificationService from './NotificationService';
 import { CodedError, ForbiddenError, ValidationError } from '../utils/errors';
 
 export const SEARCHES_PER_HOUR = 40;
 const TICKET_MINUTES = 15;
 
-const sign = (body: string) => crypto.createHmac('sha256', `desk:${config.jwt.secret}`).update(body).digest('base64url');
+// The ticket is encrypted, not only signed: the desk never learns the animal's internal id before checking in.
+const ticketKey = () => crypto.createHash('sha256').update(`desk:${config.jwt.secret}`).digest();
 
 export function deskTicket(hospitalId: string, userId: string, animalId: string): string {
-  const body = Buffer.from(JSON.stringify([hospitalId, userId, animalId, Date.now() + TICKET_MINUTES * 60000])).toString('base64url');
-  return `${body}.${sign(body)}`;
+  const iv = crypto.randomBytes(12);
+  const c = crypto.createCipheriv('aes-256-gcm', ticketKey(), iv);
+  const body = Buffer.concat([c.update(JSON.stringify([hospitalId, userId, animalId, Date.now() + TICKET_MINUTES * 60000])), c.final()]);
+  return Buffer.concat([iv, c.getAuthTag(), body]).toString('base64url');
 }
 
 export function readTicket(ticket: string, hospitalId: string, userId: string): string {
-  const [body, mac] = String(ticket || '').split('.');
-  const good = !!mac && mac.length === sign(body).length && crypto.timingSafeEqual(Buffer.from(mac), Buffer.from(sign(body)));
-  const data = good ? JSON.parse(Buffer.from(body, 'base64url').toString()) : null;
+  let data: any = null;
+  try {
+    const raw = Buffer.from(String(ticket || ''), 'base64url');
+    const d = crypto.createDecipheriv('aes-256-gcm', ticketKey(), raw.subarray(0, 12));
+    d.setAuthTag(raw.subarray(12, 28));
+    data = JSON.parse(Buffer.concat([d.update(raw.subarray(28)), d.final()]).toString());
+  } catch { /* a changed or made-up ticket */ }
   if (!data || data[0] !== hospitalId || data[1] !== userId || data[3] < Date.now()) {
     throw new ValidationError('This search has expired. Search again, then check the animal in.', undefined, 'DESK_SEARCH_AGAIN');
   }
@@ -63,28 +70,32 @@ export function exactIdentifier(typed: string): { where: string; values: string[
 
 class DeskLookupService {
   async lookup(hospitalId: string, userId: string, typed: string) {
-    const id = exactIdentifier(typed);
+    // Written down first and counted after, so searches sent together cannot all slip under the limit. The limit holds
+    // for the clinic and for the person, and a refused input counts too.
+    await this.log(userId, 'desk_lookup', hospitalId, {});
     const used = await database.query(
-      `SELECT COUNT(*)::int AS n FROM audit_logs WHERE entity_id = $1 AND action = 'desk_lookup' AND timestamp > NOW() - INTERVAL '1 hour'`, [hospitalId]);
-    if ((used.rows[0]?.n ?? 0) >= SEARCHES_PER_HOUR) {
+      `SELECT COUNT(*)::int AS n FROM audit_logs WHERE (entity_id = $1 OR user_id = $2) AND action = 'desk_lookup' AND timestamp > NOW() - INTERVAL '1 hour'`,
+      [hospitalId, userId]);
+    if ((used.rows[0]?.n ?? 0) > SEARCHES_PER_HOUR) {
       throw new CodedError(429, 'DESK_TOO_MANY', 'Your clinic has searched many times in the last hour. Wait a while, or register the animal as new.');
     }
+    const id = exactIdentifier(typed);
+    // A family a desk registered and that has not claimed the account can be told nothing and cannot say "not me":
+    // only the clinic that registered them finds their animals.
     const found = await database.query(
       `SELECT a.id, a.name, a.species, a.color, a.ear_tag_id AS "earTagId", a.unique_id AS "uniqueId", a.avatar_url AS "avatarUrl",
               u.first_name AS "ownerFirstName", u.village AS "ownerVillage", a.date_of_birth AS "dateOfBirth"
          FROM animals a JOIN users u ON u.id = a.owner_id
-        WHERE ${id.where} AND a.is_active = true
-          AND NOT EXISTS (SELECT 1 FROM animal_care_contexts c WHERE c.animal_id = a.id AND c.enrollment_status = 'active')
-        ORDER BY a.name LIMIT 10`, id.values);
-    await this.log(userId, 'desk_lookup', hospitalId, { matches: found.rows.length });
+        WHERE (${id.where}) AND a.is_active = true
+          AND (u.desk_unclaimed = false OR u.desk_hospital_id = $${id.values.length + 1})
+          AND NOT EXISTS (SELECT 1 FROM animal_care_contexts c WHERE c.animal_id = a.id AND c.enrollment_status IN ('active', 'pending_consent'))
+        ORDER BY a.name LIMIT 10`, [...id.values, hospitalId]);
     return found.rows.map((r: any) => ({ ...r, id: undefined, ticket: deskTicket(hospitalId, userId, r.id) }));
   }
 
   async checkIn(hospitalId: string, userId: string, ticket: string) {
     const animalId = readTicket(ticket, hospitalId, userId);
-    const refused = await database.query(
-      `SELECT 1 FROM hospital_patients WHERE hospital_id = $1 AND animal_id = $2 AND source = 'owner_refused'`, [hospitalId, animalId]);
-    if (refused.rows.length) {
+    if (await refusedThisClinic(hospitalId, animalId)) {
       throw new ForbiddenError('The owner said they did not visit this clinic. Ask them to book an appointment or share the animal in the app.', 'DESK_OWNER_REFUSED');
     }
     await recordClinicVisit(hospitalId, animalId, userId);
@@ -100,7 +111,7 @@ class DeskLookupService {
   async refuseVisit(animalId: string, hospitalId: string, userId: string) {
     const done = await database.query(
       `UPDATE hospital_patients hp SET source = 'owner_refused'
-         FROM animals a WHERE a.id = hp.animal_id AND a.owner_id = $3 AND hp.animal_id = $1 AND hp.hospital_id = $2 AND hp.source = 'walk_in'
+         FROM animals a WHERE a.id = hp.animal_id AND a.owner_id = $3 AND hp.animal_id = $1 AND hp.hospital_id IN (SELECT h.id FROM vet_hospitals h WHERE h.owner_id = (SELECT owner_id FROM vet_hospitals WHERE id = $2)) AND hp.source = 'walk_in'
        RETURNING a.name`, [animalId, hospitalId, userId]);
     if (!done.rows.length) throw new ForbiddenError('There is no clinic visit of yours to turn down here. It may already be closed.', 'DESK_NO_VISIT');
     await this.log(userId, 'desk_visit_refused', hospitalId, { animalId });

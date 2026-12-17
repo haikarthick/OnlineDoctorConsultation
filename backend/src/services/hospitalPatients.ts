@@ -66,6 +66,15 @@ export async function recordHospitalPatient(hospitalId: string, animalId: string
   );
 }
 
+/** The owner said "not me" to this clinic, or to another clinic of the same vet: the desk cannot check it in again. */
+export async function refusedThisClinic(hospitalId: string, animalId: string): Promise<boolean> {
+  const r = await database.query(
+    `SELECT 1 FROM hospital_patients hp JOIN vet_hospitals h ON h.id = hp.hospital_id
+      WHERE hp.animal_id = $2 AND hp.source = 'owner_refused' AND h.owner_id = (SELECT owner_id FROM vet_hospitals WHERE id = $1)`,
+    [hospitalId, animalId]);
+  return !!r?.rows?.length;
+}
+
 /** A visit at the desk (again): the clinic's window to the records starts from today. */
 export async function recordClinicVisit(hospitalId: string, animalId: string, userId: string | null): Promise<void> {
   await database.query(

@@ -684,6 +684,8 @@
     "HSP_INVITE_NOT_VET": "This invitation is for a veterinarian, but this email already belongs to a different kind of account, so nothing was changed. If you are a veterinarian, ask for a role change in Settings, Role & Account Type, then open this invitation again.",
     "HSP_INVITE_PASSWORD_WRONG": "That is not the password of your existing waytovet account, so you have not joined yet. Enter the password you sign in with, or use Forgot password.",
     "HSP_INVITE_TERMS": "Please accept the Terms of Service and Privacy Policy to continue.",
-    "HSP_INVITE_LICENCE_REQUIRED": "Enter your veterinary registration number, so an admin can check it before your account opens."
+    "HSP_INVITE_LICENCE_REQUIRED": "Enter your veterinary registration number, so an admin can check it before your account opens.",
+    "DESK_OWN_EMAIL": "That is your own or your clinic's email. Enter the family's email, or leave it empty.",
+    "DESK_EMAIL_IN_USE": "This email already has a waytovet account. Find the family under \"Already registered\" with their mobile number, animal ID or ear tag, or register without the email."
   }
 }

@@ -1,5 +1,5 @@
 import DeskAccountService from './DeskAccountService';
-import { recordClinicVisit, recordHospitalPatient, notifyOwnerOfClinicVisit } from './hospitalPatients';
+import { recordClinicVisit, recordHospitalPatient, notifyOwnerOfClinicVisit, refusedThisClinic } from './hospitalPatients';
 import { v4 as uuidv4 } from 'uuid';
 import database from '../utils/database';
 import { DatabaseError, NotFoundError, ForbiddenError, ConflictError, ValidationError, AppError } from '../utils/errors';
@@ -1144,17 +1144,9 @@ export class VetHospitalService {
     animalEarTagId?: string;
   }): Promise<{ ownerId: string; animalId: string }> {
     try {
-      // Find or create a placeholder user for the walk-in owner
-      let ownerId: string | null = null;
-      if (data.patientEmail) {
-        const existing = await database.query(
-          `SELECT id FROM users WHERE email = $1 LIMIT 1`,
-          [data.patientEmail]
-        );
-        if (existing.rows.length > 0) ownerId = existing.rows[0].id;
-      }
-      // The same family back at this clinic is not registered twice (VPR-003).
-      if (!ownerId) ownerId = await DeskAccountService.findAtClinic(data.hospitalId, data.patientPhone);
+      // Only a family this clinic's own desk registered is matched by what is typed (VPR-002, 003).
+      let ownerId: string | null = await DeskAccountService.findAtClinic(data.hospitalId, data.patientPhone, data.patientEmail);
+      if (!ownerId && data.patientEmail) await DeskAccountService.assertDeskEmail(data.hospitalId, data.registeredBy, data.patientEmail);
 
       if (!ownerId) {
         const crypto = await import('crypto');
@@ -1189,7 +1181,7 @@ export class VetHospitalService {
         [data.hospitalId, ownerId, data.animalSpecies, data.animalName]);
       if (known?.rows?.length) {
         const mine = known.rows.find((r: any) => r.source && r.source !== 'former_owner');
-        if (known.rows.some((r: any) => r.source === 'owner_refused')) {
+        if ((await Promise.all(known.rows.map((r: any) => refusedThisClinic(data.hospitalId, r.id)))).some(Boolean)) {
           throw new ForbiddenError('The owner said they did not visit this clinic. Ask them to book an appointment or share the animal in the app.', 'DESK_OWNER_REFUSED');
         }
         if (!mine) {
@@ -1230,10 +1222,12 @@ export class VetHospitalService {
         ]
       );
       const animalId = animalRes.rows[0].id;
-      // A farm animal of a family the desk registered goes on their farm, so their farm screens have it (VPR-005).
-      await DeskAccountService.placeOnFarm(ownerId!, animalId, data.animalSpecies);
       // The hospital registered this animal itself: it stays this hospital's patient (desk search, check-in, admission).
       await recordHospitalPatient(data.hospitalId, animalId, data.registeredBy || null, 'walk_in');
+      // A farm animal of a family the desk registered goes on their farm, so their farm screens have it (VPR-005).
+      // The animal is already saved: a failure here must not look like the registration failed.
+      await DeskAccountService.placeOnFarm(ownerId!, animalId, data.animalSpecies)
+        .catch((err: any) => logger.error('Desk animal could not be placed on a farm', { animalId, error: err.message }));
       await notifyOwnerOfClinicVisit(data.hospitalId, animalId);
 
       logger.info('Walk-in patient registered (standalone)', { animalId, hospitalId: data.hospitalId });

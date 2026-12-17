@@ -8313,6 +8313,13 @@ async function http(method, url, body, token, extra) {
           check(farmOf(cow.json?.data?.animalId)?.type === 'dairy_farm' && /^t/.test(String(farmOf(cow.json?.data?.animalId)?.own)), `VPR-005: the desk cow is not on its family's farm: ${JSON.stringify(farmOf(cow.json?.data?.animalId))}`);
           check(walkId && !farmOf(walkId)?.type, `VPR-005: a dog was put on a farm: ${JSON.stringify(farmOf(walkId))}`);
 
+          // another vet's clinic cannot find a family that has not claimed its account: nobody could tell them
+          const otherClinic = await http('POST', `${apiBase}/vet-hospitals`, { name: `Vpry Other ${stamp}`, hospitalType: 'clinic' }, otherVet.token);
+          const otherId = otherClinic.json?.data?.id;
+          const cowUid = rows(`SELECT unique_id FROM ${S}.animals WHERE id = '${cow.json?.data?.animalId}'`)[0]?.unique_id;
+          const poach = await http('GET', `${apiBase}/hospitals/${otherId}/desk/lookup?q=${cowUid}`, null, otherVet.token);
+          check(!!otherId && poach.status === 200 && (poach.json?.data || []).length === 0, `VPR-043: another clinic found an unclaimed family's animal: ${brief(otherClinic)} / ${brief(poach)}`);
+
           // VPR-002/003: the desk family signs up themselves: no second account, and the link goes only to the address on record
           const famPhone = `9${String(seq++).padStart(9, '0')}`;
           const famAnimal = { patientName: 'Kamala D', patientPhone: famPhone, animalName: `VpryFam${stamp}`, animalSpecies: 'Goat', animalGender: 'female' };
@@ -8375,7 +8382,7 @@ async function http(method, url, body, token, extra) {
           const ownerEmail = rows(`SELECT email FROM ${S}.users WHERE id = '${petOwner.id}'`)[0]?.email;
           const sneak = await http('POST', `${apiBase}/hospitals/${H}/register-walkin`, { patientName: 'Any Name', patientEmail: ownerEmail, animalName: `VpryDesk${stamp}`, animalSpecies: 'Dog' }, ownerVet.token);
           const still = await http('GET', `${apiBase}/animals/${ownId}`, null, ownerVet.token);
-          check(sneak.status === 403 && still.status >= 400, `VPR-043: registering again undid the owner's 'not me': ${brief(sneak)} / ${brief(still)}`);
+          check(sneak.status === 409 && sneak.json?.error?.code === 'DESK_EMAIL_IN_USE' && still.status >= 400, `VPR-043: registering again undid the owner's 'not me': ${brief(sneak)} / ${brief(still)}`);
           }
 
           {
@@ -8455,13 +8462,10 @@ async function http(method, url, body, token, extra) {
           const ownList = await http('GET', `${apiBase}/animals?limit=200`, null, petOwner.token);
           const mineHome = listOf(ownList).find(x => x.id === homeId);
           obs(`the owner's animals list (GET /animals) has no search parameter; it returns the animal with uniqueId '${mineHome?.uniqueId}' (any search there is on the phone)`);
-          // A walk-in typed with the email of an existing account lands on THAT account (observation for VPR desk linking).
+          // A walk-in typed with another account's email is refused and nothing is saved: the desk never reaches into it.
           const linkName = `VpryLinked${stamp}`;
           const wk2 = await http('POST', `${apiBase}/hospitals/${H}/register-walkin`, { patientName: 'Someone Else', patientEmail: petOwner.email, animalName: linkName, animalSpecies: 'Cat' }, ownerVet.token);
-          const linkedId = wk2.json?.data?.animalId;
-          const linkedOwner = linkedId ? rows(`SELECT owner_id FROM ${S}.animals WHERE id = '${linkedId}'`)[0]?.owner_id : null;
-          const ownList2 = await http('GET', `${apiBase}/animals?limit=200`, null, petOwner.token);
-          obs(`walk-in typed with an existing pet owner's email -> ${brief(wk2)}; the animal's owner is that existing account: ${linkedOwner === petOwner.id}; it now shows in that owner's own animals list: ${listOf(ownList2).some(x => x.id === linkedId)}; unique_id '${linkedId ? uidOf(linkedId) : null}'`);
+          check(wk2.status === 409 && wk2.json?.error?.code === 'DESK_EMAIL_IN_USE' && rows(`SELECT 1 FROM ${S}.animals WHERE name = '${linkName}'`).length === 0, `VPR-003: a walk-in typed with an existing account's email: ${brief(wk2)}`);
           check(rows(`SELECT 1 FROM ${S}.notifications WHERE user_id = '${petOwner.id}' AND metadata->>'type' = 'clinic_visit'`).length >= 1, 'VPR-202: the owner was not told that the clinic registered their animal');
           if (walkId) {
             // an old, never-closed queue entry must not keep the animal open

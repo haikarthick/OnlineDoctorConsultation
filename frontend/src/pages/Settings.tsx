@@ -32,6 +32,7 @@ const Settings: React.FC = () => {
   const [uploading, setUploading] = useState(false)
   const [dataSummary, setDataSummary] = useState<any>(null)
   const [dataLoading, setDataLoading] = useState(false)
+  const [villageLoaded, setVillageLoaded] = useState(false)
   const [selectedCertTypes, setSelectedCertTypes] = useState<string[]>([])
   const [savingCertTypes, setSavingCertTypes] = useState(false)
   const [certTypesSaved, setCertTypesSaved] = useState(false)
@@ -123,7 +124,7 @@ const Settings: React.FC = () => {
   const [formData, setFormData] = useState({
     firstName: user?.firstName || '',
     lastName: user?.lastName || '',
-    village: (user as any)?.village || '',
+    village: '',
     email: user?.email || '',
     phone: user?.phone || '',
   })
@@ -180,6 +181,14 @@ const Settings: React.FC = () => {
     }
   }
 
+  // Sign-in does not carry the village, so it is read from the profile; until then a save leaves it as it is.
+  useEffect(() => {
+    apiService.get('/auth/profile').then((r: any) => {
+      setFormData(prev => ({ ...prev, village: r?.data?.data?.village ?? r?.data?.village ?? '' }))
+      setVillageLoaded(true)
+    }).catch((err: any) => console.error('Profile could not be loaded:', err?.message))
+  }, [])
+
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target
     setFormData(prev => ({ ...prev, [name]: value }))
@@ -201,7 +210,7 @@ const Settings: React.FC = () => {
         firstName: formData.firstName,
         lastName: formData.lastName,
         phone: formData.phone,
-        village: formData.village,
+        ...(villageLoaded ? { village: formData.village } : {}),
       })
       showSaved('basic')
     } catch {

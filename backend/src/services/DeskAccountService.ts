@@ -93,28 +93,53 @@ class DeskAccountService {
    */
   async placeOnFarm(ownerId: string, animalId: string, species: string): Promise<void> {
     const r = await database.query(
-      `SELECT u.first_name AS "firstName", u.village, s.farm_segment AS segment,
-              (SELECT e.id FROM enterprises e WHERE e.owner_id = u.id AND e.is_active = true ORDER BY e.created_at LIMIT 1) AS "farmId"
+      `SELECT u.first_name AS "firstName", u.village, s.farm_segment AS segment, f.id AS "farmId", f.enterprise_type AS "farmType"
          FROM users u JOIN master_species s ON lower(s.code) = lower($2)
+         LEFT JOIN LATERAL (SELECT e.id, e.enterprise_type FROM enterprises e
+                             WHERE e.owner_id = u.id AND e.is_active = true ORDER BY e.created_at LIMIT 1) f ON true
         WHERE u.id = $1 AND u.desk_unclaimed = true`,
       [ownerId, species]);
     const row = r.rows[0];
     if (!row || ['pet', 'equine'].includes(row.segment)) return;
     const type = ({ dairy: 'dairy_farm', poultry: 'poultry_farm', aquaculture: 'aquaculture' } as Record<string, string>)[row.segment] ?? 'mixed_farm';
+    await database.query(`UPDATE users SET role = 'farmer' WHERE id = $1 AND role = 'pet_owner' AND desk_unclaimed = true`, [ownerId]);
+    if (row.farmId && row.farmType !== type) await database.query(`UPDATE enterprises SET enterprise_type = 'mixed_farm' WHERE id = $1`, [row.farmId]);
     const farmId = row.farmId ?? (await EnterpriseService.createEnterprise(ownerId, {
       name: [row.firstName, row.village].filter(Boolean).join(', '), enterpriseType: type,
     } as any)).id;
     await database.query(`UPDATE animals SET enterprise_id = $1 WHERE id = $2 AND owner_id = $3 AND enterprise_id IS NULL`, [farmId, animalId, ownerId]);
   }
 
-  async findAtClinic(hospitalId: string, phone?: string | null): Promise<string | null> {
+  /**
+   * The family back at the SAME clinic: an account THIS clinic's own desk made for this number or email, claimed since or
+   * not. Matched on the number as written (last ten digits), because another account may hold the sign-in copy of it.
+   * Nothing on the account is changed from the desk, and no other account is ever matched by what is typed: numbers and
+   * emails are not verified at a desk, so that would show a stranger's details to a clinic.
+   */
+  async findAtClinic(hospitalId: string, phone?: string | null, email?: string | null): Promise<string | null> {
     const digits = String(phone || '').replace(/\D/g, '').slice(-10);
-    if (digits.length < 10) return null;
+    if (digits.length < 10 && !email) return null;
     const found = await database.query(
-      `SELECT id FROM users WHERE desk_unclaimed = true AND desk_hospital_id = $1
-          AND right(regexp_replace(COALESCE(phone, ''), '\\D', '', 'g'), 10) = $2
-        ORDER BY created_at LIMIT 1`, [hospitalId, digits]);
+      `SELECT id FROM users WHERE desk_hospital_id = $1
+          AND (($2::text IS NOT NULL AND right(regexp_replace(COALESCE(phone, ''), '\\D', '', 'g'), 10) = $2)
+               OR ($3::text IS NOT NULL AND lower(email) = lower($3)))
+        ORDER BY created_at LIMIT 1`, [hospitalId, digits.length === 10 ? digits : null, email || null]);
     return found?.rows?.[0]?.id ?? null;
+  }
+
+  /** An email typed at the desk that is not this clinic's own family's: it must be nobody's, and not the clinic's own. */
+  async assertDeskEmail(hospitalId: string, staffId: string, email: string): Promise<void> {
+    const r = await database.query(
+      `SELECT EXISTS (SELECT 1 FROM users WHERE lower(email) = lower($1)) AS taken,
+              EXISTS (SELECT 1 FROM users u WHERE u.id = $2 AND lower(u.email) = lower($1))
+              OR EXISTS (SELECT 1 FROM vet_hospitals h WHERE h.id = $3 AND lower(h.email) = lower($1)) AS "ownEmail"`,
+      [email, staffId || null, hospitalId]);
+    if (r.rows[0]?.ownEmail) {
+      throw new ConflictError("That is your own or your clinic's email. Enter the family's email, or leave it empty.", undefined, 'DESK_OWN_EMAIL');
+    }
+    if (r.rows[0]?.taken) {
+      throw new ConflictError('This email already has a waytovet account. Find the family under "Already registered" with their mobile number, animal ID or ear tag, or register without the email.', undefined, 'DESK_EMAIL_IN_USE');
+    }
   }
 }
 
