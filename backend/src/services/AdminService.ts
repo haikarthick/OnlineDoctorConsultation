@@ -146,7 +146,7 @@ class AdminService {
     const council = String(registerCouncil || '').trim().slice(0, 150) || null;
     await database.query(
       `UPDATE vet_profiles SET is_available = true, updated_at = NOW(),
-              is_verified = (is_verified OR $2::text IS NOT NULL), license_council = COALESCE($2, license_council),
+              is_verified = (is_verified OR ($2::text IS NOT NULL AND COALESCE(license_number, '') <> '')), license_council = COALESCE($2, license_council),
               license_checked_by = CASE WHEN $2::text IS NOT NULL THEN $3::uuid ELSE license_checked_by END,
               license_checked_at = CASE WHEN $2::text IS NOT NULL THEN NOW() ELSE license_checked_at END
         WHERE user_id = $1`,

@@ -557,7 +557,7 @@ router.put('/admin/role-change-requests/:id/approve', authMiddleware, roleMiddle
       const council = String(req.body?.registerCouncil || '').trim().slice(0, 150);
       if (council) {
         await client.query(
-          `UPDATE vet_profiles SET is_verified = true, license_council = $2, license_checked_by = $3, license_checked_at = NOW() WHERE user_id = $1`,
+          `UPDATE vet_profiles SET is_verified = true, license_council = $2, license_checked_by = $3, license_checked_at = NOW() WHERE user_id = $1 AND COALESCE(license_number, '') <> ''`,
           [rcr.uid, council, (req as any).userId]);
       }
     }
