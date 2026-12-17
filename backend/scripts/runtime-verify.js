@@ -8402,6 +8402,18 @@ async function http(method, url, body, token, extra) {
           }
 
           {
+          // VPR-025: what a vet writes carries their practice; what an owner writes carries none, whatever is sent
+          const practiceOf = (author) => {
+            const title = `VpryStamp ${stamp} ${author}`;
+            sql(`INSERT INTO medical_records (user_id, animal_id, veterinarian_id, created_by, record_type, title, content, practice_id)
+                 VALUES ('${author}', '${walkId}', ${author === petOwner.id ? 'NULL' : `'${author}'`}, '${author}', 'other', '${title}', 'x', '${H}');`);
+            return rows(`SELECT practice_id FROM ${S}.medical_records WHERE title = '${title}'`)[0]?.practice_id ?? null;
+          };
+          check(practiceOf(ownerVet.id) === H, 'VPR-025: the clinic vet\'s record does not carry the clinic');
+          check(practiceOf(petOwner.id) === null, 'VPR-025: an owner\'s own entry was stamped with a practice');
+          }
+
+          {
           // VPR-040/041: the family is also found by first name and village, both written exactly
           const village = `Rampur${stamp}`;
           const reg = await http('POST', `${apiBase}/hospitals/${H}/register-walkin`, { patientName: 'Ganga', patientAddress: village, animalName: `VpryVill${stamp}`, animalSpecies: 'Goat', animalDob: '2023-01-10' }, ownerVet.token);
