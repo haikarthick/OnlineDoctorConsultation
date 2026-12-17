@@ -6941,7 +6941,6 @@ async function http(method, url, body, token, extra) {
               const twin = await call('POST', `/hospital-networks/${nid}/register-walkin`, apiBoss.token, { ...who, patientName: 'Other', patientEmail: undefined });
               check(twin.status === 409 && !/secret|@example\.com/i.test(JSON.stringify(twin.json?.existing || {})), `VPR-012: the duplicate warning must be a 409 without the other family's details: ${brief(twin)}`);
             }
-            }
             {
               const w = await mkOwned('Q7 Owner Seed Dog');
               await works('walk-in for an existing account, consent not collected', 'POST', `/hospital-networks/${nid}/register-walkin`, apiBoss.token, { hospitalId: h1, patientName: 'Walk Declines', patientEmail: w.o.email, animalName: 'Q7 Walkin Declined', animalSpecies: 'Dog', consentCollected: false });
