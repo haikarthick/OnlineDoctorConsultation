@@ -53,7 +53,7 @@ test.describe('Form Validation - Registration', () => {
     await expect(page.locator('.register-submit')).toBeEnabled()
     await page.click('.register-submit')
     await expect(page).toHaveURL(/\/register/)
-    for (const id of ['#reg-firstName', '#reg-lastName', '#reg-email', '#reg-phone', '#reg-password', '#reg-confirmPassword', '#reg-terms']) {
+    for (const id of ['#reg-firstName', '#reg-email', '#reg-phone', '#reg-password', '#reg-confirmPassword', '#reg-terms']) {
       await expect(page.locator(id)).toHaveAttribute('aria-invalid', 'true')
     }
     await expect(page.locator('#reg-firstName')).toBeFocused()

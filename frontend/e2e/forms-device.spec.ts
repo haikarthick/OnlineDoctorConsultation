@@ -34,7 +34,7 @@ test.describe('Forms on a phone @critical', () => {
     await settleServiceWorker(page)
     await dismissUpdateBar(page)
     await page.click('.register-submit')
-    for (const id of ['#reg-firstName', '#reg-lastName', '#reg-email', '#reg-phone', '#reg-password', '#reg-confirmPassword', '#reg-terms']) {
+    for (const id of ['#reg-firstName', '#reg-email', '#reg-phone', '#reg-password', '#reg-confirmPassword', '#reg-terms']) {
       await expect(page.locator(id)).toHaveAttribute('aria-invalid', 'true')
     }
     expect(await page.locator('.ff-error').count()).toBeGreaterThanOrEqual(7)

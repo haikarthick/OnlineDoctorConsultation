@@ -687,7 +687,7 @@ async function http(method, url, body, token, extra) {
       const uniqueMobile = () => `9${String(mobileSeq++).padStart(9, '0')}`;
       for (const role of roles) {
         // Fixtures must satisfy the real Joi rules: a resolvable-looking TLD, and names
-        // restricted to /^[a-zA-Z\s'-]+$/ (so no underscores from the role slug).
+        // letters, spaces and . ' - only (so no underscores from the role slug).
         const safeName = role.replace(/_/g, ' ');
         const email = `verify.${role.replace(/_/g, '.')}.${Date.now()}@example.com`;
         const body = {
@@ -698,9 +698,10 @@ async function http(method, url, body, token, extra) {
 
         // A refused form names the fields to fix by key (utils/formRefusal), never the validator's technical text.
         if (role === 'pet_owner') {
-          const bad = await http('POST', `${base}/auth/register`, { ...body, lastName: undefined });
-          if (bad.status !== 400 || bad.json?.error?.code !== 'FORM_MISSING' || bad.json?.error?.params?.fields !== 'lastName') {
-            problems.push(`a registration without a last name must answer FORM_MISSING for lastName (got ${bad.status} ${JSON.stringify(bad.json?.error)})`);
+          // First name is asked for; a last name is not (owner 2026-12-17). The refused form changes nothing.
+          const bad = await http('POST', `${base}/auth/register`, { ...body, firstName: undefined });
+          if (bad.status !== 400 || bad.json?.error?.code !== 'FORM_MISSING' || bad.json?.error?.params?.fields !== 'firstName') {
+            problems.push(`a registration without a first name must answer FORM_MISSING for firstName (got ${bad.status} ${JSON.stringify(bad.json?.error)})`);
           }
         }
 
