@@ -8428,6 +8428,8 @@ async function http(method, url, body, token, extra) {
           check(mineOnly.status === 200 && body.includes(`VpryStamp ${stamp} ${ownerVet.id}`) && !body.includes(`VpryStamp ${stamp} ${petOwner.id}`), `VPR-026: the practice's own records only: ${brief(mineOnly)}`);
           const theirs = await http('GET', `${apiBase}/hospitals/${H}/past-patients/${walkId}/records`, null, otherVet.token);
           check(theirs.status === 403, `VPR-026: a vet outside the practice read its records: ${brief(theirs)}`);
+          // back inside the visit window: the checks after this one open the walk-in as a current patient
+          sql(`UPDATE hospital_patients SET created_at = NOW() WHERE hospital_id = '${H}' AND animal_id = '${walkId}';`);
           }
 
           {
