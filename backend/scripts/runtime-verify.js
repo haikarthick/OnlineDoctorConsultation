@@ -8312,7 +8312,7 @@ async function http(method, url, body, token, extra) {
           const famPhone = `9${String(seq++).padStart(9, '0')}`;
           const famAnimal = { patientName: 'Kamala D', patientPhone: famPhone, animalName: `VpryFam${stamp}`, animalSpecies: 'Goat', animalGender: 'female' };
           const first = await http('POST', `${apiBase}/hospitals/${H}/register-walkin`, famAnimal, ownerVet.token);
-          const signUp2 = (email) => http('POST', `${apiBase}/auth/register`, { email, firstName: 'Kamala', lastName: 'D', phone: famPhone, password: 'Password1', role: 'farmer', acceptTerms: true });
+          const signUp2 = (email) => http('POST', `${apiBase}/auth/register`, { email, firstName: 'Kamala', lastName: 'Devi', phone: famPhone, password: 'Password1', role: 'farmer', acceptTerms: true });
           const blocked = await signUp2(`vpry-fam-${stamp}@example.com`);
           check(blocked.status === 409 && blocked.json?.error?.code === 'AU_DESK_NO_CHANNEL', `VPR-002: signing up with a number a clinic registered: ${brief(blocked)}`);
           const again = await http('POST', `${apiBase}/hospitals/${H}/register-walkin`, { ...famAnimal, patientEmail: `vpry-desk-${stamp}@example.com` }, ownerVet.token);
