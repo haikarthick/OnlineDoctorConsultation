@@ -19,7 +19,7 @@ export const hospitalNetworkSql = (hospital: string): string =>
       FROM vet_hospitals hh WHERE hh.id = ${hospital})`;
 
 export const hospitalPatientSql = (hospital: string, animal: string): string => `(
-  EXISTS (SELECT 1 FROM hospital_patients hp WHERE hp.hospital_id = ${hospital} AND hp.animal_id = ${animal} AND hp.source NOT IN ('former_owner', 'owner_refused'))
+  EXISTS (SELECT 1 FROM hospital_patients hp WHERE hp.hospital_id = ${hospital} AND hp.animal_id = ${animal} AND hp.source NOT IN ('former_owner', 'owner_refused', 'owner_stopped'))
   OR EXISTS (SELECT 1 FROM bookings hb WHERE hb.animal_id = ${animal} AND ${liveBookingSql('hb')}
        AND (hb.hospital_id = ${hospital} OR hb.veterinarian_id IN (SELECT hd.doctor_id FROM hospital_doctors hd WHERE hd.hospital_id = ${hospital} AND hd.is_active = true)))
   OR EXISTS (SELECT 1 FROM consultations hc WHERE hc.animal_id = ${animal} AND ${grantingConsultationSql('hc')}
@@ -61,7 +61,9 @@ export const isUuid = (v: unknown): v is string => typeof v === 'string' && UUID
 /** Remember that this hospital registered this animal itself (a walk-in), so it stays the hospital's patient. */
 export async function recordHospitalPatient(hospitalId: string, animalId: string, userId: string | null, source = 'walk_in'): Promise<void> {
   await database.query(
-    `INSERT INTO hospital_patients (hospital_id, animal_id, source, added_by) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING`,
+    `INSERT INTO hospital_patients (hospital_id, animal_id, source, added_by) VALUES ($1, $2, $3, $4)
+     ON CONFLICT (hospital_id, animal_id) DO UPDATE SET source = EXCLUDED.source, created_at = NOW(), added_by = EXCLUDED.added_by
+       WHERE hospital_patients.source = 'owner_stopped'`, // the family came back: what they stopped starts again
     [hospitalId, animalId, source, userId]
   );
 }

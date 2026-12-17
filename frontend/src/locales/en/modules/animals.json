@@ -217,6 +217,19 @@
       "no": "No, we did not go",
       "done": "Done. That clinic can no longer see the records.",
       "failed": "That did not work. Please try again."
+    },
+    "whoCanSee": {
+      "title": "Who can see this animal",
+      "you": "You, and the people below. Nobody else.",
+      "farm": "Your farm team:",
+      "vets": "Vets with your appointment:",
+      "clinic": "Clinic you visited:",
+      "stop": "Stop access",
+      "networks": "Hospital networks:",
+      "consents_one": "Shared by you with {{count}} other (see Data consent).",
+      "consents_other": "Shared by you with {{count}} others (see Data consent).",
+      "records": "Clinics that keep the records they wrote:",
+      "failed": "We could not show this right now. Please try again."
     }
   },
   "animalGroups": {

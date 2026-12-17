@@ -155,3 +155,4 @@ Every screen and journey works without these. Reopen one only on the owner's wor
 - 2026-12-17: audit of past patients and email fixed (migration 105 credits a record only to the writer's own or accepted clinic; no network, confidential-to-others or deleted records; no email to unclaimed accounts, no repeats). Open: most notifications are English only (no i18n code); mail queue is in memory.
 - 2026-12-17: reminders slice (VPR-095/096, parts of 057, 029, 032, 020). Next: VPR-022 one place for clinic details, then 030, 034-036, 038.
 - 2026-12-17: reminders CI green and deployed; VPR-022 name and address done (migration 106). Next: VPR-030, 034-036, 038.
+- 2026-12-17: VPR-030 "Who can see this animal" built. Next: VPR-034-036 practice invites and roles, 038, then independent audit of 095/096/022/030.

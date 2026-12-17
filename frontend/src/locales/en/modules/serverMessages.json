@@ -693,6 +693,7 @@
     "NOTIF_APPT_SOON_TITLE": "Appointment today at {{time}}",
     "NOTIF_APPT_SOON_BODY": "{{name}} - appointment with Dr {{vet}} today at {{time}}.",
     "NOTIF_RECHECK_TITLE": "Recheck due tomorrow for {{name}}",
-    "NOTIF_RECHECK_BODY": "Dr {{vet}} asked to see {{name}} again on {{date}}. Book an appointment if you have not yet."
+    "NOTIF_RECHECK_BODY": "Dr {{vet}} asked to see {{name}} again on {{date}}. Book an appointment if you have not yet.",
+    "AN_ACCESS_LIST_OWNER_ONLY": "Only the owner of this animal or their farm team can see who has access to it."
   }
 }

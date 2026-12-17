@@ -7,6 +7,7 @@ import { useFarmProfile } from '../../hooks/useFarmProfile'
 import { breedingStatusLabelKey } from '../../constants/breedingStatus'
 import { asNumber } from '../../utils/farmProfile/animalFacts'
 import NutritionPanel from '../nutrition/NutritionPanel'
+import WhoCanSee from './WhoCanSee'
 
 interface Props {
   detailAnimal: AnimalData
@@ -93,6 +94,7 @@ const AnimalDetailModal: React.FC<Props> = ({
         {/* Food plan, feeding, weight and body condition - the same panel every role sees (hidden while nutrition is off) */}
         <WithdrawalBanner animalId={detailAnimal.id} />
         <NutritionPanel animalId={detailAnimal.id} compact />
+        <WhoCanSee key={detailAnimal.id} animalId={detailAnimal.id} navigate={navigate} />
 
         <SectionTitle icon="🏷️" text={t('animals.detailModal.identificationSection')} />
         <div className="si-7e1e70ef">

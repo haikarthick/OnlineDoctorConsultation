@@ -8422,6 +8422,19 @@ async function http(method, url, body, token, extra) {
           // VPR-022: a vet with their own practice is described by it, wherever the clinic name is shown
           const clinic = rolledBack('', `SELECT COUNT(*) FROM vet_profiles p JOIN vet_hospitals h ON h.owner_id = p.user_id AND h.id = '${H}' WHERE p.user_id = '${ownerVet.id}' AND vet_clinic_name(p.user_id, p.clinic_name) = h.name`);
           check(clinic.ok && clinic.json === 1, `VPR-022: the clinic shown for its owner is not the practice: ${JSON.stringify(clinic)}`);
+          // VPR-030: the owner sees who can open the animal, ends a clinic visit early, and a stranger learns nothing
+          {
+            const own = await http('POST', `${apiBase}/animals`, { name: `VprySee${stamp}`, species: 'Dog', gender: 'female' }, petOwner.token);
+            const sid = own.json?.data?.id;
+            sql(`INSERT INTO hospital_patients (hospital_id, animal_id, source) VALUES ('${H}', '${sid}', 'walk_in');`);
+            const see = await http('GET', `${apiBase}/animals/${sid}/access`, null, petOwner.token);
+            check(see.status === 200 && see.json?.data?.clinics?.some(c => c.id === H) && see.json?.data?.canStop === true, `VPR-030: who can see: ${brief(see)}`);
+            const nosy = await http('GET', `${apiBase}/animals/${sid}/access`, null, ownerVet.token);
+            check(nosy.status === 403, `VPR-030: a visiting clinic's vet listed who else can see the animal: ${brief(nosy)}`);
+            const stopped = await http('POST', `${apiBase}/animals/${sid}/clinic-visits/${H}/stop`, {}, petOwner.token);
+            const after = await http('GET', `${apiBase}/animals/${sid}`, null, ownerVet.token);
+            check(stopped.status === 200 && after.status === 403, `VPR-030: stop access: ${brief(stopped)} then the clinic vet got ${brief(after)}`);
+          }
           // VPR-026: the clinic reads what it wrote, however long ago, and nothing else
           sql(`UPDATE hospital_patients SET created_at = NOW() - INTERVAL '90 days' WHERE hospital_id = '${H}' AND animal_id = '${walkId}';`);
           const past = await http('GET', `${apiBase}/hospitals/${H}/past-patients`, null, ownerVet.token);

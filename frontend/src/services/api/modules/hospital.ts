@@ -295,6 +295,14 @@ export const hospitalApi = {
     const response = await sharedClient.post(`/hospitals/${hospitalId}/desk/check-in`, { ticket })
     return response.data
   },
+  async getAnimalAccess(animalId: string) {
+    const response = await sharedClient.get(`/animals/${animalId}/access`)
+    return response.data
+  },
+  async stopClinicAccess(animalId: string, hospitalId: string) {
+    const response = await sharedClient.post(`/animals/${animalId}/clinic-visits/${hospitalId}/stop`, {})
+    return response.data
+  },
   async refuseClinicVisit(animalId: string, hospitalId: string) {
     const response = await sharedClient.post(`/animals/${animalId}/clinic-visits/${hospitalId}/refuse`, {})
     return response.data

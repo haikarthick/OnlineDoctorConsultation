@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import PracticeRecordsService from '../services/PracticeRecordsService';
 import PracticeService from '../services/PracticeService';
+import WhoCanSeeService from '../services/WhoCanSeeService';
 import { requireAnimal, requireRecordAccess } from '../middleware/recordAccess';
 import { authMiddleware, roleMiddleware, validateBody, AuthRequest } from '../middleware/auth';
 import { asyncHandler } from '../utils/errorHandler';
@@ -638,6 +639,15 @@ router.get('/hospitals/:hospitalId/desk/lookup', authMiddleware, requireStandalo
 router.post('/hospitals/:hospitalId/desk/check-in', authMiddleware, requireStandaloneDesk, asyncHandler(async (req: Request, res: Response) => {
   const data = await DeskLookupService.checkIn(req.params.hospitalId, (req as AuthRequest).userId!, req.body?.ticket);
   res.json({ success: true, data });
+}));
+
+router.get('/animals/:id/access', authMiddleware, requireAnimal('params:id'), asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await WhoCanSeeService.list({ userId: (req as AuthRequest).userId!, role: (req as AuthRequest).userRole, roles: (req as AuthRequest).userRoles }, req.params.id) });
+}));
+
+router.post('/animals/:id/clinic-visits/:hospitalId/stop', authMiddleware, requireAnimal('params:id'), asyncHandler(async (req: Request, res: Response) => {
+  await WhoCanSeeService.stop({ userId: (req as AuthRequest).userId!, role: (req as AuthRequest).userRole, roles: (req as AuthRequest).userRoles }, req.params.id, req.params.hospitalId);
+  res.json({ success: true });
 }));
 
 router.post('/animals/:id/clinic-visits/:hospitalId/refuse', authMiddleware, requireAnimal('params:id'), asyncHandler(async (req: Request, res: Response) => {
