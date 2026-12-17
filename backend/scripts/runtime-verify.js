@@ -8478,6 +8478,11 @@ async function http(method, url, body, token, extra) {
             const ward = await http('GET', `${apiBase}/hospitals/${H}/inpatient`, null, desk.token);
             const vets = await http('GET', `${apiBase}/hospitals/${H}/workflow/cases`, null, ownerVet.token);
             check(hired.status < 300 && queue.status === 200 && cases.json?.error?.code === 'HSP_CLINIC_VETS_ONLY' && ward.status === 403 && vets.status === 200, `VPR-204: receptionist: added ${brief(hired)}, queue ${queue.status}, cases ${brief(cases)}, ward ${ward.status}; owner cases ${vets.status}`);
+            sql(`INSERT INTO appointment_queue (hospital_id, triage_notes, reason) VALUES ('${H}', 'VPRY-SECRET-TRIAGE', 'limping');`);
+            const seen = await http('GET', `${apiBase}/hospitals/${H}/queue`, null, desk.token);
+            const full = await http('GET', `${apiBase}/hospitals/${H}/queue`, null, ownerVet.token);
+            check(!JSON.stringify(seen.json).includes('VPRY-SECRET-TRIAGE') && JSON.stringify(seen.json).includes('limping') && JSON.stringify(full.json).includes('VPRY-SECRET-TRIAGE'), `VPR-204: triage notes on the queue: desk ${brief(seen)}`);
+            sql(`DELETE FROM appointment_queue WHERE triage_notes = 'VPRY-SECRET-TRIAGE';`);
             const mine = await http('GET', `${apiBase}/vet-hospitals/my`, null, desk.token);
             const row = (mine.json?.data || []).find(x => x.id === H);
             check(row?.clinical === false, `VPR-204: the receptionist's clinic list: ${brief(mine)}`);

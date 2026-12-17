@@ -290,6 +290,8 @@ router.delete('/staff-positions/:id', authMiddleware, asyncHandler(async (req: R
 // Appointment Queue
 router.get('/hospitals/:hospitalId/queue', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   if (!await checkInpatientNetworkAccess(req, res)) return;
+  // the desk sees who is waiting, not what the triage found
+  (req as any).hideClinical = await isNotClinicalHere(req, '$1', req.params.hospitalId, true);
   return StaffWorkflowController.getQueue(req, res);
 }));
 router.post('/hospitals/:hospitalId/queue/check-in', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
@@ -304,6 +306,7 @@ router.patch('/queue/:id/triage', authMiddleware, asyncHandler(async (req: Reque
 router.patch('/queue/:id/status', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   if (!await checkResourceNetworkAccess(req, res, 'appointment_queue')) return;
   if (req.body?.status !== 'no_show' && !await mayDoClinical(req, res, '(SELECT hospital_id FROM appointment_queue WHERE id = $1)', req.params.id, req.body?.status === 'in_triage')) return;
+  (req as any).hideClinical = await isNotClinicalHere(req, '(SELECT hospital_id FROM appointment_queue WHERE id = $1)', req.params.id, true);
   return StaffWorkflowController.updateQueueStatus(req, res);
 }));
 router.get('/hospitals/:hospitalId/queue/stats', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
@@ -399,8 +402,8 @@ async function ownerChangesStandaloneTeam(req: Request, res: Response, hospitalS
  * work (finding a patient, check-in, the queue, "did not come") stays open to the whole team. Network hospitals keep
  * their own rules, unchanged.
  */
-async function mayDoClinical(req: Request, res: Response, hospitalSql: string, id: string, nurseToo = false): Promise<boolean> {
-  if ((req as any).userRole === 'admin') return true;
+async function isNotClinicalHere(req: Request, hospitalSql: string, id: string, nurseToo: boolean): Promise<boolean> {
+  if ((req as any).userRole === 'admin') return false;
   const refused = await database.query(
     `SELECT 1 FROM vet_hospitals h WHERE h.id = ${hospitalSql} AND h.branch_network_id IS NULL
         AND NOT EXISTS (SELECT 1 FROM hospital_network_hospitals j WHERE j.hospital_id = h.id AND j.is_active = true)
@@ -408,7 +411,11 @@ async function mayDoClinical(req: Request, res: Response, hospitalSql: string, i
         AND NOT EXISTS (SELECT 1 FROM hospital_doctors d WHERE d.hospital_id = h.id AND d.doctor_id = $2 AND d.is_active = true)
         AND NOT ($3::boolean AND EXISTS (SELECT 1 FROM staff_positions s WHERE s.hospital_id = h.id AND s.user_id = $2 AND s.is_active = true AND s.position = 'nurse'))`,
     [id, (req as any).userId, nurseToo]);
-  if (!refused.rows.length) return true;
+  return refused.rows.length > 0;
+}
+
+async function mayDoClinical(req: Request, res: Response, hospitalSql: string, id: string, nurseToo = false): Promise<boolean> {
+  if (!await isNotClinicalHere(req, hospitalSql, id, nurseToo)) return true;
   const message = 'This is for the clinic\'s vets, so nothing was shown or changed. Ask a vet at the clinic to do it.';
   res.status(403).json({ success: false, message, error: { message, code: 'HSP_CLINIC_VETS_ONLY' } });
   return false;

@@ -12,6 +12,9 @@ function failDesk(err: any): never {
   throw err;
 }
 
+/** A queue row for someone who is not clinical at this clinic: no triage findings, no medication state. */
+const withoutClinical = ({ triage_notes, triage_level, medication_status, ...row }: any) => row;
+
 class StaffWorkflowController {
 
   // ═══════════════════ ANIMAL SEARCH (for workflow) ═══════════════════
@@ -83,7 +86,7 @@ class StaffWorkflowController {
     try {
       const { hospitalId } = req.params;
       const data = await staffWorkflowService.getQueue(hospitalId, req.query.status as string);
-      res.json({ data });
+      res.json({ data: (req as any).hideClinical ? data.map(withoutClinical) : data });
     } catch (err: any) { return failDesk(err); }
   }
 
@@ -112,7 +115,7 @@ class StaffWorkflowController {
       const authReq = req as any;
       const data = await staffWorkflowService.updateQueueStatus(req.params.id, req.body.status, authReq.userId);
       if (!data) return res.status(404).json({ error: { message: 'Queue entry not found' } });
-      res.json({ data });
+      res.json({ data: (req as any).hideClinical && data ? withoutClinical(data) : data });
     } catch (err: any) { return failDesk(err); }
   }
 
