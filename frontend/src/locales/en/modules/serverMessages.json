@@ -243,6 +243,7 @@
     "AU_MISSING_FIELDS": "Some required details are missing. Fill in every box marked as required.",
     "AU_LICENSE_NEEDED": "Enter your licence number to register as a veterinarian.",
     "AU_DESK_EMAIL": "A clinic already registered your animals. We have emailed a link to {{to}}. Open it to set your password, then sign in.",
+    "AU_DESK_SEND_FAILED": "A clinic already registered your animals. We could not send the email with your set-password link just now. Please try again in a few minutes.",
     "AU_DESK_SMS": "A clinic already registered your animals. We have sent a text message to {{to}}. Open its link to set your password, then sign in.",
     "AU_DESK_NO_CHANNEL": "A clinic already registered your animals with this mobile number. Ask the clinic to add your email address to your record. We will then email you a link to set your password.",
     "AU_EMAIL_TAKEN": "That email is already registered. Sign in with it, or use a different email.",

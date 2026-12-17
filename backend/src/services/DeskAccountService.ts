@@ -16,7 +16,7 @@ import { ConflictError } from '../utils/errors';
 const LINK_DAYS = 7;
 export const PLACEHOLDER_DOMAIN = '@placeholder.local';
 
-export interface ClaimSent { channel: 'email' | 'sms' | 'none'; to: string }
+export interface ClaimSent { channel: 'email' | 'sms' | 'none' | 'failed'; to: string }
 
 const maskEmail = (email: string) => email.replace(/^(.)[^@]*(@.*)$/, '$1***$2');
 const realEmail = (email?: string | null) => (email && !email.endsWith(PLACEHOLDER_DOMAIN) ? email : null);
@@ -39,13 +39,17 @@ class DeskAccountService {
     await database.query(`INSERT INTO password_reset_tokens (user_id, token_hash, expires_at) VALUES ($1, $2, $3)`,
       [user.id, crypto.createHash('sha256').update(raw).digest('hex'), new Date(Date.now() + LINK_DAYS * 86400000)]);
     const link = `${getFrontendUrl()}/reset-password?token=${raw}`;
+    // Never say a link was sent when it was not: the family would wait for it.
+    let delivered = false;
     try {
-      if (email) await EmailService.send({ to: email, subject: '', template: 'account_claim', data: { firstName: user.firstName, link } });
-      else await SmsService.send({ to: phone!, template: 'account_claim', vars: { link } });
+      if (email) delivered = (await EmailService.send({ to: email, subject: '', template: 'account_claim', data: { firstName: user.firstName, link } }))?.mode !== 'skipped';
+      else delivered = (await SmsService.send({ to: phone!, template: 'account_claim', vars: { link } })).status === 'sent';
     } catch (err: any) {
       logger.warn('Account claim link could not be sent', { userId: user.id, error: err.message });
     }
-    return sent;
+    if (delivered) return sent;
+    await database.query(`DELETE FROM password_reset_tokens WHERE user_id = $1`, [user.id]);
+    return { channel: email ? 'failed' : 'none', to: '' };
   }
 
   private async smsOn(): Promise<boolean> {
@@ -68,6 +72,9 @@ class DeskAccountService {
     }
     if (sent.channel === 'sms') {
       throw new ConflictError(`A clinic already registered your animals. We have sent a text message to ${sent.to}. Open its link to set your password, then sign in.`, undefined, 'AU_DESK_SMS', { to: sent.to });
+    }
+    if (sent.channel === 'failed') {
+      throw new ConflictError('A clinic already registered your animals. We could not send the email with your set-password link just now. Please try again in a few minutes.', undefined, 'AU_DESK_SEND_FAILED');
     }
     throw new ConflictError('A clinic already registered your animals with this mobile number. Ask the clinic to add your email address to your record. We will then email you a link to set your password.', undefined, 'AU_DESK_NO_CHANNEL');
   }
