@@ -99,6 +99,9 @@ export default function HospitalWorkflow() {
   // Derived: current hospital's network ID (for walk-in registration)
   const currentHospital = hospitals.find(h => h.id === hospitalId)
   const networkId: string | null = currentHospital?.branchNetworkId || null
+  // A receptionist or other non-vet runs the desk: cases and referrals are the vets' (the server refuses them too).
+  const tabs = currentHospital?.clinical === false ? (['queue'] as const) : (['queue', 'workflow', 'referrals'] as const)
+  useEffect(() => { if (currentHospital?.clinical === false) setTab('queue') }, [currentHospital?.clinical])
 
   // Load hospitals
   useEffect(() => {
@@ -429,7 +432,7 @@ export default function HospitalWorkflow() {
 
       {/* Tab Navigation */}
       <div className="si-7b57eef9">
-        {(['queue', 'workflow', 'referrals'] as const).map(tb => (
+        {tabs.map(tb => (
           <button key={tb} onClick={() => setTab(tb)}
             className={`hw-tab-btn ${tab === tb ? 'is-active' : ''}`}>
             {tb === 'queue' ? `📋 ${t('hospitalWorkflow.queueAndTriage')}` : tb === 'workflow' ? `🔄 ${t('hospitalWorkflow.clinicalWorkflow')}` : `🔀 ${t('hospitalWorkflow.referrals')}`}

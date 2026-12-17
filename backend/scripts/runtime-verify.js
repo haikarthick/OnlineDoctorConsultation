@@ -8478,6 +8478,9 @@ async function http(method, url, body, token, extra) {
             const ward = await http('GET', `${apiBase}/hospitals/${H}/inpatient`, null, desk.token);
             const vets = await http('GET', `${apiBase}/hospitals/${H}/workflow/cases`, null, ownerVet.token);
             check(hired.status < 300 && queue.status === 200 && cases.json?.error?.code === 'HSP_CLINIC_VETS_ONLY' && ward.status === 403 && vets.status === 200, `VPR-204: receptionist: added ${brief(hired)}, queue ${queue.status}, cases ${brief(cases)}, ward ${ward.status}; owner cases ${vets.status}`);
+            const mine = await http('GET', `${apiBase}/vet-hospitals/my`, null, desk.token);
+            const row = (mine.json?.data || []).find(x => x.id === H);
+            check(row?.clinical === false, `VPR-204: the receptionist's clinic list: ${brief(mine)}`);
             sql(`UPDATE staff_positions SET is_active = false WHERE hospital_id = '${H}' AND user_id = '${desk.id}';`);
           }
           // VPR-030: the owner sees who can open the animal, ends a clinic visit early, and a stranger learns nothing

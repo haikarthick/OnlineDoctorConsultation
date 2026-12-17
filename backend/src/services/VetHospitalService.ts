@@ -504,6 +504,7 @@ export class VetHospitalService {
               COALESCE(hd.hospital_role, sp.position, hnm.network_role, 'staff') AS hospital_role,
               COALESCE(hd.title, sp.department, '') AS title,
               COALESCE(hd.is_primary_hospital, false) AS is_primary_hospital,
+              (hd.id IS NOT NULL) AS is_doctor,
               (SELECT COUNT(*) FROM hospital_doctors WHERE hospital_id = h.id AND is_active = true) AS doctor_count,
               (SELECT COUNT(*) FROM hospital_departments WHERE hospital_id = h.id AND is_active = true) AS department_count,
               COALESCE(h.branch_network_id, hnm.network_id) AS branch_network_id,
@@ -519,7 +520,11 @@ export class VetHospitalService {
        ORDER BY h.id, hd.is_primary_hospital DESC NULLS LAST, h.name ASC`,
       [vetId]
     );
-    return result.rows.map((r: any) => this.mapHospitalRow(r));
+    // Whether the cases and referrals screens are this person's: the same rule the routes enforce (mayDoClinical).
+    return result.rows.map((r: any) => ({
+      ...this.mapHospitalRow(r),
+      clinical: r.owner_id === vetId || r.is_doctor === true || r.is_network_branch === true,
+    }));
   }
 
   async updateHospital(id: string, data: Partial<CreateHospitalDTO>): Promise<VetHospital> {
