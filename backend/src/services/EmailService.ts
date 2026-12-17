@@ -297,7 +297,9 @@ class EmailService {
       const tpl = templates[options.template];
       const data = options.data || {};
       subject = tpl.subject(data);
-      html = tpl.html(data);
+      // What people typed (names, reasons) must never become markup in the designed email.
+      html = tpl.html(Object.fromEntries(Object.entries(data).map(([k, v]) => [k, typeof v === 'string'
+        ? v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;') : v])));
       text = tpl.text(data);
     }
 

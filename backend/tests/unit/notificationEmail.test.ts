@@ -41,15 +41,26 @@ describe('notification email', () => {
   });
 
   it('goes out for an in-app notification', async () => {
-    query.mockResolvedValueOnce({ rows: [{ id: 'n' }] }).mockResolvedValueOnce({ rows: [{ email: 'a@b.in', wanted: true }] });
+    query.mockResolvedValueOnce({ rows: [{ id: 'n' }] }).mockResolvedValueOnce({ rows: [{ email: 'a@b.in' }] }).mockResolvedValueOnce({ rows: [] });
     await NotificationService.createNotification('u', 'system', 'Title', 'Body');
+    await new Promise(r => setImmediate(r));
     await sent();
     expect(send).toHaveBeenCalledWith(expect.objectContaining({ to: 'a@b.in', subject: 'Title' }));
   });
 
-  it('is not sent to someone who switched it off', async () => {
-    query.mockResolvedValueOnce({ rows: [{ id: 'n' }] }).mockResolvedValueOnce({ rows: [{ email: 'a@b.in', wanted: false }] });
+  it('asks only for people who want it and have claimed their account', async () => {
+    query.mockResolvedValueOnce({ rows: [{ id: 'n' }] }).mockResolvedValueOnce({ rows: [] });
     await NotificationService.createNotification('u', 'system', 'Title', 'Body');
+    await new Promise(r => setImmediate(r));
+    await sent();
+    expect(send).not.toHaveBeenCalled();
+    expect(query.mock.calls[1][0]).toMatch(/email_notifications IS NOT FALSE AND desk_unclaimed IS NOT TRUE/);
+  });
+
+  it('does not repeat the same email', async () => {
+    query.mockResolvedValueOnce({ rows: [{ id: 'n' }] }).mockResolvedValueOnce({ rows: [{ email: 'a@b.in' }] }).mockResolvedValueOnce({ rows: [{ x: 1 }] });
+    await NotificationService.createNotification('u', 'system', 'Stock low', 'Body');
+    await new Promise(r => setImmediate(r));
     await sent();
     expect(send).not.toHaveBeenCalled();
   });

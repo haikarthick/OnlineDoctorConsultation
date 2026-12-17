@@ -620,12 +620,12 @@ const requirePracticeRecords = asyncHandler(async (req: Request, res: Response, 
 });
 
 router.get('/hospitals/:hospitalId/past-patients', authMiddleware, requirePracticeRecords, asyncHandler(async (req: Request, res: Response) => {
-  const data = await PracticeRecordsService.patients(req.params.hospitalId, String(req.query.q || '').slice(0, 100), Number(req.query.page) || 1);
+  const data = await PracticeRecordsService.patients(req.params.hospitalId, String(req.query.q || '').slice(0, 100), Number(req.query.page) || 1, (req as AuthRequest).userId!);
   res.json({ success: true, data });
 }));
 
 router.get('/hospitals/:hospitalId/past-patients/:animalId/records', authMiddleware, requirePracticeRecords, asyncHandler(async (req: Request, res: Response) => {
-  res.json({ success: true, data: await PracticeRecordsService.records(req.params.hospitalId, req.params.animalId) });
+  res.json({ success: true, data: await PracticeRecordsService.records(req.params.hospitalId, req.params.animalId, (req as AuthRequest).userId!) });
 }));
 
 router.get('/hospitals/:hospitalId/desk/lookup', authMiddleware, requireStandaloneDesk, asyncHandler(async (req: Request, res: Response) => {

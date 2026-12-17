@@ -21,9 +21,17 @@ const ROUTES = path.join(__dirname, '..', '..', 'src', 'routes');
 const ALLOWLIST = path.join(__dirname, 'route-access-allowlist.json');
 
 const RECORD_PATH = /^\/(medical-records|vaccinations|allergies|lab-results|weight-history|vaccine-schedule)\/:\w+/;
-const GATES = /requireAnimal\(|requireRecordAccess\(|requireVetSubject\(|requirePracticeRecords,|roleMiddleware\(\[\s*'admin'\s*\]\)/;
+const GATES = /requireAnimal\(|requireRecordAccess\(|requireVetSubject\(|roleMiddleware\(\[\s*'admin'\s*\]\)/;
 
 interface RouteDef { file: string; method: string; path: string; key: string; block: string }
+
+// `requirePracticeRecords` checks no animal: it is a gate ONLY for the past-patient reads, whose service returns nothing but
+// what that practice wrote. Any other route naming it is still ungated.
+const PRACTICE_READS = /^GET \/hospitals\/:hospitalId\/past-patients(\/:animalId\/records)?$/;
+const gated = (r: RouteDef) => {
+  const head = r.block.split('asyncHandler')[0];
+  return GATES.test(head) || (PRACTICE_READS.test(r.key) && /requirePracticeRecords,/.test(head));
+};
 
 function routes(): RouteDef[] {
   const out: RouteDef[] = [];
@@ -57,7 +65,7 @@ describe('H15 - every route that reaches an animal names its access gate', () =>
 
   it('has a gate on the route, or an allowlisted service gate with a reason', () => {
     const missing = relevant
-      .filter(r => !GATES.test(r.block.split('asyncHandler')[0]) && !allow[r.key])
+      .filter(r => !gated(r) && !allow[r.key])
       .map(r => `${r.key}  (${r.file})`);
     expect(missing).toEqual([]);
   });
@@ -71,7 +79,7 @@ describe('H15 - every route that reaches an animal names its access gate', () =>
   });
 
   it('the allowlist only holds routes that still exist and still need it (it may only shrink)', () => {
-    const live = new Set(relevant.filter(r => !GATES.test(r.block.split('asyncHandler')[0])).map(r => r.key));
+    const live = new Set(relevant.filter(r => !gated(r)).map(r => r.key));
     const stale = Object.keys(allow).filter(k => !live.has(k));
     expect(stale).toEqual([]);
     for (const reason of Object.values(allow)) expect(reason.length).toBeGreaterThan(15);

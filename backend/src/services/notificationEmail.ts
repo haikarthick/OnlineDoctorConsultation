@@ -41,10 +41,15 @@ export function emailBody(title: string, message: string): { html: string; text:
 
 // One at a time with a pause: a mail provider refuses a burst (a day's reminders all at once), and a refused mail is lost.
 let queue: Promise<unknown> = Promise.resolve();
+const SEND_LIMIT_MS = 30000;
 const PAUSE_MS = process.env.NODE_ENV === 'test' || process.env.JEST_WORKER_ID !== undefined ? 0 : 600;
 
 export function inTurn(job: () => Promise<void>): Promise<void> {
-  const run = queue.then(job);
+  // A provider that never answers must not hold back everyone behind it.
+  const run = queue.then(() => new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Email provider did not answer in time')), SEND_LIMIT_MS);
+    job().then(resolve, reject).finally(() => clearTimeout(timer));
+  }));
   queue = run.catch(() => undefined).then(() => new Promise(r => setTimeout(r, PAUSE_MS)));
   return run;
 }

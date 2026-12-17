@@ -189,11 +189,11 @@ router.put('/auth/profile', authMiddleware, asyncHandler(async (req: Request, re
   for (const [key, _col] of Object.entries(allowed)) {
     if (req.body[key] !== undefined) updates[key] = req.body[key];
   }
+  if (updates.language !== undefined && !['en', 'hi', 'kn', 'ml', 'ta', 'te'].includes(String(updates.language))) delete updates.language;
   if (Object.keys(updates).length === 0) {
     return res.status(400).json({ success: false, message: 'No valid fields to update' });
   }
   if (typeof updates.village === 'string') updates.village = updates.village.trim().slice(0, 120) || null;
-  if (updates.language !== undefined && !['en', 'hi', 'kn', 'ml', 'ta', 'te'].includes(String(updates.language))) delete updates.language;
   const user = await UserService.updateUser(authReq.userId!, updates);
   res.json({ success: true, data: user });
 }));

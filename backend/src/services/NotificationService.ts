@@ -34,7 +34,7 @@ export class NotificationService {
 
       // Every notification is emailed too, unless the caller or the person says not (never blocks or fails the event).
       if (metadata?.email !== false) {
-        inTurn(() => this.dispatchEmail(userId, title, message, type, metadata)).catch(err =>
+        this.dispatchEmail(id, userId, title, message, type, metadata).catch(err =>
           logger.error('Failed to dispatch email notification', { userId, error: err?.message })
         );
       }
@@ -46,11 +46,20 @@ export class NotificationService {
   }
 
   /** Look up the person and send the notification to their email, in their language. */
-  private async dispatchEmail(userId: string, title: string, message: string, type: string, metadata?: Record<string, any>) {
+  private async dispatchEmail(id: string, userId: string, title: string, message: string, type: string, metadata?: Record<string, any>) {
+    // Not to an account a desk made until its family claims it: the address was typed by someone else, and nothing
+    // about their animals goes there but the claim link itself.
     const userResult = await database.query(
-      `SELECT email, first_name as "firstName", language, email_notifications as "wanted" FROM users WHERE id = $1 AND is_active = true`, [userId]);
+      `SELECT email, first_name as "firstName", language FROM users
+        WHERE id = $1 AND is_active = true AND email_notifications IS NOT FALSE AND desk_unclaimed IS NOT TRUE`, [userId]);
     const user = userResult?.rows?.[0];
-    if (!user?.email || user.wanted === false) return;
+    if (!user?.email) return;
+    // The same words about the same thing are emailed once a month, however often the screen is reminded.
+    const already = await database.query(
+      `SELECT 1 FROM notifications WHERE user_id = $1 AND type = $2 AND title = $3 AND message = $4 AND id <> $5
+          AND metadata::jsonb IS NOT DISTINCT FROM $6::jsonb AND created_at > NOW() - INTERVAL '30 days' LIMIT 1`,
+      [userId, type, title, message, id, metadata ? JSON.stringify(metadata) : null]);
+    if (already?.rows?.length) return;
 
     // Map notification type to email template if available
     const templateMap: Record<string, string> = {
@@ -63,16 +72,16 @@ export class NotificationService {
 
     const template = templateMap[type];
     if (template) {
-      await emailService.send({
+      await inTurn(async () => { await emailService.send({
         to: user.email,
         subject: title,
         template,
         data: { ...metadata, firstName: user.firstName, userName: user.firstName },
-      });
+      }); });
       return;
     }
     const words = emailWords(title, message, metadata, user.language);
-    await emailService.send({ to: user.email, subject: words.title, ...emailBody(words.title, words.message) });
+    await inTurn(async () => { await emailService.send({ to: user.email, subject: words.title, ...emailBody(words.title, words.message) }); });
   }
 
   async listNotifications(userId: string, unreadOnly: boolean = false, limit: number = 20, offset: number = 0): Promise<{ notifications: Notification[]; total: number; unreadCount: number }> {

@@ -102,7 +102,7 @@ class FarmInvitationService {
     if (existingUserId) {
       try {
         await NotificationService.createNotification(existingUserId, 'system', `${inviter} invited you to ${farm}`,
-          `You were invited to join ${farm} as ${role}. Open your invitations to accept or decline.`, 'in_app', { type: 'farm_invite', enterpriseId: inv.enterpriseId });
+          `You were invited to join ${farm} as ${role}. Open your invitations to accept or decline.`, 'in_app', { type: 'farm_invite', enterpriseId: inv.enterpriseId, email: false });
       } catch (err: any) { logger.warn('Farm invitation notification failed', { error: err.message }); }
     }
     await database.query(

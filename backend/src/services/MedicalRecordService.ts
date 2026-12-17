@@ -647,8 +647,8 @@ class MedicalRecordService {
         INSERT INTO lab_results (
           id, animal_id, consultation_id, medical_record_id, test_name, test_category,
           test_date, result_value, normal_range, unit, status, interpretation,
-          lab_name, ordered_by, verified_by, is_abnormal, attachments, notes, created_at, updated_at
-        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,NOW(),NOW())
+          lab_name, ordered_by, verified_by, is_abnormal, attachments, notes, created_by, created_at, updated_at
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,NOW(),NOW())
       `, [
         id, animalId, data.consultationId || null, data.medicalRecordId || null,
         data.testName, data.testCategory || null, data.testDate,
@@ -656,7 +656,7 @@ class MedicalRecordService {
         data.status || 'pending', data.interpretation || null,
         data.labName || null, data.orderedBy || createdBy || null,
         data.verifiedBy || null, data.isAbnormal || false,
-        JSON.stringify(data.attachments || []), data.notes || null
+        JSON.stringify(data.attachments || []), data.notes || null, createdBy || null
       ]);
       await logMedicalAudit(id, 'lab_result', 'CREATE', createdBy, createdByName, null, { testName: data.testName, animalId });
       return this.getLabResult(id);

@@ -489,7 +489,12 @@ class VaccineScheduleService {
         );
         if (existing.rows.length > 0) continue;
 
+        // An overdue dose is shown again every few days, and emailed only the first time.
+        const told = await database.query(
+          `SELECT 1 FROM notifications WHERE user_id = $1 AND type = $2 AND metadata->>'scheduleId' = $3 LIMIT 1`,
+          [row.owner_id, notifType, row.schedule_id]);
         await NotificationService.createNotification(row.owner_id, notifType, title, message, 'in_app', {
+          ...(told.rows.length ? { email: false } : {}),
           scheduleId: row.schedule_id,
           animalId: row.animal_id,
           protocolId: row.protocol_id,

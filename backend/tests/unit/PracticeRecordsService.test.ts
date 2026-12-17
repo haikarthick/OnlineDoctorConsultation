@@ -11,17 +11,18 @@ describe('past patients', () => {
 
   it('filters every list and every record on the practice', async () => {
     query.mockResolvedValue({ rows: [{ kind: 'record', total: 1, id: 'a' }] });
-    await PracticeRecordsService.patients('p', '', 1);
-    await PracticeRecordsService.records('p', 'a');
-    for (const [sql, params] of query.mock.calls) {
+    await PracticeRecordsService.patients('p', '', 1, 'u');
+    await PracticeRecordsService.records('p', 'a', 'u');
+    for (const [sql, params] of query.mock.calls.filter(c => !String(c[0]).includes('audit_logs'))) {
       expect(sql).toMatch(/practice_id = \$1/);
       expect(params[0]).toBe('p');
       expect(sql).not.toMatch(/owner|phone|email/i);
+      for (const kept of ["<> 'archived'", 'is_confidential', 'network_id IS NULL', "<> 'draft'"]) expect(sql).toContain(kept);
     }
   });
 
   it('says so when the clinic never wrote anything for that animal', async () => {
     query.mockResolvedValue({ rows: [] });
-    await expect(PracticeRecordsService.records('p', 'a')).rejects.toThrow(/Past patient/);
+    await expect(PracticeRecordsService.records('p', 'a', 'u')).rejects.toThrow(/Past patient/);
   });
 });

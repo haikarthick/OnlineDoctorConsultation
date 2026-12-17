@@ -211,7 +211,7 @@ router.post('/hospital-networks/:id/staff-invites', authMiddleware, roleMiddlewa
         inviteeUser.rows[0].id, 'system',
         `Invitation to join ${netName}`,
         `You have been invited to join ${netName} as ${staffPosition}. Check your network invitations.`,
-        'in_app', { networkId: req.params.id, type: 'staff_invite' }
+        'in_app', { networkId: req.params.id, type: 'staff_invite', email: false }
       );
     }
   } catch (notifErr: any) {
