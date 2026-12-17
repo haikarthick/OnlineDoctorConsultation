@@ -120,6 +120,19 @@ const templates: Record<string, EmailTemplate> = {
     text: (d) => `Consultation ${d.consultationId} with ${d.vetName} completed.\nCheck your dashboard for records and prescriptions.`,
   },
 
+  account_claim: {
+    subject: () => 'waytovet - your animals are registered: set your password',
+    html: (d) => `
+      <div style="font-family:Arial,sans-serif;max-width:640px;margin:0 auto;padding:32px;background:#fff;border:1px solid #e5e7eb;border-radius:12px">
+        <h2 style="color:#2e7d32">Your animals are on waytovet</h2>
+        <p>Hi <strong>${d.firstName}</strong>,</p>
+        <p>A clinic registered you and your animals. Set your password to see their records. The link works for 7 days.</p>
+        <p style="text-align:center;margin:24px 0"><a href="${d.link}" style="background:#667eea;color:#fff;padding:12px 28px;border-radius:8px;text-decoration:none;font-weight:600">Set my password</a></p>
+        <p>If this was not you, ignore this email.</p>
+      </div>`,
+    text: (d) => `A clinic registered you and your animals on waytovet.\nSet your password (link works for 7 days): ${d.link}\n\nIf this was not you, ignore this email.`,
+  },
+
   password_reset: {
     subject: () => 'waytovet - Password Reset Request',
     html: (d) => `

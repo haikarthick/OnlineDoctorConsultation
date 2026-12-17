@@ -1,3 +1,4 @@
+import DeskAccountService from './DeskAccountService';
 import { recordHospitalPatient, notifyOwnerOfClinicVisit } from './hospitalPatients';
 import { v4 as uuidv4 } from 'uuid';
 import database from '../utils/database';
@@ -1152,6 +1153,8 @@ export class VetHospitalService {
         );
         if (existing.rows.length > 0) ownerId = existing.rows[0].id;
       }
+      // The same family back at this clinic is not registered twice (VPR-003).
+      if (!ownerId) ownerId = await DeskAccountService.findAtClinic(data.hospitalId, data.patientPhone, data.patientEmail);
 
       if (!ownerId) {
         const crypto = await import('crypto');
@@ -1168,13 +1171,25 @@ export class VetHospitalService {
         const kind = await database.query(`SELECT farm_segment FROM master_species WHERE lower(code) = lower($1) LIMIT 1`, [data.animalSpecies]);
         const ownerRole = ['pet', 'equine'].includes(kind.rows[0]?.farm_segment ?? 'pet') ? 'pet_owner' : 'farmer';
         const userRes = await database.query(
-          `INSERT INTO users (first_name, last_name, email, phone, password_hash, role, is_active)
-           VALUES ($1, $2, $3, $4, $5, $6, true)
+          `INSERT INTO users (first_name, last_name, email, phone, password_hash, role, is_active, desk_unclaimed)
+           VALUES ($1, $2, $3, $4, $5, $6, true, true)
            ON CONFLICT (email) DO UPDATE SET first_name = EXCLUDED.first_name
            RETURNING id`,
           [firstName, lastName, placeholderEmail, data.patientPhone || null, passwordHash, ownerRole]
         );
         ownerId = userRes.rows[0].id;
+        if (data.patientEmail) await DeskAccountService.sendClaimLink({ id: ownerId!, email: data.patientEmail, firstName });
+      }
+
+      // An animal of the same kind and name this family already has here is that animal, not a second record.
+      const known = await database.query(
+        `SELECT a.id FROM animals a JOIN hospital_patients hp ON hp.animal_id = a.id AND hp.hospital_id = $1
+          WHERE a.owner_id = $2 AND a.is_active = true AND lower(a.species) = lower($3) AND lower(trim(a.name)) = lower(trim($4))`,
+        [data.hospitalId, ownerId, data.animalSpecies, data.animalName]);
+      if (known?.rows?.length === 1) {
+        await recordHospitalPatient(data.hospitalId, known.rows[0].id, data.registeredBy || null, 'walk_in');
+        await notifyOwnerOfClinicVisit(data.hospitalId, known.rows[0].id);
+        return { ownerId: ownerId!, animalId: known.rows[0].id };
       }
 
       // Create the animal record

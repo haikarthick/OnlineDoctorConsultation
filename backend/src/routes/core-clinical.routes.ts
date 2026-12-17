@@ -167,7 +167,7 @@ router.post('/auth/reset-password', validateBody(resetPasswordSchema), asyncHand
   const passwordHash = await bcrypt.hash(newPassword, 12);
 
   // Update password and mark token as used atomically
-  await db.query(`UPDATE users SET password_hash = $1, updated_at = NOW() WHERE id = $2`, [passwordHash, row.user_id]);
+  await db.query(`UPDATE users SET password_hash = $1, desk_unclaimed = false, updated_at = NOW() WHERE id = $2`, [passwordHash, row.user_id]);
   await db.query(`UPDATE password_reset_tokens SET used_at = NOW() WHERE id = $1`, [row.id]);
 
   // Audit log

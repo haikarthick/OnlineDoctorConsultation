@@ -147,6 +147,9 @@ const SmsSettings: React.FC = () => {
         {provider === 'msg91' && field('sms.template.farm_invite.id', 'smsSettings.fields.templateId')}
         {provider === 'twilio' && field('sms.template.farm_invite.text', 'smsSettings.fields.templateText', { multiline: true })}
         <p className="field-hint">{t('smsSettings.templateHint')}</p>
+        <h3 className="sms-section-title">Walk-in family: set-password message</h3>
+        {provider === 'msg91' && field('sms.template.account_claim.id', 'smsSettings.fields.templateId')}
+        {provider === 'twilio' && field('sms.template.account_claim.text', 'smsSettings.fields.templateText', { multiline: true })}
       </section>
 
       <div className="sms-actions">

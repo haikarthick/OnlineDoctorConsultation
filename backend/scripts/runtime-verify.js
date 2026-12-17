@@ -8308,6 +8308,19 @@ async function http(method, url, body, token, extra) {
           check(cow.status === 200 && kindOf(cow.json?.data?.animalId) === 'farmer', `VPR-005: a cow's new owner is '${kindOf(cow.json?.data?.animalId)}': ${brief(cow)}`);
           check(walkId && kindOf(walkId) === 'pet_owner', `VPR-005: a dog's new owner is '${kindOf(walkId)}'`);
 
+          // VPR-002/003: the desk family signs up themselves: no second account, and the link goes only to the address on record
+          const famPhone = `9${String(seq++).padStart(9, '0')}`;
+          const famAnimal = { patientName: 'Kamala D', patientPhone: famPhone, animalName: `VpryFam${stamp}`, animalSpecies: 'Goat', animalGender: 'female' };
+          const first = await http('POST', `${apiBase}/hospitals/${H}/register-walkin`, famAnimal, ownerVet.token);
+          const signUp2 = (email) => http('POST', `${apiBase}/auth/register`, { email, firstName: 'Kamala', lastName: 'D', phone: famPhone, password: 'Password1', role: 'farmer', acceptTerms: true });
+          const blocked = await signUp2(`vpry-fam-${stamp}@example.com`);
+          check(blocked.status === 409 && blocked.json?.error?.code === 'AU_DESK_NO_CHANNEL', `VPR-002: signing up with a number a clinic registered: ${brief(blocked)}`);
+          const again = await http('POST', `${apiBase}/hospitals/${H}/register-walkin`, { ...famAnimal, patientEmail: `vpry-desk-${stamp}@example.com` }, ownerVet.token);
+          check(first.status === 200 && again.json?.data?.animalId === first.json?.data?.animalId && again.json?.data?.ownerId === first.json?.data?.ownerId, `VPR-003: the same family and animal were registered twice: ${brief(first)} / ${brief(again)}`);
+          const offered = await signUp2(`vpry-fam-${stamp}@example.com`);
+          check(offered.status === 409 && offered.json?.error?.code === 'AU_DESK_EMAIL' && !JSON.stringify(offered.json).includes(`vpry-desk-${stamp}@`), `VPR-048: sign-up after the clinic added the email: ${brief(offered)}`);
+          const links = Number(rows(`SELECT COUNT(*) AS n FROM ${S}.password_reset_tokens WHERE user_id = '${first.json?.data?.ownerId}' AND used_at IS NULL`)[0]?.n);
+          check(links === 1, `VPR-048: expected one set-password link for the desk account, found ${links}`);
           const homeName = `VpryHome${stamp}`;
           const an = await http('POST', `${apiBase}/animals`, { name: homeName, species: 'Dog', gender: 'female' }, petOwner.token);
           const homeId = an.json?.data?.id;

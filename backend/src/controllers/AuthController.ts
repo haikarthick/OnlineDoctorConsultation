@@ -1,3 +1,4 @@
+import DeskAccountService from '../services/DeskAccountService';
 import { Response } from 'express';
 import { AuthRequest } from '../middleware/auth';
 import UserService from '../services/UserService';
@@ -62,6 +63,9 @@ export class AuthController {
           throw new DatabaseError('Database is not ready yet. Please retry in a few seconds.');
         }
       }
+
+      // A clinic may have registered this family already: send them their link instead of a second account.
+      await DeskAccountService.refuseSignUpIfDeskAccount(email, phone);
 
       if (existingUser) {
         throw new ValidationError('Email already registered', undefined, 'AU_EMAIL_TAKEN');
