@@ -454,6 +454,8 @@ export class VetHospitalService {
     }
 
     const conditions: string[] = ['h.is_active = true'];
+    // A vet's own practice appears to others only once it says where it is.
+    if (!filters.forAdmin) conditions.push(`NOT (COALESCE(h.metadata->>'ownPractice', '') = 'true' AND COALESCE(h.city, '') = '' AND COALESCE(h.address, '') = '')`);
     if (networkHospitalIds && networkHospitalIds.length > 0) {
       // Network member: show ONLY their network's branch hospitals
       conditions.push(`h.id = ANY($1::uuid[])`);

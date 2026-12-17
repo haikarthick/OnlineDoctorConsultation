@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import PracticeService from '../services/PracticeService';
 import { requireAnimal, requireRecordAccess } from '../middleware/recordAccess';
 import { authMiddleware, roleMiddleware, validateBody, AuthRequest } from '../middleware/auth';
 import { asyncHandler } from '../utils/errorHandler';
@@ -36,6 +37,9 @@ const router = Router();
 // ─── Vet Hospital routes ─────────────────────────────────────
 router.post('/vet-hospitals', authMiddleware, validateBody(createHospitalSchema), asyncHandler((req: Request, res: Response) => VetHospitalController.createHospital(req, res)));
 router.get('/vet-hospitals', authMiddleware, asyncHandler((req: Request, res: Response) => VetHospitalController.listHospitals(req, res)));
+router.post('/vet-hospitals/my-practice', authMiddleware, roleMiddleware(['veterinarian']), asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await PracticeService.ensureOwn((req as AuthRequest).userId!) });
+}));
 router.get('/vet-hospitals/my', authMiddleware, asyncHandler((req: Request, res: Response) => VetHospitalController.listMyHospitals(req, res)));
 router.get('/vet-hospitals/admin/stats', authMiddleware, asyncHandler((req: Request, res: Response) => VetHospitalController.getAdminStats(req, res)));
 // Doctor Invite public routes (must come before :id param)

@@ -21,6 +21,12 @@ export const vetHospitalApi = {
     return res.data.data;
   },
 
+  /** A vet's own practice, made on their first visit while practice.enabled is on. */
+  ensureMyPractice: async (): Promise<{ id: string } | null> => {
+    const res = await apiClient.post('/vet-hospitals/my-practice');
+    return res.data.data;
+  },
+
   listMyHospitals: async (): Promise<VetHospital[]> => {
     const res = await apiClient.get('/vet-hospitals/my');
     return res.data.data;

@@ -6,6 +6,8 @@ export const SERVICE_CATEGORIES = ['consultation', 'surgery', 'diagnostics', 'de
   'vaccination', 'emergency', 'radiology', 'laboratory', 'physiotherapy', 'ophthalmology']
 
 export const HOSPITAL_TYPE_LABELS: Record<string, string> = {
+  solo_clinic: 'Solo Clinic',
+  tele_practice: 'Online-only Practice',
   clinic:           'General Practice',
   emergency_center: 'Emergency & Trauma',
   specialty:        'Specialty',

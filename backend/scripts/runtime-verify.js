@@ -8386,6 +8386,22 @@ async function http(method, url, body, token, extra) {
           }
 
           {
+          // VPR-020/038: a vet gets one own practice, only while the switch is on, and an empty one is not advertised
+          const solo = await signUp('solo', 'veterinarian', 'veterinarian');
+          const mine = () => http('POST', `${apiBase}/vet-hospitals/my-practice`, {}, solo.token);
+          const off = await mine();
+          check(off.status === 200 && off.json?.data === null, `VPR-038: a practice was made while the switch is off: ${brief(off)}`);
+          sql(`UPDATE system_settings SET value = 'true' WHERE key = 'practice.enabled';`);
+          const [a, b] = await Promise.all([mine(), mine()]);
+          const id = a.json?.data?.id;
+          check(!!id && b.json?.data?.id === id && rows(`SELECT 1 FROM ${S}.vet_hospitals WHERE owner_id = '${solo.id}'`).length === 1, `VPR-020: one practice per vet: ${brief(a)} / ${brief(b)}`);
+          const listed = await http('GET', `${apiBase}/vet-hospitals?limit=100`, null, petOwner.token);
+          check(listed.status === 200 && !JSON.stringify(listed.json).includes(id), `VPR-020: an empty practice is in the public directory: ${brief(listed)}`);
+          const notVet = await http('POST', `${apiBase}/vet-hospitals/my-practice`, {}, petOwner.token);
+          check(notVet.status === 403, `VPR-020: a pet owner asked for a practice: ${brief(notVet)}`);
+          }
+
+          {
           // VPR-040/041: the family is also found by first name and village, both written exactly
           const village = `Rampur${stamp}`;
           const reg = await http('POST', `${apiBase}/hospitals/${H}/register-walkin`, { patientName: 'Ganga', patientAddress: village, animalName: `VpryVill${stamp}`, animalSpecies: 'Goat', animalDob: '2023-01-10' }, ownerVet.token);

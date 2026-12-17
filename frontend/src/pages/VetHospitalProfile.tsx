@@ -12,6 +12,8 @@ import { useTranslation } from 'react-i18next'
 type Tab = 'overview' | 'departments' | 'doctors' | 'services'
 
 const HOSPITAL_TYPE_LABELS: Record<string, string> = {
+  solo_clinic:      'Solo Clinic',
+  tele_practice:    'Online-only Practice',
   clinic:           'General Practice',
   emergency_center: 'Emergency & Trauma',
   specialty:        'Specialty',

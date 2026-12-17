@@ -178,6 +178,7 @@ const VetHospitalManage: React.FC = () => {
           setHospitals(res.hospitals)
           if (res.hospitals.length > 0) await loadHospital(res.hospitals[0])
         } else {
+          if (user?.role === 'veterinarian') await vetHospitalApi.ensureMyPractice().catch(err => console.error('Own practice could not be prepared:', err?.message))
           const hs = await vetHospitalApi.listMyHospitals()
           setHospitals(hs)
           if (hs.length === 0) { navigate('/vet-hospitals'); return }

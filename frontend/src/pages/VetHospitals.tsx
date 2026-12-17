@@ -11,6 +11,8 @@ import { useAutoRefresh } from '../hooks/useAutoRefresh'
 import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, chosen, email, mobile, numberBetween, type FormSchema } from '../forms'
 import { userMessage } from '../utils/userMessage'
 const HOSPITAL_TYPE_LABELS: Record<string, string> = {
+  solo_clinic:      'Solo Clinic',
+  tele_practice:    'Online-only Practice',
   clinic:           'General Practice',
   emergency_center: 'Emergency & Trauma',
   specialty:        'Specialty',
@@ -21,7 +23,7 @@ const HOSPITAL_TYPE_LABELS: Record<string, string> = {
   other:            'Other / Shelter Clinic',
 }
 
-const FILTER_TYPES = ['', 'clinic', 'emergency_center', 'specialty', 'multi_specialty', 'teaching', 'research', 'mobile_vet', 'other']
+const FILTER_TYPES = ['', 'solo_clinic', 'tele_practice', 'clinic', 'emergency_center', 'specialty', 'multi_specialty', 'teaching', 'research', 'mobile_vet', 'other']
 
 const StarRating: React.FC<{ value: number; max?: number }> = ({ value, max = 5 }) => (
   <span className="star-row" aria-label={`${Number(value).toFixed(1)} stars`}>

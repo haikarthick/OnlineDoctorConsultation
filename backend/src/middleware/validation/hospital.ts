@@ -2,7 +2,7 @@ import Joi from 'joi';
 import { uuid, requiredUuid, shortText, longText, positiveInt, positiveNumber } from './core';
 
 // ─── Vet Hospital ─────────────────────────────────────────────
-const hospitalTypeValues = ['multi_specialty','specialty','clinic','emergency_center','mobile_vet','research','teaching','other'];
+const hospitalTypeValues = ['solo_clinic','tele_practice','multi_specialty','specialty','clinic','emergency_center','mobile_vet','research','teaching','other'];
 const hospitalRoleValues = ['owner','medical_director','department_head','consultant','resident','intern','staff','visiting'];
 const employmentTypeValues = ['full_time','part_time','contract','visiting','honorary'];
 const serviceCategoryValues = ['consultation','diagnostics','surgery','vaccination','dental','grooming','boarding','emergency','rehabilitation','nutrition','reproduction','other'];
