@@ -8315,12 +8315,15 @@ async function http(method, url, body, token, extra) {
           const signUp2 = (email) => http('POST', `${apiBase}/auth/register`, { email, firstName: 'Kamala', lastName: 'Devi', phone: famPhone, password: 'Password1', role: 'farmer', acceptTerms: true });
           const blocked = await signUp2(`vpry-fam-${stamp}@example.com`);
           check(blocked.status === 409 && blocked.json?.error?.code === 'AU_DESK_NO_CHANNEL', `VPR-002: signing up with a number a clinic registered: ${brief(blocked)}`);
-          const again = await http('POST', `${apiBase}/hospitals/${H}/register-walkin`, { ...famAnimal, patientEmail: `vpry-desk-${stamp}@example.com` }, ownerVet.token);
+          const evil = `vpry-evil-${stamp}@example.com`;
+          const again = await http('POST', `${apiBase}/hospitals/${H}/register-walkin`, { ...famAnimal, patientEmail: evil }, ownerVet.token);
           check(first.status === 200 && again.json?.data?.animalId === first.json?.data?.animalId && again.json?.data?.ownerId === first.json?.data?.ownerId, `VPR-003: the same family and animal were registered twice: ${brief(first)} / ${brief(again)}`);
-          const offered = await signUp2(`vpry-fam-${stamp}@example.com`);
-          check(offered.status === 409 && offered.json?.error?.code === 'AU_DESK_EMAIL' && !JSON.stringify(offered.json).includes(`vpry-desk-${stamp}@`), `VPR-048: sign-up after the clinic added the email: ${brief(offered)}`);
-          const links = Number(rows(`SELECT COUNT(*) AS n FROM ${S}.password_reset_tokens WHERE user_id = '${first.json?.data?.ownerId}' AND used_at IS NULL`)[0]?.n);
-          check(links === 1, `VPR-048: expected one set-password link for the desk account, found ${links}`);
+          const acct = rows(`SELECT email FROM ${S}.users WHERE id = '${first.json?.data?.ownerId}'`)[0]?.email || '';
+          const links = Number(rows(`SELECT COUNT(*) AS n FROM ${S}.password_reset_tokens WHERE user_id = '${first.json?.data?.ownerId}'`)[0]?.n);
+          check(acct.endsWith('@placeholder.local') && links === 0, `VPR-002: the desk put an email on a family's account or sent a link: ${acct}, ${links} link(s)`);
+          const withMail = await http('POST', `${apiBase}/hospitals/${H}/register-walkin`, { ...famAnimal, patientPhone: `9${String(seq++).padStart(9, '0')}`, animalName: `VpryMail${stamp}`, patientEmail: `vpry-first-${stamp}@example.com` }, ownerVet.token);
+          const mailLinks = Number(rows(`SELECT COUNT(*) AS n FROM ${S}.password_reset_tokens WHERE user_id = '${withMail.json?.data?.ownerId}' AND used_at IS NULL`)[0]?.n);
+          check(withMail.status === 200 && mailLinks <= 1, `VPR-048: registration with an email: ${brief(withMail)}`);
           {
           // VPR-040..043: an animal already on the platform is found by one exact number, checked in, and the owner can say no
           const own = await http('POST', `${apiBase}/animals`, { name: `VpryDesk${stamp}`, species: 'Dog', gender: 'female' }, petOwner.token);
@@ -8347,6 +8350,12 @@ async function http(method, url, body, token, extra) {
           check(no.status === 200 && closed.status >= 400, `VPR-043: 'not me' did not close the clinic's access: ${brief(no)} / ${brief(closed)}`);
           const retry = await http('POST', `${deskUrl}/check-in`, { ticket: card?.ticket }, ownerVet.token);
           check(retry.status === 403 && retry.json?.error?.code === 'DESK_OWNER_REFUSED', `VPR-043: the clinic checked it in again after 'not me': ${brief(retry)}`);
+          const listed = await http('GET', `${apiBase}/workflow/animals/search?q=${encodeURIComponent(`VpryDesk${stamp}`)}&hospitalId=${H}`, null, ownerVet.token);
+          check(!listOf(listed).some(x => x.id === ownId), `VPR-043: the refused clinic still lists the animal and its owner: ${brief(listed)}`);
+          const ownerEmail = rows(`SELECT email FROM ${S}.users WHERE id = '${petOwner.id}'`)[0]?.email;
+          const sneak = await http('POST', `${apiBase}/hospitals/${H}/register-walkin`, { patientName: 'Any Name', patientEmail: ownerEmail, animalName: `VpryDesk${stamp}`, animalSpecies: 'Dog' }, ownerVet.token);
+          const still = await http('GET', `${apiBase}/animals/${ownId}`, null, ownerVet.token);
+          check(sneak.status === 403 && still.status >= 400, `VPR-043: registering again undid the owner's 'not me': ${brief(sneak)} / ${brief(still)}`);
           }
 
           const homeName = `VpryHome${stamp}`;

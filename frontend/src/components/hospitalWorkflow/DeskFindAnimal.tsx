@@ -2,7 +2,7 @@ import { useState } from 'react'
 import apiService from '../../services/api'
 import { userMessage } from '../../utils/userMessage'
 
-interface Match { ticket: string; name: string; species: string; uniqueId: string; ownerFirstName: string }
+interface Match { ticket: string; name: string; species: string; color?: string; earTagId?: string; avatarUrl?: string; uniqueId: string; ownerFirstName: string }
 
 /** Find an animal that is already on the platform by one exact number, then check it in (VPR-040..042). */
 export default function DeskFindAnimal({ hospitalId, t, onCheckedIn }: { hospitalId: string; t: (k: string, o?: any) => string; onCheckedIn: (animal: any) => void }) {
@@ -32,7 +32,8 @@ export default function DeskFindAnimal({ hospitalId, t, onCheckedIn }: { hospita
       {matches && matches.length === 0 && <p className="module-hint">{t('hospitalWorkflow.desk.none')}</p>}
       {matches?.map(m => (
         <div key={m.ticket} className="card">
-          <strong>{m.name}</strong> · {m.species} · {m.uniqueId}
+          {m.avatarUrl && <img src={m.avatarUrl} alt="" width={64} height={64} />}
+          <strong>{m.name}</strong> · {[m.species, m.color, m.earTagId, m.uniqueId].filter(Boolean).join(' · ')}
           <p className="module-hint">{t('hospitalWorkflow.desk.owner', { name: m.ownerFirstName })}</p>
           <button type="button" className="btn btn-primary" aria-busy={busy} onClick={() => checkIn(m.ticket)}>{t('hospitalWorkflow.desk.checkIn')}</button>
         </div>

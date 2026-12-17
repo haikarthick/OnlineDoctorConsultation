@@ -76,30 +76,29 @@ class DeskAccountService {
     if (sent.channel === 'failed') {
       throw new ConflictError('A clinic already registered your animals. We could not send the email with your set-password link just now. Please try again in a few minutes.', undefined, 'AU_DESK_SEND_FAILED');
     }
-    throw new ConflictError('A clinic already registered your animals with this mobile number. Ask the clinic to add your email address to your record. We will then email you a link to set your password.', undefined, 'AU_DESK_NO_CHANNEL');
+    throw new ConflictError('A clinic already registered your animals with this mobile number. Contact support with this number; once we have confirmed it is you, we will send you a link to set your password.', undefined, 'AU_DESK_NO_CHANNEL');
   }
 
   /**
-   * The family back at the SAME clinic: the account this clinic's desk made for this number, if still unclaimed.
-   * An email given now is added to it, so the link can reach them. Returns the owner id, or null.
+   * The family back at the SAME clinic: the account THIS clinic's own desk made for this number, if still unclaimed.
+   * Nothing on the account is ever changed from the desk - an email typed later could be anyone's, and a set-password
+   * link sent to it would hand over the family's records.
    */
-  async findAtClinic(hospitalId: string, phone?: string | null, email?: string | null): Promise<string | null> {
+  async findAtClinic(hospitalId: string, phone?: string | null): Promise<string | null> {
     const e164 = normalizePhone(phone || '');
     if (!e164) return null;
     const found = await database.query(
-      `SELECT u.id, u.email, u.first_name AS "firstName", u.phone FROM users u
-        WHERE u.desk_unclaimed = true AND u.phone_e164 = $2
-          AND EXISTS (SELECT 1 FROM animals a JOIN hospital_patients hp ON hp.animal_id = a.id WHERE a.owner_id = u.id AND hp.hospital_id = $1)`,
-      [hospitalId, e164]);
-    const user = found?.rows?.[0];
-    if (!user) return null;
-    if (email && !realEmail(user.email)) {
-      const added = await database.query(
-        `UPDATE users SET email = $2, updated_at = NOW() WHERE id = $1 AND NOT EXISTS (SELECT 1 FROM users o WHERE LOWER(o.email) = LOWER($2)) RETURNING email`,
-        [user.id, email]);
-      if (added.rows.length) await this.sendClaimLink({ ...user, email });
-    }
-    return user.id;
+      `SELECT id FROM users WHERE desk_unclaimed = true AND desk_hospital_id = $1 AND phone_e164 = $2`, [hospitalId, e164]);
+    return found?.rows?.[0]?.id ?? null;
+  }
+
+  /** The family account that signs in with this number, if there is one. */
+  async familyByPhone(phone?: string | null): Promise<string | null> {
+    const e164 = normalizePhone(phone || '');
+    if (!e164) return null;
+    const found = await database.query(
+      `SELECT id FROM users WHERE phone_e164 = $1 AND desk_unclaimed = false AND is_active = true AND role IN ('pet_owner', 'farmer')`, [e164]);
+    return found?.rows?.[0]?.id ?? null;
   }
 }
 

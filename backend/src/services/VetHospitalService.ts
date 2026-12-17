@@ -2,7 +2,7 @@ import DeskAccountService from './DeskAccountService';
 import { recordClinicVisit, recordHospitalPatient, notifyOwnerOfClinicVisit } from './hospitalPatients';
 import { v4 as uuidv4 } from 'uuid';
 import database from '../utils/database';
-import { DatabaseError, NotFoundError, ForbiddenError, ConflictError, ValidationError } from '../utils/errors';
+import { DatabaseError, NotFoundError, ForbiddenError, ConflictError, ValidationError, AppError } from '../utils/errors';
 import logger from '../utils/logger';
 import HospitalDocumentService from './HospitalDocumentService';
 import AnimalService from './AnimalService';
@@ -1154,7 +1154,9 @@ export class VetHospitalService {
         if (existing.rows.length > 0) ownerId = existing.rows[0].id;
       }
       // The same family back at this clinic is not registered twice (VPR-003).
-      if (!ownerId) ownerId = await DeskAccountService.findAtClinic(data.hospitalId, data.patientPhone, data.patientEmail);
+      if (!ownerId) ownerId = await DeskAccountService.findAtClinic(data.hospitalId, data.patientPhone);
+      // A family that already has an account is not given a second one; a new animal joins theirs and they are told.
+      if (!ownerId) ownerId = await DeskAccountService.familyByPhone(data.patientPhone);
 
       if (!ownerId) {
         const crypto = await import('crypto');
@@ -1171,25 +1173,33 @@ export class VetHospitalService {
         const kind = await database.query(`SELECT farm_segment FROM master_species WHERE lower(code) = lower($1) LIMIT 1`, [data.animalSpecies]);
         const ownerRole = ['pet', 'equine'].includes(kind.rows[0]?.farm_segment ?? 'pet') ? 'pet_owner' : 'farmer';
         const userRes = await database.query(
-          `INSERT INTO users (first_name, last_name, email, phone, password_hash, role, is_active, desk_unclaimed)
-           VALUES ($1, $2, $3, $4, $5, $6, true, true)
+          `INSERT INTO users (first_name, last_name, email, phone, password_hash, role, is_active, desk_unclaimed, desk_hospital_id)
+           VALUES ($1, $2, $3, $4, $5, $6, true, true, $7)
            ON CONFLICT (email) DO UPDATE SET first_name = EXCLUDED.first_name
            RETURNING id`,
-          [firstName, lastName, placeholderEmail, data.patientPhone || null, passwordHash, ownerRole]
+          [firstName, lastName, placeholderEmail, data.patientPhone || null, passwordHash, ownerRole, data.hospitalId]
         );
         ownerId = userRes.rows[0].id;
         if (data.patientEmail) await DeskAccountService.sendClaimLink({ id: ownerId!, email: data.patientEmail, firstName });
       }
 
-      // An animal of the same kind and name this family already has here is that animal, not a second record.
+      // An animal of the same kind and name this family already has is that animal, not a second record. It is reused
+      // only where this clinic already holds it; otherwise the desk finds it by number, which tells the family.
       const known = await database.query(
-        `SELECT a.id FROM animals a JOIN hospital_patients hp ON hp.animal_id = a.id AND hp.hospital_id = $1
+        `SELECT a.id, hp.source FROM animals a LEFT JOIN hospital_patients hp ON hp.animal_id = a.id AND hp.hospital_id = $1
           WHERE a.owner_id = $2 AND a.is_active = true AND lower(a.species) = lower($3) AND lower(trim(a.name)) = lower(trim($4))`,
         [data.hospitalId, ownerId, data.animalSpecies, data.animalName]);
-      if (known?.rows?.length === 1) {
-        await recordClinicVisit(data.hospitalId, known.rows[0].id, data.registeredBy || null);
-        await notifyOwnerOfClinicVisit(data.hospitalId, known.rows[0].id);
-        return { ownerId: ownerId!, animalId: known.rows[0].id };
+      if (known?.rows?.length) {
+        const mine = known.rows.find((r: any) => r.source && r.source !== 'former_owner');
+        if (known.rows.some((r: any) => r.source === 'owner_refused')) {
+          throw new ForbiddenError('The owner said they did not visit this clinic. Ask them to book an appointment or share the animal in the app.', 'DESK_OWNER_REFUSED');
+        }
+        if (!mine) {
+          throw new ConflictError('This family already has this animal on waytovet. Find it with "Already registered" using their number, then check it in.', undefined, 'DESK_USE_SEARCH');
+        }
+        await recordClinicVisit(data.hospitalId, mine.id, data.registeredBy || null);
+        await notifyOwnerOfClinicVisit(data.hospitalId, mine.id);
+        return { ownerId: ownerId!, animalId: mine.id };
       }
 
       // Create the animal record
@@ -1229,6 +1239,7 @@ export class VetHospitalService {
       logger.info('Walk-in patient registered (standalone)', { animalId, hospitalId: data.hospitalId });
       return { ownerId: ownerId!, animalId };
     } catch (err: any) {
+      if (err instanceof AppError) throw err;
       throw new Error(`Walk-in registration failed: ${err.message}`);
     }
   }

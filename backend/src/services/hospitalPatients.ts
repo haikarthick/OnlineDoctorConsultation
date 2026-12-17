@@ -19,7 +19,7 @@ export const hospitalNetworkSql = (hospital: string): string =>
       FROM vet_hospitals hh WHERE hh.id = ${hospital})`;
 
 export const hospitalPatientSql = (hospital: string, animal: string): string => `(
-  EXISTS (SELECT 1 FROM hospital_patients hp WHERE hp.hospital_id = ${hospital} AND hp.animal_id = ${animal} AND hp.source <> 'former_owner')
+  EXISTS (SELECT 1 FROM hospital_patients hp WHERE hp.hospital_id = ${hospital} AND hp.animal_id = ${animal} AND hp.source NOT IN ('former_owner', 'owner_refused'))
   OR EXISTS (SELECT 1 FROM bookings hb WHERE hb.animal_id = ${animal} AND ${liveBookingSql('hb')}
        AND (hb.hospital_id = ${hospital} OR hb.veterinarian_id IN (SELECT hd.doctor_id FROM hospital_doctors hd WHERE hd.hospital_id = ${hospital} AND hd.is_active = true)))
   OR EXISTS (SELECT 1 FROM consultations hc WHERE hc.animal_id = ${animal} AND ${grantingConsultationSql('hc')}
@@ -70,7 +70,8 @@ export async function recordHospitalPatient(hospitalId: string, animalId: string
 export async function recordClinicVisit(hospitalId: string, animalId: string, userId: string | null): Promise<void> {
   await database.query(
     `INSERT INTO hospital_patients (hospital_id, animal_id, source, added_by) VALUES ($1, $2, 'walk_in', $3)
-     ON CONFLICT (hospital_id, animal_id) DO UPDATE SET source = 'walk_in', created_at = NOW(), added_by = EXCLUDED.added_by`,
+     ON CONFLICT (hospital_id, animal_id) DO UPDATE SET source = 'walk_in', created_at = NOW(), added_by = EXCLUDED.added_by
+       WHERE hospital_patients.source <> 'owner_refused'`, // the owner's "not me" is never undone from the desk
     [hospitalId, animalId, userId]
   );
 }
@@ -146,7 +147,7 @@ export async function notifyOwnerOfClinicVisit(hospitalId: string, animalId: str
          FROM animals a
          JOIN users u ON u.id = a.owner_id
          JOIN vet_hospitals h ON h.id = $1
-        WHERE a.id = $2 AND u.email NOT LIKE '%@placeholder.local' AND h.branch_network_id IS NULL
+        WHERE a.id = $2 AND u.desk_unclaimed = false AND h.branch_network_id IS NULL
           AND NOT EXISTS (SELECT 1 FROM hospital_network_hospitals j WHERE j.hospital_id = h.id AND j.is_active = true)`,
       [hospitalId, animalId]
     );

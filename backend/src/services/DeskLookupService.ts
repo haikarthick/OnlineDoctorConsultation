@@ -42,10 +42,14 @@ export function exactIdentifier(typed: string): { where: string; value: string }
   if (/^\d{4}-\d{4}$/.test(term) || /^VC-[A-Z]{3}-\d{2}-\d{5,6}$/i.test(term)) return { where: 'a.unique_id = $1', value: term.toUpperCase() };
   const digits = term.replace(/[\s-]/g, '');
   if (/^\d{15}$/.test(digits)) return { where: `regexp_replace(COALESCE(a.microchip_id, ''), '\\D', '', 'g') = $1`, value: digits };
+  const tag = `regexp_replace(COALESCE(a.ear_tag_id, ''), '\\D', '', 'g')`;
+  // Twelve digits are an ear tag, and can also read as a number with its country code: look for both.
+  if (/^\d{12}$/.test(digits)) {
+    const e164 = normalizePhone(digits);
+    return { where: `(${tag} = $1 OR u.phone_e164 = '+' || $1)`, value: e164 ? e164.slice(1) : digits };
+  }
   const phone = /^\+?\d{10,13}$/.test(digits) ? normalizePhone(digits) : null;
-  // Twelve digits can be an ear tag or a number with its country code; the tag wins when it is not a valid number.
   if (phone) return { where: 'u.phone_e164 = $1', value: phone };
-  if (/^\d{12}$/.test(digits)) return { where: `regexp_replace(COALESCE(a.ear_tag_id, ''), '\\D', '', 'g') = $1`, value: digits };
   throw new ValidationError('Type a full mobile number, animal ID, ear tag or microchip number. A name alone does not search.', undefined, 'DESK_EXACT');
 }
 
@@ -53,9 +57,9 @@ class DeskLookupService {
   async lookup(hospitalId: string, userId: string, typed: string) {
     const id = exactIdentifier(typed);
     const used = await database.query(
-      `SELECT COUNT(*)::int AS n FROM audit_logs WHERE user_id = $1 AND action = 'desk_lookup' AND timestamp > NOW() - INTERVAL '1 hour'`, [userId]);
+      `SELECT COUNT(*)::int AS n FROM audit_logs WHERE entity_id = $1 AND action = 'desk_lookup' AND timestamp > NOW() - INTERVAL '1 hour'`, [hospitalId]);
     if ((used.rows[0]?.n ?? 0) >= SEARCHES_PER_HOUR) {
-      throw new CodedError(429, 'DESK_TOO_MANY', 'You have searched many times in the last hour. Wait a while, or register the animal as new.');
+      throw new CodedError(429, 'DESK_TOO_MANY', 'Your clinic has searched many times in the last hour. Wait a while, or register the animal as new.');
     }
     const found = await database.query(
       `SELECT a.id, a.name, a.species, a.color, a.ear_tag_id AS "earTagId", a.unique_id AS "uniqueId", a.avatar_url AS "avatarUrl",
