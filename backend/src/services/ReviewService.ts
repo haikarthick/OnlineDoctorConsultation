@@ -60,7 +60,7 @@ export class ReviewService {
           u.first_name || ' ' || u.last_name AS "vetName",
           COALESCE(array_to_string(vp.specializations, ', '), 'General Practice') AS "vetSpecialization",
           vp.profile_image AS "vetAvatarUrl",
-          vp.clinic_name AS "vetClinicName",
+          vet_clinic_name(vp.user_id, vp.clinic_name) as "vetClinicName",
           COALESCE(b.scheduled_date::TEXT, c.scheduled_at::DATE::TEXT) AS "consultationDate",
           COALESCE(b.reason_for_visit, c.symptom_description) AS "consultationReason",
           COALESCE(b.booking_type, c.consultation_type) AS "consultationType"

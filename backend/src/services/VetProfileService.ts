@@ -67,7 +67,7 @@ export class VetProfileService {
         SELECT vp.id, vp.user_id as "userId", vp.license_number as "licenseNumber",
                vp.specializations, vp.qualifications,
                vp.years_of_experience as "yearsOfExperience", vp.bio,
-               vp.clinic_name as "clinicName", vp.clinic_address as "clinicAddress",
+               vet_clinic_name(vp.user_id, vp.clinic_name) as "clinicName", vet_clinic_address(vp.user_id, vp.clinic_address, vp.clinic_name) as "clinicAddress",
                vp.consultation_fee as "consultationFee", vp.currency,
                vp.is_verified as "isVerified", vp.is_available as "isAvailable",
                vp.license_council as "licenseCouncil", vp.license_checked_at as "licenseCheckedAt",
@@ -117,7 +117,7 @@ export class VetProfileService {
         SELECT vp.id, vp.user_id as "userId", vp.license_number as "licenseNumber",
                vp.specializations, vp.qualifications,
                vp.years_of_experience as "yearsOfExperience", vp.bio,
-               vp.clinic_name as "clinicName", vp.clinic_address as "clinicAddress",
+               vet_clinic_name(vp.user_id, vp.clinic_name) as "clinicName", vet_clinic_address(vp.user_id, vp.clinic_address, vp.clinic_name) as "clinicAddress",
                vp.consultation_fee as "consultationFee",
                vp.currency, vp.is_verified as "isVerified",
                vp.is_available as "isAvailable", vp.accepts_emergency as "acceptsEmergency",
@@ -194,7 +194,7 @@ export class VetProfileService {
         idx++; cIdx++;
         const searchClause = ` AND (
           u.first_name ILIKE $${idx} OR u.last_name ILIKE $${idx}
-          OR vp.clinic_name ILIKE $${idx}
+          OR vet_clinic_name(vp.user_id, vp.clinic_name) ILIKE $${idx}
           OR EXISTS (SELECT 1 FROM unnest(vp.specializations) s WHERE s ILIKE $${idx})
           OR EXISTS (SELECT 1 FROM unnest(vp.qualifications) q WHERE q ILIKE $${idx})
         )`;

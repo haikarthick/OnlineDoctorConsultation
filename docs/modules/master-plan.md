@@ -154,3 +154,4 @@ Every screen and journey works without these. Reopen one only on the owner's wor
 - 2026-12-17: owner: email is the default channel (every notification emailed, migration 104), vaccine plans confirmed, network duplicate warning approved and fixed; VPR-026 past patients built. Next: audit of VPR-026 and email, then VPR-027/028, VPR-022/023, EN-08 to EN-16.
 - 2026-12-17: audit of past patients and email fixed (migration 105 credits a record only to the writer's own or accepted clinic; no network, confidential-to-others or deleted records; no email to unclaimed accounts, no repeats). Open: most notifications are English only (no i18n code); mail queue is in memory.
 - 2026-12-17: reminders slice (VPR-095/096, parts of 057, 029, 032, 020). Next: VPR-022 one place for clinic details, then 030, 034-036, 038.
+- 2026-12-17: reminders CI green and deployed; VPR-022 name and address done (migration 106). Next: VPR-030, 034-036, 038.

@@ -8419,6 +8419,9 @@ async function http(method, url, body, token, extra) {
           };
           check(practiceOf(ownerVet.id) === H, 'VPR-025: the clinic vet\'s record does not carry the clinic');
           check(practiceOf(petOwner.id) === null, 'VPR-025: an owner\'s own entry was stamped with a practice');
+          // VPR-022: a vet with their own practice is described by it, wherever the clinic name is shown
+          const clinic = rows(`SELECT ${S}.vet_clinic_name(p.user_id, p.clinic_name) AS shown, h.name FROM ${S}.vet_profiles p JOIN ${S}.vet_hospitals h ON h.owner_id = p.user_id AND h.id = '${H}' WHERE p.user_id = '${ownerVet.id}'`)[0];
+          check(!!clinic && clinic.shown === clinic.name, `VPR-022: the clinic shown for its owner is not the practice: ${JSON.stringify(clinic)}`);
           // VPR-026: the clinic reads what it wrote, however long ago, and nothing else
           sql(`UPDATE hospital_patients SET created_at = NOW() - INTERVAL '90 days' WHERE hospital_id = '${H}' AND animal_id = '${walkId}';`);
           const past = await http('GET', `${apiBase}/hospitals/${H}/past-patients`, null, ownerVet.token);

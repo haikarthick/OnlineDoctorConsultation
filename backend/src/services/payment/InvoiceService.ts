@@ -78,7 +78,7 @@ class InvoiceService {
                 b.enterprise_id, b.booking_type, b.scheduled_date,
                 CONCAT(po.first_name, ' ', po.last_name) as patient_name, po.email as patient_email,
                 CONCAT('Dr. ', v.first_name, ' ', v.last_name) as doctor_name,
-                vp.gstin as doctor_gstin, vp.clinic_name,
+                vp.gstin as doctor_gstin, vet_clinic_name(vp.user_id, vp.clinic_name) AS clinic_name,
                 e.name as enterprise_name,
                 a.species
          FROM payments p

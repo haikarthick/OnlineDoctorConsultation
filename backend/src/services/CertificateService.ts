@@ -223,7 +223,7 @@ class CertificateService {
          u_vet.first_name as "vetFirstName", u_vet.last_name as "vetLastName",
          u_vet.email as "vetEmail",
          vp.license_number as "vetLicenseNumber", vp.specializations as "vetSpecializations",
-         vp.clinic_name as "vetClinicName",
+         vet_clinic_name(vp.user_id, vp.clinic_name) as "vetClinicName",
          u_owner.first_name as "ownerFirstName", u_owner.last_name as "ownerLastName",
          u_owner.email as "ownerEmail",
          a.name as "animalName", a.species as "animalSpecies", a.breed as "animalBreed",

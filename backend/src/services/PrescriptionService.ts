@@ -284,8 +284,8 @@ class PrescriptionService {
        vp.license_number as "vetLicense",
        vp.specializations as "vetSpecializations",
        vp.qualifications as "vetQualifications",
-       vp.clinic_name as "vetClinicName",
-       vp.clinic_address as "vetClinicAddress"
+       vet_clinic_name(vp.user_id, vp.clinic_name) as "vetClinicName",
+       vet_clinic_address(vp.user_id, vp.clinic_address, vp.clinic_name) as "vetClinicAddress"
        FROM prescriptions p
        LEFT JOIN users v ON v.id = p.veterinarian_id
        LEFT JOIN users o ON o.id = p.pet_owner_id

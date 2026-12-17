@@ -125,7 +125,7 @@ class AdminService {
               u.created_at as "createdAt", u.updated_at as "updatedAt",
               vp.license_number as "licenseNumber",
               vp.years_of_experience as "yearsOfExperience",
-              vp.specializations, vp.qualifications, vp.clinic_name as "clinicName"
+              vp.specializations, vp.qualifications, vet_clinic_name(vp.user_id, vp.clinic_name) as "clinicName"
        FROM users u
        LEFT JOIN vet_profiles vp ON vp.user_id = u.id
        WHERE u.account_status = 'pending_approval'

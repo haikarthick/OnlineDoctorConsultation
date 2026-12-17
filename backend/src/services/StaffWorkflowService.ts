@@ -55,7 +55,7 @@ class StaffWorkflowService {
       const p = params.length;
       whereClause += ` AND (
         u.first_name ILIKE $${p} OR u.last_name ILIKE $${p} OR u.email ILIKE $${p}
-        OR vp.clinic_name ILIKE $${p} OR vp.license_number ILIKE $${p}
+        OR vet_clinic_name(vp.user_id, vp.clinic_name) ILIKE $${p} OR vp.license_number ILIKE $${p}
         OR EXISTS (SELECT 1 FROM unnest(COALESCE(vp.specializations, '{}')) s WHERE s ILIKE $${p})
       )`;
     }
@@ -69,7 +69,7 @@ class StaffWorkflowService {
     const result = await database.query(`
       SELECT u.id, u.first_name, u.last_name,
         vp.specializations, vp.years_of_experience,
-        vp.clinic_name, vp.rating, vp.total_reviews,
+        vet_clinic_name(vp.user_id, vp.clinic_name) AS clinic_name, vp.rating, vp.total_reviews,
         vp.is_verified, vp.is_available
       FROM users u
       LEFT JOIN vet_profiles vp ON vp.user_id = u.id
