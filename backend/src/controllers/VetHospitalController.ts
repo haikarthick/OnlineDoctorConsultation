@@ -185,15 +185,25 @@ class VetHospitalController {
     if (!email) throw new ValidationError('email is required', undefined, 'GEN_MISSING');
     const invite = await VetHospitalService.inviteDoctor(req.params.id, req.body, req.userId!);
     const frontendUrl = getFrontendUrl();
-    res.status(201).json({ success: true, data: { ...invite, inviteUrl: `${frontendUrl}/accept-invite?token=${invite.invite_token}` } });
+    const { invite_token, ...safe } = invite;
+    const vet = ['veterinarian', 'surgeon'].includes(invite.staff_position);
+    res.status(201).json({ success: true, data: { ...safe, inviteUrl: vet ? `${frontendUrl}/accept-invite?token=${invite_token}` : undefined } });
   }
 
   async listInvites(req: AuthRequest, res: Response): Promise<void> {
     await this.ensureTeamAccess(req.params.id, req.userId!, req.userRole!);
     const invites = await VetHospitalService.listInvites(req.params.id);
     const frontendUrl = getFrontendUrl();
-    const enriched = invites.map(inv => ({ ...inv, inviteUrl: inv.status === 'pending' ? `${frontendUrl}/accept-invite?token=${inv.invite_token}` : undefined }));
+    // a vet's invitation keeps its copyable link; a staff invitation is only ever opened from the email sent to that address
+    const enriched = invites.map(({ invite_token, ...inv }) => ({ ...inv,
+      inviteUrl: inv.status === 'pending' && ['veterinarian', 'surgeon'].includes(inv.staff_position) ? `${frontendUrl}/accept-invite?token=${invite_token}` : undefined }));
     res.json({ success: true, data: enriched });
+  }
+
+  async resendInvite(req: AuthRequest, res: Response): Promise<void> {
+    await this.ensureTeamAccess(req.params.id, req.userId!, req.userRole!);
+    await VetHospitalService.resendInvite(req.params.id, req.params.inviteId);
+    res.json({ success: true, message: 'Invitation sent again' });
   }
 
   async revokeInvite(req: AuthRequest, res: Response): Promise<void> {

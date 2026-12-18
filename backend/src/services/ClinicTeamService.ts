@@ -18,6 +18,10 @@ class ClinicTeamService {
         WHERE sp.user_id = $1 AND sp.is_active = true AND h.is_active IS NOT FALSE
           AND h.branch_network_id IS NULL AND h.is_network_branch IS NOT TRUE
           AND NOT EXISTS (SELECT 1 FROM hospital_network_hospitals j WHERE j.hospital_id = h.id AND j.is_active = true)
+          -- consent: the person accepted this clinic's invitation; a position an owner typed in by id never grants a role
+          AND EXISTS (SELECT 1 FROM hospital_invites i JOIN users iu ON lower(iu.email) = lower(i.email)
+                       WHERE iu.id = sp.user_id AND i.hospital_id = sp.hospital_id AND i.status = 'accepted'
+                         AND i.staff_position NOT IN ('veterinarian', 'surgeon'))
         LIMIT 1`, [userId]);
     // these roles already open the desk screens, or must never gain a second identity this way
     const alreadyCovered = ['hospital_staff', 'veterinarian', 'admin', 'corporate_admin'].includes(primary);

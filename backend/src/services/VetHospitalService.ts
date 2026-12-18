@@ -1011,18 +1011,24 @@ export class VetHospitalService {
        data.phone || null, token, data.hospitalRole || 'staff', data.departmentId || null, invitedBy, position]
     );
 
-    // Send invite email (best-effort)
+    await this.sendInviteEmail(hospitalId, data.email, position, data.hospitalRole, token);
+
+    return result.rows[0];
+  }
+
+  /** The invitation email (best effort: the owner can send it again from the list). The link is only ever sent to the invited address. */
+  private async sendInviteEmail(hospitalId: string, email: string, position: string, hospitalRole: string | undefined, token: string): Promise<void> {
     try {
       const hospital = await this.getHospital(hospitalId);
       const EmailService = (await import('./EmailService')).default;
       const frontendUrl = (await import('../config')).getFrontendUrl();
       await EmailService.send({
-        to: data.email,
+        to: email,
         subject: `You're invited to join ${hospital.name} on VetConnect`,
         html: `
           <div style="font-family:system-ui,sans-serif;max-width:560px;margin:0 auto;padding:2rem;">
             <h2 style="color:#1e3a5f;">You've Been Invited! 🎉</h2>
-            <p><strong>${hospital.name}</strong> has invited you to join their veterinary team as <strong>${(VET_POSITIONS.includes(position) ? (data.hospitalRole || 'staff') : position).replace(/_/g, ' ')}</strong>.</p>
+            <p><strong>${hospital.name}</strong> has invited you to join their veterinary team as <strong>${(VET_POSITIONS.includes(position) ? (hospitalRole || 'staff') : position).replace(/_/g, ' ')}</strong>.</p>
             <p>Open the link and sign in with this email address to accept. If you do not have an account yet, you can create one there:</p>
             <a href="${frontendUrl}/accept-invite?token=${token}"
                style="display:inline-block;background:#2563eb;color:#fff;padding:.75rem 1.5rem;border-radius:8px;text-decoration:none;font-weight:700;margin:1rem 0;">
@@ -1032,12 +1038,18 @@ export class VetHospitalService {
           </div>
         `
       });
-      logger.info(`Invite email sent to ${data.email}`);
+      logger.info(`Invite email sent to ${email}`);
     } catch (err) {
-      logger.warn('Failed to send invite email - share the invite link manually', { email: data.email, error: (err as any).message });
+      logger.warn('Failed to send invite email - send it again from the invitations list', { email, error: (err as any).message });
     }
+  }
 
-    return result.rows[0];
+  async resendInvite(hospitalId: string, inviteId: string): Promise<void> {
+    const r = await database.query(
+      `UPDATE hospital_invites SET expires_at = NOW() + INTERVAL '7 days', updated_at = NOW()
+        WHERE id = $1 AND hospital_id = $2 AND status = 'pending' RETURNING email, invite_token, staff_position, hospital_role`, [inviteId, hospitalId]);
+    if (!r.rows[0]) throw new NotFoundError('Invite not found or already processed', undefined, 'INV_NOT_FOUND');
+    await this.sendInviteEmail(hospitalId, r.rows[0].email, r.rows[0].staff_position || 'veterinarian', r.rows[0].hospital_role, r.rows[0].invite_token);
   }
 
   async listInvites(hospitalId: string): Promise<any[]> {
@@ -1188,14 +1200,15 @@ export class VetHospitalService {
     if (acceptTerms !== true) throw new ValidationError('Please accept the Terms of Service and Privacy Policy to continue.', undefined, 'HSP_INVITE_TERMS');
     const lastName = String(person?.lastName || invite.last_name || '').trim().slice(0, 100);
     const phone = String(person?.phone || invite.phone || '').trim().slice(0, 20);
+    const phoneE164 = await (await import('./UserService')).default.phoneForStorage(phone);
     const bcrypt = await import('bcryptjs');
     const passwordHash = await bcrypt.hash(password, 12);
     const userId = uuidv4();
     await database.transaction(async (client: any) => {
       await client.query(
-        `INSERT INTO users (id, email, first_name, last_name, phone, password_hash, role, is_active, account_status)
-         VALUES ($1, $2, $3, $4, $5, $6, 'hospital_staff', true, 'active')`,
-        [userId, invite.email, firstName, lastName, phone, passwordHash]);
+        `INSERT INTO users (id, email, first_name, last_name, phone, password_hash, role, is_active, account_status, phone_e164)
+         VALUES ($1, $2, $3, $4, $5, $6, 'hospital_staff', true, 'active', $7)`,
+        [userId, invite.email, firstName, lastName, phone, passwordHash, phoneE164]);
       const claimed = await client.query(
         `UPDATE hospital_invites SET status = 'accepted', accepted_by = $2, updated_at = NOW() WHERE id = $1 AND status = 'pending' RETURNING id`, [invite.id, userId]);
       if (!claimed.rows.length) throw new ConflictError('This invitation has already been accepted', undefined, 'HSP_INVITE_USED');

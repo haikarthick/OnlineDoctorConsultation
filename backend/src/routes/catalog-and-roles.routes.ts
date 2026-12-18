@@ -74,6 +74,7 @@ router.get('/vet-hospitals/:id/bookings', authMiddleware, asyncHandler((req: Req
 // Doctor Invites
 router.post('/vet-hospitals/:id/invites', authMiddleware, asyncHandler((req: Request, res: Response) => VetHospitalController.inviteDoctor(req, res)));
 router.get('/vet-hospitals/:id/invites', authMiddleware, asyncHandler((req: Request, res: Response) => VetHospitalController.listInvites(req, res)));
+router.post('/vet-hospitals/:id/invites/:inviteId/resend', authMiddleware, asyncHandler((req: Request, res: Response) => VetHospitalController.resendInvite(req, res)));
 router.delete('/vet-hospitals/:id/invites/:inviteId', authMiddleware, asyncHandler((req: Request, res: Response) => VetHospitalController.revokeInvite(req, res)));
 // Documents (KYC / Compliance)
 router.get('/vet-hospitals/admin/pending', authMiddleware, asyncHandler((req: Request, res: Response) => HospitalDocumentController.listPendingVerification(req, res)));

@@ -12,6 +12,7 @@ interface Props {
   onInviteNew: () => void
   onAddExisting: () => void
   onRevokeInvite: (inviteId: string) => void
+  onResendInvite: (inviteId: string) => void
   onCopyInviteLink: (url: string, id: string) => void
   onEditDoctor: (doc: HospitalDoctor) => void
   onRemoveDoctor: (doc: HospitalDoctor) => void
@@ -19,7 +20,7 @@ interface Props {
   onRemoveStaff?: (member: any) => void
 }
 
-const DoctorsTab: React.FC<Props> = ({ t, doctors, departments, invites, linkCopied, onInviteNew, onAddExisting, onRevokeInvite, onCopyInviteLink, onEditDoctor, onRemoveDoctor, staff, onRemoveStaff }) => {
+const DoctorsTab: React.FC<Props> = ({ t, doctors, departments, invites, linkCopied, onInviteNew, onAddExisting, onRevokeInvite, onResendInvite, onCopyInviteLink, onEditDoctor, onRemoveDoctor, staff, onRemoveStaff }) => {
   const pendingInvites = invites.filter(i => i.status === 'pending')
   return (
     <div>
@@ -41,6 +42,7 @@ const DoctorsTab: React.FC<Props> = ({ t, doctors, departments, invites, linkCop
               </span>
               <span className="si-908660d1">Expires {new Date(inv.expires_at).toLocaleDateString(appLocale())}</span>
               {inv.inviteUrl && <button type="button" className="btn-secondary si-a792b2c1" onClick={() => onCopyInviteLink(inv.inviteUrl, inv.id)}>{linkCopied === inv.id ? '✓ Copied' : '📋 Copy Link'}</button>}
+              <button type="button" className="btn-secondary si-a792b2c1" onClick={() => onResendInvite(inv.id)}>{t('vetHospitalManage.team.resend')}</button>
               <button className="btn-danger si-fb053872" onClick={() => onRevokeInvite(inv.id)}>{t('vetHospitalManage.invite.revoke')}</button>
             </div>
           ))}

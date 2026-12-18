@@ -157,12 +157,21 @@ const VetHospitalManage: React.FC = () => {
       })
       const url = result?.inviteUrl || ''
       setInviteLink(url)
-      setModalMsg({ text: t('vetHospitalManage.inviteCreated'), isError: false })
+      setModalMsg({ text: url ? t('vetHospitalManage.inviteCreated') : t('vetHospitalManage.team.inviteSent'), isError: false })
       setInviteForm({ email: '', firstName: '', lastName: '', phone: '', hospitalRole: 'staff', departmentId: '', staffPosition: 'veterinarian' })
       setInvitesLoaded(false)
     } catch (err: any) {
       setModalMsg({ text: userMessage(err, 'vetHospitalManage.errors.inviteFailed'), isError: true })
     }
+  }
+
+  const handleResendInvite = async (inviteId: string) => {
+    if (!hospital) return
+    try {
+      await vetHospitalApi.resendInvite(hospital.id, inviteId)
+      flash(t('vetHospitalManage.team.resent'))
+      setInvitesLoaded(false)
+    } catch (err: any) { flash(userMessage(err, 'vetHospitalManage.team.resendFailed'), true) }
   }
 
   const handleRevokeInvite = async (inviteId: string) => {
@@ -548,7 +557,7 @@ const VetHospitalManage: React.FC = () => {
         <DoctorsTab t={t} doctors={doctors} departments={departments} invites={invites} linkCopied={linkCopied}
           onInviteNew={() => { setModalMsg(null); setInviteLink(''); setLinkCopied(''); setInviteForm({ email: '', firstName: '', lastName: '', phone: '', hospitalRole: 'staff', departmentId: '', staffPosition: 'veterinarian' }); setShowInviteDoctor(true) }}
           onAddExisting={() => { setEditDoctor(null); setDoctorForm({ doctorId: '', hospitalRole: 'staff', employmentType: 'full_time', departmentId: '', title: '', consultationFee: '', isPrimaryHospital: false }); setShowAddDoctor(true) }}
-          onRevokeInvite={handleRevokeInvite}
+          onRevokeInvite={handleRevokeInvite} onResendInvite={handleResendInvite}
           onCopyInviteLink={(url, id) => { navigator.clipboard.writeText(url); setLinkCopied(id); setTimeout(() => setLinkCopied(''), 2000) }}
           onEditDoctor={openEditDoctor}
           onRemoveDoctor={handleRemoveDoctor}

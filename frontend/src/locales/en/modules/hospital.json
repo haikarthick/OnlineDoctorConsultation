@@ -221,7 +221,11 @@
         "anesthesiologist": "Anesthesiologist",
         "pharmacist": "Pharmacist",
         "admin_staff": "Office staff"
-      }
+      },
+      "inviteSent": "Invitation sent by email. The person opens the link in the email and signs in with that address to accept. If it does not arrive, press Resend in the list.",
+      "resend": "Resend",
+      "resent": "Invitation sent again.",
+      "resendFailed": "The invitation was not sent again. Please try again in a moment."
     }
   },
   "vetHospitalAdmin": {
