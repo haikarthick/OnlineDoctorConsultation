@@ -8614,7 +8614,7 @@ async function http(method, url, body, token, extra) {
             const typed = await signUp('typedin', 'pet_owner');
             const typedAdd = await http('POST', `${apiBase}/hospitals/${H}/staff`, { userId: typed.id, position: 'receptionist' }, ownerVet.token);
             const typedId = rows(`SELECT id FROM ${S}.staff_positions WHERE hospital_id = '${H}' AND user_id = '${typed.id}'`)[0]?.id;
-            await http('PUT', `${apiBase}/staff-positions/${typedId}`, { notes: 'x' }, ownerVet.token);
+            if (typedId) await http('PUT', `${apiBase}/staff-positions/${typedId}`, { notes: 'x' }, ownerVet.token);
             const typedRole = rows(`SELECT 1 FROM ${S}.user_roles WHERE user_id = '${typed.id}' AND role = 'hospital_staff'`).length;
             sql(`DELETE FROM staff_positions WHERE hospital_id = '${H}' AND user_id = '${typed.id}';`);
             check(typedAdd.status === 409 && typedRole === 0 && !typedId, `VPR-210/215: an owner typing a person in by id: ${brief(typedAdd)} role rows ${typedRole}, team row ${typedId}`);
