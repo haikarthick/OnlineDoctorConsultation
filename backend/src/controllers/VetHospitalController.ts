@@ -225,7 +225,7 @@ class VetHospitalController {
       email: invite.email, first_name: invite.first_name, last_name: invite.last_name,
       hospital_role: invite.hospital_role, hospital_name: invite.hospital_name, hospital_city: invite.hospital_city,
       hospital_logo_url: invite.hospital_logo_url, hospital_type: invite.hospital_type,
-      expires_at: invite.expires_at, account_kind: invite.account_kind, staff_position: invite.staff_position,
+      expires_at: invite.expires_at, staff_position: invite.staff_position,
     } });
   }
 

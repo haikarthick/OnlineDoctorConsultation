@@ -8103,7 +8103,7 @@ async function http(method, url, body, token, extra) {
           if (!check(inv.status === 201 && !!tok, `the owner-vet inviting the ${label}: HTTP ${inv.status} ${msgOf(inv).slice(0, 120)}`)) continue;
           check(String(inv.json?.data?.inviteUrl || '').endsWith(`/accept-invite?token=${tok}`), `the invite link must end in /accept-invite?token=<token>, got '${inv.json?.data?.inviteUrl}'`);
           const lk = await lookup(tok);
-          check(lk.status === 200 && lk.json?.data?.account_kind === 'other', `opening the invite link for the ${label}: expected account_kind 'other', got HTTP ${lk.status} account_kind '${lk.json?.data?.account_kind}'`);
+          check(lk.status === 200 && lk.json?.data?.account_kind === undefined, `opening the invite link for the ${label}: the preview must not say whether the email has an account, got HTTP ${lk.status} account_kind '${lk.json?.data?.account_kind}'`);
           // the right password of that account, so only the role rule can refuse it
           const r = await accept({ token: tok, password: 'Password1', licenseNumber: 'VERIFY-SNEAK-1' });
           coded(`the ${label} accepting the clinic invite`, r, 'HSP_INVITE_NOT_VET');
@@ -8127,7 +8127,7 @@ async function http(method, url, body, token, extra) {
           const tok = inv.json?.data?.invite_token;
           if (check(inv.status === 201 && !!tok, `inviting the existing vet: HTTP ${inv.status} ${msgOf(inv).slice(0, 120)}`)) {
             const lk = await lookup(tok);
-            check(lk.status === 200 && lk.json?.data?.account_kind === 'vet', `opening the invite link for an existing vet: expected account_kind 'vet', got HTTP ${lk.status} '${lk.json?.data?.account_kind}'`);
+            check(lk.status === 200 && lk.json?.data?.account_kind === undefined, `opening the invite link for an existing vet: the preview must not say whether the email has an account, got HTTP ${lk.status} '${lk.json?.data?.account_kind}'`);
             coded('the existing vet accepting with a password that is not theirs', await accept({ token: tok, password: 'WrongPass99' }), 'HSP_INVITE_PASSWORD_WRONG');
             check(docRows(H, existingVet.id) === 0, 'a hospital_doctors row exists after the wrong password');
             check(inviteStatus(tok) === 'pending', `the invite should stay pending after a wrong password, got '${inviteStatus(tok)}'`);
@@ -8159,7 +8159,7 @@ async function http(method, url, body, token, extra) {
           const tok = inv.json?.data?.invite_token;
           if (check(inv.status === 201 && !!tok, `inviting a new email: HTTP ${inv.status} ${msgOf(inv).slice(0, 120)}`)) {
             const lk = await lookup(tok);
-            check(lk.status === 200 && lk.json?.data?.account_kind === 'none', `opening the invite link for a new email: expected account_kind 'none', got HTTP ${lk.status} '${lk.json?.data?.account_kind}'`);
+            check(lk.status === 200 && lk.json?.data?.account_kind === undefined, `opening the invite link for a new email: the preview must not say whether the email has an account, got HTTP ${lk.status} '${lk.json?.data?.account_kind}'`);
             check(lk.json?.data && !('invite_token' in lk.json.data) && !('invited_by' in lk.json.data) && !('id' in lk.json.data), `the public invite lookup must not return the token, the sender or internal ids, got keys ${Object.keys(lk.json?.data || {}).join(',')}`);
             const userCount = () => Number(rows(`SELECT COUNT(*) AS n FROM ${S}.users WHERE LOWER(email) = LOWER('${email}')`)[0]?.n);
             coded('a new person accepting without a registration number', await accept({ token: tok, password: 'NewVet@123' }), 'HSP_INVITE_LICENCE_REQUIRED');
@@ -8570,7 +8570,7 @@ async function http(method, url, body, token, extra) {
             const inv = await http('POST', `${apiBase}/vet-hospitals/${H}/invites`, { email: mine.email, staffPosition: 'receptionist' }, ownerVet.token);
             const tok = tokenOf(mine.email);
             const prev = await http('GET', `${apiBase}/vet-hospitals/invites/token/${tok}`, null);
-            check(inv.status === 201 && prev.json?.data?.account_kind === 'attach' && prev.json?.data?.staff_position === 'receptionist', `VPR-206: invite with a position: ${brief(inv)} preview ${brief(prev)}`);
+            check(inv.status === 201 && prev.json?.data?.account_kind === undefined && prev.json?.data?.staff_position === 'receptionist', `VPR-206: invite with a position: ${brief(inv)} preview ${brief(prev)}`);
             const stranger = await http('POST', `${apiBase}/vet-hospitals/${H}/invites`, { email: `nobody.${stamp}@example.com`, staffPosition: 'nurse' }, otherVet.token);
             check(stranger.status === 403, `H15: a vet of another clinic invited staff to this clinic: ${brief(stranger)}`);
             const noToken = await http('POST', `${apiBase}/vet-hospitals/invites/accept-as-me`, { token: tok });
@@ -8610,6 +8610,8 @@ async function http(method, url, body, token, extra) {
             const resentOther = await http('POST', `${apiBase}/vet-hospitals/${rows(`SELECT id FROM ${S}.vet_hospitals WHERE owner_id = '${otherVet.id}' LIMIT 1`)[0]?.id}/invites/${pendId}/resend`, null, otherVet.token);
             check(pend.status === 201 && !JSON.stringify(pend.json).includes('invite_token') && !JSON.stringify(pend.json).includes('accept-invite?token') && !JSON.stringify((listed2.json?.data || []).filter(x => x.id === pendId)).includes('token') && resent.status === 200 && resentOther.status === 404,
               `VPR-212/213: staff invitation links stay in the email: create ${brief(pend)} list ${brief(listed2)} resend ${brief(resent)} other clinic ${brief(resentOther)}`);
+            const sentInfo = rows(`SELECT send_count, email_status, last_sent_at IS NOT NULL AS stamped FROM ${S}.hospital_invites WHERE id = '${pendId}'`)[0];
+            check(Number(sentInfo?.send_count) === 2 && !!sentInfo?.email_status && sentInfo?.stamped === true, `VPR-206: the invitation records its sends: ${JSON.stringify(sentInfo)}`);
             // a position typed in by id never grants the extra role (the person did not accept anything)
             const typed = await signUp('typedin', 'pet_owner');
             const typedAdd = await http('POST', `${apiBase}/hospitals/${H}/staff`, { userId: typed.id, position: 'receptionist' }, ownerVet.token);
@@ -8627,7 +8629,7 @@ async function http(method, url, body, token, extra) {
             const made = await http('POST', `${apiBase}/vet-hospitals/invites/accept`, { token: ftok, password: 'Password1', firstName: 'Neha', lastName: 'Staff', acceptTerms: true });
             const fl = await http('POST', `${apiBase}/auth/login`, { email: freshEmail, password: 'Password1' });
             const fq = await http('GET', `${apiBase}/hospitals/${H}/queue`, null, fl.json?.data?.token);
-            check(fprev.json?.data?.account_kind === 'none' && noTerms.json?.error?.code === 'HSP_INVITE_TERMS' && made.status === 200 && fl.json?.data?.user?.role === 'hospital_staff' && fq.status === 200, `VPR-209: a new staff account from the invitation: preview ${brief(fprev)}, no terms ${brief(noTerms)}, created ${brief(made)}, queue ${fq.status}`);
+            check(fprev.json?.data?.account_kind === undefined && noTerms.json?.error?.code === 'HSP_INVITE_TERMS' && made.status === 200 && fl.json?.data?.user?.role === 'hospital_staff' && fq.status === 200, `VPR-209: a new staff account from the invitation: preview ${brief(fprev)}, no terms ${brief(noTerms)}, created ${brief(made)}, queue ${fq.status}`);
             // VPR-206/212/213/214/217: the other answers an invitation can get - declined, expired, revoked, a bad position, the
             // owner's own address, a paused account, an address typed in capitals - each ends in words and writes nothing
             {
@@ -8676,6 +8678,28 @@ async function http(method, url, body, token, extra) {
               const farmerRole = rows(`SELECT role FROM ${S}.users WHERE id = '${farmer.id}'`)[0]?.role;
               check([401, 403, 409].includes(paused.status) && pausedRows === 0 && okFarmer.status === 200 && teamRows(farmer.id) === 1 && farmerRole === 'farmer',
                 `VPR-214: a paused account: ${brief(paused)}, rows ${pausedRows}; after it is active again ${brief(okFarmer)}, role ${farmerRole}`);
+              // VPR-216/217: the team list says an account is paused (not why), changing a position works for the owner only,
+              // the invited person with an account is told in the app, and a hospital in a network is not invited this way
+              const listAll = await http('GET', `${apiBase}/hospitals/${H}/staff`, null, ownerVet.token);
+              const mineRow = (listAll.json?.data || []).find(x => x.user_id === farmer.id);
+              sql(`UPDATE users SET account_status = 'suspended' WHERE id = '${farmer.id}';`);
+              const listPaused = await http('GET', `${apiBase}/hospitals/${H}/staff`, null, ownerVet.token);
+              sql(`UPDATE users SET account_status = 'active' WHERE id = '${farmer.id}';`);
+              const pausedRow = (listPaused.json?.data || []).find(x => x.user_id === farmer.id);
+              const mv = await http('PUT', `${apiBase}/staff-positions/${mineRow?.id}`, { position: 'nurse' }, ownerVet.token);
+              const mvOther = await http('PUT', `${apiBase}/staff-positions/${mineRow?.id}`, { position: 'receptionist' }, otherVet.token);
+              const nowPos = rows(`SELECT position FROM ${S}.staff_positions WHERE id = '${mineRow?.id}'`)[0]?.position;
+              check(!!mineRow && mineRow.account_status === 'active' && pausedRow?.account_status === 'suspended' && mv.status < 300 && mvOther.status === 403 && nowPos === 'nurse',
+                `VPR-216: team list ${brief(listAll)}, paused ${pausedRow?.account_status}, change position ${brief(mv)}, by another clinic's vet ${brief(mvOther)}, now ${nowPos}`);
+              const invited = Number(rows(`SELECT COUNT(*) AS n FROM ${S}.notifications WHERE user_id = '${farmer.id}' AND title = 'You are invited to a clinic' AND metadata->'i18n'->'body'->>'code' = 'HSP_NOTE_INVITED'`)[0]?.n);
+              const joinedNote = Number(rows(`SELECT COUNT(*) AS n FROM ${S}.notifications WHERE user_id = '${farmer.id}' AND title = 'You joined a clinic'`)[0]?.n);
+              const ownerNote = Number(rows(`SELECT COUNT(*) AS n FROM ${S}.notifications WHERE user_id = '${ownerVet.id}' AND title = 'Invitation accepted' AND metadata->'i18n'->'body'->>'code' = 'HSP_NOTE_ACCEPTED'`)[0]?.n);
+              check(invited >= 1 && joinedNote >= 1 && ownerNote >= 1, `VPR-217: notices with codes for translation: invitee told ${invited}, joiner told ${joinedNote}, owner told ${ownerNote}`);
+              const netHosp = uuid();
+              sql(`INSERT INTO vet_hospitals (id, name, owner_id, hospital_type, city, is_network_branch, is_active) VALUES ('${netHosp}', 'VprNet ${stamp}', '${ownerVet.id}', 'clinic', 'Pune', true, true);`);
+              const netInv = await http('POST', `${apiBase}/vet-hospitals/${netHosp}/invites`, { email: `netstaff.${stamp}@example.com`, staffPosition: 'nurse' }, ownerVet.token);
+              sql(`DELETE FROM vet_hospitals WHERE id = '${netHosp}';`);
+              check(netInv.json?.error?.code === 'HSP_INVITE_STANDALONE_ONLY', `VPR-212: staff invitation to a hospital in a network: ${brief(netInv)}`);
               sql(`UPDATE staff_positions SET is_active = false WHERE hospital_id = '${H}' AND user_id = '${farmer.id}';`);
             }
             // leaving: the person closes their own team row; the owner cannot leave; nothing is deleted; a second leave is refused in words

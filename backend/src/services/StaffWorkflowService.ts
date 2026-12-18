@@ -126,7 +126,7 @@ class StaffWorkflowService {
 
   async listStaffPositions(hospitalId: string) {
     const result = await database.query(`
-      SELECT sp.*, u.first_name, u.last_name, u.email, u.role, u.avatar_url
+      SELECT sp.*, u.first_name, u.last_name, u.email, u.role, u.avatar_url, u.account_status, u.is_active AS account_active
       FROM staff_positions sp
       JOIN users u ON u.id = sp.user_id
       WHERE sp.hospital_id = $1

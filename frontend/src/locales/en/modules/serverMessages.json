@@ -702,7 +702,7 @@
     "HSP_OWNER_STAYS": "The owner of a clinic keeps the owner role, so nothing was changed.",
     "HSP_INVITE_SIGN_IN": "This email already has a waytovet account. Sign in with it, then open this invitation again and press Accept.",
     "HSP_INVITE_WRONG_ACCOUNT": "This invitation was sent to a different email address than the one you are signed in with, so nothing was changed. Sign in with the invited email, or ask the clinic to invite the email you use.",
-    "HSP_INVITE_ALREADY_STAFF": "This person is already on the team of this clinic, so no new invitation was sent.",
+    "HSP_INVITE_ALREADY_STAFF": "This person is already on the team of this clinic, so no new invitation was sent. To move them to another position, use the position list on the Team screen.",
     "HSP_INVITE_POSITION": "That position is not one a clinic can invite for, so no invitation was sent. Choose one from the list.",
     "HSP_INVITE_STANDALONE_ONLY": "Staff of a hospital in a network are invited from the network's own staff invitations, so no invitation was sent from here.",
     "HSP_INVITE_ACCOUNT_PAUSED": "Your account is not active right now, so you could not join the clinic. Contact support to open it, then accept again.",
@@ -711,6 +711,16 @@
     "HSP_LEAVE_NETWORK": "This hospital is part of a network, so its team is changed from the network's own team settings. Nothing was changed.",
     "HSP_STAFF_USE_INVITE": "A person joins this clinic's team by accepting an invitation, so nobody was added. Send an invitation to their email address from Team.",
     "HSP_INVITE_OWN_EMAIL": "That is the email address of the clinic owner, who is already on the team, so no invitation was sent. Invite the other person's email address instead.",
+    "HSP_NOTE_DECLINED_TITLE": "Invitation declined",
+    "HSP_NOTE_DECLINED_BODY": "{{email}} declined the invitation to join {{clinic}} as {{position}}.",
+    "HSP_NOTE_ACCEPTED_TITLE": "Invitation accepted",
+    "HSP_NOTE_ACCEPTED_BODY": "{{email}} accepted the invitation and joined your clinic's team as {{position}}.",
+    "HSP_NOTE_LEFT_TITLE": "Team member left",
+    "HSP_NOTE_LEFT_BODY": "{{name}} left your clinic's team.",
+    "HSP_NOTE_INVITED_TITLE": "You are invited to a clinic",
+    "HSP_NOTE_INVITED_BODY": "{{clinic}} invited you to join its team as {{position}}. Open the link in the email to answer.",
+    "HSP_NOTE_JOINED_TITLE": "You joined a clinic",
+    "HSP_NOTE_JOINED_BODY": "You joined {{clinic}} as {{position}}. You can leave it any time in Settings, Clinics I work at.",
     "HSP_LEAVE_NONE": "You are not on the team of this clinic, so nothing was changed."
   }
 }

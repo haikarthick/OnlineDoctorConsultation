@@ -492,6 +492,14 @@ const VetHospitalManage: React.FC = () => {
       flash(t('vetHospitalManage.team.removed'))
     } catch (err: any) { flash(userMessage(err, 'vetHospitalManage.team.removeFailed'), true) }
   }
+  const handleChangeStaffPosition = async (member: any, position: string) => {
+    if (position === member.position) return
+    try {
+      await apiService.updateStaffPosition(member.id, { position })
+      setStaff(prev => prev.map(m => m.id === member.id ? { ...m, position } : m))
+      flash(t('vetHospitalManage.team.positionChanged'))
+    } catch (err: any) { flash(userMessage(err, 'vetHospitalManage.team.positionFailed'), true) }
+  }
   // outside a network a clinic has one owner: these screens neither hand the role out nor take it away (admin can)
   const fixedOwner = user?.role !== 'admin' && !(hospital as any)?.isNetworkBranch && !(hospital as any)?.branchNetworkId
   const otherRoles = fixedOwner ? HOSPITAL_ROLES.filter(r => r !== 'owner') : HOSPITAL_ROLES
@@ -561,7 +569,7 @@ const VetHospitalManage: React.FC = () => {
           onCopyInviteLink={(url, id) => { navigator.clipboard.writeText(url); setLinkCopied(id); setTimeout(() => setLinkCopied(''), 2000) }}
           onEditDoctor={openEditDoctor}
           onRemoveDoctor={handleRemoveDoctor}
-          staff={standalone ? staff : undefined} onRemoveStaff={standalone ? handleRemoveStaff : undefined}
+          staff={standalone ? staff : undefined} onRemoveStaff={standalone ? handleRemoveStaff : undefined} onChangeStaffPosition={standalone ? handleChangeStaffPosition : undefined}
         />
       )}
 

@@ -51,16 +51,12 @@ const AcceptInvite: React.FC = () => {
     load()
   }, [token])
 
-  const kind: 'none' | 'vet' | 'other' | 'attach' = ['vet', 'other', 'attach'].includes(invite?.account_kind) ? invite.account_kind : 'none'
+  // the link never says whether the email already has an account: the person chooses (sign in, or create one)
+  const [mode, setMode] = useState<'choose' | 'new'>('choose')
   // a position that is not a vet's: the person joins as clinic staff, with no registration number
   const staffInvite = !!invite && !['veterinarian', 'surgeon', undefined].includes(invite.staff_position)
 
-  const schema: FormSchema = kind === 'vet'
-    ? {
-        password: { id: 'invite-password', label: t('acceptInvite.existingPassword'), rules: [required(t('acceptInvite.existingPassword'))] },
-      }
-    : kind === 'attach' ? {}
-    : staffInvite ? {
+  const schema: FormSchema = staffInvite ? {
         firstName: { id: 'invite-first', label: t('acceptInvite.firstName'), rules: [required(t('acceptInvite.firstName'))] },
         password: { id: 'invite-password', label: t('acceptInvite.createPassword'), rules: [passwordRules(t('acceptInvite.createPassword'))] },
         confirmPassword: { id: 'invite-confirm', label: t('acceptInvite.confirmPassword'), rules: [required(t('acceptInvite.confirmPassword')), sameAs('password')] },
@@ -80,7 +76,7 @@ const AcceptInvite: React.FC = () => {
     if (!form.validate()) return
     setSubmitting(true); setError('')
     try {
-      const res = await vetHospitalApi.acceptInvite(token, password, kind === 'none' && !staffInvite ? licenseNumber.trim() : undefined, kind === 'none' ? acceptTerms : undefined, staffInvite ? person : undefined)
+      const res = await vetHospitalApi.acceptInvite(token, password, !staffInvite ? licenseNumber.trim() : undefined, acceptTerms, staffInvite ? person : undefined)
       setSuccess({ created: !!res?.created, accountStatus: String(res?.accountStatus || 'active') })
     } catch (err: any) {
       setError(userMessage(err, 'acceptInvite.failedToAccept'))
@@ -177,8 +173,8 @@ const AcceptInvite: React.FC = () => {
     ? t(`vetHospitalManage.team.positions.${invite.staff_position}`, { defaultValue: String(invite.staff_position).replace(/_/g, ' ') })
     : t(`acceptInvite.roles.${invite?.hospital_role || 'staff'}`, { defaultValue: (invite?.hospital_role || 'staff').replace(/_/g, ' ') })
 
-  if (kind === 'attach') {
-    const mine = isAuthenticated && String(user?.email || '').toLowerCase() === String(invite?.email || '').toLowerCase()
+  const mine = isAuthenticated && String(user?.email || '').toLowerCase() === String(invite?.email || '').toLowerCase()
+  if (isAuthenticated || mode === 'choose') {
     return (
       <div className="module-page si-933750c9">
         <div className="hb-success-card si-4b6b7fbc">
@@ -188,7 +184,10 @@ const AcceptInvite: React.FC = () => {
           <p className="si-50edd4e9">{t('acceptInvite.attachNote', { email: invite?.email })}</p>
           {error && <div className="modal-alert error si-1cb81cae">⚠ {error}</div>}
           {!isAuthenticated && (
-            <button type="button" className="btn-primary si-216c99b7" onClick={() => navigate('/login', { state: { from: location } })}>{t('acceptInvite.signInToAccept')}</button>
+            <>
+              <button type="button" className="btn-primary si-216c99b7" onClick={() => navigate('/login', { state: { from: location } })}>{t('acceptInvite.haveAccount')}</button>
+              <button type="button" className="btn-secondary si-216c99b7" onClick={() => setMode('new')}>{t('acceptInvite.newHere')}</button>
+            </>
           )}
           {isAuthenticated && mine && (
             <button type="button" className="btn-primary si-216c99b7" disabled={submitting} onClick={acceptAsMe}>{submitting ? t('acceptInvite.joining') : t('acceptInvite.acceptAndJoin')}</button>
@@ -197,21 +196,6 @@ const AcceptInvite: React.FC = () => {
             <p className="si-50edd4e9">{t('acceptInvite.wrongAccount', { current: user?.email, email: invite?.email })}</p>
           )}
           <button type="button" className="btn-secondary si-216c99b7" disabled={submitting} onClick={decline}>{t('acceptInvite.decline')}</button>
-        </div>
-      </div>
-    )
-  }
-
-  if (kind === 'other') {
-    return (
-      <div className="module-page si-933750c9">
-        <div className="hb-success-card si-4b6b7fbc">
-          <div className="si-fa85da6a">ℹ️</div>
-          <h2>{t('acceptInvite.otherAccountTitle')}</h2>
-          <p className="si-50edd4e9">{t('acceptInvite.otherAccountMsg', { email: invite?.email, name: invite?.hospital_name })}</p>
-          <Link to="/login" className="btn-secondary si-efc6e1eb">
-            {t('acceptInvite.goToLogin')}
-          </Link>
         </div>
       </div>
     )
@@ -232,16 +216,16 @@ const AcceptInvite: React.FC = () => {
         </div>
 
         <div className="hb-step-content si-6256dad9">
-          <h3 className="si-ac75df06">{kind === 'vet' ? t('acceptInvite.signInToJoin') : t('acceptInvite.setUpAccount')}</h3>
+          <h3 className="si-ac75df06">{t('acceptInvite.setUpAccount')}</h3>
           <p className="si-2dd99463">
             {t('acceptInvite.yourEmail')} <strong>{invite?.email}</strong>
           </p>
-          {kind === 'none' && !staffInvite && <p className="si-2dd99463">{t('acceptInvite.approvalNote')}</p>}
+          {!staffInvite && <p className="si-2dd99463">{t('acceptInvite.approvalNote')}</p>}
 
           {error && <div className="modal-alert error si-1cb81cae">⚠ {error}</div>}
 
           <form onSubmit={handleSubmit} noValidate className="si-7025369d">
-            {kind === 'none' && staffInvite && (
+            {staffInvite && (
               <>
                 <FormField form={form} name="firstName" groupClass="hb-form-group" labelClassName="form-label" label={t('acceptInvite.firstName')} required>
                   {p => <input {...p} type="text" className="form-input" value={person.firstName} onChange={e => setPerson(x => ({ ...x, firstName: e.target.value }))} autoComplete="given-name" />}
@@ -256,7 +240,7 @@ const AcceptInvite: React.FC = () => {
                 </div>
               </>
             )}
-            {kind === 'none' && !staffInvite && (
+            {!staffInvite && (
               <FormField form={form} name="licenseNumber" groupClass="hb-form-group" labelClassName="form-label" label={t('acceptInvite.licenseNumber')} required>
                 {p => (
                   <input
@@ -271,7 +255,7 @@ const AcceptInvite: React.FC = () => {
                 )}
               </FormField>
             )}
-            <FormField form={form} name="password" groupClass="hb-form-group" labelClassName="form-label" label={kind === 'vet' ? t('acceptInvite.existingPassword') : t('acceptInvite.createPassword')} required>
+            <FormField form={form} name="password" groupClass="hb-form-group" labelClassName="form-label" label={t('acceptInvite.createPassword')} required>
               {p => (
                 <>
                   <PasswordInput
@@ -279,14 +263,14 @@ const AcceptInvite: React.FC = () => {
                     className="form-input"
                     value={password}
                     onChange={e => setPassword(e.target.value)}
-                    placeholder={kind === 'vet' ? '' : t('acceptInvite.minChars')}
-                    autoComplete={kind === 'vet' ? 'current-password' : 'new-password'}
+                    placeholder={t('acceptInvite.minChars')}
+                    autoComplete="new-password"
                   />
-                  {kind === 'none' && <PasswordChecklist value={password} />}
+                  <PasswordChecklist value={password} />
                 </>
               )}
             </FormField>
-            {kind === 'none' && (
+            {(
               <FormField form={form} name="confirmPassword" groupClass="hb-form-group" labelClassName="form-label" label={t('acceptInvite.confirmPassword')} required>
                 {p => (
                   <PasswordInput
@@ -300,7 +284,7 @@ const AcceptInvite: React.FC = () => {
                 )}
               </FormField>
             )}
-            {kind === 'none' && (
+            {(
               <FormField form={form} name="terms" variant="check" required label={(
                 <>
                   {t('register.acceptPrefix')}{' '}
@@ -317,16 +301,11 @@ const AcceptInvite: React.FC = () => {
             <FormErrorSummary form={form} />
             <button type="submit" className="btn-primary si-32d8ba6d" disabled={submitting}>
               {submitting
-                ? (kind === 'vet' ? t('acceptInvite.joining') : t('acceptInvite.creatingAccount'))
-                : (kind === 'vet' ? t('acceptInvite.joinClinic') : t('acceptInvite.acceptAndCreate'))}
+                ? t('acceptInvite.creatingAccount')
+                : t('acceptInvite.acceptAndCreate')}
             </button>
           </form>
 
-          {kind === 'vet' && (
-            <p className="si-f7973469">
-              <Link to="/forgot-password" className="si-8cec8808">{t('acceptInvite.forgotPassword')}</Link>
-            </p>
-          )}
         </div>
       </div>
     </div>
