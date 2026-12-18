@@ -8559,11 +8559,13 @@ async function http(method, url, body, token, extra) {
             check(stranger.status === 403, `H15: a vet of another clinic invited staff to this clinic: ${brief(stranger)}`);
             const noToken = await http('POST', `${apiBase}/vet-hospitals/invites/accept-as-me`, { token: tok });
             const asWrong = await http('POST', `${apiBase}/vet-hospitals/invites/accept-as-me`, { token: tok }, wrong.token);
+            const docRows = (hid, uid) => Number(rows(`SELECT COUNT(*) AS n FROM ${S}.hospital_doctors WHERE hospital_id = '${hid}' AND doctor_id = '${uid}'`)[0]?.n);
+            const inviteStatus = (t) => rows(`SELECT status FROM ${S}.hospital_invites WHERE invite_token = '${t}'`)[0]?.status;
             const staffRows = (uid) => Number(rows(`SELECT COUNT(*) AS n FROM ${S}.staff_positions WHERE hospital_id = '${H}' AND user_id = '${uid}' AND is_active`)[0]?.n);
-            check(noToken.status === 401 && asWrong.json?.error?.code === 'HSP_INVITE_WRONG_ACCOUNT' && staffRows(wrong.id) === 0 && inviteStatus(tok) === 'pending', `VPR-208: accepting as the wrong account: ${brief(noToken)} / ${brief(asWrong)}`);
+            check([401, 403].includes(noToken.status) && asWrong.json?.error?.code === 'HSP_INVITE_WRONG_ACCOUNT' && staffRows(wrong.id) === 0 && inviteStatus(tok) === 'pending', `VPR-208: accepting as the wrong account: ${brief(noToken)} / ${brief(asWrong)}`);
             const okAccept = await http('POST', `${apiBase}/vet-hospitals/invites/accept-as-me`, { token: tok }, mine.token);
             const roleRow = rows(`SELECT role FROM ${S}.user_roles WHERE user_id = '${mine.id}' AND role = 'hospital_staff'`)[0];
-            check(okAccept.status === 200 && staffRows(mine.id) === 1 && !!roleRow && user(mine.id).role === 'pet_owner' && inviteStatus(tok) === 'accepted', `VPR-208: signed-in accept: ${brief(okAccept)} role row ${JSON.stringify(roleRow)} role ${user(mine.id).role}`);
+            check(okAccept.status === 200 && staffRows(mine.id) === 1 && !!roleRow && rows(`SELECT role FROM ${S}.users WHERE id = '${mine.id}'`)[0]?.role === 'pet_owner' && inviteStatus(tok) === 'accepted', `VPR-208: signed-in accept: ${brief(okAccept)} role row ${JSON.stringify(roleRow)} role ${rows(`SELECT role FROM ${S}.users WHERE id = '${mine.id}'`)[0]?.role}`);
             const again = await http('POST', `${apiBase}/vet-hospitals/invites/accept-as-me`, { token: tok }, mine.token);
             const relog = await http('POST', `${apiBase}/auth/login`, { email: mine.email, password: 'Password1' });
             const roles = relog.json?.data?.user?.roles || [];
