@@ -1192,13 +1192,13 @@ export class VetHospitalService {
     const passwordHash = await bcrypt.hash(password, 12);
     const userId = uuidv4();
     await database.transaction(async (client: any) => {
-      const claimed = await client.query(
-        `UPDATE hospital_invites SET status = 'accepted', accepted_by = $2, updated_at = NOW() WHERE id = $1 AND status = 'pending' RETURNING id`, [invite.id, userId]);
-      if (!claimed.rows.length) throw new ConflictError('This invitation has already been accepted', undefined, 'HSP_INVITE_USED');
       await client.query(
         `INSERT INTO users (id, email, first_name, last_name, phone, password_hash, role, is_active, account_status)
          VALUES ($1, $2, $3, $4, $5, $6, 'hospital_staff', true, 'active')`,
         [userId, invite.email, firstName, lastName, phone, passwordHash]);
+      const claimed = await client.query(
+        `UPDATE hospital_invites SET status = 'accepted', accepted_by = $2, updated_at = NOW() WHERE id = $1 AND status = 'pending' RETURNING id`, [invite.id, userId]);
+      if (!claimed.rows.length) throw new ConflictError('This invitation has already been accepted', undefined, 'HSP_INVITE_USED');
       await client.query(
         `INSERT INTO staff_positions (id, hospital_id, user_id, position) VALUES ($1, $2, $3, $4)
          ON CONFLICT (hospital_id, user_id) DO UPDATE SET position = EXCLUDED.position, is_active = true, updated_at = NOW()`,
