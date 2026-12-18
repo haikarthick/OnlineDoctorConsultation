@@ -1028,7 +1028,7 @@ export class VetHospitalService {
     if (invitee?.rows?.[0]) {
       const h = await this.getHospital(hospitalId).catch(() => null);
       const posI = (VET_POSITIONS.includes(position) ? (data.hospitalRole || 'staff') : position).replace(/_/g, ' ');
-      await this.tellPerson(invitee.rows[0].id, 'You are invited to a clinic', `${h?.name || 'A clinic'} invited you to join its team as ${posI}. Open the link in the email to answer.`, 'HSP_NOTE_INVITED', { clinic: h?.name || '', position: posI }, hospitalId, false);
+      await this.tellPerson(invitee.rows[0].id, 'You are invited to a clinic', `${h?.name || 'A clinic'} invited you to join its team as ${posI}. Open the link in the email to answer.`, ['NOTIF_CLINIC_INVITED_TITLE', 'NOTIF_CLINIC_INVITED_BODY'], { clinic: h?.name || '', position: posI }, hospitalId, false);
     }
 
     const fresh = await database.query(`SELECT * FROM hospital_invites WHERE id = $1`, [result.rows[0].id]);
@@ -1089,15 +1089,15 @@ export class VetHospitalService {
     await (await import('./ClinicTeamService')).default.syncRole(userId);
     const who = await database.query(`SELECT first_name, last_name FROM users WHERE id = $1`, [userId]);
     const leaver = [who.rows[0]?.first_name, who.rows[0]?.last_name].filter(Boolean).join(' ') || 'A team member';
-    await this.notifyClinicOwner(hospitalId, 'Team member left', `${leaver} left your clinic's team.`, 'HSP_NOTE_LEFT', { name: leaver });
+    await this.notifyClinicOwner(hospitalId, 'Team member left', `${leaver} left your clinic's team.`, ['NOTIF_CLINIC_LEFT_TITLE', 'NOTIF_CLINIC_LEFT_BODY'], { name: leaver });
   }
 
   /** Tell a person something happened to the clinic team, in their own language (best effort; never blocks the action). */
-  private async tellPerson(userId: string, titleEn: string, messageEn: string, code: string, params: Record<string, string>, hospitalId: string, email = true): Promise<void> {
+  private async tellPerson(userId: string, titleEn: string, messageEn: string, code: [string, string], params: Record<string, string>, hospitalId: string, email = true): Promise<void> {
     try {
       const NotificationService = (await import('./NotificationService')).default;
       await NotificationService.createNotification(userId, 'system', titleEn, messageEn, 'in_app', {
-        hospitalId, email, i18n: { title: { code: `${code}_TITLE`, params }, body: { code: `${code}_BODY`, params } },
+        hospitalId, email, i18n: { title: { code: code[0], params }, body: { code: code[1], params } },
       });
     } catch (err) {
       logger.warn('Could not send a clinic team notice', { userId, error: (err as any).message });
@@ -1105,7 +1105,7 @@ export class VetHospitalService {
   }
 
   /** Tell the clinic owner something happened to their team. */
-  async notifyClinicOwner(hospitalId: string, titleEn: string, messageEn: string, code: string, params: Record<string, string>): Promise<void> {
+  async notifyClinicOwner(hospitalId: string, titleEn: string, messageEn: string, code: [string, string], params: Record<string, string>): Promise<void> {
     let ownerId: string | undefined;
     try { ownerId = (await database.query(`SELECT owner_id FROM vet_hospitals WHERE id = $1`, [hospitalId]))?.rows?.[0]?.owner_id; } catch { /* the notice is best effort */ }
     if (ownerId) await this.tellPerson(ownerId, titleEn, messageEn, code, params, hospitalId);
@@ -1119,7 +1119,7 @@ export class VetHospitalService {
     if (!r.rows.length) throw new ConflictError('This invitation has already been answered', undefined, 'HSP_INVITE_USED');
     const pos = String(invite.staff_position).replace(/_/g, ' ');
     await this.notifyClinicOwner(invite.hospital_id, 'Invitation declined',
-      `${invite.email} declined the invitation to join ${invite.hospital_name} as ${pos}.`, 'HSP_NOTE_DECLINED', { email: invite.email, clinic: invite.hospital_name, position: pos });
+      `${invite.email} declined the invitation to join ${invite.hospital_name} as ${pos}.`, ['NOTIF_CLINIC_DECLINED_TITLE', 'NOTIF_CLINIC_DECLINED_BODY'], { email: invite.email, clinic: invite.hospital_name, position: pos });
   }
 
   async resendInvite(hospitalId: string, inviteId: string): Promise<void> {
@@ -1341,8 +1341,8 @@ export class VetHospitalService {
     await ClinicTeamService.syncRole(userId);
     const roles = await database.query(`SELECT role FROM user_roles WHERE user_id = $1`, [userId]);
     const posA = String(invite.staff_position).replace(/_/g, ' ');
-    await this.notifyClinicOwner(invite.hospital_id, 'Invitation accepted', `${invite.email} accepted the invitation and joined your clinic's team as ${posA}.`, 'HSP_NOTE_ACCEPTED', { email: invite.email, position: posA });
-    await this.tellPerson(userId, 'You joined a clinic', `You joined ${invite.hospital_name} as ${posA}. You can leave it any time in Settings, Clinics I work at.`, 'HSP_NOTE_JOINED', { clinic: invite.hospital_name, position: posA }, invite.hospital_id, false);
+    await this.notifyClinicOwner(invite.hospital_id, 'Invitation accepted', `${invite.email} accepted the invitation and joined your clinic's team as ${posA}.`, ['NOTIF_CLINIC_ACCEPTED_TITLE', 'NOTIF_CLINIC_ACCEPTED_BODY'], { email: invite.email, position: posA });
+    await this.tellPerson(userId, 'You joined a clinic', `You joined ${invite.hospital_name} as ${posA}. You can leave it any time in Settings, Clinics I work at.`, ['NOTIF_CLINIC_JOINED_TITLE', 'NOTIF_CLINIC_JOINED_BODY'], { clinic: invite.hospital_name, position: posA }, invite.hospital_id, false);
     return { hospital: await this.getHospital(invite.hospital_id), position: invite.staff_position,
       roles: [...new Set<string>([u.role, ...roles.rows.map((r: any) => r.role)])] };
   }

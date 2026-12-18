@@ -8691,9 +8691,9 @@ async function http(method, url, body, token, extra) {
               const nowPos = rows(`SELECT position FROM ${S}.staff_positions WHERE id = '${mineRow?.id}'`)[0]?.position;
               check(!!mineRow && mineRow.account_status === 'active' && pausedRow?.account_status === 'suspended' && mv.status < 300 && mvOther.status === 403 && nowPos === 'nurse',
                 `VPR-216: team list ${brief(listAll)}, paused ${pausedRow?.account_status}, change position ${brief(mv)}, by another clinic's vet ${brief(mvOther)}, now ${nowPos}`);
-              const invited = Number(rows(`SELECT COUNT(*) AS n FROM ${S}.notifications WHERE user_id = '${farmer.id}' AND title = 'You are invited to a clinic' AND metadata->'i18n'->'body'->>'code' = 'HSP_NOTE_INVITED'`)[0]?.n);
+              const invited = Number(rows(`SELECT COUNT(*) AS n FROM ${S}.notifications WHERE user_id = '${farmer.id}' AND title = 'You are invited to a clinic' AND metadata->'i18n'->'body'->>'code' = 'NOTIF_CLINIC_INVITED_BODY'`)[0]?.n);
               const joinedNote = Number(rows(`SELECT COUNT(*) AS n FROM ${S}.notifications WHERE user_id = '${farmer.id}' AND title = 'You joined a clinic'`)[0]?.n);
-              const ownerNote = Number(rows(`SELECT COUNT(*) AS n FROM ${S}.notifications WHERE user_id = '${ownerVet.id}' AND title = 'Invitation accepted' AND metadata->'i18n'->'body'->>'code' = 'HSP_NOTE_ACCEPTED'`)[0]?.n);
+              const ownerNote = Number(rows(`SELECT COUNT(*) AS n FROM ${S}.notifications WHERE user_id = '${ownerVet.id}' AND title = 'Invitation accepted' AND metadata->'i18n'->'body'->>'code' = 'NOTIF_CLINIC_ACCEPTED_BODY'`)[0]?.n);
               check(invited >= 1 && joinedNote >= 1 && ownerNote >= 1, `VPR-217: notices with codes for translation: invitee told ${invited}, joiner told ${joinedNote}, owner told ${ownerNote}`);
               const netHosp = uuid();
               sql(`INSERT INTO vet_hospitals (id, name, owner_id, hospital_type, city, is_network_branch, is_active) VALUES ('${netHosp}', 'VprNet ${stamp}', '${ownerVet.id}', 'clinic', 'Pune', true, true);`);
