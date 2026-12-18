@@ -275,6 +275,7 @@ router.get('/hospitals/:hospitalId/staff', authMiddleware, asyncHandler(async (r
 router.post('/hospitals/:hospitalId/staff', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   if (!await checkInpatientNetworkAccess(req, res)) return;
   if (!await ownerChangesStandaloneTeam(req, res, '$1', req.params.hospitalId)) return;
+  if (!await standaloneTeamUsesInvitations(res, req.params.hospitalId)) return;
   return StaffWorkflowController.addStaffPosition(req, res);
 }));
 router.put('/staff-positions/:id', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
@@ -385,6 +386,18 @@ async function standaloneHospitalPeople(hospitalId: string, userId: string, res:
  * Changing the team of a clinic outside any network is its owner's decision (or the platform admin's): without this any
  * doctor or staff member could add, change or remove anyone. Network hospitals keep their own rule, unchanged.
  */
+// Owner-approved 2026-12-18 (VPR-215): at a clinic outside any network a person joins the team only by accepting an
+// invitation, never because someone typed their account id. Network hospitals keep their rules unchanged.
+async function standaloneTeamUsesInvitations(res: Response, hospitalId: string): Promise<boolean> {
+  const standalone = await database.query(
+    `SELECT 1 FROM vet_hospitals h WHERE h.id = $1 AND h.branch_network_id IS NULL AND h.is_network_branch IS NOT TRUE
+        AND NOT EXISTS (SELECT 1 FROM hospital_network_hospitals j WHERE j.hospital_id = h.id AND j.is_active = true)`, [hospitalId]);
+  if (!standalone.rows.length) return true;
+  const message = 'A person joins this clinic\'s team by accepting an invitation, so nobody was added. Send an invitation to their email address from Team.';
+  res.status(409).json({ success: false, message, error: { message, code: 'HSP_STAFF_USE_INVITE' } });
+  return false;
+}
+
 async function ownerChangesStandaloneTeam(req: Request, res: Response, hospitalSql: string, id: string): Promise<boolean> {
   if ((req as any).userRole === 'admin') return true;
   const refused = await database.query(

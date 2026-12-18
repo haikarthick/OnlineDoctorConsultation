@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { vetHospitalApi } from '../../services/api/vetHospitalApi'
 import apiService from '../../services/api'
 import SearchSelect, { SearchSelectOption } from '../../components/SearchSelect'
+import { userMessage } from '../../utils/userMessage'
 
 // the positions the database accepts (staff_positions.position)
 const POSITIONS = [
@@ -34,6 +35,7 @@ export default function StaffSettings() {
   const [form, setForm] = useState({ userId: '', position: 'receptionist', department: '', notes: '' })
   const [editForm, setEditForm] = useState({ position: '', department: '', notes: '', isActive: true })
   const [userLabel, setUserLabel] = useState('')
+  const [addError, setAddError] = useState('')
 
   useEffect(() => {
     (async () => {
@@ -60,12 +62,13 @@ export default function StaffSettings() {
   async function handleAdd() {
     if (!hospitalId || !form.userId) return
     try {
+      setAddError('')
       await apiService.addStaffPosition(hospitalId, form)
       setShowAdd(false)
       setForm({ userId: '', position: 'receptionist', department: '', notes: '' })
       setUserLabel('')
       loadStaff()
-    } catch { /* empty */ }
+    } catch (err) { setAddError(userMessage(err)) }
   }
 
   async function handleUpdate() {
@@ -213,6 +216,7 @@ export default function StaffSettings() {
                 {DEPARTMENTS.map(d => <option key={d} value={d}>{d}</option>)}
               </select>
               <textarea placeholder={t('staffSettings.notesPlaceholder')} value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} rows={2} className="si-361ccde4" />
+              {addError && <p role="alert">{addError}</p>}
               <div className="si-f0412db6">
                 <button onClick={() => { setShowAdd(false); setUserLabel('') }} className="si-978a1643">{t('staffSettings.cancel')}</button>
                 <button onClick={handleAdd} className="si-880bdf60">{t('staffSettings.add')}</button>

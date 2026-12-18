@@ -8472,7 +8472,11 @@ async function http(method, url, body, token, extra) {
           // VPR-204: a receptionist at a standalone clinic runs the desk and never reads or writes clinical work
           {
             const desk = await signUp('frontdesk', 'pet_owner', 'hospital_staff');
-            const hired = await http('POST', `${apiBase}/hospitals/${H}/staff`, { userId: desk.id, position: 'receptionist' }, ownerVet.token);
+            const typedIn = await http('POST', `${apiBase}/hospitals/${H}/staff`, { userId: desk.id, position: 'receptionist' }, ownerVet.token);
+            const typedRows = Number(rows(`SELECT COUNT(*) AS n FROM ${S}.staff_positions WHERE hospital_id = '${H}' AND user_id = '${desk.id}'`)[0]?.n);
+            check(typedIn.status === 409 && typedIn.json?.error?.code === 'HSP_STAFF_USE_INVITE' && typedRows === 0, `VPR-215: typing a person in by id at a standalone clinic: ${brief(typedIn)}, ${typedRows} row(s)`);
+            sql(`INSERT INTO staff_positions (hospital_id, user_id, position) VALUES ('${H}', '${desk.id}', 'receptionist');`);
+            const hired = { status: 200, json: {} };
             const queue = await http('GET', `${apiBase}/hospitals/${H}/queue`, null, desk.token);
             const cases = await http('GET', `${apiBase}/hospitals/${H}/workflow/cases`, null, desk.token);
             const ward = await http('GET', `${apiBase}/hospitals/${H}/inpatient`, null, desk.token);
@@ -8608,7 +8612,7 @@ async function http(method, url, body, token, extra) {
             await http('PUT', `${apiBase}/staff-positions/${typedId}`, { notes: 'x' }, ownerVet.token);
             const typedRole = rows(`SELECT 1 FROM ${S}.user_roles WHERE user_id = '${typed.id}' AND role = 'hospital_staff'`).length;
             sql(`DELETE FROM staff_positions WHERE hospital_id = '${H}' AND user_id = '${typed.id}';`);
-            check(typedAdd.status < 300 && typedRole === 0, `VPR-210: an owner typing a person in by id granted the staff role without their acceptance: ${brief(typedAdd)} role rows ${typedRole}`);
+            check(typedAdd.status === 409 && typedRole === 0 && !typedId, `VPR-210/215: an owner typing a person in by id: ${brief(typedAdd)} role rows ${typedRole}, team row ${typedId}`);
             // an email with no account creates a clinic staff account from the invitation
             const freshEmail = `verify.vpr.newstaff.${stamp}@example.com`;
             await http('POST', `${apiBase}/vet-hospitals/${H}/invites`, { email: freshEmail, staffPosition: 'nurse' }, ownerVet.token);
