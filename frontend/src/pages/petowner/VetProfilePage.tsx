@@ -135,7 +135,7 @@ const VetProfilePage: React.FC<VetProfilePageProps> = ({ onNavigate }) => {
             {vet.isVerified && <span className="si-796c4341">✓ Verified</span>}
           </div>
           <div className="si-f4a5565c">
-            {vet.isAvailable && <span className="si-a74bd6ce">● Available</span>}
+            {vet.isAvailable && <span className="si-a74bd6ce">● {t('vetProfile.available')}</span>}
             {vet.acceptsEmergency && <span className="si-ee4b738d">🚨 Emergency</span>}
             {reliability?.isReliable && (
               <span className="si-cb5a5738"
@@ -231,6 +231,7 @@ const VetProfilePage: React.FC<VetProfilePageProps> = ({ onNavigate }) => {
             {(vet.weeklyHours || []).map(h => (
               <div key={h.day}><span className="si-23033f05">{dayName(h.day)}:</span> <strong>{h.start} - {h.end}</strong></div>
             ))}
+            {!!vet.weeklyHours?.length && <p>{t('vetProfile.hoursUsual')}</p>}
           </div>
 
           <h3 className="si-ac6bd8ad">🌐 {t('vetProfile.languages')}</h3>

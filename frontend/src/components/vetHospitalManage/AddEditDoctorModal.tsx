@@ -2,11 +2,12 @@ import React from 'react'
 import type { TFunction } from 'i18next'
 import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, chosen, numberBetween, type FormSchema } from '../../forms'
 import type { HospitalDepartment, HospitalDoctor } from '../../types'
-import { HOSPITAL_ROLES, EMPLOYMENT_TYPES } from './vetHospitalManageShared'
+import { EMPLOYMENT_TYPES } from './vetHospitalManageShared'
 
 interface DoctorForm { doctorId: string; hospitalRole: string; employmentType: string; departmentId: string; title: string; consultationFee: string; isPrimaryHospital: boolean }
 
 interface Props {
+  roles: string[]
   t: TFunction
   show: boolean
   editDoctor: HospitalDoctor | null
@@ -30,7 +31,7 @@ interface Props {
   onSubmit: (e: React.FormEvent) => void
 }
 
-const AddEditDoctorModal: React.FC<Props> = ({
+const AddEditDoctorModal: React.FC<Props> = ({ roles,
   t, show, editDoctor, doctorForm, setDoctorForm, modalMsg, vetSearch, setVetSearch, allVets,
   vetSearchLoading, selectedVetName, setSelectedVetName, specFilter, setSpecFilter, filteredVets,
   allSpecializations, existingDoctorIdsCount, departments, currency, onClose, onSubmit,
@@ -125,7 +126,7 @@ const AddEditDoctorModal: React.FC<Props> = ({
             <div className="form-group">
               <label>{t('vetHospitalManage.modal.hospitalRole')}</label>
               <select value={doctorForm.hospitalRole} onChange={e => setDoctorForm(f => ({ ...f, hospitalRole: e.target.value }))}>
-                {HOSPITAL_ROLES.map(r => <option key={r} value={r}>{r.replace(/_/g,' ')}</option>)}
+                {roles.map(r => <option key={r} value={r}>{r.replace(/_/g,' ')}</option>)}
               </select>
             </div>
             <div className="form-group">

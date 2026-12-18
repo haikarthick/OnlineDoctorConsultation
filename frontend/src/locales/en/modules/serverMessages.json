@@ -698,6 +698,7 @@
     "AN_STOP_NO_VISIT": "This clinic no longer has access from a visit, so there is nothing to stop. Close this view and open it again.",
     "HSP_TEAM_OWNER_ONLY": "Only the owner of this clinic can add, change or remove its staff, so nothing was changed. Ask the clinic owner to do it.",
     "HSP_CLINIC_VETS_ONLY": "This is for the clinic's vets, so nothing was shown or changed. Ask a vet at the clinic to do it.",
-    "HSP_OWNER_ROLE_FIXED": "A clinic has one owner, so this person was not made an owner. Choose another role."
+    "HSP_OWNER_ROLE_FIXED": "A clinic has one owner, so this person was not made an owner. Choose another role.",
+    "HSP_OWNER_STAYS": "The owner of a clinic keeps the owner role, so nothing was changed."
   }
 }

@@ -669,7 +669,9 @@
     "noReviews": "No reviews yet. Be the first to review after a consultation!",
     "doctorResponse": "Doctor's Response",
     "loadMoreReviews": "Load More Reviews",
-    "failedToLoad": "Failed to load veterinarian profile"
+    "failedToLoad": "Failed to load veterinarian profile",
+    "hoursUsual": "These are the usual weekly hours. Booking shows the times that are actually free.",
+    "available": "Available"
   },
   "vetEarnings": {
     "title": "My Earnings",

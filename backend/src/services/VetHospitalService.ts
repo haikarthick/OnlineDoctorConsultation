@@ -770,8 +770,9 @@ export class VetHospitalService {
     return this.mapDeptRow(result.rows[0]);
   }
 
-  async deleteDepartment(id: string): Promise<void> {
-    await database.query(`UPDATE hospital_departments SET is_active = false, updated_at = NOW() WHERE id = $1`, [id]);
+  async deleteDepartment(id: string, hospitalId: string): Promise<void> {
+    const gone = await database.query(`UPDATE hospital_departments SET is_active = false, updated_at = NOW() WHERE id = $1 AND hospital_id = $2 RETURNING id`, [id, hospitalId]);
+    if (!gone.rows[0]) throw new NotFoundError('Department not found', undefined, 'HSP_DEPARTMENT_NOT_FOUND');
   }
 
   // ─── Services ─────────────────────────────────────────────
@@ -808,7 +809,7 @@ export class VetHospitalService {
     return result.rows.map((r: any) => this.mapServiceRow(r));
   }
 
-  async updateService(id: string, data: Partial<{
+  async updateService(id: string, hospitalId: string, data: Partial<{
     serviceName: string; category: string; description: string;
     priceMin: number; priceMax: number; currency: string;
     durationMinutes: number; requiresAppointment: boolean; isAvailable: boolean;
@@ -826,16 +827,17 @@ export class VetHospitalService {
       if ((data as any)[key] !== undefined) { fields.push(`${col} = $${idx}`); params.push((data as any)[key]); idx++; }
     }
     if (!fields.length) throw new DatabaseError('No fields to update');
-    params.push(id);
+    params.push(id, hospitalId);
     const result = await database.query(
-      `UPDATE hospital_services SET ${fields.join(', ')} WHERE id = $${idx} RETURNING *`, params
+      `UPDATE hospital_services SET ${fields.join(', ')} WHERE id = $${idx} AND hospital_id = $${idx + 1} RETURNING *`, params
     );
     if (!result.rows[0]) throw new NotFoundError('Service not found', undefined, 'HSP_SERVICE_NOT_FOUND');
     return this.mapServiceRow(result.rows[0]);
   }
 
-  async deleteService(id: string): Promise<void> {
-    await database.query(`UPDATE hospital_services SET is_available = false WHERE id = $1`, [id]);
+  async deleteService(id: string, hospitalId: string): Promise<void> {
+    const gone = await database.query(`UPDATE hospital_services SET is_available = false WHERE id = $1 AND hospital_id = $2 RETURNING id`, [id, hospitalId]);
+    if (!gone.rows[0]) throw new NotFoundError('Service not found', undefined, 'HSP_SERVICE_NOT_FOUND');
   }
 
   // ─── Stats ────────────────────────────────────────────────

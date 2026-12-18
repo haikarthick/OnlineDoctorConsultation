@@ -86,7 +86,7 @@ class VetHospitalController {
   }
 
   async addDoctor(req: AuthRequest, res: Response): Promise<void> {
-    await this.ensureTeamAccess(req.params.id, req.userId!, req.userRole!, req.body?.hospitalRole);
+    await this.ensureTeamAccess(req.params.id, req.userId!, req.userRole!, req.body?.hospitalRole, req.body?.doctorId);
     const { doctorId, departmentId, hospitalRole, title, employmentType, isPrimaryHospital, consultationFee } = req.body;
     if (!doctorId) throw new ValidationError('doctorId is required', undefined, 'GEN_MISSING');
     const member = await VetHospitalService.addDoctor(req.params.id, {
@@ -96,7 +96,7 @@ class VetHospitalController {
   }
 
   async updateDoctor(req: AuthRequest, res: Response): Promise<void> {
-    await this.ensureTeamAccess(req.params.id, req.userId!, req.userRole!, req.body?.hospitalRole);
+    await this.ensureTeamAccess(req.params.id, req.userId!, req.userRole!, req.body?.hospitalRole, req.params.doctorId);
     const doctor = await VetHospitalService.updateDoctor(req.params.id, req.params.doctorId, req.body);
     res.json({ success: true, data: doctor });
   }
@@ -133,7 +133,7 @@ class VetHospitalController {
 
   async deleteDepartment(req: AuthRequest, res: Response): Promise<void> {
     await this.ensureHospitalAccess(req.params.id, req.userId!, req.userRole!);
-    await VetHospitalService.deleteDepartment(req.params.deptId);
+    await VetHospitalService.deleteDepartment(req.params.deptId, req.params.id);
     res.json({ success: true, message: 'Department removed' });
   }
 
@@ -154,13 +154,13 @@ class VetHospitalController {
 
   async updateService(req: AuthRequest, res: Response): Promise<void> {
     await this.ensureHospitalAccess(req.params.id, req.userId!, req.userRole!);
-    const service = await VetHospitalService.updateService(req.params.serviceId, req.body);
+    const service = await VetHospitalService.updateService(req.params.serviceId, req.params.id, req.body);
     res.json({ success: true, data: service });
   }
 
   async deleteService(req: AuthRequest, res: Response): Promise<void> {
     await this.ensureHospitalAccess(req.params.id, req.userId!, req.userRole!);
-    await VetHospitalService.deleteService(req.params.serviceId);
+    await VetHospitalService.deleteService(req.params.serviceId, req.params.id);
     res.json({ success: true, message: 'Service removed' });
   }
 
@@ -249,14 +249,17 @@ class VetHospitalController {
    * The doctors and invitations of a clinic outside any network are its owner's: a department head could otherwise make
    * anyone an owner, who could then remove the real one. Nobody is made an owner from these screens. Networks: unchanged.
    */
-  private async ensureTeamAccess(hospitalId: string, userId: string, userRole: string, newRole?: string): Promise<void> {
+  private async ensureTeamAccess(hospitalId: string, userId: string, userRole: string, newRole?: string, targetId?: string): Promise<void> {
     if (userRole === 'admin') return;
     const { rows } = await database.query(
       `SELECT 1 FROM vet_hospitals h WHERE h.id = $1 AND h.branch_network_id IS NULL
           AND NOT EXISTS (SELECT 1 FROM hospital_network_hospitals j WHERE j.hospital_id = h.id AND j.is_active = true)`, [hospitalId]);
     if (!rows.length) return this.ensureHospitalAccess(hospitalId, userId, userRole);
     await this.ensureOwnerAccess(hospitalId, userId, userRole);
-    if (newRole === 'owner') throw new ValidationError('A clinic has one owner, so this person was not made an owner. Choose another role.', undefined, 'HSP_OWNER_ROLE_FIXED');
+    // the owner keeps that role (saving their own card sends it back); nobody else is given it
+    const targetRole = targetId ? await VetHospitalService.getMemberRole(hospitalId, targetId) : null;
+    if (targetRole === 'owner' && newRole && newRole !== 'owner') throw new ValidationError('The owner of a clinic keeps the owner role, so nothing was changed.', undefined, 'HSP_OWNER_STAYS');
+    if (newRole === 'owner' && targetRole !== 'owner') throw new ValidationError('A clinic has one owner, so this person was not made an owner. Choose another role.', undefined, 'HSP_OWNER_ROLE_FIXED');
   }
 
   private async ensureOwnerAccess(hospitalId: string, userId: string, userRole: string): Promise<void> {

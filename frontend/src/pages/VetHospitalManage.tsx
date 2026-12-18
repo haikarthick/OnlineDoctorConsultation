@@ -11,7 +11,7 @@ import './VetHospitals.css'
 import { useSettings } from '../context/SettingsContext'
 import { useTranslation } from 'react-i18next'
 import type { Tab } from '../components/vetHospitalManage/vetHospitalManageShared'
-import { HOSPITAL_TYPE_LABELS } from '../components/vetHospitalManage/vetHospitalManageShared'
+import { HOSPITAL_TYPE_LABELS, HOSPITAL_ROLES } from '../components/vetHospitalManage/vetHospitalManageShared'
 import VerificationBanner from '../components/vetHospitalManage/VerificationBanner'
 import OverviewTab from '../components/vetHospitalManage/OverviewTab'
 import DoctorsTab from '../components/vetHospitalManage/DoctorsTab'
@@ -469,6 +469,10 @@ const VetHospitalManage: React.FC = () => {
   if (!hospital) return <div className="empty-state"><h3>{t('vetHospitalManage.noHospitalFound')}</h3><button className="btn-primary" onClick={() => navigate('/vet-hospitals')}>{t('vetHospitalManage.browseHospitals')}</button></div>
 
   // A clinic's own past patients: a doctor of a standalone clinic (the server decides; this only hides a tab that would refuse).
+  // outside a network a clinic has one owner: these screens neither hand the role out nor take it away (admin can)
+  const fixedOwner = user?.role !== 'admin' && !(hospital as any)?.isNetworkBranch && !(hospital as any)?.branchNetworkId
+  const otherRoles = fixedOwner ? HOSPITAL_ROLES.filter(r => r !== 'owner') : HOSPITAL_ROLES
+  const cardRoles = fixedOwner && editDoctor?.hospitalRole === 'owner' ? ['owner'] : otherRoles
   const showPast = !!hospital && !(hospital as any).isNetworkBranch && !(hospital as any).branchNetworkId && doctors.some((d: any) => d.doctorId === user?.id)
 
   return (
@@ -577,7 +581,7 @@ const VetHospitalManage: React.FC = () => {
         <SettingsTab t={t} settingsForm={settingsForm} setSettingsForm={setSettingsForm} onSubmit={handleSettingsSave} />
       )}
 
-      <InviteDoctorModal t={t} show={showInviteDoctor} onClose={() => setShowInviteDoctor(false)}
+      <InviteDoctorModal roles={otherRoles} t={t} show={showInviteDoctor} onClose={() => setShowInviteDoctor(false)}
         inviteForm={inviteForm} setInviteForm={setInviteForm} departments={departments}
         modalMsg={modalMsg} inviteLink={inviteLink} linkCopied={linkCopied}
         onSubmit={handleInviteSubmit}
@@ -585,7 +589,7 @@ const VetHospitalManage: React.FC = () => {
         onInviteAnother={() => { setInviteLink(''); setModalMsg(null); setLinkCopied('') }}
       />
 
-      <AddEditDoctorModal t={t} show={showAddDoctor} editDoctor={editDoctor} doctorForm={doctorForm} setDoctorForm={setDoctorForm}
+      <AddEditDoctorModal roles={cardRoles} t={t} show={showAddDoctor} editDoctor={editDoctor} doctorForm={doctorForm} setDoctorForm={setDoctorForm}
         modalMsg={modalMsg} vetSearch={vetSearch} setVetSearch={setVetSearch} allVets={allVets} vetSearchLoading={vetSearchLoading}
         selectedVetName={selectedVetName} setSelectedVetName={setSelectedVetName} specFilter={specFilter} setSpecFilter={setSpecFilter}
         filteredVets={filteredVets} allSpecializations={allSpecializations} existingDoctorIdsCount={existingDoctorIds.size}

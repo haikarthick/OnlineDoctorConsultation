@@ -8512,6 +8512,23 @@ async function http(method, url, body, token, extra) {
             const crown = await http('POST', `${apiBase}/vet-hospitals/${H}/doctors`, { doctorId: otherVet.id, hospitalRole: 'owner' }, ownerVet.token);
             check(crown.json?.error?.code === 'HSP_OWNER_ROLE_FIXED', `H15: a second owner was made: ${brief(crown)}`);
           }
+          // H15: a clinic's own id in the address does not open another clinic's services or departments
+          {
+            const made = await http('POST', `${apiBase}/vet-hospitals`, { name: `VprOther${stamp}`, address: '1 Road', phone: '9000000000' }, otherVet.token);
+            const theirs = made.json?.data?.id;
+            const svc = await http('POST', `${apiBase}/vet-hospitals/${H}/services`, { serviceName: 'Checkup', category: 'consultation' }, ownerVet.token);
+            const dep = await http('POST', `${apiBase}/vet-hospitals/${H}/departments`, { name: `Surgery${stamp}` }, ownerVet.token);
+            const sid = svc.json?.data?.id, did = dep.json?.data?.id;
+            const edit = await http('PUT', `${apiBase}/vet-hospitals/${theirs}/services/${sid}`, { serviceName: 'Taken' }, otherVet.token);
+            const drop = await http('DELETE', `${apiBase}/vet-hospitals/${theirs}/services/${sid}`, null, otherVet.token);
+            const dropDep = await http('DELETE', `${apiBase}/vet-hospitals/${theirs}/departments/${did}`, null, otherVet.token);
+            const left = rows(`SELECT (SELECT COUNT(*) FROM ${S}.hospital_services WHERE id = '${sid}' AND is_available AND service_name = 'Checkup') AS s, (SELECT COUNT(*) FROM ${S}.hospital_departments WHERE id = '${did}' AND is_active) AS d`)[0];
+            check(!!theirs && !!sid && !!did && edit.status === 404 && drop.status === 404 && dropDep.status === 404 && Number(left?.s) === 1 && Number(left?.d) === 1,
+              `H15: another clinic's service or department was changed: ${brief(edit)} ${brief(drop)} ${brief(dropDep)}`);
+            const card = await http('PUT', `${apiBase}/vet-hospitals/${H}/doctors/${ownerVet.id}`, { hospitalRole: 'owner', title: 'Founder' }, ownerVet.token);
+            const demote = await http('PUT', `${apiBase}/vet-hospitals/${H}/doctors/${ownerVet.id}`, { hospitalRole: 'staff' }, ownerVet.token);
+            check(card.status === 200 && demote.json?.error?.code === 'HSP_OWNER_STAYS', `VPR-204: owner's own card: ${brief(card)} ${brief(demote)}`);
+          }
           // VPR-023: the hours an owner sees are the hours that can be booked
           {
             sql(`INSERT INTO vet_schedules (veterinarian_id, day_of_week, start_time, end_time) VALUES ('${ownerVet.id}', 'tuesday', '09:15', '13:45') ON CONFLICT (veterinarian_id, day_of_week) DO UPDATE SET start_time = '09:15', end_time = '13:45', is_active = true;`);
