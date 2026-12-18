@@ -13,6 +13,7 @@ import VetProfessionalSection from '../components/settings/VetProfessionalSectio
 import CertificateServicesPanel from '../components/settings/CertificateServicesPanel'
 import ConsultationFeeSection from '../components/settings/ConsultationFeeSection'
 import ClinicAvailabilitySection from '../components/settings/ClinicAvailabilitySection'
+import MyClinicsSection from '../components/settings/MyClinicsSection'
 import PreferencesSection from '../components/settings/PreferencesSection'
 import PrivacyDataSection from '../components/settings/PrivacyDataSection'
 import RoleAndAccountSection from '../components/settings/RoleAndAccountSection'
@@ -375,6 +376,8 @@ const Settings: React.FC = () => {
               />
             </>
           )}
+
+          <MyClinicsSection />
 
           <PreferencesSection />
 

@@ -225,7 +225,13 @@
       "inviteSent": "Invitation sent by email. The person opens the link in the email and signs in with that address to accept. If it does not arrive, press Resend in the list.",
       "resend": "Resend",
       "resent": "Invitation sent again.",
-      "resendFailed": "The invitation was not sent again. Please try again in a moment."
+      "resendFailed": "The invitation was not sent again. Please try again in a moment.",
+      "myClinicsTitle": "Clinics I work at",
+      "myClinicsNote": "You can leave a clinic team here. Your own account and animals are not affected, and the clinic can invite you again later.",
+      "leave": "Leave",
+      "leaveConfirm": "Leave the team of {{name}}? You will lose access to its desk and queue.",
+      "left": "You left {{name}}.",
+      "leaveFailed": "You were not removed from the clinic team, so you still have access. Please try again in a moment."
     }
   },
   "vetHospitalAdmin": {

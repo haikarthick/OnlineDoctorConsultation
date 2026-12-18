@@ -140,6 +140,7 @@ class StaffWorkflowService {
     const result = await database.query(`
       INSERT INTO staff_positions (id, hospital_id, user_id, position, department, notes)
       VALUES ($1, $2, $3, $4, $5, $6)
+      ON CONFLICT (hospital_id, user_id) DO UPDATE SET position = EXCLUDED.position, is_active = true, updated_at = NOW()
       RETURNING *
     `, [id, data.hospitalId, data.userId, data.position, data.department || null, data.notes || null]);
     logger.info('Staff position added', { id, hospitalId: data.hospitalId, position: data.position });
@@ -165,7 +166,15 @@ class StaffWorkflowService {
   }
 
   async removeStaffPosition(id: string) {
-    const gone = await database.query('DELETE FROM staff_positions WHERE id = $1 RETURNING user_id', [id]);
+    // a clinic that runs on its own keeps the row (closed), so the history stays and a new invitation reopens it;
+    // a hospital in a network keeps its existing behaviour
+    const standalone = await database.query(
+      `SELECT 1 FROM staff_positions sp JOIN vet_hospitals h ON h.id = sp.hospital_id
+        WHERE sp.id = $1 AND h.branch_network_id IS NULL AND h.is_network_branch IS NOT TRUE
+          AND NOT EXISTS (SELECT 1 FROM hospital_network_hospitals j WHERE j.hospital_id = h.id AND j.is_active = true)`, [id]);
+    const gone = standalone.rows.length
+      ? await database.query('UPDATE staff_positions SET is_active = false, updated_at = NOW() WHERE id = $1 RETURNING user_id', [id])
+      : await database.query('DELETE FROM staff_positions WHERE id = $1 RETURNING user_id', [id]);
     if (gone.rows[0]) await (await import('./ClinicTeamService')).default.syncRole(gone.rows[0].user_id);
   }
 

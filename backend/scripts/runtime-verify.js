@@ -8612,6 +8612,17 @@ async function http(method, url, body, token, extra) {
             const fl = await http('POST', `${apiBase}/auth/login`, { email: freshEmail, password: 'Password1' });
             const fq = await http('GET', `${apiBase}/hospitals/${H}/queue`, null, fl.json?.data?.token);
             check(fprev.json?.data?.account_kind === 'none' && noTerms.json?.error?.code === 'HSP_INVITE_TERMS' && made.status === 200 && fl.json?.data?.user?.role === 'hospital_staff' && fq.status === 200, `VPR-209: a new staff account from the invitation: preview ${brief(fprev)}, no terms ${brief(noTerms)}, created ${brief(made)}, queue ${fq.status}`);
+            // leaving: the person closes their own team row; the owner cannot leave; nothing is deleted; a second leave is refused in words
+            const ftoken = fl.json?.data?.token;
+            const left = await http('POST', `${apiBase}/vet-hospitals/${H}/leave`, null, ftoken);
+            const leftAgain = await http('POST', `${apiBase}/vet-hospitals/${H}/leave`, null, ftoken);
+            const ownerLeave = await http('POST', `${apiBase}/vet-hospitals/${H}/leave`, null, ownerVet.token);
+            const afterQ = await http('GET', `${apiBase}/hospitals/${H}/queue`, null, ftoken);
+            const kept = rows(`SELECT COUNT(*) AS n, COUNT(*) FILTER (WHERE is_active) AS a FROM ${S}.staff_positions WHERE hospital_id = '${H}' AND user_id = '${fl.json?.data?.user?.id}'`)[0];
+            check(left.status === 200 && leftAgain.json?.error?.code === 'HSP_LEAVE_NONE' && ownerLeave.json?.error?.code === 'HSP_LEAVE_OWNER' && afterQ.status === 403 && Number(kept?.n) === 1 && Number(kept?.a) === 0,
+              `VPR-211: leaving the clinic: ${brief(left)} again ${brief(leftAgain)} owner ${brief(ownerLeave)} queue ${afterQ.status} rows ${JSON.stringify(kept)}`);
+            const keptMine = rows(`SELECT COUNT(*) AS n, COUNT(*) FILTER (WHERE is_active) AS a FROM ${S}.staff_positions WHERE hospital_id = '${H}' AND user_id = '${mine.id}'`)[0];
+            check(Number(keptMine?.n) === 1 && Number(keptMine?.a) === 0, `VPR-211: removing staff closes the row and keeps the history: ${JSON.stringify(keptMine)}`);
             sql(`UPDATE hospital_invites SET status = 'revoked' WHERE lower(email) = lower('${wrong.email}');`);
             const takenEmail = await http('POST', `${apiBase}/vet-hospitals/${H}/invites`, { email: wrong.email, staffPosition: 'technician' }, ownerVet.token);
             const takenAcc = await http('POST', `${apiBase}/vet-hospitals/invites/accept`, { token: tokenOf(wrong.email), password: 'Password1', firstName: 'X', acceptTerms: true });

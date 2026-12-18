@@ -212,6 +212,10 @@ export const vetHospitalApi = {
     return res.data.data || [];
   },
 
+  leaveClinic: async (hospitalId: string): Promise<void> => {
+    await apiClient.post(`/vet-hospitals/${hospitalId}/leave`);
+  },
+
   resendInvite: async (hospitalId: string, inviteId: string): Promise<void> => {
     await apiClient.post(`/vet-hospitals/${hospitalId}/invites/${inviteId}/resend`);
   },

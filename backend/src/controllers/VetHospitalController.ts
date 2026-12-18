@@ -200,6 +200,12 @@ class VetHospitalController {
     res.json({ success: true, data: enriched });
   }
 
+  /** The signed-in person leaves a clinic; the user id comes from the token, never from the address or body. */
+  async leaveClinic(req: AuthRequest, res: Response): Promise<void> {
+    await VetHospitalService.leaveClinic(req.params.id, req.userId!);
+    res.json({ success: true, message: 'You left the clinic' });
+  }
+
   async resendInvite(req: AuthRequest, res: Response): Promise<void> {
     await this.ensureTeamAccess(req.params.id, req.userId!, req.userRole!);
     await VetHospitalService.resendInvite(req.params.id, req.params.inviteId);

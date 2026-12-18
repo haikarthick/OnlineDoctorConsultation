@@ -706,6 +706,9 @@
     "HSP_INVITE_POSITION": "That position is not one a clinic can invite for, so no invitation was sent. Choose one from the list.",
     "HSP_INVITE_STANDALONE_ONLY": "Staff of a hospital in a network are invited from the network's own staff invitations, so no invitation was sent from here.",
     "HSP_INVITE_ACCOUNT_PAUSED": "Your account is not active right now, so you could not join the clinic. Contact support to open it, then accept again.",
-    "HSP_INVITE_NAME": "Enter your first name, so the clinic knows who joined."
+    "HSP_INVITE_NAME": "Enter your first name, so the clinic knows who joined.",
+    "HSP_LEAVE_OWNER": "You own this clinic, so you cannot leave it. Ask the platform team if you want to close or hand over the clinic.",
+    "HSP_LEAVE_NETWORK": "This hospital is part of a network, so its team is changed from the network's own team settings. Nothing was changed.",
+    "HSP_LEAVE_NONE": "You are not on the team of this clinic, so nothing was changed."
   }
 }

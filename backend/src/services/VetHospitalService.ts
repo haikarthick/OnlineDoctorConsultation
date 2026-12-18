@@ -1044,6 +1044,26 @@ export class VetHospitalService {
     }
   }
 
+  /**
+   * A person leaves a clinic that runs on its own (VPR-211). Nothing is deleted: the team row is closed, the history stays,
+   * and a later invitation opens it again. The owner cannot leave their own clinic; a hospital in a network is left through
+   * the network's own team settings.
+   */
+  async leaveClinic(hospitalId: string, userId: string): Promise<void> {
+    const h = await database.query(
+      `SELECT h.owner_id, (h.branch_network_id IS NOT NULL OR h.is_network_branch IS TRUE
+          OR EXISTS (SELECT 1 FROM hospital_network_hospitals j WHERE j.hospital_id = h.id AND j.is_active = true)) AS in_network
+         FROM vet_hospitals h WHERE h.id = $1`, [hospitalId]);
+    const row = h.rows[0];
+    if (!row) throw new NotFoundError('Clinic not found', undefined, 'HSP_LEAVE_NONE');
+    if (row.owner_id === userId) throw new ConflictError('You own this clinic, so you cannot leave it. Ask the platform team if you want to close or hand over the clinic.', undefined, 'HSP_LEAVE_OWNER');
+    if (row.in_network) throw new ConflictError('This hospital is part of a network, so its team is changed from the network\'s own team settings. Nothing was changed.', undefined, 'HSP_LEAVE_NETWORK');
+    const staff = await database.query(`UPDATE staff_positions SET is_active = false, updated_at = NOW() WHERE hospital_id = $1 AND user_id = $2 AND is_active = true RETURNING id`, [hospitalId, userId]);
+    const doc = await database.query(`UPDATE hospital_doctors SET is_active = false, updated_at = NOW() WHERE hospital_id = $1 AND doctor_id = $2 AND is_active = true RETURNING id`, [hospitalId, userId]);
+    if (!staff.rows.length && !doc.rows.length) throw new NotFoundError('You are not on the team of this clinic, so nothing was changed.', undefined, 'HSP_LEAVE_NONE');
+    await (await import('./ClinicTeamService')).default.syncRole(userId);
+  }
+
   async resendInvite(hospitalId: string, inviteId: string): Promise<void> {
     const r = await database.query(
       `UPDATE hospital_invites SET expires_at = NOW() + INTERVAL '7 days', updated_at = NOW()
