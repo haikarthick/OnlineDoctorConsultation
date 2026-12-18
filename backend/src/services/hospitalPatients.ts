@@ -18,8 +18,8 @@ export const hospitalNetworkSql = (hospital: string): string =>
   `(SELECT COALESCE(hh.branch_network_id, (SELECT j.network_id FROM hospital_network_hospitals j WHERE j.hospital_id = hh.id AND j.is_active = true LIMIT 1))
       FROM vet_hospitals hh WHERE hh.id = ${hospital})`;
 
-export const hospitalPatientSql = (hospital: string, animal: string): string => `(
-  EXISTS (SELECT 1 FROM hospital_patients hp WHERE hp.hospital_id = ${hospital} AND hp.animal_id = ${animal} AND hp.source NOT IN ('former_owner', 'owner_refused', 'owner_stopped'))
+export const hospitalPatientSql = (hospital: string, animal: string, ignoreWalkIn = false): string => `(
+  EXISTS (SELECT 1 FROM hospital_patients hp WHERE hp.hospital_id = ${hospital} AND hp.animal_id = ${animal} AND hp.source NOT IN (${ignoreWalkIn ? "'walk_in', " : ''}'former_owner', 'owner_refused', 'owner_stopped'))
   OR EXISTS (SELECT 1 FROM bookings hb WHERE hb.animal_id = ${animal} AND ${liveBookingSql('hb')}
        AND (hb.hospital_id = ${hospital} OR hb.veterinarian_id IN (SELECT hd.doctor_id FROM hospital_doctors hd WHERE hd.hospital_id = ${hospital} AND hd.is_active = true)))
   OR EXISTS (SELECT 1 FROM consultations hc WHERE hc.animal_id = ${animal} AND ${grantingConsultationSql('hc')}

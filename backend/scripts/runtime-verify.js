@@ -8486,6 +8486,16 @@ async function http(method, url, body, token, extra) {
             const mine = await http('GET', `${apiBase}/vet-hospitals/my`, null, desk.token);
             const row = (mine.json?.data || []).find(x => x.id === H);
             check(row?.clinical === false, `VPR-204: the receptionist's clinic list: ${brief(mine)}`);
+            // the desk registers the family itself; a private network animal known only from that walk-in is not found by name
+            const deskName = `VprDeskReg${stamp}`;
+            const reg = await http('POST', `${apiBase}/hospitals/${H}/register-walkin`, { patientName: 'Desk Family', patientPhone: `9${String(seq++).padStart(9, '0')}`, animalName: deskName, animalSpecies: 'Dog', animalGender: 'male' }, desk.token);
+            const deskAnimal = reg.json?.data?.animalId;
+            const before = await http('GET', `${apiBase}/workflow/animals/search?q=${encodeURIComponent(deskName)}&hospitalId=${H}`, null, desk.token);
+            const privNet = uuid();
+            sql(`INSERT INTO hospital_networks (id, name) VALUES ('${privNet}', 'Verify VPRY Private Network'); INSERT INTO animal_care_contexts (animal_id, network_id, visibility, is_active, enrollment_status) VALUES ('${deskAnimal}', '${privNet}', 'private', true, 'active');`);
+            const after = await http('GET', `${apiBase}/workflow/animals/search?q=${encodeURIComponent(deskName)}&hospitalId=${H}`, null, ownerVet.token);
+            sql(`DELETE FROM animal_care_contexts WHERE animal_id = '${deskAnimal}'; DELETE FROM hospital_networks WHERE id = '${privNet}';`);
+            check(reg.status === 200 && !!deskAnimal && JSON.stringify(before.json).includes(deskName) && !JSON.stringify(after.json).includes(deskName), `VPR-204: receptionist registers a walk-in ${brief(reg)}; search before ${brief(before)}; private after ${brief(after)}`);
             sql(`UPDATE staff_positions SET is_active = false WHERE hospital_id = '${H}' AND user_id = '${desk.id}';`);
           }
           // VPR-205: a walk-in can be found and prescribed for by the clinic's vet; another clinic's vet cannot

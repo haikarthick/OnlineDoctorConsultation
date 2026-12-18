@@ -705,7 +705,8 @@ router.post('/hospitals/:hospitalId/register-walkin', authMiddleware, asyncHandl
       res.status(400).json({ success: false, message: 'Network hospitals register walk-ins through their own hospital-network workflow.' }); return;
     }
     if ((req as any).userRole !== 'admin') {
-      const memberRole = await VetHospitalService.getMemberRole(req.params.hospitalId, (req as any).userId);
+      const memberRole = await VetHospitalService.getMemberRole(req.params.hospitalId, (req as any).userId)
+        || (await database.query(`SELECT 1 FROM staff_positions WHERE hospital_id = $1 AND user_id = $2 AND is_active = true`, [req.params.hospitalId, (req as any).userId])).rows[0];
       if (!memberRole) { res.status(403).json({ success: false, message: 'You are not a member of this hospital', error: { message: 'You are not a member of this hospital', code: 'HOSP_NOT_MEMBER' } }); return; }
     }
     const { patientName, patientPhone, patientEmail, patientAddress, animalName, animalSpecies, animalBreed, animalGender, animalClass, animalDob, animalWeight, animalColor, animalMicrochipId, animalRegistrationNumber, animalIsNeutered, animalMedicalNotes, animalAvatarUrl, animalInsuranceProvider, animalInsurancePolicyNumber, animalInsuranceExpiry, animalEarTagId } = req.body;

@@ -35,6 +35,9 @@ class StaffWorkflowService {
          FROM animals a JOIN users u ON u.id = a.owner_id
         WHERE ${match}
           AND EXISTS (SELECT 1 FROM unnest($2::uuid[]) AS hid(id) WHERE ${hospitalPatientSql('hid.id', 'a.id')})
+          AND (NOT EXISTS (SELECT 1 FROM animal_care_contexts pc WHERE pc.animal_id = a.id AND pc.is_active = true
+                             AND pc.visibility = 'private' AND pc.enrollment_status = 'active')
+               OR EXISTS (SELECT 1 FROM unnest($2::uuid[]) AS hid(id) WHERE ${hospitalPatientSql('hid.id', 'a.id', true)}))
         ORDER BY a.name ASC LIMIT $3`,
       [like, hospitalIds, limit]
     );
