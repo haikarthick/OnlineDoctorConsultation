@@ -8511,6 +8511,13 @@ async function http(method, url, body, token, extra) {
             const mine = await rx(ownerVet.token);
             check(wk.status === 200 && JSON.stringify(patients.json).includes(aid) && !!family && !family.email && theirs.status === 200 && theirs.json?.data?.total === 1, `VPR-205: patients/picker/owner list: ${patients.status} family ${JSON.stringify(family)} ${brief(theirs)}`);
             check(mine.status < 300 && other.status === 403, `VPR-205: prescription by the clinic vet ${brief(mine)}; by another vet ${brief(other)}`);
+            // the second writer: a medical record on the walk-in (the clinic's vet writes it, another vet is refused and nothing is saved)
+            const recBody = { animalId: aid, recordType: 'diagnosis', title: `VpryRec${stamp}`, content: 'seen at the clinic' };
+            const recOther = await http('POST', `${apiBase}/medical-records`, recBody, otherVet.token);
+            const recMine = await http('POST', `${apiBase}/medical-records`, recBody, ownerVet.token);
+            const recCount = Number(rows(`SELECT COUNT(*) AS n FROM ${S}.medical_records WHERE animal_id = '${aid}' AND title = 'VpryRec${stamp}'`)[0]?.n);
+            check(recMine.status < 300 && recOther.status === 403 && recCount === 1, `VPR-205: medical record by the clinic vet ${brief(recMine)}; by another vet ${brief(recOther)}; rows ${recCount}`);
+
           }
           // Audit 2026-12-18: a clinic id in the body never adds staff to another clinic; a doctor cannot be made an owner
           {
