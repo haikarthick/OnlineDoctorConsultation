@@ -8514,7 +8514,7 @@ async function http(method, url, body, token, extra) {
           }
           // H15: a clinic's own id in the address does not open another clinic's services or departments
           {
-            const made = await http('POST', `${apiBase}/vet-hospitals`, { name: `VprOther${stamp}`, address: '1 Road', phone: '9000000000' }, otherVet.token);
+            const made = await http('POST', `${apiBase}/vet-hospitals`, { name: `VprOther${stamp}`, hospitalType: 'clinic', city: 'Pune' }, otherVet.token);
             const theirs = made.json?.data?.id;
             const svc = await http('POST', `${apiBase}/vet-hospitals/${H}/services`, { serviceName: 'Checkup', category: 'consultation' }, ownerVet.token);
             const dep = await http('POST', `${apiBase}/vet-hospitals/${H}/departments`, { name: `Surgery${stamp}` }, ownerVet.token);
