@@ -182,6 +182,28 @@ describe('VetHospitalService', () => {
     });
   });
 
+  describe('inviteDoctor staff rules (VPR-206/212)', () => {
+    it('refuses a staff invitation to a hospital in a network, in words', async () => {
+      (database.query as jest.Mock).mockReset();
+      (database.query as jest.Mock)
+        .mockResolvedValueOnce({ rows: [] })          // not the owner's own address
+        .mockResolvedValueOnce({ rows: [{ '?column?': 1 }] }); // the hospital is in a network
+      await expect(vetHospitalService.inviteDoctor('h1', { email: 'n@test.com', staffPosition: 'nurse' }, 'u1'))
+        .rejects.toMatchObject({ errorCode: 'HSP_INVITE_STANDALONE_ONLY' });
+    });
+    it('refuses a position a clinic cannot invite for', async () => {
+      (database.query as jest.Mock).mockReset();
+      await expect(vetHospitalService.inviteDoctor('h1', { email: 'n@test.com', staffPosition: 'wizard' }, 'u1'))
+        .rejects.toMatchObject({ errorCode: 'HSP_INVITE_POSITION' });
+    });
+    it("refuses the owner's own address", async () => {
+      (database.query as jest.Mock).mockReset();
+      (database.query as jest.Mock).mockResolvedValueOnce({ rows: [{ '?column?': 1 }] });
+      await expect(vetHospitalService.inviteDoctor('h1', { email: 'Owner@Test.com', staffPosition: 'nurse' }, 'u1'))
+        .rejects.toMatchObject({ errorCode: 'HSP_INVITE_OWN_EMAIL' });
+    });
+  });
+
   // VPR-001: an invitation never changes who someone is, and a new vet waits for approval like self sign-up.
   describe('acceptInvite (VPR-001)', () => {
     const bcrypt = require('bcryptjs');

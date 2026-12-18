@@ -8695,11 +8695,6 @@ async function http(method, url, body, token, extra) {
               const joinedNote = Number(rows(`SELECT COUNT(*) AS n FROM ${S}.notifications WHERE user_id = '${farmer.id}' AND title = 'You joined a clinic'`)[0]?.n);
               const ownerNote = Number(rows(`SELECT COUNT(*) AS n FROM ${S}.notifications WHERE user_id = '${ownerVet.id}' AND title = 'Invitation accepted' AND metadata->'i18n'->'body'->>'code' = 'NOTIF_CLINIC_ACCEPTED_BODY'`)[0]?.n);
               check(invited >= 1 && joinedNote >= 1 && ownerNote >= 1, `VPR-217: notices with codes for translation: invitee told ${invited}, joiner told ${joinedNote}, owner told ${ownerNote}`);
-              const netHosp = uuid();
-              sql(`INSERT INTO vet_hospitals (id, name, owner_id, hospital_type, city, is_network_branch, is_active) VALUES ('${netHosp}', 'VprNet ${stamp}', '${ownerVet.id}', 'clinic', 'Pune', true, true);`);
-              const netInv = await http('POST', `${apiBase}/vet-hospitals/${netHosp}/invites`, { email: `netstaff.${stamp}@example.com`, staffPosition: 'nurse' }, ownerVet.token);
-              sql(`DELETE FROM vet_hospitals WHERE id = '${netHosp}';`);
-              check(netInv.json?.error?.code === 'HSP_INVITE_STANDALONE_ONLY', `VPR-212: staff invitation to a hospital in a network: ${brief(netInv)}`);
               sql(`UPDATE staff_positions SET is_active = false WHERE hospital_id = '${H}' AND user_id = '${farmer.id}';`);
             }
             // leaving: the person closes their own team row; the owner cannot leave; nothing is deleted; a second leave is refused in words
