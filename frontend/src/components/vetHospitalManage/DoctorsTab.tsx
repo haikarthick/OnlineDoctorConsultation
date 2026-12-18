@@ -15,9 +15,11 @@ interface Props {
   onCopyInviteLink: (url: string, id: string) => void
   onEditDoctor: (doc: HospitalDoctor) => void
   onRemoveDoctor: (doc: HospitalDoctor) => void
+  staff?: any[]
+  onRemoveStaff?: (member: any) => void
 }
 
-const DoctorsTab: React.FC<Props> = ({ t, doctors, departments, invites, linkCopied, onInviteNew, onAddExisting, onRevokeInvite, onCopyInviteLink, onEditDoctor, onRemoveDoctor }) => {
+const DoctorsTab: React.FC<Props> = ({ t, doctors, departments, invites, linkCopied, onInviteNew, onAddExisting, onRevokeInvite, onCopyInviteLink, onEditDoctor, onRemoveDoctor, staff, onRemoveStaff }) => {
   const pendingInvites = invites.filter(i => i.status === 'pending')
   return (
     <div>
@@ -35,7 +37,7 @@ const DoctorsTab: React.FC<Props> = ({ t, doctors, departments, invites, linkCop
           {pendingInvites.map(inv => (
             <div key={inv.id} className="si-633e4b1e">
               <span className="si-6acd75e8">
-                <strong>{inv.first_name || ''} {inv.last_name || ''}</strong> · {inv.email} · <span className="si-ecf1d5e5">{(inv.hospital_role || 'staff').replace(/_/g, ' ')}</span>
+                <strong>{inv.first_name || ''} {inv.last_name || ''}</strong> · {inv.email} · <span className="si-ecf1d5e5">{(['veterinarian', 'surgeon', undefined].includes(inv.staff_position) ? (inv.hospital_role || 'staff') : t(`vetHospitalManage.team.positions.${inv.staff_position}`, { defaultValue: String(inv.staff_position).replace(/_/g, ' ') })).replace(/_/g, ' ')}</span>
               </span>
               <span className="si-908660d1">Expires {new Date(inv.expires_at).toLocaleDateString(appLocale())}</span>
               {inv.inviteUrl && <button type="button" className="btn-secondary si-a792b2c1" onClick={() => onCopyInviteLink(inv.inviteUrl, inv.id)}>{linkCopied === inv.id ? '✓ Copied' : '📋 Copy Link'}</button>}
@@ -65,6 +67,22 @@ const DoctorsTab: React.FC<Props> = ({ t, doctors, departments, invites, linkCop
               </div>
             ))}
           </div>}
+      {staff && onRemoveStaff && (
+        <div className="si-e4efb72b">
+          <h3 className="si-44087c4b">{t('vetHospitalManage.team.staffTitle')} ({staff.filter(m => m.is_active).length})</h3>
+          <p className="si-908660d1">{t('vetHospitalManage.team.staffNote')}</p>
+          {staff.filter(m => m.is_active).length === 0
+            ? <p>{t('vetHospitalManage.team.noStaff')}</p>
+            : staff.filter(m => m.is_active).map(m => (
+              <div key={m.id} className="si-633e4b1e">
+                <span className="si-6acd75e8">
+                  <strong>{m.first_name || ''} {m.last_name || ''}</strong> · {m.email} · <span className="si-ecf1d5e5">{t(`vetHospitalManage.team.positions.${m.position}`, { defaultValue: String(m.position).replace(/_/g, ' ') })}</span>
+                </span>
+                <button className="btn-danger si-fb053872" onClick={() => onRemoveStaff(m)}>{t('common.remove')}</button>
+              </div>
+            ))}
+        </div>
+      )}
     </div>
   )
 }

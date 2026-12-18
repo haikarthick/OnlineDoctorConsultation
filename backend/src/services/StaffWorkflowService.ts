@@ -160,11 +160,13 @@ class StaffWorkflowService {
       `UPDATE staff_positions SET ${fields.join(', ')} WHERE id = $${idx} RETURNING *`,
       values
     );
+    if (result.rows[0]) await (await import('./ClinicTeamService')).default.syncRole(result.rows[0].user_id);
     return result.rows[0] || null;
   }
 
   async removeStaffPosition(id: string) {
-    await database.query('DELETE FROM staff_positions WHERE id = $1', [id]);
+    const gone = await database.query('DELETE FROM staff_positions WHERE id = $1 RETURNING user_id', [id]);
+    if (gone.rows[0]) await (await import('./ClinicTeamService')).default.syncRole(gone.rows[0].user_id);
   }
 
   // ═══════════════════ APPOINTMENT QUEUE ═══════════════════

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react'
-import { useSearchParams, useNavigate, Link } from 'react-router-dom'
+import { useSearchParams, useNavigate, useLocation, Link } from 'react-router-dom'
+import { useAuth } from '../context/AuthContext'
 import { vetHospitalApi } from '../services/api/vetHospitalApi'
 import PasswordInput from '../components/PasswordInput'
 import { useFormErrors, FormField, FormErrorSummary, PasswordChecklist, passwordRules, required, sameAs, minLength, ticked, type FormSchema } from '../forms'
@@ -20,6 +21,8 @@ const AcceptInvite: React.FC = () => {
 
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
+  const location = useLocation()
+  const { user, isAuthenticated } = useAuth()
   const token = searchParams.get('token') || ''
 
   const [invite, setInvite] = useState<any>(null)
@@ -28,6 +31,8 @@ const AcceptInvite: React.FC = () => {
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [licenseNumber, setLicenseNumber] = useState('')
+  const [person, setPerson] = useState({ firstName: '', lastName: '', phone: '' })
+  const [joinedAsMe, setJoinedAsMe] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [success, setSuccess] = useState<null | { created: boolean; accountStatus: string }>(null)
 
@@ -37,6 +42,7 @@ const AcceptInvite: React.FC = () => {
       try {
         const data = await vetHospitalApi.getInviteByToken(token)
         setInvite(data)
+        setPerson(p => ({ ...p, firstName: data?.first_name || '', lastName: data?.last_name || '' }))
       } catch (err: any) {
         setError(userMessage(err, 'acceptInvite.invalidInvite'))
       } finally { setLoading(false) }
@@ -44,11 +50,20 @@ const AcceptInvite: React.FC = () => {
     load()
   }, [token])
 
-  const kind: 'none' | 'vet' | 'other' = invite?.account_kind === 'vet' || invite?.account_kind === 'other' ? invite.account_kind : 'none'
+  const kind: 'none' | 'vet' | 'other' | 'attach' = ['vet', 'other', 'attach'].includes(invite?.account_kind) ? invite.account_kind : 'none'
+  // a position that is not a vet's: the person joins as clinic staff, with no registration number
+  const staffInvite = !!invite && !['veterinarian', 'surgeon', undefined].includes(invite.staff_position)
 
   const schema: FormSchema = kind === 'vet'
     ? {
         password: { id: 'invite-password', label: t('acceptInvite.existingPassword'), rules: [required(t('acceptInvite.existingPassword'))] },
+      }
+    : kind === 'attach' ? {}
+    : staffInvite ? {
+        firstName: { id: 'invite-first', label: t('acceptInvite.firstName'), rules: [required(t('acceptInvite.firstName'))] },
+        password: { id: 'invite-password', label: t('acceptInvite.createPassword'), rules: [passwordRules(t('acceptInvite.createPassword'))] },
+        confirmPassword: { id: 'invite-confirm', label: t('acceptInvite.confirmPassword'), rules: [required(t('acceptInvite.confirmPassword')), sameAs('password')] },
+        terms: { id: 'invite-terms', label: t('register.termsLink'), rules: [ticked('register.validation.acceptTermsRequired')] },
       }
     : {
         licenseNumber: { id: 'invite-license', label: t('acceptInvite.licenseNumber'), rules: [required(t('acceptInvite.licenseNumber')), minLength(t('acceptInvite.licenseNumber'), 3)] },
@@ -57,21 +72,49 @@ const AcceptInvite: React.FC = () => {
         terms: { id: 'invite-terms', label: t('register.termsLink'), rules: [ticked('register.validation.acceptTermsRequired')] },
       }
   const [acceptTerms, setAcceptTerms] = useState(false)
-  const form = useFormErrors(schema, { password, confirmPassword, licenseNumber, terms: String(acceptTerms) })
+  const form = useFormErrors(schema, { password, confirmPassword, licenseNumber, firstName: person.firstName, terms: String(acceptTerms) })
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!form.validate()) return
     setSubmitting(true); setError('')
     try {
-      const res = await vetHospitalApi.acceptInvite(token, password, kind === 'none' ? licenseNumber.trim() : undefined, kind === 'none' ? acceptTerms : undefined)
+      const res = await vetHospitalApi.acceptInvite(token, password, kind === 'none' && !staffInvite ? licenseNumber.trim() : undefined, kind === 'none' ? acceptTerms : undefined, staffInvite ? person : undefined)
       setSuccess({ created: !!res?.created, accountStatus: String(res?.accountStatus || 'active') })
     } catch (err: any) {
       setError(userMessage(err, 'acceptInvite.failedToAccept'))
     } finally { setSubmitting(false) }
   }
 
+  // an existing account joins by signing in and pressing Accept: its password is never asked at a link
+  const acceptAsMe = async () => {
+    setSubmitting(true); setError('')
+    try {
+      const res = await vetHospitalApi.acceptInviteAsMe(token)
+      try {
+        const stored = JSON.parse(localStorage.getItem('authUser') || 'null')
+        if (stored && Array.isArray(res.roles)) localStorage.setItem('authUser', JSON.stringify({ ...stored, roles: res.roles }))
+      } catch { /* the next sign in brings the new access */ }
+      setJoinedAsMe(true)
+    } catch (err: any) {
+      setError(userMessage(err, 'acceptInvite.failedToAccept'))
+    } finally { setSubmitting(false) }
+  }
+
   if (loading) return <div className="loading-container"><div className="loading-spinner" /></div>
+
+  if (joinedAsMe) {
+    return (
+      <div className="module-page si-933750c9">
+        <div className="hb-success-card">
+          <div className="hb-success-icon">✓</div>
+          <h2>{t('acceptInvite.joinedTitle', { name: invite?.hospital_name })}</h2>
+          <p>{t('acceptInvite.joinedStaffMsg')}</p>
+          <button className="btn-primary si-216c99b7" onClick={() => window.location.assign('/hospital-workflow')}>{t('acceptInvite.openDesk')}</button>
+        </div>
+      </div>
+    )
+  }
 
   if (success) {
     return (
@@ -107,7 +150,33 @@ const AcceptInvite: React.FC = () => {
     )
   }
 
-  const roleLabel = t(`acceptInvite.roles.${invite?.hospital_role || 'staff'}`, { defaultValue: (invite?.hospital_role || 'staff').replace(/_/g, ' ') })
+  const roleLabel = staffInvite
+    ? t(`vetHospitalManage.team.positions.${invite.staff_position}`, { defaultValue: String(invite.staff_position).replace(/_/g, ' ') })
+    : t(`acceptInvite.roles.${invite?.hospital_role || 'staff'}`, { defaultValue: (invite?.hospital_role || 'staff').replace(/_/g, ' ') })
+
+  if (kind === 'attach') {
+    const mine = isAuthenticated && String(user?.email || '').toLowerCase() === String(invite?.email || '').toLowerCase()
+    return (
+      <div className="module-page si-933750c9">
+        <div className="hb-success-card si-4b6b7fbc">
+          <div className="si-fa85da6a">🏥</div>
+          <h2>{t('acceptInvite.joinTitle', { name: invite?.hospital_name })}</h2>
+          <p className="si-50edd4e9">{t('acceptInvite.invitedAs')} <strong>{roleLabel}</strong></p>
+          <p className="si-50edd4e9">{t('acceptInvite.attachNote', { email: invite?.email })}</p>
+          {error && <div className="modal-alert error si-1cb81cae">⚠ {error}</div>}
+          {!isAuthenticated && (
+            <button type="button" className="btn-primary si-216c99b7" onClick={() => navigate('/login', { state: { from: location } })}>{t('acceptInvite.signInToAccept')}</button>
+          )}
+          {isAuthenticated && mine && (
+            <button type="button" className="btn-primary si-216c99b7" disabled={submitting} onClick={acceptAsMe}>{submitting ? t('acceptInvite.joining') : t('acceptInvite.acceptAndJoin')}</button>
+          )}
+          {isAuthenticated && !mine && (
+            <p className="si-50edd4e9">{t('acceptInvite.wrongAccount', { current: user?.email, email: invite?.email })}</p>
+          )}
+        </div>
+      </div>
+    )
+  }
 
   if (kind === 'other') {
     return (
@@ -143,12 +212,27 @@ const AcceptInvite: React.FC = () => {
           <p className="si-2dd99463">
             {t('acceptInvite.yourEmail')} <strong>{invite?.email}</strong>
           </p>
-          {kind === 'none' && <p className="si-2dd99463">{t('acceptInvite.approvalNote')}</p>}
+          {kind === 'none' && !staffInvite && <p className="si-2dd99463">{t('acceptInvite.approvalNote')}</p>}
 
           {error && <div className="modal-alert error si-1cb81cae">⚠ {error}</div>}
 
           <form onSubmit={handleSubmit} noValidate className="si-7025369d">
-            {kind === 'none' && (
+            {kind === 'none' && staffInvite && (
+              <>
+                <FormField form={form} name="firstName" groupClass="hb-form-group" labelClassName="form-label" label={t('acceptInvite.firstName')} required>
+                  {p => <input {...p} type="text" className="form-input" value={person.firstName} onChange={e => setPerson(x => ({ ...x, firstName: e.target.value }))} autoComplete="given-name" />}
+                </FormField>
+                <div className="hb-form-group">
+                  <label className="form-label" htmlFor="invite-last">{t('acceptInvite.lastName')}</label>
+                  <input id="invite-last" type="text" className="form-input" value={person.lastName} onChange={e => setPerson(x => ({ ...x, lastName: e.target.value }))} autoComplete="family-name" />
+                </div>
+                <div className="hb-form-group">
+                  <label className="form-label" htmlFor="invite-phone">{t('acceptInvite.phone')}</label>
+                  <input id="invite-phone" type="tel" inputMode="tel" className="form-input" value={person.phone} onChange={e => setPerson(x => ({ ...x, phone: e.target.value }))} autoComplete="tel" />
+                </div>
+              </>
+            )}
+            {kind === 'none' && !staffInvite && (
               <FormField form={form} name="licenseNumber" groupClass="hb-form-group" labelClassName="form-label" label={t('acceptInvite.licenseNumber')} required>
                 {p => (
                   <input

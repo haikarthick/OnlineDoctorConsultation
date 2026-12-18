@@ -3,10 +3,12 @@ import type { TFunction } from 'i18next'
 import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, email, mobile, type FormSchema } from '../../forms'
 import type { HospitalDepartment } from '../../types'
 
-interface InviteForm { email: string; firstName: string; lastName: string; phone: string; hospitalRole: string; departmentId: string }
+const POSITIONS = ['veterinarian', 'surgeon', 'nurse', 'technician', 'receptionist', 'intern', 'radiologist', 'lab_tech', 'anesthesiologist', 'pharmacist', 'admin_staff']
+interface InviteForm { email: string; firstName: string; lastName: string; phone: string; hospitalRole: string; departmentId: string; staffPosition: string }
 
 interface Props {
   roles: string[]
+  standalone: boolean
   t: TFunction
   show: boolean
   onClose: () => void
@@ -21,7 +23,7 @@ interface Props {
   onInviteAnother: () => void
 }
 
-const InviteDoctorModal: React.FC<Props> = ({ roles, t, show, onClose, inviteForm, setInviteForm, departments, modalMsg, inviteLink, linkCopied, onSubmit, onCopyLink, onInviteAnother }) => {
+const InviteDoctorModal: React.FC<Props> = ({ roles, standalone, t, show, onClose, inviteForm, setInviteForm, departments, modalMsg, inviteLink, linkCopied, onSubmit, onCopyLink, onInviteAnother }) => {
   const schema: FormSchema = {
     email: { label: t('vetHospitalManage.invite.emailAddress'), rules: [required(t('vetHospitalManage.invite.emailAddress')), email] },
     phone: { label: t('vetHospitals.form.phone'), rules: [mobile] },
@@ -72,16 +74,24 @@ const InviteDoctorModal: React.FC<Props> = ({ roles, t, show, onClose, inviteFor
                 <input value={inviteForm.lastName} onChange={e => setInviteForm(f => ({ ...f, lastName: e.target.value }))} placeholder="(optional)" />
               </div>
             </div>
+            {standalone && (
+              <div className="form-group">
+                <label>{t('vetHospitalManage.team.invitePosition')}</label>
+                <select value={inviteForm.staffPosition} onChange={e => setInviteForm(f => ({ ...f, staffPosition: e.target.value }))}>
+                  {POSITIONS.map(p => <option key={p} value={p}>{t(`vetHospitalManage.team.positions.${p}`, { defaultValue: p.replace(/_/g, ' ') })}</option>)}
+                </select>
+              </div>
+            )}
             <div className="form-row">
               <FormField form={form} name="phone" label={t('vetHospitals.form.phone')}>
                 {p => <input {...p} type="tel" inputMode="tel" value={inviteForm.phone} onChange={e => setInviteForm(f => ({ ...f, phone: e.target.value }))} placeholder="(optional)" />}
               </FormField>
-              <div className="form-group">
+              {(!standalone || ['veterinarian', 'surgeon'].includes(inviteForm.staffPosition)) && <div className="form-group">
                 <label>{t('vetHospitalManage.modal.hospitalRole')}</label>
                 <select value={inviteForm.hospitalRole} onChange={e => setInviteForm(f => ({ ...f, hospitalRole: e.target.value }))}>
                   {roles.map(r => <option key={r} value={r}>{r.replace(/_/g,' ')}</option>)}
                 </select>
-              </div>
+              </div>}
             </div>
             {departments.length > 0 && (
               <div className="form-group">

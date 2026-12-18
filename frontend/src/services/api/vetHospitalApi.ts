@@ -201,7 +201,7 @@ export const vetHospitalApi = {
 
   inviteDoctor: async (hospitalId: string, data: {
     email: string; firstName?: string; lastName?: string; phone?: string;
-    hospitalRole?: string; departmentId?: string;
+    hospitalRole?: string; departmentId?: string; staffPosition?: string;
   }): Promise<any> => {
     const res = await apiClient.post(`/vet-hospitals/${hospitalId}/invites`, data);
     return res.data.data;
@@ -221,8 +221,14 @@ export const vetHospitalApi = {
     return res.data.data;
   },
 
-  acceptInvite: async (token: string, password: string, licenseNumber?: string, acceptTerms?: boolean): Promise<any> => {
-    const res = await apiClient.post(`/vet-hospitals/invites/accept`, { token, password, licenseNumber, acceptTerms });
+  acceptInvite: async (token: string, password: string, licenseNumber?: string, acceptTerms?: boolean, person?: { firstName?: string; lastName?: string; phone?: string }): Promise<any> => {
+    const res = await apiClient.post(`/vet-hospitals/invites/accept`, { token, password, licenseNumber, acceptTerms, ...person });
+    return res.data.data;
+  },
+
+  /** The signed-in person accepts an invitation sent to their own email (clinic staff access joins their account). */
+  acceptInviteAsMe: async (token: string): Promise<{ hospital: any; position: string; roles: string[] }> => {
+    const res = await apiClient.post(`/vet-hospitals/invites/accept-as-me`, { token });
     return res.data.data;
   },
 };

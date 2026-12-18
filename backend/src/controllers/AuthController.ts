@@ -218,7 +218,8 @@ export class AuthController {
       try {
         const rolesRes = await database.query(`SELECT role FROM user_roles WHERE user_id = $1`, [user.id]);
         if (rolesRes.rows.length > 0) {
-          userRoles = rolesRes.rows.map((r: any) => r.role);
+          // additive: the primary role plus every extra one (clinic staff access must not hide the account's own role)
+          userRoles = [...new Set<string>([user.role, ...rolesRes.rows.map((r: any) => r.role)])];
         } else {
           await database.query(
             `INSERT INTO user_roles (user_id, role, is_primary) VALUES ($1, $2, true) ON CONFLICT (user_id, role) DO NOTHING`,

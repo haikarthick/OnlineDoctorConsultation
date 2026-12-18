@@ -90,9 +90,10 @@ const VetHospitalManage: React.FC = () => {
 
   // Doctor Invites
   const [showInviteDoctor, setShowInviteDoctor] = useState(false)
-  const [inviteForm, setInviteForm] = useState({ email: '', firstName: '', lastName: '', phone: '', hospitalRole: 'staff', departmentId: '' })
+  const [inviteForm, setInviteForm] = useState({ email: '', firstName: '', lastName: '', phone: '', hospitalRole: 'staff', departmentId: '', staffPosition: 'veterinarian' })
   const [invites, setInvites] = useState<any[]>([])
   const [invitesLoaded, setInvitesLoaded] = useState(false)
+  const [staff, setStaff] = useState<any[]>([])
   const [inviteLink, setInviteLink] = useState('')
   const [linkCopied, setLinkCopied] = useState('')
 
@@ -133,6 +134,9 @@ const VetHospitalManage: React.FC = () => {
   useEffect(() => {
     if (hospital && activeTab === 'doctors' && !invitesLoaded) {
       vetHospitalApi.listInvites(hospital.id).then(data => { setInvites(data); setInvitesLoaded(true) }).catch(() => flash(t('vetHospitalManage.errors.invitesLoadFailed'), true))
+      if (!(hospital as any).isNetworkBranch && !(hospital as any).branchNetworkId) {
+        apiService.listStaffPositions(hospital.id).then((res: any) => setStaff(res?.data || [])).catch(() => flash(t('vetHospitalManage.team.loadFailed'), true))
+      }
     }
   }, [hospital, activeTab, invitesLoaded])
 
@@ -149,11 +153,12 @@ const VetHospitalManage: React.FC = () => {
         phone: inviteForm.phone || undefined,
         hospitalRole: inviteForm.hospitalRole,
         departmentId: inviteForm.departmentId || undefined,
+        staffPosition: standalone ? inviteForm.staffPosition : undefined,
       })
       const url = result?.inviteUrl || ''
       setInviteLink(url)
       setModalMsg({ text: t('vetHospitalManage.inviteCreated'), isError: false })
-      setInviteForm({ email: '', firstName: '', lastName: '', phone: '', hospitalRole: 'staff', departmentId: '' })
+      setInviteForm({ email: '', firstName: '', lastName: '', phone: '', hospitalRole: 'staff', departmentId: '', staffPosition: 'veterinarian' })
       setInvitesLoaded(false)
     } catch (err: any) {
       setModalMsg({ text: userMessage(err, 'vetHospitalManage.errors.inviteFailed'), isError: true })
@@ -469,6 +474,15 @@ const VetHospitalManage: React.FC = () => {
   if (!hospital) return <div className="empty-state"><h3>{t('vetHospitalManage.noHospitalFound')}</h3><button className="btn-primary" onClick={() => navigate('/vet-hospitals')}>{t('vetHospitalManage.browseHospitals')}</button></div>
 
   // A clinic's own past patients: a doctor of a standalone clinic (the server decides; this only hides a tab that would refuse).
+  const standalone = !!hospital && !(hospital as any).isNetworkBranch && !(hospital as any).branchNetworkId
+  const handleRemoveStaff = async (member: any) => {
+    if (!window.confirm(t('vetHospitalManage.team.removeConfirm', { name: `${member.first_name || ''} ${member.last_name || ''}`.trim() || member.email }))) return
+    try {
+      await apiService.removeStaffPosition(member.id)
+      setStaff(prev => prev.filter(m => m.id !== member.id))
+      flash(t('vetHospitalManage.team.removed'))
+    } catch (err: any) { flash(userMessage(err, 'vetHospitalManage.team.removeFailed'), true) }
+  }
   // outside a network a clinic has one owner: these screens neither hand the role out nor take it away (admin can)
   const fixedOwner = user?.role !== 'admin' && !(hospital as any)?.isNetworkBranch && !(hospital as any)?.branchNetworkId
   const otherRoles = fixedOwner ? HOSPITAL_ROLES.filter(r => r !== 'owner') : HOSPITAL_ROLES
@@ -532,12 +546,13 @@ const VetHospitalManage: React.FC = () => {
 
       {activeTab === 'doctors' && (
         <DoctorsTab t={t} doctors={doctors} departments={departments} invites={invites} linkCopied={linkCopied}
-          onInviteNew={() => { setModalMsg(null); setInviteLink(''); setLinkCopied(''); setInviteForm({ email: '', firstName: '', lastName: '', phone: '', hospitalRole: 'staff', departmentId: '' }); setShowInviteDoctor(true) }}
+          onInviteNew={() => { setModalMsg(null); setInviteLink(''); setLinkCopied(''); setInviteForm({ email: '', firstName: '', lastName: '', phone: '', hospitalRole: 'staff', departmentId: '', staffPosition: 'veterinarian' }); setShowInviteDoctor(true) }}
           onAddExisting={() => { setEditDoctor(null); setDoctorForm({ doctorId: '', hospitalRole: 'staff', employmentType: 'full_time', departmentId: '', title: '', consultationFee: '', isPrimaryHospital: false }); setShowAddDoctor(true) }}
           onRevokeInvite={handleRevokeInvite}
           onCopyInviteLink={(url, id) => { navigator.clipboard.writeText(url); setLinkCopied(id); setTimeout(() => setLinkCopied(''), 2000) }}
           onEditDoctor={openEditDoctor}
           onRemoveDoctor={handleRemoveDoctor}
+          staff={standalone ? staff : undefined} onRemoveStaff={standalone ? handleRemoveStaff : undefined}
         />
       )}
 
@@ -581,7 +596,7 @@ const VetHospitalManage: React.FC = () => {
         <SettingsTab t={t} settingsForm={settingsForm} setSettingsForm={setSettingsForm} onSubmit={handleSettingsSave} />
       )}
 
-      <InviteDoctorModal roles={otherRoles} t={t} show={showInviteDoctor} onClose={() => setShowInviteDoctor(false)}
+      <InviteDoctorModal roles={otherRoles} standalone={standalone} t={t} show={showInviteDoctor} onClose={() => setShowInviteDoctor(false)}
         inviteForm={inviteForm} setInviteForm={setInviteForm} departments={departments}
         modalMsg={modalMsg} inviteLink={inviteLink} linkCopied={linkCopied}
         onSubmit={handleInviteSubmit}

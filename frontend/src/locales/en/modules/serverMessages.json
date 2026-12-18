@@ -699,6 +699,13 @@
     "HSP_TEAM_OWNER_ONLY": "Only the owner of this clinic can add, change or remove its staff, so nothing was changed. Ask the clinic owner to do it.",
     "HSP_CLINIC_VETS_ONLY": "This is for the clinic's vets, so nothing was shown or changed. Ask a vet at the clinic to do it.",
     "HSP_OWNER_ROLE_FIXED": "A clinic has one owner, so this person was not made an owner. Choose another role.",
-    "HSP_OWNER_STAYS": "The owner of a clinic keeps the owner role, so nothing was changed."
+    "HSP_OWNER_STAYS": "The owner of a clinic keeps the owner role, so nothing was changed.",
+    "HSP_INVITE_SIGN_IN": "This email already has a waytovet account. Sign in with it, then open this invitation again and press Accept.",
+    "HSP_INVITE_WRONG_ACCOUNT": "This invitation was sent to a different email address than the one you are signed in with, so nothing was changed. Sign in with the invited email, or ask the clinic to invite the email you use.",
+    "HSP_INVITE_ALREADY_STAFF": "This person is already on the team of this clinic, so no new invitation was sent.",
+    "HSP_INVITE_POSITION": "That position is not one a clinic can invite for, so no invitation was sent. Choose one from the list.",
+    "HSP_INVITE_STANDALONE_ONLY": "Staff of a hospital in a network are invited from the network's own staff invitations, so no invitation was sent from here.",
+    "HSP_INVITE_ACCOUNT_PAUSED": "Your account is not active right now, so you could not join the clinic. Contact support to open it, then accept again.",
+    "HSP_INVITE_NAME": "Enter your first name, so the clinic knows who joined."
   }
 }

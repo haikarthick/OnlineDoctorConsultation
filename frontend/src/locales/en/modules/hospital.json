@@ -199,6 +199,29 @@
         "lab": "Lab result",
         "certificate": "Certificate"
       }
+    },
+    "team": {
+      "staffTitle": "Clinic staff",
+      "staffNote": "Staff see the desk, queue and appointments. Clinical records stay with the vets.",
+      "noStaff": "No staff yet. Invite a receptionist or nurse with the Invite button.",
+      "invitePosition": "Position",
+      "removeConfirm": "Remove {{name}} from the clinic team? They keep their own account.",
+      "removed": "Removed from the team.",
+      "removeFailed": "This person was not removed, so they still have access. Please try again.",
+      "loadFailed": "The clinic staff list could not be loaded. Please reload the page.",
+      "positions": {
+        "veterinarian": "Veterinarian",
+        "surgeon": "Surgeon",
+        "nurse": "Nurse",
+        "technician": "Technician",
+        "receptionist": "Receptionist",
+        "intern": "Intern",
+        "radiologist": "Radiologist",
+        "lab_tech": "Lab technician",
+        "anesthesiologist": "Anesthesiologist",
+        "pharmacist": "Pharmacist",
+        "admin_staff": "Office staff"
+      }
     }
   },
   "vetHospitalAdmin": {

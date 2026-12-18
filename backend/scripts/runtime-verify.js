@@ -8546,6 +8546,59 @@ async function http(method, url, body, token, extra) {
             const tue = (shown.json?.data?.weeklyHours || []).find(h => h.day === 'tuesday');
             check(shown.status === 200 && tue?.start === '09:15' && tue?.end === '13:45', `VPR-023: hours on the profile: ${brief(shown)}`);
           }
+          // VPR-206/208/209/210: a clinic invites staff by email with a position; an existing account joins by accepting while signed in
+          {
+            const tokenOf = (email) => rows(`SELECT invite_token FROM ${S}.hospital_invites WHERE lower(email) = lower('${email}') ORDER BY created_at DESC LIMIT 1`)[0]?.invite_token;
+            const mine = await signUp('attachme', 'pet_owner');
+            const wrong = await signUp('wrongacct', 'pet_owner');
+            const inv = await http('POST', `${apiBase}/vet-hospitals/${H}/invites`, { email: mine.email, staffPosition: 'receptionist' }, ownerVet.token);
+            const tok = tokenOf(mine.email);
+            const prev = await http('GET', `${apiBase}/vet-hospitals/invites/token/${tok}`, null);
+            check(inv.status === 201 && prev.json?.data?.account_kind === 'attach' && prev.json?.data?.staff_position === 'receptionist', `VPR-206: invite with a position: ${brief(inv)} preview ${brief(prev)}`);
+            const stranger = await http('POST', `${apiBase}/vet-hospitals/${H}/invites`, { email: `nobody.${stamp}@example.com`, staffPosition: 'nurse' }, otherVet.token);
+            check(stranger.status === 403, `H15: a vet of another clinic invited staff to this clinic: ${brief(stranger)}`);
+            const noToken = await http('POST', `${apiBase}/vet-hospitals/invites/accept-as-me`, { token: tok });
+            const asWrong = await http('POST', `${apiBase}/vet-hospitals/invites/accept-as-me`, { token: tok }, wrong.token);
+            const staffRows = (uid) => Number(rows(`SELECT COUNT(*) AS n FROM ${S}.staff_positions WHERE hospital_id = '${H}' AND user_id = '${uid}' AND is_active`)[0]?.n);
+            check(noToken.status === 401 && asWrong.json?.error?.code === 'HSP_INVITE_WRONG_ACCOUNT' && staffRows(wrong.id) === 0 && inviteStatus(tok) === 'pending', `VPR-208: accepting as the wrong account: ${brief(noToken)} / ${brief(asWrong)}`);
+            const okAccept = await http('POST', `${apiBase}/vet-hospitals/invites/accept-as-me`, { token: tok }, mine.token);
+            const roleRow = rows(`SELECT role FROM ${S}.user_roles WHERE user_id = '${mine.id}' AND role = 'hospital_staff'`)[0];
+            check(okAccept.status === 200 && staffRows(mine.id) === 1 && !!roleRow && user(mine.id).role === 'pet_owner' && inviteStatus(tok) === 'accepted', `VPR-208: signed-in accept: ${brief(okAccept)} role row ${JSON.stringify(roleRow)} role ${user(mine.id).role}`);
+            const again = await http('POST', `${apiBase}/vet-hospitals/invites/accept-as-me`, { token: tok }, mine.token);
+            const relog = await http('POST', `${apiBase}/auth/login`, { email: mine.email, password: 'Password1' });
+            const roles = relog.json?.data?.user?.roles || [];
+            check(again.status >= 400 && roles.includes('pet_owner') && roles.includes('hospital_staff'), `VPR-210: login keeps the account's own role and adds the desk: ${JSON.stringify(roles)} second accept ${brief(again)}`);
+            const q = await http('GET', `${apiBase}/hospitals/${H}/queue`, null, mine.token);
+            const cs = await http('GET', `${apiBase}/hospitals/${H}/workflow/cases`, null, mine.token);
+            const otherQ = await http('GET', `${apiBase}/hospitals/${rows(`SELECT id FROM ${S}.vet_hospitals WHERE owner_id = '${otherVet.id}' LIMIT 1`)[0]?.id}/queue`, null, mine.token);
+            check(q.status === 200 && cs.json?.error?.code === 'HSP_CLINIC_VETS_ONLY' && otherQ.status === 403, `VPR-208: the new staff member's reach: queue ${q.status}, cases ${brief(cs)}, another clinic ${otherQ.status}`);
+            const dup = await http('POST', `${apiBase}/vet-hospitals/${H}/invites`, { email: mine.email, staffPosition: 'nurse' }, ownerVet.token);
+            check(dup.json?.error?.code === 'HSP_INVITE_ALREADY_STAFF', `VPR-212: inviting someone already on the team: ${brief(dup)}`);
+            // a vet position needs a vet account
+            const vetInv = await http('POST', `${apiBase}/vet-hospitals/${H}/invites`, { email: wrong.email, staffPosition: 'veterinarian' }, ownerVet.token);
+            const vetAs = await http('POST', `${apiBase}/vet-hospitals/invites/accept-as-me`, { token: tokenOf(wrong.email) }, wrong.token);
+            check(vetInv.status === 201 && vetAs.json?.error?.code === 'HSP_INVITE_NOT_VET' && staffRows(wrong.id) === 0 && docRows(H, wrong.id) === 0, `VPR-208: a pet owner accepting a vet position: ${brief(vetAs)}`);
+            // removing the person takes the desk away and leaves the account as it was
+            const posId = rows(`SELECT id FROM ${S}.staff_positions WHERE hospital_id = '${H}' AND user_id = '${mine.id}'`)[0]?.id;
+            const gone = await http('DELETE', `${apiBase}/staff-positions/${posId}`, null, ownerVet.token);
+            const relog2 = await http('POST', `${apiBase}/auth/login`, { email: mine.email, password: 'Password1' });
+            const roles2 = relog2.json?.data?.user?.roles || [];
+            check(gone.status < 300 && !roles2.includes('hospital_staff') && roles2.includes('pet_owner') && (await http('GET', `${apiBase}/hospitals/${H}/queue`, null, mine.token)).status === 403, `VPR-211: after removal ${JSON.stringify(roles2)} ${brief(gone)}`);
+            // an email with no account creates a clinic staff account from the invitation
+            const freshEmail = `verify.vpr.newstaff.${stamp}@example.com`;
+            await http('POST', `${apiBase}/vet-hospitals/${H}/invites`, { email: freshEmail, staffPosition: 'nurse' }, ownerVet.token);
+            const ftok = tokenOf(freshEmail);
+            const fprev = await http('GET', `${apiBase}/vet-hospitals/invites/token/${ftok}`, null);
+            const noTerms = await http('POST', `${apiBase}/vet-hospitals/invites/accept`, { token: ftok, password: 'Password1', firstName: 'Neha' });
+            const made = await http('POST', `${apiBase}/vet-hospitals/invites/accept`, { token: ftok, password: 'Password1', firstName: 'Neha', lastName: 'Staff', acceptTerms: true });
+            const fl = await http('POST', `${apiBase}/auth/login`, { email: freshEmail, password: 'Password1' });
+            const fq = await http('GET', `${apiBase}/hospitals/${H}/queue`, null, fl.json?.data?.token);
+            check(fprev.json?.data?.account_kind === 'none' && noTerms.json?.error?.code === 'HSP_INVITE_TERMS' && made.status === 200 && fl.json?.data?.user?.role === 'hospital_staff' && fq.status === 200, `VPR-209: a new staff account from the invitation: preview ${brief(fprev)}, no terms ${brief(noTerms)}, created ${brief(made)}, queue ${fq.status}`);
+            sql(`UPDATE hospital_invites SET status = 'revoked' WHERE lower(email) = lower('${wrong.email}');`);
+            const takenEmail = await http('POST', `${apiBase}/vet-hospitals/${H}/invites`, { email: wrong.email, staffPosition: 'technician' }, ownerVet.token);
+            const takenAcc = await http('POST', `${apiBase}/vet-hospitals/invites/accept`, { token: tokenOf(wrong.email), password: 'Password1', firstName: 'X', acceptTerms: true });
+            check(takenAcc.json?.error?.code === 'HSP_INVITE_SIGN_IN', `VPR-208: an existing account is never joined with a password at the link: ${brief(takenAcc)} ${brief(takenEmail)}`);
+          }
           // VPR-030: the owner sees who can open the animal, ends a clinic visit early, and a stranger learns nothing
           {
             const own = await http('POST', `${apiBase}/animals`, { name: `VprySee${stamp}`, species: 'Dog', gender: 'female' }, petOwner.token);

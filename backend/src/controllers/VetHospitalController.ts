@@ -209,22 +209,32 @@ class VetHospitalController {
       email: invite.email, first_name: invite.first_name, last_name: invite.last_name,
       hospital_role: invite.hospital_role, hospital_name: invite.hospital_name, hospital_city: invite.hospital_city,
       hospital_logo_url: invite.hospital_logo_url, hospital_type: invite.hospital_type,
-      expires_at: invite.expires_at, account_kind: invite.account_kind,
+      expires_at: invite.expires_at, account_kind: invite.account_kind, staff_position: invite.staff_position,
     } });
+  }
+
+  /** The signed-in person accepts an invitation sent to their own email; the user id comes from the token, never the body. */
+  async acceptInviteAsMe(req: AuthRequest, res: Response): Promise<void> {
+    const { token } = req.body;
+    if (!token || typeof token !== 'string') throw new ValidationError('token is required', undefined, 'GEN_MISSING');
+    const result = await VetHospitalService.acceptInviteAsMe(token, req.userId!);
+    res.json({ success: true, data: result });
   }
 
   async acceptInvite(req: AuthRequest, res: Response): Promise<void> {
     const { token, password, licenseNumber, acceptTerms } = req.body;
     if (!token || !password) throw new ValidationError('token and password are required', undefined, 'GEN_MISSING');
     if (typeof password !== 'string' || password.length < 8) throw new ValidationError('Password must be at least 8 characters', undefined, 'HSP_PASSWORD_SHORT');
-    const result = await VetHospitalService.acceptInvite(token, password, typeof licenseNumber === 'string' ? licenseNumber : undefined, acceptTerms === true);
+    const { firstName, lastName, phone } = req.body;
+    const result = await VetHospitalService.acceptInvite(token, password, typeof licenseNumber === 'string' ? licenseNumber : undefined, acceptTerms === true,
+      { firstName: typeof firstName === 'string' ? firstName : undefined, lastName: typeof lastName === 'string' ? lastName : undefined, phone: typeof phone === 'string' ? phone : undefined });
     // A new account records its acceptance of the policies, like self sign-up does (VPR-195).
     if (result.created) {
       try {
         const LegalService = (await import('../services/LegalService')).default;
         const { registrationDocTypesForRole } = await import('../services/LegalService');
         await LegalService.recordAcceptances({
-          userId: result.user.id, userEmail: result.user.email, docTypes: registrationDocTypesForRole('veterinarian'),
+          userId: result.user.id, userEmail: result.user.email, docTypes: registrationDocTypesForRole(result.accountStatus === 'active' ? 'hospital_staff' : 'veterinarian'),
           context: 'invite', ipAddress: req.ip, userAgent: req.headers['user-agent'],
         });
       } catch (consentErr) {
