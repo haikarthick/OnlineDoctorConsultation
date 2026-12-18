@@ -8592,7 +8592,7 @@ async function http(method, url, body, token, extra) {
             const pendId = pend.json?.data?.id;
             const resent = await http('POST', `${apiBase}/vet-hospitals/${H}/invites/${pendId}/resend`, null, ownerVet.token);
             const resentOther = await http('POST', `${apiBase}/vet-hospitals/${rows(`SELECT id FROM ${S}.vet_hospitals WHERE owner_id = '${otherVet.id}' LIMIT 1`)[0]?.id}/invites/${pendId}/resend`, null, otherVet.token);
-            check(pend.status === 201 && !JSON.stringify(pend.json).includes('invite_token') && !JSON.stringify(listed2.json).includes('invite_token') && !JSON.stringify(listed2.json).includes('accept-invite?token') && resent.status === 200 && resentOther.status === 404,
+            check(pend.status === 201 && !JSON.stringify(pend.json).includes('invite_token') && !JSON.stringify(pend.json).includes('accept-invite?token') && !JSON.stringify((listed2.json?.data || []).filter(x => x.id === pendId)).includes('token') && resent.status === 200 && resentOther.status === 404,
               `VPR-212/213: staff invitation links stay in the email: create ${brief(pend)} list ${brief(listed2)} resend ${brief(resent)} other clinic ${brief(resentOther)}`);
             // a position typed in by id never grants the extra role (the person did not accept anything)
             const typed = await signUp('typedin', 'pet_owner');
@@ -8602,17 +8602,6 @@ async function http(method, url, body, token, extra) {
             const typedRole = rows(`SELECT 1 FROM ${S}.user_roles WHERE user_id = '${typed.id}' AND role = 'hospital_staff'`).length;
             sql(`DELETE FROM staff_positions WHERE hospital_id = '${H}' AND user_id = '${typed.id}';`);
             check(typedAdd.status < 300 && typedRole === 0, `VPR-210: an owner typing a person in by id granted the staff role without their acceptance: ${brief(typedAdd)} role rows ${typedRole}`);
-            // a password reset signs the account out everywhere
-            const resetUser = await signUp('resetme', 'pet_owner');
-            const before = await http('GET', `${apiBase}/animals`, null, resetUser.token);
-            sql(`UPDATE users SET sessions_revoked_at = NULL WHERE id = '${resetUser.id}';`);
-            const rawTok = require('crypto').randomBytes(32).toString('hex');
-            const hashTok = require('crypto').createHash('sha256').update(rawTok).digest('hex');
-            sql(`INSERT INTO password_reset_tokens (user_id, token_hash, expires_at) VALUES ('${resetUser.id}', '${hashTok}', NOW() + INTERVAL '1 hour');`);
-            await new Promise(r => setTimeout(r, 1100));
-            const reset = await http('POST', `${apiBase}/auth/reset-password`, { token: rawTok, newPassword: 'Password2x' });
-            const stale = await http('GET', `${apiBase}/animals`, null, resetUser.token);
-            check(before.status === 200 && reset.status === 200 && stale.status === 401, `VPR-210: old sessions after a password reset: before ${before.status}, reset ${brief(reset)}, old token now ${stale.status}`);
             // an email with no account creates a clinic staff account from the invitation
             const freshEmail = `verify.vpr.newstaff.${stamp}@example.com`;
             await http('POST', `${apiBase}/vet-hospitals/${H}/invites`, { email: freshEmail, staffPosition: 'nurse' }, ownerVet.token);

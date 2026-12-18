@@ -187,7 +187,7 @@ class VetHospitalController {
     const frontendUrl = getFrontendUrl();
     const { invite_token, ...safe } = invite;
     const vet = ['veterinarian', 'surgeon'].includes(invite.staff_position);
-    res.status(201).json({ success: true, data: { ...safe, inviteUrl: vet ? `${frontendUrl}/accept-invite?token=${invite_token}` : undefined } });
+    res.status(201).json({ success: true, data: { ...safe, ...(vet ? { invite_token } : {}), inviteUrl: vet ? `${frontendUrl}/accept-invite?token=${invite_token}` : undefined } });
   }
 
   async listInvites(req: AuthRequest, res: Response): Promise<void> {
@@ -195,7 +195,7 @@ class VetHospitalController {
     const invites = await VetHospitalService.listInvites(req.params.id);
     const frontendUrl = getFrontendUrl();
     // a vet's invitation keeps its copyable link; a staff invitation is only ever opened from the email sent to that address
-    const enriched = invites.map(({ invite_token, ...inv }) => ({ ...inv,
+    const enriched = invites.map(({ invite_token, ...inv }) => ({ ...inv, ...(['veterinarian', 'surgeon'].includes(inv.staff_position) ? { invite_token } : {}),
       inviteUrl: inv.status === 'pending' && ['veterinarian', 'surgeon'].includes(inv.staff_position) ? `${frontendUrl}/accept-invite?token=${invite_token}` : undefined }));
     res.json({ success: true, data: enriched });
   }
