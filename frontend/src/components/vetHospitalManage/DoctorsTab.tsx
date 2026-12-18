@@ -38,15 +38,15 @@ const DoctorsTab: React.FC<Props> = ({ t, doctors, departments, invites, linkCop
 
       {pendingInvites.length > 0 && (
         <div className="si-e4efb72b">
-          <div className="si-a32532b1">📨 Pending Invitations ({pendingInvites.length})</div>
+          <div className="si-a32532b1">📨 {t('vetHospitalManage.team.pendingInvites')} ({pendingInvites.length})</div>
           {pendingInvites.map(inv => (
             <div key={inv.id} className="si-633e4b1e">
               <span className="si-6acd75e8">
                 <strong>{inv.first_name || ''} {inv.last_name || ''}</strong> · {inv.email} · <span className="si-ecf1d5e5">{(['veterinarian', 'surgeon', undefined].includes(inv.staff_position) ? (inv.hospital_role || 'staff') : t(`vetHospitalManage.team.positions.${inv.staff_position}`, { defaultValue: String(inv.staff_position).replace(/_/g, ' ') })).replace(/_/g, ' ')}</span>
               </span>
               {inv.email_status === 'failed' && <span role="alert" className="si-908660d1">⚠ {t('vetHospitalManage.team.emailFailed')}</span>}
-              <span className="si-908660d1">Expires {new Date(inv.expires_at).toLocaleDateString(appLocale())}</span>
-              {inv.inviteUrl && <button type="button" className="btn-secondary si-a792b2c1" onClick={() => onCopyInviteLink(inv.inviteUrl, inv.id)}>{linkCopied === inv.id ? '✓ Copied' : '📋 Copy Link'}</button>}
+              <span className="si-908660d1">{t('vetHospitalManage.team.expires', { date: new Date(inv.expires_at).toLocaleDateString(appLocale()) })}</span>
+              {inv.inviteUrl && <button type="button" className="btn-secondary si-a792b2c1" onClick={() => onCopyInviteLink(inv.inviteUrl, inv.id)}>{linkCopied === inv.id ? `✓ ${t('vetHospitalManage.team.copied')}` : `📋 ${t('vetHospitalManage.team.copyLink')}`}</button>}
               <button type="button" className="btn-secondary si-a792b2c1" onClick={() => onResendInvite(inv.id)}>{t('vetHospitalManage.team.resend')}</button>
               <button className="btn-danger si-fb053872" onClick={() => onRevokeInvite(inv.id)}>{t('vetHospitalManage.invite.revoke')}</button>
             </div>

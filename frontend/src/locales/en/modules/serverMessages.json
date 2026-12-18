@@ -715,6 +715,8 @@
     "NOTIF_CLINIC_DECLINED_BODY": "{{email}} declined the invitation to join {{clinic}} as {{position}}.",
     "NOTIF_CLINIC_ACCEPTED_TITLE": "Invitation accepted",
     "NOTIF_CLINIC_ACCEPTED_BODY": "{{email}} accepted the invitation and joined your clinic's team as {{position}}.",
+    "NOTIF_CLINIC_REMOVED_TITLE": "Removed from a clinic team",
+    "NOTIF_CLINIC_REMOVED_BODY": "You are no longer on the team of {{clinic}}. Your own account and records are unchanged.",
     "NOTIF_CLINIC_LEFT_TITLE": "Team member left",
     "NOTIF_CLINIC_LEFT_BODY": "{{name}} left your clinic's team.",
     "NOTIF_CLINIC_INVITED_TITLE": "You are invited to a clinic",

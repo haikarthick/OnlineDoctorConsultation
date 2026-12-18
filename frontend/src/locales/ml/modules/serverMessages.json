@@ -715,6 +715,8 @@
     "NOTIF_CLINIC_DECLINED_BODY": "{{email}} {{clinic}}-ൽ {{position}} ആയി ചേരാനുള്ള ക്ഷണം നിരസിച്ചു.",
     "NOTIF_CLINIC_ACCEPTED_TITLE": "ക്ഷണം സ്വീകരിച്ചു",
     "NOTIF_CLINIC_ACCEPTED_BODY": "{{email}} ക്ഷണം സ്വീകരിച്ച് നിങ്ങളുടെ ക്ലിനിക്കിന്റെ ടീമിൽ {{position}} ആയി ചേർന്നു.",
+    "NOTIF_CLINIC_REMOVED_TITLE": "ക്ലിനിക് ടീമിൽ നിന്ന് നീക്കി",
+    "NOTIF_CLINIC_REMOVED_BODY": "നിങ്ങൾ ഇനി {{clinic}}-ന്റെ ടീമിൽ ഇല്ല. നിങ്ങളുടെ സ്വന്തം അക്കൗണ്ടും രേഖകളും മാറിയിട്ടില്ല.",
     "NOTIF_CLINIC_LEFT_TITLE": "ടീം അംഗം പോയി",
     "NOTIF_CLINIC_LEFT_BODY": "{{name}} നിങ്ങളുടെ ക്ലിനിക്കിന്റെ ടീം വിട്ടു.",
     "NOTIF_CLINIC_INVITED_TITLE": "നിങ്ങൾക്ക് ഒരു ക്ലിനിക് ക്ഷണം ലഭിച്ചു",

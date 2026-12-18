@@ -16,6 +16,9 @@ import { userMessage } from '../utils/userMessage'
  *   vet   - the person signs in with their own password to join; nothing about them changes;
  *   other - the email belongs to another kind of account; nothing can change here, the screen says what to do instead.
  */
+// the wrong-account sentence shows only the start of the invited address, never the whole of it
+const maskEmail = (e: string) => e.replace(/^(.).*?(@.*)$/, (_m, a, b) => `${a}***${b}`)
+
 const AcceptInvite: React.FC = () => {
   const { t } = useTranslation()
 
@@ -193,7 +196,7 @@ const AcceptInvite: React.FC = () => {
             <button type="button" className="btn-primary si-216c99b7" disabled={submitting} onClick={acceptAsMe}>{submitting ? t('acceptInvite.joining') : t('acceptInvite.acceptAndJoin')}</button>
           )}
           {isAuthenticated && !mine && (
-            <p className="si-50edd4e9">{t('acceptInvite.wrongAccount', { current: user?.email, email: invite?.email })}</p>
+            <p className="si-50edd4e9">{t('acceptInvite.wrongAccount', { current: user?.email, email: maskEmail(String(invite?.email || '')) })}</p>
           )}
           <button type="button" className="btn-secondary si-216c99b7" disabled={submitting} onClick={decline}>{t('acceptInvite.decline')}</button>
         </div>

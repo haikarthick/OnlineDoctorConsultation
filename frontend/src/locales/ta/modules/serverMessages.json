@@ -715,6 +715,8 @@
     "NOTIF_CLINIC_DECLINED_BODY": "{{email}} {{clinic}} இல் {{position}} ஆக சேரும் அழைப்பை நிராகரித்தார்.",
     "NOTIF_CLINIC_ACCEPTED_TITLE": "அழைப்பு ஏற்கப்பட்டது",
     "NOTIF_CLINIC_ACCEPTED_BODY": "{{email}} அழைப்பை ஏற்று உங்கள் கிளினிக் குழுவில் {{position}} ஆக சேர்ந்தார்.",
+    "NOTIF_CLINIC_REMOVED_TITLE": "கிளினிக் குழுவிலிருந்து நீக்கப்பட்டது",
+    "NOTIF_CLINIC_REMOVED_BODY": "நீங்கள் இனி {{clinic}} குழுவில் இல்லை. உங்கள் சொந்த கணக்கும் பதிவுகளும் மாறவில்லை.",
     "NOTIF_CLINIC_LEFT_TITLE": "குழு உறுப்பினர் விலகினார்",
     "NOTIF_CLINIC_LEFT_BODY": "{{name}} உங்கள் கிளினிக் குழுவிலிருந்து விலகினார்.",
     "NOTIF_CLINIC_INVITED_TITLE": "உங்களுக்கு கிளினிக் அழைப்பு வந்துள்ளது",

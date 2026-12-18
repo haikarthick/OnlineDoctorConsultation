@@ -715,6 +715,8 @@
     "NOTIF_CLINIC_DECLINED_BODY": "{{email}} ಅವರು {{clinic}} ನಲ್ಲಿ {{position}} ಆಗಿ ಸೇರುವ ಆಹ್ವಾನವನ್ನು ನಿರಾಕರಿಸಿದ್ದಾರೆ.",
     "NOTIF_CLINIC_ACCEPTED_TITLE": "ಆಹ್ವಾನ ಒಪ್ಪಿಕೊಳ್ಳಲಾಗಿದೆ",
     "NOTIF_CLINIC_ACCEPTED_BODY": "{{email}} ಅವರು ಆಹ್ವಾನ ಒಪ್ಪಿಕೊಂಡು ನಿಮ್ಮ ಕ್ಲಿನಿಕ್ ತಂಡಕ್ಕೆ {{position}} ಆಗಿ ಸೇರಿದ್ದಾರೆ.",
+    "NOTIF_CLINIC_REMOVED_TITLE": "ಕ್ಲಿನಿಕ್ ತಂಡದಿಂದ ತೆಗೆಯಲಾಗಿದೆ",
+    "NOTIF_CLINIC_REMOVED_BODY": "ನೀವು ಇನ್ನು {{clinic}} ತಂಡದಲ್ಲಿ ಇಲ್ಲ. ನಿಮ್ಮ ಸ್ವಂತ ಖಾತೆ ಮತ್ತು ದಾಖಲೆಗಳು ಬದಲಾಗಿಲ್ಲ.",
     "NOTIF_CLINIC_LEFT_TITLE": "ತಂಡದ ಸದಸ್ಯರು ಬಿಟ್ಟರು",
     "NOTIF_CLINIC_LEFT_BODY": "{{name}} ಅವರು ನಿಮ್ಮ ಕ್ಲಿನಿಕ್ ತಂಡವನ್ನು ಬಿಟ್ಟಿದ್ದಾರೆ.",
     "NOTIF_CLINIC_INVITED_TITLE": "ನಿಮಗೆ ಕ್ಲಿನಿಕ್ ಆಹ್ವಾನ ಬಂದಿದೆ",

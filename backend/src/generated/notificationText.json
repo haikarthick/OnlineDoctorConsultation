@@ -82,7 +82,9 @@
     "NOTIF_CLINIC_INVITED_TITLE": "You are invited to a clinic",
     "NOTIF_CLINIC_INVITED_BODY": "{{clinic}} invited you to join its team as {{position}}. Open the link in the email to answer.",
     "NOTIF_CLINIC_JOINED_TITLE": "You joined a clinic",
-    "NOTIF_CLINIC_JOINED_BODY": "You joined {{clinic}} as {{position}}. You can leave it any time in Settings, Clinics I work at."
+    "NOTIF_CLINIC_JOINED_BODY": "You joined {{clinic}} as {{position}}. You can leave it any time in Settings, Clinics I work at.",
+    "NOTIF_CLINIC_REMOVED_TITLE": "Removed from a clinic team",
+    "NOTIF_CLINIC_REMOVED_BODY": "You are no longer on the team of {{clinic}}. Your own account and records are unchanged."
   },
   "hi": {
     "NOTIF_NUT_FLAG_ACT_TITLE": "भोजन चेतावनी: {{name}}",
@@ -167,7 +169,9 @@
     "NOTIF_CLINIC_INVITED_TITLE": "आपको एक क्लिनिक का आमंत्रण मिला है",
     "NOTIF_CLINIC_INVITED_BODY": "{{clinic}} ने आपको {{position}} के रूप में अपनी टीम में जुड़ने का आमंत्रण दिया है। जवाब देने के लिए ईमेल का लिंक खोलें।",
     "NOTIF_CLINIC_JOINED_TITLE": "आप एक क्लिनिक से जुड़ गए",
-    "NOTIF_CLINIC_JOINED_BODY": "आप {{clinic}} में {{position}} के रूप में जुड़ गए। आप कभी भी सेटिंग्स, मैं जहाँ काम करता हूँ वे क्लिनिक में इसे छोड़ सकते हैं।"
+    "NOTIF_CLINIC_JOINED_BODY": "आप {{clinic}} में {{position}} के रूप में जुड़ गए। आप कभी भी सेटिंग्स, मैं जहाँ काम करता हूँ वे क्लिनिक में इसे छोड़ सकते हैं।",
+    "NOTIF_CLINIC_REMOVED_TITLE": "क्लिनिक की टीम से हटाया गया",
+    "NOTIF_CLINIC_REMOVED_BODY": "आप अब {{clinic}} की टीम में नहीं हैं। आपका अपना खाता और रिकॉर्ड जैसे थे वैसे हैं।"
   },
   "kn": {
     "NOTIF_NUT_FLAG_ACT_TITLE": "ಆಹಾರ ಎಚ್ಚರಿಕೆ: {{name}}",
@@ -252,7 +256,9 @@
     "NOTIF_CLINIC_INVITED_TITLE": "ನಿಮಗೆ ಕ್ಲಿನಿಕ್ ಆಹ್ವಾನ ಬಂದಿದೆ",
     "NOTIF_CLINIC_INVITED_BODY": "{{clinic}} ನಿಮ್ಮನ್ನು {{position}} ಆಗಿ ತಮ್ಮ ತಂಡಕ್ಕೆ ಸೇರಲು ಆಹ್ವಾನಿಸಿದೆ. ಉತ್ತರಿಸಲು ಇಮೇಲ್‌ನ ಲಿಂಕ್ ತೆರೆಯಿರಿ.",
     "NOTIF_CLINIC_JOINED_TITLE": "ನೀವು ಕ್ಲಿನಿಕ್‌ಗೆ ಸೇರಿದ್ದೀರಿ",
-    "NOTIF_CLINIC_JOINED_BODY": "ನೀವು {{clinic}} ಗೆ {{position}} ಆಗಿ ಸೇರಿದ್ದೀರಿ. ಸೆಟ್ಟಿಂಗ್ಸ್, ನಾನು ಕೆಲಸ ಮಾಡುವ ಕ್ಲಿನಿಕ್‌ಗಳಲ್ಲಿ ಯಾವಾಗ ಬೇಕಾದರೂ ಬಿಡಬಹುದು."
+    "NOTIF_CLINIC_JOINED_BODY": "ನೀವು {{clinic}} ಗೆ {{position}} ಆಗಿ ಸೇರಿದ್ದೀರಿ. ಸೆಟ್ಟಿಂಗ್ಸ್, ನಾನು ಕೆಲಸ ಮಾಡುವ ಕ್ಲಿನಿಕ್‌ಗಳಲ್ಲಿ ಯಾವಾಗ ಬೇಕಾದರೂ ಬಿಡಬಹುದು.",
+    "NOTIF_CLINIC_REMOVED_TITLE": "ಕ್ಲಿನಿಕ್ ತಂಡದಿಂದ ತೆಗೆಯಲಾಗಿದೆ",
+    "NOTIF_CLINIC_REMOVED_BODY": "ನೀವು ಇನ್ನು {{clinic}} ತಂಡದಲ್ಲಿ ಇಲ್ಲ. ನಿಮ್ಮ ಸ್ವಂತ ಖಾತೆ ಮತ್ತು ದಾಖಲೆಗಳು ಬದಲಾಗಿಲ್ಲ."
   },
   "ml": {
     "NOTIF_NUT_FLAG_ACT_TITLE": "തീറ്റ മുന്നറിയിപ്പ്: {{name}}",
@@ -337,7 +343,9 @@
     "NOTIF_CLINIC_INVITED_TITLE": "നിങ്ങൾക്ക് ഒരു ക്ലിനിക് ക്ഷണം ലഭിച്ചു",
     "NOTIF_CLINIC_INVITED_BODY": "{{clinic}} നിങ്ങളെ {{position}} ആയി അതിന്റെ ടീമിൽ ചേരാൻ ക്ഷണിച്ചു. മറുപടി നൽകാൻ ഇമെയിലിലെ ലിങ്ക് തുറക്കുക.",
     "NOTIF_CLINIC_JOINED_TITLE": "നിങ്ങൾ ഒരു ക്ലിനിക്കിൽ ചേർന്നു",
-    "NOTIF_CLINIC_JOINED_BODY": "നിങ്ങൾ {{clinic}}-ൽ {{position}} ആയി ചേർന്നു. ക്രമീകരണങ്ങൾ, ഞാൻ ജോലി ചെയ്യുന്ന ക്ലിനിക്കുകൾ എന്നതിൽ എപ്പോൾ വേണമെങ്കിലും വിടാം."
+    "NOTIF_CLINIC_JOINED_BODY": "നിങ്ങൾ {{clinic}}-ൽ {{position}} ആയി ചേർന്നു. ക്രമീകരണങ്ങൾ, ഞാൻ ജോലി ചെയ്യുന്ന ക്ലിനിക്കുകൾ എന്നതിൽ എപ്പോൾ വേണമെങ്കിലും വിടാം.",
+    "NOTIF_CLINIC_REMOVED_TITLE": "ക്ലിനിക് ടീമിൽ നിന്ന് നീക്കി",
+    "NOTIF_CLINIC_REMOVED_BODY": "നിങ്ങൾ ഇനി {{clinic}}-ന്റെ ടീമിൽ ഇല്ല. നിങ്ങളുടെ സ്വന്തം അക്കൗണ്ടും രേഖകളും മാറിയിട്ടില്ല."
   },
   "ta": {
     "NOTIF_NUT_FLAG_ACT_TITLE": "உணவு எச்சரிக்கை: {{name}}",
@@ -422,7 +430,9 @@
     "NOTIF_CLINIC_INVITED_TITLE": "உங்களுக்கு கிளினிக் அழைப்பு வந்துள்ளது",
     "NOTIF_CLINIC_INVITED_BODY": "{{clinic}} உங்களை {{position}} ஆக தன் குழுவில் சேர அழைத்துள்ளது. பதிலளிக்க மின்னஞ்சலில் உள்ள இணைப்பைத் திறக்கவும்.",
     "NOTIF_CLINIC_JOINED_TITLE": "நீங்கள் ஒரு கிளினிக்கில் சேர்ந்தீர்கள்",
-    "NOTIF_CLINIC_JOINED_BODY": "நீங்கள் {{clinic}} இல் {{position}} ஆக சேர்ந்தீர்கள். அமைப்புகள், நான் பணிபுரியும் கிளினிக்குகள் என்பதில் எப்போது வேண்டுமானாலும் விலகலாம்."
+    "NOTIF_CLINIC_JOINED_BODY": "நீங்கள் {{clinic}} இல் {{position}} ஆக சேர்ந்தீர்கள். அமைப்புகள், நான் பணிபுரியும் கிளினிக்குகள் என்பதில் எப்போது வேண்டுமானாலும் விலகலாம்.",
+    "NOTIF_CLINIC_REMOVED_TITLE": "கிளினிக் குழுவிலிருந்து நீக்கப்பட்டது",
+    "NOTIF_CLINIC_REMOVED_BODY": "நீங்கள் இனி {{clinic}} குழுவில் இல்லை. உங்கள் சொந்த கணக்கும் பதிவுகளும் மாறவில்லை."
   },
   "te": {
     "NOTIF_NUT_FLAG_ACT_TITLE": "ఆహార హెచ్చరిక: {{name}}",
@@ -507,6 +517,8 @@
     "NOTIF_CLINIC_INVITED_TITLE": "మీకు క్లినిక్ ఆహ్వానం వచ్చింది",
     "NOTIF_CLINIC_INVITED_BODY": "{{clinic}} మిమ్మల్ని {{position}} గా తన బృందంలో చేరమని ఆహ్వానించింది. సమాధానం ఇవ్వడానికి ఇమెయిల్‌లోని లింక్ తెరవండి.",
     "NOTIF_CLINIC_JOINED_TITLE": "మీరు ఒక క్లినిక్‌లో చేరారు",
-    "NOTIF_CLINIC_JOINED_BODY": "మీరు {{clinic}} లో {{position}} గా చేరారు. సెట్టింగ్స్, నేను పనిచేసే క్లినిక్‌లు లో ఎప్పుడైనా వదిలివేయవచ్చు."
+    "NOTIF_CLINIC_JOINED_BODY": "మీరు {{clinic}} లో {{position}} గా చేరారు. సెట్టింగ్స్, నేను పనిచేసే క్లినిక్‌లు లో ఎప్పుడైనా వదిలివేయవచ్చు.",
+    "NOTIF_CLINIC_REMOVED_TITLE": "క్లినిక్ బృందం నుండి తొలగించబడ్డారు",
+    "NOTIF_CLINIC_REMOVED_BODY": "మీరు ఇకపై {{clinic}} బృందంలో లేరు. మీ సొంత ఖాతా మరియు రికార్డులు మారలేదు."
   }
 }

@@ -8708,6 +8708,11 @@ async function http(method, url, body, token, extra) {
               `VPR-211: leaving the clinic: ${brief(left)} again ${brief(leftAgain)} owner ${brief(ownerLeave)} queue ${afterQ.status} rows ${JSON.stringify(kept)}`);
             const keptMine = rows(`SELECT COUNT(*) AS n, COUNT(*) FILTER (WHERE is_active) AS a FROM ${S}.staff_positions WHERE hospital_id = '${H}' AND user_id = '${mine.id}'`)[0];
             check(Number(keptMine?.n) === 1 && Number(keptMine?.a) === 0, `VPR-211: removing staff closes the row and keeps the history: ${JSON.stringify(keptMine)}`);
+            const removedNote = Number(rows(`SELECT COUNT(*) AS n FROM ${S}.notifications WHERE user_id = '${mine.id}' AND title = 'Removed from a clinic team' AND metadata->'i18n'->'body'->>'code' = 'NOTIF_CLINIC_REMOVED_BODY'`)[0]?.n);
+            const posCheck = await http('POST', `${apiBase}/vet-hospitals/${H}/invites`, { email: `x.${stamp}@example.com`, staffPosition: 'nurse' }, ownerVet.token);
+            let dbRefused = false;
+            try { sql(`UPDATE hospital_invites SET staff_position = 'wizard' WHERE id = '${posCheck.json?.data?.id}';`); } catch { dbRefused = true; }
+            check(removedNote >= 1 && posCheck.status === 201 && dbRefused, `VPR-211/206: the removed person is told (${removedNote}); the database refuses a position outside the list (${dbRefused})`);
             sql(`UPDATE hospital_invites SET status = 'revoked' WHERE lower(email) = lower('${wrong.email}');`);
             const takenEmail = await http('POST', `${apiBase}/vet-hospitals/${H}/invites`, { email: wrong.email, staffPosition: 'technician' }, ownerVet.token);
             const takenAcc = await http('POST', `${apiBase}/vet-hospitals/invites/accept`, { token: tokenOf(wrong.email), password: 'Password1', firstName: 'X', acceptTerms: true });

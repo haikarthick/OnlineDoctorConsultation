@@ -9016,3 +9016,8 @@ ALTER TABLE hospital_invites ADD CONSTRAINT hospital_invites_status_check CHECK 
 ALTER TABLE hospital_invites ADD COLUMN IF NOT EXISTS last_sent_at TIMESTAMPTZ;
 ALTER TABLE hospital_invites ADD COLUMN IF NOT EXISTS send_count INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE hospital_invites ADD COLUMN IF NOT EXISTS email_status VARCHAR(20);
+
+-- 111: an invitation's position is one of the positions a team row can hold (VPR-206), enforced by the database too.
+ALTER TABLE hospital_invites DROP CONSTRAINT IF EXISTS hospital_invites_staff_position_check;
+ALTER TABLE hospital_invites ADD CONSTRAINT hospital_invites_staff_position_check CHECK (staff_position IN
+  ('veterinarian','surgeon','nurse','technician','receptionist','intern','radiologist','lab_tech','anesthesiologist','pharmacist','admin_staff'));

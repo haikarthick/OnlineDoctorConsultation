@@ -338,6 +338,8 @@ export class VetHospitalService {
         ALTER TABLE hospital_invites ADD COLUMN IF NOT EXISTS last_sent_at TIMESTAMPTZ;
         ALTER TABLE hospital_invites ADD COLUMN IF NOT EXISTS send_count INTEGER NOT NULL DEFAULT 0;
         ALTER TABLE hospital_invites ADD COLUMN IF NOT EXISTS email_status VARCHAR(20);
+        ALTER TABLE hospital_invites DROP CONSTRAINT IF EXISTS hospital_invites_staff_position_check;
+        ALTER TABLE hospital_invites ADD CONSTRAINT hospital_invites_staff_position_check CHECK (staff_position IN ('veterinarian','surgeon','nurse','technician','receptionist','intern','radiologist','lab_tech','anesthesiologist','pharmacist','admin_staff'));
         ALTER TABLE hospital_invites DROP CONSTRAINT IF EXISTS hospital_invites_status_check;
         ALTER TABLE hospital_invites ADD CONSTRAINT hospital_invites_status_check CHECK (status IN ('pending','accepted','expired','revoked','declined'));
       `);
@@ -1093,7 +1095,7 @@ export class VetHospitalService {
   }
 
   /** Tell a person something happened to the clinic team, in their own language (best effort; never blocks the action). */
-  private async tellPerson(userId: string, titleEn: string, messageEn: string, code: [string, string], params: Record<string, string>, hospitalId: string, email = true): Promise<void> {
+  async tellPerson(userId: string, titleEn: string, messageEn: string, code: [string, string], params: Record<string, string>, hospitalId: string, email = true): Promise<void> {
     try {
       const NotificationService = (await import('./NotificationService')).default;
       await NotificationService.createNotification(userId, 'system', titleEn, messageEn, 'in_app', {

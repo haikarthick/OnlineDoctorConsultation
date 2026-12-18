@@ -715,6 +715,8 @@
     "NOTIF_CLINIC_DECLINED_BODY": "{{email}} {{clinic}} లో {{position}} గా చేరే ఆహ్వానాన్ని తిరస్కరించారు.",
     "NOTIF_CLINIC_ACCEPTED_TITLE": "ఆహ్వానం అంగీకరించబడింది",
     "NOTIF_CLINIC_ACCEPTED_BODY": "{{email}} ఆహ్వానాన్ని అంగీకరించి మీ క్లినిక్ బృందంలో {{position}} గా చేరారు.",
+    "NOTIF_CLINIC_REMOVED_TITLE": "క్లినిక్ బృందం నుండి తొలగించబడ్డారు",
+    "NOTIF_CLINIC_REMOVED_BODY": "మీరు ఇకపై {{clinic}} బృందంలో లేరు. మీ సొంత ఖాతా మరియు రికార్డులు మారలేదు.",
     "NOTIF_CLINIC_LEFT_TITLE": "బృంద సభ్యుడు వెళ్లిపోయారు",
     "NOTIF_CLINIC_LEFT_BODY": "{{name}} మీ క్లినిక్ బృందాన్ని వదిలారు.",
     "NOTIF_CLINIC_INVITED_TITLE": "మీకు క్లినిక్ ఆహ్వానం వచ్చింది",

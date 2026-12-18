@@ -173,9 +173,19 @@ class StaffWorkflowService {
         WHERE sp.id = $1 AND h.branch_network_id IS NULL AND h.is_network_branch IS NOT TRUE
           AND NOT EXISTS (SELECT 1 FROM hospital_network_hospitals j WHERE j.hospital_id = h.id AND j.is_active = true)`, [id]);
     const gone = standalone.rows.length
-      ? await database.query('UPDATE staff_positions SET is_active = false, updated_at = NOW() WHERE id = $1 RETURNING user_id', [id])
-      : await database.query('DELETE FROM staff_positions WHERE id = $1 RETURNING user_id', [id]);
+      ? await database.query('UPDATE staff_positions SET is_active = false, updated_at = NOW() WHERE id = $1 RETURNING user_id, hospital_id', [id])
+      : await database.query('DELETE FROM staff_positions WHERE id = $1 RETURNING user_id, hospital_id', [id]);
     if (gone.rows[0]) await (await import('./ClinicTeamService')).default.syncRole(gone.rows[0].user_id);
+    // at a clinic that runs on its own the person is told they are no longer on the team (VPR-211)
+    if (gone.rows[0] && standalone.rows.length) {
+      try {
+        const h = await database.query('SELECT name FROM vet_hospitals WHERE id = $1', [gone.rows[0].hospital_id]);
+        const VetHospitalService = (await import('./VetHospitalService')).default;
+        const clinic = h.rows[0]?.name || 'the clinic';
+        await VetHospitalService.tellPerson(gone.rows[0].user_id, 'Removed from a clinic team', `You are no longer on the team of ${clinic}. Your own account and records are unchanged.`,
+          ['NOTIF_CLINIC_REMOVED_TITLE', 'NOTIF_CLINIC_REMOVED_BODY'], { clinic }, gone.rows[0].hospital_id, false);
+      } catch { /* the notice is best effort */ }
+    }
   }
 
   // ═══════════════════ APPOINTMENT QUEUE ═══════════════════

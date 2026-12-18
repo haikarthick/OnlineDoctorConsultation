@@ -715,6 +715,8 @@
     "NOTIF_CLINIC_DECLINED_BODY": "{{email}} ने {{clinic}} में {{position}} के रूप में जुड़ने का आमंत्रण अस्वीकार कर दिया।",
     "NOTIF_CLINIC_ACCEPTED_TITLE": "आमंत्रण स्वीकार किया गया",
     "NOTIF_CLINIC_ACCEPTED_BODY": "{{email}} ने आमंत्रण स्वीकार किया और आपके क्लिनिक की टीम में {{position}} के रूप में जुड़ गए।",
+    "NOTIF_CLINIC_REMOVED_TITLE": "क्लिनिक की टीम से हटाया गया",
+    "NOTIF_CLINIC_REMOVED_BODY": "आप अब {{clinic}} की टीम में नहीं हैं। आपका अपना खाता और रिकॉर्ड जैसे थे वैसे हैं।",
     "NOTIF_CLINIC_LEFT_TITLE": "टीम सदस्य ने छोड़ दिया",
     "NOTIF_CLINIC_LEFT_BODY": "{{name}} ने आपके क्लिनिक की टीम छोड़ दी।",
     "NOTIF_CLINIC_INVITED_TITLE": "आपको एक क्लिनिक का आमंत्रण मिला है",
