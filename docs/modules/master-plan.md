@@ -157,3 +157,5 @@ Every screen and journey works without these. Reopen one only on the owner's wor
 - 2026-12-17: reminders CI green and deployed; VPR-022 name and address done (migration 106). Next: VPR-030, 034-036, 038.
 - 2026-12-17: VPR-030 "Who can see this animal" built. Next: VPR-034-036 practice invites and roles, 038, then independent audit of 095/096/022/030.
 - 2026-12-17: independent audit of reminders, clinic record and access view: fixes in (migration 107). Next: VPR-034-036 practice invites and roles.
+- 2026-12-17: third audit (clinic staff, walk-in) fixes pushed (89909ce8, CI green): body clinic id override, owner-only doctor management, referral status, private network animals.
+- 2026-12-18: VPR-023 one place for hours: the vet profile shows the booking schedule; typed hours fields removed. Next: CI and audit of VPR-023, then 057/095/096 rest; VPR-034/036 receptionist invite waits for the owner on existing accounts.

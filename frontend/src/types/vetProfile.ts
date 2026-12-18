@@ -22,9 +22,7 @@ export interface VetProfile {
   clinicName?: string
   clinicAddress?: string
   profileImage?: string
-  availableDays?: string
-  availableHoursStart?: string
-  availableHoursEnd?: string
+  weeklyHours?: { day: string; start: string; end: string }[]
   createdAt: string
   updatedAt: string
   // joined user fields for display

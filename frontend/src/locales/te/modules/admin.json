@@ -326,7 +326,8 @@
       "hoursStart": "ప్రారంభ సమయం",
       "hoursEnd": "ముగింపు సమయం",
       "availableForConsultations": "సంప్రదింపులకు అందుబాటులో",
-      "acceptEmergency": "అత్యవసర కేసులు అంగీకరించు"
+      "acceptEmergency": "అత్యవసర కేసులు అంగీకరించు",
+      "hoursInSchedule": "ప్రజలు మిమ్మల్ని బుక్ చేయగల రోజులు, సమయాలను \"నా షెడ్యూల్\"లో సెట్ చేయండి"
     },
     "privacy": {
       "title": "🔐 గోప్యత & డేటా",

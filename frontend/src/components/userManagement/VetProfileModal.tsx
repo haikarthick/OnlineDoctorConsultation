@@ -77,20 +77,6 @@ const VetProfileModal: React.FC<VetProfileModalProps> = ({
                   <input className="form-input" name="clinicAddress" value={vetForm.clinicAddress} onChange={onFormChange} />
                 </div>
               </div>
-              <div className="form-group">
-                  <label className="form-label">{t('userManagement.availableDays')}</label>
-                <input className="form-input" name="availableDays" value={vetForm.availableDays} onChange={onFormChange} placeholder="Mon-Fri" />
-              </div>
-              <div className="si-fbb64b4e">
-                <div className="form-group">
-                  <label className="form-label">{t('userManagement.hoursStart')}</label>
-                  <input className="form-input" type="time" name="availableHoursStart" value={vetForm.availableHoursStart} onChange={onFormChange} />
-                </div>
-                <div className="form-group">
-                  <label className="form-label">{t('userManagement.hoursEnd')}</label>
-                  <input className="form-input" type="time" name="availableHoursEnd" value={vetForm.availableHoursEnd} onChange={onFormChange} />
-                </div>
-              </div>
               <div className="si-a65a6462">
                 <label className="si-0c7e7279">
                   <input type="checkbox" name="isAvailable" checked={vetForm.isAvailable} onChange={onFormChange} />

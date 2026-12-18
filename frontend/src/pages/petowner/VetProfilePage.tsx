@@ -79,10 +79,9 @@ const VetProfilePage: React.FC<VetProfilePageProps> = ({ onNavigate }) => {
     </span>
   )
 
-  const formatDays = (days?: string) => {
-    if (!days) return t('vetProfile.notSpecified')
-    return days.split(',').map(d => d.trim()).join(', ')
-  }
+  // the weekday's name in the reader's language (1 January 2024 was a Monday)
+  const WEEK = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
+  const dayName = (day: string) => new Intl.DateTimeFormat(appLocale(), { weekday: 'long' }).format(new Date(2024, 0, 1 + WEEK.indexOf(day)))
 
   if (loading) {
     return (
@@ -228,10 +227,10 @@ const VetProfilePage: React.FC<VetProfilePageProps> = ({ onNavigate }) => {
             {vet.licenseNumber && (
               <div><span className="si-23033f05">{t('vetProfile.license')}:</span> <strong className="si-d70e5ad0">{vet.licenseNumber}</strong></div>
             )}
-            <div><span className="si-23033f05">{t('vetProfile.availableDays')}:</span> <strong>{formatDays(vet.availableDays)}</strong></div>
-            {vet.availableHoursStart && vet.availableHoursEnd && (
-              <div><span className="si-23033f05">{t('vetProfile.hours')}:</span> <strong>{vet.availableHoursStart} - {vet.availableHoursEnd}</strong></div>
-            )}
+            <div><span className="si-23033f05">{t('vetProfile.hours')}:</span> {!vet.weeklyHours?.length && <strong>{t('vetProfile.notSpecified')}</strong>}</div>
+            {(vet.weeklyHours || []).map(h => (
+              <div key={h.day}><span className="si-23033f05">{dayName(h.day)}:</span> <strong>{h.start} - {h.end}</strong></div>
+            ))}
           </div>
 
           <h3 className="si-ac6bd8ad">🌐 {t('vetProfile.languages')}</h3>

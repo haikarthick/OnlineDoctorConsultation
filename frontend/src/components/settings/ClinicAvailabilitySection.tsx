@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import React from 'react'
 import { useTranslation } from 'react-i18next'
 import { VetFormState } from './settingsShared'
@@ -28,21 +29,8 @@ const ClinicAvailabilitySection: React.FC<ClinicAvailabilitySectionProps> = ({
           <input type="text" name="clinicAddress" value={vetForm.clinicAddress} onChange={onVetChange}
             placeholder={t('settings.clinic.addressPlaceholder')} />
         </div>
-        <div className="form-group">
-          <label>{t('settings.clinic.availableDays')}</label>
-          <input type="text" name="availableDays" value={vetForm.availableDays} onChange={onVetChange}
-            placeholder={t('settings.clinic.availableDaysPlaceholder')} />
-        </div>
-        <div className="si-f23844fb">
-          <div className="form-group">
-            <label>{t('settings.clinic.hoursStart')}</label>
-            <input type="time" name="availableHoursStart" value={vetForm.availableHoursStart} onChange={onVetChange} />
-          </div>
-          <div className="form-group">
-            <label>{t('settings.clinic.hoursEnd')}</label>
-            <input type="time" name="availableHoursEnd" value={vetForm.availableHoursEnd} onChange={onVetChange} />
-          </div>
-        </div>
+        {/* Hours live in one place: the schedule that booking uses. */}
+        <p><Link to="/doctor/manage-schedule">{t('settings.clinic.hoursInSchedule')}</Link></p>
         <div className="si-be731a69">
           <label className="si-0c7e7279">
             <input type="checkbox" name="isAvailable" checked={vetForm.isAvailable} onChange={onVetChange} />

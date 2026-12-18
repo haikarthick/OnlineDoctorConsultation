@@ -326,7 +326,8 @@
       "hoursStart": "Hours Start",
       "hoursEnd": "Hours End",
       "availableForConsultations": "Available for Consultations",
-      "acceptEmergency": "Accept Emergency Cases"
+      "acceptEmergency": "Accept Emergency Cases",
+      "hoursInSchedule": "Set the days and hours people can book you in My Schedule"
     },
     "privacy": {
       "title": "🔐 Privacy & Data",

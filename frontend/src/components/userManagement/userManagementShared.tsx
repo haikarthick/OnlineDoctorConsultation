@@ -37,9 +37,6 @@ export interface VetProfileData {
   clinicAddress: string
   licenseNumber: string
   yearsOfExperience: string
-  availableDays: string
-  availableHoursStart: string
-  availableHoursEnd: string
   isAvailable: boolean
   acceptsEmergency: boolean
   profileImage: string
@@ -48,7 +45,7 @@ export interface VetProfileData {
 export const EMPTY_VET_FORM: VetProfileData = {
   consultationFee: '', bio: '', specializations: '', qualifications: '', languages: '',
   clinicName: '', clinicAddress: '', licenseNumber: '', yearsOfExperience: '',
-  availableDays: '', availableHoursStart: '', availableHoursEnd: '',
+  
   isAvailable: true, acceptsEmergency: false, profileImage: '',
 }
 

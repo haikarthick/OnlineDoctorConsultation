@@ -326,7 +326,8 @@
       "hoursStart": "शुरुआत का समय",
       "hoursEnd": "समाप्ति का समय",
       "availableForConsultations": "परामर्श के लिए उपलब्ध",
-      "acceptEmergency": "आपातकालीन मामले स्वीकार करें"
+      "acceptEmergency": "आपातकालीन मामले स्वीकार करें",
+      "hoursInSchedule": "लोग आपको किन दिनों और समय पर बुक कर सकते हैं, \"मेरा शेड्यूल\" में तय करें"
     },
     "privacy": {
       "title": "🔐 गोपनीयता और डेटा",

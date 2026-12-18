@@ -8,9 +8,6 @@ export interface VetFormState {
   clinicAddress: string
   licenseNumber: string
   yearsOfExperience: string
-  availableDays: string
-  availableHoursStart: string
-  availableHoursEnd: string
   isAvailable: boolean
   acceptsEmergency: boolean
   profileImage: string

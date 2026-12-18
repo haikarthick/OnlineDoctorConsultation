@@ -17,9 +17,6 @@ export interface VetProfile {
   isVerified: boolean;
   isAvailable: boolean;
   acceptsEmergency: boolean;
-  availableDays: string;
-  availableHoursStart: string;
-  availableHoursEnd: string;
   languages: string[];
   rating: number;
   totalReviews: number;
@@ -45,9 +42,6 @@ export interface VetProfileCreateDTO {
   currency?: string;
   isAvailable?: boolean;
   acceptsEmergency?: boolean;
-  availableDays?: string;
-  availableHoursStart?: string;
-  availableHoursEnd?: string;
   languages?: string[];
 }
 
@@ -72,9 +66,9 @@ export class VetProfileService {
                vp.is_verified as "isVerified", vp.is_available as "isAvailable",
                vp.license_council as "licenseCouncil", vp.license_checked_at as "licenseCheckedAt",
                vp.accepts_emergency as "acceptsEmergency",
-               vp.available_days as "availableDays",
-               vp.available_hours_start as "availableHoursStart",
-               vp.available_hours_end as "availableHoursEnd",
+               (SELECT COALESCE(json_agg(json_build_object('day', s.day_of_week, 'start', s.start_time, 'end', s.end_time)
+                 ORDER BY array_position(ARRAY['monday','tuesday','wednesday','thursday','friday','saturday','sunday']::text[], s.day_of_week::text)), '[]'::json)
+                  FROM vet_schedules s WHERE s.veterinarian_id = vp.user_id AND s.is_active = true) as "weeklyHours",
                vp.languages, vp.rating, vp.total_reviews as "totalReviews",
                vp.total_consultations as "totalConsultations",
                vp.emergency_consultation_fee as "emergencyConsultationFee", vp.gstin,
@@ -121,9 +115,9 @@ export class VetProfileService {
                vp.consultation_fee as "consultationFee",
                vp.currency, vp.is_verified as "isVerified",
                vp.is_available as "isAvailable", vp.accepts_emergency as "acceptsEmergency",
-               vp.available_days as "availableDays",
-               vp.available_hours_start as "availableHoursStart",
-               vp.available_hours_end as "availableHoursEnd",
+               (SELECT COALESCE(json_agg(json_build_object('day', s.day_of_week, 'start', s.start_time, 'end', s.end_time)
+                 ORDER BY array_position(ARRAY['monday','tuesday','wednesday','thursday','friday','saturday','sunday']::text[], s.day_of_week::text)), '[]'::json)
+                  FROM vet_schedules s WHERE s.veterinarian_id = vp.user_id AND s.is_active = true) as "weeklyHours",
                vp.languages, vp.rating, vp.total_reviews as "totalReviews",
                vp.total_consultations as "totalConsultations",
                COALESCE(vp.certificate_types, '{}') as "certificateTypes",
@@ -260,8 +254,7 @@ export class VetProfileService {
         bio: 'bio', clinicName: 'clinic_name', clinicAddress: 'clinic_address',
         consultationFee: 'consultation_fee', currency: 'currency',
         isAvailable: 'is_available', acceptsEmergency: 'accepts_emergency',
-        availableDays: 'available_days', availableHoursStart: 'available_hours_start',
-        availableHoursEnd: 'available_hours_end', languages: 'languages',
+        languages: 'languages',
         profileImage: 'profile_image', certificateTypes: 'certificate_types',
         emergencyConsultationFee: 'emergency_consultation_fee', gstin: 'gstin',
         payoutAccountName: 'payout_account_name', payoutAccountNumber: 'payout_account_number',
@@ -291,9 +284,6 @@ export class VetProfileService {
                   rating, total_reviews as "totalReviews",
                   total_consultations as "totalConsultations",
                   profile_image as "profileImage", languages,
-                  available_days as "availableDays",
-                  available_hours_start as "availableHoursStart",
-                  available_hours_end as "availableHoursEnd",
                   COALESCE(certificate_types, '{}') as "certificateTypes",
                   emergency_consultation_fee as "emergencyConsultationFee", gstin,
                   payout_account_name as "payoutAccountName",

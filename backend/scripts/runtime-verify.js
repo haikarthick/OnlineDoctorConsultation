@@ -8512,6 +8512,13 @@ async function http(method, url, body, token, extra) {
             const crown = await http('POST', `${apiBase}/vet-hospitals/${H}/doctors`, { doctorId: otherVet.id, hospitalRole: 'owner' }, ownerVet.token);
             check(crown.json?.error?.code === 'HSP_OWNER_ROLE_FIXED', `H15: a second owner was made: ${brief(crown)}`);
           }
+          // VPR-023: the hours an owner sees are the hours that can be booked
+          {
+            sql(`INSERT INTO vet_schedules (veterinarian_id, day_of_week, start_time, end_time) VALUES ('${ownerVet.id}', 'tuesday', '09:15', '13:45') ON CONFLICT (veterinarian_id, day_of_week) DO UPDATE SET start_time = '09:15', end_time = '13:45', is_active = true;`);
+            const shown = await http('GET', `${apiBase}/vet-profiles/${ownerVet.id}`, null, petOwner.token);
+            const tue = (shown.json?.data?.weeklyHours || []).find(h => h.day === 'tuesday');
+            check(shown.status === 200 && tue?.start === '09:15' && tue?.end === '13:45', `VPR-023: hours on the profile: ${brief(shown)}`);
+          }
           // VPR-030: the owner sees who can open the animal, ends a clinic visit early, and a stranger learns nothing
           {
             const own = await http('POST', `${apiBase}/animals`, { name: `VprySee${stamp}`, species: 'Dog', gender: 'female' }, petOwner.token);
