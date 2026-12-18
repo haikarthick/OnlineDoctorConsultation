@@ -710,6 +710,7 @@
     "HSP_LEAVE_OWNER": "You own this clinic, so you cannot leave it. Ask the platform team if you want to close or hand over the clinic.",
     "HSP_LEAVE_NETWORK": "This hospital is part of a network, so its team is changed from the network's own team settings. Nothing was changed.",
     "HSP_STAFF_USE_INVITE": "A person joins this clinic's team by accepting an invitation, so nobody was added. Send an invitation to their email address from Team.",
+    "HSP_INVITE_OWN_EMAIL": "That is the email address of the clinic owner, who is already on the team, so no invitation was sent. Invite the other person's email address instead.",
     "HSP_LEAVE_NONE": "You are not on the team of this clinic, so nothing was changed."
   }
 }

@@ -8515,6 +8515,11 @@ async function http(method, url, body, token, extra) {
             const mine = await rx(ownerVet.token);
             check(wk.status === 200 && JSON.stringify(patients.json).includes(aid) && !!family && !family.email && theirs.status === 200 && theirs.json?.data?.total === 1, `VPR-205: patients/picker/owner list: ${patients.status} family ${JSON.stringify(family)} ${brief(theirs)}`);
             check(mine.status < 300 && other.status === 403, `VPR-205: prescription by the clinic vet ${brief(mine)}; by another vet ${brief(other)}`);
+            // the next-visit date asked in the writer is kept for a walk-in too (no consultation carries it), where reminders read it
+            const nextDay = rows(`SELECT (CURRENT_DATE + 14)::text AS d`)[0]?.d;
+            const rxNext = await http('POST', `${apiBase}/prescriptions`, { animalId: aid, medications: [{ name: 'Test', dosage: '1', frequency: 'daily', duration: '3 days' }], instructions: 'x', followUpDate: nextDay }, ownerVet.token);
+            const kept = rows(`SELECT follow_up_date::text AS d FROM ${S}.medical_records WHERE animal_id = '${aid}' AND record_type = 'follow_up'`);
+            check(rxNext.status < 300 && kept.length === 1 && kept[0].d === nextDay, `VPR-205: the next-visit date of a walk-in prescription: ${brief(rxNext)}, kept ${JSON.stringify(kept)}`);
             // the second writer: a medical record on the walk-in (the clinic's vet writes it, another vet is refused and nothing is saved)
             const recBody = { animalId: aid, recordType: 'diagnosis', title: `VpryRec${stamp}`, content: 'seen at the clinic' };
             const recOther = await http('POST', `${apiBase}/medical-records`, recBody, otherVet.token);
@@ -8623,6 +8628,56 @@ async function http(method, url, body, token, extra) {
             const fl = await http('POST', `${apiBase}/auth/login`, { email: freshEmail, password: 'Password1' });
             const fq = await http('GET', `${apiBase}/hospitals/${H}/queue`, null, fl.json?.data?.token);
             check(fprev.json?.data?.account_kind === 'none' && noTerms.json?.error?.code === 'HSP_INVITE_TERMS' && made.status === 200 && fl.json?.data?.user?.role === 'hospital_staff' && fq.status === 200, `VPR-209: a new staff account from the invitation: preview ${brief(fprev)}, no terms ${brief(noTerms)}, created ${brief(made)}, queue ${fq.status}`);
+            // VPR-206/212/213/214/217: the other answers an invitation can get - declined, expired, revoked, a bad position, the
+            // owner's own address, a paused account, an address typed in capitals - each ends in words and writes nothing
+            {
+              const tokOf = (email) => rows(`SELECT invite_token FROM ${S}.hospital_invites WHERE lower(email) = lower('${email}') ORDER BY created_at DESC LIMIT 1`)[0]?.invite_token;
+              const stOf = (t) => rows(`SELECT status FROM ${S}.hospital_invites WHERE invite_token = '${t}'`)[0]?.status;
+              const teamRows = (uid) => Number(rows(`SELECT COUNT(*) AS n FROM ${S}.staff_positions WHERE hospital_id = '${H}' AND user_id = '${uid}' AND is_active`)[0]?.n);
+              const farmer = await signUp('invfarmer', 'farmer');
+              // declined: works from the link alone, the owner is told, nothing joins, a second answer is refused
+              await http('POST', `${apiBase}/vet-hospitals/${H}/invites`, { email: farmer.email, staffPosition: 'technician' }, ownerVet.token);
+              const dTok = tokOf(farmer.email);
+              const declined = await http('POST', `${apiBase}/vet-hospitals/invites/decline`, { token: dTok });
+              const declinedAgain = await http('POST', `${apiBase}/vet-hospitals/invites/decline`, { token: dTok });
+              const acceptAfter = await http('POST', `${apiBase}/vet-hospitals/invites/accept-as-me`, { token: dTok }, farmer.token);
+              const told = Number(rows(`SELECT COUNT(*) AS n FROM ${S}.notifications WHERE user_id = '${ownerVet.id}' AND title = 'Invitation declined'`)[0]?.n);
+              check(declined.status === 200 && stOf(dTok) === 'declined' && !!rows(`SELECT 1 FROM ${S}.hospital_invites WHERE invite_token = '${dTok}' AND decided_at IS NOT NULL`).length
+                && declinedAgain.json?.error?.code === 'HSP_INVITE_USED' && acceptAfter.json?.error?.code === 'HSP_INVITE_USED' && teamRows(farmer.id) === 0 && told >= 1,
+                `VPR-206: declining: ${brief(declined)}, again ${brief(declinedAgain)}, accept after ${brief(acceptAfter)}, owner told ${told}`);
+              // expired: the link says so, the status is closed, nothing joins; resend gives a fresh week and it works
+              await http('POST', `${apiBase}/vet-hospitals/${H}/invites`, { email: farmer.email.toUpperCase(), staffPosition: 'technician' }, ownerVet.token);
+              const xTok = tokOf(farmer.email);
+              const xId = rows(`SELECT id FROM ${S}.hospital_invites WHERE invite_token = '${xTok}'`)[0]?.id;
+              sql(`UPDATE hospital_invites SET expires_at = NOW() - INTERVAL '1 day' WHERE invite_token = '${xTok}';`);
+              const xPrev = await http('GET', `${apiBase}/vet-hospitals/invites/token/${xTok}`, null);
+              const xAcc = await http('POST', `${apiBase}/vet-hospitals/invites/accept-as-me`, { token: xTok }, farmer.token);
+              check(xPrev.json?.error?.code === 'HSP_INVITE_EXPIRED' && xAcc.status >= 400 && teamRows(farmer.id) === 0, `VPR-212: an expired invitation: preview ${brief(xPrev)}, accept ${brief(xAcc)}`);
+              // revoked by the owner: the link stops working
+              await http('POST', `${apiBase}/vet-hospitals/${H}/invites`, { email: farmer.email, staffPosition: 'technician' }, ownerVet.token);
+              const rTok = tokOf(farmer.email);
+              const rId = rows(`SELECT id FROM ${S}.hospital_invites WHERE invite_token = '${rTok}'`)[0]?.id;
+              const revoked = await http('DELETE', `${apiBase}/vet-hospitals/${H}/invites/${rId}`, null, ownerVet.token);
+              const rAcc = await http('POST', `${apiBase}/vet-hospitals/invites/accept-as-me`, { token: rTok }, farmer.token);
+              check(revoked.status < 300 && stOf(rTok) === 'revoked' && rAcc.json?.error?.code === 'HSP_INVITE_USED' && teamRows(farmer.id) === 0, `VPR-212: a revoked invitation: ${brief(revoked)}, accept ${brief(rAcc)}`);
+              // a bad position, and the owner's own address
+              const badPos = await http('POST', `${apiBase}/vet-hospitals/${H}/invites`, { email: `badpos.${stamp}@example.com`, staffPosition: 'wizard' }, ownerVet.token);
+              const ownEmail = rows(`SELECT email FROM ${S}.users WHERE id = '${ownerVet.id}'`)[0]?.email;
+              const own = await http('POST', `${apiBase}/vet-hospitals/${H}/invites`, { email: ownEmail.toUpperCase(), staffPosition: 'nurse' }, ownerVet.token);
+              check(badPos.json?.error?.code === 'HSP_INVITE_POSITION' && own.json?.error?.code === 'HSP_INVITE_OWN_EMAIL', `VPR-212: bad position ${brief(badPos)}, owner's own address ${brief(own)}`);
+              // a paused account cannot join; an address typed in capitals still matches the right account once it is active again
+              await http('POST', `${apiBase}/vet-hospitals/${H}/invites`, { email: farmer.email.toUpperCase(), staffPosition: 'technician' }, ownerVet.token);
+              const pTok = tokOf(farmer.email);
+              sql(`UPDATE users SET account_status = 'suspended' WHERE id = '${farmer.id}';`);
+              const paused = await http('POST', `${apiBase}/vet-hospitals/invites/accept-as-me`, { token: pTok }, farmer.token);
+              sql(`UPDATE users SET account_status = 'active' WHERE id = '${farmer.id}';`);
+              const pausedRows = teamRows(farmer.id);
+              const okFarmer = await http('POST', `${apiBase}/vet-hospitals/invites/accept-as-me`, { token: pTok }, farmer.token);
+              const farmerRole = rows(`SELECT role FROM ${S}.users WHERE id = '${farmer.id}'`)[0]?.role;
+              check([401, 403, 409].includes(paused.status) && pausedRows === 0 && okFarmer.status === 200 && teamRows(farmer.id) === 1 && farmerRole === 'farmer',
+                `VPR-214: a paused account: ${brief(paused)}, rows ${pausedRows}; after it is active again ${brief(okFarmer)}, role ${farmerRole}`);
+              sql(`UPDATE staff_positions SET is_active = false WHERE hospital_id = '${H}' AND user_id = '${farmer.id}';`);
+            }
             // leaving: the person closes their own team row; the owner cannot leave; nothing is deleted; a second leave is refused in words
             const ftoken = fl.json?.data?.token;
             const left = await http('POST', `${apiBase}/vet-hospitals/${H}/leave`, null, ftoken);

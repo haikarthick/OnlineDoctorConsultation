@@ -237,6 +237,14 @@ class VetHospitalController {
     res.json({ success: true, data: result });
   }
 
+  /** The invited person declines; the link in their email is the proof. */
+  async declineInvite(req: AuthRequest, res: Response): Promise<void> {
+    const { token } = req.body;
+    if (!token || typeof token !== 'string') throw new ValidationError('token is required', undefined, 'GEN_MISSING');
+    await VetHospitalService.declineInvite(token);
+    res.json({ success: true });
+  }
+
   async acceptInvite(req: AuthRequest, res: Response): Promise<void> {
     const { token, password, licenseNumber, acceptTerms } = req.body;
     if (!token || !password) throw new ValidationError('token and password are required', undefined, 'GEN_MISSING');

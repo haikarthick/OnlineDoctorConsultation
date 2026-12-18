@@ -47,6 +47,7 @@ router.get('/vet-hospitals/my', authMiddleware, asyncHandler((req: Request, res:
 router.get('/vet-hospitals/admin/stats', authMiddleware, asyncHandler((req: Request, res: Response) => VetHospitalController.getAdminStats(req, res)));
 // Doctor Invite public routes (must come before :id param)
 router.get('/vet-hospitals/invites/token/:token', asyncHandler((req: Request, res: Response) => VetHospitalController.getInviteByToken(req, res)));
+router.post('/vet-hospitals/invites/decline', asyncHandler((req: Request, res: Response) => VetHospitalController.declineInvite(req, res)));
 router.post('/vet-hospitals/invites/accept', asyncHandler((req: Request, res: Response) => VetHospitalController.acceptInvite(req, res)));
 router.post('/vet-hospitals/invites/accept-as-me', authMiddleware, asyncHandler((req: Request, res: Response) => VetHospitalController.acceptInviteAsMe(req, res)));
 router.get('/vet-hospitals/:id', authMiddleware, asyncHandler((req: Request, res: Response) => VetHospitalController.getHospital(req, res)));

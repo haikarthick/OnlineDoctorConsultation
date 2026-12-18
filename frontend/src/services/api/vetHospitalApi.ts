@@ -239,6 +239,11 @@ export const vetHospitalApi = {
     const res = await apiClient.post(`/vet-hospitals/invites/accept-as-me`, { token });
     return res.data.data;
   },
+
+  /** The invited person says no; the link is the proof, so no sign-in is needed. */
+  declineInvite: async (token: string): Promise<void> => {
+    await apiClient.post(`/vet-hospitals/invites/decline`, { token });
+  },
 };
 
 export default vetHospitalApi;

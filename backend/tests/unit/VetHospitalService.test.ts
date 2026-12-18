@@ -172,6 +172,7 @@ describe('VetHospitalService', () => {
     it('should create a doctor invite', async () => {
       const invite = { id: 'inv1', hospital_id: 'h1', email: 'doc@test.com' };
       (database.query as jest.Mock)
+        .mockResolvedValueOnce({ rows: [] })          // is it the owner's own address
         .mockResolvedValueOnce({ rows: [] })          // check existing invite
         .mockResolvedValueOnce({ rows: [] })          // check existing user
         .mockResolvedValueOnce({ rows: [invite] })    // INSERT invite

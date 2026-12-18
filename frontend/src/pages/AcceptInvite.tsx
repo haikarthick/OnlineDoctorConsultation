@@ -33,6 +33,7 @@ const AcceptInvite: React.FC = () => {
   const [licenseNumber, setLicenseNumber] = useState('')
   const [person, setPerson] = useState({ firstName: '', lastName: '', phone: '' })
   const [joinedAsMe, setJoinedAsMe] = useState(false)
+  const [declined, setDeclined] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [success, setSuccess] = useState<null | { created: boolean; accountStatus: string }>(null)
 
@@ -101,7 +102,29 @@ const AcceptInvite: React.FC = () => {
     } finally { setSubmitting(false) }
   }
 
+  const decline = async () => {
+    setSubmitting(true); setError('')
+    try {
+      await vetHospitalApi.declineInvite(token)
+      setDeclined(true)
+    } catch (err: any) {
+      setError(userMessage(err, 'acceptInvite.failedToDecline'))
+    } finally { setSubmitting(false) }
+  }
+
   if (loading) return <div className="loading-container"><div className="loading-spinner" /></div>
+
+  if (declined) {
+    return (
+      <div className="module-page si-933750c9">
+        <div className="hb-success-card">
+          <h2>{t('acceptInvite.declinedTitle', { name: invite?.hospital_name })}</h2>
+          <p>{t('acceptInvite.declinedMsg')}</p>
+          <button className="btn-primary si-216c99b7" onClick={() => navigate('/')}>{t('acceptInvite.goHome')}</button>
+        </div>
+      </div>
+    )
+  }
 
   if (joinedAsMe) {
     return (
@@ -173,6 +196,7 @@ const AcceptInvite: React.FC = () => {
           {isAuthenticated && !mine && (
             <p className="si-50edd4e9">{t('acceptInvite.wrongAccount', { current: user?.email, email: invite?.email })}</p>
           )}
+          <button type="button" className="btn-secondary si-216c99b7" disabled={submitting} onClick={decline}>{t('acceptInvite.decline')}</button>
         </div>
       </div>
     )

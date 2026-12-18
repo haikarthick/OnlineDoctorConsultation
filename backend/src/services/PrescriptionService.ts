@@ -259,6 +259,20 @@ class PrescriptionService {
       }
     }
 
+    // A walk-in visit has no consultation to carry the next-visit date, so it is kept as the animal's follow-up record,
+    // the one place the reminder job and the "upcoming follow-ups" counts already read.
+    if (!data.consultationId && data.followUpDate && animalId && petOwnerId) {
+      try {
+        const records = (await import('./MedicalRecordService')).default;
+        await records.createRecord(petOwnerId, {
+          animalId, veterinarianId, recordType: 'follow_up', title: 'Next visit', content: 'Next visit set when the prescription was written.',
+          followUpDate: data.followUpDate,
+        } as any, veterinarianId);
+      } catch (err) {
+        logger.warn('Failed to keep the next-visit date of a prescription without a consultation', { prescriptionId: id, error: err });
+      }
+    }
+
     return result.rows[0];
   }
 

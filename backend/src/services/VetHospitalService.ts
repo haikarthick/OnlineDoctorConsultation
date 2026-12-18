@@ -323,7 +323,8 @@ export class VetHospitalService {
           department_id UUID REFERENCES hospital_departments(id) ON DELETE SET NULL,
           staff_position VARCHAR(50) NOT NULL DEFAULT 'veterinarian',
           accepted_by UUID REFERENCES users(id) ON DELETE SET NULL,
-          status VARCHAR(20) DEFAULT 'pending' CHECK (status IN ('pending','accepted','expired','revoked')),
+          status VARCHAR(20) DEFAULT 'pending' CHECK (status IN ('pending','accepted','expired','revoked','declined')),
+          decided_at TIMESTAMPTZ,
           invited_by UUID REFERENCES users(id) ON DELETE SET NULL,
           expires_at TIMESTAMPTZ NOT NULL DEFAULT (NOW() + INTERVAL '7 days'),
           created_at TIMESTAMPTZ DEFAULT NOW(),
@@ -333,6 +334,9 @@ export class VetHospitalService {
         CREATE INDEX IF NOT EXISTS idx_hospital_invites_hospital ON hospital_invites(hospital_id);
         ALTER TABLE hospital_invites ADD COLUMN IF NOT EXISTS staff_position VARCHAR(50) NOT NULL DEFAULT 'veterinarian';
         ALTER TABLE hospital_invites ADD COLUMN IF NOT EXISTS accepted_by UUID REFERENCES users(id) ON DELETE SET NULL;
+        ALTER TABLE hospital_invites ADD COLUMN IF NOT EXISTS decided_at TIMESTAMPTZ;
+        ALTER TABLE hospital_invites DROP CONSTRAINT IF EXISTS hospital_invites_status_check;
+        ALTER TABLE hospital_invites ADD CONSTRAINT hospital_invites_status_check CHECK (status IN ('pending','accepted','expired','revoked','declined'));
       `);
 
       logger.info('VetHospital tables ensured');
@@ -968,6 +972,10 @@ export class VetHospitalService {
     if (!STAFF_POSITIONS.includes(position)) {
       throw new ValidationError('That position is not one a clinic can invite for, so no invitation was sent. Choose one from the list.', undefined, 'HSP_INVITE_POSITION');
     }
+    const own = await database.query(`SELECT 1 FROM vet_hospitals h JOIN users u ON u.id = h.owner_id WHERE h.id = $1 AND LOWER(u.email) = $2`, [hospitalId, data.email.toLowerCase()]);
+    if (own.rows.length) {
+      throw new ConflictError('That is the email address of the clinic owner, who is already on the team, so no invitation was sent. Invite the other person\'s email address instead.', undefined, 'HSP_INVITE_OWN_EMAIL');
+    }
     if (!VET_POSITIONS.includes(position)) {
       // staff who are not vets belong to a clinic that runs on its own; a network hires through its own staff invitations
       const network = await database.query(
@@ -1062,6 +1070,30 @@ export class VetHospitalService {
     const doc = await database.query(`UPDATE hospital_doctors SET is_active = false, updated_at = NOW() WHERE hospital_id = $1 AND doctor_id = $2 AND is_active = true RETURNING id`, [hospitalId, userId]);
     if (!staff.rows.length && !doc.rows.length) throw new NotFoundError('You are not on the team of this clinic, so nothing was changed.', undefined, 'HSP_LEAVE_NONE');
     await (await import('./ClinicTeamService')).default.syncRole(userId);
+    const who = await database.query(`SELECT first_name, last_name FROM users WHERE id = $1`, [userId]);
+    await this.notifyClinicOwner(hospitalId, 'Team member left', `${[who.rows[0]?.first_name, who.rows[0]?.last_name].filter(Boolean).join(' ') || 'A team member'} left your clinic's team.`);
+  }
+
+  /** Tell the clinic owner something happened to their team (best effort; never blocks the person's own action). */
+  async notifyClinicOwner(hospitalId: string, title: string, message: string): Promise<void> {
+    try {
+      const o = await database.query(`SELECT owner_id FROM vet_hospitals WHERE id = $1`, [hospitalId]);
+      if (!o.rows[0]?.owner_id) return;
+      const NotificationService = (await import('./NotificationService')).default;
+      await NotificationService.createNotification(o.rows[0].owner_id, 'system', title, message, 'in_app', { hospitalId });
+    } catch (err) {
+      logger.warn('Could not tell the clinic owner about a team change', { hospitalId, error: (err as any).message });
+    }
+  }
+
+  /** The invited person says no. The link is the proof, so it works without signing in; nothing else changes. */
+  async declineInvite(token: string): Promise<void> {
+    const invite = await this.getInviteByToken(token);
+    const r = await database.query(
+      `UPDATE hospital_invites SET status = 'declined', decided_at = NOW(), updated_at = NOW() WHERE id = $1 AND status = 'pending' RETURNING id`, [invite.id]);
+    if (!r.rows.length) throw new ConflictError('This invitation has already been answered', undefined, 'HSP_INVITE_USED');
+    await this.notifyClinicOwner(invite.hospital_id, 'Invitation declined',
+      `${invite.email} declined the invitation to join ${invite.hospital_name} as ${String(invite.staff_position).replace(/_/g, ' ')}.`);
   }
 
   async resendInvite(hospitalId: string, inviteId: string): Promise<void> {
@@ -1086,7 +1118,7 @@ export class VetHospitalService {
 
   async revokeInvite(hospitalId: string, inviteId: string): Promise<void> {
     const result = await database.query(
-      `UPDATE hospital_invites SET status = 'revoked', updated_at = NOW()
+      `UPDATE hospital_invites SET status = 'revoked', decided_at = NOW(), updated_at = NOW()
        WHERE id = $1 AND hospital_id = $2 AND status = 'pending'`,
       [inviteId, hospitalId]
     );
@@ -1230,7 +1262,7 @@ export class VetHospitalService {
          VALUES ($1, $2, $3, $4, $5, $6, 'hospital_staff', true, 'active', $7)`,
         [userId, invite.email, firstName, lastName, phone, passwordHash, phoneE164]);
       const claimed = await client.query(
-        `UPDATE hospital_invites SET status = 'accepted', accepted_by = $2, updated_at = NOW() WHERE id = $1 AND status = 'pending' RETURNING id`, [invite.id, userId]);
+        `UPDATE hospital_invites SET status = 'accepted', accepted_by = $2, decided_at = NOW(), updated_at = NOW() WHERE id = $1 AND status = 'pending' RETURNING id`, [invite.id, userId]);
       if (!claimed.rows.length) throw new ConflictError('This invitation has already been accepted', undefined, 'HSP_INVITE_USED');
       await client.query(
         `INSERT INTO staff_positions (id, hospital_id, user_id, position) VALUES ($1, $2, $3, $4)
@@ -1264,7 +1296,7 @@ export class VetHospitalService {
     }
     await database.transaction(async (client: any) => {
       const claimed = await client.query(
-        `UPDATE hospital_invites SET status = 'accepted', accepted_by = $2, updated_at = NOW() WHERE id = $1 AND status = 'pending' RETURNING id`, [invite.id, userId]);
+        `UPDATE hospital_invites SET status = 'accepted', accepted_by = $2, decided_at = NOW(), updated_at = NOW() WHERE id = $1 AND status = 'pending' RETURNING id`, [invite.id, userId]);
       if (!claimed.rows.length) throw new ConflictError('This invitation has already been accepted', undefined, 'HSP_INVITE_USED');
       if (vetPosition) {
         await client.query(
@@ -1282,6 +1314,7 @@ export class VetHospitalService {
     const ClinicTeamService = (await import('./ClinicTeamService')).default;
     await ClinicTeamService.syncRole(userId);
     const roles = await database.query(`SELECT role FROM user_roles WHERE user_id = $1`, [userId]);
+    await this.notifyClinicOwner(invite.hospital_id, 'Invitation accepted', `${invite.email} accepted the invitation and joined your clinic's team as ${String(invite.staff_position).replace(/_/g, ' ')}.`);
     return { hospital: await this.getHospital(invite.hospital_id), position: invite.staff_position,
       roles: [...new Set<string>([u.role, ...roles.rows.map((r: any) => r.role)])] };
   }
