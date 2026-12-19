@@ -8695,6 +8695,13 @@ async function http(method, url, body, token, extra) {
               const joinedNote = Number(rows(`SELECT COUNT(*) AS n FROM ${S}.notifications WHERE user_id = '${farmer.id}' AND title = 'You joined a clinic'`)[0]?.n);
               const ownerNote = Number(rows(`SELECT COUNT(*) AS n FROM ${S}.notifications WHERE user_id = '${ownerVet.id}' AND title = 'Invitation accepted' AND metadata->'i18n'->'body'->>'code' = 'NOTIF_CLINIC_ACCEPTED_BODY'`)[0]?.n);
               check(invited >= 1 && joinedNote >= 1 && ownerNote >= 1, `VPR-217: notices with codes for translation: invitee told ${invited}, joiner told ${joinedNote}, owner told ${ownerNote}`);
+              // VPR-214: a paused account is stopped on every request, with a token issued before the pause, and works again after
+              sql(`UPDATE users SET account_status = 'frozen' WHERE id = '${farmer.id}';`);
+              const frozenCall = await http('GET', `${apiBase}/animals?limit=1`, null, farmer.token);
+              const frozenDesk = await http('GET', `${apiBase}/hospitals/${H}/queue`, null, farmer.token);
+              sql(`UPDATE users SET account_status = 'active' WHERE id = '${farmer.id}';`);
+              const backCall = await http('GET', `${apiBase}/animals?limit=1`, null, farmer.token);
+              check(frozenCall.status === 403 && frozenCall.json?.error?.code === 'AU_ACCOUNT_PAUSED' && frozenDesk.status === 403 && backCall.status === 200, `VPR-214: a frozen account: ${brief(frozenCall)}, desk ${brief(frozenDesk)}, after unfreezing ${brief(backCall)}`);
               sql(`UPDATE staff_positions SET is_active = false WHERE hospital_id = '${H}' AND user_id = '${farmer.id}';`);
             }
             // leaving: the person closes their own team row; the owner cannot leave; nothing is deleted; a second leave is refused in words

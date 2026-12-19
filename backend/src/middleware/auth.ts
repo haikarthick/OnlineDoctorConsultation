@@ -28,7 +28,7 @@ export const authMiddleware = async (req: AuthRequest, res: Response, next: Next
     // yet (42703) answers exactly as before, so a late migration can never lock everyone out.
     let userCheck: { rows: any[] };
     try {
-      userCheck = await database.query('SELECT id, role, sessions_revoked_at FROM users WHERE id = $1', [decoded.userId]);
+      userCheck = await database.query('SELECT id, role, sessions_revoked_at, account_status FROM users WHERE id = $1', [decoded.userId]);
     } catch (e: any) {
       if (e?.code !== '42703') throw e;
       userCheck = await database.query('SELECT id, role FROM users WHERE id = $1', [decoded.userId]);
@@ -40,6 +40,14 @@ export const authMiddleware = async (req: AuthRequest, res: Response, next: Next
     const revokedAt = userCheck.rows[0].sessions_revoked_at ? new Date(userCheck.rows[0].sessions_revoked_at).getTime() : 0;
     if (revokedAt && typeof decoded.iat === 'number' && decoded.iat < Math.floor(revokedAt / 1000)) {
       return res.status(401).json({ error: 'You were signed out on all your devices. Please sign in again.' });
+    }
+
+    // A paused account (frozen or suspended by the platform team) is stopped on every request, not only at sign-in, so a token
+    // issued before the pause stops working at once and clinic or farm access that came with the account stops with it.
+    const accountStatus = userCheck.rows[0].account_status;
+    if (accountStatus === 'frozen' || accountStatus === 'suspended') {
+      const message = 'Your account is paused right now, so this could not be done and nothing was changed. Contact support to open it again.';
+      return res.status(403).json({ success: false, message, error: { message, code: 'AU_ACCOUNT_PAUSED' } });
     }
 
     req.userId = decoded.userId;

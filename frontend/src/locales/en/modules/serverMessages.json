@@ -36,6 +36,7 @@
     "VAL_CODE_FORMAT": "The code can have only small English letters, numbers and underscores (for example \"lactating\").",
     "GEN_SIGN_IN": "Please sign in again to continue.",
     "GEN_NO_FILE": "Choose a file to upload first.",
+    "AU_ACCOUNT_PAUSED": "Your account is paused right now, so this could not be done and nothing was changed. Contact support to open it again.",
     "AU_RESET_LINK": "This password reset link can no longer be used. Ask for a new one.",
     "AU_SAME_ROLE": "You already have this role. Choose a different one.",
     "AU_ROLE_PENDING": "You already asked for a role change. Wait for the answer.",
