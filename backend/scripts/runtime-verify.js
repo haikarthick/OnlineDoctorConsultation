@@ -9287,7 +9287,7 @@ async function http(method, url, body, token, extra) {
       } catch (e) { problems.push(`[${current}] PHASE 6y threw: ${String(e.stack || e.message).slice(0, 600)}`); }
       const sqlErrs = serverLog.slice(mark).split('\n')
         .filter(l => /syntax error|does not exist|violates|invalid input syntax|there is no unique|could not determine|DATABASE_ERROR|statusCode":5\d\d/i.test(l))
-        .map(l => l.replace(/\x1b\[[0-9;]*m/g, '').slice(-240));
+        .map(l => l.replace(/\x1b\[[0-9;]*m/g, '').slice(0, 520));
       const summary = [...journeys.entries()].map(([name, j]) => `${j.failed ? 'FAIL' : 'pass'}  ${name}  (${j.checks - j.failed}/${j.checks})`);
       log(`\n   PHASE 6y observations:\n     ${observed.join('\n     ')}`);
       if (problems.length || sqlErrs.length) fail(`PHASE 6y: ${problems.length + sqlErrs.length} check(s) failed.`, [...problems, ...sqlErrs]);
