@@ -8878,10 +8878,9 @@ async function http(method, url, body, token, extra) {
                 const gAct = await start(gone.id, 'act');
                 await http('POST', `${apiBase}/access/end`, {}, gView.json?.data?.token);
                 check(gView.status === 200 && gRead.status === 200 && gAct.status === 409 && gAct.json?.error?.code === 'ADM_ACCESS_NOT_ACTIVE', `VPR-223: archived account: view ${brief(gView)} read ${brief(gRead)}, act ${brief(gAct)}`);
-                // five wrong passwords lock the start (a second admin, so the rest of the run is not affected)
-                const admin2 = await signUp('admin2', 'pet_owner', 'admin');
+                // five wrong passwords lock the start (this is the last use of the admin's access in the run, so the 15 minute lock affects nothing after it)
                 let last;
-                for (let i = 0; i < 6; i++) last = await http('POST', `${apiBase}/admin/access/start`, { personId: target.id, mode: 'view', reason: 'a reason that is long enough', password: 'Nope-1234' }, admin2.token);
+                for (let i = 0; i < 6; i++) last = await http('POST', `${apiBase}/admin/access/start`, { personId: target.id, mode: 'view', reason: 'a reason that is long enough', password: 'Nope-1234' }, admin.token);
                 check(last.status === 403 && last.json?.error?.code === 'ADM_ACCESS_LOCKED', `VPR-224: five wrong passwords lock the start: ${brief(last)}`);
               }
 
