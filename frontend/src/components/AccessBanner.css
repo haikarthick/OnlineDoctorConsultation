@@ -8,5 +8,4 @@
 html.has-access-banner body { padding-top: var(--access-banner-h, 56px); }
 
 /* View as: submit buttons do nothing and look it; navigation buttons are untouched. */
-html.access-view-only form button[type="submit"],
-html.access-view-only button.btn-primary[type="submit"] { opacity: 0.45; pointer-events: none; }
+html.access-view-only [type="submit"] { opacity: 0.45; pointer-events: none; }
