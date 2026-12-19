@@ -8520,6 +8520,11 @@ async function http(method, url, body, token, extra) {
             const rxNext = await http('POST', `${apiBase}/prescriptions`, { animalId: aid, medications: [{ name: 'Test', dosage: '1', frequency: 'daily', duration: '3 days' }], instructions: 'x', followUpDate: nextDay }, ownerVet.token);
             const kept = rows(`SELECT follow_up_date::text AS d FROM ${S}.medical_records WHERE animal_id = '${aid}' AND record_type = 'follow_up'`);
             check(rxNext.status < 300 && kept.length === 1 && kept[0].d === nextDay, `VPR-205: the next-visit date of a walk-in prescription: ${brief(rxNext)}, kept ${JSON.stringify(kept)}`);
+            // VPR-057: the desk search says an animal has died
+            sql(`UPDATE animals SET status = 'deceased' WHERE id = '${aid}';`);
+            const gone = await http('GET', `${apiBase}/workflow/animals/search?q=${encodeURIComponent('VpryRxDog' + stamp)}&hospitalId=${H}`, null, ownerVet.token);
+            sql(`UPDATE animals SET status = 'active' WHERE id = '${aid}';`);
+            check(JSON.stringify(gone.json).includes('"animal_status":"deceased"'), `VPR-057: the desk search carries the deceased status: ${brief(gone)}`);
             // the second writer: a medical record on the walk-in (the clinic's vet writes it, another vet is refused and nothing is saved)
             const recBody = { animalId: aid, recordType: 'diagnosis', title: `VpryRec${stamp}`, content: 'seen at the clinic' };
             const recOther = await http('POST', `${apiBase}/medical-records`, recBody, otherVet.token);

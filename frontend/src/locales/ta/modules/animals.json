@@ -1,5 +1,6 @@
 {
   "animals": {
+    "deceasedBadge": "இறந்தது",
     "pageTitles": {
       "petOwner": "🐾 என் விலங்குகள்",
       "farmer": "🐄 என் விலங்குகள்",

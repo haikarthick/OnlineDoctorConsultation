@@ -91,7 +91,7 @@ export default function AnimalSearchPicker({ onSelect, selectedAnimal, label, on
               style={{ padding: '10px 14px', cursor: 'pointer', borderBottom: '1px solid #f3f4f6', transition: 'background .1s' }}
               onMouseEnter={e => (e.currentTarget.style.background = '#f0f9ff')}
               onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}>
-              <div style={{ fontWeight: 600, fontSize: 14 }}>🐾 {a.name} <span style={{ fontWeight: 400, color: '#6b7280', fontSize: 12 }}>({speciesLabel(a.species, t)}{a.breed ? ` - ${a.breed}` : ''}){a.unique_id ? ` • ${a.unique_id}` : ''}</span></div>
+              <div style={{ fontWeight: 600, fontSize: 14 }}>🐾 {a.name} <span style={{ fontWeight: 400, color: '#6b7280', fontSize: 12 }}>({speciesLabel(a.species, t)}{a.breed ? ` - ${a.breed}` : ''}){a.unique_id ? ` • ${a.unique_id}` : ''}</span>{a.animal_status === 'deceased' && <span role="status" style={{ marginLeft: 8, fontSize: 12, fontWeight: 600, color: '#7f1d1d' }}>{t('animals.deceasedBadge')}</span>}</div>
               <div style={{ fontSize: 12, color: '#64748b' }}>Owner: {a.owner_first_name} {a.owner_last_name}{a.owner_phone ? ` • ${a.owner_phone}` : ''}</div>
             </div>
           ))}
