@@ -52,6 +52,12 @@ export const authMiddleware = async (req: AuthRequest, res: Response, next: Next
       logger.warn('Token references non-existent user', { userId: decoded.userId });
       return res.status(401).json({ error: 'User no longer exists. Please register again.' });
     }
+    // A closed account hears that it is closed (what happened and what to do), not the generic signed-out sentence archiving also causes.
+    const accountStatus = userCheck.rows[0].account_status;
+    if (accountStatus === 'archived' && actor?.mode !== 'view') {
+      const message = 'This account is closed, so this could not be done and nothing was changed. Contact support to open it again.';
+      return res.status(403).json({ success: false, message, error: { message, code: 'AU_ACCOUNT_ARCHIVED' } });
+    }
     const revokedAt = userCheck.rows[0].sessions_revoked_at ? new Date(userCheck.rows[0].sessions_revoked_at).getTime() : 0;
     if (!actor && revokedAt && typeof decoded.iat === 'number' && decoded.iat < Math.floor(revokedAt / 1000)) {
       return res.status(401).json({ error: 'You were signed out on all your devices. Please sign in again.' });
@@ -59,11 +65,6 @@ export const authMiddleware = async (req: AuthRequest, res: Response, next: Next
 
     // A paused account (frozen or suspended by the platform team) is stopped on every request, not only at sign-in, so a token
     // issued before the pause stops working at once and clinic or farm access that came with the account stops with it.
-    const accountStatus = userCheck.rows[0].account_status;
-    if (accountStatus === 'archived' && actor?.mode !== 'view') {
-      const message = 'This account is closed, so this could not be done and nothing was changed. Contact support to open it again.';
-      return res.status(403).json({ success: false, message, error: { message, code: 'AU_ACCOUNT_ARCHIVED' } });
-    }
     if ((accountStatus === 'frozen' || accountStatus === 'suspended') && actor?.mode !== 'view') {
       const message = 'Your account is paused right now, so this could not be done and nothing was changed. Contact support to open it again.';
       return res.status(403).json({ success: false, message, error: { message, code: 'AU_ACCOUNT_PAUSED' } });

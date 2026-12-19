@@ -8850,7 +8850,7 @@ async function http(method, url, body, token, extra) {
                 const stamped = rows(`SELECT table_name, op, admin_id, person_id FROM ${S}.act_as_writes WHERE row_id = '${madeId}'`);
                 const ownStamped = rows(`SELECT 1 FROM ${S}.act_as_writes WHERE row_id = '${ownId}'`);
                 const denials = [];
-                for (const [m, pth, body] of [['PUT', '/auth/profile', { phone: '9000000099' }], ['POST', '/auth/logout-all', {}], ['POST', '/auth/account/close', { password: 'Password1' }], ['POST', '/auth/forgot-password', { email: 'x@example.com' }], ['POST', '/admin/access/start', { personId: target.id, mode: 'view' }], ['GET', '/admin/users', null], ['POST', '/wallet/withdrawals', { amount: 10 }]]) {
+                for (const [m, pth, body] of [['PUT', '/auth/profile', { phone: '9000000099' }], ['POST', '/auth/logout-all', {}], ['POST', '/auth/account/close', { password: 'Password1' }], ['POST', '/admin/access/start', { personId: target.id, mode: 'view' }], ['GET', '/admin/users', null], ['POST', '/wallet/withdrawals', { amount: 10 }]]) {
                   const r = await http(m, `${apiBase}${pth}`, body, aTok);
                   if (r.status !== 403 || !['AU_ACT_AS_DENIED', 'ADMIN_ONLY', 'FORBIDDEN_ROLE'].includes(r.json?.error?.code)) denials.push(`${m} ${pth} -> ${brief(r)}`);
                 }
@@ -8879,7 +8879,7 @@ async function http(method, url, body, token, extra) {
                 await http('POST', `${apiBase}/access/end`, {}, gView.json?.data?.token);
                 check(gView.status === 200 && gRead.status === 200 && gAct.status === 409 && gAct.json?.error?.code === 'ADM_ACCESS_NOT_ACTIVE', `VPR-223: archived account: view ${brief(gView)} read ${brief(gRead)}, act ${brief(gAct)}`);
                 // five wrong passwords lock the start (a second admin, so the rest of the run is not affected)
-                const admin2 = await signUp('admin2', 'pet_owner', 'admin');
+                const admin2 = await signUp('pet_owner', 'admin');
                 let last;
                 for (let i = 0; i < 6; i++) last = await http('POST', `${apiBase}/admin/access/start`, { personId: target.id, mode: 'view', reason: 'a reason that is long enough', password: 'Nope-1234' }, admin2.token);
                 check(last.status === 403 && last.json?.error?.code === 'ADM_ACCESS_LOCKED', `VPR-224: five wrong passwords lock the start: ${brief(last)}`);

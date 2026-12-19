@@ -4,7 +4,7 @@ import { AuthRequest } from '../middleware/auth';
 import UserService from '../services/UserService';
 import RefreshTokenService from '../services/RefreshTokenService';
 import SecurityUtils from '../utils/security';
-import { ValidationError, UnauthorizedError, DatabaseError } from '../utils/errors';
+import { ValidationError, ConflictError, UnauthorizedError, DatabaseError } from '../utils/errors';
 import logger from '../utils/logger';
 import database from '../utils/database';
 import { fixDemoPasswords } from '../utils/fixDemoPasswords';
@@ -70,6 +70,7 @@ export class AuthController {
       await DeskAccountService.refuseSignUpIfDeskAccount(email, phone);
 
       if (existingUser) {
+        if ((existingUser as any).account_status === 'archived' || (existingUser as any).accountStatus === 'archived') throw new ConflictError('An account with these details was closed. Contact support to open it again, and tell them which email or mobile number you used.', undefined, 'AU_ACCOUNT_CLOSED_REUSE');
         throw new ValidationError('Email already registered', undefined, 'AU_EMAIL_TAKEN');
       }
 
