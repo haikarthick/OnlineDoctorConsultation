@@ -59,11 +59,11 @@ class AccountStatusService {
       if (cur.rows[0].account_status !== 'archived') throw new ConflictError('That account is not closed.', undefined, 'ADM_NOT_ARCHIVED');
       const prev = RESTORABLE.has(cur.rows[0].archived_prev_status) ? cur.rows[0].archived_prev_status : 'active';
       const upd = await client.query(
-        `UPDATE users SET account_status = $2, is_active = ($2 = 'active'), archived_at = NULL, archived_by = NULL, archive_reason = NULL,
+        `UPDATE users SET account_status = $2, is_active = $3, archived_at = NULL, archived_by = NULL, archive_reason = NULL,
                 archived_prev_status = NULL, updated_at = NOW()
           WHERE id = $1
           RETURNING id, email, first_name AS "firstName", last_name AS "lastName", role, account_status AS "accountStatus"`,
-        [userId, prev]
+        [userId, prev, prev === 'active']
       );
       await this.log(userId, 'archived', prev, why, byAdminId, client);
       logger.info('Account restored', { userId, byAdminId, to: prev });
