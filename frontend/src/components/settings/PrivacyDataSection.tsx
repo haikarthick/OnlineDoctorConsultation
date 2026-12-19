@@ -1,6 +1,8 @@
 import React from 'react'
 import { SignOutAllDevices } from './SignOutAllDevices'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router-dom'
+import { useAuth } from '../../context/AuthContext'
 
 interface PrivacyDataSectionProps {
   dataSummary: any
@@ -11,6 +13,7 @@ interface PrivacyDataSectionProps {
 
 const PrivacyDataSection: React.FC<PrivacyDataSectionProps> = ({ dataSummary, dataLoading, onLoadSummary, formatDateTime }) => {
   const { t } = useTranslation()
+  const { user } = useAuth()
   return (
     <div className="settings-section">
       <h2>{t('settings.privacy.title')}</h2>
@@ -47,6 +50,14 @@ const PrivacyDataSection: React.FC<PrivacyDataSectionProps> = ({ dataSummary, da
       )}
 
       <SignOutAllDevices />
+
+      {user?.role !== 'admin' && (
+        <div className="si-4c7fdb19">
+          <h4 className="si-9449bd55">{t('accountArchive.title')}</h4>
+          <p>{t('accountArchive.settingsHelp')}</p>
+          <Link className="btn btn-outline" to="/settings/close-account">{t('accountArchive.settingsLink')}</Link>
+        </div>
+      )}
 
       <div className="si-4c7fdb19">
         <h4 className="si-9449bd55">{t('settings.privacy.dataRightsTitle')}</h4>

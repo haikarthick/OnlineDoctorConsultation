@@ -49,7 +49,7 @@ export const PERMISSION_ROUTE_MAP: Record<string, string[]> = {
   prescriptions: ['/doctor/prescriptions', '/doctor/prescriptions/new', '/prescriptions'],
   reviews: ['/doctor/reviews'],
   video_consultation: ['/video-consultation'],
-  settings: ['/settings'],
+  settings: ['/settings', '/settings/close-account'],
   write_review: ['/write-review'],
   admin_dashboard: ['/admin/dashboard'],
   admin_users: ['/admin/users'],

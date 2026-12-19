@@ -1,5 +1,6 @@
 import { v4 as uuidv4 } from 'uuid';
 import database from '../utils/database';
+import { visibleUserSql } from './accountVisibility';
 import { CodedError, DatabaseError } from '../utils/errors';
 import logger from '../utils/logger';
 
@@ -153,7 +154,8 @@ export class ReviewService {
                r.veterinarian_id as "veterinarianId", r.rating, r.comment,
                r.is_public as "isPublic", r.status, r.helpful_count as "helpfulCount",
                r.report_count as "reportCount", r.response_from_vet as "responseFromVet",
-               u.first_name as "reviewerFirstName", u.last_name as "reviewerLastName",
+               CASE WHEN ${visibleUserSql('u')} THEN u.first_name ELSE 'Former' END as "reviewerFirstName",
+               CASE WHEN ${visibleUserSql('u')} THEN u.last_name ELSE 'user' END as "reviewerLastName",
                COALESCE(b.scheduled_date::TEXT, c.scheduled_at::DATE::TEXT) as "consultationDate",
                COALESCE(b.reason_for_visit, c.symptom_description) as "consultationReason",
                EXISTS (SELECT 1 FROM review_reactions x WHERE x.review_id = r.id AND x.user_id = $4 AND x.kind = 'helpful') as "markedHelpful",

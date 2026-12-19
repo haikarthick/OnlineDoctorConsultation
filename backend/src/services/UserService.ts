@@ -1,6 +1,7 @@
 import database from '../utils/database';
 import { normalizePhone, looksLikePhone } from './sms/phone';
 
+const ARCHIVED_REUSE_MESSAGE = 'An account with these details was closed. Contact support to open it again, and tell them which email or mobile number you used.';
 export const PHONE_TAKEN_MESSAGE = 'That mobile number is already registered. Sign in with it, or use a different number.';
 import { v4 as uuidv4 } from 'uuid';
 import { User, UserCreateDTO } from '../models/types';
@@ -65,6 +66,8 @@ export class UserService {
     } catch (error: any) {
       if (error.code === '23505') {
         if (String(error.constraint || error.message || '').includes('phone_e164')) throw new ConflictError(PHONE_TAKEN_MESSAGE, undefined, 'AU_PHONE_TAKEN');
+        const closed = await database.query(`SELECT 1 FROM users WHERE lower(email) = lower($1) AND account_status = 'archived' LIMIT 1`, [userData.email]).catch(() => ({ rows: [] as any[] }));
+        if (closed.rows.length > 0) throw new ConflictError(ARCHIVED_REUSE_MESSAGE, undefined, 'AU_ACCOUNT_CLOSED_REUSE');
         throw new ConflictError('Email already exists', undefined, 'AU_EMAIL_TAKEN');
       }
       if (error instanceof ConflictError) throw error;
@@ -95,8 +98,11 @@ export class UserService {
     if (phone === undefined || phone === null || String(phone).trim() === '') return null;
     const e164 = normalizePhone(phone);
     if (!e164) throw new ValidationError('Please enter a valid mobile number, for example 98765 43210.', undefined, 'AU_PHONE_INVALID');
-    const owner = await database.query(`SELECT id FROM users WHERE phone_e164 = $1 LIMIT 1`, [e164]);
-    if (owner.rows.length && owner.rows[0].id !== exceptUserId) throw new ConflictError(PHONE_TAKEN_MESSAGE, undefined, 'AU_PHONE_TAKEN');
+    const owner = await database.query(`SELECT id, account_status FROM users WHERE phone_e164 = $1 LIMIT 1`, [e164]);
+    if (owner.rows.length && owner.rows[0].id !== exceptUserId) {
+      if (owner.rows[0].account_status === 'archived') throw new ConflictError(ARCHIVED_REUSE_MESSAGE, undefined, 'AU_ACCOUNT_CLOSED_REUSE');
+      throw new ConflictError(PHONE_TAKEN_MESSAGE, undefined, 'AU_PHONE_TAKEN');
+    }
     return e164;
   }
 

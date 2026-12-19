@@ -1,6 +1,7 @@
 import database from '../utils/database';
 import logger from '../utils/logger';
-import { NotFoundError, ValidationError, ConflictError } from '../utils/errors';
+import { NotFoundError, ValidationError, ConflictError, ForbiddenError } from '../utils/errors';
+import { dropUserSockets } from '../utils/socketIO';
 
 /**
  * ONE place that archives and restores an account and writes the status history (VPR-198, VPR-219, EN-16).
@@ -44,10 +45,17 @@ class AccountStatusService {
         [userId, byAdminId, why, from]
       );
       await client.query(`DELETE FROM refresh_tokens WHERE user_id = $1`, [userId]).catch(() => undefined);
+      // The team's access stops with the account: a standalone clinic and the farms this person owns are paused (VPR-227, VPR-228).
+      // Team rows are kept, so everything returns on restore. Network clinics are not touched here (network zone, owner approval).
+      await client.query(
+        `UPDATE vet_hospitals h SET is_active = false, paused_by_archive = true, updated_at = NOW()
+          WHERE h.owner_id = $1 AND h.is_active = true AND NOT (h.is_network_branch IS TRUE)
+            AND NOT EXISTS (SELECT 1 FROM hospital_network_hospitals j WHERE j.hospital_id = h.id AND j.is_active = true)`, [userId]);
+      await client.query(`UPDATE enterprises SET is_active = false, paused_by_archive = true, updated_at = NOW() WHERE owner_id = $1 AND is_active = true`, [userId]);
       await this.log(userId, from, 'archived', why, byAdminId, client);
       logger.info('Account archived', { userId, byAdminId });
       return upd.rows[0];
-    });
+    }).then((row: any) => { dropUserSockets(userId); return row; });
   }
 
   async restore(userId: string, reason: string, byAdminId: string): Promise<any> {
@@ -65,10 +73,22 @@ class AccountStatusService {
           RETURNING id, email, first_name AS "firstName", last_name AS "lastName", role, account_status AS "accountStatus"`,
         [userId, prev, prev === 'active']
       );
+      await client.query(`UPDATE vet_hospitals SET is_active = true, paused_by_archive = false, updated_at = NOW() WHERE owner_id = $1 AND paused_by_archive = true`, [userId]);
+      await client.query(`UPDATE enterprises SET is_active = true, paused_by_archive = false, updated_at = NOW() WHERE owner_id = $1 AND paused_by_archive = true`, [userId]);
       await this.log(userId, 'archived', prev, why, byAdminId, client);
       logger.info('Account restored', { userId, byAdminId, to: prev });
       return upd.rows[0];
     });
+  }
+
+  /** No payout is approved or settled for a person whose account is closed: the admin opens the account again first (VPR-230). */
+  async refuseIfClosed(table: 'withdrawal_requests' | 'wallet_withdrawal_requests', requestId: string): Promise<void> {
+    const col = table === 'withdrawal_requests' ? 'doctor_id' : 'user_id';
+    const r = await database.query(
+      `SELECT 1 FROM ${table} w JOIN users u ON u.id = w.${col} WHERE w.id = $1 AND u.account_status = 'archived'`, [requestId]);
+    if (r.rows.length > 0) {
+      throw new ForbiddenError('This person\'s account is closed, so no payout can be approved or paid. Open the account again first, then continue.', 'WD_ACCOUNT_CLOSED');
+    }
   }
 
   async history(userId: string): Promise<any[]> {

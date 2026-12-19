@@ -37,10 +37,18 @@ export function initSocketIO(httpServer: HTTPServer): Server {
     logger.info('Socket connected', { socketId: socket.id })
 
     // ── Authenticate: client must send a JWT to join their user room ──
-    socket.on('authenticate', (token: string) => {
+    socket.on('authenticate', async (token: string) => {
       try {
         const decoded = jwt.verify(token, config.jwt.secret, { algorithms: ['HS256'] }) as any
         const userId = decoded.userId
+        // The same account rules as every request: a closed, frozen or suspended account, or a session ended by sign-out-everywhere, gets no live room (VPR-240).
+        const u = await database.query('SELECT account_status, sessions_revoked_at FROM users WHERE id = $1', [userId])
+        const row = u.rows[0]
+        const revoked = row?.sessions_revoked_at ? Math.floor(new Date(row.sessions_revoked_at).getTime() / 1000) : 0
+        if (!row || ['frozen', 'suspended', 'archived'].includes(row.account_status) || (revoked && typeof decoded.iat === 'number' && decoded.iat < revoked)) {
+          socket.emit('auth_error', { message: 'Your session ended. Sign in again.' })
+          return
+        }
         socket.join(`user:${userId}`)
         socket.join(`role:${decoded.role}`)
         socket.data.userId = userId
@@ -118,6 +126,11 @@ export function getIO(): Server | null {
 }
 
 /** Emit a notification to a specific user */
+/** Ends every live connection of a person (their account was closed). */
+export function dropUserSockets(userId: string): void {
+  io?.in(`user:${userId}`).disconnectSockets(true)
+}
+
 export function emitToUser(userId: string, event: string, data: unknown): void {
   io?.to(`user:${userId}`).emit(event, data)
 }

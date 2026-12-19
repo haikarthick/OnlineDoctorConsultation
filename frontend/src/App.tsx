@@ -37,6 +37,7 @@ const Consultations = lazy(() => import('./pages/Consultations'))
 const MedicalRecords = lazy(() => import('./pages/MedicalRecords'))
 const Animals = lazy(() => import('./pages/Animals'))
 const Settings = lazy(() => import('./pages/Settings'))
+const CloseAccount = lazy(() => import('./pages/CloseAccount'))
 // Pet Owner Module
 const FindDoctor = lazy(() => import('./pages/petowner/FindDoctor'))
 const BookConsultation = lazy(() => import('./pages/petowner/BookConsultation'))
@@ -304,6 +305,7 @@ function AppRoutes() {
       <Route path="/doctor/certificates/new" element={<RoleRoute path="/doctor/certificates/new"><AppLayout><RoutedPage Component={CertificateWriter} /></AppLayout></RoleRoute>} />
       <Route path="/doctor/earnings" element={<RoleRoute path="/doctor/earnings"><AppLayout><VetEarnings /></AppLayout></RoleRoute>} />
       <Route path="/settings" element={<RoleRoute path="/settings"><AppLayout><Settings /></AppLayout></RoleRoute>} />
+      <Route path="/settings/close-account" element={<RoleRoute path="/settings/close-account"><AppLayout><CloseAccount /></AppLayout></RoleRoute>} />
 
       {/* ── Pet Owner Module ── */}
       <Route path="/find-doctor" element={<RoleRoute path="/find-doctor"><AppLayout><RoutedPage Component={FindDoctor} /></AppLayout></RoleRoute>} />

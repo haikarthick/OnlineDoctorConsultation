@@ -1,5 +1,6 @@
 import { v4 as uuidv4 } from 'uuid';
 import database from '../utils/database';
+import { visibleUserSql } from './accountVisibility';
 import { DatabaseError, NotFoundError, ForbiddenError, ValidationError } from '../utils/errors';
 import logger from '../utils/logger';
 import PlacesService from './farm/PlacesService';
@@ -324,7 +325,7 @@ export class EnterpriseService {
       `SELECT em.*, u.first_name || ' ' || u.last_name as user_name, u.email as user_email, u.phone as user_phone, u.role as user_role
        FROM enterprise_members em
        JOIN users u ON em.user_id = u.id
-       WHERE em.enterprise_id = $1 AND em.is_active = true
+       WHERE em.enterprise_id = $1 AND em.is_active = true AND ${visibleUserSql('u')}
        ORDER BY CASE em.role WHEN 'owner' THEN 1 WHEN 'manager' THEN 2 WHEN 'supervisor' THEN 3 WHEN 'farm_vet' THEN 4 ELSE 5 END`,
       [enterpriseId]
     );

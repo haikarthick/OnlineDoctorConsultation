@@ -1,0 +1,42 @@
+{
+  "accountArchive": {
+    "title": "Close my account",
+    "whatTitle": "What will happen",
+    "what": "Your account will be closed and hidden. Your animals, health records, payments and invoices are kept safely and are not deleted.",
+    "why": "People you worked with, such as your vet, still need the records of your animals.",
+    "next": "To open it again, contact support and say which email you used. You will not be able to sign in until then.",
+    "blockedTitle": "Finish these first",
+    "blockedIntro": "We could not close your account yet because something is still open. Finish or cancel it, then come back. Nothing was changed.",
+    "fix": "Open",
+    "password": "Your password",
+    "passwordHelp": "Type the password you sign in with, to confirm it is you.",
+    "reason": "Why are you leaving? (optional)",
+    "reasonPlaceholder": "For example: I no longer keep animals",
+    "confirm": "Close my account",
+    "closing": "Closing...",
+    "cancel": "Keep my account",
+    "doneTitle": "Your account is closed",
+    "doneBody": "We sent a confirmation by email. You can ask support to open it again at any time.",
+    "doneButton": "Go to the home page",
+    "download": "Download my data",
+    "downloadHelp": "Get a copy of your animals, health records, bookings and payments before you close.",
+    "downloading": "Preparing...",
+    "downloadFailed": "We could not prepare your data right now. Nothing was changed. Try again in a moment.",
+    "settingsLink": "Close my account",
+    "settingsHelp": "Your animals, health records and payments are kept. You can ask support to open the account again.",
+    "checking": "Checking what is still open...",
+    "blockers": {
+      "clinic_team": "Team members still at your clinic: {{count}}. Remove them or hand over the clinic first.",
+      "clinic_doctors": "Doctors still at your clinic: {{count}}. Remove them first.",
+      "farm_team": "Team members still on your farm: {{count}}. Remove them first.",
+      "bookings_upcoming": "Appointments in the next 30 days: {{count}}. Finish or cancel them first.",
+      "payout_pending": "Payout requests still waiting: {{count}}. Wait until they are paid or cancel them.",
+      "wallet_balance": "Your wallet still has money in it. Withdraw it first.",
+      "earnings_unsettled": "Earnings not paid out yet: {{count}}. Withdraw them first.",
+      "payments_open": "Payments still being processed: {{count}}. Wait until they finish.",
+      "marketplace_orders": "Marketplace orders still open: {{count}}. Complete or cancel them first.",
+      "marketplace_bids": "Active bids: {{count}}. Withdraw them or wait until the auction ends.",
+      "grooming_orders": "Grooming orders still open: {{count}}. Finish or cancel them first."
+    }
+  }
+}

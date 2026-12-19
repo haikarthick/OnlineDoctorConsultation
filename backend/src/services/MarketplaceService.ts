@@ -8,6 +8,7 @@
 import { endClinicRegistrationsSql } from './hospitalPatients';
 import WithdrawalService from './withdrawal/WithdrawalService';
 import pool from '../utils/database';
+import { visibleUserSql } from './accountVisibility';
 import { v4 as uuidv4 } from 'uuid';
 import NotificationService from './NotificationService';
 import logger from '../utils/logger';
@@ -137,6 +138,8 @@ class MarketplaceService {
     if (healthCertificate === 'true' || healthCertificate === true) where.push('l.health_certificate = true');
     // Approval visibility: admin sees all; a seller additionally sees their own pending/rejected
     if (!isAdmin) {
+      // a seller whose account is frozen, suspended or closed is not shown to anyone else; the listing itself is untouched and returns on restore (VPR-220)
+      where.push(`EXISTS (SELECT 1 FROM users vs WHERE vs.id = l.seller_id AND ${visibleUserSql('vs')})`);
       if (requestingUserId) add('(l.admin_approved = true OR l.admin_approved IS NULL OR l.seller_id = $?)', requestingUserId);
       else where.push('(l.admin_approved = true OR l.admin_approved IS NULL)');
     }
@@ -203,6 +206,10 @@ class MarketplaceService {
     const isOwner = !!requestingUserId && listing.seller_id === requestingUserId;
     // Unapproved listings are visible only to their seller and admins
     if (listing.admin_approved === false && !isOwner && !isAdmin) return null;
+    if (!isAdmin) {
+      const seller = await pool.query(`SELECT 1 FROM users vs WHERE vs.id = $1 AND ${visibleUserSql('vs')}`, [listing.seller_id]);
+      if (seller.rows.length === 0) return null;
+    }
     // Count views only for genuine third-party visits
     if (!isOwner && !isAdmin) {
       await pool.query('UPDATE marketplace_listings SET views_count = views_count + 1 WHERE id = $1', [id]);
@@ -709,16 +716,16 @@ class MarketplaceService {
                   l.species, l.breed, l.daily_milk_yield, l.is_hot_deal, l.listing_tier, l.images,
                   u.first_name || ' ' || u.last_name as seller_name
                   FROM marketplace_listings l JOIN users u ON l.seller_id = u.id
-                  WHERE l.status = 'active' AND (l.admin_approved = true OR l.admin_approved IS NULL)
+                  WHERE l.status = 'active' AND (l.admin_approved = true OR l.admin_approved IS NULL) AND ${visibleUserSql('u')}
                   ORDER BY l.is_hot_deal DESC NULLS LAST, l.created_at DESC LIMIT 8`),
       pool.query(`SELECT u.first_name || ' ' || u.last_name as name, COUNT(*) as listings, SUM(l.views_count) as total_views
-                  FROM marketplace_listings l JOIN users u ON l.seller_id = u.id WHERE l.status IN ('active','sold','rehomed') GROUP BY u.id, u.first_name, u.last_name ORDER BY listings DESC LIMIT 5`),
+                  FROM marketplace_listings l JOIN users u ON l.seller_id = u.id WHERE l.status IN ('active','sold','rehomed') AND ${visibleUserSql('u')} GROUP BY u.id, u.first_name, u.last_name ORDER BY listings DESC LIMIT 5`),
       pool.query(`SELECT species, COUNT(*) as count, AVG(price) as avg_price, AVG(daily_milk_yield) as avg_milk_yield
                   FROM marketplace_listings WHERE status = 'active' AND species IS NOT NULL AND (admin_approved = true OR admin_approved IS NULL) GROUP BY species ORDER BY count DESC`),
       pool.query(`SELECT l.id, l.title, l.price, l.species, l.breed, l.daily_milk_yield, l.images, l.listing_tier,
                   u.first_name || ' ' || u.last_name as seller_name
                   FROM marketplace_listings l JOIN users u ON l.seller_id = u.id
-                  WHERE l.status = 'active' AND l.is_hot_deal = true AND (l.admin_approved = true OR l.admin_approved IS NULL)
+                  WHERE l.status = 'active' AND l.is_hot_deal = true AND (l.admin_approved = true OR l.admin_approved IS NULL) AND ${visibleUserSql('u')}
                   ORDER BY l.created_at DESC LIMIT 6`),
     ]);
     return {

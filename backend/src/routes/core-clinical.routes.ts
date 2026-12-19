@@ -1,3 +1,4 @@
+import AccountClosureService from '../services/AccountClosureService';
 import { vetClientSql } from '../services/vetClientRule';
 import { clinicWalkInVisitSql } from '../services/hospitalPatients';
 import { Router, Request, Response } from 'express';
@@ -181,6 +182,18 @@ router.post('/auth/reset-password', validateBody(resetPasswordSchema), asyncHand
 
   logger.info('Password reset completed (self-service)', { userId: row.user_id });
   return res.json({ success: true, message: 'Your password has been reset successfully. You can now log in.' });
+}));
+
+// Close my account (VPR-221): the person's own account only (the id is never taken from the request). Closing archives; nothing is deleted.
+router.get('/auth/account/close-check', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: { blockers: await AccountClosureService.blockers((req as AuthRequest).userId!) } });
+}));
+router.post('/auth/account/close', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
+  await AccountClosureService.closeOwn((req as AuthRequest).userId!, String(req.body?.password || ''), req.body?.reason);
+  res.json({ success: true, data: { closed: true } });
+}));
+router.get('/auth/account/export', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await AccountClosureService.exportOwn((req as AuthRequest).userId!) });
 }));
 
 router.put('/auth/profile', authMiddleware, asyncHandler(async (req: Request, res: Response) => {

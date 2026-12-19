@@ -9,6 +9,7 @@
  */
 import crypto from 'crypto';
 import database from '../utils/database';
+import { visibleUserSql } from './accountVisibility';
 import config from '../config';
 import { normalizePhone } from './sms/phone';
 import { animalIdTerm } from '../utils/animalId';
@@ -86,7 +87,7 @@ class DeskLookupService {
       `SELECT a.id, a.name, a.species, a.color, a.ear_tag_id AS "earTagId", a.unique_id AS "uniqueId", a.avatar_url AS "avatarUrl",
               u.first_name AS "ownerFirstName", u.village AS "ownerVillage", a.date_of_birth AS "dateOfBirth"
          FROM animals a JOIN users u ON u.id = a.owner_id
-        WHERE (${id.where}) AND a.is_active = true
+        WHERE (${id.where}) AND a.is_active = true AND ${visibleUserSql('u')}
           AND (u.desk_unclaimed = false OR u.desk_hospital_id = $${id.values.length + 1})
           AND NOT EXISTS (SELECT 1 FROM animal_care_contexts c WHERE c.animal_id = a.id AND c.enrollment_status IN ('active', 'pending_consent'))
         ORDER BY a.name LIMIT 10`, [...id.values, hospitalId]);
@@ -98,6 +99,10 @@ class DeskLookupService {
     if (await refusedThisClinic(hospitalId, animalId)) {
       throw new ForbiddenError('The owner said they did not visit this clinic. Ask them to book an appointment or share the animal in the app.', 'DESK_OWNER_REFUSED');
     }
+    // an owner whose account is paused or closed cannot be checked in; the clinic keeps its own records of past visits (VPR-220)
+    const ownerOk = await database.query(
+      `SELECT 1 FROM animals a JOIN users u ON u.id = a.owner_id WHERE a.id = $1 AND ${visibleUserSql('u')}`, [animalId]);
+    if (ownerOk.rows.length === 0) throw new ForbiddenError('This owner\'s account is closed or paused, so the animal cannot be checked in. Ask the owner to contact support, or register the animal as new.', 'DESK_OWNER_CLOSED');
     await recordClinicVisit(hospitalId, animalId, userId);
     await notifyOwnerOfClinicVisit(hospitalId, animalId);
     await this.log(userId, 'desk_check_in', hospitalId, { animalId });

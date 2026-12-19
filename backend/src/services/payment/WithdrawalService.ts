@@ -3,6 +3,7 @@ import database from '../../utils/database';
 import logger from '../../utils/logger';
 import { ValidationError, NotFoundError, ForbiddenError, DatabaseError } from '../../utils/errors';
 import PaymentModuleConfig from './PaymentModuleConfig';
+import AccountStatusService from '../AccountStatusService';
 import NotificationService from '../NotificationService';
 
 /**
@@ -151,6 +152,7 @@ class WithdrawalService {
   }
 
   async adminApprove(withdrawalId: string, adminId: string, note?: string): Promise<void> {
+    await AccountStatusService.refuseIfClosed('withdrawal_requests', withdrawalId);
     const res = await database.query(
       `UPDATE withdrawal_requests SET status = 'approved', reviewed_by = $1, reviewed_at = NOW(),
               admin_note = COALESCE($2, admin_note), updated_at = NOW()
@@ -177,6 +179,7 @@ class WithdrawalService {
 
   /** Settle: bank/UPI transfer done outside the app; UTR recorded here. */
   async adminSettle(withdrawalId: string, adminId: string, utrReference: string, note?: string): Promise<void> {
+    await AccountStatusService.refuseIfClosed('withdrawal_requests', withdrawalId);
     const res = await database.query(
       `UPDATE withdrawal_requests SET status = 'settled', settled_by = $1, settled_at = NOW(),
               utr_reference = $2, admin_note = COALESCE($3, admin_note), updated_at = NOW()

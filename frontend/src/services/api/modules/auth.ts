@@ -6,6 +6,17 @@ export const authApi = {
     return (await sharedClient.post('/auth/logout-all', {})).data
   },
 
+  /** Close my account (VPR-221): what is still open, the closing itself, and "Download my data". Own account only. */
+  async accountCloseCheck() {
+    return (await sharedClient.get('/auth/account/close-check')).data
+  },
+  async accountClose(password: string, reason?: string) {
+    return (await sharedClient.post('/auth/account/close', { password, reason })).data
+  },
+  async accountExport() {
+    return (await sharedClient.get('/auth/account/export')).data
+  },
+
   // ─── Batch (flock/herd) management ─────────────────────────
   async listGroupCycles(groupId: string) {
     return (await sharedClient.get(`/animal-groups/${groupId}/cycles`)).data

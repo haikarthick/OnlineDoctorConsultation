@@ -2,6 +2,7 @@ import database from '../utils/database';
 import logger from '../utils/logger';
 import { NotFoundError, ValidationError } from '../utils/errors';
 import NotificationService from './NotificationService';
+import AccountStatusService from './AccountStatusService';
 
 /**
  * Customer wallet withdrawals - the wallet's exit door (migration 038).
@@ -151,6 +152,7 @@ class WalletWithdrawalService {
   }
 
   async adminApprove(id: string, adminId: string, note?: string): Promise<void> {
+    await AccountStatusService.refuseIfClosed('wallet_withdrawal_requests', id);
     const r = await database.query(
       `UPDATE wallet_withdrawal_requests SET status = 'approved', reviewed_by = $1, reviewed_at = NOW(),
               admin_note = COALESCE($2, admin_note), updated_at = NOW()
@@ -192,6 +194,7 @@ class WalletWithdrawalService {
   async adminSettle(id: string, adminId: string, utrReference: string, note?: string): Promise<void> {
     if (!utrReference?.trim())
       throw new ValidationError('A payment reference (UTR) is required so the customer has evidence.', undefined, 'ADM_PAYMENT_REFERENCE');
+    await AccountStatusService.refuseIfClosed('wallet_withdrawal_requests', id);
     const r = await database.query(
       `UPDATE wallet_withdrawal_requests SET status = 'settled', settled_by = $1, settled_at = NOW(),
               utr_reference = $2, admin_note = COALESCE($3, admin_note), updated_at = NOW()

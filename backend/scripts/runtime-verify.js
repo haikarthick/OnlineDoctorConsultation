@@ -8742,6 +8742,78 @@ async function http(method, url, body, token, extra) {
                 // the stored token stays valid for the rest of this section: only this test bypasses the sign-out-everywhere stamp
                 sql(`UPDATE users SET sessions_revoked_at = NULL WHERE id = '${farmer.id}';`);
               }
+              // VPR-220: a closed account's listing is hidden from everyone else (list and detail), untouched, and back after restore
+              {
+                const lt = `VpryHide${stamp}`;
+                const made = await http('POST', `${apiBase}/marketplace/listings`, { title: lt, description: 'runtime verification', category: 'feed', listingType: 'fixed_price', price: 100, quantity: 1, unit: 'kg', species: 'cattle', contactPhone: '9876543210', state: 'Kerala', district: 'Thrissur', pincode: '680001' }, farmer.token);
+                const LID = made.json?.data?.id || made.json?.data?.listing?.id;
+                if (check(!!LID, `VPR-220: the seller creating a listing: ${brief(made)}`)) {
+                  const seen = async () => {
+                    const l = await http('GET', `${apiBase}/marketplace/listings?search=${encodeURIComponent(lt)}`, null, petOwner.token);
+                    const d = await http('GET', `${apiBase}/marketplace/listings/${LID}`, null, petOwner.token);
+                    return { inList: (l.json?.data?.items || []).some(x => x.id === LID), detail: d.status };
+                  };
+                  const before = await seen();
+                  await http('POST', `${apiBase}/admin/users/${farmer.id}/archive`, { reason: 'verify VPR-220 hide' }, admin.token);
+                  const during = await seen();
+                  const statusKept = rows(`SELECT status FROM ${S}.marketplace_listings WHERE id = '${LID}'`)[0]?.status;
+                  await http('POST', `${apiBase}/admin/users/${farmer.id}/restore`, { reason: 'verify VPR-220 back' }, admin.token);
+                  const after = await seen();
+                  check(before.inList && before.detail === 200 && !during.inList && during.detail >= 400 && statusKept === 'active' && after.inList && after.detail === 200,
+                    `VPR-220: listing visible ${JSON.stringify(before)}, while the seller's account is closed ${JSON.stringify(during)} (status kept ${statusKept}), after restore ${JSON.stringify(after)}`);
+                  sql(`UPDATE users SET sessions_revoked_at = NULL WHERE id = '${farmer.id}';`);
+                }
+              }
+              // VPR-221: "Close my account" - the person closes their own account; blockers explain what is open; nothing is deleted
+              {
+                const closer = await signUp('closer', 'pet_owner');
+                const cEmail = closer.email;
+                const chk0 = await http('GET', `${apiBase}/auth/account/close-check`, null, closer.token);
+                sql(`INSERT INTO wallets (user_id, balance) VALUES ('${closer.id}', 50) ON CONFLICT (user_id) DO UPDATE SET balance = 50;`);
+                const chk1 = await http('GET', `${apiBase}/auth/account/close-check`, null, closer.token);
+                const wrongPw = await http('POST', `${apiBase}/auth/account/close`, { password: 'Wrong-pass-1' }, closer.token);
+                const blockedTry = await http('POST', `${apiBase}/auth/account/close`, { password: 'Password1' }, closer.token);
+                const stillActive = rows(`SELECT account_status FROM ${S}.users WHERE id = '${closer.id}'`)[0]?.account_status;
+                const exp = await http('GET', `${apiBase}/auth/account/export`, null, closer.token);
+                const adminClose = await http('POST', `${apiBase}/auth/account/close`, { password: 'Password1' }, admin.token);
+                check(chk0.status === 200 && (chk0.json?.data?.blockers || []).length === 0 && (chk1.json?.data?.blockers || []).some(b => b.kind === 'wallet_balance' && b.link === '/wallet'),
+                  `VPR-221: blockers: none at first ${brief(chk0)}, with money in the wallet ${brief(chk1)}`);
+                check(wrongPw.status === 400 && wrongPw.json?.error?.code === 'AU_CLOSE_WRONG_PASSWORD' && blockedTry.status === 409 && blockedTry.json?.error?.code === 'AU_CLOSE_BLOCKED' && stillActive === 'active' && adminClose.status === 403 && adminClose.json?.error?.code === 'AU_CLOSE_ADMIN',
+                  `VPR-221: wrong password ${brief(wrongPw)}, blocked ${brief(blockedTry)} (status ${stillActive}), admin ${brief(adminClose)}`);
+                check(exp.status === 200 && exp.json?.data?.profile?.email === cEmail && !JSON.stringify(exp.json).includes('password_hash'), `VPR-221: download my data: ${brief(exp)}`);
+                sql(`UPDATE wallets SET balance = 0 WHERE user_id = '${closer.id}';`);
+                const closed = await http('POST', `${apiBase}/auth/account/close`, { password: 'Password1', reason: 'verify VPR-221' }, closer.token);
+                const afterCall = await http('GET', `${apiBase}/animals?limit=1`, null, closer.token);
+                const afterLogin = await http('POST', `${apiBase}/auth/login`, { email: cEmail, password: 'Password1' });
+                const cRow = rows(`SELECT account_status, archived_by IS NULL AS by_self, archive_reason FROM ${S}.users WHERE id = '${closer.id}'`)[0] || {};
+                const cWallet = rows(`SELECT balance FROM ${S}.wallets WHERE user_id = '${closer.id}'`)[0];
+                check(closed.status === 200 && cRow.account_status === 'archived' && cRow.by_self === true && cRow.archive_reason === 'verify VPR-221' && afterCall.status === 403 && afterCall.json?.error?.code === 'AU_ACCOUNT_ARCHIVED' && afterLogin.status === 403 && !!cWallet,
+                  `VPR-221: closing: ${brief(closed)}, row ${JSON.stringify(cRow)}, next request ${brief(afterCall)}, sign-in ${brief(afterLogin)}, wallet kept ${!!cWallet}`);
+                const reopened = await http('POST', `${apiBase}/admin/users/${closer.id}/restore`, { reason: 'verify VPR-221 reopened' }, admin.token);
+                const reLogin = await http('POST', `${apiBase}/auth/login`, { email: cEmail, password: 'Password1' });
+                check(reopened.status === 200 && reLogin.status === 200, `VPR-221: support reopens it: ${brief(reopened)}, sign-in ${brief(reLogin)}`);
+              }
+              // VPR-227 / VPR-239 / VPR-240: archiving a clinic owner pauses the clinic, a closed account's email or mobile number cannot sign up again, restore reopens the clinic
+              {
+                const vRow = rows(`SELECT email, phone FROM ${S}.users WHERE id = '${ownerVet.id}'`)[0] || {};
+                const ownClinic = () => rows(`SELECT is_active, paused_by_archive FROM ${S}.vet_hospitals WHERE id = '${H}'`)[0] || {};
+                const before = ownClinic();
+                await http('POST', `${apiBase}/admin/users/${ownerVet.id}/archive`, { reason: 'verify VPR-227 clinic owner' }, admin.token);
+                const during = ownClinic();
+                const deskDuring = await http('GET', `${apiBase}/hospitals/${H}/queue`, null, ownerVet.token);
+                const signEmail = await http('POST', `${apiBase}/auth/register`, { firstName: 'Re', lastName: 'Use', email: vRow.email, phone: `6${String(seq++).padStart(9, '0')}`, password: 'Password1', confirmPassword: 'Password1', role: 'pet_owner', acceptTerms: true });
+                const signPhone = await http('POST', `${apiBase}/auth/register`, { firstName: 'Re', lastName: 'Use', email: `vpry-reuse-${stamp}@example.com`, phone: vRow.phone, password: 'Password1', confirmPassword: 'Password1', role: 'pet_owner', acceptTerms: true });
+                await http('POST', `${apiBase}/admin/users/${ownerVet.id}/restore`, { reason: 'verify VPR-227 reopened' }, admin.token);
+                const after = ownClinic();
+                check(before.is_active === true && during.is_active === false && during.paused_by_archive === true && after.is_active === true && after.paused_by_archive === false && deskDuring.status === 403,
+                  `VPR-227: the clinic before ${JSON.stringify(before)}, while its owner's account is closed ${JSON.stringify(during)} (desk ${brief(deskDuring)}), after restore ${JSON.stringify(after)}`);
+                check(signEmail.status === 409 && signEmail.json?.error?.code === 'AU_ACCOUNT_CLOSED_REUSE' && signPhone.status === 409 && signPhone.json?.error?.code === 'AU_ACCOUNT_CLOSED_REUSE',
+                  `VPR-239: signing up again with a closed account's details: email ${brief(signEmail)}, mobile ${brief(signPhone)}`);
+                sql(`UPDATE users SET sessions_revoked_at = NULL WHERE id = '${ownerVet.id}';`);
+              }
+
+
+
               sql(`UPDATE staff_positions SET is_active = false WHERE hospital_id = '${H}' AND user_id = '${farmer.id}';`);
             }
             // leaving: the person closes their own team row; the owner cannot leave; nothing is deleted; a second leave is refused in words
