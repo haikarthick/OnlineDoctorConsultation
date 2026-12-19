@@ -5,6 +5,7 @@ import AuditService from '../services/AuditService';
 import { ForbiddenError, ValidationError } from '../utils/errors';
 import database from '../utils/database';
 import RefreshTokenService from '../services/RefreshTokenService';
+import AccountStatusService from '../services/AccountStatusService';
 import logger from '../utils/logger';
 
 class AdminController {
@@ -119,6 +120,32 @@ class AdminController {
       });
     } catch { /* non-fatal */ }
     res.json({ success: true, data: user });
+  }
+
+  async archiveUser(req: Request, res: Response) {
+    const authReq = this.assertAdmin(req);
+    if (req.params.id === authReq.userId) throw new ValidationError('You cannot close your own administrator account.', undefined, 'ADM_CANNOT_ARCHIVE_ADMIN');
+    const user = await AccountStatusService.archive(req.params.id, req.body?.reason, authReq.userId!);
+    await AdminService.createAuditLog({
+      userId: authReq.userId!, action: 'ARCHIVE_USER', resource: 'users',
+      resourceId: req.params.id, details: { reason: req.body?.reason }, ipAddress: req.ip,
+    });
+    res.json({ success: true, data: user });
+  }
+
+  async restoreUser(req: Request, res: Response) {
+    const authReq = this.assertAdmin(req);
+    const user = await AccountStatusService.restore(req.params.id, req.body?.reason, authReq.userId!);
+    await AdminService.createAuditLog({
+      userId: authReq.userId!, action: 'RESTORE_USER', resource: 'users',
+      resourceId: req.params.id, details: { reason: req.body?.reason }, ipAddress: req.ip,
+    });
+    res.json({ success: true, data: user });
+  }
+
+  async userStatusHistory(req: Request, res: Response) {
+    this.assertAdmin(req);
+    res.json({ success: true, data: await AccountStatusService.history(req.params.id) });
   }
 
   async unfreezeUser(req: Request, res: Response) {

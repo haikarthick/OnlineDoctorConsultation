@@ -8707,6 +8707,41 @@ async function http(method, url, body, token, extra) {
               sql(`UPDATE users SET account_status = 'active' WHERE id = '${farmer.id}';`);
               const backCall = await http('GET', `${apiBase}/animals?limit=1`, null, farmer.token);
               check(frozenCall.status === 403 && frozenCall.json?.error?.code === 'AU_ACCOUNT_PAUSED' && frozenDesk.status === 403 && backCall.status === 200, `VPR-214: a frozen account: ${brief(frozenCall)}, desk ${brief(frozenDesk)}, after unfreezing ${brief(backCall)}`);
+              // VPR-219 / VPR-198: closing an account only archives it. Every request and sign-in is stopped, nothing is deleted, restore returns the status.
+              {
+                const fEmail = rows(`SELECT email FROM ${S}.users WHERE id = '${farmer.id}'`)[0]?.email;
+                const keepCount = () => JSON.stringify(rows(`SELECT (SELECT COUNT(*) FROM ${S}.animals WHERE owner_id = '${farmer.id}') AS animals, (SELECT COUNT(*) FROM ${S}.users) AS users`)[0]);
+                const before = keepCount();
+                const noWhyArch = await http('POST', `${apiBase}/admin/users/${farmer.id}/archive`, {}, admin.token);
+                const byStranger = await http('POST', `${apiBase}/admin/users/${farmer.id}/archive`, { reason: 'not an admin' }, farmer.token);
+                const adminSelf = await http('POST', `${apiBase}/admin/users/${admin.id}/archive`, { reason: 'verify VPR-219 self' }, admin.token);
+                const arch = await http('POST', `${apiBase}/admin/users/${farmer.id}/archive`, { reason: 'verify VPR-219 closed by support' }, admin.token);
+                const archCall = await http('GET', `${apiBase}/animals?limit=1`, null, farmer.token);
+                const archLogin = await http('POST', `${apiBase}/auth/login`, { email: fEmail, password: 'Password1' });
+                const archAgain = await http('POST', `${apiBase}/admin/users/${farmer.id}/archive`, { reason: 'again' }, admin.token);
+                const listArch = await http('GET', `${apiBase}/admin/users?accountStatus=archived&search=${encodeURIComponent(fEmail)}`, null, admin.token);
+                const archRow = rows(`SELECT account_status, is_active, archived_prev_status, archived_by IS NOT NULL AS by_admin FROM ${S}.users WHERE id = '${farmer.id}'`)[0] || {};
+                check(noWhyArch.status === 400 && byStranger.status === 403 && adminSelf.status === 400 && arch.status === 200 && archRow.account_status === 'archived' && archRow.is_active === false && archRow.archived_prev_status === 'active' && archRow.by_admin === true,
+                  `VPR-219: archive: no reason ${brief(noWhyArch)}, by a non-admin ${brief(byStranger)}, admin on self ${brief(adminSelf)}, archive ${brief(arch)}, row ${JSON.stringify(archRow)}`);
+                check(archCall.status === 403 && archCall.json?.error?.code === 'AU_ACCOUNT_ARCHIVED' && archLogin.status === 403 && archLogin.json?.accountStatus === 'archived' && /closed/i.test(archLogin.json?.message || '') && archAgain.status === 409 && archAgain.json?.error?.code === 'ADM_ALREADY_ARCHIVED',
+                  `VPR-219: an archived account is stopped on every request and at sign-in: ${brief(archCall)}, sign-in ${brief(archLogin)}, second archive ${brief(archAgain)}`);
+                check(listArch.status === 200 && JSON.stringify(listArch.json).includes(fEmail), `VPR-219: the admin list shows the archived account under its own filter: ${brief(listArch)}`);
+                check(keepCount() === before, `VPR-219: archiving deleted something: before ${before}, after ${keepCount()}`);
+                const conDef = rows(`SELECT pg_get_constraintdef(oid) AS d FROM pg_constraint WHERE conname = 'users_account_status_check' AND conrelid = '${S}.users'::regclass`)[0]?.d || '';
+                check(/archived/.test(conDef), `VPR-237: the account_status constraint must allow 'archived' on the deployed schema, got: ${conDef}`);
+                const noWhyRes = await http('POST', `${apiBase}/admin/users/${farmer.id}/restore`, {}, admin.token);
+                const res = await http('POST', `${apiBase}/admin/users/${farmer.id}/restore`, { reason: 'verify VPR-219 reopened' }, admin.token);
+                const resAgain = await http('POST', `${apiBase}/admin/users/${farmer.id}/restore`, { reason: 'again' }, admin.token);
+                const oldToken = await http('GET', `${apiBase}/animals?limit=1`, null, farmer.token);
+                const newLogin = await http('POST', `${apiBase}/auth/login`, { email: fEmail, password: 'Password1' });
+                const hist = await http('GET', `${apiBase}/admin/users/${farmer.id}/status-history`, null, admin.token);
+                const histRows = rows(`SELECT to_status FROM ${S}.account_status_history WHERE user_id = '${farmer.id}' ORDER BY created_at, to_status`).map(x => x.to_status);
+                check(noWhyRes.status === 400 && res.status === 200 && resAgain.status === 409 && resAgain.json?.error?.code === 'ADM_NOT_ARCHIVED' && oldToken.status === 401 && newLogin.status === 200 && !!newLogin.json?.data?.token,
+                  `VPR-219: restore: no reason ${brief(noWhyRes)}, restore ${brief(res)}, second ${brief(resAgain)}, the old session stays ended ${brief(oldToken)}, new sign-in ${brief(newLogin)}`);
+                check(hist.status === 200 && histRows.includes('archived') && histRows.includes('active') && keepCount() === before, `VPR-219: status history keeps archive and restore: ${brief(hist)} ${JSON.stringify(histRows)}`);
+                // the stored token stays valid for the rest of this section: only this test bypasses the sign-out-everywhere stamp
+                sql(`UPDATE users SET sessions_revoked_at = NULL WHERE id = '${farmer.id}';`);
+              }
               sql(`UPDATE staff_positions SET is_active = false WHERE hospital_id = '${H}' AND user_id = '${farmer.id}';`);
             }
             // leaving: the person closes their own team row; the owner cannot leave; nothing is deleted; a second leave is refused in words

@@ -189,7 +189,7 @@ export async function phase1GeneralSafetyNets(pool: Pool): Promise<void> {
     ).catch(() => {});
     await pool.query(
       `ALTER TABLE users ADD CONSTRAINT users_account_status_check
-       CHECK (account_status IN ('active','pending_approval','frozen','suspended'))`
+       CHECK (account_status IN ('active','pending_approval','frozen','suspended','archived'))`
     ).catch(() => {});
     await pool.query(
       `ALTER TABLE users ADD COLUMN IF NOT EXISTS freeze_reason TEXT`

@@ -17,7 +17,7 @@ export const adminApi = {
     return response.data
   },
 
-  async adminListUsers(params?: { limit?: number; offset?: number; role?: string; search?: string; isActive?: string }) {
+  async adminListUsers(params?: { limit?: number; offset?: number; role?: string; search?: string; isActive?: string; accountStatus?: string }) {
     const response = await sharedClient.get('/admin/users', { params })
     return response.data
   },
@@ -58,6 +58,21 @@ export const adminApi = {
 
   async adminFreezeUser(userId: string, reason: string) {
     const response = await sharedClient.post(`/admin/users/${userId}/freeze`, { reason })
+    return response.data
+  },
+
+  async adminArchiveUser(userId: string, reason: string) {
+    const response = await sharedClient.post(`/admin/users/${userId}/archive`, { reason })
+    return response.data
+  },
+
+  async adminRestoreUser(userId: string, reason: string) {
+    const response = await sharedClient.post(`/admin/users/${userId}/restore`, { reason })
+    return response.data
+  },
+
+  async adminUserStatusHistory(userId: string) {
+    const response = await sharedClient.get(`/admin/users/${userId}/status-history`)
     return response.data
   },
 

@@ -45,6 +45,10 @@ export const authMiddleware = async (req: AuthRequest, res: Response, next: Next
     // A paused account (frozen or suspended by the platform team) is stopped on every request, not only at sign-in, so a token
     // issued before the pause stops working at once and clinic or farm access that came with the account stops with it.
     const accountStatus = userCheck.rows[0].account_status;
+    if (accountStatus === 'archived') {
+      const message = 'This account is closed, so this could not be done and nothing was changed. Contact support to open it again.';
+      return res.status(403).json({ success: false, message, error: { message, code: 'AU_ACCOUNT_ARCHIVED' } });
+    }
     if (accountStatus === 'frozen' || accountStatus === 'suspended') {
       const message = 'Your account is paused right now, so this could not be done and nothing was changed. Contact support to open it again.';
       return res.status(403).json({ success: false, message, error: { message, code: 'AU_ACCOUNT_PAUSED' } });

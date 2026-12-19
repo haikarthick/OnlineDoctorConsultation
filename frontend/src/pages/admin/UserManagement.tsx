@@ -15,6 +15,7 @@ import VetProfileModal from '../../components/userManagement/VetProfileModal'
 import SecondaryRolesModal from '../../components/userManagement/SecondaryRolesModal'
 import FreezeAccountModal from '../../components/userManagement/FreezeAccountModal'
 import SuspendAccountModal from '../../components/userManagement/SuspendAccountModal'
+import ArchiveAccountModal from '../../components/userManagement/ArchiveAccountModal'
 import ResetPasswordModal from '../../components/userManagement/ResetPasswordModal'
 import { SignOutEverywhereSheet } from '../../components/userManagement/SignOutEverywhereSheet'
 import { PolicyAcceptancesSheet } from '../../components/userManagement/PolicyAcceptancesSheet'
@@ -31,6 +32,8 @@ const UserManagement: React.FC<UserManagementProps> = ({ onNavigate }) => {
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [roleFilter, setRoleFilter] = useState('')
+  const [statusFilter, setStatusFilter] = useState('')
+  const [archiveTarget, setArchiveTarget] = useState<{ user: User; mode: 'archive' | 'restore' } | null>(null)
   const [processing, setProcessing] = useState<string | null>(null)
   const [showRoleModal, setShowRoleModal] = useState<User | null>(null)
   const [newRole, setNewRole] = useState('')
@@ -89,7 +92,7 @@ const UserManagement: React.FC<UserManagementProps> = ({ onNavigate }) => {
 
   useEffect(() => {
     loadUsers()
-  }, [search, roleFilter])
+  }, [search, roleFilter, statusFilter])
 
   useEffect(() => {
     if (activeTab === 'requests') loadRoleRequests()
@@ -165,6 +168,23 @@ const UserManagement: React.FC<UserManagementProps> = ({ onNavigate }) => {
       setUsers(prev => prev.map(u => u.id === showFreezeModal.id ? { ...u, accountStatus: 'frozen', isActive: false, freezeReason: actionReason } : u))
       setShowFreezeModal(null)
       setActionReason('')
+    } catch (err: any) {
+      setActionError(userMessage(err))
+    } finally {
+      setProcessing(null)
+    }
+  }
+
+  const handleArchiveConfirm = async () => {
+    if (!archiveTarget || !actionReason.trim()) return
+    const { user: target, mode } = archiveTarget
+    try {
+      setProcessing(target.id)
+      if (mode === 'archive') await apiService.adminArchiveUser(target.id, actionReason)
+      else await apiService.adminRestoreUser(target.id, actionReason)
+      setArchiveTarget(null)
+      setActionReason('')
+      loadUsers()
     } catch (err: any) {
       setActionError(userMessage(err))
     } finally {
@@ -265,7 +285,7 @@ const UserManagement: React.FC<UserManagementProps> = ({ onNavigate }) => {
   const loadUsers = async () => {
     try {
       setLoading(true)
-      const result = await apiService.adminListUsers({ search, role: roleFilter || undefined })
+      const result = await apiService.adminListUsers({ search, role: roleFilter || undefined, accountStatus: statusFilter || undefined })
       setUsers(result.data?.items || (Array.isArray(result.data) ? result.data : []))
     } catch (err: any) {
       console.error('Failed to load users:', err?.message)
@@ -513,6 +533,8 @@ const UserManagement: React.FC<UserManagementProps> = ({ onNavigate }) => {
           setSearch={setSearch}
           roleFilter={roleFilter}
           setRoleFilter={setRoleFilter}
+          statusFilter={statusFilter}
+          setStatusFilter={setStatusFilter}
           loading={loading}
           users={users}
           processing={processing}
@@ -529,6 +551,8 @@ const UserManagement: React.FC<UserManagementProps> = ({ onNavigate }) => {
           onReactivate={handleReactivateUser}
           onOpenFreeze={(u) => { setShowFreezeModal(u); setActionReason('') }}
           onOpenSuspend={(u) => { setShowSuspendModal(u); setActionReason('') }}
+          onOpenArchive={(u) => { setArchiveTarget({ user: u, mode: 'archive' }); setActionReason('') }}
+          onOpenRestore={(u) => { setArchiveTarget({ user: u, mode: 'restore' }); setActionReason('') }}
         />
 
         <SignOutEverywhereSheet user={signOutUser} onClose={() => setSignOutUser(null)} />
@@ -608,6 +632,16 @@ const UserManagement: React.FC<UserManagementProps> = ({ onNavigate }) => {
           setActionReason={setActionReason}
           processing={processing}
           onConfirm={handleSuspendUser}
+        />
+
+        <ArchiveAccountModal
+          mode={archiveTarget?.mode || 'archive'}
+          user={archiveTarget?.user || null}
+          onClose={() => setArchiveTarget(null)}
+          actionReason={actionReason}
+          setActionReason={setActionReason}
+          processing={processing}
+          onConfirm={handleArchiveConfirm}
         />
 
         <ResetPasswordModal

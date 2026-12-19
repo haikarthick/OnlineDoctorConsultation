@@ -8,6 +8,8 @@ interface UsersSearchAndTableProps {
   setSearch: (v: string) => void
   roleFilter: string
   setRoleFilter: (v: string) => void
+  statusFilter: string
+  setStatusFilter: (v: string) => void
   loading: boolean
   users: User[]
   processing: string | null
@@ -24,12 +26,14 @@ interface UsersSearchAndTableProps {
   onReactivate: (u: User) => void
   onOpenFreeze: (u: User) => void
   onOpenSuspend: (u: User) => void
+  onOpenArchive: (u: User) => void
+  onOpenRestore: (u: User) => void
 }
 
 const UsersSearchAndTable: React.FC<UsersSearchAndTableProps> = ({
-  search, setSearch, roleFilter, setRoleFilter, loading, users, processing, formatDate,
+  search, setSearch, roleFilter, setRoleFilter, statusFilter, setStatusFilter, loading, users, processing, formatDate,
   onOpenRoleModal, onOpenVetProfile, onOpenSecondaryRoles, onOpenResetPassword, onOpenSignOut, onOpenPolicies,
-  onApproveRegistration, onOpenRejectRegistration, onUnfreeze, onReactivate, onOpenFreeze, onOpenSuspend,
+  onApproveRegistration, onOpenRejectRegistration, onUnfreeze, onReactivate, onOpenFreeze, onOpenSuspend, onOpenArchive, onOpenRestore,
 }) => {
   const { t } = useTranslation()
   return (
@@ -48,6 +52,13 @@ const UsersSearchAndTable: React.FC<UsersSearchAndTableProps> = ({
           <option value="farmer">Farmers</option>
           <option value="corporate_admin">Hospital Network</option>
           <option value="admin">{t('userManagement.admins')}</option>
+        </select>
+        <select className="form-input si-549dd079" value={statusFilter} onChange={e => setStatusFilter(e.target.value)} aria-label="Account status">
+          <option value="">All statuses</option>
+          <option value="active">Active</option>
+          <option value="frozen">Frozen</option>
+          <option value="suspended">Suspended</option>
+          <option value="archived">Archived (closed)</option>
         </select>
       </div>
 
@@ -88,10 +99,11 @@ const UsersSearchAndTable: React.FC<UsersSearchAndTableProps> = ({
                   <td>
                     {(() => {
                       const s = u.accountStatus || (u.isActive ? 'active' : 'suspended')
-                      const map: Record<string, string> = { active: 'active', pending_approval: 'pending', frozen: 'warning', suspended: 'danger' }
-                      const label: Record<string, string> = { active: 'Active', pending_approval: 'Pending', frozen: 'Frozen', suspended: 'Suspended' }
+                      const map: Record<string, string> = { active: 'active', pending_approval: 'pending', frozen: 'warning', suspended: 'danger', archived: 'inactive' }
+                      const label: Record<string, string> = { active: 'Active', pending_approval: 'Pending', frozen: 'Frozen', suspended: 'Suspended', archived: 'Archived' }
                       return <span className={`badge badge-${map[s] || 'inactive'}`}>{label[s] || s}</span>
                     })()}
+                    {u.accountStatus === 'archived' && u.archiveReason && <div className="si-ba379b86" title={u.archiveReason}>🗄 {u.archiveReason.substring(0, 40)}</div>}
                     {u.freezeReason && <div className="si-ba379b86" title={u.freezeReason}>⚠ {u.freezeReason.substring(0, 40)}</div>}
                   </td>
                   <td>{formatDate(u.createdAt)}</td>
@@ -131,10 +143,13 @@ const UsersSearchAndTable: React.FC<UsersSearchAndTableProps> = ({
                         <button className="btn btn-sm btn-success" disabled={processing === u.id} onClick={() => onReactivate(u)}>
                           {processing === u.id ? '...' : '↩ Reactivate'}
                         </button>
+                      ) : u.accountStatus === 'archived' ? (
+                        <button className="btn btn-sm btn-success" disabled={processing === u.id} onClick={() => onOpenRestore(u)}>↩ Restore</button>
                       ) : u.accountStatus === 'active' ? (
                         <>
                           <button className="btn btn-sm btn-warning" disabled={processing === u.id} onClick={() => onOpenFreeze(u)}>❄ Freeze</button>
                           <button className="btn btn-sm btn-danger" disabled={processing === u.id} onClick={() => onOpenSuspend(u)}>⛔ Suspend</button>
+                          {u.role !== 'admin' && <button className="btn btn-sm btn-outline" disabled={processing === u.id} onClick={() => onOpenArchive(u)}>🗄 Archive</button>}
                         </>
                       ) : null}
                     </div>

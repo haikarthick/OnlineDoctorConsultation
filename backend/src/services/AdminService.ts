@@ -1,5 +1,6 @@
 import PracticeService from './PracticeService';
 import database from '../utils/database';
+import AccountStatusService from './AccountStatusService';
 import { AdminDashboardStats, AuditLog, SystemSetting, PaginatedResponse } from '../models/types';
 import { v4 as uuidv4 } from 'uuid';
 import { NotFoundError, ValidationError } from '../utils/errors';
@@ -81,6 +82,7 @@ class AdminService {
     id, email, first_name as "firstName", last_name as "lastName", role, phone,
     is_active as "isActive", account_status as "accountStatus",
     freeze_reason as "freezeReason", frozen_at as "frozenAt",
+    archived_at as "archivedAt", archive_reason as "archiveReason",
     created_at as "createdAt", updated_at as "updatedAt"`;
 
   async listAllUsers(params: { limit?: number; offset?: number; role?: string; search?: string; isActive?: boolean; accountStatus?: string }): Promise<PaginatedResponse<any>> {
@@ -155,6 +157,7 @@ class AdminService {
     ).catch((err: any) => logger.error('Vet profile update on approval failed', { userId, error: err.message }));
     // Their own practice is ready from the start (VPR-020); a failure here never undoes the approval.
     await PracticeService.ensureOwn(userId).catch((err: any) => logger.error('Practice could not be prepared on approval', { userId, error: err.message }));
+    await AccountStatusService.log(userId, 'pending_approval', 'active', null, adminId);
     logger.info('User approved', { userId, adminId });
     return result.rows[0];
   }
@@ -170,6 +173,7 @@ class AdminService {
       [userId, reason.trim(), adminId]
     );
     if (result.rows.length === 0) throw new NotFoundError('User', userId, 'ADM_USER_NOT_FOUND');
+    await AccountStatusService.log(userId, 'pending_approval', 'suspended', reason.trim(), adminId);
     logger.info('User registration rejected', { userId, adminId, reason });
     return result.rows[0];
   }
@@ -185,6 +189,7 @@ class AdminService {
       [userId, reason.trim(), adminId]
     );
     if (result.rows.length === 0) throw new NotFoundError('User', userId, 'ADM_USER_NOT_FOUND');
+    await AccountStatusService.log(userId, null, 'frozen', reason.trim(), adminId);
     logger.info('User account frozen', { userId, adminId, reason });
     return result.rows[0];
   }
@@ -199,6 +204,7 @@ class AdminService {
       [userId]
     );
     if (result.rows.length === 0) throw new NotFoundError('User', userId, 'ADM_USER_NOT_FOUND');
+    await AccountStatusService.log(userId, 'frozen', 'active', null, adminId);
     logger.info('User account unfrozen', { userId, adminId });
     return result.rows[0];
   }
@@ -213,6 +219,7 @@ class AdminService {
       [userId, reason?.trim() || null, adminId]
     );
     if (result.rows.length === 0) throw new NotFoundError('User', userId, 'ADM_USER_NOT_FOUND');
+    await AccountStatusService.log(userId, null, 'suspended', reason?.trim() || null, adminId);
     logger.info('User suspended', { userId, adminId });
     return result.rows[0];
   }
@@ -227,6 +234,7 @@ class AdminService {
       [userId]
     );
     if (result.rows.length === 0) throw new NotFoundError('User', userId, 'ADM_USER_NOT_FOUND');
+    await AccountStatusService.log(userId, 'suspended', 'active', null, adminId);
     logger.info('User reactivated', { userId, adminId });
     return result.rows[0];
   }

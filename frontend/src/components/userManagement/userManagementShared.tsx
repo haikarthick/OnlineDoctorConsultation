@@ -5,8 +5,10 @@ export interface User {
   lastName: string
   role: string
   isActive: boolean
-  accountStatus: 'active' | 'pending_approval' | 'frozen' | 'suspended'
+  accountStatus: 'active' | 'pending_approval' | 'frozen' | 'suspended' | 'archived'
   freezeReason?: string
+  archivedAt?: string
+  archiveReason?: string
   createdAt: string
 }
 

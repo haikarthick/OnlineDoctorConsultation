@@ -23,6 +23,8 @@ const ACCOUNT_STATUS_MESSAGES: Record<string, string> = {
     'Please quote your registered email address when contacting support.',
   suspended:
     'Your account has been deactivated. Please contact support@vetcare.com for further information.',
+  archived:
+    'This account is closed. Contact support to open it again, and tell them which email you used.',
 };
 
 async function runDemoSeedIfEnabled(): Promise<void> {

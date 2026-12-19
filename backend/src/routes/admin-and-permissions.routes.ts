@@ -38,6 +38,9 @@ router.post('/admin/users/:id/reject', authMiddleware, roleMiddleware(['admin'])
 router.post('/admin/users/:id/freeze', authMiddleware, roleMiddleware(['admin']), asyncHandler((req: Request, res: Response) => AdminController.freezeUser(req, res)));
 router.post('/admin/users/:id/unfreeze', authMiddleware, roleMiddleware(['admin']), asyncHandler((req: Request, res: Response) => AdminController.unfreezeUser(req, res)));
 router.post('/admin/users/:id/suspend', authMiddleware, roleMiddleware(['admin']), asyncHandler((req: Request, res: Response) => AdminController.suspendUser(req, res)));
+router.post('/admin/users/:id/archive', authMiddleware, roleMiddleware(['admin']), asyncHandler((req: Request, res: Response) => AdminController.archiveUser(req, res)));
+router.post('/admin/users/:id/restore', authMiddleware, roleMiddleware(['admin']), asyncHandler((req: Request, res: Response) => AdminController.restoreUser(req, res)));
+router.get('/admin/users/:id/status-history', authMiddleware, roleMiddleware(['admin']), asyncHandler((req: Request, res: Response) => AdminController.userStatusHistory(req, res)));
 router.post('/admin/users/:id/reactivate', authMiddleware, roleMiddleware(['admin']), asyncHandler((req: Request, res: Response) => AdminController.reactivateUser(req, res)));
 
 // C7: Admin password reset
