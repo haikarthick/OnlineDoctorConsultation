@@ -198,7 +198,7 @@ class MarketplaceService {
 
   async getListing(id: string, requestingUserId?: string, isAdmin = false) {
     const result = await pool.query(
-      `SELECT l.*, u.first_name || ' ' || u.last_name as seller_name, e.name as enterprise_name
+      `SELECT l.*, u.first_name || ' ' || u.last_name as seller_name, e.name as enterprise_name, (${visibleUserSql('u')}) AS seller_visible
        FROM marketplace_listings l LEFT JOIN users u ON l.seller_id = u.id LEFT JOIN enterprises e ON l.enterprise_id = e.id WHERE l.id = $1`, [id]
     );
     const listing = result.rows[0];
@@ -206,10 +206,9 @@ class MarketplaceService {
     const isOwner = !!requestingUserId && listing.seller_id === requestingUserId;
     // Unapproved listings are visible only to their seller and admins
     if (listing.admin_approved === false && !isOwner && !isAdmin) return null;
-    if (!isAdmin) {
-      const seller = await pool.query(`SELECT 1 FROM users vs WHERE vs.id = $1 AND ${visibleUserSql('vs')}`, [listing.seller_id]);
-      if (seller.rows.length === 0) return null;
-    }
+    // A closed or paused seller's listing is gone for everyone but an admin (decided in the main query, no extra call).
+    if (!isAdmin && listing.seller_visible === false) return null;
+    delete listing.seller_visible;
     // Count views only for genuine third-party visits
     if (!isOwner && !isAdmin) {
       await pool.query('UPDATE marketplace_listings SET views_count = views_count + 1 WHERE id = $1', [id]);
