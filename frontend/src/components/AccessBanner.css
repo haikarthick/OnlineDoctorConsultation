@@ -1,0 +1,8 @@
+.access-banner { position: fixed; top: 0; left: 0; right: 0; z-index: 2000; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 16px;
+  background: #b91c1c; color: #fff; font-weight: 600; font-size: 14px; line-height: 1.35; }
+.access-banner--view { background: #1d4ed8; }
+.access-banner__text { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; }
+.access-banner__time { font-variant-numeric: tabular-nums; }
+.access-banner__end { flex: 0 0 auto; min-height: 44px; padding: 0 16px; border: 2px solid #fff; border-radius: 8px; background: transparent; color: #fff; font-weight: 700; cursor: pointer; }
+.access-banner__end:hover, .access-banner__end:focus-visible { background: #fff; color: #111; }
+html.has-access-banner body { padding-top: var(--access-banner-h, 56px); }

@@ -38,6 +38,7 @@ const MedicalRecords = lazy(() => import('./pages/MedicalRecords'))
 const Animals = lazy(() => import('./pages/Animals'))
 const Settings = lazy(() => import('./pages/Settings'))
 const CloseAccount = lazy(() => import('./pages/CloseAccount'))
+const AccessEnter = lazy(() => import('./pages/AccessEnter'))
 // Pet Owner Module
 const FindDoctor = lazy(() => import('./pages/petowner/FindDoctor'))
 const BookConsultation = lazy(() => import('./pages/petowner/BookConsultation'))
@@ -263,6 +264,8 @@ function AppRoutes() {
     <Suspense fallback={<PageLoader />}>
     <Routes>
       {/* Public pages */}
+      {/* The tab an admin opens for view as / act as: takes the handed-over token, then opens the person's home (EN-16) */}
+      <Route path="/access/enter" element={<AccessEnter />} />
       <Route path="/" element={
         <PublicOnlyRoute>
           <Home onGetStarted={() => navigate('/register')} onViewForDoctors={() => navigate('/register')} onLogin={() => navigate('/login')} />

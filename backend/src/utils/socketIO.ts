@@ -40,6 +40,8 @@ export function initSocketIO(httpServer: HTTPServer): Server {
     socket.on('authenticate', async (token: string) => {
       try {
         const decoded = jwt.verify(token, config.jwt.secret, { algorithms: ['HS256'] }) as any
+        // An admin's view/act token never joins a live room: the person's own screens stay the only ones that get live pushes (EN-16).
+        if (decoded.act) { socket.emit('auth_error', { message: 'Live updates are off while an admin has this account open.' }); return }
         const userId = decoded.userId
         // The same account rules as every request: a closed, frozen or suspended account, or a session ended by sign-out-everywhere, gets no live room (VPR-240).
         const u = await database.query('SELECT account_status, sessions_revoked_at FROM users WHERE id = $1', [userId])

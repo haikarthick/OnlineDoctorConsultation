@@ -1,0 +1,17 @@
+{
+  "accountAccess": {
+    "mode": {
+      "view": "Looked only",
+      "act": "Worked as you"
+    },
+    "reason": {
+      "asked_by_phone": "You asked by phone",
+      "complaint": "A complaint or problem",
+      "data_fix": "A data fix",
+      "verification": "A check for verification",
+      "other": "Another reason"
+    },
+    "title": "Times support opened your account",
+    "help": "Sometimes our support team opens an account to help the person who owns it. This is the full list for your account. If you did not ask for any of these, contact support."
+  }
+}

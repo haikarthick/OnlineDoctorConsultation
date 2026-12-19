@@ -28,12 +28,13 @@ interface UsersSearchAndTableProps {
   onOpenSuspend: (u: User) => void
   onOpenArchive: (u: User) => void
   onOpenRestore: (u: User) => void
+  onOpenAccess: (u: User, mode: 'view' | 'act') => void
 }
 
 const UsersSearchAndTable: React.FC<UsersSearchAndTableProps> = ({
   search, setSearch, roleFilter, setRoleFilter, statusFilter, setStatusFilter, loading, users, processing, formatDate,
   onOpenRoleModal, onOpenVetProfile, onOpenSecondaryRoles, onOpenResetPassword, onOpenSignOut, onOpenPolicies,
-  onApproveRegistration, onOpenRejectRegistration, onUnfreeze, onReactivate, onOpenFreeze, onOpenSuspend, onOpenArchive, onOpenRestore,
+  onApproveRegistration, onOpenRejectRegistration, onUnfreeze, onReactivate, onOpenFreeze, onOpenSuspend, onOpenArchive, onOpenRestore, onOpenAccess,
 }) => {
   const { t } = useTranslation()
   return (
@@ -125,6 +126,12 @@ const UsersSearchAndTable: React.FC<UsersSearchAndTableProps> = ({
                       </button>
                       <button className="btn btn-sm btn-outline" onClick={() => onOpenSignOut(u)}>🚪 {t('signOutEverywhere.button')}</button>
                       <button className="btn btn-sm btn-outline" onClick={() => onOpenPolicies(u)}>📜 {t('accountTools.policiesButton')}</button>
+                      {u.role !== 'admin' && u.role !== 'corporate_admin' && (
+                        <>
+                          <button className="btn btn-sm btn-outline" onClick={() => onOpenAccess(u, 'view')}>👁 View as</button>
+                          {u.accountStatus === 'active' && <button className="btn btn-sm btn-outline" onClick={() => onOpenAccess(u, 'act')}>🎭 Act as</button>}
+                        </>
+                      )}
                       {/* Account status actions - context-sensitive */}
                       {u.accountStatus === 'pending_approval' ? (
                         <>

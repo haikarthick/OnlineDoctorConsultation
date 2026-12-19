@@ -16,6 +16,8 @@ import SecondaryRolesModal from '../../components/userManagement/SecondaryRolesM
 import FreezeAccountModal from '../../components/userManagement/FreezeAccountModal'
 import SuspendAccountModal from '../../components/userManagement/SuspendAccountModal'
 import ArchiveAccountModal from '../../components/userManagement/ArchiveAccountModal'
+import AccessStartModal from '../../components/userManagement/AccessStartModal'
+import AccessLogTab from '../../components/userManagement/AccessLogTab'
 import ResetPasswordModal from '../../components/userManagement/ResetPasswordModal'
 import { SignOutEverywhereSheet } from '../../components/userManagement/SignOutEverywhereSheet'
 import { PolicyAcceptancesSheet } from '../../components/userManagement/PolicyAcceptancesSheet'
@@ -33,6 +35,7 @@ const UserManagement: React.FC<UserManagementProps> = ({ onNavigate }) => {
   const [search, setSearch] = useState('')
   const [roleFilter, setRoleFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
+  const [accessTarget, setAccessTarget] = useState<{ user: User; mode: 'view' | 'act' } | null>(null)
   const [archiveTarget, setArchiveTarget] = useState<{ user: User; mode: 'archive' | 'restore' } | null>(null)
   const [processing, setProcessing] = useState<string | null>(null)
   const [showRoleModal, setShowRoleModal] = useState<User | null>(null)
@@ -63,7 +66,7 @@ const UserManagement: React.FC<UserManagementProps> = ({ onNavigate }) => {
   const [rejectRegistrationReason, setRejectRegistrationReason] = useState('')
 
   // Role Change Requests tab
-  const [activeTab, setActiveTab] = useState<'users' | 'pending' | 'requests'>('users')
+  const [activeTab, setActiveTab] = useState<'users' | 'pending' | 'requests' | 'access'>('users')
   const [roleRequests, setRoleRequests] = useState<any[]>([])
   const [requestsFilter, setRequestsFilter] = useState<'pending' | 'approved' | 'rejected'>('pending')
   const [requestsLoading, setRequestsLoading] = useState(false)
@@ -484,6 +487,9 @@ const UserManagement: React.FC<UserManagementProps> = ({ onNavigate }) => {
         <button className={`module-tab${activeTab === 'requests' ? ' active' : ''}`} onClick={() => setActiveTab('requests')}>
           🔄 {t('adminRoleRequests.title')}
         </button>
+        <button className={`module-tab${activeTab === 'access' ? ' active' : ''}`} onClick={() => setActiveTab('access')}>
+          🔐 Access log
+        </button>
       </div>
 
       {/* ── Pending Approvals Tab ── */}
@@ -526,6 +532,8 @@ const UserManagement: React.FC<UserManagementProps> = ({ onNavigate }) => {
         />
       )}
 
+      {activeTab === 'access' && <AccessLogTab />}
+
       {/* ── Users Tab ── */}
       {activeTab === 'users' && (<>
         <UsersSearchAndTable
@@ -553,6 +561,7 @@ const UserManagement: React.FC<UserManagementProps> = ({ onNavigate }) => {
           onOpenSuspend={(u) => { setShowSuspendModal(u); setActionReason('') }}
           onOpenArchive={(u) => { setArchiveTarget({ user: u, mode: 'archive' }); setActionReason('') }}
           onOpenRestore={(u) => { setArchiveTarget({ user: u, mode: 'restore' }); setActionReason('') }}
+          onOpenAccess={(u, mode) => setAccessTarget({ user: u, mode })}
         />
 
         <SignOutEverywhereSheet user={signOutUser} onClose={() => setSignOutUser(null)} />
@@ -633,6 +642,8 @@ const UserManagement: React.FC<UserManagementProps> = ({ onNavigate }) => {
           processing={processing}
           onConfirm={handleSuspendUser}
         />
+
+        <AccessStartModal user={accessTarget?.user || null} mode={accessTarget?.mode || 'view'} onClose={() => setAccessTarget(null)} />
 
         <ArchiveAccountModal
           mode={archiveTarget?.mode || 'archive'}

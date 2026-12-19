@@ -76,6 +76,32 @@ export const adminApi = {
     return response.data
   },
 
+  /** View as / act as (EN-16): start with a reason and the admin's own password again. */
+  async adminStartAccess(body: { personId: string; mode: 'view' | 'act'; category: string; reason: string; password: string; informedByPhone?: boolean }) {
+    const response = await sharedClient.post('/admin/access/start', body)
+    return response.data
+  },
+
+  async adminAccessSessions(params?: { personId?: string; limit?: number; offset?: number }) {
+    const response = await sharedClient.get('/admin/access/sessions', { params })
+    return response.data
+  },
+
+  async adminEndAccessSession(sessionId: string) {
+    const response = await sharedClient.post(`/admin/access/sessions/${sessionId}/end`)
+    return response.data
+  },
+
+  async accessEnd() {
+    const response = await sharedClient.post('/access/end', {})
+    return response.data
+  },
+
+  async accessSession() {
+    const response = await sharedClient.get('/access/session')
+    return response.data
+  },
+
   async adminUnfreezeUser(userId: string) {
     const response = await sharedClient.post(`/admin/users/${userId}/unfreeze`)
     return response.data

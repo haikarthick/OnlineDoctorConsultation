@@ -13,6 +13,10 @@ export const authApi = {
   async accountClose(password: string, reason?: string) {
     return (await sharedClient.post('/auth/account/close', { password, reason })).data
   },
+  /** Times support opened my account: date, kind, reason category, who by (first name). */
+  async accountAccessHistory() {
+    return (await sharedClient.get('/auth/account/access-history')).data
+  },
   async accountExport() {
     return (await sharedClient.get('/auth/account/export')).data
   },

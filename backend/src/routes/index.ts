@@ -22,6 +22,7 @@ import groupNetworkSharingRoutes from './group-network-sharing.routes';
 import nutritionRoutes from './nutrition.routes';
 import treatmentsRoutes from './treatments.routes';
 import farmDataRoutes from './farm-data.routes';
+import accessRoutes from './access.routes';
 
 const router = Router();
 
@@ -48,5 +49,6 @@ router.use(groupNetworkSharingRoutes);
 router.use(nutritionRoutes);
 router.use(treatmentsRoutes);
 router.use(farmDataRoutes);
+router.use(accessRoutes);
 
 export default router;

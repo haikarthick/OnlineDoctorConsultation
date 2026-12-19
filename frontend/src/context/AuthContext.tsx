@@ -3,12 +3,19 @@ import { useNavigate, useLocation } from 'react-router-dom'
 import { returnPathFrom, takeReturnTo } from '../utils/returnPath'
 import { UserFacingError } from '../utils/userMessage'
 import { User, AuthContextType, RegisterData, UserRole } from '../types'
+import { accessToken, accessInfo, closeAccess } from '../utils/accessSession'
 
 const API_BASE = '/api/v1'
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
 
 function readStoredSession(): { user: User | null; token: string | null } {
+  // An admin's access tab acts as the person: the person is the "signed-in user" of this tab only, nothing is written to localStorage (EN-16)
+  const access = accessToken(); const info = accessInfo()
+  if (access && info) {
+    const p = info.person
+    return { token: access, user: { id: p.id, email: '', firstName: p.firstName, lastName: p.lastName, role: p.role as UserRole, roles: [p.role as UserRole], createdAt: '' } as User }
+  }
   try {
     const token = localStorage.getItem('authToken')
     const raw = localStorage.getItem('authUser')
@@ -149,6 +156,13 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   }
 
   const logout = async () => {
+    if (accessToken()) {
+      // signing out of an access tab ends the access session only; the admin's own sign-in is untouched
+      try { await fetch(`${API_BASE}/access/end`, { method: 'POST', headers: headersWithCsrf({ Authorization: `Bearer ${accessToken()}` }), credentials: 'include', body: '{}' }) } catch { /* already over */ }
+      closeAccess()
+      window.location.assign('/admin/users')
+      return
+    }
     // Revoke refresh token on server
     const refreshTk = localStorage.getItem('refreshToken')
     if (refreshTk) {

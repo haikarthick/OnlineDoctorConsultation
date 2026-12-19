@@ -1,5 +1,9 @@
 {
   "en": {
+    "NOTIF_ACCESS_STARTED_TITLE": "Support is working in your account",
+    "NOTIF_ACCESS_STARTED_BODY": "{{who}} is working in your account to help you. It ends by {{until}}. If you did not ask for this, contact support.",
+    "NOTIF_ACCESS_ENDED_TITLE": "Support finished working in your account",
+    "NOTIF_ACCESS_ENDED_BODY": "Support finished working in your account. Records added or changed: {{count}}.",
     "NOTIF_NUT_FLAG_ACT_TITLE": "Feeding alert: {{name}}",
     "NOTIF_NUT_FLAG_WATCH_TITLE": "Feeding watch: {{name}}",
     "NOTIF_NUT_FLAG_BCS_HIGH": "{{name}} is carrying too much weight. Open Nutrition to see what to do.",
@@ -77,16 +81,20 @@
     "NOTIF_CLINIC_DECLINED_BODY": "{{email}} declined the invitation to join {{clinic}} as {{position}}.",
     "NOTIF_CLINIC_ACCEPTED_TITLE": "Invitation accepted",
     "NOTIF_CLINIC_ACCEPTED_BODY": "{{email}} accepted the invitation and joined your clinic's team as {{position}}.",
+    "NOTIF_CLINIC_REMOVED_TITLE": "Removed from a clinic team",
+    "NOTIF_CLINIC_REMOVED_BODY": "You are no longer on the team of {{clinic}}. Your own account and records are unchanged.",
     "NOTIF_CLINIC_LEFT_TITLE": "Team member left",
     "NOTIF_CLINIC_LEFT_BODY": "{{name}} left your clinic's team.",
     "NOTIF_CLINIC_INVITED_TITLE": "You are invited to a clinic",
     "NOTIF_CLINIC_INVITED_BODY": "{{clinic}} invited you to join its team as {{position}}. Open the link in the email to answer.",
     "NOTIF_CLINIC_JOINED_TITLE": "You joined a clinic",
-    "NOTIF_CLINIC_JOINED_BODY": "You joined {{clinic}} as {{position}}. You can leave it any time in Settings, Clinics I work at.",
-    "NOTIF_CLINIC_REMOVED_TITLE": "Removed from a clinic team",
-    "NOTIF_CLINIC_REMOVED_BODY": "You are no longer on the team of {{clinic}}. Your own account and records are unchanged."
+    "NOTIF_CLINIC_JOINED_BODY": "You joined {{clinic}} as {{position}}. You can leave it any time in Settings, Clinics I work at."
   },
   "hi": {
+    "NOTIF_ACCESS_STARTED_TITLE": "सहायता टीम आपके खाते में काम कर रही है",
+    "NOTIF_ACCESS_STARTED_BODY": "{{who}} आपकी मदद के लिए आपके खाते में काम कर रहे हैं। यह {{until}} तक चलेगा। अगर आपने इसके लिए नहीं कहा था, तो सहायता से संपर्क करें।",
+    "NOTIF_ACCESS_ENDED_TITLE": "सहायता टीम ने आपके खाते में काम पूरा किया",
+    "NOTIF_ACCESS_ENDED_BODY": "सहायता टीम ने आपके खाते में काम पूरा कर लिया। जोड़े या बदले गए रिकॉर्ड: {{count}}।",
     "NOTIF_NUT_FLAG_ACT_TITLE": "भोजन चेतावनी: {{name}}",
     "NOTIF_NUT_FLAG_WATCH_TITLE": "भोजन पर नज़र: {{name}}",
     "NOTIF_NUT_FLAG_BCS_HIGH": "{{name}} का वज़न ज़रूरत से ज़्यादा है। क्या करें, यह देखने के लिए पोषण खोलें।",
@@ -164,16 +172,20 @@
     "NOTIF_CLINIC_DECLINED_BODY": "{{email}} ने {{clinic}} में {{position}} के रूप में जुड़ने का आमंत्रण अस्वीकार कर दिया।",
     "NOTIF_CLINIC_ACCEPTED_TITLE": "आमंत्रण स्वीकार किया गया",
     "NOTIF_CLINIC_ACCEPTED_BODY": "{{email}} ने आमंत्रण स्वीकार किया और आपके क्लिनिक की टीम में {{position}} के रूप में जुड़ गए।",
+    "NOTIF_CLINIC_REMOVED_TITLE": "क्लिनिक की टीम से हटाया गया",
+    "NOTIF_CLINIC_REMOVED_BODY": "आप अब {{clinic}} की टीम में नहीं हैं। आपका अपना खाता और रिकॉर्ड जैसे थे वैसे हैं।",
     "NOTIF_CLINIC_LEFT_TITLE": "टीम सदस्य ने छोड़ दिया",
     "NOTIF_CLINIC_LEFT_BODY": "{{name}} ने आपके क्लिनिक की टीम छोड़ दी।",
     "NOTIF_CLINIC_INVITED_TITLE": "आपको एक क्लिनिक का आमंत्रण मिला है",
     "NOTIF_CLINIC_INVITED_BODY": "{{clinic}} ने आपको {{position}} के रूप में अपनी टीम में जुड़ने का आमंत्रण दिया है। जवाब देने के लिए ईमेल का लिंक खोलें।",
     "NOTIF_CLINIC_JOINED_TITLE": "आप एक क्लिनिक से जुड़ गए",
-    "NOTIF_CLINIC_JOINED_BODY": "आप {{clinic}} में {{position}} के रूप में जुड़ गए। आप कभी भी सेटिंग्स, मैं जहाँ काम करता हूँ वे क्लिनिक में इसे छोड़ सकते हैं।",
-    "NOTIF_CLINIC_REMOVED_TITLE": "क्लिनिक की टीम से हटाया गया",
-    "NOTIF_CLINIC_REMOVED_BODY": "आप अब {{clinic}} की टीम में नहीं हैं। आपका अपना खाता और रिकॉर्ड जैसे थे वैसे हैं।"
+    "NOTIF_CLINIC_JOINED_BODY": "आप {{clinic}} में {{position}} के रूप में जुड़ गए। आप कभी भी सेटिंग्स, मैं जहाँ काम करता हूँ वे क्लिनिक में इसे छोड़ सकते हैं।"
   },
   "kn": {
+    "NOTIF_ACCESS_STARTED_TITLE": "ಬೆಂಬಲ ತಂಡ ನಿಮ್ಮ ಖಾತೆಯಲ್ಲಿ ಕೆಲಸ ಮಾಡುತ್ತಿದೆ",
+    "NOTIF_ACCESS_STARTED_BODY": "{{who}} ನಿಮಗೆ ಸಹಾಯ ಮಾಡಲು ನಿಮ್ಮ ಖಾತೆಯಲ್ಲಿ ಕೆಲಸ ಮಾಡುತ್ತಿದ್ದಾರೆ. ಇದು {{until}} ವರೆಗೆ ಇರುತ್ತದೆ. ನೀವು ಇದನ್ನು ಕೇಳದಿದ್ದರೆ ಬೆಂಬಲವನ್ನು ಸಂಪರ್ಕಿಸಿ.",
+    "NOTIF_ACCESS_ENDED_TITLE": "ಬೆಂಬಲ ತಂಡ ನಿಮ್ಮ ಖಾತೆಯಲ್ಲಿ ಕೆಲಸ ಮುಗಿಸಿದೆ",
+    "NOTIF_ACCESS_ENDED_BODY": "ಬೆಂಬಲ ತಂಡ ನಿಮ್ಮ ಖಾತೆಯಲ್ಲಿ ಕೆಲಸ ಮುಗಿಸಿದೆ. ಸೇರಿಸಿದ ಅಥವಾ ಬದಲಾಯಿಸಿದ ದಾಖಲೆಗಳು: {{count}}.",
     "NOTIF_NUT_FLAG_ACT_TITLE": "ಆಹಾರ ಎಚ್ಚರಿಕೆ: {{name}}",
     "NOTIF_NUT_FLAG_WATCH_TITLE": "ಆಹಾರದ ಮೇಲೆ ಗಮನ: {{name}}",
     "NOTIF_NUT_FLAG_BCS_HIGH": "{{name}} ಅಗತ್ಯಕ್ಕಿಂತ ಹೆಚ್ಚು ತೂಕ ಹೊಂದಿದೆ. ಏನು ಮಾಡಬೇಕೆಂದು ನೋಡಲು ಪೋಷಣೆ ತೆರೆಯಿರಿ.",
@@ -251,16 +263,20 @@
     "NOTIF_CLINIC_DECLINED_BODY": "{{email}} ಅವರು {{clinic}} ನಲ್ಲಿ {{position}} ಆಗಿ ಸೇರುವ ಆಹ್ವಾನವನ್ನು ನಿರಾಕರಿಸಿದ್ದಾರೆ.",
     "NOTIF_CLINIC_ACCEPTED_TITLE": "ಆಹ್ವಾನ ಒಪ್ಪಿಕೊಳ್ಳಲಾಗಿದೆ",
     "NOTIF_CLINIC_ACCEPTED_BODY": "{{email}} ಅವರು ಆಹ್ವಾನ ಒಪ್ಪಿಕೊಂಡು ನಿಮ್ಮ ಕ್ಲಿನಿಕ್ ತಂಡಕ್ಕೆ {{position}} ಆಗಿ ಸೇರಿದ್ದಾರೆ.",
+    "NOTIF_CLINIC_REMOVED_TITLE": "ಕ್ಲಿನಿಕ್ ತಂಡದಿಂದ ತೆಗೆಯಲಾಗಿದೆ",
+    "NOTIF_CLINIC_REMOVED_BODY": "ನೀವು ಇನ್ನು {{clinic}} ತಂಡದಲ್ಲಿ ಇಲ್ಲ. ನಿಮ್ಮ ಸ್ವಂತ ಖಾತೆ ಮತ್ತು ದಾಖಲೆಗಳು ಬದಲಾಗಿಲ್ಲ.",
     "NOTIF_CLINIC_LEFT_TITLE": "ತಂಡದ ಸದಸ್ಯರು ಬಿಟ್ಟರು",
     "NOTIF_CLINIC_LEFT_BODY": "{{name}} ಅವರು ನಿಮ್ಮ ಕ್ಲಿನಿಕ್ ತಂಡವನ್ನು ಬಿಟ್ಟಿದ್ದಾರೆ.",
     "NOTIF_CLINIC_INVITED_TITLE": "ನಿಮಗೆ ಕ್ಲಿನಿಕ್ ಆಹ್ವಾನ ಬಂದಿದೆ",
     "NOTIF_CLINIC_INVITED_BODY": "{{clinic}} ನಿಮ್ಮನ್ನು {{position}} ಆಗಿ ತಮ್ಮ ತಂಡಕ್ಕೆ ಸೇರಲು ಆಹ್ವಾನಿಸಿದೆ. ಉತ್ತರಿಸಲು ಇಮೇಲ್‌ನ ಲಿಂಕ್ ತೆರೆಯಿರಿ.",
     "NOTIF_CLINIC_JOINED_TITLE": "ನೀವು ಕ್ಲಿನಿಕ್‌ಗೆ ಸೇರಿದ್ದೀರಿ",
-    "NOTIF_CLINIC_JOINED_BODY": "ನೀವು {{clinic}} ಗೆ {{position}} ಆಗಿ ಸೇರಿದ್ದೀರಿ. ಸೆಟ್ಟಿಂಗ್ಸ್, ನಾನು ಕೆಲಸ ಮಾಡುವ ಕ್ಲಿನಿಕ್‌ಗಳಲ್ಲಿ ಯಾವಾಗ ಬೇಕಾದರೂ ಬಿಡಬಹುದು.",
-    "NOTIF_CLINIC_REMOVED_TITLE": "ಕ್ಲಿನಿಕ್ ತಂಡದಿಂದ ತೆಗೆಯಲಾಗಿದೆ",
-    "NOTIF_CLINIC_REMOVED_BODY": "ನೀವು ಇನ್ನು {{clinic}} ತಂಡದಲ್ಲಿ ಇಲ್ಲ. ನಿಮ್ಮ ಸ್ವಂತ ಖಾತೆ ಮತ್ತು ದಾಖಲೆಗಳು ಬದಲಾಗಿಲ್ಲ."
+    "NOTIF_CLINIC_JOINED_BODY": "ನೀವು {{clinic}} ಗೆ {{position}} ಆಗಿ ಸೇರಿದ್ದೀರಿ. ಸೆಟ್ಟಿಂಗ್ಸ್, ನಾನು ಕೆಲಸ ಮಾಡುವ ಕ್ಲಿನಿಕ್‌ಗಳಲ್ಲಿ ಯಾವಾಗ ಬೇಕಾದರೂ ಬಿಡಬಹುದು."
   },
   "ml": {
+    "NOTIF_ACCESS_STARTED_TITLE": "പിന്തുണാ ടീം നിങ്ങളുടെ അക്കൗണ്ടിൽ പ്രവർത്തിക്കുന്നു",
+    "NOTIF_ACCESS_STARTED_BODY": "{{who}} നിങ്ങളെ സഹായിക്കാൻ നിങ്ങളുടെ അക്കൗണ്ടിൽ പ്രവർത്തിക്കുന്നു. ഇത് {{until}} വരെ ഉണ്ടാകും. നിങ്ങൾ ഇത് ആവശ്യപ്പെട്ടിട്ടില്ലെങ്കിൽ പിന്തുണയെ ബന്ധപ്പെടുക.",
+    "NOTIF_ACCESS_ENDED_TITLE": "പിന്തുണാ ടീം നിങ്ങളുടെ അക്കൗണ്ടിലെ ജോലി പൂർത്തിയാക്കി",
+    "NOTIF_ACCESS_ENDED_BODY": "പിന്തുണാ ടീം നിങ്ങളുടെ അക്കൗണ്ടിലെ ജോലി പൂർത്തിയാക്കി. ചേർത്തതോ മാറ്റിയതോ ആയ രേഖകൾ: {{count}}.",
     "NOTIF_NUT_FLAG_ACT_TITLE": "തീറ്റ മുന്നറിയിപ്പ്: {{name}}",
     "NOTIF_NUT_FLAG_WATCH_TITLE": "തീറ്റ ശ്രദ്ധിക്കുക: {{name}}",
     "NOTIF_NUT_FLAG_BCS_HIGH": "{{name}} ആവശ്യത്തിലധികം ഭാരം വഹിക്കുന്നു. എന്ത് ചെയ്യണമെന്ന് കാണാൻ പോഷണം തുറക്കുക.",
@@ -338,16 +354,20 @@
     "NOTIF_CLINIC_DECLINED_BODY": "{{email}} {{clinic}}-ൽ {{position}} ആയി ചേരാനുള്ള ക്ഷണം നിരസിച്ചു.",
     "NOTIF_CLINIC_ACCEPTED_TITLE": "ക്ഷണം സ്വീകരിച്ചു",
     "NOTIF_CLINIC_ACCEPTED_BODY": "{{email}} ക്ഷണം സ്വീകരിച്ച് നിങ്ങളുടെ ക്ലിനിക്കിന്റെ ടീമിൽ {{position}} ആയി ചേർന്നു.",
+    "NOTIF_CLINIC_REMOVED_TITLE": "ക്ലിനിക് ടീമിൽ നിന്ന് നീക്കി",
+    "NOTIF_CLINIC_REMOVED_BODY": "നിങ്ങൾ ഇനി {{clinic}}-ന്റെ ടീമിൽ ഇല്ല. നിങ്ങളുടെ സ്വന്തം അക്കൗണ്ടും രേഖകളും മാറിയിട്ടില്ല.",
     "NOTIF_CLINIC_LEFT_TITLE": "ടീം അംഗം പോയി",
     "NOTIF_CLINIC_LEFT_BODY": "{{name}} നിങ്ങളുടെ ക്ലിനിക്കിന്റെ ടീം വിട്ടു.",
     "NOTIF_CLINIC_INVITED_TITLE": "നിങ്ങൾക്ക് ഒരു ക്ലിനിക് ക്ഷണം ലഭിച്ചു",
     "NOTIF_CLINIC_INVITED_BODY": "{{clinic}} നിങ്ങളെ {{position}} ആയി അതിന്റെ ടീമിൽ ചേരാൻ ക്ഷണിച്ചു. മറുപടി നൽകാൻ ഇമെയിലിലെ ലിങ്ക് തുറക്കുക.",
     "NOTIF_CLINIC_JOINED_TITLE": "നിങ്ങൾ ഒരു ക്ലിനിക്കിൽ ചേർന്നു",
-    "NOTIF_CLINIC_JOINED_BODY": "നിങ്ങൾ {{clinic}}-ൽ {{position}} ആയി ചേർന്നു. ക്രമീകരണങ്ങൾ, ഞാൻ ജോലി ചെയ്യുന്ന ക്ലിനിക്കുകൾ എന്നതിൽ എപ്പോൾ വേണമെങ്കിലും വിടാം.",
-    "NOTIF_CLINIC_REMOVED_TITLE": "ക്ലിനിക് ടീമിൽ നിന്ന് നീക്കി",
-    "NOTIF_CLINIC_REMOVED_BODY": "നിങ്ങൾ ഇനി {{clinic}}-ന്റെ ടീമിൽ ഇല്ല. നിങ്ങളുടെ സ്വന്തം അക്കൗണ്ടും രേഖകളും മാറിയിട്ടില്ല."
+    "NOTIF_CLINIC_JOINED_BODY": "നിങ്ങൾ {{clinic}}-ൽ {{position}} ആയി ചേർന്നു. ക്രമീകരണങ്ങൾ, ഞാൻ ജോലി ചെയ്യുന്ന ക്ലിനിക്കുകൾ എന്നതിൽ എപ്പോൾ വേണമെങ്കിലും വിടാം."
   },
   "ta": {
+    "NOTIF_ACCESS_STARTED_TITLE": "ஆதரவுக் குழு உங்கள் கணக்கில் பணியாற்றுகிறது",
+    "NOTIF_ACCESS_STARTED_BODY": "{{who}} உங்களுக்கு உதவ உங்கள் கணக்கில் பணியாற்றுகிறார். இது {{until}} வரை இருக்கும். நீங்கள் இதைக் கேட்கவில்லை என்றால் ஆதரவைத் தொடர்பு கொள்ளுங்கள்.",
+    "NOTIF_ACCESS_ENDED_TITLE": "ஆதரவுக் குழு உங்கள் கணக்கில் பணியை முடித்தது",
+    "NOTIF_ACCESS_ENDED_BODY": "ஆதரவுக் குழு உங்கள் கணக்கில் பணியை முடித்தது. சேர்க்கப்பட்ட அல்லது மாற்றப்பட்ட பதிவுகள்: {{count}}.",
     "NOTIF_NUT_FLAG_ACT_TITLE": "உணவு எச்சரிக்கை: {{name}}",
     "NOTIF_NUT_FLAG_WATCH_TITLE": "உணவில் கவனம்: {{name}}",
     "NOTIF_NUT_FLAG_BCS_HIGH": "{{name}} தேவைக்கு அதிகமான எடையுடன் உள்ளது. என்ன செய்வது என்று பார்க்க ஊட்டச்சத்தைத் திறங்கள்.",
@@ -425,16 +445,20 @@
     "NOTIF_CLINIC_DECLINED_BODY": "{{email}} {{clinic}} இல் {{position}} ஆக சேரும் அழைப்பை நிராகரித்தார்.",
     "NOTIF_CLINIC_ACCEPTED_TITLE": "அழைப்பு ஏற்கப்பட்டது",
     "NOTIF_CLINIC_ACCEPTED_BODY": "{{email}} அழைப்பை ஏற்று உங்கள் கிளினிக் குழுவில் {{position}} ஆக சேர்ந்தார்.",
+    "NOTIF_CLINIC_REMOVED_TITLE": "கிளினிக் குழுவிலிருந்து நீக்கப்பட்டது",
+    "NOTIF_CLINIC_REMOVED_BODY": "நீங்கள் இனி {{clinic}} குழுவில் இல்லை. உங்கள் சொந்த கணக்கும் பதிவுகளும் மாறவில்லை.",
     "NOTIF_CLINIC_LEFT_TITLE": "குழு உறுப்பினர் விலகினார்",
     "NOTIF_CLINIC_LEFT_BODY": "{{name}} உங்கள் கிளினிக் குழுவிலிருந்து விலகினார்.",
     "NOTIF_CLINIC_INVITED_TITLE": "உங்களுக்கு கிளினிக் அழைப்பு வந்துள்ளது",
     "NOTIF_CLINIC_INVITED_BODY": "{{clinic}} உங்களை {{position}} ஆக தன் குழுவில் சேர அழைத்துள்ளது. பதிலளிக்க மின்னஞ்சலில் உள்ள இணைப்பைத் திறக்கவும்.",
     "NOTIF_CLINIC_JOINED_TITLE": "நீங்கள் ஒரு கிளினிக்கில் சேர்ந்தீர்கள்",
-    "NOTIF_CLINIC_JOINED_BODY": "நீங்கள் {{clinic}} இல் {{position}} ஆக சேர்ந்தீர்கள். அமைப்புகள், நான் பணிபுரியும் கிளினிக்குகள் என்பதில் எப்போது வேண்டுமானாலும் விலகலாம்.",
-    "NOTIF_CLINIC_REMOVED_TITLE": "கிளினிக் குழுவிலிருந்து நீக்கப்பட்டது",
-    "NOTIF_CLINIC_REMOVED_BODY": "நீங்கள் இனி {{clinic}} குழுவில் இல்லை. உங்கள் சொந்த கணக்கும் பதிவுகளும் மாறவில்லை."
+    "NOTIF_CLINIC_JOINED_BODY": "நீங்கள் {{clinic}} இல் {{position}} ஆக சேர்ந்தீர்கள். அமைப்புகள், நான் பணிபுரியும் கிளினிக்குகள் என்பதில் எப்போது வேண்டுமானாலும் விலகலாம்."
   },
   "te": {
+    "NOTIF_ACCESS_STARTED_TITLE": "మద్దతు బృందం మీ ఖాతాలో పని చేస్తోంది",
+    "NOTIF_ACCESS_STARTED_BODY": "{{who}} మీకు సహాయం చేయడానికి మీ ఖాతాలో పని చేస్తున్నారు. ఇది {{until}} వరకు ఉంటుంది. మీరు దీన్ని అడగకపోతే మద్దతును సంప్రదించండి.",
+    "NOTIF_ACCESS_ENDED_TITLE": "మద్దతు బృందం మీ ఖాతాలో పని పూర్తి చేసింది",
+    "NOTIF_ACCESS_ENDED_BODY": "మద్దతు బృందం మీ ఖాతాలో పని పూర్తి చేసింది. చేర్చిన లేదా మార్చిన రికార్డులు: {{count}}.",
     "NOTIF_NUT_FLAG_ACT_TITLE": "ఆహార హెచ్చరిక: {{name}}",
     "NOTIF_NUT_FLAG_WATCH_TITLE": "ఆహారంపై దృష్టి: {{name}}",
     "NOTIF_NUT_FLAG_BCS_HIGH": "{{name}} అవసరానికి మించి బరువు ఉంది. ఏమి చేయాలో చూడటానికి పోషణ తెరవండి.",
@@ -512,13 +536,13 @@
     "NOTIF_CLINIC_DECLINED_BODY": "{{email}} {{clinic}} లో {{position}} గా చేరే ఆహ్వానాన్ని తిరస్కరించారు.",
     "NOTIF_CLINIC_ACCEPTED_TITLE": "ఆహ్వానం అంగీకరించబడింది",
     "NOTIF_CLINIC_ACCEPTED_BODY": "{{email}} ఆహ్వానాన్ని అంగీకరించి మీ క్లినిక్ బృందంలో {{position}} గా చేరారు.",
+    "NOTIF_CLINIC_REMOVED_TITLE": "క్లినిక్ బృందం నుండి తొలగించబడ్డారు",
+    "NOTIF_CLINIC_REMOVED_BODY": "మీరు ఇకపై {{clinic}} బృందంలో లేరు. మీ సొంత ఖాతా మరియు రికార్డులు మారలేదు.",
     "NOTIF_CLINIC_LEFT_TITLE": "బృంద సభ్యుడు వెళ్లిపోయారు",
     "NOTIF_CLINIC_LEFT_BODY": "{{name}} మీ క్లినిక్ బృందాన్ని వదిలారు.",
     "NOTIF_CLINIC_INVITED_TITLE": "మీకు క్లినిక్ ఆహ్వానం వచ్చింది",
     "NOTIF_CLINIC_INVITED_BODY": "{{clinic}} మిమ్మల్ని {{position}} గా తన బృందంలో చేరమని ఆహ్వానించింది. సమాధానం ఇవ్వడానికి ఇమెయిల్‌లోని లింక్ తెరవండి.",
     "NOTIF_CLINIC_JOINED_TITLE": "మీరు ఒక క్లినిక్‌లో చేరారు",
-    "NOTIF_CLINIC_JOINED_BODY": "మీరు {{clinic}} లో {{position}} గా చేరారు. సెట్టింగ్స్, నేను పనిచేసే క్లినిక్‌లు లో ఎప్పుడైనా వదిలివేయవచ్చు.",
-    "NOTIF_CLINIC_REMOVED_TITLE": "క్లినిక్ బృందం నుండి తొలగించబడ్డారు",
-    "NOTIF_CLINIC_REMOVED_BODY": "మీరు ఇకపై {{clinic}} బృందంలో లేరు. మీ సొంత ఖాతా మరియు రికార్డులు మారలేదు."
+    "NOTIF_CLINIC_JOINED_BODY": "మీరు {{clinic}} లో {{position}} గా చేరారు. సెట్టింగ్స్, నేను పనిచేసే క్లినిక్‌లు లో ఎప్పుడైనా వదిలివేయవచ్చు."
   }
-}
+}

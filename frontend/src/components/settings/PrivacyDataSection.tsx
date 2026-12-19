@@ -3,6 +3,7 @@ import { SignOutAllDevices } from './SignOutAllDevices'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
+import AccessHistorySection from './AccessHistorySection'
 
 interface PrivacyDataSectionProps {
   dataSummary: any
@@ -50,6 +51,8 @@ const PrivacyDataSection: React.FC<PrivacyDataSectionProps> = ({ dataSummary, da
       )}
 
       <SignOutAllDevices />
+
+      <AccessHistorySection />
 
       {user?.role !== 'admin' && (
         <div className="si-4c7fdb19">

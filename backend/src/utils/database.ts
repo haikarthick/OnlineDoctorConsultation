@@ -6,6 +6,10 @@ import NetworkRolePermissionService from '../services/NetworkRolePermissionServi
 import RefreshTokenService from '../services/RefreshTokenService';
 import VetHospitalService from '../services/VetHospitalService';
 import { describeParams } from './database/helpers';
+import { installActAsPatch } from './actAsContext';
+
+// While an admin acts as a person, their writes are stamped in the database by one trigger; this installs the driver hook once (EN-16).
+installActAsPatch();
 import { runSQLMigrations } from './database/runSQLMigrations';
 import { checkSchemaContract } from './database/schemaContract';
 import { ensureSchemaPublic } from './database/ensureSchemaPublic';

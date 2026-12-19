@@ -5,12 +5,16 @@ import database from '../utils/database';
 import { UnauthorizedError } from '../utils/errors';
 import logger from '../utils/logger';
 import { formRefusal } from '../utils/formRefusal';
+import AccessSessionService, { Actor } from '../services/AccessSessionService';
+import { actStore } from '../utils/actAsContext';
 
 export interface AuthRequest extends Request {
   userId?: string;
   userRole?: string;
   userRoles?: string[];
   token?: string;
+  /** Set only while an admin has this person's account open (view or act). `userId` is then the PERSON, so every gate sees the person. */
+  actor?: Actor;
 }
 
 export const authMiddleware = async (req: AuthRequest, res: Response, next: NextFunction) => {
@@ -22,6 +26,17 @@ export const authMiddleware = async (req: AuthRequest, res: Response, next: Next
 
     const token = authHeader.substring(7);
     const decoded = jwt.verify(token, config.jwt.secret, { algorithms: ['HS256'] }) as any;
+
+    // An admin access token (view as / act as) is only a pointer to a session row: the session, its time, and the admin must all still be good (EN-16).
+    let actor: Actor | undefined;
+    if (decoded.act) {
+      const resolved = await AccessSessionService.resolve(decoded);
+      if (!resolved.ok) {
+        const message = 'Your admin access session ended. Sign in again to continue.';
+        return res.status(401).json({ success: false, message, error: { message, code: 'AU_ACCESS_ENDED' } });
+      }
+      actor = resolved.actor;
+    }
 
     // Verify the user actually exists in the database and fetch all roles
     // sessions_revoked_at: set when an admin signs the person out everywhere (migration 073). A database that has not got the column
@@ -38,18 +53,18 @@ export const authMiddleware = async (req: AuthRequest, res: Response, next: Next
       return res.status(401).json({ error: 'User no longer exists. Please register again.' });
     }
     const revokedAt = userCheck.rows[0].sessions_revoked_at ? new Date(userCheck.rows[0].sessions_revoked_at).getTime() : 0;
-    if (revokedAt && typeof decoded.iat === 'number' && decoded.iat < Math.floor(revokedAt / 1000)) {
+    if (!actor && revokedAt && typeof decoded.iat === 'number' && decoded.iat < Math.floor(revokedAt / 1000)) {
       return res.status(401).json({ error: 'You were signed out on all your devices. Please sign in again.' });
     }
 
     // A paused account (frozen or suspended by the platform team) is stopped on every request, not only at sign-in, so a token
     // issued before the pause stops working at once and clinic or farm access that came with the account stops with it.
     const accountStatus = userCheck.rows[0].account_status;
-    if (accountStatus === 'archived') {
+    if (accountStatus === 'archived' && actor?.mode !== 'view') {
       const message = 'This account is closed, so this could not be done and nothing was changed. Contact support to open it again.';
       return res.status(403).json({ success: false, message, error: { message, code: 'AU_ACCOUNT_ARCHIVED' } });
     }
-    if (accountStatus === 'frozen' || accountStatus === 'suspended') {
+    if ((accountStatus === 'frozen' || accountStatus === 'suspended') && actor?.mode !== 'view') {
       const message = 'Your account is paused right now, so this could not be done and nothing was changed. Contact support to open it again.';
       return res.status(403).json({ success: false, message, error: { message, code: 'AU_ACCOUNT_PAUSED' } });
     }
@@ -57,6 +72,19 @@ export const authMiddleware = async (req: AuthRequest, res: Response, next: Next
     req.userId = decoded.userId;
     req.userRole = userCheck.rows[0].role; // Use DB role (source of truth) instead of JWT claim
     req.token = token;
+    if (actor) {
+      req.actor = actor;
+      const denied = AccessSessionService.denial(actor, userCheck.rows[0].role, req.method, req.originalUrl, req.body);
+      const path = req.originalUrl.split('?')[0];
+      if (denied) {
+        const message = denied.code === 'AU_VIEW_ONLY'
+          ? 'This is a view-only session. Nothing can be changed here.'
+          : 'This cannot be done while an administrator is acting for you. Ask the person to do it themselves.';
+        void AccessSessionService.event(actor.sessionId, actor.adminId, 'denied', req.method, path, 403, req.ip);
+        return res.status(denied.status).json({ success: false, message, error: { message, code: denied.code } });
+      }
+      res.on('finish', () => { void AccessSessionService.event(actor!.sessionId, actor!.adminId, 'request', req.method, path, res.statusCode, req.ip); });
+    }
 
     // Fetch secondary roles (P4-HIGH1) - non-blocking, falls back to primary role only.
     // user_roles is ADDITIVE (init.sql §46: "does not replace users.role"), so the effective set
@@ -77,6 +105,7 @@ export const authMiddleware = async (req: AuthRequest, res: Response, next: Next
       req.userRoles = [userCheck.rows[0].role];
     }
 
+    if (actor?.mode === 'act') { const sessionId = actor.sessionId; return actStore.run({ sessionId }, () => next()); }
     next();
   } catch (error) {
     if (error instanceof jwt.JsonWebTokenError) {

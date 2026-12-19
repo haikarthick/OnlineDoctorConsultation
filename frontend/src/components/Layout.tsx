@@ -1,6 +1,7 @@
 import React, { ReactNode, useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigation } from './Navigation'
+import AccessBanner from './AccessBanner'
 import './Layout.css'
 
 interface LayoutProps {
@@ -30,6 +31,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, currentPath, onNavigat
 
   return (
     <div className={`layout-container ${sidebarCollapsed ? 'layout-sidebar-collapsed' : ''}`}>
+      <AccessBanner />
       {/* Skip navigation link for keyboard users */}
       <a href="#main-content" className="skip-to-main">
         {t('layout.skipToContent')}

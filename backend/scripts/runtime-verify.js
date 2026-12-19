@@ -8712,6 +8712,8 @@ async function http(method, url, body, token, extra) {
                 const fEmail = rows(`SELECT email FROM ${S}.users WHERE id = '${farmer.id}'`)[0]?.email;
                 const keepCount = () => JSON.stringify(rows(`SELECT (SELECT COUNT(*) FROM ${S}.animals WHERE owner_id = '${farmer.id}') AS animals, (SELECT COUNT(*) FROM ${S}.users) AS users`)[0]);
                 const before = keepCount();
+                await new Promise(r => setTimeout(r, 1200)); // a token counts as issued before the archive only when it is at least one second older (iat has second precision)
+
                 const noWhyArch = await http('POST', `${apiBase}/admin/users/${farmer.id}/archive`, {}, admin.token);
                 const byStranger = await http('POST', `${apiBase}/admin/users/${farmer.id}/archive`, { reason: 'not an admin' }, farmer.token);
                 const adminSelf = await http('POST', `${apiBase}/admin/users/${admin.id}/archive`, { reason: 'verify VPR-219 self' }, admin.token);
@@ -8811,6 +8813,78 @@ async function http(method, url, body, token, extra) {
                   `VPR-239: signing up again with a closed account's details: email ${brief(signEmail)}, mobile ${brief(signPhone)}`);
                 sql(`UPDATE users SET sessions_revoked_at = NULL WHERE id = '${ownerVet.id}';`);
               }
+              // VPR-222 / VPR-223 / VPR-224 / VPR-225: admin view as and act as - reason + own password, one live session, read-only view, hard denials, stamped writes, append-only log
+              {
+                const start = (personId, mode, over = {}) => http('POST', `${apiBase}/admin/access/start`, { personId, mode, category: 'asked_by_phone', reason: 'The farmer phoned support and asked for help adding a record', password: 'Password1', ...over }, admin.token);
+                const target = petOwner;
+                const badPw = await start(target.id, 'act', { password: 'Wrong-pass-1' });
+                const shortWhy = await start(target.id, 'act', { reason: 'too short' });
+                const onAdmin = await start(admin.id, 'view');
+                const onOtherAdmin = await start(rows(`SELECT id FROM ${S}.users WHERE role = 'admin' AND id <> '${admin.id}' LIMIT 1`)[0]?.id || admin.id, 'view');
+                const notAdmin = await http('POST', `${apiBase}/admin/access/start`, { personId: target.id, mode: 'view', reason: 'a reason that is long enough', password: 'Password1' }, otherVet.token);
+                check(badPw.status === 400 && badPw.json?.error?.code === 'ADM_ACCESS_PASSWORD' && shortWhy.status === 400 && shortWhy.json?.error?.code === 'ADM_ACCESS_REASON' && onAdmin.status === 400 && onOtherAdmin.status >= 400 && notAdmin.status === 403,
+                  `VPR-222/224: bad password ${brief(badPw)}, short reason ${brief(shortWhy)}, own account ${brief(onAdmin)}, another admin ${brief(onOtherAdmin)}, by a non-admin ${brief(notAdmin)}`);
+
+                const mine0 = JSON.stringify((await http('GET', `${apiBase}/animals?limit=200`, null, target.token)).json?.data?.items?.map(a => a.id) || []);
+                // view as: read-only
+                const v = await start(target.id, 'view');
+                const vTok = v.json?.data?.token;
+                const vRead = await http('GET', `${apiBase}/animals?limit=200`, null, vTok);
+                const vWrite = await http('POST', `${apiBase}/animals`, { name: 'ViewAsMustFail', species: 'Dog', gender: 'male' }, vTok);
+                const vAdmin = await http('GET', `${apiBase}/admin/users`, null, vTok);
+                const vWho = await http('GET', `${apiBase}/access/session`, null, vTok);
+                const second = await start(target.id, 'act');
+                const vEnd = await http('POST', `${apiBase}/access/end`, {}, vTok);
+                const vAfter = await http('GET', `${apiBase}/animals?limit=1`, null, vTok);
+                check(v.status === 200 && !!vTok && JSON.stringify(vRead.json?.data?.items?.map(a => a.id) || []) === mine0 && vWrite.status === 403 && vWrite.json?.error?.code === 'AU_VIEW_ONLY' && vAdmin.status === 403 && vWho.status === 200 && vWho.json?.data?.mode === 'view'
+                    && second.status === 409 && second.json?.error?.code === 'ADM_ACCESS_OPEN' && vEnd.status === 200 && vAfter.status === 401 && vAfter.json?.error?.code === 'AU_ACCESS_ENDED',
+                  `VPR-223: view as: start ${brief(v)}, same list as the person ${JSON.stringify(vRead.json?.data?.items?.map(a => a.id) || []) === mine0}, write ${brief(vWrite)}, admin route ${brief(vAdmin)}, who ${brief(vWho)}, second session ${brief(second)}, end ${brief(vEnd)}, after end ${brief(vAfter)}`);
+
+                // act as: works as the person, stamped, with hard denials, the person is told
+                const a = await start(target.id, 'act');
+                const aTok = a.json?.data?.token;
+                const aMake = await http('POST', `${apiBase}/animals`, { name: `ActAs${stamp}`, species: 'Dog', gender: 'male' }, aTok);
+                const madeId = aMake.json?.data?.id || aMake.json?.data?.animal?.id;
+                const own = await http('POST', `${apiBase}/animals`, { name: `OwnMade${stamp}`, species: 'Dog', gender: 'male' }, target.token);
+                const ownId = own.json?.data?.id || own.json?.data?.animal?.id;
+                const stamped = rows(`SELECT table_name, op, admin_id, person_id FROM ${S}.act_as_writes WHERE row_id = '${madeId}'`);
+                const ownStamped = rows(`SELECT 1 FROM ${S}.act_as_writes WHERE row_id = '${ownId}'`);
+                const denials = [];
+                for (const [m, pth, body] of [['PUT', '/auth/profile', { phone: '9000000099' }], ['POST', '/auth/logout-all', {}], ['POST', '/auth/account/close', { password: 'Password1' }], ['POST', '/auth/forgot-password', { email: 'x@example.com' }], ['POST', '/admin/access/start', { personId: target.id, mode: 'view' }], ['GET', '/admin/users', null], ['POST', '/wallet/withdrawals', { amount: 10 }]]) {
+                  const r = await http(m, `${apiBase}${pth}`, body, aTok);
+                  if (r.status !== 403 || !['AU_ACT_AS_DENIED', 'ADMIN_ONLY', 'FORBIDDEN_ROLE'].includes(r.json?.error?.code)) denials.push(`${m} ${pth} -> ${brief(r)}`);
+                }
+                const told = Number(rows(`SELECT COUNT(*) AS n FROM ${S}.notifications WHERE user_id = '${target.id}' AND metadata->'i18n'->'body'->>'code' = 'NOTIF_ACCESS_STARTED_BODY'`)[0]?.n);
+                check(a.status === 200 && !!madeId && stamped.length === 1 && stamped[0].table_name === 'animals' && stamped[0].admin_id === admin.id && stamped[0].person_id === target.id && ownStamped.length === 0 && denials.length === 0 && told >= 1,
+                  `VPR-224/225: act as: start ${brief(a)}, record made ${brief(aMake)}, stamped ${JSON.stringify(stamped)}, the person's own record stamped ${ownStamped.length}, denials not refused: ${denials.join('; ') || 'none'}, person told ${told}`);
+                const hist = await http('GET', `${apiBase}/auth/account/access-history`, null, target.token);
+                const aEnd = await http('POST', `${apiBase}/access/end`, {}, aTok);
+                const endedNote = Number(rows(`SELECT COUNT(*) AS n FROM ${S}.notifications WHERE user_id = '${target.id}' AND metadata->'i18n'->'body'->>'code' = 'NOTIF_ACCESS_ENDED_BODY'`)[0]?.n);
+                const log = await http('GET', `${apiBase}/admin/access/sessions?personId=${target.id}`, null, admin.token);
+                check(hist.status === 200 && (hist.json?.data || []).some(x => x.mode === 'act' && /Platform support/.test(x.by)) && aEnd.status === 200 && endedNote >= 1 && log.status === 200 && (log.json?.data?.items || []).some(x => x.mode === 'act' && x.writes >= 1 && x.requests >= 1),
+                  `VPR-222/231: the person's history ${brief(hist)}, end ${brief(aEnd)}, end notice ${endedNote}, admin log ${brief(log)}`);
+                // the log cannot be changed or removed, by anyone with the application's database access
+                let cannotChange = 0;
+                for (const stmt of [`UPDATE admin_access_events SET path = 'x'`, `DELETE FROM admin_access_events`, `TRUNCATE admin_access_events`, `UPDATE admin_access_sessions SET reason = 'changed'`, `DELETE FROM admin_access_sessions`]) {
+                  try { sql(`${stmt};`); } catch { cannotChange++; }
+                }
+                const chain = rows(`SELECT COUNT(*) FILTER (WHERE row_hash IS NOT NULL AND length(row_hash) = 64)::int AS hashed, COUNT(*)::int AS total FROM ${S}.admin_access_events`)[0] || {};
+                check(cannotChange === 5 && chain.total > 0 && chain.hashed === chain.total, `VPR-222: the access log is append-only: ${cannotChange}/5 changes refused, hashed rows ${JSON.stringify(chain)}`);
+                // an archived person can be viewed but not acted as
+                const gone = await signUp('gone', 'pet_owner');
+                await http('POST', `${apiBase}/admin/users/${gone.id}/archive`, { reason: 'verify VPR-223 archived view' }, admin.token);
+                const gView = await start(gone.id, 'view');
+                const gRead = await http('GET', `${apiBase}/animals?limit=1`, null, gView.json?.data?.token);
+                const gAct = await start(gone.id, 'act');
+                await http('POST', `${apiBase}/access/end`, {}, gView.json?.data?.token);
+                check(gView.status === 200 && gRead.status === 200 && gAct.status === 409 && gAct.json?.error?.code === 'ADM_ACCESS_NOT_ACTIVE', `VPR-223: archived account: view ${brief(gView)} read ${brief(gRead)}, act ${brief(gAct)}`);
+                // five wrong passwords lock the start (a second admin, so the rest of the run is not affected)
+                const admin2 = await signUp('admin2', 'pet_owner', 'admin');
+                let last;
+                for (let i = 0; i < 6; i++) last = await http('POST', `${apiBase}/admin/access/start`, { personId: target.id, mode: 'view', reason: 'a reason that is long enough', password: 'Nope-1234' }, admin2.token);
+                check(last.status === 403 && last.json?.error?.code === 'ADM_ACCESS_LOCKED', `VPR-224: five wrong passwords lock the start: ${brief(last)}`);
+              }
+
 
 
 
