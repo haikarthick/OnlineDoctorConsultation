@@ -1,6 +1,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import AnimalService from './AnimalService';
 import database from '../utils/database';
+import { markEnteredByAdmin } from './actAsStamp';
 import { DatabaseError, NotFoundError, ValidationError } from '../utils/errors';
 import logger from '../utils/logger';
 import VaccineProtocolService from './VaccineProtocolService';
@@ -350,6 +351,7 @@ class MedicalRecordService {
         database.query(query, [...params, limit, offset]),
         database.query(countQuery, params),
       ]);
+      await markEnteredByAdmin('medical_records', recordsResult.rows);
       return { records: recordsResult.rows, total: parseInt(countResult.rows[0]?.count || '0', 10) };
     } catch (error) {
       throw new DatabaseError('Error listing medical records', { originalError: error });

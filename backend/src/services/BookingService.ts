@@ -1,6 +1,7 @@
 import ScheduleService from './ScheduleService';
 import { v4 as uuidv4 } from 'uuid';
 import database from '../utils/database';
+import { markEnteredByAdmin } from './actAsStamp';
 import { Booking, CreateBookingDTO, BookingStatus, PaginatedResponse } from '../models/types';
 import { NotFoundError, ValidationError, ConflictError, ForbiddenError } from '../utils/errors';
 import FarmAccessService, { NO_ACCESS_MESSAGE } from './FarmAccessService';
@@ -333,6 +334,7 @@ class BookingService {
       [...queryParams, limit, offset]
     );
 
+    await markEnteredByAdmin('bookings', result.rows);
     return {
       items: result.rows,
       total: parseInt(countResult.rows[0]?.count || '0', 10),

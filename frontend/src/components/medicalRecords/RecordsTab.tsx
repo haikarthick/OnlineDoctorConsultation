@@ -2,6 +2,7 @@ import React from 'react'
 import { TFunction } from 'i18next'
 import { EmptyState, RECORD_TYPES, getRecordTypeInfo } from './medicalRecordsShared'
 import { CorrectionsToggle } from '../recordCorrections/AddendaPanel'
+import AuthorLine from '../shared/AuthorLine'
 
 interface Props {
   t: TFunction
@@ -58,6 +59,7 @@ const RecordsTab: React.FC<Props> = ({ t, selectedAnimal, medRecords, recordType
                     </div>
                     <span className="si-ad866f58">{fmtDate(rec.createdAt || rec.created_at)}</span>
                   </div>
+                  <AuthorLine row={rec} />
                   {rec.veterinarianName && (
                     <p className="si-77d60966">
                       {t('medicalRecords.recordsTab.by')} {rec.veterinarianName}

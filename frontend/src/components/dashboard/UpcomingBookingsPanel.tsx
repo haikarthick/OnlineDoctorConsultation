@@ -1,3 +1,4 @@
+import AuthorLine from '../shared/AuthorLine'
 import React from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -47,6 +48,7 @@ const UpcomingBookingsPanel: React.FC<Props> = ({ upcomingBookings }) => {
                       {t(`common.${booking.priority || 'normal'}`) || booking.priority}
                     </span>
                   </span>
+                  <AuthorLine row={booking as any} />
                 </div>
                 <span className={`status-pill status-${booking.status}`}>{t(`common.${booking.status}`) || booking.status}</span>
               </div>

@@ -1,5 +1,6 @@
 import WithdrawalService from './withdrawal/WithdrawalService';
 import database from '../utils/database';
+import { markEnteredByAdmin } from './actAsStamp';
 import logger from '../utils/logger';
 import { ValidationError, NotFoundError, ForbiddenError, CodedError } from '../utils/errors';
 import FarmProfileService from './FarmProfileService';
@@ -446,7 +447,8 @@ class FarmRecordService {
         ORDER BY r.record_date DESC, r.created_at DESC LIMIT ${limit}`,
       params
     );
-    return r.rows.map((x: any) => this.mapRow(x));
+    const out = r.rows.map((x: any) => this.mapRow(x));
+    return markEnteredByAdmin('farm_daily_records', out);
   }
 
   /**

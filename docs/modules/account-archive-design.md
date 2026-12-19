@@ -422,3 +422,13 @@ Q5. Sign-up with an email or phone of an archived account: say that an account w
 Q6. Person with no email and no phone (desk families): may act-as start with "informed by phone" recorded? Recommended: yes, mandatory recorded call line, and the reason category "person asked by phone".
 Q7. Export contents: other people's messages and the owner contact of third parties - counts only? Recommended: counts only, plus first names.
 Q8. Legal erasure (a person insists on deletion): archive is not erasure. Does the owner want a documented manual "legal erasure" route, with a lawyer's check, as a later separate decision? Recommended: yes, a later row; not part of this build; nothing physically deleted until then.
+
+## 11. Proof status of the section 8 case list (2026-12-19)
+
+Proved by a journey in `backend/scripts/runtime-verify.js` (PHASE 6y) or a unit test: 12 (short reason, field message), 15 and 16 (archive an admin, archive yourself), 17 and 18 (view-as without or with a one-character reason), 19 and 20 (wrong password, fifth wrong password locks),
+22 (view-as on an archived account), 21 (act-as on a closed account refused), 23 (another admin refused), 24 (second session refused), 26 ("End now" then the token stops), 35 (denied action says a sentence and a code only the server logs), 39 (a failed password leaves no password in the log),
+40 (the person's access history reads back, translated by `accountAccess` in six languages). The "entered by platform support" line is proved by `backend/tests/unit/actAsStamp.test.ts`.
+
+Not yet proved by a browser run (the whole-app sweep in CI opens every route as every gate role but does not start an access session): 1 to 11, 13, 14, 25, 27 to 34, 36 to 38. They stay open under VPR-226; the next browser slice starts a view-as and an act-as session in the sweep and taps through them on 390 px and desktop.
+
+Decisions recorded: network hospital code is flagged only (VPR-233, owner approval needed before any change); AI chat is refused under act-as (`backend/src/services/AccessSessionService.ts`, denial list); excluding archived people's personal rows from AI and report aggregates is not done and stays open (VPR-235).

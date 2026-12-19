@@ -1,3 +1,4 @@
+import AuthorLine from '../shared/AuthorLine'
 import React, { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
@@ -57,6 +58,7 @@ export const RecentFarmRecords: React.FC<{ animalId?: string | null; groupId?: s
               {latest.quantity !== null && (
                 <span className="recent-farm-record-latest"> · {t('farmRecords.recent.latest', { value: `${formatQuantity(latest.quantity)}${unit}`, date: latest.recordDate })}</span>
               )}
+              <AuthorLine row={latest as any} />
             </li>
           )
         })}

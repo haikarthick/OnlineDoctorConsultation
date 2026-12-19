@@ -51,3 +51,9 @@ export function takeHandoff(): boolean {
     return true
   } catch { return false }
 }
+
+/** What this tab may do: `viewOnly` while an admin only looks, `acting` while an admin works as the person. Screens read it here, never from storage. */
+export function accessMode(): { viewOnly: boolean; acting: boolean } {
+  const m = accessInfo()?.mode
+  return { viewOnly: m === 'view', acting: m === 'act' }
+}
