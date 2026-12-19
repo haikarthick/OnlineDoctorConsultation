@@ -66,6 +66,9 @@ class AccessSessionService {
     // an expired session that was never closed must not block a new one
     await database.query(`UPDATE admin_access_sessions SET ended_at = NOW(), ended_reason = 'expired' WHERE person_id = $1 AND ended_at IS NULL AND expires_at <= NOW()`, [personId]);
     const minutes = mode === 'act' ? ACT_MINUTES : VIEW_MINUTES;
+    // Say "already open" before inserting, so the common case is a plain answer and not a logged database error; the unique index below stays as the backstop for a race.
+    const open = await database.query('SELECT 1 FROM admin_access_sessions WHERE person_id = $1 AND ended_at IS NULL LIMIT 1', [personId]);
+    if (open.rows.length > 0) throw new ConflictError('This account is already open in another admin session. Wait until it ends.', undefined, 'ADM_ACCESS_OPEN');
     let session: any;
     try {
       session = (await database.query(
