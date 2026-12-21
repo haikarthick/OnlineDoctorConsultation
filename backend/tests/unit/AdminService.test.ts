@@ -16,10 +16,12 @@ describe('AdminService', () => {
         .mockResolvedValueOnce({ rows: [{ count: '80' }] })                                                          // bookings
         .mockResolvedValueOnce({ rows: [{ count: '3' }] })                                                           // active video sessions
         .mockResolvedValueOnce({ rows: [{ count: '2' }] })                                                           // pending network approvals
-        .mockResolvedValueOnce({ rows: [{ count: '5' }] });                                                          // pending user approvals
+        .mockResolvedValueOnce({ rows: [{ count: '5' }] })                                                           // pending user approvals
+        .mockResolvedValueOnce({ rows: [{ archived: 4, paused: 1 }] });                                              // closed and paused accounts
       const result = await adminService.getDashboardStats();
       expect(result).toBeDefined();
       expect(result).toHaveProperty('totalUsers', 80);
+      expect(result).toMatchObject({ archivedUsers: 4, pausedUsers: 1 }); // VPR-234: closed people are counted beside, not lost
       expect(result.pendingActions).toBe(7);
     });
   });

@@ -6,6 +6,7 @@
 import database from '../utils/database';
 import logger from '../utils/logger';
 import NotificationService from './NotificationService';
+import { clinicBookingSql } from './ClinicDayService';
 
 const APPOINTMENT_AT = `((b.scheduled_date + b.time_slot_start::time) AT TIME ZONE app_timezone())`;
 const TODAY = `(NOW() AT TIME ZONE app_timezone())::date`;
@@ -47,13 +48,25 @@ const RECHECKS = `
      AND ${notSent('a.owner_id', 'd.ref')}
    LIMIT 500`;
 
-type Kind = 'day_before' | 'soon' | 'recheck';
+// Late in the day, once per clinic and date: the receptionists of a clinic outside a network hear how many come tomorrow and who has not answered.
+const DESK = `
+  SELECT s.user_id AS "userId", concat_ws(' ', h.id::text, (${TODAY} + 1)::text) AS ref, h.id, h.name, to_char(${TODAY} + 1, 'DD-MM-YYYY') AS date, d.total, d.waiting
+    FROM vet_hospitals h
+    JOIN staff_positions s ON s.hospital_id = h.id AND s.is_active = true AND s.position = 'receptionist'
+    JOIN LATERAL (SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE b.attendance_confirmed_at IS NULL)::int AS waiting
+                    FROM bookings b WHERE ${clinicBookingSql('h.id')} AND b.status = 'confirmed' AND b.scheduled_date = ${TODAY} + 1) d ON d.total > 0
+   WHERE h.is_active = true AND h.is_network_branch IS NOT TRUE AND h.branch_network_id IS NULL
+     AND ${notSent('s.user_id', `concat_ws(' ', h.id::text, (${TODAY} + 1)::text)`)}
+   LIMIT 500`;
+const DESK_FROM_HOUR = 16;
+
+type Kind = 'day_before' | 'soon' | 'recheck' | 'desk_tomorrow';
 
 const WORDS: Record<Kind, { titleCode: string; bodyCode: string; title: (r: any) => string; body: (r: any) => string }> = {
   day_before: {
     titleCode: 'NOTIF_APPT_TOMORROW_TITLE', bodyCode: 'NOTIF_APPT_TOMORROW_BODY',
     title: r => `Appointment tomorrow at ${r.time}`,
-    body: r => `${r.name ? `${r.name}: ` : ''}your appointment with Dr ${r.vet} is tomorrow, ${r.date}, at ${r.time}. If you cannot come, reschedule or cancel it in My Consultations.`,
+    body: r => `${r.name ? `${r.name}: ` : ''}your appointment with Dr ${r.vet} is tomorrow, ${r.date}, at ${r.time}. Open My Consultations to say you are coming, or to reschedule or cancel.`,
   },
   soon: {
     titleCode: 'NOTIF_APPT_SOON_TITLE', bodyCode: 'NOTIF_APPT_SOON_BODY',
@@ -65,13 +78,26 @@ const WORDS: Record<Kind, { titleCode: string; bodyCode: string; title: (r: any)
     title: r => `Recheck due tomorrow for ${r.name}`,
     body: r => `Dr ${r.vet} asked to see ${r.name} again on ${r.date}. Book an appointment if you have not yet.`,
   },
+  desk_tomorrow: {
+    titleCode: 'NOTIF_DESK_TOMORROW_TITLE', bodyCode: 'NOTIF_DESK_TOMORROW_BODY',
+    title: r => `Tomorrow at ${r.name}`,
+    body: r => `Appointments on ${r.date}: ${r.total}. Families who have not answered yet: ${r.waiting}. Open the desk to see the list.`,
+  },
 };
 
 class AppointmentReminderService {
   /** What the timer calls: the day-ahead reminders wait for daytime, the "today" one never waits. */
   async scheduled(): Promise<number> {
     const { rows } = await database.query(`SELECT EXTRACT(HOUR FROM NOW() AT TIME ZONE app_timezone())::int AS hour`);
-    return rows[0].hour >= 8 && rows[0].hour < 21 ? this.run() : this.soon();
+    const hour = rows[0].hour;
+    if (hour < 8 || hour >= 21) return this.soon();
+    // the desk hears late, so the families had the day to answer
+    return await this.run() + (hour >= DESK_FROM_HOUR ? await this.desk() : 0);
+  }
+
+  /** Tell the receptionists about tomorrow. */
+  desk(): Promise<number> {
+    return this.send('desk_tomorrow', DESK);
   }
 
   private soon(): Promise<number> {
@@ -91,10 +117,10 @@ class AppointmentReminderService {
     for (const r of due.rows) {
       const w = WORDS[kind];
       // the name carries its own separator, so a booking with no animal named reads cleanly
-      const params = { name: kind === 'recheck' || !r.name ? r.name : `${r.name}: `, time: r.time, date: r.date, vet: r.vet };
+      const params = { name: kind === 'recheck' || kind === 'desk_tomorrow' || !r.name ? r.name : `${r.name}: `, time: r.time, date: r.date, vet: r.vet, ...(kind === 'desk_tomorrow' ? { total: r.total, waiting: r.waiting } : {}) };
       try {
         await NotificationService.createNotification(r.userId, 'booking', w.title(r), w.body(r), 'in_app', {
-          reminder: kind, ref: r.ref, ...(kind === 'recheck' ? { type: 'recheck' } : { bookingId: r.id }),
+          reminder: kind, ref: r.ref, ...(kind === 'recheck' ? { type: 'recheck' } : kind === 'desk_tomorrow' ? { type: 'desk_tomorrow', hospitalId: r.id } : { bookingId: r.id }),
           i18n: { title: { code: w.titleCode, params }, body: { code: w.bodyCode, params } },
         });
         sent++;

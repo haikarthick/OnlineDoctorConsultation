@@ -4,6 +4,8 @@ import { sharedClient } from '../core'
 export type Lang = 'en' | 'hi' | 'kn' | 'ml' | 'ta' | 'te'
 export type Texts = Partial<Record<Lang, string | null>>
 
+export interface ReportableDisease { id: string; name: string; otherNames: string[]; spreadsToPeople: boolean; isActive: boolean }
+export interface MedicineRule { id: string; name: string; otherNames: string[]; appliesTo: 'all' | 'food'; basis: string | null; isActive: boolean }
 export interface Place {
   code: number; name: string; labelHi: string | null; labelKn: string | null; labelMl: string | null
   labelTa: string | null; labelTe: string | null; isActive: boolean
@@ -34,6 +36,27 @@ export const farmDataApi = {
   },
   async listDistricts(stateCode: number): Promise<DistrictPlace[]> {
     return (await sharedClient.get('/master-data/places/districts', { params: { stateCode } })).data?.data || []
+  },
+  async listReportableDiseases(): Promise<ReportableDisease[]> {
+    return (await sharedClient.get('/master-data/reportable-diseases')).data?.data || []
+  },
+  async adminListReportableDiseases(): Promise<ReportableDisease[]> {
+    return (await sharedClient.get('/admin/master-data/reportable-diseases')).data?.data || []
+  },
+  async adminAddReportableDisease(data: Omit<ReportableDisease, 'id' | 'isActive'>) {
+    return (await sharedClient.post('/admin/master-data/reportable-diseases', data)).data
+  },
+  async adminUpdateReportableDisease(id: string, data: Omit<ReportableDisease, 'id' | 'name'>) {
+    return (await sharedClient.put(`/admin/master-data/reportable-diseases/${id}`, data)).data
+  },
+  async adminListMedicineRules(): Promise<MedicineRule[]> {
+    return (await sharedClient.get('/admin/master-data/medicine-rules')).data?.data || []
+  },
+  async adminAddMedicineRule(data: Omit<MedicineRule, 'id' | 'isActive'>) {
+    return (await sharedClient.post('/admin/master-data/medicine-rules', data)).data
+  },
+  async adminUpdateMedicineRule(id: string, data: Omit<MedicineRule, 'id' | 'name'>) {
+    return (await sharedClient.put(`/admin/master-data/medicine-rules/${id}`, data)).data
   },
   async adminListStates(): Promise<StatePlace[]> {
     return (await sharedClient.get('/admin/master-data/places/states')).data?.data || []

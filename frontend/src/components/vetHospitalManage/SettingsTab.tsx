@@ -1,6 +1,10 @@
-import React from 'react'
+import React, { useState } from 'react'
 import type { TFunction } from 'i18next'
 import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, email, mobile, type FormSchema } from '../../forms'
+import apiService from '../../services/api'
+import { userMessage } from '../../utils/userMessage'
+import { compressImage } from '../../utils/imageCompress'
+import '../clinicDesk/clinicDesk.css'
 import type { VetHospital } from '../../types'
 import { HOSPITAL_TYPE_LABELS } from './vetHospitalManageShared'
 
@@ -11,13 +15,30 @@ interface Props {
   onSubmit: (e: React.FormEvent) => void
 }
 
+const GSTIN = /^\d{2}[A-Z]{5}\d{4}[A-Z][0-9A-Z]Z[0-9A-Z]$/
+
 const SettingsTab: React.FC<Props> = ({ t, settingsForm, setSettingsForm, onSubmit }) => {
   const schema: FormSchema = {
     name: { label: t('vetHospitals.form.hospitalName'), rules: [required(t('vetHospitals.form.hospitalName'))] },
     phone: { label: t('vetHospitals.form.phone'), rules: [mobile] },
     email: { label: t('vetHospitals.form.email'), rules: [email] },
+    gstin: { label: t('clinicDesk.gstin'), rules: [v => (!v || GSTIN.test(v.trim()) ? null : { key: 'clinicDesk.gstinBad' })] },
   }
   const form = useFormErrors(schema, settingsForm as Record<string, unknown>)
+  const [logoBusy, setLogoBusy] = useState(false)
+  const [logoError, setLogoError] = useState('')
+  const pickLogo = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    setLogoBusy(true); setLogoError('')
+    try {
+      const res = await apiService.uploadImageFile(await compressImage(file), 'clinic-logos')
+      const url = res.url || res.fileUrl
+      if (url) setSettingsForm(f => ({ ...f, logoUrl: url })); else setLogoError(t('clinicDesk.logoFailed'))
+    } catch (err) { setLogoError(userMessage(err, 'clinicDesk.logoFailed')) }
+    finally { setLogoBusy(false) }
+  }
   const submit = (e: React.FormEvent) => { e.preventDefault(); if (form.validate()) onSubmit(e) }
   return (
   <form onSubmit={submit} noValidate className="vh-form">
@@ -69,6 +90,25 @@ const SettingsTab: React.FC<Props> = ({ t, settingsForm, setSettingsForm, onSubm
         <label>{t('vetHospitalManage.settings.fullAddress')}</label>
         <input value={settingsForm.address || ''} onChange={e => setSettingsForm(f => ({ ...f, address: e.target.value }))} />
       </div>
+    </div>
+    {/* only the clinic's owner receives the GST number, so only the owner sees the field */}
+    {settingsForm.gstin !== undefined && (
+      <FormField form={form} name="gstin" label={t('clinicDesk.gstin')} hint={t('clinicDesk.gstinHint')}>
+        {p => <input {...p} autoCapitalize="characters" maxLength={15} value={settingsForm.gstin || ''} onChange={e => setSettingsForm(f => ({ ...f, gstin: e.target.value.toUpperCase().replace(/\s/g, '') }))} />}
+      </FormField>
+    )}
+    <div className="form-group">
+      <label htmlFor="clinic-logo">{t('clinicDesk.logo')}</label>
+      <div className="cd-logo-row">
+        {settingsForm.logoUrl && <img src={settingsForm.logoUrl} alt={t('clinicDesk.logo')} className="cd-logo" />}
+        <span className="cd-action cd-file">
+          {logoBusy ? '⏳' : t('clinicDesk.logoChoose')}
+          <input id="clinic-logo" type="file" accept="image/png,image/jpeg,image/webp" className="cd-file-input" disabled={logoBusy} onChange={pickLogo} />
+        </span>
+        {settingsForm.logoUrl && <button type="button" className="cd-more" onClick={() => setSettingsForm(f => ({ ...f, logoUrl: '' }))}>{t('clinicDesk.logoRemove')}</button>}
+      </div>
+      <p className="cd-help">{t('clinicDesk.logoHint')}</p>
+      {logoError && <p className="cd-note is-error" role="alert">{logoError}</p>}
     </div>
     <div className="si-c8512b7d">
       <label className="vh-toggle si-5afcd5fa">

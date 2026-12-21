@@ -78,7 +78,7 @@ class InvoiceService {
                 b.enterprise_id, b.booking_type, b.scheduled_date,
                 CONCAT(po.first_name, ' ', po.last_name) as patient_name, po.email as patient_email,
                 CONCAT('Dr. ', v.first_name, ' ', v.last_name) as doctor_name,
-                vp.gstin as doctor_gstin, vet_clinic_name(vp.user_id, vp.clinic_name) AS clinic_name,
+                vet_clinic_gstin(vp.user_id, vp.gstin, vp.clinic_name) as doctor_gstin, vet_clinic_name(vp.user_id, vp.clinic_name) AS clinic_name,
                 e.name as enterprise_name,
                 a.species
          FROM payments p
@@ -220,7 +220,7 @@ class InvoiceService {
       const res = await database.query(
         `SELECT wr.id, wr.doctor_id,
                 CONCAT('Dr. ', u.first_name, ' ', u.last_name) as doctor_name, u.email as doctor_email,
-                vp.gstin as doctor_gstin,
+                vet_clinic_gstin(vp.user_id, vp.gstin, vp.clinic_name) as doctor_gstin,
                 COALESCE(SUM(de.commission_amount) FILTER (WHERE de.type = 'consultation'), 0) as commission_total,
                 COUNT(*) FILTER (WHERE de.type = 'consultation') as consult_count
          FROM withdrawal_requests wr
@@ -228,7 +228,7 @@ class InvoiceService {
          LEFT JOIN vet_profiles vp ON vp.user_id = wr.doctor_id
          LEFT JOIN doctor_earnings de ON de.withdrawal_id = wr.id
          WHERE wr.id = $1 AND wr.status = 'settled'
-         GROUP BY wr.id, wr.doctor_id, u.first_name, u.last_name, u.email, vp.gstin`,
+         GROUP BY wr.id, wr.doctor_id, u.first_name, u.last_name, u.email, vp.gstin, vp.user_id, vp.clinic_name`,
         [withdrawalId]
       );
       if (res.rows.length === 0) return;

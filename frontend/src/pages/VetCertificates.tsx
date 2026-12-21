@@ -1,3 +1,4 @@
+import { withLetterhead } from '../utils/letterhead'
 import React, { useState, useEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '../context/AuthContext'
@@ -38,7 +39,7 @@ const CERT_TYPES = [
   'health_certificate', 'fitness_to_travel', 'rabies_vaccination', 'vaccination_record',
   'pre_travel', 'sterilization', 'treatment', 'animal_injury', 'post_mortem',
   'breeding_soundness', 'pregnancy_diagnosis', 'infertility_evaluation',
-  'fitness_for_sale', 'animal_valuation',
+  'fitness_for_sale', 'animal_valuation', 'death_certificate', 'euthanasia_certificate',
   // Farm/enterprise types
   'movement_permit', 'herd_health_certificate', 'slaughter_fitness', 'export_health_certificate',
 ]
@@ -137,7 +138,7 @@ const VetCertificates: React.FC<VetCertificatesProps> = ({ onNavigate }) => {
         clinicLogo: tplMap.clinicLogo || '',
         footerText: tplMap.footerText || '',
       }
-      setPrintTemplate(tpl)
+      setPrintTemplate(withLetterhead(tpl, fullCert?.letterhead))
       setPrintData(fullCert)
     } catch {
       setError(t('vetCertificates.failedToPrint'))

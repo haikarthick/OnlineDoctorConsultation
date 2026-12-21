@@ -16,6 +16,9 @@ import HospitalStaffStatsPanel from '../components/dashboard/HospitalStaffStatsP
 import PendingApprovalsPanel from '../components/dashboard/PendingApprovalsPanel'
 import QuickActionsPanel from '../components/dashboard/QuickActionsPanel'
 import RecentActivityPanel from '../components/dashboard/RecentActivityPanel'
+import ClinicTodayPanel from '../components/clinicVisits/ClinicTodayPanel'
+import MyClinicReceipts from '../components/clinicVisits/MyClinicReceipts'
+import RechecksPanel from '../components/clinicDesk/RechecksPanel'
 import UpcomingBookingsPanel from '../components/dashboard/UpcomingBookingsPanel'
 import RecentConsultationsPanel from '../components/dashboard/RecentConsultationsPanel'
 import FarmerEnterpriseOverviewPanel from '../components/dashboard/FarmerEnterpriseOverviewPanel'
@@ -317,6 +320,11 @@ const Dashboard: React.FC = () => {
           <RecentActivityPanel activities={activities} loading={loading} />
         )}
       </div>
+
+      {/* ── Vet: animals due for a recheck ── */}
+      {user?.role === 'veterinarian' && <ClinicTodayPanel />}
+      {user?.role === 'veterinarian' && <RechecksPanel />}
+      {(isPetOwner || isFarmer) && <MyClinicReceipts />}
 
       {/* ── Vet: Upcoming Bookings + Recent Consultations ── */}
       {(hasPermission('dashboard_upcoming_bookings') || hasPermission('dashboard_recent_consultations')) && (

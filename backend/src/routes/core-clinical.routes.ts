@@ -2,7 +2,9 @@ import AccountClosureService from '../services/AccountClosureService';
 import { vetClientSql } from '../services/vetClientRule';
 import { clinicWalkInVisitSql } from '../services/hospitalPatients';
 import { Router, Request, Response } from 'express';
-import { requireAnimal, requireRecordAccess, requireAnimalRefs, requireNewParentRefs } from '../middleware/recordAccess';
+import { requireAnimal, requireRecordAccess, requireAnimalRefs, requireNewParentRefs, refuseIfDeceased } from '../middleware/recordAccess';
+import AnimalService from '../services/AnimalService';
+import ClinicDayService from '../services/ClinicDayService';
 import { requireConsultationParty, requireSessionParty, requirePrescriptionAuthor, requireOwnSchedule, requireVetSubject, requireLinkedRefs } from '../middleware/partyAccess';
 import { authMiddleware, roleMiddleware, validateBody, AuthRequest } from '../middleware/auth';
 import { requireAnimalAccess } from '../middleware/hospitalDataIsolation';
@@ -228,7 +230,7 @@ router.put('/consultations/:id', authMiddleware, requireAnimal('body:animalId'),
 }));
 
 // ─── Booking routes ──────────────────────────────────────────
-router.post('/bookings', authMiddleware, requireAnimal('body:animalId'), validateBody(createBookingSchema), asyncHandler(async (req: Request, res: Response) => {
+router.post('/bookings', authMiddleware, requireAnimal('body:animalId'), refuseIfDeceased(), validateBody(createBookingSchema), asyncHandler(async (req: Request, res: Response) => {
   res.on('finish', () => { if (res.statusCode < 300) { const r = req as AuthRequest; if (r.userId) emitDataRefresh(r.userId, 'bookings'); emitRoleRefresh('admin', 'bookings') } })
   await BookingController.createBooking(req, res)
 }));
@@ -236,6 +238,10 @@ router.get('/bookings', authMiddleware, asyncHandler((req: Request, res: Respons
 router.put('/bookings/:id/confirm', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   res.on('finish', () => { if (res.statusCode < 300) { const r = req as AuthRequest; if (r.userId) emitDataRefresh(r.userId, 'bookings'); emitRoleRefresh('admin', 'bookings') } })
   await BookingController.confirmBooking(req, res)
+}));
+// "I am coming" (VPR-095): the person who booked answers the reminder with one tap; the desk and the doctor see it
+router.put('/bookings/:id/coming', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await ClinicDayService.iAmComing(req.params.id, (req as AuthRequest).userId!) });
 }));
 router.put('/bookings/:id/cancel', authMiddleware, validateBody(cancelBookingSchema), asyncHandler(async (req: Request, res: Response) => {
   res.on('finish', () => { if (res.statusCode < 300) { const r = req as AuthRequest; if (r.userId) emitDataRefresh(r.userId, 'bookings'); emitRoleRefresh('admin', 'bookings') } })
@@ -334,7 +340,7 @@ router.get('/schedules/blocked-slots/vet/:vetId', authMiddleware, requireOwnSche
 router.delete('/schedules/blocked-slots/:id', authMiddleware, asyncHandler((req: Request, res: Response) => ScheduleController.deleteBlockedSlot(req, res)));
 
 // ─── Prescription routes ─────────────────────────────────────
-router.post('/prescriptions', authMiddleware, requireVetSubject(), requireLinkedRefs({ ownConsultationDecidedByService: true }), validateBody(createPrescriptionSchema), asyncHandler(async (req: Request, res: Response) => {
+router.post('/prescriptions', authMiddleware, requireVetSubject(), refuseIfDeceased(), requireLinkedRefs({ ownConsultationDecidedByService: true }), validateBody(createPrescriptionSchema), asyncHandler(async (req: Request, res: Response) => {
   res.on('finish', () => { if (res.statusCode < 300) { const r = req as AuthRequest; if (r.userId) emitDataRefresh(r.userId, 'prescriptions'); emitRoleRefresh('admin', 'prescriptions') } })
   await PrescriptionController.createPrescription(req, res)
 }));
@@ -408,6 +414,11 @@ router.get('/animals/:id', authMiddleware, requireAnimalAccess('params:id', 'ani
 router.put('/animals/:id', authMiddleware, requireNewParentRefs('sireId', 'damId'), validateBody(updateAnimalSchema), asyncHandler(async (req: Request, res: Response) => {
   res.on('finish', () => { if (res.statusCode < 300) { const r = req as AuthRequest; if (r.userId) emitDataRefresh(r.userId, 'animals') } })
   await AnimalController.updateAnimal(req, res)
+}));
+// "It has died" / "that was a mistake" - the owner's own word, on the animal's page (VPR-057)
+router.put('/animals/:id/life-status', authMiddleware, requireAnimal('params:id'), asyncHandler(async (req: Request, res: Response) => {
+  const r = req as AuthRequest;
+  res.json({ success: true, data: await AnimalService.setDied(req.params.id, r.userId!, r.userRole === 'admin', req.body?.died === true, req.body?.date) });
 }));
 router.delete('/animals/:id', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   res.on('finish', () => { if (res.statusCode < 300) { const r = req as AuthRequest; if (r.userId) emitDataRefresh(r.userId, 'animals') } })

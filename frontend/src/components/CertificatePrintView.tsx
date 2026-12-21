@@ -1,3 +1,4 @@
+import { CERT_TYPES_DEATH } from './certificateWriter/certificateWriterShared'
 import React, { useState, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSettings } from '../context/SettingsContext'
@@ -182,7 +183,7 @@ const CertificatePrintView: React.FC<Props> = ({ certificate: cert, template, on
           {cert.diagnosis && (
             <div className="cert-section">
               <div className="cert-section-header">
-                <span>📋</span> {t('certificatePrint.diagnosis')}
+                <span>📋</span> {t(CERT_TYPES_DEATH.includes(cert.certificateType) ? 'certificateWriter.causeOfDeath' : 'certificatePrint.diagnosis')}
               </div>
               <div className="cert-section-body">{cert.diagnosis}</div>
             </div>

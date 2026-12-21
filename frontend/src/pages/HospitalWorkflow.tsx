@@ -9,6 +9,9 @@ import { useSpeciesCategories } from '../hooks/useFarmProfile'
 import { TRIAGE_LEVELS } from '../components/hospitalWorkflow/hospitalWorkflowShared'
 import type { WalkInForm } from '../components/hospitalWorkflow/WalkInRegisterForm'
 import QueueStatsTiles from '../components/hospitalWorkflow/QueueStatsTiles'
+import ClinicMoneyTab from '../components/clinicVisits/ClinicMoneyTab'
+import type { ReceiptFor } from '../components/clinicVisits/ReceiptForm'
+import DeskAppointments from '../components/clinicDesk/DeskAppointments'
 import QueueList from '../components/hospitalWorkflow/QueueList'
 import CheckInModal from '../components/hospitalWorkflow/CheckInModal'
 import TriageModal from '../components/hospitalWorkflow/TriageModal'
@@ -31,7 +34,8 @@ export default function HospitalWorkflow() {
   const { breedsForSpecies, breedLabel, classTermsForSpecies, findClassTerm, earTagSpecies, speciesLabel, resolveLabel } = useMasterData()
   const speciesCategories = useSpeciesCategories()
 
-  const [tab, setTab] = useState<'queue' | 'workflow' | 'referrals'>('queue')
+  const [tab, setTab] = useState<'queue' | 'money' | 'workflow' | 'referrals'>('queue')
+  const [receiptFor, setReceiptFor] = useState<ReceiptFor | null>(null)
   const [hospitalId, setHospitalId] = useState('')
   const [hospitals, setHospitals] = useState<any[]>([])
 
@@ -100,8 +104,10 @@ export default function HospitalWorkflow() {
   const currentHospital = hospitals.find(h => h.id === hospitalId)
   const networkId: string | null = currentHospital?.branchNetworkId || null
   // A receptionist or other non-vet runs the desk: cases and referrals are the vets' (the server refuses them too).
-  const tabs = currentHospital?.clinical === false ? (['queue'] as const) : (['queue', 'workflow', 'referrals'] as const)
-  useEffect(() => { if (currentHospital?.clinical === false) setTab('queue') }, [currentHospital?.clinical])
+  // Receipts belong to a clinic outside a network; hospitals in a network keep their own billing.
+  const standalone = !!currentHospital && !networkId && !currentHospital.isNetworkBranch
+  const tabs = (['queue', 'money', 'workflow', 'referrals'] as const).filter(x => (x === 'money' ? standalone : x === 'queue' || currentHospital?.clinical !== false))
+  useEffect(() => { setTab(cur => ((cur === 'money' && !standalone) || (currentHospital?.clinical === false && (cur === 'workflow' || cur === 'referrals')) ? 'queue' : cur)) }, [currentHospital?.clinical, standalone])
 
   // Load hospitals
   useEffect(() => {
@@ -435,7 +441,7 @@ export default function HospitalWorkflow() {
         {tabs.map(tb => (
           <button key={tb} onClick={() => setTab(tb)}
             className={`hw-tab-btn ${tab === tb ? 'is-active' : ''}`}>
-            {tb === 'queue' ? `📋 ${t('hospitalWorkflow.queueAndTriage')}` : tb === 'workflow' ? `🔄 ${t('hospitalWorkflow.clinicalWorkflow')}` : `🔀 ${t('hospitalWorkflow.referrals')}`}
+            {tb === 'queue' ? `📋 ${t('hospitalWorkflow.queueAndTriage')}` : tb === 'money' ? `🧾 ${t('clinicVisits.tab')}` : tb === 'workflow' ? `🔄 ${t('hospitalWorkflow.clinicalWorkflow')}` : `🔀 ${t('hospitalWorkflow.referrals')}`}
           </button>
         ))}
       </div>
@@ -443,6 +449,7 @@ export default function HospitalWorkflow() {
       {/* ═══ QUEUE TAB ═══ */}
       {tab === 'queue' && (
         <div>
+          {standalone && <DeskAppointments key={hospitalId} hospitalId={hospitalId} onCheckedIn={loadQueue} />}
           <QueueStatsTiles queueStats={queueStats} queueStatusFilter={queueStatusFilter} setQueueStatusFilter={setQueueStatusFilter} t={t} />
 
           <div className="si-101fd1d0">
@@ -470,6 +477,10 @@ export default function HospitalWorkflow() {
             onStatusChange={handleQueueStatus}
             clinical={currentHospital?.clinical !== false}
             canTriage={currentHospital?.clinical !== false || !!currentHospital?.nurse}
+            onReceipt={standalone ? q => {
+              setReceiptFor({ id: q.animal_id, name: q.animal_name, species: q.animal_species, breed: q.animal_breed, owner_first_name: q.owner_first_name, owner_last_name: q.owner_last_name, queueEntryId: q.id, bookingId: q.booking_id || undefined })
+              setTab('money')
+            } : undefined}
           />
 
           {showCheckIn && (
@@ -519,6 +530,11 @@ export default function HospitalWorkflow() {
             t={t}
           />
         </div>
+      )}
+
+      {tab === 'money' && standalone && (
+        <ClinicMoneyTab key={hospitalId} hospitalId={hospitalId} registered={!!currentHospital?.gstRegistered} clinical={currentHospital?.clinical !== false}
+          subject={receiptFor} onSubjectDone={() => setReceiptFor(null)} />
       )}
 
       {/* ═══ WORKFLOW TAB ═══ */}

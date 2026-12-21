@@ -14,9 +14,30 @@ function say(coded: Coded | undefined, language: string | null | undefined): str
   if (!template) return null;
   const filled = template.replace(/\{\{\s*([\w.]+)\s*(?:,[^}]*)?\}\}/g, (whole, key) => {
     const v = coded!.params?.[key];
-    return v === undefined || v === null ? whole : String(v);
+    // a value that is itself one of our codes (a position, "where the money went") is said in the same language, as the app does
+    const own = typeof v === 'string' ? table[language || 'en']?.[v] ?? table.en?.[v] : undefined;
+    return v === undefined || v === null ? whole : own ?? String(v);
   });
   return filled.includes('{{') || filled.includes('$t(') ? null : filled;
+}
+
+/** One of our sentences in a language (English when that language lacks it), for emails that are not notifications. */
+export const sentence = (code: string, params: Record<string, unknown>, language?: string | null): string => say({ code, params }, language) ?? '';
+
+/** The invitation to a clinic team (VPR-217): in the person's language, or in the inviter's with English under it when we do not know theirs. */
+export function inviteEmail(languages: string[], params: { clinic: string; position: string }, url: string): { subject: string; html: string; text: string } {
+  const part = (l: string) => ({ title: sentence('NOTIF_CLINIC_INVITED_TITLE', params, l), body: sentence('NOTIF_CLINIC_MAIL_BODY', params, l), button: sentence('NOTIF_CLINIC_MAIL_BUTTON', {}, l), foot: sentence('NOTIF_CLINIC_MAIL_FOOT', {}, l) });
+  const parts = [...new Set(languages)].map(part);
+  return {
+    subject: `${params.clinic}: ${parts.map(p => p.title).join(' / ')}`,
+    html: `<div style="font-family:system-ui,Arial,sans-serif;max-width:560px;margin:0 auto;padding:2rem;">${parts.map(p => `
+  <h2 style="color:#1e3a5f;">${escapeHtml(p.title)}</h2>
+  <p>${escapeHtml(p.body)}</p>
+  <p><a href="${escapeHtml(url)}" style="display:inline-block;background:#2563eb;color:#fff;padding:.75rem 1.5rem;border-radius:8px;text-decoration:none;font-weight:700;">${escapeHtml(p.button)}</a></p>
+  <p style="color:#666;font-size:.85rem;">${escapeHtml(p.foot)}</p>`).join('<hr>')}
+</div>`,
+    text: parts.map(p => `${p.title}\n\n${p.body}\n${url}\n\n${p.foot}`).join('\n\n---\n\n'),
+  };
 }
 
 export function emailWords(title: string, message: string, metadata: any, language?: string | null): { title: string; message: string } {

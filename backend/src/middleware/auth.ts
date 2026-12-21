@@ -43,7 +43,7 @@ export const authMiddleware = async (req: AuthRequest, res: Response, next: Next
     // yet (42703) answers exactly as before, so a late migration can never lock everyone out.
     let userCheck: { rows: any[] };
     try {
-      userCheck = await database.query('SELECT id, role, sessions_revoked_at, account_status FROM users WHERE id = $1', [decoded.userId]);
+      userCheck = await database.query('SELECT id, role, sessions_revoked_at, account_status, phone, email FROM users WHERE id = $1', [decoded.userId]);
     } catch (e: any) {
       if (e?.code !== '42703') throw e;
       userCheck = await database.query('SELECT id, role FROM users WHERE id = $1', [decoded.userId]);
@@ -75,7 +75,7 @@ export const authMiddleware = async (req: AuthRequest, res: Response, next: Next
     req.token = token;
     if (actor) {
       req.actor = actor;
-      const denied = AccessSessionService.denial(actor, userCheck.rows[0].role, req.method, req.originalUrl, req.body);
+      const denied = AccessSessionService.denial(actor, userCheck.rows[0].role, req.method, req.originalUrl, req.body, userCheck.rows[0]);
       const path = req.originalUrl.split('?')[0];
       if (denied) {
         const message = denied.code === 'AU_VIEW_ONLY'

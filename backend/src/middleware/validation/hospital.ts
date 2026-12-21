@@ -27,7 +27,10 @@ export const createHospitalSchema = Joi.object({
   emergencyPhone: Joi.string().max(30).optional().allow('', null),
   email: Joi.string().email().optional().allow('', null),
   website: Joi.string().uri().optional().allow('', null),
-  logoUrl: Joi.string().uri().optional().allow('', null),
+  // a picture uploaded in the app is a path on this server; a link is accepted too
+  logoUrl: Joi.string().max(500).pattern(/^(https?:\/\/|\/)/).optional().allow('', null),
+  gstin: Joi.string().trim().uppercase().pattern(/^\d{2}[A-Z]{5}\d{4}[A-Z][0-9A-Z]Z[0-9A-Z]$/).optional().allow('', null)
+    .messages({ 'string.pattern.base': 'The GST number has 15 characters, for example 32ABCDE1234F1Z5' }),
   coverImageUrl: Joi.string().uri().optional().allow('', null),
   establishedYear: Joi.number().integer().min(1800).max(new Date().getFullYear()).optional().allow(null),
   totalBeds: positiveInt.optional().default(0),

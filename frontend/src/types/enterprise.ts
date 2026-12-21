@@ -215,6 +215,8 @@ export interface EnterpriseStats {
 // ─── Admin ──────────────────────────────────────────────────
 export interface AdminDashboardStats {
   totalUsers: number
+  archivedUsers?: number
+  pausedUsers?: number
   activeUsers: number
   totalPetOwners: number
   totalVeterinarians: number

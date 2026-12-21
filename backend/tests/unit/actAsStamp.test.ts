@@ -7,11 +7,11 @@ describe('markEnteredByAdmin (the "entered by platform support" line, VPR-201 / 
   beforeEach(() => jest.resetAllMocks());
 
   it('marks only the rows an admin entered, with the admin first name', async () => {
-    (database.query as jest.Mock).mockResolvedValueOnce({ rows: [{ row_id: 'r2', first_name: 'Asha' }] });
+    (database.query as jest.Mock).mockResolvedValueOnce({ rows: [{ row_id: 'r2', first_name: 'Asha', person: 'Ravi' }] });
     const rows: any[] = [{ id: 'r1' }, { id: 'r2' }];
     await markEnteredByAdmin('medical_records', rows);
     expect(rows[0].enteredByAdmin).toBeUndefined();
-    expect(rows[1]).toMatchObject({ enteredByAdmin: true, enteredBy: 'Asha' });
+    expect(rows[1]).toMatchObject({ enteredByAdmin: true, enteredBy: 'Asha', enteredFor: 'Ravi' });
     expect((database.query as jest.Mock).mock.calls[0][1]).toEqual(['medical_records', ['r1', 'r2']]);
   });
 

@@ -1,5 +1,6 @@
 import React from 'react'
 import { TFunction } from 'i18next'
+import AuthorLine from '../shared/AuthorLine'
 import { EmptyState, RecordItemProps } from './medicalRecordsShared'
 import { MistakeAction, MistakeBadge } from '../recordCorrections/MistakeAction'
 
@@ -40,6 +41,7 @@ const AllergiesTab: React.FC<Props> = ({ t, selectedAnimal, allergies, recordIte
                   <div className="record-details">
                     <h4>{al.allergen}</h4>
                     <MistakeBadge entry={al} />
+                    <AuthorLine row={al} />
                     {al.reaction && <p>{t('medicalRecords.allergiesTab.reaction')} {al.reaction}</p>}
                     <p className="text-muted">
                       {t('medicalRecords.allergiesTab.severity')} <strong className={`mr-allergy-sev-text ${sevClass}`}>{al.severity}</strong>

@@ -1,4 +1,4 @@
-import { activeToken, accessToken, closeAccess } from '../../utils/accessSession'
+import { activeToken, accessToken, announceRefusal, closeAccess } from '../../utils/accessSession'
 import axios, { AxiosInstance, AxiosError, InternalAxiosRequestConfig, AxiosResponse } from 'axios'
 import { rememberSessionEnded } from '../../utils/returnPath'
 
@@ -86,6 +86,9 @@ sharedClient.interceptors.response.use(
       rememberSessionEnded(window.location.pathname + window.location.search)
       window.location.href = '/login'
     }
+
+    // An admin access tab: say in the banner why this was refused, whatever the screen does with the error
+    if (error.response?.status === 403) announceRefusal((error.response.data as any)?.error?.code)
 
     // If CSRF token expired/missing, fetch a new one and retry once
     if (error.response?.status === 403 && originalConfig && !originalConfig._csrfRetry) {

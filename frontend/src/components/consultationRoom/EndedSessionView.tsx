@@ -1,3 +1,4 @@
+import ReportableDiseaseNotice from '../ReportableDiseaseNotice'
 import React from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChatMessage } from '../../types'
@@ -63,6 +64,7 @@ const EndedSessionView: React.FC<EndedSessionViewProps> = ({
             <textarea className="form-input si-7d984748" rows={2} placeholder={t('consultationRoom.enterDiagnosis')}
               value={diagnosis} onChange={e => onChangeDiagnosis(e.target.value)}
               readOnly={isCompleted} />
+            <ReportableDiseaseNotice text={diagnosis} />
           </div>
           <div className="si-bab8e8bc">
             <label className="si-e334d170">{t('consultationRoom.notes')}</label>

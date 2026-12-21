@@ -73,3 +73,6 @@ below 9998 or it will cover a form's primary button.
 - **A tab label is never cut off.** Destination switchers use icon-over-label cells with short words (`marketplace.dest.*`: Browse, Sell, Messages, My Activity), the label wraps instead of showing "Br...".
 - **Sub-sections wrap, they do not scroll sideways** (`.mp-sections`). A row that hides half its options behind a swipe is a defect (sweep `hidden-tabs`).
 - One shared file styles the menu for every role: `components/Navigation.css`. Never special-case a role.
+
+## Dialog layers
+A full-screen dimmed layer (dialog, sheet, print view) has `z-index: 10000`, above the phone tab bar, or its buttons cannot be tapped on a phone. Guard: `frontend/src/guards/overlayLayer.guard.test.ts`.

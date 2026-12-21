@@ -105,6 +105,7 @@ const UsersSearchAndTable: React.FC<UsersSearchAndTableProps> = ({
                       return <span className={`badge badge-${map[s] || 'inactive'}`}>{label[s] || s}</span>
                     })()}
                     {u.accountStatus === 'archived' && u.archiveReason && <div className="si-ba379b86" title={u.archiveReason}>🗄 {u.archiveReason.substring(0, 40)}</div>}
+                    {u.accountStatus === 'archived' && u.archivedAt && <div className="si-ba379b86">Closed {formatDate(u.archivedAt)} by {u.archivedByName || 'the person'}</div>}
                     {u.freezeReason && <div className="si-ba379b86" title={u.freezeReason}>⚠ {u.freezeReason.substring(0, 40)}</div>}
                   </td>
                   <td>{formatDate(u.createdAt)}</td>

@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import MedicineRuleService from '../services/MedicineRuleService';
 import { authMiddleware, roleMiddleware } from '../middleware/auth';
 import { asyncHandler } from '../utils/errorHandler';
 import database from '../utils/database';
@@ -280,6 +281,7 @@ router.post('/networks/:networkId/medications', authMiddleware, asyncHandler(asy
   if (!name) return res.status(400).json({ error: 'name is required' });
   const label = readLabelFields(req.body);
   if (label.error) return res.status(400).json({ success: false, message: label.error, error: { message: label.error, code: label.code } });
+  await MedicineRuleService.assertAllowed([String(name), String(generic_name || '')], false); // banned for every animal: it may not be stocked
   const result = await database.query(
     `INSERT INTO pharmacy_medications (network_id, name, generic_name, form, strength, unit, supplier_id, unit_cost, selling_price, min_stock_level, max_stock_level, reorder_point, reorder_quantity, manufacturer, registration_number, is_controlled, contraindications, side_effects, common_interactions, created_by, product_kind, withdrawal_milk_days, withdrawal_meat_days)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23) RETURNING *`,

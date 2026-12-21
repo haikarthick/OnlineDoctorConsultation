@@ -1,5 +1,6 @@
 import React from 'react'
 import { TFunction } from 'i18next'
+import AuthorLine from '../shared/AuthorLine'
 import { EmptyState, RecordItemProps } from './medicalRecordsShared'
 
 interface Props {
@@ -61,6 +62,7 @@ const WeightTab: React.FC<Props> = ({ t, selectedAnimal, weightHistory, recordIt
                   <div className="record-details">
                     <h4>{w.weight} {w.unit}</h4>
                     <p className="text-muted">{t('medicalRecords.weightTab.recorded')} {fmtDate(w.recordedAt)} {w.recordedByName ? `by ${w.recordedByName}` : ''}</p>
+                    <AuthorLine row={w} />
                     {w.notes && <p className="text-muted">📝 {w.notes}</p>}
                   </div>
                 </div>

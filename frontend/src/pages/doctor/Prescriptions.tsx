@@ -1,3 +1,4 @@
+import { withLetterhead } from '../../utils/letterhead'
 import React, { useState, useEffect, useCallback } from 'react'
 import PharmacyReviewPanel from '../../components/prescription/PharmacyReviewPanel'
 import { useTranslation } from 'react-i18next'
@@ -185,7 +186,7 @@ const Prescriptions: React.FC<PrescriptionsProps> = ({ onNavigate }) => {
         clinicLogo: tpl.clinicLogo || '',
         footerText: tpl.footerText || '',
       }
-      setPrintTemplate(template)
+      setPrintTemplate(withLetterhead(template, rxData?.letterhead))
       setPrintData(printPayload)
     } catch (err: any) {
       setError(userMessage(err, 'prescriptions.failedToPrint'))

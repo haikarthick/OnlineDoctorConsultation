@@ -1,3 +1,5 @@
+import ReportableDiseaseNotice from '../ReportableDiseaseNotice'
+import { CERT_TYPES_DEATH } from './certificateWriterShared'
 import React from 'react'
 import { TFunction } from 'i18next'
 import { VaccineRow, certTypeLabel } from './certificateWriterShared'
@@ -301,8 +303,9 @@ const Step2ClinicalDetails: React.FC<Step2ClinicalDetailsProps> = ({
       <textarea className="module-input si-3f7753b6" rows={4} value={clinicalFindings} onChange={e => setClinicalFindings(e.target.value)} placeholder={t('certificateWriter.clinicalFindingsPlaceholder')} />
     </div>
     <div className="module-form-group">
-      <label className="module-label">{t('certificateWriter.diagnosis')}</label>
+      <label className="module-label">{t(CERT_TYPES_DEATH.includes(certType) ? 'certificateWriter.causeOfDeath' : 'certificateWriter.diagnosis')}</label>
       <textarea className="module-input si-3f7753b6" rows={3} value={diagnosis} onChange={e => setDiagnosis(e.target.value)} placeholder="Assessment or diagnostic conclusion..." />
+      <ReportableDiseaseNotice text={diagnosis} />
     </div>
     <div className="module-form-group">
       <label className="module-label">{t('certificateWriter.treatmentSummary')}</label>

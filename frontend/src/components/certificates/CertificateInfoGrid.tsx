@@ -1,3 +1,4 @@
+import { CERT_TYPES_DEATH } from '../certificateWriter/certificateWriterShared'
 import type { TFunction } from 'i18next'
 import type { CertificatePrintData } from './certificatePrintShared'
 import { calcAge } from './certificatePrintShared'
@@ -51,7 +52,7 @@ export default function CertificateInfoGrid({
       )}
       {cert.examinationDate && (
         <div className="cert-info-row">
-          <span className="cert-info-label">{t('certificatePrint.examinationDate')}:</span>
+          <span className="cert-info-label">{t(CERT_TYPES_DEATH.includes(cert.certificateType) ? 'certificateWriter.dateOfDeath' : 'certificatePrint.examinationDate')}:</span>
           <span className="cert-info-value">{formatDate(cert.examinationDate)}</span>
         </div>
       )}

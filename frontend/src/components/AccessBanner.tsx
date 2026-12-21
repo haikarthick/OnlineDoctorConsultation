@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import apiService from '../services/api'
-import { accessInfo, accessMode, closeAccess } from '../utils/accessSession'
+import { ACCESS_REFUSED, accessInfo, closeAccess } from '../utils/accessSession'
 import './AccessBanner.css'
 
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -27,14 +27,20 @@ export const AccessBanner: React.FC = () => {
     if (!info) return
     document.title = `${info.mode === 'act' ? 'ACTING AS' : 'VIEWING'} ${info.person.firstName} - waytovet`
     document.documentElement.classList.add('has-access-banner')
-    // View as is read only: every Save / Send button is dimmed and does nothing (the server refuses writes with a plain sentence anyway).
-    document.documentElement.classList.toggle('access-view-only', accessMode().viewOnly)
     const fit = () => document.documentElement.style.setProperty('--access-banner-h', `${bar.current?.offsetHeight || 56}px`)
     fit()
     window.addEventListener('resize', fit)
     const t = window.setInterval(() => { setLeft(new Date(info.expiresAt).getTime() - Date.now()); fit() }, 1000)
-    return () => { window.clearInterval(t); window.removeEventListener('resize', fit); document.documentElement.classList.remove('has-access-banner', 'access-view-only') }
+    return () => { window.clearInterval(t); window.removeEventListener('resize', fit); document.documentElement.classList.remove('has-access-banner') }
   }, [info?.sessionId])
+
+  // Any change this session may not make is explained here, on every screen, so no button is ever silent.
+  const [refused, setRefused] = useState('')
+  useEffect(() => {
+    const say = (e: Event) => setRefused(String((e as CustomEvent).detail || ''))
+    window.addEventListener(ACCESS_REFUSED, say)
+    return () => window.removeEventListener(ACCESS_REFUSED, say)
+  }, [])
 
   if (!info) return null
   const end = async () => {
@@ -55,6 +61,7 @@ export const AccessBanner: React.FC = () => {
         {expired ? 'This session has ended.' : <>Ends in <span className="access-banner__time">{pad(mins)}:{pad(secs)}</span>.</>}
       </span>
       <button type="button" className="access-banner__end" onClick={end}>{expired ? 'Back to admin' : 'End now'}</button>
+      {refused && <span className="access-banner__refused" role="alert">{refused}</span>}
     </div>
   )
 }

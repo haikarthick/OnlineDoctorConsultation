@@ -118,7 +118,7 @@ setError(userMessage(err))
           <div className="stat-value">{stats.totalUsers}</div>
           <div className="stat-label">{t('adminDashboard.totalUsers')}</div>
           <p className="si-cbb75da5">
-            {stats.activeUsers} {t('adminDashboard.active')}
+            {stats.activeUsers} {t('adminDashboard.active')}{stats.pausedUsers ? ` · ${stats.pausedUsers} paused` : ''}{stats.archivedUsers ? ` · ${stats.archivedUsers} closed` : ''}
           </p>
         </div>
         <div className="stat-card si-3c1f81b9" onClick={() => onNavigate('/admin/users')} title={t('adminDashboard.veterinarians')}>

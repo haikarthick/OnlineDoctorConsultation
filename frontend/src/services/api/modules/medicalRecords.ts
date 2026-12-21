@@ -145,6 +145,12 @@ export const medicalRecordsApi = {
     return response.data
   },
 
+  /** The owner records that the animal has died, or corrects it. */
+  async setAnimalDied(id: string, data: { died: boolean; date?: string }) {
+    const response = await sharedClient.put(`/animals/${id}/life-status`, data)
+    return response.data
+  },
+
   async updateAnimal(id: string, data: Record<string, unknown>) {
     const response = await sharedClient.put(`/animals/${id}`, data)
     return response.data

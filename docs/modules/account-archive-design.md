@@ -264,6 +264,7 @@ token. The same words go in the browser tab title. No role gets a special banner
 seen under the person's screens in the person's language: strings in the six locales `accountAccess.json` (admin names are data).
 
 ### 3.4 Hard denials (checked in ONE middleware `denyUnderAccess()` mounted right after `authMiddleware`, route table in code, tested)
+**As built (2026-12-21): an ALLOW-list, not this deny-list.** `backend/src/services/actAsPolicy.ts` names what an administrator may do inside an account; everything else, including any route added later, is refused. The table below stays as the reasons.
 | Denied under act-as | Why | Where |
 |---|---|---|
 | password change, forgot/reset, set password | admin must never know or change it | `/auth/reset-password`, `/auth/forgot-password`, `PUT /auth/profile` fields other than the allowed list (`core-clinical.routes.ts:188` already limits to name, phone, village, language, avatar) |
@@ -432,3 +433,5 @@ Proved by a journey in `backend/scripts/runtime-verify.js` (PHASE 6y) or a unit 
 Not yet proved by a browser run (the whole-app sweep in CI opens every route as every gate role but does not start an access session): 1 to 11, 13, 14, 25, 27 to 34, 36 to 38. They stay open under VPR-226; the next browser slice starts a view-as and an act-as session in the sweep and taps through them on 390 px and desktop.
 
 Decisions recorded: network hospital code is flagged only (VPR-233, owner approval needed before any change); AI chat is refused under act-as (`backend/src/services/AccessSessionService.ts`, denial list); excluding archived people's personal rows from AI and report aggregates is not done and stays open (VPR-235).
+
+Update 2026-12-21: `frontend/e2e/access-session.spec.ts` starts a view-as and an act-as session in a real browser on a phone and a desktop and taps through the banner, a refused action and "End now".

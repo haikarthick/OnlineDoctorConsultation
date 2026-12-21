@@ -151,6 +151,13 @@ const Consultations: React.FC = () => {
     finally { setActionLoading(null) }
   }
 
+  const handleComing = async (id: string) => {
+    setActionLoading(id)
+    try { await apiService.sayComing(id); loadData() }
+    catch (err: any) { setError(userMessage(err, 'clinicDesk.actionFailed')) }
+    finally { setActionLoading(null) }
+  }
+
   // Marking a no-show moves money (PaymentOrchestrator.settleMissedBooking
   // compensates the doctor on paid bookings) and caps the patient's remaining
   // reschedules, so it asks for confirmation rather than firing on one click.
@@ -416,6 +423,7 @@ const Consultations: React.FC = () => {
                   patientNoShowRescheduleLimit={patientNoShowRescheduleLimit}
                   actionLoading={actionLoading}
                   onConfirm={handleConfirmBooking}
+                  onComing={handleComing}
                   onStartConsultation={handleStartConsultation}
                   onOpenReschedule={openRescheduleModal}
                   onCancel={handleCancelBooking}

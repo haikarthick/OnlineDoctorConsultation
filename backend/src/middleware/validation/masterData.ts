@@ -178,3 +178,14 @@ export const updateMasterPlaceSchema = Joi.object({
   name: Joi.string().trim().min(1).max(150).optional(),
   ...localeLabelFields,
 }).min(1);
+
+const medicineRule = {
+  otherNames: Joi.array().items(Joi.string().trim().min(2).max(120)).max(30).default([]),
+  appliesTo: Joi.string().valid('all', 'food').required(),
+  basis: Joi.string().trim().max(500).allow('', null),
+};
+export const createMedicineRuleSchema = Joi.object({ name: Joi.string().trim().min(2).max(120).required(), ...medicineRule });
+export const updateMedicineRuleSchema = Joi.object({ ...medicineRule, isActive: Joi.boolean().required() });
+const reportableDisease = { otherNames: medicineRule.otherNames, spreadsToPeople: Joi.boolean().required() };
+export const createReportableDiseaseSchema = Joi.object({ name: Joi.string().trim().min(2).max(120).required(), ...reportableDisease });
+export const updateReportableDiseaseSchema = Joi.object({ ...reportableDisease, isActive: Joi.boolean().required() });

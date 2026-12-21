@@ -3,8 +3,11 @@ import type { TFunction } from 'i18next'
 export const CERT_TYPES_PET = [
   'health_certificate', 'fitness_to_travel', 'rabies_vaccination', 'vaccination_record',
   'pre_travel', 'sterilization', 'treatment', 'animal_injury', 'post_mortem',
-  'fitness_for_sale',
+  'fitness_for_sale', 'death_certificate', 'euthanasia_certificate',
 ]
+
+/** On these the examination date is the date of death and the diagnosis its cause. */
+export const CERT_TYPES_DEATH = ['death_certificate', 'euthanasia_certificate']
 
 export const CERT_TYPES_FARM = [
   'breeding_soundness', 'pregnancy_diagnosis', 'infertility_evaluation', 'animal_valuation',

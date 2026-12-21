@@ -52,8 +52,14 @@ export function takeHandoff(): boolean {
   } catch { return false }
 }
 
-/** What this tab may do: `viewOnly` while an admin only looks, `acting` while an admin works as the person. Screens read it here, never from storage. */
-export function accessMode(): { viewOnly: boolean; acting: boolean } {
-  const m = accessInfo()?.mode
-  return { viewOnly: m === 'view', acting: m === 'act' }
+/** Sent when the server refuses something in an access tab; the banner says why (the admin's words, English). */
+export const ACCESS_REFUSED = 'access-refused'
+
+export function announceRefusal(code?: string): void {
+  const info = accessInfo()
+  if (!info || (code !== 'AU_VIEW_ONLY' && code !== 'AU_ACT_AS_DENIED')) return
+  const text = code === 'AU_VIEW_ONLY'
+    ? 'Not saved: you are only viewing this account. End this session and start "Act as" if the person asked you to change something.'
+    : `Not done: ${info.person.firstName} has to do this personally. Support cannot handle money, passwords, consent or a vet's clinical records for anyone.`
+  window.dispatchEvent(new CustomEvent(ACCESS_REFUSED, { detail: text }))
 }

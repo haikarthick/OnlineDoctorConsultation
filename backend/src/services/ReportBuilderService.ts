@@ -1,3 +1,4 @@
+import { visibleUserSql } from './accountVisibility';
 import database from '../utils/database';
 import logger from '../utils/logger';
 
@@ -207,7 +208,7 @@ class ReportBuilderService {
 
   private async runTaskPerformanceReport(enterpriseId: string, params: any): Promise<any> {
     const result = await database.query(
-      `SELECT u.first_name || ' ' || u.last_name as worker_name,
+      `SELECT CASE WHEN ${visibleUserSql('u')} THEN u.first_name || ' ' || u.last_name ELSE 'Former team member' END as worker_name,
         COUNT(*) as total_tasks,
         COUNT(*) FILTER (WHERE wt.status = 'completed') as completed,
         COUNT(*) FILTER (WHERE wt.status = 'pending') as pending,
@@ -215,7 +216,7 @@ class ReportBuilderService {
         COUNT(*) FILTER (WHERE wt.due_date < NOW() AND wt.status NOT IN ('completed','cancelled')) as overdue
        FROM workforce_tasks wt JOIN users u ON u.id = wt.assigned_to
        WHERE wt.enterprise_id = $1 AND wt.assigned_to IS NOT NULL
-       GROUP BY u.first_name, u.last_name ORDER BY completed DESC`, [enterpriseId]
+       GROUP BY 1 ORDER BY completed DESC`, [enterpriseId]
     );
     return { rows: result.rows, totalRows: result.rowCount };
   }

@@ -29,6 +29,9 @@ class AdminService {
       `SELECT COUNT(*) as count FROM users WHERE account_status = 'pending_approval'`
     );
     const pendingUserApprovals = parseInt(pendingUsersResult.rows[0]?.count || '0');
+    // Not active, so not in totalUsers: shown beside it so nobody disappears from the count unseen (VPR-234)
+    const notActive = await database.query(
+      `SELECT COUNT(*) FILTER (WHERE account_status = 'archived')::int AS archived, COUNT(*) FILTER (WHERE account_status IN ('frozen', 'suspended'))::int AS paused FROM users`);
 
     const userCounts: Record<string, number> = {};
     (usersResult.rows || []).forEach((r: any) => { userCounts[r.role] = parseInt(r.count || '0'); });
@@ -61,6 +64,8 @@ class AdminService {
       pendingPayments: paymentTotals['pending']?.count || 0,
       totalReviews: parseInt(reviewsResult.rows[0]?.count || '0'),
       activeUsers: totalUsers,
+      archivedUsers: notActive.rows[0]?.archived || 0,
+      pausedUsers: notActive.rows[0]?.paused || 0,
       totalVets: userCounts['veterinarian'] || 0,
       averageRating: parseFloat(reviewsResult.rows[0]?.avgRating || '0'),
       totalBookings: parseInt(bookingsResult.rows[0]?.count || '0'),
@@ -83,6 +88,7 @@ class AdminService {
     is_active as "isActive", account_status as "accountStatus",
     freeze_reason as "freezeReason", frozen_at as "frozenAt",
     archived_at as "archivedAt", archive_reason as "archiveReason",
+    (SELECT TRIM(COALESCE(ab.first_name, '') || ' ' || COALESCE(ab.last_name, '')) FROM users ab WHERE ab.id = users.archived_by) as "archivedByName",
     created_at as "createdAt", updated_at as "updatedAt"`;
 
   async listAllUsers(params: { limit?: number; offset?: number; role?: string; search?: string; isActive?: boolean; accountStatus?: string }): Promise<PaginatedResponse<any>> {

@@ -41,14 +41,17 @@ const records = (reader: string) => `
     FROM vet_certificates t WHERE t.status <> 'draft'`;
 
 class PracticeRecordsService {
-  async patients(practiceId: string, search: string, page: number, readerId: string) {
+  async patients(practiceId: string, search: string, page: number, readerId: string, quietMonths = 0) {
+    // quietMonths: only animals the clinic has written nothing for in that time, the longest away first (VPR-100)
+    const quiet = [3, 6, 12, 24].includes(quietMonths) ? quietMonths : 0;
     const term = search.trim();
     const r = await database.query(
       `WITH written AS (SELECT animal_id, MAX(at) AS "lastAt" FROM (${records('$4')}) x WHERE practice_id = $1 AND animal_id IS NOT NULL GROUP BY animal_id)
        SELECT a.id, a.name, a.species, a.unique_id AS "uniqueId", a.ear_tag_id AS "earTagId", w."lastAt", COUNT(*) OVER()::int AS total
          FROM written w JOIN animals a ON a.id = w.animal_id
-        WHERE $2::text = '' OR a.name ILIKE '%' || $2 || '%' OR a.unique_id ILIKE '%' || $2 || '%' OR a.ear_tag_id ILIKE '%' || $2 || '%'
-        ORDER BY w."lastAt" DESC LIMIT ${PAGE} OFFSET $3`,
+        WHERE ($2::text = '' OR a.name ILIKE '%' || $2 || '%' OR a.unique_id ILIKE '%' || $2 || '%' OR a.ear_tag_id ILIKE '%' || $2 || '%')
+          ${quiet ? `AND w."lastAt" < NOW() - INTERVAL '${quiet} months' AND a.status = 'active'` : ''}
+        ORDER BY w."lastAt" ${quiet ? 'ASC' : 'DESC'} LIMIT ${PAGE} OFFSET $3`,
       [practiceId, term, Math.max(0, page - 1) * PAGE, readerId]);
     return { items: r.rows.map(({ total, ...p }: any) => p), total: r.rows[0]?.total ?? 0, pageSize: PAGE };
   }

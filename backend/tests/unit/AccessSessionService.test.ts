@@ -30,6 +30,11 @@ describe('AccessSessionService.denial (what an admin session may not do)', () =>
     }
     expect(deny(act, 'farmer', 'PUT', '/api/v1/auth/profile', { phone: '9' })).toMatchObject({ code: 'AU_ACT_AS_DENIED' });
     expect(deny(act, 'farmer', 'PUT', '/api/v1/auth/profile', { village: 'Aluva' })).toBeNull();
+    // the profile form sends the unchanged number with every save
+    const same = { phone: '9876543210', email: 'a@b.c' };
+    expect(AccessSessionService.denial(act, 'farmer', 'PUT', '/api/v1/auth/profile', { firstName: 'A', phone: '9876543210' }, same)).toBeNull();
+    expect(AccessSessionService.denial(act, 'farmer', 'PUT', '/api/v1/auth/profile', { phone: '9000000000' }, same)).toMatchObject({ code: 'AU_ACT_AS_DENIED' });
+    expect(AccessSessionService.denial(act, 'farmer', 'PUT', '/api/v1/auth/profile', { phone: '' }, same)).toMatchObject({ code: 'AU_ACT_AS_DENIED' });
   });
 
   it('act as never touches money', () => {
@@ -42,7 +47,7 @@ describe('AccessSessionService.denial (what an admin session may not do)', () =>
     for (const p of ['/prescriptions', '/medical-records/1', '/certificates', '/consultations/1']) {
       expect(deny(act, 'veterinarian', 'POST', `/api/v1${p}`)).toMatchObject({ code: 'AU_ACT_AS_DENIED' });
     }
-    expect(deny(act, 'farmer', 'POST', '/api/v1/farm-records/daily')).toBeNull();
+    expect(deny(act, 'farmer', 'POST', '/api/v1/farm-records')).toBeNull();
     expect(deny(act, 'farmer', 'POST', '/api/v1/animals')).toBeNull();
     expect(deny(act, 'veterinarian', 'GET', '/api/v1/prescriptions')).toBeNull();
   });

@@ -1,4 +1,5 @@
 import type { TFunction } from 'i18next'
+import '../clinicDesk/clinicDesk.css'
 import { BookingRow, StatusBadge, MissedBadge, isExpiredPending, hasSlotEnded, canReschedule } from './consultationsShared'
 
 interface Props {
@@ -15,6 +16,7 @@ interface Props {
   patientNoShowRescheduleLimit: number
   actionLoading: string | null
   onConfirm: (id: string) => void
+  onComing: (id: string) => void
   onStartConsultation: (b: BookingRow) => void
   onOpenReschedule: (b: BookingRow) => void
   onCancel: (id: string) => void
@@ -25,7 +27,7 @@ interface Props {
 const BookingCard = ({
   b, t, isVet, isPetOwner, isAdmin, fmt, formatSlotTime, isJoinable, joinWindowMinutes,
   maxReschedules, patientNoShowRescheduleLimit, actionLoading,
-  onConfirm, onStartConsultation, onOpenReschedule, onCancel, onMarkNoShow, onOpenActionLog,
+  onConfirm, onComing, onStartConsultation, onOpenReschedule, onCancel, onMarkNoShow, onOpenActionLog,
 }: Props) => (
   <div className="appt-card">
     {/* Card Header */}
@@ -98,6 +100,9 @@ const BookingCard = ({
           {isVet && t('consultations.confirmedMessages.vet')}
           {isAdmin && t('consultations.confirmedMessages.admin')}
         </div>
+      )}
+      {b.status === 'confirmed' && b.attendanceConfirmedAt && (
+        <p className="cd-coming">✓ {t(isPetOwner ? 'clinicDesk.youSaidComing' : 'clinicDesk.coming')}</p>
       )}
 
       {/* MISSED - distinguish pending→missed vs confirmed→missed */}
@@ -184,6 +189,9 @@ const BookingCard = ({
 
     {/* Card Actions */}
     <div className="appt-card-actions">
+      {isPetOwner && b.status === 'confirmed' && !b.attendanceConfirmedAt && !hasSlotEnded(b) && (
+        <button className="btn-small si-0e51a69a" disabled={actionLoading === b.id} onClick={() => onComing(b.id)}>{actionLoading === b.id ? '⏳' : t('clinicDesk.iAmComing')}</button>
+      )}
       {isVet && b.status === 'pending' && !isExpiredPending(b) && (
         <button className="btn-small si-0e51a69a" disabled={actionLoading === b.id} onClick={() => onConfirm(b.id)}>{actionLoading === b.id ? '⏳' : t('consultations.actions.confirm')}</button>
       )}

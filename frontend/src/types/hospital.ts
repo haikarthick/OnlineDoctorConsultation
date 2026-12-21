@@ -25,6 +25,7 @@ export interface VetHospital {
   phone?: string
   emergencyPhone?: string
   email?: string
+  gstin?: string
   website?: string
   logoUrl?: string
   coverImageUrl?: string

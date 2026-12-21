@@ -48,6 +48,7 @@ export interface Booking {
   cancelledBy?: string
   cancelledAt?: string
   confirmedAt?: string
+  attendanceConfirmedAt?: string
   petOwnerName?: string
   vetName?: string
   createdAt: string

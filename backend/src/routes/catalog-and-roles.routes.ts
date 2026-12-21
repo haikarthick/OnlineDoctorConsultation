@@ -1,9 +1,11 @@
 import { Router, Request, Response } from 'express';
+import ReportableDiseaseService from '../services/ReportableDiseaseService';
+import MedicineRuleService from '../services/MedicineRuleService';
 import PracticeRecordsService from '../services/PracticeRecordsService';
 import logger from '../utils/logger';
 import PracticeService from '../services/PracticeService';
 import WhoCanSeeService from '../services/WhoCanSeeService';
-import { requireAnimal, requireRecordAccess } from '../middleware/recordAccess';
+import { requireAnimal, requireRecordAccess, refuseIfDeceased } from '../middleware/recordAccess';
 import { authMiddleware, roleMiddleware, validateBody, AuthRequest } from '../middleware/auth';
 import { asyncHandler } from '../utils/errorHandler';
 import { ValidationError } from '../utils/errors';
@@ -27,10 +29,12 @@ import {
   createMasterAnimalClassSchema, updateMasterAnimalClassSchema,
   createMasterMarketplaceCategorySchema, updateMasterMarketplaceCategorySchema,
   createMasterMarketplaceConditionSchema, updateMasterMarketplaceConditionSchema,
-  createMasterDistrictSchema, updateMasterPlaceSchema,
+  createMasterDistrictSchema, updateMasterPlaceSchema, createMedicineRuleSchema, updateMedicineRuleSchema, createReportableDiseaseSchema, updateReportableDiseaseSchema,
 } from '../middleware/validation';
 import PlacesService from '../services/farm/PlacesService';
 import { businessToday } from '../utils/businessDate';
+import { requireStandaloneDesk } from '../middleware/clinicDesk';
+import ClinicDayService from '../services/ClinicDayService';
 import DeskLookupService from '../services/DeskLookupService';
 import VetHospitalService from '../services/VetHospitalService';
 import { CodedError } from '../utils/errors';
@@ -172,11 +176,36 @@ router.get('/master-data/marketplace/conditions', asyncHandler(async (_req: Requ
   res.json({ success: true, data: await MasterDataService.listMarketplaceConditions(true) });
 }));
 // States and districts (official LGD list, migration 090): the one list every place picker uses.
+router.get('/master-data/reportable-diseases', authMiddleware, asyncHandler(async (_req: Request, res: Response) => {
+  res.json({ success: true, data: await ReportableDiseaseService.list(true) });
+}));
 router.get('/master-data/places/states', asyncHandler(async (_req: Request, res: Response) => {
   res.json({ success: true, data: await PlacesService.states(true) });
 }));
 router.get('/master-data/places/districts', asyncHandler(async (req: Request, res: Response) => {
   res.json({ success: true, data: await PlacesService.districts(Number(req.query.stateCode), true) });
+}));
+
+// ─── Admin: medicines that must not be used in animals (VPR-070) ───
+router.get('/admin/master-data/medicine-rules', authMiddleware, roleMiddleware(['admin']), asyncHandler(async (_req: Request, res: Response) => {
+  res.json({ success: true, data: await MedicineRuleService.list() });
+}));
+router.post('/admin/master-data/medicine-rules', authMiddleware, roleMiddleware(['admin']), validateBody(createMedicineRuleSchema), asyncHandler(async (req: Request, res: Response) => {
+  res.status(201).json({ success: true, data: await MedicineRuleService.create(req.body, (req as AuthRequest).userId!) });
+}));
+router.put('/admin/master-data/medicine-rules/:id', authMiddleware, roleMiddleware(['admin']), validateBody(updateMedicineRuleSchema), asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await MedicineRuleService.update(req.params.id, req.body, (req as AuthRequest).userId!) });
+}));
+
+// ─── Admin: diseases that must be reported (VPR-134) ───
+router.get('/admin/master-data/reportable-diseases', authMiddleware, roleMiddleware(['admin']), asyncHandler(async (_req: Request, res: Response) => {
+  res.json({ success: true, data: await ReportableDiseaseService.list(false) });
+}));
+router.post('/admin/master-data/reportable-diseases', authMiddleware, roleMiddleware(['admin']), validateBody(createReportableDiseaseSchema), asyncHandler(async (req: Request, res: Response) => {
+  res.status(201).json({ success: true, data: await ReportableDiseaseService.create(req.body, (req as AuthRequest).userId!) });
+}));
+router.put('/admin/master-data/reportable-diseases/:id', authMiddleware, roleMiddleware(['admin']), validateBody(updateReportableDiseaseSchema), asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await ReportableDiseaseService.update(req.params.id, req.body, (req as AuthRequest).userId!) });
 }));
 
 // ─── Admin: Places (keep the LGD list up to date) ───────────────
@@ -323,7 +352,7 @@ router.get('/animals/:animalId/vaccine-assignments', authMiddleware, requireAnim
   res.json({ success: true, data: assignments });
 }));
 
-router.post('/animals/:animalId/vaccine-assignments', authMiddleware, requireAnimal('params:animalId'), asyncHandler(async (req: Request, res: Response) => {
+router.post('/animals/:animalId/vaccine-assignments', authMiddleware, requireAnimal('params:animalId'), refuseIfDeceased(), asyncHandler(async (req: Request, res: Response) => {
   const authReq = req as AuthRequest;
   const { protocolId, notes } = req.body;
   if (!protocolId) return res.status(400).json({ success: false, message: 'protocolId required' });
@@ -604,19 +633,6 @@ router.put('/admin/role-change-requests/:id/reject', authMiddleware, roleMiddlew
 
 
 // ─── Clinic desk: find an animal already on the platform (VPR-040..044) ─────
-/** Only the team of a clinic outside any hospital network; networks have their own desk and consent rules. */
-const requireStandaloneDesk = asyncHandler(async (req: Request, res: Response, next: any) => {
-  const h = await database.query(
-    `SELECT h.is_network_branch OR EXISTS (SELECT 1 FROM hospital_network_hospitals j WHERE j.hospital_id = h.id AND j.is_active = true) AS networked
-       FROM vet_hospitals h WHERE h.id = $1`, [req.params.hospitalId]);
-  const member = h.rows[0] && !h.rows[0].networked
-    && (await database.query(
-      `SELECT 1 FROM hospital_doctors WHERE hospital_id = $1 AND doctor_id = $2 AND is_active = true AND (ends_at IS NULL OR ends_at > NOW())`,
-      [req.params.hospitalId, (req as AuthRequest).userId])).rows.length > 0;
-  if (!member) throw new CodedError(403, 'HOSP_NOT_MEMBER', 'You are not a member of this hospital');
-  next();
-});
-
 // Layer 1 (VPR-026): the practice gate. A doctor of a standalone clinic, still serving there; the service then returns
 // only what THIS clinic wrote, whichever animal is named.
 const requirePracticeRecords = asyncHandler(async (req: Request, res: Response, next: any) => {
@@ -631,7 +647,7 @@ const requirePracticeRecords = asyncHandler(async (req: Request, res: Response, 
 });
 
 router.get('/hospitals/:hospitalId/past-patients', authMiddleware, requirePracticeRecords, asyncHandler(async (req: Request, res: Response) => {
-  const data = await PracticeRecordsService.patients(req.params.hospitalId, String(req.query.q || '').slice(0, 100), Number(req.query.page) || 1, (req as AuthRequest).userId!);
+  const data = await PracticeRecordsService.patients(req.params.hospitalId, String(req.query.q || '').slice(0, 100), Number(req.query.page) || 1, (req as AuthRequest).userId!, Number(req.query.quietMonths) || 0);
   res.json({ success: true, data });
 }));
 
@@ -642,6 +658,21 @@ router.get('/hospitals/:hospitalId/past-patients/:animalId/records', authMiddlew
 router.get('/hospitals/:hospitalId/desk/lookup', authMiddleware, requireStandaloneDesk, asyncHandler(async (req: Request, res: Response) => {
   const data = await DeskLookupService.lookup(req.params.hospitalId, (req as AuthRequest).userId!, String(req.query.q || ''));
   res.json({ success: true, data });
+}));
+
+// The day's appointments for whoever runs the desk (VPR-095)
+router.get('/hospitals/:hospitalId/desk/appointments', authMiddleware, requireStandaloneDesk, asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await ClinicDayService.appointments(req.params.hospitalId, req.query.day === 'tomorrow' ? 'tomorrow' : 'today') });
+}));
+
+// A vet's own recheck list (VPR-096): only animals this vet asked to see again; the service takes the vet from the token
+router.get('/vet/rechecks', authMiddleware, roleMiddleware(['veterinarian']), asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await ClinicDayService.rechecks((req as AuthRequest).userId!) });
+}));
+// The gate is the service's own list: this vet, this animal, a recheck this vet asked for. The visit may have ended, so requireAnimal would refuse a real one.
+router.post('/vet/rechecks/remind', authMiddleware, roleMiddleware(['veterinarian']), asyncHandler(async (req: Request, res: Response) => {
+  await ClinicDayService.remindRecheck((req as AuthRequest).userId!, String(req.body?.recheckOf || ''));
+  res.json({ success: true });
 }));
 
 router.post('/hospitals/:hospitalId/desk/check-in', authMiddleware, requireStandaloneDesk, asyncHandler(async (req: Request, res: Response) => {

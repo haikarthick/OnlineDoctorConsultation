@@ -4,6 +4,9 @@ import type { AnimalClassTerm } from '../../constants/speciesBreeds'
 import type { FarmProfile } from '../../utils/farmProfile/resolveFarmProfile'
 
 export interface AnimalData {
+  /** 'active' | 'sold' | 'deceased' | 'transferred' | 'lost' */
+  status?: string
+  ownerId?: string
   id: string; uniqueId?: string; name: string; species: string; breed?: string;
   dateOfBirth?: string; gender?: string; weight?: number; color?: string;
   microchipId?: string; earTagId?: string; registrationNumber?: string;

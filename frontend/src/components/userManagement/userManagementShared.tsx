@@ -8,6 +8,7 @@ export interface User {
   accountStatus: 'active' | 'pending_approval' | 'frozen' | 'suspended' | 'archived'
   freezeReason?: string
   archivedAt?: string
+  archivedByName?: string | null
   archiveReason?: string
   createdAt: string
 }

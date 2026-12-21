@@ -100,7 +100,7 @@ export async function phase1GeneralSafetyNets(pool: Pool): Promise<void> {
           'pre_travel','sterilization','treatment','animal_injury','post_mortem',
           'breeding_soundness','pregnancy_diagnosis','infertility_evaluation',
           'fitness_for_sale','animal_valuation',
-          'movement_permit','herd_health_certificate','slaughter_fitness','export_health_certificate'
+          'movement_permit','herd_health_certificate','slaughter_fitness','export_health_certificate','death_certificate','euthanasia_certificate'
         ))
     `).catch((e: any) => {
       logger.warn('Could not update vet_certificates_certificate_type_check constraint', { error: e.message });

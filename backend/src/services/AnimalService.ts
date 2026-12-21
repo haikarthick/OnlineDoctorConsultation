@@ -1,7 +1,7 @@
 import { newAnimalId, animalIdTerm } from '../utils/animalId';
 import { v4 as uuidv4 } from 'uuid';
 import database from '../utils/database';
-import { DatabaseError, NotFoundError, ValidationError } from '../utils/errors';
+import { DatabaseError, NotFoundError, ValidationError, CodedError } from '../utils/errors';
 import FarmProfileService from './FarmProfileService';
 import BodyMeasurementService from './BodyMeasurementService';
 import { ANIMAL_BREEDING_STATUSES } from '../utils/breedingStatus';
@@ -205,7 +205,7 @@ export class AnimalService {
                 a.insurance_provider as "insuranceProvider", a.insurance_policy_number as "insurancePolicyNumber",
                 a.insurance_expiry as "insuranceExpiry", a.medical_notes as "medicalNotes",
                 a.enterprise_id as "enterpriseId", a.group_id as "groupId",
-                a.is_active as "isActive", a.created_at as "createdAt", a.updated_at as "updatedAt",
+                a.is_active as "isActive", a.status, a.created_at as "createdAt", a.updated_at as "updatedAt",
                 COALESCE(u.first_name || ' ' || u.last_name, '') as "ownerName",
                 u.email as "ownerEmail"
          FROM animals a LEFT JOIN users u ON u.id = a.owner_id
@@ -236,7 +236,7 @@ export class AnimalService {
                sire.name as "sireName", dam.name as "damName",
                a.enterprise_id as "enterpriseId", a.group_id as "groupId",
                ent.name as "enterpriseName", grp.name as "groupName",
-               a.is_active as "isActive", a.created_at as "createdAt", a.updated_at as "updatedAt"
+               a.is_active as "isActive", a.status, a.created_at as "createdAt", a.updated_at as "updatedAt"
         FROM animals a
         LEFT JOIN animals sire ON sire.id = a.sire_id
         LEFT JOIN animals dam ON dam.id = a.dam_id
@@ -271,7 +271,7 @@ export class AnimalService {
                a.dry_off_date as "dryOffDate", a.birth_weight as "birthWeight",
                a.activity_level as "activityLevel", a.housing,
                a.animal_class as "animalClass", a.sire_id as "sireId", a.dam_id as "damId",
-               a.is_active as "isActive", a.created_at as "createdAt", a.updated_at as "updatedAt",
+               a.is_active as "isActive", a.status, a.created_at as "createdAt", a.updated_at as "updatedAt",
                (SELECT acc.network_id FROM animal_care_contexts acc
                 WHERE acc.animal_id = a.id AND acc.is_active = true
                 ORDER BY acc.enrolled_at DESC LIMIT 1) AS "networkId",
@@ -319,7 +319,7 @@ export class AnimalService {
                a.dry_off_date as "dryOffDate", a.birth_weight as "birthWeight",
                a.activity_level as "activityLevel", a.housing,
                a.animal_class as "animalClass", a.sire_id as "sireId", a.dam_id as "damId",
-               a.is_active as "isActive", a.created_at as "createdAt", a.updated_at as "updatedAt",
+               a.is_active as "isActive", a.status, a.created_at as "createdAt", a.updated_at as "updatedAt",
                COALESCE(u.first_name || ' ' || u.last_name, '') as "ownerName"
         FROM animals a
         LEFT JOIN users u ON u.id = a.owner_id
@@ -367,7 +367,7 @@ export class AnimalService {
                a.dry_off_date as "dryOffDate", a.birth_weight as "birthWeight",
                a.activity_level as "activityLevel", a.housing,
                a.animal_class as "animalClass", a.sire_id as "sireId", a.dam_id as "damId",
-               a.is_active as "isActive", a.created_at as "createdAt", a.updated_at as "updatedAt",
+               a.is_active as "isActive", a.status, a.created_at as "createdAt", a.updated_at as "updatedAt",
                COALESCE(u.first_name || ' ' || u.last_name, '') as "ownerName"
         FROM animals a LEFT JOIN users u ON u.id = a.owner_id
         WHERE a.is_active = true ORDER BY a.name ASC LIMIT $1 OFFSET $2
@@ -412,7 +412,7 @@ export class AnimalService {
                a.avg_daily_milk_litres as "avgDailyMilkLitres", a.parity, a.last_birth_date as "lastBirthDate",
                a.dry_off_date as "dryOffDate", a.birth_weight as "birthWeight",
                a.animal_class as "animalClass", a.sire_id as "sireId", a.dam_id as "damId",
-               a.is_active as "isActive", a.created_at as "createdAt", a.updated_at as "updatedAt",
+               a.is_active as "isActive", a.status, a.created_at as "createdAt", a.updated_at as "updatedAt",
                COALESCE(u.first_name || ' ' || u.last_name, '') as "ownerName"
         FROM animals a
         LEFT JOIN users u ON u.id = a.owner_id
@@ -513,6 +513,30 @@ export class AnimalService {
       if (error instanceof NotFoundError || error instanceof ValidationError) throw error;
       throw new DatabaseError('Error updating animal', { originalError: error });
     }
+  }
+
+  /**
+   * The owner says the animal has died, or that this was a mistake (VPR-057). Nothing is removed: the records stay, reminders stop and nothing new can be
+   * planned (refuseIfDeceased). A farm animal's death goes through the farm's Daily records, which also checks the medicine wait and the herd count.
+   */
+  async setDied(animalId: string, userId: string, isAdmin: boolean, died: boolean, date?: string): Promise<{ status: string }> {
+    const cur = (await database.query(`SELECT owner_id, enterprise_id, status FROM animals WHERE id = $1`, [animalId])).rows[0];
+    if (!cur) throw new NotFoundError('Animal', animalId, 'AN_NOT_FOUND');
+    if (cur.owner_id !== userId && !isAdmin) {
+      throw new CodedError(403, 'AN_DIED_OWNER_ONLY', "Only the animal's owner can record that it has died or correct it, so nothing was changed. Ask the owner to open the animal's page.");
+    }
+    if (died && cur.enterprise_id) {
+      throw new CodedError(409, 'AN_DIED_ON_FARM', "This animal belongs to a farm, so nothing was changed here. Record the death in the farm's Daily records, which also keeps the herd count right.");
+    }
+    if (died ? cur.status === 'deceased' : cur.status !== 'deceased') return { status: cur.status || 'active' };
+    const on = String(date || '');
+    if (died && (!/^\d{4}-\d{2}-\d{2}$/.test(on) || Number.isNaN(Date.parse(on)))) throw new ValidationError('Enter the date the animal died.', undefined, 'AN_DIED_DATE');
+    if (died && on > (await database.query(`SELECT to_char(app_today(), 'YYYY-MM-DD') AS d`)).rows[0].d) throw new ValidationError('The date cannot be in the future.', undefined, 'AN_DIED_FUTURE');
+    const note = died ? `Died - ${on}` : 'Corrected: recorded as deceased by mistake';
+    const r = await database.query(
+      `UPDATE animals SET status = $1, medical_notes = CASE WHEN COALESCE(medical_notes, '') = '' THEN $2 ELSE medical_notes || chr(10) || $2 END, updated_at = NOW()
+        WHERE id = $3 RETURNING status`, [died ? 'deceased' : 'active', note, animalId]);
+    return { status: r.rows[0].status };
   }
 
   async deleteAnimal(animalId: string): Promise<void> {

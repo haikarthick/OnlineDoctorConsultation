@@ -14,6 +14,7 @@ export default function PastPatientsTab({ hospitalId, t }: { hospitalId: string;
   const { formatDate } = useSettings()
   const [q, setQ] = useState('')
   const [page, setPage] = useState(1)
+  const [quiet, setQuiet] = useState(0)
   const [list, setList] = useState<{ items: Patient[]; total: number; pageSize: number } | null>(null)
   const [open, setOpen] = useState<Patient | null>(null)
   const [entries, setEntries] = useState<Entry[] | null>(null)
@@ -21,10 +22,10 @@ export default function PastPatientsTab({ hospitalId, t }: { hospitalId: string;
 
   const load = useCallback(() => {
     setError('')
-    apiService.getPastPatients(hospitalId, q.trim(), page)
+    apiService.getPastPatients(hospitalId, q.trim(), page, quiet)
       .then((r: any) => setList(r.data))
       .catch((err: unknown) => setError(userMessage(err, 'vetHospitalManage.past.loadFailed')))
-  }, [hospitalId, q, page])
+  }, [hospitalId, q, page, quiet])
   useEffect(() => { const timer = setTimeout(load, 250); return () => clearTimeout(timer) }, [load])
 
   const show = (p: Patient) => {
@@ -60,8 +61,15 @@ export default function PastPatientsTab({ hospitalId, t }: { hospitalId: string;
         <label className="form-label" htmlFor="past-q">{t('vetHospitalManage.past.search')}</label>
         <input id="past-q" className="form-input" value={q} onChange={e => { setQ(e.target.value); setPage(1) }} />
       </div>
+      <div className="form-group">
+        <label className="form-label" htmlFor="past-quiet">{t('vetHospitalManage.past.quiet')}</label>
+        <select id="past-quiet" className="form-input" value={quiet} onChange={e => { setQuiet(Number(e.target.value)); setPage(1) }}>
+          <option value={0}>{t('vetHospitalManage.past.quietAll')}</option>
+          {[3, 6, 12, 24].map(m => <option key={m} value={m}>{t('vetHospitalManage.past.quietMonths', { months: m })}</option>)}
+        </select>
+      </div>
       {error && <p role="alert" className="module-hint">{error}</p>}
-      {list && list.items.length === 0 && <p className="module-hint">{t(q.trim() ? 'vetHospitalManage.past.noMatch' : 'vetHospitalManage.past.empty')}</p>}
+      {list && list.items.length === 0 && <p className="module-hint">{t(quiet ? 'vetHospitalManage.past.quietNone' : q.trim() ? 'vetHospitalManage.past.noMatch' : 'vetHospitalManage.past.empty')}</p>}
       {list?.items.map(p => (
         <div key={p.id} className="card">
           <strong>{p.name}</strong> · {[speciesLabel(p.species, t), p.uniqueId, p.earTagId].filter(Boolean).join(' · ')}

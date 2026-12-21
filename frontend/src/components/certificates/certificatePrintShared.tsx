@@ -100,6 +100,8 @@ export const CERT_TYPE_LABELS: Record<string, string> = {
   treatment: 'TREATMENT CERTIFICATE',
   animal_injury: 'ANIMAL INJURY CERTIFICATE',
   post_mortem: 'POST-MORTEM REPORT',
+  death_certificate: 'DEATH CERTIFICATE',
+  euthanasia_certificate: 'EUTHANASIA CERTIFICATE',
   breeding_soundness: 'BREEDING SOUNDNESS CERTIFICATE',
   pregnancy_diagnosis: 'PREGNANCY DIAGNOSIS CERTIFICATE',
   infertility_evaluation: 'INFERTILITY / HEALTH EVALUATION',

@@ -255,7 +255,7 @@ class BookingService {
        time_slot_end as "timeSlotEnd", status, booking_type as "bookingType",
        priority, reason_for_visit as "reasonForVisit", symptoms, notes,
        cancellation_reason as "cancellationReason", cancelled_by as "cancelledBy",
-       cancelled_at as "cancelledAt", confirmed_at as "confirmedAt",
+       cancelled_at as "cancelledAt", confirmed_at as "confirmedAt", attendance_confirmed_at as "attendanceConfirmedAt",
        reschedule_count as "rescheduleCount", missed_by as "missedBy",
        created_at as "createdAt", updated_at as "updatedAt"
        FROM bookings WHERE id = $1`,
@@ -313,7 +313,7 @@ class BookingService {
        b.priority, b.reason_for_visit as "reasonForVisit", b.symptoms, b.notes,
        b.reschedule_count as "rescheduleCount", b.missed_by as "missedBy",
        b.cancelled_by as "cancelledBy", b.cancelled_at as "cancelledAt",
-       b.confirmed_at as "confirmedAt",
+       b.confirmed_at as "confirmedAt", b.attendance_confirmed_at as "attendanceConfirmedAt",
        b.created_at as "createdAt", b.updated_at as "updatedAt",
        CONCAT(po.first_name, ' ', po.last_name) as "petOwnerName",
        CONCAT('Dr. ', v.first_name, ' ', v.last_name) as "vetName",

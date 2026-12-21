@@ -19,6 +19,7 @@ import AllergiesTab from '../components/medicalRecords/AllergiesTab'
 import WeightTab from '../components/medicalRecords/WeightTab'
 import TimelineTab from '../components/medicalRecords/TimelineTab'
 import RecordsTab from '../components/medicalRecords/RecordsTab'
+import MyClinicReceipts from '../components/clinicVisits/MyClinicReceipts'
 import HospitalVisitsTab from '../components/medicalRecords/HospitalVisitsTab'
 import CertificatesTab from '../components/medicalRecords/CertificatesTab'
 import RecordModals from '../components/medicalRecords/RecordModals'
@@ -456,6 +457,10 @@ const MedicalRecords: React.FC = () => {
         onNewRecord={() => { setShowModal('record'); setModalData({ recordType: 'diagnosis', severity: 'normal' }) }}
       />
 
+      {selectedAnimalData?.status === 'deceased' && (
+        <p className="module-alert" role="status">{t('clinicDesk.deceasedNote')}</p>
+      )}
+
       {/* Tabs - responsive pill navigation */}
       <TabsNav tabs={TAB_ITEMS} activeTab={activeTab} setActiveTab={setActiveTab} />
 
@@ -504,7 +509,10 @@ const MedicalRecords: React.FC = () => {
         )}
 
         {activeTab === 'hospital_visits' && (
+          <>
+          {selectedAnimal && <MyClinicReceipts animalId={selectedAnimal} />}
           <HospitalVisitsTab t={t} selectedAnimal={selectedAnimal} loadingHospitalVisits={loadingHospitalVisits} hospitalVisits={hospitalVisits} networkReferralHistory={networkReferralHistory} fmtDate={fmtDate} />
+          </>
         )}
 
         {activeTab === 'certificates' && (

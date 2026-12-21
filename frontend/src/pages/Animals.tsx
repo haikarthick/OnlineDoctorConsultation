@@ -499,6 +499,7 @@ const Animals: React.FC = () => {
           detailAnimal={detailAnimal}
           onClose={() => setDetailAnimal(null)}
           onEdit={(a) => { setDetailAnimal(null); openEditForm(a) }}
+          onChanged={() => { setDetailAnimal(null); fetchAnimals() }}
           canManageAnimals={canManageAnimals}
           t={t}
           speciesIcon={speciesIcon}

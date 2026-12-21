@@ -26,6 +26,10 @@ const ACCOUNT_STATUS_MESSAGES: Record<string, string> = {
   archived:
     'This account is closed. Contact support to open it again, and tell them which email you used.',
 };
+// The same sentences in the person's language: the client shows serverMessages.<code>.
+const ACCOUNT_STATUS_CODES: Record<string, string> = {
+  pending_approval: 'AU_SIGNIN_PENDING', frozen: 'AU_SIGNIN_FROZEN', suspended: 'AU_SIGNIN_SUSPENDED', archived: 'AU_SIGNIN_CLOSED',
+};
 
 async function runDemoSeedIfEnabled(): Promise<void> {
   if (process.env.NODE_ENV !== 'production' && process.env.DEMO_SEED_ENABLED === 'true') {
@@ -118,6 +122,7 @@ export class AuthController {
           success: true,
           pending: true,
           message: ACCOUNT_STATUS_MESSAGES.pending_approval,
+          code: ACCOUNT_STATUS_CODES.pending_approval,
         });
         return;
       }
@@ -201,7 +206,7 @@ export class AuthController {
       const accountStatus = (user as any).accountStatus || 'active';
       if (accountStatus !== 'active') {
         const msg = ACCOUNT_STATUS_MESSAGES[accountStatus] || 'Your account is currently unavailable.';
-        res.status(403).json({ success: false, accountStatus, message: msg });
+        res.status(403).json({ success: false, accountStatus, message: msg, error: { message: msg, code: ACCOUNT_STATUS_CODES[accountStatus] || 'AU_SIGNIN_SUSPENDED' } });
         return;
       }
 

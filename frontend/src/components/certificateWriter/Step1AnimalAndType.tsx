@@ -1,3 +1,4 @@
+import { CERT_TYPES_DEATH } from './certificateWriterShared'
 import React from 'react'
 import { TFunction } from 'i18next'
 import { useMasterData } from '../../context/MasterDataContext'
@@ -229,7 +230,7 @@ const Step1AnimalAndType: React.FC<Step1AnimalAndTypeProps> = ({
 
     {/* Examination date */}
     <div className="module-form-group">
-      <label className="module-label">{t('certificateWriter.examinationDate')}</label>
+      <label className="module-label">{t(CERT_TYPES_DEATH.includes(certType) ? 'certificateWriter.dateOfDeath' : 'certificateWriter.examinationDate')}</label>
       <input
         className="module-input"
         type="date"
@@ -237,6 +238,7 @@ const Step1AnimalAndType: React.FC<Step1AnimalAndTypeProps> = ({
         onChange={e => setExaminationDate(e.target.value)}
         max={businessToday()}
       />
+      {CERT_TYPES_DEATH.includes(certType) && <small>{t('certificateWriter.deathHint')}</small>}
     </div>
 
     <div className="cw-next-bar">

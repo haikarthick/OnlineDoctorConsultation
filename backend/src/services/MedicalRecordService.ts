@@ -538,7 +538,7 @@ class MedicalRecordService {
         database.query(query, [animalId, limit, offset]),
         database.query(countQuery, [animalId])
       ]);
-      return { records: data.rows, total: parseInt(cnt.rows[0]?.count || '0', 10) };
+      return { records: await markEnteredByAdmin('vaccination_records', data.rows), total: parseInt(cnt.rows[0]?.count || '0', 10) };
     } catch (error) {
       throw new DatabaseError('Error listing vaccination records', { originalError: error });
     }
@@ -580,7 +580,7 @@ class MedicalRecordService {
         FROM weight_history wh LEFT JOIN users u ON u.id = wh.recorded_by
         WHERE wh.animal_id = $1 AND wh.weight IS NOT NULL ORDER BY wh.recorded_at DESC LIMIT $2
       `, [animalId, limit]);
-      return result.rows;
+      return await markEnteredByAdmin('weight_history', result.rows);
     } catch (error) {
       throw new DatabaseError('Error listing weight history', { originalError: error });
     }
@@ -635,7 +635,7 @@ class MedicalRecordService {
         FROM allergy_records ar LEFT JOIN users u ON u.id = ar.reported_by
         WHERE ar.animal_id = $1 ORDER BY ar.is_active DESC, ar.created_at DESC
       `, [animalId]);
-      return result.rows;
+      return await markEnteredByAdmin('allergy_records', result.rows);
     } catch (error) {
       throw new DatabaseError('Error listing allergies', { originalError: error });
     }

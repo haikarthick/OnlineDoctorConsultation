@@ -52,10 +52,19 @@ class AccountStatusService {
           WHERE h.owner_id = $1 AND h.is_active = true AND NOT (h.is_network_branch IS TRUE)
             AND NOT EXISTS (SELECT 1 FROM hospital_network_hospitals j WHERE j.hospital_id = h.id AND j.is_active = true)`, [userId]);
       await client.query(`UPDATE enterprises SET is_active = false, paused_by_archive = true, updated_at = NOW() WHERE owner_id = $1 AND is_active = true`, [userId]);
+      // The access rules read the SEAT, not the farm or clinic row, so the seats are paused too: every screen and route closes at once (migration 115).
+      const team = await client.query(
+        `WITH f AS (UPDATE enterprise_members m SET is_active = false, paused_by_archive = true, updated_at = NOW() FROM enterprises e
+                     WHERE e.id = m.enterprise_id AND e.owner_id = $1 AND e.paused_by_archive = true AND m.is_active = true AND m.user_id <> e.owner_id RETURNING m.user_id, e.name),
+              s AS (UPDATE staff_positions p SET is_active = false, paused_by_archive = true, updated_at = NOW() FROM vet_hospitals h
+                     WHERE h.id = p.hospital_id AND h.owner_id = $1 AND h.paused_by_archive = true AND p.is_active = true AND p.user_id <> h.owner_id RETURNING p.user_id, h.name),
+              d AS (UPDATE hospital_doctors p SET is_active = false, paused_by_archive = true, updated_at = NOW() FROM vet_hospitals h
+                     WHERE h.id = p.hospital_id AND h.owner_id = $1 AND h.paused_by_archive = true AND p.is_active = true AND p.doctor_id <> h.owner_id RETURNING p.doctor_id AS user_id, h.name)
+         SELECT DISTINCT user_id, name FROM (SELECT * FROM f UNION ALL SELECT * FROM s UNION ALL SELECT * FROM d) t`, [userId]);
       await this.log(userId, from, 'archived', why, byAdminId, client);
       logger.info('Account archived', { userId, byAdminId });
-      return upd.rows[0];
-    }).then((row: any) => { dropUserSockets(userId); return row; });
+      return { row: upd.rows[0], team: team.rows };
+    }).then(async ({ row, team }: any) => { dropUserSockets(userId); await this.tellTeam(team, 'closed'); return row; });
   }
 
   async restore(userId: string, reason: string, byAdminId: string): Promise<any> {
@@ -74,11 +83,43 @@ class AccountStatusService {
         [userId, prev, prev === 'active']
       );
       await client.query(`UPDATE vet_hospitals SET is_active = true, paused_by_archive = false, updated_at = NOW() WHERE owner_id = $1 AND paused_by_archive = true`, [userId]);
+      const team = await client.query(
+        `WITH f AS (UPDATE enterprise_members m SET is_active = true, paused_by_archive = false, updated_at = NOW() FROM enterprises e
+                     WHERE e.id = m.enterprise_id AND e.owner_id = $1 AND m.paused_by_archive = true RETURNING m.user_id, e.name),
+              s AS (UPDATE staff_positions p SET is_active = true, paused_by_archive = false, updated_at = NOW() FROM vet_hospitals h
+                     WHERE h.id = p.hospital_id AND h.owner_id = $1 AND p.paused_by_archive = true RETURNING p.user_id, h.name),
+              d AS (UPDATE hospital_doctors p SET is_active = true, paused_by_archive = false, updated_at = NOW() FROM vet_hospitals h
+                     WHERE h.id = p.hospital_id AND h.owner_id = $1 AND p.paused_by_archive = true RETURNING p.doctor_id AS user_id, h.name)
+         SELECT DISTINCT user_id, name FROM (SELECT * FROM f UNION ALL SELECT * FROM s UNION ALL SELECT * FROM d) t`, [userId]);
       await client.query(`UPDATE enterprises SET is_active = true, paused_by_archive = false, updated_at = NOW() WHERE owner_id = $1 AND paused_by_archive = true`, [userId]);
       await this.log(userId, 'archived', prev, why, byAdminId, client);
       logger.info('Account restored', { userId, byAdminId, to: prev });
-      return upd.rows[0];
-    });
+      return { row: upd.rows[0], team: team.rows };
+    }).then(async ({ row, team }: any) => { await this.tellTeam(team, 'open'); return row; });
+  }
+
+  /** The farm or clinic team is told why their access stopped or came back, in their language. Never blocks the change itself. */
+  private async tellTeam(team: Array<{ user_id: string; name: string }>, state: 'closed' | 'open'): Promise<void> {
+    if (!team.length) return;
+    const NotificationService = (await import('./NotificationService')).default;
+    const ClinicTeamService = (await import('./ClinicTeamService')).default;
+    for (const m of team) {
+      try {
+        await ClinicTeamService.syncRole(m.user_id);
+        const params = { name: m.name };
+        if (state === 'closed') {
+          await NotificationService.createNotification(m.user_id, 'system', 'Your access is paused',
+            `You cannot open ${m.name} for now because its owner's account is closed. Its records are kept. Your own account is unchanged. If you think this is a mistake, talk to the owner or contact support.`, 'in_app',
+            { email: true, i18n: { title: { code: 'NOTIF_TEAM_PAUSED_TITLE', params }, body: { code: 'NOTIF_TEAM_PAUSED_BODY', params } } });
+        } else {
+          await NotificationService.createNotification(m.user_id, 'system', 'Your access is back',
+            `You can open ${m.name} again. Its owner's account is open and nothing was lost.`, 'in_app',
+            { email: true, i18n: { title: { code: 'NOTIF_TEAM_BACK_TITLE', params }, body: { code: 'NOTIF_TEAM_BACK_BODY', params } } });
+        }
+      } catch (err: any) {
+        logger.warn('A team member could not be told about the closed account', { userId: m.user_id, error: err?.message });
+      }
+    }
   }
 
   /** No payout is approved or settled for a person whose account is closed: the admin opens the account again first (VPR-230). */

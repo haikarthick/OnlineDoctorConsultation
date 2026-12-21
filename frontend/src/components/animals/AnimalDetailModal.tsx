@@ -8,11 +8,13 @@ import { breedingStatusLabelKey } from '../../constants/breedingStatus'
 import { asNumber } from '../../utils/farmProfile/animalFacts'
 import NutritionPanel from '../nutrition/NutritionPanel'
 import WhoCanSee from './WhoCanSee'
+import LifeStatus from './LifeStatus'
 
 interface Props {
   detailAnimal: AnimalData
   onClose: () => void
   onEdit: (animal: AnimalData) => void
+  onChanged: () => void
   canManageAnimals: boolean
   t: TFunction
   speciesIcon: (species?: string) => string
@@ -54,7 +56,7 @@ const ProductionRows: React.FC<{ animal: AnimalData; t: TFunction; formatDate: (
 }
 
 const AnimalDetailModal: React.FC<Props> = ({
-  detailAnimal, onClose, onEdit, canManageAnimals, t, speciesIcon, speciesLabel, breedLabel,
+  detailAnimal, onClose, onEdit, onChanged, canManageAnimals, t, speciesIcon, speciesLabel, breedLabel,
   findClassTerm, resolveLabel, formatDate, navigate
 }) => (
   <div className="si-10f9485f"
@@ -95,6 +97,7 @@ const AnimalDetailModal: React.FC<Props> = ({
         <WithdrawalBanner animalId={detailAnimal.id} />
         <NutritionPanel animalId={detailAnimal.id} compact />
         <WhoCanSee key={detailAnimal.id} animalId={detailAnimal.id} navigate={navigate} />
+        <LifeStatus animal={detailAnimal} onChanged={onChanged} />
 
         <SectionTitle icon="🏷️" text={t('animals.detailModal.identificationSection')} />
         <div className="si-7e1e70ef">

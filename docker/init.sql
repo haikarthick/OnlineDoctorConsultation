@@ -1531,7 +1531,7 @@ CREATE TABLE IF NOT EXISTS vet_certificates (
     'pre_travel','sterilization','treatment','animal_injury','post_mortem',
     'breeding_soundness','pregnancy_diagnosis','infertility_evaluation',
     'fitness_for_sale','animal_valuation',
-    'movement_permit','herd_health_certificate','slaughter_fitness','export_health_certificate'
+    'movement_permit','herd_health_certificate','slaughter_fitness','export_health_certificate','death_certificate','euthanasia_certificate'
   )),
   status VARCHAR(20) NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','active','revoked','expired')),
   veterinarian_id UUID NOT NULL REFERENCES users(id),
@@ -7386,7 +7386,8 @@ ON CONFLICT (key) DO NOTHING;
 -- pet food recalls entered by an admin (NUT-089), and a buyer-reported video checked by an admin (TEC-10).
 UPDATE system_settings SET value = 'true', updated_at = NOW()
  WHERE key IN ('payment.enabled', 'sms.enabled', 'grooming.enabled', 'farm.records.enabled', 'nutrition.enabled',
-               'nutrition.ai_assist.enabled', 'nutrition.photo_bcs.enabled', 'nutrition.vet_summary.enabled', 'farm.feed_draft.enabled');
+               'nutrition.ai_assist.enabled', 'nutrition.photo_bcs.enabled', 'nutrition.vet_summary.enabled', 'farm.feed_draft.enabled')
+   AND updated_by IS NULL; -- an admin's own choice is never overwritten when the server restarts
 INSERT INTO system_settings (key, value, category, description)
 VALUES ('sustainability.methane.enabled', 'true', 'sustainability',
         'Methane estimate on the Sustainability screen: IPCC 2006 Guidelines Vol 4 Ch 10, Equation 10.21 with Ym 6.5% (Table 10.12) and 18.45 MJ per kg dry matter, from the feed and milk recorded in the last 28 days. Always labelled Estimate.')
@@ -9164,3 +9165,153 @@ BEGIN
     END IF;
   END LOOP;
 END $$;
+
+-- 115: closing an account also pauses the TEAM SEATS of the farms and standalone clinics that person owns (EN-16, VPR-227 / VPR-228).
+-- 113 paused only the farm or clinic row, and the access rules read the seat (is_active), so the team could still get in. Pausing the seat stops every
+-- reader at once; paused_by_archive says which seats the archive paused, so a restore brings back exactly those and never a person removed earlier.
+ALTER TABLE enterprise_members ADD COLUMN IF NOT EXISTS paused_by_archive BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE staff_positions ADD COLUMN IF NOT EXISTS paused_by_archive BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE hospital_doctors ADD COLUMN IF NOT EXISTS paused_by_archive BOOLEAN NOT NULL DEFAULT false;
+
+-- accounts closed before this migration
+UPDATE enterprise_members m SET is_active = false, paused_by_archive = true
+  FROM enterprises e WHERE e.id = m.enterprise_id AND e.paused_by_archive = true AND m.is_active = true AND m.user_id <> e.owner_id;
+UPDATE staff_positions s SET is_active = false, paused_by_archive = true
+  FROM vet_hospitals h WHERE h.id = s.hospital_id AND h.paused_by_archive = true AND s.is_active = true AND s.user_id <> h.owner_id;
+UPDATE hospital_doctors d SET is_active = false, paused_by_archive = true
+  FROM vet_hospitals h WHERE h.id = d.hospital_id AND h.paused_by_archive = true AND d.is_active = true AND d.doctor_id <> h.owner_id;
+
+-- 116: every vet outside a hospital network gets their own practice (VPR-020, VPR-038)
+UPDATE system_settings SET value = 'true', updated_at = NOW()
+ WHERE key = 'practice.enabled' AND value = 'false' AND updated_by IS NULL; -- an admin's own choice is never overwritten
+
+-- 117: the family's "I am coming" on an appointment (VPR-095); GST number and letterhead from the practice record (VPR-022).
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS attendance_confirmed_at TIMESTAMP;
+ALTER TABLE vet_hospitals ADD COLUMN IF NOT EXISTS gstin VARCHAR(20);
+CREATE OR REPLACE FUNCTION vet_clinic_gstin(vet uuid, fallback text, hint text) RETURNS text AS $$
+  SELECT COALESCE((SELECT NULLIF(h.gstin, '') FROM vet_hospitals h WHERE h.id = vet_practice_id(vet, hint)), fallback)
+$$ LANGUAGE sql STABLE;
+-- what a clinic prints on its papers: one shape for prescriptions and certificates; null when the paper was not written at a clinic
+CREATE OR REPLACE FUNCTION practice_letterhead(practice uuid) RETURNS jsonb AS $$
+  SELECT jsonb_build_object('name', h.name, 'tagline', h.tagline, 'address', concat_ws(', ', NULLIF(h.address, ''), NULLIF(h.city, ''), NULLIF(h.state, ''), NULLIF(h.postal_code, '')),
+           'phone', h.phone, 'email', h.email, 'website', h.website, 'registrationNumber', h.registration_number, 'logoUrl', h.logo_url)
+    FROM vet_hospitals h WHERE h.id = practice
+$$ LANGUAGE sql STABLE;
+-- the GST number typed on a profile moves to the practice it belongs to
+UPDATE vet_hospitals h SET gstin = p.gstin FROM vet_profiles p
+ WHERE h.id = vet_practice_id(p.user_id, p.clinic_name) AND NULLIF(h.gstin, '') IS NULL AND NULLIF(p.gstin, '') IS NOT NULL;
+
+-- 118: a clinic's own visit receipts, payments and dues (VPR-060..069). A record of the clinic, never a platform payment: no commission, settlement or invoice.
+ALTER TABLE vet_hospitals ADD COLUMN IF NOT EXISTS receipt_counter INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE IF NOT EXISTS clinic_visits (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  hospital_id UUID NOT NULL REFERENCES vet_hospitals(id) ON DELETE RESTRICT,
+  owner_id UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  animal_id UUID REFERENCES animals(id) ON DELETE SET NULL,
+  booking_id UUID REFERENCES bookings(id) ON DELETE SET NULL,
+  queue_entry_id UUID REFERENCES appointment_queue(id) ON DELETE SET NULL,
+  receipt_no INTEGER NOT NULL,
+  visit_date DATE NOT NULL,
+  subtotal NUMERIC(12,2) NOT NULL,
+  discount NUMERIC(12,2) NOT NULL DEFAULT 0,
+  tax NUMERIC(12,2) NOT NULL DEFAULT 0,
+  total NUMERIC(12,2) NOT NULL CHECK (total >= 0),
+  gstin VARCHAR(20),
+  next_visit_date DATE,
+  notes TEXT,
+  brought_by_name VARCHAR(120),
+  brought_by_phone VARCHAR(20),
+  brought_by_relation VARCHAR(60),
+  created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  cancelled_at TIMESTAMP,
+  cancelled_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  cancel_reason TEXT,
+  UNIQUE (hospital_id, receipt_no)
+);
+CREATE INDEX IF NOT EXISTS idx_clinic_visits_day ON clinic_visits (hospital_id, visit_date);
+CREATE INDEX IF NOT EXISTS idx_clinic_visits_owner ON clinic_visits (owner_id, visit_date);
+CREATE TABLE IF NOT EXISTS clinic_visit_lines (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  visit_id UUID NOT NULL REFERENCES clinic_visits(id) ON DELETE CASCADE,
+  position INTEGER NOT NULL DEFAULT 0,
+  kind VARCHAR(20) NOT NULL CHECK (kind IN ('service', 'medicine', 'other')),
+  description VARCHAR(200) NOT NULL,
+  quantity NUMERIC(10,2) NOT NULL,
+  unit_price NUMERIC(12,2) NOT NULL,
+  amount NUMERIC(12,2) NOT NULL,
+  tax_rate NUMERIC(5,2) NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_clinic_visit_lines_visit ON clinic_visit_lines (visit_id);
+-- append-only: a mistake is put right by a second row (kind 'correction') that says who and why
+CREATE TABLE IF NOT EXISTS clinic_visit_payments (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  visit_id UUID NOT NULL REFERENCES clinic_visits(id) ON DELETE CASCADE,
+  kind VARCHAR(20) NOT NULL CHECK (kind IN ('payment', 'correction')),
+  amount NUMERIC(12,2) NOT NULL,
+  mode VARCHAR(20) NOT NULL CHECK (mode IN ('cash', 'upi', 'card', 'other')),
+  reason TEXT,
+  recorded_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  recorded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_clinic_visit_payments_visit ON clinic_visit_payments (visit_id);
+
+-- 119: medicines that must not be used in animals (VPR-070). Checked when a vet prescribes, when a clinic bills a medicine and when a
+-- pharmacy adds one. The list is the admin's to keep (Master Data > Medicines); a row that was switched off stays off on the next start.
+CREATE TABLE IF NOT EXISTS medicine_rules (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  name VARCHAR(120) NOT NULL,
+  other_names TEXT[] NOT NULL DEFAULT '{}',
+  applies_to VARCHAR(10) NOT NULL CHECK (applies_to IN ('all', 'food')),
+  basis TEXT,
+  is_active BOOLEAN NOT NULL DEFAULT true,
+  updated_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_medicine_rules_name ON medicine_rules (lower(name));
+INSERT INTO medicine_rules (name, other_names, applies_to, basis) VALUES
+  ('Diclofenac', '{}', 'all', 'Banned for animal use in India since 2008; kills vultures that feed on treated carcasses.'),
+  ('Ketoprofen', '{}', 'all', 'Banned for animal use in India, 2023.'),
+  ('Aceclofenac', '{}', 'all', 'Banned for animal use in India, 2023; turns into diclofenac in cattle.'),
+  ('Nimesulide', '{}', 'all', 'Banned for animal use in India.'),
+  ('Colistin', '{"polymyxin e"}', 'food', 'Banned for food-producing animals in India, 2019; a last-resort medicine for people.'),
+  ('Chloramphenicol', '{}', 'food', 'Banned for food-producing animals in India.'),
+  ('Nitrofurans', '{"furazolidone","furaltadone","nitrofurantoin","nitrofurazone"}', 'food', 'Banned for food-producing animals in India.')
+ON CONFLICT DO NOTHING;
+
+-- 120: a death certificate and a euthanasia certificate (VPR-133)
+ALTER TABLE vet_certificates DROP CONSTRAINT IF EXISTS vet_certificates_certificate_type_check;
+ALTER TABLE vet_certificates ADD CONSTRAINT vet_certificates_certificate_type_check CHECK (certificate_type IN (
+    'health_certificate','fitness_to_travel','rabies_vaccination','vaccination_record',
+    'pre_travel','sterilization','treatment','animal_injury','post_mortem',
+    'breeding_soundness','pregnancy_diagnosis','infertility_evaluation',
+    'fitness_for_sale','animal_valuation',
+    'movement_permit','herd_health_certificate','slaughter_fitness','export_health_certificate',
+    'death_certificate','euthanasia_certificate'
+));
+
+-- 121: animal diseases that must be reported to the government vet (VPR-134). The admin keeps the list (Master Data > Reportable diseases).
+CREATE TABLE IF NOT EXISTS reportable_diseases (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  name VARCHAR(120) NOT NULL,
+  other_names TEXT[] NOT NULL DEFAULT '{}',
+  spreads_to_people BOOLEAN NOT NULL DEFAULT false,
+  is_active BOOLEAN NOT NULL DEFAULT true,
+  updated_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_reportable_diseases_name ON reportable_diseases (lower(name));
+INSERT INTO reportable_diseases (name, other_names, spreads_to_people) VALUES
+  ('Foot and mouth disease', '{"FMD"}', false),
+  ('Lumpy skin disease', '{"LSD"}', false),
+  ('Avian influenza', '{"bird flu","HPAI"}', true),
+  ('Rabies', '{"rabid"}', true),
+  ('Anthrax', '{}', true),
+  ('Peste des petits ruminants', '{"PPR"}', false),
+  ('Classical swine fever', '{"CSF"}', false),
+  ('African swine fever', '{"ASF"}', false),
+  ('Glanders', '{}', true),
+  ('Brucellosis', '{"brucella"}', true)
+ON CONFLICT DO NOTHING;

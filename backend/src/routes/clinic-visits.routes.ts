@@ -1,0 +1,48 @@
+import { Router, Request, Response } from 'express';
+import { authMiddleware } from '../middleware/auth';
+import { requireStandaloneDesk } from '../middleware/clinicDesk';
+import { asyncHandler } from '../utils/errorHandler';
+import ClinicVisitService from '../services/ClinicVisitService';
+
+/**
+ * Receipts, dues and the day's money of a clinic outside a hospital network (docs/modules/vet-practice-ledger.md VPR-060..069, 107).
+ * Every clinic route goes through requireStandaloneDesk; the service then works only on THAT clinic's rows and patients.
+ * The family reads its own receipts: the owner is the signed-in person, never an id from the request.
+ */
+const router = Router();
+const uid = (req: Request) => (req as any).userId as string;
+
+router.get('/hospitals/:hospitalId/visits', authMiddleware, requireStandaloneDesk, asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await ClinicVisitService.day(req.params.hospitalId, String(req.query.date || '')) });
+}));
+router.post('/hospitals/:hospitalId/visits', authMiddleware, requireStandaloneDesk, asyncHandler(async (req: Request, res: Response) => {
+  res.status(201).json({ success: true, data: await ClinicVisitService.create(req.params.hospitalId, uid(req), req.body) });
+}));
+router.get('/hospitals/:hospitalId/visits/export', authMiddleware, requireStandaloneDesk, asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await ClinicVisitService.exportRows(req.params.hospitalId, req.query.from, req.query.to) });
+}));
+router.get('/hospitals/:hospitalId/visits/dues', authMiddleware, requireStandaloneDesk, asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await ClinicVisitService.dues(req.params.hospitalId) });
+}));
+router.post('/hospitals/:hospitalId/visits/dues/remind', authMiddleware, requireStandaloneDesk, asyncHandler(async (req: Request, res: Response) => {
+  await ClinicVisitService.remindDue(req.params.hospitalId, uid(req), req.body?.ownerId);
+  res.json({ success: true });
+}));
+router.get('/hospitals/:hospitalId/visits/:visitId', authMiddleware, requireStandaloneDesk, asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await ClinicVisitService.receipt(req.params.visitId, { hospitalId: req.params.hospitalId }) });
+}));
+router.post('/hospitals/:hospitalId/visits/:visitId/payments', authMiddleware, requireStandaloneDesk, asyncHandler(async (req: Request, res: Response) => {
+  res.status(201).json({ success: true, data: await ClinicVisitService.addPayment(req.params.hospitalId, req.params.visitId, uid(req), req.body) });
+}));
+router.post('/hospitals/:hospitalId/visits/:visitId/cancel', authMiddleware, requireStandaloneDesk, asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await ClinicVisitService.cancel(req.params.hospitalId, req.params.visitId, uid(req), req.body?.reason) });
+}));
+
+router.get('/my/clinic-receipts', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await ClinicVisitService.mine(uid(req), String(req.query.animal || '')) });
+}));
+router.get('/my/clinic-receipts/:visitId', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await ClinicVisitService.receipt(req.params.visitId, { ownerId: uid(req) }) });
+}));
+
+export default router;

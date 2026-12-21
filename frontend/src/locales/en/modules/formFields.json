@@ -631,6 +631,8 @@
     "ml": "Malayalam",
     "ta": "Tamil",
     "te": "Telugu",
-    "methaneClass": "Methane group"
+    "methaneClass": "Methane group",
+    "otherNames": "Other names",
+    "appliesTo": "Banned for"
   }
 }

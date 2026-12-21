@@ -1361,7 +1361,7 @@
   justify-content: center;
   align-items: flex-start;
   padding-top: 60px;
-  z-index: 1000;
+  z-index: 10000;
   overflow-y: auto;
 }
 

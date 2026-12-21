@@ -240,7 +240,7 @@ export default function PaymentCheckout({ bookingId, amount, expiresAt, onSucces
       {/* Demo gateway simulated checkout */}
       {showDemoDialog && breakdown && (
         <div style={{
-          position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 1000,
+          position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 10000,
           display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16,
         }}>
           <div style={{ background: 'white', borderRadius: 12, padding: 28, maxWidth: 380, width: '100%', textAlign: 'center' }}>

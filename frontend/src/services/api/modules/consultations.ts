@@ -60,6 +60,12 @@ export const consultationsApi = {
     return response.data
   },
 
+  /** "I am coming": the person who booked answers the reminder. */
+  async sayComing(id: string) {
+    const response = await sharedClient.put(`/bookings/${id}/coming`)
+    return response.data
+  },
+
   async rescheduleBooking(id: string, data: { scheduledDate: string; timeSlotStart: string; timeSlotEnd: string; veterinarianId?: string }) {
     const response = await sharedClient.put(`/bookings/${id}/reschedule`, data)
     return response.data

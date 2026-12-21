@@ -294,7 +294,7 @@ export class EnterpriseService {
 
   async removeMember(enterpriseId: string, userId: string): Promise<void> {
     await database.query(
-      `UPDATE enterprise_members SET is_active = false, updated_at = NOW() WHERE enterprise_id = $1 AND user_id = $2`,
+      `UPDATE enterprise_members SET is_active = false, paused_by_archive = false, updated_at = NOW() WHERE enterprise_id = $1 AND user_id = $2`,
       [enterpriseId, userId]
     );
   }

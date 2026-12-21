@@ -1,0 +1,28 @@
+.cd-panel { border: 1px solid #e5e7eb; border-radius: 12px; background: #fff; padding: 14px 16px; margin-bottom: 18px; }
+.cd-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.cd-title { margin: 0; font-size: 1.05rem; color: #1a202c; }
+.cd-days { display: flex; gap: 6px; }
+.cd-day { min-height: 40px; padding: 6px 16px; border: 1px solid #cbd5e1; border-radius: 20px; background: #fff; color: #334155; font-size: 14px; cursor: pointer; }
+.cd-day.is-active { background: #2563eb; border-color: #2563eb; color: #fff; font-weight: 600; }
+.cd-help { margin: 4px 0 8px; color: #4b5563; font-size: 13px; }
+.cd-note { margin: 10px 0 0; color: #4b5563; font-size: 14px; }
+.cd-note.is-error { color: #991b1b; }
+.cd-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.cd-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid #f1f5f9; }
+.cd-time { min-width: 48px; font-weight: 700; color: #1e3a8a; }
+.cd-who { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.cd-line { display: block; font-size: 13px; color: #4b5563; }
+.cd-line.is-late { color: #991b1b; font-weight: 600; }
+.cd-coming { margin: 6px 0 0; font-size: 13px; font-weight: 600; color: #166534; }
+.cd-action { min-height: 40px; padding: 8px 14px; border: 1px solid #2563eb; border-radius: 8px; background: #fff; color: #1d4ed8; font-size: 14px; font-weight: 600; cursor: pointer; }
+.cd-action:disabled { opacity: .6; cursor: default; }
+.cd-more { margin-top: 8px; border: none; background: none; color: #1d4ed8; font-size: 14px; min-height: 40px; cursor: pointer; }
+.cd-logo-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.cd-logo { width: 72px; height: 72px; object-fit: contain; border: 1px solid #e5e7eb; border-radius: 8px; background: #fff; }
+.cd-file { position: relative; display: inline-flex; align-items: center; cursor: pointer; }
+.cd-file:focus-within { outline: 2px solid #2563eb; outline-offset: 2px; }
+.cd-file-input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+@media (max-width: 480px) {
+  .cd-row { flex-wrap: wrap; }
+  .cd-row .cd-action { width: 100%; }
+}

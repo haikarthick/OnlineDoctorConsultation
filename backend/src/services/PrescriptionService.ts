@@ -1,3 +1,4 @@
+import MedicineRuleService from './MedicineRuleService';
 import WithdrawalService from './withdrawal/WithdrawalService';
 import { needsWithdrawalChoice, withdrawalAnswered, wholeDays, lineWithdrawal } from './withdrawal/withdrawalMath';
 import { v4 as uuidv4 } from 'uuid';
@@ -104,9 +105,11 @@ class PrescriptionService {
       }
     }
 
+    const foodAnimal = await WithdrawalService.isFoodProducing({ animalId, groupId });
+    await MedicineRuleService.assertAllowed((data.medications as any[]).flatMap(l => [l?.name, l?.genericName].map(n => String(n || ''))), foodAnimal);
     // A food-producing animal or herd: every medicine / medicated-feed line carries the label's treatment days and its milk / egg
     // and meat withdrawal days (or an explicit "none"), so the farmer's side is automatic. A pet, a diet or a supplement is exempt.
-    if (await WithdrawalService.isFoodProducing({ animalId, groupId })) {
+    if (foodAnimal) {
       for (const line of data.medications as any[]) {
         if (!needsWithdrawalChoice(line)) continue;
         const label = String(line.name || 'This medicine');
@@ -301,7 +304,8 @@ class PrescriptionService {
        vp.specializations as "vetSpecializations",
        vp.qualifications as "vetQualifications",
        vet_clinic_name(vp.user_id, vp.clinic_name) as "vetClinicName",
-       vet_clinic_address(vp.user_id, vp.clinic_address, vp.clinic_name) as "vetClinicAddress"
+       vet_clinic_address(vp.user_id, vp.clinic_address, vp.clinic_name) as "vetClinicAddress",
+       practice_letterhead(p.practice_id) as letterhead
        FROM prescriptions p
        LEFT JOIN users v ON v.id = p.veterinarian_id
        LEFT JOIN users o ON o.id = p.pet_owner_id

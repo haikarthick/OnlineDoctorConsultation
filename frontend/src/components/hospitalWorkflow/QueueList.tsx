@@ -10,9 +10,11 @@ interface QueueListProps {
   onStatusChange: (id: string, status: string) => void
   clinical: boolean
   canTriage: boolean
+  /** A clinic outside a network writes its receipt from here. */
+  onReceipt?: (q: any) => void
 }
 
-export default function QueueList({ queue, queueStatusFilter, t, speciesLabel, formatDateTime, onTriage, onStatusChange, clinical, canTriage }: QueueListProps) {
+export default function QueueList({ queue, queueStatusFilter, t, speciesLabel, formatDateTime, onTriage, onStatusChange, clinical, canTriage, onReceipt }: QueueListProps) {
   let filtered = queue
   if (queueStatusFilter === 'emergency') {
     filtered = queue.filter(q => q.priority === 'emergency')
@@ -79,6 +81,9 @@ export default function QueueList({ queue, queueStatusFilter, t, speciesLabel, f
             )}
             {clinical && q.status !== 'discharged' && q.status !== 'no_show' && (
               <button onClick={() => onStatusChange(q.id, 'discharged')} className="si-cf604be4">{t('hospitalWorkflow.discharge')}</button>
+            )}
+            {onReceipt && q.animal_id && q.status !== 'no_show' && (
+              <button onClick={() => onReceipt(q)} className="si-ac0a504f">🧾 {t('clinicVisits.receipt')}</button>
             )}
             {q.status === 'waiting' && (
               <button onClick={() => onStatusChange(q.id, 'no_show')} className="si-487fb5c6">{t('hospitalWorkflow.noShow')}</button>

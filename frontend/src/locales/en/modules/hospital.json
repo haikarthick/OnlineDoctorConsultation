@@ -68,7 +68,8 @@
       "appointments": "Appointments",
       "documents": "Documents",
       "settings": "Settings",
-      "past": "Past patients"
+      "past": "Past patients",
+      "team": "Team"
     },
     "overview": {
       "doctors": "Doctors",
@@ -198,7 +199,11 @@
         "vaccination": "Vaccination",
         "lab": "Lab result",
         "certificate": "Certificate"
-      }
+      },
+      "quiet": "Not seen for a while",
+      "quietAll": "Show all patients",
+      "quietMonths": "No record for {{months}} months or more",
+      "quietNone": "No patient has been away that long."
     },
     "team": {
       "staffTitle": "Clinic staff",
@@ -241,7 +246,10 @@
       "leave": "Leave",
       "leaveConfirm": "Leave the team of {{name}}? You will lose access to its desk and queue.",
       "left": "You left {{name}}.",
-      "leaveFailed": "You were not removed from the clinic team, so you still have access. Please try again in a moment."
+      "leaveFailed": "You were not removed from the clinic team, so you still have access. Please try again in a moment.",
+      "owner": "Owner",
+      "search": "Search the team by name or email",
+      "noMatch": "Nobody on the team matches \"{{text}}\". Check the spelling or clear the search."
     }
   },
   "vetHospitalAdmin": {

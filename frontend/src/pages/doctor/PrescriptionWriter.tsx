@@ -1,4 +1,5 @@
-﻿import React, { useState, useEffect } from 'react'
+﻿import ReportableDiseaseNotice from '../../components/ReportableDiseaseNotice'
+import React, { useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '../../context/AuthContext'
 import { useMasterData } from '../../context/MasterDataContext'
@@ -421,6 +422,7 @@ const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({ consultationId,
                   />
                   )}
                 </FormField>
+                <ReportableDiseaseNotice text={diagnosis} />
                 <div className="form-group">
                   <label className="form-label">{t('prescriptionWriter.generalInstructions')}</label>
                   <textarea

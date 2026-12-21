@@ -16,6 +16,7 @@ export interface BookingRow {
   cancelledBy?: string;
   cancelledAt?: string;
   confirmedAt?: string;
+  attendanceConfirmedAt?: string;
 }
 export interface ConsultRow {
   id: string; animalType?: string; symptomDescription?: string;

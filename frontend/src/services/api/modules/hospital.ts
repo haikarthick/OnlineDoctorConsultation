@@ -281,8 +281,64 @@ export const hospitalApi = {
     const response = await sharedClient.get(`/hospitals/${hospitalId}/desk/lookup`, { params: { q } })
     return response.data
   },
-  async getPastPatients(hospitalId: string, q: string, page: number) {
-    const response = await sharedClient.get(`/hospitals/${hospitalId}/past-patients`, { params: { q, page } })
+  // Receipts, dues and the day's money of a clinic outside a network. The clinic's own record: no platform payment is involved.
+  async getClinicDay(hospitalId: string, date: string) {
+    const response = await sharedClient.get(`/hospitals/${hospitalId}/visits`, { params: { date } })
+    return response.data
+  },
+  async createClinicReceipt(hospitalId: string, data: Record<string, unknown>) {
+    const response = await sharedClient.post(`/hospitals/${hospitalId}/visits`, data)
+    return response.data
+  },
+  async exportClinicReceipts(hospitalId: string, from: string, to: string) {
+    const response = await sharedClient.get(`/hospitals/${hospitalId}/visits/export`, { params: { from, to } })
+    return response.data
+  },
+  async getClinicDues(hospitalId: string) {
+    const response = await sharedClient.get(`/hospitals/${hospitalId}/visits/dues`)
+    return response.data
+  },
+  async remindClinicDue(hospitalId: string, ownerId: string) {
+    const response = await sharedClient.post(`/hospitals/${hospitalId}/visits/dues/remind`, { ownerId })
+    return response.data
+  },
+  async getClinicReceipt(hospitalId: string, visitId: string) {
+    const response = await sharedClient.get(`/hospitals/${hospitalId}/visits/${visitId}`)
+    return response.data
+  },
+  async addClinicPayment(hospitalId: string, visitId: string, data: { amount: number; mode: string; kind?: string; reason?: string }) {
+    const response = await sharedClient.post(`/hospitals/${hospitalId}/visits/${visitId}/payments`, data)
+    return response.data
+  },
+  async cancelClinicReceipt(hospitalId: string, visitId: string, reason: string) {
+    const response = await sharedClient.post(`/hospitals/${hospitalId}/visits/${visitId}/cancel`, { reason })
+    return response.data
+  },
+  /** The family's own receipts from clinics. */
+  async getMyClinicReceipts(animal?: string) {
+    const response = await sharedClient.get('/my/clinic-receipts', { params: { animal } })
+    return response.data
+  },
+  async getMyClinicReceipt(visitId: string) {
+    const response = await sharedClient.get(`/my/clinic-receipts/${visitId}`)
+    return response.data
+  },
+  /** The day's appointments for the clinic desk (clinics outside a network). */
+  async getDeskAppointments(hospitalId: string, day: 'today' | 'tomorrow') {
+    const response = await sharedClient.get(`/hospitals/${hospitalId}/desk/appointments`, { params: { day } })
+    return response.data
+  },
+  /** Animals this vet asked to see again and has not seen since. */
+  async getRechecks() {
+    const response = await sharedClient.get('/vet/rechecks')
+    return response.data
+  },
+  async remindRecheck(recheckOf: string) {
+    const response = await sharedClient.post('/vet/rechecks/remind', { recheckOf })
+    return response.data
+  },
+  async getPastPatients(hospitalId: string, q: string, page: number, quietMonths?: number) {
+    const response = await sharedClient.get(`/hospitals/${hospitalId}/past-patients`, { params: { q, page, quietMonths: quietMonths || undefined } })
     return response.data
   },
 

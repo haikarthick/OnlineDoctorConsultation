@@ -14,6 +14,7 @@ import type { Tab } from '../components/vetHospitalManage/vetHospitalManageShare
 import { HOSPITAL_TYPE_LABELS, HOSPITAL_ROLES } from '../components/vetHospitalManage/vetHospitalManageShared'
 import VerificationBanner from '../components/vetHospitalManage/VerificationBanner'
 import OverviewTab from '../components/vetHospitalManage/OverviewTab'
+import TeamTab from '../components/vetHospitalManage/TeamTab'
 import DoctorsTab from '../components/vetHospitalManage/DoctorsTab'
 import DepartmentsTab from '../components/vetHospitalManage/DepartmentsTab'
 import ServicesTab from '../components/vetHospitalManage/ServicesTab'
@@ -99,6 +100,8 @@ const VetHospitalManage: React.FC = () => {
 
   const loadHospital = useCallback(async (h: VetHospital) => {
     setHospital(h)
+    // another clinic's team must never stay on screen while this one loads
+    setInvites([]); setStaff([]); setInvitesLoaded(false)
     const [depts, docs, svcs, st, hDocs] = await Promise.all([
       vetHospitalApi.listDepartments(h.id),
       vetHospitalApi.listDoctors(h.id),
@@ -113,6 +116,7 @@ const VetHospitalManage: React.FC = () => {
       hospitalType: h.hospitalType, phone: h.phone, email: h.email, website: h.website,
       address: h.address, city: h.city, state: h.state, country: h.country,
       hasEmergency: h.hasEmergency, is24Hours: h.is24Hours,
+      gstin: h.isNetworkBranch ? undefined : h.gstin, logoUrl: h.logoUrl,
     })
   }, [])
 
@@ -196,8 +200,8 @@ const VetHospitalManage: React.FC = () => {
           if (user?.role === 'veterinarian') await vetHospitalApi.ensureMyPractice().catch(err => console.error('Own practice could not be prepared:', err?.message))
           const hs = await vetHospitalApi.listMyHospitals()
           setHospitals(hs)
-          if (hs.length === 0) { navigate('/vet-hospitals'); return }
-          await loadHospital(hs[0])
+          // no clinic yet: the screen says so and offers the next step, it never jumps away by itself
+          if (hs.length > 0) await loadHospital(hs[0])
         }
       } catch { setError(t('vetHospitalManage.errors.loadFailed')) }
       finally { setLoading(false) }
@@ -500,6 +504,12 @@ const VetHospitalManage: React.FC = () => {
       flash(t('vetHospitalManage.team.positionChanged'))
     } catch (err: any) { flash(userMessage(err, 'vetHospitalManage.team.positionFailed'), true) }
   }
+  const openInvite = () => {
+    setModalMsg(null); setInviteLink(''); setLinkCopied('')
+    setInviteForm({ email: '', firstName: '', lastName: '', phone: '', hospitalRole: 'staff', departmentId: '', staffPosition: 'veterinarian' })
+    setShowInviteDoctor(true)
+  }
+  const copyInviteLink = (url: string, id: string) => { navigator.clipboard.writeText(url); setLinkCopied(id); setTimeout(() => setLinkCopied(''), 2000) }
   // outside a network a clinic has one owner: these screens neither hand the role out nor take it away (admin can)
   const fixedOwner = user?.role !== 'admin' && !(hospital as any)?.isNetworkBranch && !(hospital as any)?.branchNetworkId
   const otherRoles = fixedOwner ? HOSPITAL_ROLES.filter(r => r !== 'owner') : HOSPITAL_ROLES
@@ -540,7 +550,7 @@ const VetHospitalManage: React.FC = () => {
       <div className="vh-profile-tabs">
         {(['overview', ...(showPast ? ['past'] : []), 'doctors','departments','services','appointments','documents','settings'] as Tab[]).map(tab => (
           <button key={tab} className={`vh-tab${activeTab === tab ? ' active' : ''}`} onClick={() => setActiveTab(tab)}>
-            {tab === 'past' ? `🗂️ ${t('vetHospitalManage.tabs.past')}` : tab === 'overview' ? `📊 ${t('vetHospitalManage.tabs.overview')}` : tab === 'doctors' ? `👨‍⚕️ ${t('vetHospitalManage.tabs.doctors')} (${doctors.length})` :
+            {tab === 'past' ? `🗂️ ${t('vetHospitalManage.tabs.past')}` : tab === 'overview' ? `📊 ${t('vetHospitalManage.tabs.overview')}` : tab === 'doctors' ? (standalone ? `👥 ${t('vetHospitalManage.tabs.team')}` : `👨‍⚕️ ${t('vetHospitalManage.tabs.doctors')} (${doctors.length})`) :
               tab === 'departments' ? `🏢 ${t('vetHospitalManage.tabs.depts')} (${departments.length})` :
               tab === 'services' ? `💊 ${t('vetHospitalManage.tabs.services')} (${services.length})` :
               tab === 'appointments' ? `📅 ${t('vetHospitalManage.tabs.appointments')}` :
@@ -554,22 +564,30 @@ const VetHospitalManage: React.FC = () => {
 
       {activeTab === 'overview' && (
         <OverviewTab t={t} hospital={hospital} doctors={doctors} departments={departments} services={services} stats={stats}
-          onQuickAddDoctor={() => { setActiveTab('doctors'); setShowAddDoctor(true) }}
+          onQuickAddDoctor={() => { setActiveTab('doctors'); if (standalone) openInvite(); else setShowAddDoctor(true) }}
           onQuickAddDept={() => { setActiveTab('departments'); setShowAddDept(true) }}
           onQuickAddService={() => { setActiveTab('services'); setShowAddService(true) }}
           onEditProfile={() => setActiveTab('settings')}
         />
       )}
 
-      {activeTab === 'doctors' && (
+      {activeTab === 'doctors' && standalone && (
+        <TeamTab t={t} ownerId={(hospital as any).ownerId} doctors={doctors} departments={departments} staff={staff} invites={invites} linkCopied={linkCopied}
+          onInviteNew={openInvite}
+          onRevokeInvite={handleRevokeInvite} onResendInvite={handleResendInvite} onCopyInviteLink={copyInviteLink}
+          onEditDoctor={openEditDoctor} onRemoveDoctor={handleRemoveDoctor}
+          onRemoveStaff={handleRemoveStaff} onChangeStaffPosition={handleChangeStaffPosition}
+        />
+      )}
+
+      {activeTab === 'doctors' && !standalone && (
         <DoctorsTab t={t} doctors={doctors} departments={departments} invites={invites} linkCopied={linkCopied}
-          onInviteNew={() => { setModalMsg(null); setInviteLink(''); setLinkCopied(''); setInviteForm({ email: '', firstName: '', lastName: '', phone: '', hospitalRole: 'staff', departmentId: '', staffPosition: 'veterinarian' }); setShowInviteDoctor(true) }}
+          onInviteNew={openInvite}
           onAddExisting={() => { setEditDoctor(null); setDoctorForm({ doctorId: '', hospitalRole: 'staff', employmentType: 'full_time', departmentId: '', title: '', consultationFee: '', isPrimaryHospital: false }); setShowAddDoctor(true) }}
           onRevokeInvite={handleRevokeInvite} onResendInvite={handleResendInvite}
-          onCopyInviteLink={(url, id) => { navigator.clipboard.writeText(url); setLinkCopied(id); setTimeout(() => setLinkCopied(''), 2000) }}
+          onCopyInviteLink={copyInviteLink}
           onEditDoctor={openEditDoctor}
           onRemoveDoctor={handleRemoveDoctor}
-          staff={standalone ? staff : undefined} onRemoveStaff={standalone ? handleRemoveStaff : undefined} onChangeStaffPosition={standalone ? handleChangeStaffPosition : undefined}
         />
       )}
 

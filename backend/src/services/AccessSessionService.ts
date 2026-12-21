@@ -1,3 +1,4 @@
+import { actMayWrite } from './actAsPolicy';
 import database from '../utils/database';
 import logger from '../utils/logger';
 import { SecurityUtils } from '../utils/security';
@@ -195,24 +196,21 @@ class AccessSessionService {
   }
 
   /** What an access session may NOT do (one table, tested). Returns the refusal code, or null when the request may go ahead. */
-  denial(actor: Actor, personRole: string, method: string, path: string, body: any): { code: string; status: number } | null {
+  denial(actor: Actor, personRole: string, method: string, path: string, body: any, person: { phone?: string | null; email?: string | null } = {}): { code: string; status: number } | null {
     const p = path.replace(/^\/api(?:\/v\d+)?/, '').split('?')[0];
     const m = method.toUpperCase();
     // ending the session is always allowed, and reading who is acting
     if (p === '/access/end' || p === '/access/session') return null;
     if (/^\/(?:admin|access)(?:\/|$)/.test(p)) return { code: 'AU_ACT_AS_DENIED', status: 403 };
+    // the person's conversations with the assistant are theirs: neither read nor continued by support (VPR-235)
+    if (/^\/ai-copilot(?:\/|$)/.test(p)) return { code: 'AU_ACT_AS_DENIED', status: 403 };
     if (actor.mode === 'view') return ['GET', 'HEAD', 'OPTIONS'].includes(m) ? null : { code: 'AU_VIEW_ONLY', status: 403 };
     if (['GET', 'HEAD', 'OPTIONS'].includes(m)) return null;
-    // act: the person's own secrets, identity and consent stay theirs
-    if (/^\/auth\/(?:reset-password|forgot-password|change-password|logout-all|logout|refresh|account\/close)/.test(p)) return { code: 'AU_ACT_AS_DENIED', status: 403 };
-    if (/^\/(?:role-change-requests|users\/[^/]+\/roles|legal|consents?|patient-consent|vet-hospitals\/invites|hospital-staff\/invites)(?:\/|$)/.test(p)) return { code: 'AU_ACT_AS_DENIED', status: 403 };
-    if (m === 'PUT' && p === '/auth/profile' && body && (body.phone !== undefined || body.email !== undefined)) return { code: 'AU_ACT_AS_DENIED', status: 403 };
-    // money: every payment, wallet, payout, refund, bank and earnings action
-    if (/^\/(?:payments?|wallet|withdrawals?|payouts?|refunds?|bank|settlements?|earnings|doctor\/earnings|invoices?|commission)(?:\/|$)/.test(p)) return { code: 'AU_ACT_AS_DENIED', status: 403 };
-    // a vet's prescription, medical record, certificate or consultation is a legal act of that vet (owner default Q1)
-    if (personRole === 'veterinarian' && /^\/(?:prescriptions?|medical-records?|certificates?|vet-certificates?|vaccinations?|consultations?|lab-results?)(?:\/|$)/.test(p)) return { code: 'AU_ACT_AS_DENIED', status: 403 };
-    // the person's AI conversations are theirs
-    if (/^\/(?:ai|copilot)(?:\/|$)/.test(p)) return { code: 'AU_ACT_AS_DENIED', status: 403 };
+    // act: only what actAsPolicy names, so money, identity, consent, AI, a vet's clinical acts and every future route stay closed
+    // the profile form always sends the mobile number, so only a CHANGE of the number or the email is refused
+    const changes = (k: 'phone' | 'email') => body?.[k] !== undefined && String(body[k] ?? '').trim() !== String(person[k] ?? '').trim();
+    if (p === '/auth/profile' && (changes('phone') || changes('email'))) return { code: 'AU_ACT_AS_DENIED', status: 403 };
+    if (!actMayWrite(personRole, m, p)) return { code: 'AU_ACT_AS_DENIED', status: 403 };
     return null;
   }
 }
