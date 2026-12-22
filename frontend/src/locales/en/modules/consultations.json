@@ -273,7 +273,44 @@
       "treated_one": "{{count}} treated",
       "treated_other": "{{count}} treated"
     },
-    "referralNeedsAnimal": "A referral is for one animal, but this appointment was booked without an animal. Ask the owner to add the animal and book again, then refer from that appointment."
+    "referralNeedsAnimal": "A referral is for one animal, but this appointment was booked without an animal. Ask the owner to add the animal and book again, then refer from that appointment.",
+    "soap": {
+      "subjective": "What the owner reports (S)",
+      "subjectiveHint": "History: since when, eating, drinking, what was given at home",
+      "objective": "Examination (O)",
+      "objectiveHint": "What you found on examination",
+      "assessment": "Assessment / diagnosis (A)",
+      "plan": "Plan (P)",
+      "planHint": "Treatment, tests, advice and when to come back",
+      "otherNotes": "Other notes",
+      "temperature": "Temperature (°C)",
+      "heartRate": "Heart rate (/min)",
+      "respiratoryRate": "Breathing rate (/min)",
+      "mucousMembranes": "Mucous membranes",
+      "notChecked": "Not checked",
+      "weight": "Weight (kg)",
+      "bodyCondition": "Body condition (1-9)",
+      "weightHint": "Weight and body condition go into the animal's weight history, which the owner and the food plan also use.",
+      "useTemplate": "Start from a template",
+      "chooseTemplate": "Choose a template",
+      "saveAsTemplate": "Save as my template",
+      "templateName": "Template name",
+      "saveTemplate": "Save template",
+      "manageTemplates": "My templates",
+      "deleteTemplateNamed": "Delete template {{name}}",
+      "templateApplied": "Template \"{{name}}\" filled the empty parts. Check them before you save.",
+      "templateSaved": "Template \"{{name}}\" is saved.",
+      "templateDeleted": "Template \"{{name}}\" is deleted.",
+      "templateSaveFailed": "The template was not saved. Check your connection and try again.",
+      "templateDeleteFailed": "The template was not deleted. Check your connection and try again.",
+      "mm": {
+        "pink": "Pink",
+        "pale": "Pale",
+        "congested": "Congested",
+        "cyanotic": "Bluish",
+        "icteric": "Yellow"
+      }
+    }
   },
   "consultationManagement": {
     "title": "Consultation Management",

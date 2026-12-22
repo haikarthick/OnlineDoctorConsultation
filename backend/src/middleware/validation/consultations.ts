@@ -25,7 +25,30 @@ export const updateConsultationSchema = Joi.object({
   animalId: uuid.allow(null).optional(),
   startedAt: Joi.date().iso().optional().allow(null),
   completedAt: Joi.date().iso().optional().allow(null),
+  // VPR-130: what the owner reported (S), the examination and vitals (O) and the plan (P); the assessment is `diagnosis`.
+  clinicalNotes: Joi.object({
+    subjective: Joi.string().max(5000).allow('', null).optional(),
+    objective: Joi.string().max(5000).allow('', null).optional(),
+    plan: Joi.string().max(5000).allow('', null).optional(),
+    vitals: Joi.object({
+      temperatureC: Joi.number().min(25).max(46).allow(null).optional(),
+      heartRate: Joi.number().integer().min(5).max(500).allow(null).optional(),
+      respiratoryRate: Joi.number().integer().min(1).max(250).allow(null).optional(),
+      mucousMembranes: Joi.string().valid('pink', 'pale', 'congested', 'cyanotic', 'icteric').allow(null).optional(),
+    }).optional(),
+    weightKg: Joi.number().greater(0).max(20000).allow(null).optional(),
+    bodyConditionScore: Joi.number().min(1).max(9).allow(null).optional(),
+  }).optional(),
 }).min(1).messages({ 'object.min': 'At least one field must be provided for update' });
+
+// VPR-130: a vet's own note template
+export const noteTemplateSchema = Joi.object({
+  name: Joi.string().trim().min(1).max(80).required(),
+  subjective: Joi.string().max(5000).allow('', null).optional(),
+  objective: Joi.string().max(5000).allow('', null).optional(),
+  assessment: Joi.string().max(5000).allow('', null).optional(),
+  plan: Joi.string().max(5000).allow('', null).optional(),
+});
 
 // ─── Booking ─────────────────────────────────────────────────
 export const createBookingSchema = Joi.object({

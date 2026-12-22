@@ -10,6 +10,7 @@ import EndedSessionView from '../../components/consultationRoom/EndedSessionView
 import ChatPanel from '../../components/consultationRoom/ChatPanel'
 import MedicalHistoryPanel from '../../components/consultationRoom/MedicalHistoryPanel'
 import NotesPanel from '../../components/consultationRoom/NotesPanel'
+import { type ClinicalForm, emptyClinical, clinicalFromConsultation, clinicalPayload, hasClinical } from '../../components/consultationRoom/consultationRoomShared'
 import PrescribePanel from '../../components/consultationRoom/PrescribePanel'
 import { groupFromConsultation, type ConsultationGroup } from '../../components/shared/GroupSummary'
 import ReferralModal, { ReferralFormState } from '../../components/consultationRoom/ReferralModal'
@@ -38,6 +39,7 @@ const ConsultationRoom: React.FC<ConsultationRoomProps> = ({ consultationId, onN
   // Consultation notes
   const [notes, setNotes] = useState('')
   const [diagnosis, setDiagnosis] = useState('')
+  const [clinical, setClinical] = useState<ClinicalForm>(emptyClinical)
   const [savingNotes, setSavingNotes] = useState(false)
   const [notesSaved, setNotesSaved] = useState(false)
   const [consultationStatus, setConsultationStatus] = useState<string>('scheduled')
@@ -302,6 +304,7 @@ const ConsultationRoom: React.FC<ConsultationRoomProps> = ({ consultationId, onN
             setConsultationStatus('completed')
             if (consult.diagnosis) setDiagnosis(consult.diagnosis)
             if (consult.notes) setNotes(consult.notes)
+            setClinical(clinicalFromConsultation(consult))
             // Create a synthetic ended session to trigger the ended view
             setSession({ id: '', consultationId: conId, status: 'ended', roomId: '', hostUserId: '', participantUserId: '', duration: consult.duration || 0 } as VideoSession)
             setLoading(false)
@@ -339,6 +342,7 @@ const ConsultationRoom: React.FC<ConsultationRoomProps> = ({ consultationId, onN
       if (res.data) {
         if (res.data.diagnosis) setDiagnosis(res.data.diagnosis)
         if (res.data.notes) setNotes(res.data.notes)
+        setClinical(clinicalFromConsultation(res.data))
         if (res.data.status) setConsultationStatus(res.data.status)
         // Load medical history if there's an animal associated
         const animalId = res.data.animalId || res.data.animal_id
@@ -614,12 +618,13 @@ setNewMessage(text)
   }
 
   const handleSaveNotes = async () => {
-    if (!diagnosis.trim() && !notes.trim()) return
+    if (!diagnosis.trim() && !notes.trim() && !hasClinical(clinical)) return
     try {
       setSavingNotes(true)
       await apiService.updateConsultation(conId, {
         diagnosis: diagnosis || undefined,
-        notes: notes || undefined
+        notes: notes || undefined,
+        clinicalNotes: clinicalPayload(clinical)
       })
       setNotesSaved(true)
       setTimeout(() => setNotesSaved(false), 3000)
@@ -634,11 +639,12 @@ setError(t('consultationRoom.failedToSaveNotes') + ': ' + (userMessage(err)))
     if (!window.confirm(t('consultationRoom.confirmComplete'))) return
     try {
       // Save notes first
-      if (diagnosis.trim() || notes.trim()) {
+      if (diagnosis.trim() || notes.trim() || hasClinical(clinical)) {
         await apiService.updateConsultation(conId, {
           status: 'completed',
           diagnosis: diagnosis || undefined,
-          notes: notes || undefined
+          notes: notes || undefined,
+          clinicalNotes: clinicalPayload(clinical)
         })
       } else {
         await apiService.updateConsultation(conId, { status: 'completed' })
@@ -793,6 +799,8 @@ setError(t('consultationRoom.failedToSaveNotes') + ': ' + (userMessage(err)))
               onChangeDiagnosis={setDiagnosis}
               notes={notes}
               onChangeNotes={setNotes}
+              clinical={clinical}
+              onChangeClinical={setClinical}
               savingNotes={savingNotes}
               notesSaved={notesSaved}
               onSave={handleSaveNotes}

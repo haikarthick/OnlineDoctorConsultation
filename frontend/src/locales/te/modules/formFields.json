@@ -640,6 +640,14 @@
     "batchExpiry": "బ్యాచ్ గడువు తేదీ",
     "drugClass": "వర్గం",
     "highestPriority": "మనుషులకు అత్యంత ముఖ్యం",
-    "visitId": "క్లినిక్ సందర్శన"
+    "visitId": "క్లినిక్ సందర్శన",
+    "subjective": "యజమాని చెప్పేది",
+    "objective": "పరీక్ష",
+    "plan": "ప్రణాళిక",
+    "vitals": "ప్రాణ సూచికలు",
+    "temperatureC": "ఉష్ణోగ్రత (°C)",
+    "mucousMembranes": "శ్లేష్మ పొరలు",
+    "weightKg": "బరువు (కిలో)",
+    "assessment": "అంచనా"
   }
 }

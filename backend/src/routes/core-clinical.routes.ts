@@ -34,8 +34,9 @@ import {
   createPrescriptionSchema,
   createAnimalSchema, updateAnimalSchema,
   updateVetProfileSchema,
-  forgotPasswordSchema, resetPasswordSchema,
+  forgotPasswordSchema, resetPasswordSchema, noteTemplateSchema,
 } from '../middleware/validation';
+import VetNoteTemplateService from '../services/VetNoteTemplateService';
 
 const router = Router();
 
@@ -224,6 +225,18 @@ router.post('/consultations', authMiddleware, validateBody(createConsultationSch
 router.get('/consultations', authMiddleware, asyncHandler((req: Request, res: Response) => ConsultationController.listConsultations(req, res)));
 router.get('/consultations/animal/:animalId', authMiddleware, requireAnimalAccess('params:animalId', 'consultations'), requireAnimal('params:animalId'), asyncHandler((req: Request, res: Response) => MedicalRecordController.getConsultationsByAnimal(req, res)));
 router.get('/consultations/:id', authMiddleware, asyncHandler((req: Request, res: Response) => ConsultationController.getConsultation(req, res)));
+// VPR-130: a vet's own consultation note templates (only their own, ever)
+router.get('/vet/note-templates', authMiddleware, roleMiddleware(['veterinarian']), asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await VetNoteTemplateService.list((req as any).userId) });
+}));
+router.post('/vet/note-templates', authMiddleware, roleMiddleware(['veterinarian']), validateBody(noteTemplateSchema), asyncHandler(async (req: Request, res: Response) => {
+  res.status(201).json({ success: true, data: await VetNoteTemplateService.save((req as any).userId, req.body) });
+}));
+router.delete('/vet/note-templates/:id', authMiddleware, roleMiddleware(['veterinarian']), asyncHandler(async (req: Request, res: Response) => {
+  await VetNoteTemplateService.remove((req as any).userId, req.params.id);
+  res.json({ success: true });
+}));
+
 router.put('/consultations/:id', authMiddleware, requireAnimal('body:animalId'), validateBody(updateConsultationSchema), asyncHandler(async (req: Request, res: Response) => {
   res.on('finish', () => { if (res.statusCode < 300) { const r = req as AuthRequest; if (r.userId) emitDataRefresh(r.userId, 'consultations'); emitRoleRefresh('admin', 'consultations') } })
   await ConsultationController.updateConsultation(req, res)

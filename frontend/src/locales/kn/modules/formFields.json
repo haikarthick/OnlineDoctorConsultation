@@ -640,6 +640,14 @@
     "batchExpiry": "ಬ್ಯಾಚ್ ಅವಧಿ ದಿನಾಂಕ",
     "drugClass": "ವರ್ಗ",
     "highestPriority": "ಮನುಷ್ಯರಿಗೆ ಅತ್ಯಂತ ಮುಖ್ಯ",
-    "visitId": "ಕ್ಲಿನಿಕ್ ಭೇಟಿ"
+    "visitId": "ಕ್ಲಿನಿಕ್ ಭೇಟಿ",
+    "subjective": "ಮಾಲೀಕರು ಹೇಳುವುದು",
+    "objective": "ಪರೀಕ್ಷೆ",
+    "plan": "ಯೋಜನೆ",
+    "vitals": "ಜೀವ ಸೂಚಕಗಳು",
+    "temperatureC": "ತಾಪಮಾನ (°C)",
+    "mucousMembranes": "ಲೋಳೆಪೊರೆ",
+    "weightKg": "ತೂಕ (ಕೆಜಿ)",
+    "assessment": "ಮೌಲ್ಯಮಾಪನ"
   }
 }

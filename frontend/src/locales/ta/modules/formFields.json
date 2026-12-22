@@ -640,6 +640,14 @@
     "batchExpiry": "தொகுதி காலாவதி தேதி",
     "drugClass": "வகை",
     "highestPriority": "மனிதர்களுக்கு மிக முக்கியம்",
-    "visitId": "கிளினிக் வருகை"
+    "visitId": "கிளினிக் வருகை",
+    "subjective": "உரிமையாளர் சொல்வது",
+    "objective": "பரிசோதனை",
+    "plan": "திட்டம்",
+    "vitals": "உயிர்க் குறிகள்",
+    "temperatureC": "வெப்பநிலை (°C)",
+    "mucousMembranes": "சளிச்சவ்வு",
+    "weightKg": "எடை (கிலோ)",
+    "assessment": "மதிப்பீடு"
   }
 }

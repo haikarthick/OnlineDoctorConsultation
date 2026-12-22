@@ -640,6 +640,14 @@
     "batchExpiry": "ബാച്ചിന്റെ കാലാവധി തീയതി",
     "drugClass": "വിഭാഗം",
     "highestPriority": "മനുഷ്യർക്ക് ഏറ്റവും പ്രധാനം",
-    "visitId": "ക്ലിനിക് സന്ദർശനം"
+    "visitId": "ക്ലിനിക് സന്ദർശനം",
+    "subjective": "ഉടമ പറയുന്നത്",
+    "objective": "പരിശോധന",
+    "plan": "പദ്ധതി",
+    "vitals": "ജീവസൂചകങ്ങൾ",
+    "temperatureC": "താപനില (°C)",
+    "mucousMembranes": "ശ്ലേഷ്മസ്തരം",
+    "weightKg": "തൂക്കം (കിലോ)",
+    "assessment": "വിലയിരുത്തൽ"
   }
 }

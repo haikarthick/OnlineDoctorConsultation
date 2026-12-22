@@ -640,6 +640,14 @@
     "batchExpiry": "Batch expiry date",
     "drugClass": "Class",
     "highestPriority": "Highest priority for people",
-    "visitId": "Clinic visit"
+    "visitId": "Clinic visit",
+    "subjective": "What the owner reports",
+    "objective": "Examination",
+    "plan": "Plan",
+    "vitals": "Vitals",
+    "temperatureC": "Temperature (°C)",
+    "mucousMembranes": "Mucous membranes",
+    "weightKg": "Weight (kg)",
+    "assessment": "Assessment"
   }
 }

@@ -1,3 +1,4 @@
+import BodyMeasurementService from '../services/BodyMeasurementService';
 import { Response } from 'express';
 import AnimalAccessService, { ANIMAL_NO_ACCESS_MESSAGE } from '../services/AnimalAccessService';
 import { v4 as uuidv4 } from 'uuid';
@@ -290,9 +291,30 @@ export class ConsultationController {
           }
         }
       }
+      // VPR-130: the diagnosis and the clinical notes are the consultation's vet's to write (or an admin's), never the owner's.
+      if (req.userRole !== 'admin' && req.userId !== consultation.veterinarianId
+        && (changes.clinicalNotes !== undefined || changes.diagnosis !== undefined || changes.notes !== undefined || changes.prescription !== undefined)) {
+        throw new ForbiddenError('Only the vet of this consultation writes its diagnosis and notes. If something in them looks wrong, tell the vet in the chat.', 'MD_CONSULT_NOTES_VET_ONLY');
+      }
       if (changes.status === 'completed' && consultation.status !== 'completed') changes.completedAt = changes.completedAt || new Date();
 
       const updated = await ConsultationService.updateConsultation(id, changes);
+      const cn = changes.clinicalNotes;
+      const subjectAnimal = (updated as any).animalId || (consultation as any).animalId;
+      if (cn && subjectAnimal && (cn.weightKg !== undefined || cn.bodyConditionScore !== undefined)) {
+        // One reading per consultation: saving the notes again corrects it instead of adding a second one.
+        await database.query(`DELETE FROM weight_history WHERE source = 'medical_record' AND source_id = $1 AND animal_id = $2`, [id, subjectAnimal]);
+        if (cn.weightKg || cn.bodyConditionScore) {
+          await BodyMeasurementService.record({
+            animalId: subjectAnimal, weight: cn.weightKg || null, unit: 'kg', bodyConditionScore: cn.bodyConditionScore || null,
+            source: 'medical_record', sourceId: id, recordedBy: req.userId || null, notes: 'Consultation',
+          });
+        }
+      }
+      if (cn) {
+        const m = (await database.query(`SELECT weight, body_condition_score FROM weight_history WHERE source = 'medical_record' AND source_id = $1 ORDER BY recorded_at DESC LIMIT 1`, [id])).rows[0];
+        (updated as any).clinicalNotes = { ...((updated as any).clinicalNotes || {}), weightKg: m?.weight != null ? Number(m.weight) : null, bodyConditionScore: m?.body_condition_score != null ? Number(m.body_condition_score) : null };
+      }
 
       // When consultation is completed, also update the linked booking status
       if (req.body.status === 'completed') {

@@ -3658,6 +3658,13 @@ button.record-due-row { cursor: pointer; }
 .recent-farm-record-latest { color: var(--gray-600); }
 .recent-farm-records-hint { margin: 6px 0 0; color: var(--gray-600); font-size: 12px; }
 .vet-breeding-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+/* VPR-130: the consultation notes (S, O with vitals, A, P) */
+.soap-section { margin: 0 0 14px; }
+.soap-section-title { margin: 0 0 6px; font-size: 14px; font-weight: 600; }
+.soap-vitals { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px 12px; margin-bottom: 8px; }
+.soap-templates { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin-bottom: 14px; }
+.soap-templates .form-group { margin: 0; min-width: 180px; flex: 1 1 180px; }
+.soap-template-msg { flex-basis: 100%; margin: 0; font-size: 13px; color: var(--gray-700); }
 
 /* ── Birth entry: add the newborn(s) as animals (RecordEntrySheet) ── */
 .newborn-section { display: flex; flex-direction: column; gap: 10px; padding: 10px 12px; border-radius: var(--radius-lg); background: var(--gray-100); }

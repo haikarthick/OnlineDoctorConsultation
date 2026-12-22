@@ -4601,6 +4601,31 @@ async function http(method, url, body, token, extra) {
         check(cRow && cRow.user_id === victim.id && cRow.animal_id === dog, `the consultation from the booking should belong to the owner and the dog: ${JSON.stringify(cRow)}`);
         const kindRow = consultId ? rows(`SELECT consultation_type AS kind FROM ${S}.consultations WHERE id = '${consultId}'`)[0] : null;
         check(kindRow && kindRow.kind === 'farm_visit', `VPR-131: the consultation from a farm-visit booking should be a farm visit: ${JSON.stringify(kindRow)}`);
+        // VPR-130: the vet writes S, O (vitals), A and P; weight and body condition land once in weight_history; the owner
+        // cannot write the vet's notes; templates are each vet's own
+        if (consultId) {
+          const notesBody = (w) => ({ diagnosis: 'Kennel cough', clinicalNotes: { subjective: 'Coughing for two days', objective: 'Harsh cough on tracheal pressure', plan: 'Rest, recheck in 5 days', vitals: { temperatureC: 39.4, heartRate: 110, respiratoryRate: 28, mucousMembranes: 'pink' }, weightKg: w, bodyConditionScore: 5 } });
+          const s1 = await call('PUT', `/consultations/${consultId}`, bookVet.token, notesBody(12.5));
+          const s2 = await call('PUT', `/consultations/${consultId}`, bookVet.token, notesBody(12.8));
+          const got = await call('GET', `/consultations/${consultId}`, bookVet.token);
+          const wh = rows(`SELECT weight::float AS w, body_condition_score::float AS b FROM ${S}.weight_history WHERE source_id = '${consultId}'`);
+          const byOwner = await call('PUT', `/consultations/${consultId}`, victim.token, { clinicalNotes: { plan: 'owner edit' } });
+          const badTemp = await call('PUT', `/consultations/${consultId}`, bookVet.token, { clinicalNotes: { vitals: { temperatureC: 90 } } });
+          const tpl = await call('POST', '/vet/note-templates', bookVet.token, { name: `Cough ${Date.now()}`, subjective: 'Coughing', plan: 'Rest' });
+          const tplId = tpl.json?.data?.id;
+          const mine = await call('GET', '/vet/note-templates', bookVet.token);
+          const theirs = await call('GET', '/vet/note-templates', lonelyVet.token);
+          const delOther = tplId ? await call('DELETE', `/vet/note-templates/${tplId}`, lonelyVet.token) : { status: 0 };
+          const delMine = tplId ? await call('DELETE', `/vet/note-templates/${tplId}`, bookVet.token) : { status: 0 };
+          const cn = got.json?.data?.clinicalNotes || {};
+          check(s1.status === 200 && s2.status === 200 && cn.vitals?.temperatureC === 39.4 && cn.plan === 'Rest, recheck in 5 days'
+            && Number(got.json?.data?.consultWeightKg) === 12.8 && wh.length === 1 && wh[0].w === 12.8 && wh[0].b === 5
+            && byOwner.status === 403 && (byOwner.json?.error?.code || byOwner.json?.code) === 'MD_CONSULT_NOTES_VET_ONLY'
+            && badTemp.status === 400
+            && tpl.status === 201 && (mine.json?.data || []).some((x) => x.id === tplId) && !(theirs.json?.data || []).some((x) => x.id === tplId)
+            && delOther.status === 404 && delMine.status === 200,
+            `VPR-130: save ${s1.status}/${s2.status}; notes ${JSON.stringify(cn).slice(0, 200)}; weight ${got.json?.data?.consultWeightKg}; history ${JSON.stringify(wh)}; owner edit ${byOwner.status} ${JSON.stringify(byOwner.json || {}).slice(0, 160)}; bad temperature ${badTemp.status}; template ${tpl.status}; mine ${(mine.json?.data || []).length} theirs-see ${(theirs.json?.data || []).some((x) => x.id === tplId)}; delete by other ${delOther.status}, by owner ${delMine.status}`);
+        }
         const again = await call('POST', '/consultations', victim.token, { veterinarianId: bookVet.id, animalType: 'Dog', symptomDescription: 'Coughing for two days', bookingId });
         check(again.status === 200 && idOf(again) === consultId, `the owner opening the same booking should get the same consultation: ${brief(again)}`);
         if (consultId) await works('booked vet updates the consultation naming the booked animal', 'PUT', `/consultations/${consultId}`, bookVet.token, { notes: 'ok', animalId: dog });

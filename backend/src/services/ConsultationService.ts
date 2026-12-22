@@ -46,6 +46,10 @@ export class ConsultationService {
                c.group_id as "groupId",
                c.symptom_description as "symptomDescription", c.status, c.scheduled_at as "scheduledAt",
                c.started_at as "startedAt", c.completed_at as "completedAt", c.diagnosis, c.prescription, c.notes, c.duration,
+               c.clinical_notes as "clinicalNotes",
+               -- VPR-130: the weight and body condition the vet took in this consultation live in weight_history
+               (SELECT wh.weight FROM weight_history wh WHERE wh.source = 'medical_record' AND wh.source_id = c.id ORDER BY wh.recorded_at DESC LIMIT 1) as "consultWeightKg",
+               (SELECT wh.body_condition_score FROM weight_history wh WHERE wh.source = 'medical_record' AND wh.source_id = c.id ORDER BY wh.recorded_at DESC LIMIT 1) as "consultBodyCondition",
                c.created_at as "createdAt", c.updated_at as "updatedAt",
                -- When the appointment is about a whole group, the room needs to know which one and how big it is.
                ag.name as "groupName", ag.group_type as "groupType", ag.species as "groupSpecies",
@@ -77,7 +81,14 @@ export class ConsultationService {
         prescription: updates.prescription,
         notes: (updates as any).notes,
         animal_id: (updates as any).animalId,
-        duration: updates.duration
+        duration: updates.duration,
+        // VPR-130: S, O (vitals) and P; weight and body condition are kept in weight_history instead
+        clinical_notes: (updates as any).clinicalNotes === undefined ? undefined : JSON.stringify({
+          subjective: (updates as any).clinicalNotes.subjective || null,
+          objective: (updates as any).clinicalNotes.objective || null,
+          plan: (updates as any).clinicalNotes.plan || null,
+          vitals: (updates as any).clinicalNotes.vitals || {},
+        }),
       };
 
       const fields = Object.entries(validUpdates)
@@ -96,7 +107,7 @@ export class ConsultationService {
         RETURNING id, user_id as "userId", veterinarian_id as "veterinarianId", animal_id as "animalId",
                   animal_type as "animalType", symptom_description as "symptomDescription", status,
                   scheduled_at as "scheduledAt", started_at as "startedAt", completed_at as "completedAt",
-                  diagnosis, prescription, notes, duration,
+                  diagnosis, prescription, notes, duration, clinical_notes as "clinicalNotes",
                   created_at as "createdAt", updated_at as "updatedAt"
       `;
 

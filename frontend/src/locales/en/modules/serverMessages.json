@@ -930,6 +930,8 @@
     "HSP_TYPE_UNKNOWN": "Choose the kind of practice from the list. If yours is not there, choose \"Other\".",
     "HSP_TYPE_DOC_UNKNOWN": "One of the documents is not a kind a practice can upload. Pick the documents from the list.",
     "HSP_TYPE_LABEL": "Give the practice type a name.",
-    "HSP_TYPE_NOT_FOUND": "That practice type is not in the list any more. Refresh the page."
+    "HSP_TYPE_NOT_FOUND": "That practice type is not in the list any more. Refresh the page.",
+    "MD_CONSULT_NOTES_VET_ONLY": "Only the vet of this consultation writes its diagnosis and notes. If something in them looks wrong, tell the vet in the chat.",
+    "MD_NOTE_TEMPLATE_NOT_FOUND": "We could not find that note template among yours. It may already be deleted; your list shows the ones you have."
   }
 }

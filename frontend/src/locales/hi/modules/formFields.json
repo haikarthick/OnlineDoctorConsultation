@@ -640,6 +640,14 @@
     "batchExpiry": "बैच की एक्सपायरी तारीख",
     "drugClass": "वर्ग",
     "highestPriority": "इंसानों के लिए सबसे ज़रूरी",
-    "visitId": "क्लिनिक मुलाकात"
+    "visitId": "क्लिनिक मुलाकात",
+    "subjective": "मालिक क्या बताते हैं",
+    "objective": "जाँच",
+    "plan": "योजना",
+    "vitals": "जीवन संकेत",
+    "temperatureC": "तापमान (°C)",
+    "mucousMembranes": "श्लेष्मा झिल्ली",
+    "weightKg": "वज़न (किलो)",
+    "assessment": "आकलन"
   }
 }
