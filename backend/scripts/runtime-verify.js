@@ -4593,10 +4593,14 @@ async function http(method, url, body, token, extra) {
         }
         journey('A4 legitimate: owner books own animal, booked vet writes a record and opens the consultation');
         await works('booked vet writes a medical record', 'POST', '/medical-records', bookVet.token, rec(dog));
+        // VPR-131: a farm visit that was booked stays a farm visit once the consultation opens
+        sql(`UPDATE ${S}.bookings SET booking_type = 'farm_visit' WHERE id = '${bookingId}'`);
         const consult = await works('booked vet opens the consultation from the booking', 'POST', '/consultations', bookVet.token, { veterinarianId: bookVet.id, animalType: 'Dog', symptomDescription: 'Coughing for two days', bookingId, animalId: dog, petOwnerId: victim.id });
         const consultId = idOf(consult);
         const cRow = consultId ? rows(`SELECT user_id, animal_id FROM ${S}.consultations WHERE id = '${consultId}'`)[0] : null;
         check(cRow && cRow.user_id === victim.id && cRow.animal_id === dog, `the consultation from the booking should belong to the owner and the dog: ${JSON.stringify(cRow)}`);
+        const kindRow = consultId ? rows(`SELECT consultation_type AS kind FROM ${S}.consultations WHERE id = '${consultId}'`)[0] : null;
+        check(kindRow && kindRow.kind === 'farm_visit', `VPR-131: the consultation from a farm-visit booking should be a farm visit: ${JSON.stringify(kindRow)}`);
         const again = await call('POST', '/consultations', victim.token, { veterinarianId: bookVet.id, animalType: 'Dog', symptomDescription: 'Coughing for two days', bookingId });
         check(again.status === 200 && idOf(again) === consultId, `the owner opening the same booking should get the same consultation: ${brief(again)}`);
         if (consultId) await works('booked vet updates the consultation naming the booked animal', 'PUT', `/consultations/${consultId}`, bookVet.token, { notes: 'ok', animalId: dog });
@@ -9449,6 +9453,28 @@ async function http(method, url, body, token, extra) {
                 check(kind.kind === 'deworming' && plan.status === 201 && made.length === 4 && gaps.every((g) => g === 14) && note === 'NOTIF_DEWORM_DUE_TITLE'
                     && given.status === 200 && after.length === 4 && after.filter((d) => d.n === 2).length === 1 && unique && onCard?.kind === 'deworming',
                   `VPR-097: plan kind ${kind.kind}; assign ${brief(plan)}; doses ${made.length} gaps ${JSON.stringify(gaps)}; reminder ${note}; record dose 1 ${brief(rec)} / ${brief(given)}; doses after ${after.length} (dose 2 x${after.filter((d) => d.n === 2).length}); one-dose key ${unique}; card kind ${onCard?.kind}`);
+              }
+              // VPR-135: the plans an Indian practice missed are there (lumpy skin, ET, pox, swine fever, theileriosis, the chicken
+              // plans); a chicken's list shows the chicken plans, and a Gumboro plan runs two doses 12 days apart in the water
+              {
+                const added = rows(`SELECT id::text AS id, route, is_active AS on FROM ${S}.vaccine_protocols WHERE id::text LIKE 'a9000000-0000-0000-0000-0000000e%'`);
+                const forHens = await http('GET', `${apiBase}/vaccine-protocols?species=Chicken`, null, farmer.token);
+                const henPlans = listOf(forHens).map((x) => x.id);
+                const lsdForCow = listOf(await http('GET', `${apiBase}/vaccine-protocols?species=Cattle`, null, farmer.token)).some((x) => x.id === 'a9000000-0000-0000-0000-0000000e0001');
+                const born = rows(`SELECT (app_today() - 3)::text AS d`)[0]?.d;
+                const hen = await http('POST', `${apiBase}/animals`, { name: `Hen${stamp}`, species: 'Chicken', gender: 'female', dateOfBirth: born }, farmer.token);
+                const henId = hen.json?.data?.id || hen.json?.data?.animal?.id;
+                const IBD = 'a9000000-0000-0000-0000-0000000e0011';
+                const plan = henId ? await http('POST', `${apiBase}/animals/${henId}/vaccine-assignments`, { protocolId: IBD }, farmer.token) : { status: 0 };
+                const doses = henId ? rows(`SELECT dose_number AS n, due_date::text AS due FROM ${S}.vaccine_schedule WHERE animal_id = '${henId}' AND protocol_id = '${IBD}' ORDER BY dose_number`) : [];
+                const firstAt = doses[0] ? Math.round((new Date(doses[0].due) - new Date(born)) / 86400000) : null;
+                const gap = doses[1] ? Math.round((new Date(doses[1].due) - new Date(doses[0].due)) / 86400000) : null;
+                check(added.length === 12 && added.every((r) => r.on)
+                  && ['a9000000-0000-0000-0000-0000000e0007', 'a9000000-0000-0000-0000-0000000e0010', 'a9000000-0000-0000-0000-0000000e0011'].every((id) => henPlans.includes(id))
+                  && !henPlans.includes('a9000000-0000-0000-0000-0000000e0001') && lsdForCow
+                  && added.some((r) => r.route === 'ocular') && added.some((r) => r.route === 'wing_web')
+                  && [200, 201].includes(plan.status) && doses.length === 2 && firstAt === 14 && gap === 12,
+                  `VPR-135: added ${added.length} (all on ${added.every((r) => r.on)}); hen plans ${henPlans.length} ${brief(forHens)}; LSD for cattle ${lsdForCow}; hen ${brief(hen)}; plan ${brief(plan)}; doses ${JSON.stringify(doses)} first at day ${firstAt}, gap ${gap}`);
               }
               // VPR-021 / 150 / 151 / 158: one practice types list decides address and documents; a solo vet is verified on the council
               // document alone; the admin list shows every practice with its plan and documents; the approval screen shows the council

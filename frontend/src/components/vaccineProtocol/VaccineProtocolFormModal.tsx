@@ -1,5 +1,5 @@
 import React from 'react'
-import { Protocol, SPECIES_OPTIONS, ROUTE_OPTIONS } from './vaccineProtocolShared'
+import { Protocol, SPECIES_OPTIONS, ROUTE_OPTIONS, routeLabel } from './vaccineProtocolShared'
 
 interface VaccineProtocolFormModalProps {
   editProtocol: Protocol | null
@@ -101,7 +101,7 @@ const VaccineProtocolFormModal: React.FC<VaccineProtocolFormModalProps> = ({
             <div className="module-form-group">
               <label className="module-label">{t('vaccineProtocol.form.route')}</label>
               <select className="module-input" value={formData.route || 'intramuscular'} onChange={e => setFormData(p => ({ ...p, route: e.target.value }))}>
-                {ROUTE_OPTIONS.map(r => <option key={r} value={r}>{r}</option>)}
+                {ROUTE_OPTIONS.map(r => <option key={r} value={r}>{routeLabel(r)}</option>)}
               </select>
             </div>
             <div className="module-form-group">

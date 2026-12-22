@@ -30,7 +30,9 @@ const TimelineTab: React.FC<Props> = ({ t, selectedAnimal, timeline, fmtDate }) 
               <div className={`mr-timeline-dot ${typeClass}`}>{typeIcon}</div>
               <div className="si-48ce4ea4">
                 <div className="si-2a170661">
-                  <strong className="si-0a803082">{item.title}</strong>
+                  <strong className="si-0a803082">{item.type === 'consultation' && item.metadata?.consultationType
+                    ? t(`medicalRecords.timelineTab.consultKind.${item.metadata.consultationType}`, { defaultValue: item.title })
+                    : item.title}</strong>
                   <span className="text-muted si-6af9d82f">{fmtDate(item.date)}</span>
                 </div>
                 {item.description && <p className="si-ada3b9d6">{item.description}</p>}

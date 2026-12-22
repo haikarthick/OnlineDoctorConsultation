@@ -20,6 +20,15 @@ export const CONSULTATION_FINISHED_MESSAGE =
 export const DOCTOR_CHOICE_MESSAGE =
   "Only the animal's owner or farm team can choose another doctor for it, so nothing was created. Ask the owner to book that doctor.";
 
+/** VPR-131: the booking's kind decides the consultation's kind; no booking is a video consultation, as before. */
+export function consultationTypeOf(bookingType?: string | null): string {
+  switch (bookingType) {
+    case 'video_call': return 'video';
+    case 'in_person': case 'phone': case 'chat': case 'farm_visit': case 'herd_consultation': return bookingType;
+    default: return 'video';
+  }
+}
+
 export class ConsultationController {
   /**
    * A booking-linked consultation needs a completed payment while payments are on; while they are off only a failed
@@ -57,9 +66,9 @@ export class ConsultationController {
       // H15: a booking opens a consultation only for the two people on it, and an animal typed into the request must be one
       // the caller can already work with. Checked BEFORE the dedup below, which returns an existing consultation.
       const isAdmin = req.userRole === 'admin';
-      let booked: { animal_id: string | null; group_id: string | null; pet_owner_id: string; veterinarian_id: string; status: string; updated_at?: string | Date } | null = null;
+      let booked: { animal_id: string | null; group_id: string | null; pet_owner_id: string; veterinarian_id: string; status: string; updated_at?: string | Date; booking_type?: string | null } | null = null;
       if (bookingId) {
-        const b = await database.query('SELECT animal_id, group_id, pet_owner_id, veterinarian_id, status, updated_at FROM bookings WHERE id = $1', [bookingId]);
+        const b = await database.query('SELECT animal_id, group_id, pet_owner_id, veterinarian_id, status, updated_at, booking_type FROM bookings WHERE id = $1', [bookingId]);
         const row = b.rows[0];
         if (!isAdmin && (!row || (row.pet_owner_id !== req.userId && row.veterinarian_id !== req.userId))) {
           throw new ForbiddenError('We could not find that appointment among yours, so no consultation was opened. Open it from your appointments list.', 'CONSULT_APPT_NOT_FOUND');
@@ -210,7 +219,9 @@ export class ConsultationController {
       const consultation = await ConsultationService.createConsultation(
         patientId,
         vetId,
-        { animalType, symptomDescription, scheduledAt, animalId: subjectAnimalId, groupId, bookingId, createdBy: req.userId }
+        { animalType, symptomDescription, scheduledAt, animalId: subjectAnimalId, groupId, bookingId, createdBy: req.userId,
+          // VPR-131: the consultation is the kind of visit that was booked (a farm visit stays a farm visit in the history)
+          consultationType: consultationTypeOf(booked?.booking_type) }
       );
 
       // Link the booking to this consultation

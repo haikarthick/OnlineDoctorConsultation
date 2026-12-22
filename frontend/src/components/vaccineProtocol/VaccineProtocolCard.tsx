@@ -1,5 +1,5 @@
 import React from 'react'
-import { Protocol, getStatusBadge, getCategoryDisplay, getIntervalLabel } from './vaccineProtocolShared'
+import { Protocol, getStatusBadge, getCategoryDisplay, getIntervalLabel, routeLabel } from './vaccineProtocolShared'
 
 interface VaccineProtocolCardProps {
   protocol: Protocol
@@ -38,7 +38,7 @@ const VaccineProtocolCard: React.FC<VaccineProtocolCardProps> = ({ protocol: p, 
     </div>
     <div className="vpa-card-meta">
       <span className="vpa-meta-item">🔄 {getIntervalLabel(p.boosterIntervalDays, t)}</span>
-      <span className="vpa-meta-item">💉 {p.route}</span>
+      <span className="vpa-meta-item">💉 {routeLabel(p.route)}</span>
       {p.country && <span className="vpa-meta-item">🌍 {p.country}</span>}
       {p.regulatoryBody && <span className="vpa-meta-item">📋 {p.regulatoryBody}</span>}
     </div>

@@ -149,7 +149,15 @@
       "selectSubtitle": "Choose a pet from the dropdown above to view its complete medical timeline",
       "emptyTitle": "No medical history",
       "emptySubtitle": "Medical events will appear here as records are created",
-      "by": "By:"
+      "by": "By:",
+      "consultKind": {
+        "video": "Video consultation",
+        "chat": "Chat consultation",
+        "phone": "Phone consultation",
+        "in_person": "Clinic visit",
+        "farm_visit": "Farm visit",
+        "herd_consultation": "Herd consultation"
+      }
     },
     "hospitalVisitsTab": {
       "selectPet": "Select a pet",

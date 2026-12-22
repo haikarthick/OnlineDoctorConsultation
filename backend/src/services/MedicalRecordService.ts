@@ -989,7 +989,7 @@ class MedicalRecordService {
                 id: r.id, type: 'consultation', title: `Consultation: ${r.consultation_type || 'General'}`,
                 description: r.diagnosis || r.symptom_description || '',
                 date: r.date, status: r.status, createdByName: r.createdByName,
-                metadata: { startedAt: r.started_at, completedAt: r.completed_at }
+                metadata: { startedAt: r.started_at, completedAt: r.completed_at, consultationType: r.consultation_type || null }
               });
               break;
             case 'allergy':

@@ -9,11 +9,11 @@ export class ConsultationService {
     try {
       const consultationId = uuidv4();
       const query = `
-        INSERT INTO consultations (id, user_id, veterinarian_id, animal_id, animal_type, symptom_description, status, scheduled_at, booking_id, group_id, created_by, created_at, updated_at)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW(), NOW())
+        INSERT INTO consultations (id, user_id, veterinarian_id, animal_id, animal_type, symptom_description, status, scheduled_at, booking_id, group_id, created_by, consultation_type, created_at, updated_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NOW(), NOW())
         RETURNING id, user_id as "userId", veterinarian_id as "veterinarianId", animal_id as "animalId", group_id as "groupId",
                   animal_type as "animalType", symptom_description as "symptomDescription", status,
-                  scheduled_at as "scheduledAt", booking_id as "bookingId",
+                  scheduled_at as "scheduledAt", booking_id as "bookingId", consultation_type as "consultationType",
                   created_at as "createdAt", updated_at as "updatedAt"
       `;
 
@@ -28,7 +28,8 @@ export class ConsultationService {
         data.scheduledAt || new Date(),
         data.bookingId || null,
         data.groupId || null,
-        data.createdBy || null
+        data.createdBy || null,
+        data.consultationType || 'video'
       ]);
 
       logger.info('Consultation created', { consultationId, userId, veterinarianId, animalId: data.animalId });
