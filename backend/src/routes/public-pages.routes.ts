@@ -4,6 +4,7 @@ import { authMiddleware, roleMiddleware, validateBody } from '../middleware/auth
 import { requireClinicOwner, requireStandaloneOnly } from '../middleware/clinicDesk';
 import { asyncHandler } from '../utils/errorHandler';
 import PublicPagesService, { isPublicPagesEnabled } from '../services/PublicPagesService';
+import CertificateCheckService from '../services/CertificateCheckService';
 
 /**
  * Public vet and clinic pages (VPR-121..129, migration 129). The three /public routes need no account and show only what
@@ -18,6 +19,13 @@ async function publicOn(_req: Request, res: Response, next: NextFunction): Promi
   res.status(404).json({ success: false, code: 'PUB_PAGE_NOT_FOUND', message: 'There is no public page at this address. It may have been switched off.' });
 }
 const slugOk = (s: string) => /^[a-z0-9-]{3,100}$/.test(s);
+
+// The certificate check (GR-14): number + check code, no account. Not behind the public-pages switch: a buyer or a border post
+// must be able to check a certificate even where vet pages are off. Never cached: a revocation shows at once.
+router.get('/public/certificates/:number/check', asyncHandler(async (req: Request, res: Response) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ success: true, data: await CertificateCheckService.check(req.params.number, String(req.query.code || '')) });
+}));
 
 router.get('/public/vets/:slug', publicOn, asyncHandler(async (req: Request, res: Response) => {
   if (!slugOk(req.params.slug)) { res.status(404).json({ success: false, code: 'PUB_PAGE_NOT_FOUND', message: 'There is no public page at this address. It may have been switched off.' }); return; }

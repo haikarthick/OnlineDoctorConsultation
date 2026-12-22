@@ -8,6 +8,10 @@ export const publicPagesApi = {
   async getPublicClinic(slug: string) {
     return (await sharedClient.get(`/public/clinics/${encodeURIComponent(slug)}`)).data
   },
+  /** the public certificate check (GR-14): number and check code, no account */
+  async checkCertificate(number: string, code: string) {
+    return (await sharedClient.get(`/public/certificates/${encodeURIComponent(number)}/check`, { params: { code } })).data
+  },
   async getVetDirectory(params: { city?: string; species?: string } = {}) {
     return (await sharedClient.get('/public/vets', { params })).data
   },

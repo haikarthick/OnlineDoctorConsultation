@@ -50,6 +50,16 @@
 :where(.pp-root) .pp-small { font-size: 0.85rem; }
 :where(.pp-root) .pp-footnote { text-align: center; padding: 0 8px 24px; }
 :where(.pp-root) .pp-problem { text-align: center; display: flex; flex-direction: column; gap: 10px; align-items: center; }
+/* the certificate check (GR-14): a blocked answer is not the visitor's mistake, so only revoked reads in danger colours */
+:where(.pp-root) .pp-verify-form { display: flex; flex-direction: column; gap: 4px; margin-top: 12px; }
+:where(.pp-root) .pp-verify-form .module-btn { align-self: flex-start; min-height: var(--tap-min); }
+:where(.pp-root) .pp-note { margin: 0; }
+:where(.pp-root) .pp-verify-state { font-size: 1.25rem; font-weight: 700; margin: 0 0 12px; }
+:where(.pp-root) .pp-verify-result.is-valid { border-color: var(--success); }
+:where(.pp-root) .pp-verify-result.is-valid .pp-verify-state { color: var(--success); }
+:where(.pp-root) .pp-verify-result.is-revoked { border-color: var(--danger); }
+:where(.pp-root) .pp-verify-result.is-revoked .pp-verify-state { color: var(--danger); }
+:where(.pp-root) .pp-verify-result.is-expired .pp-verify-state { color: var(--gray-700); }
 @media (max-width: 480px) {
   :where(.pp-root) .pp-hero { flex-direction: column; }
   :where(.pp-root) .pp-facts { grid-template-columns: 1fr; gap: 2px; }

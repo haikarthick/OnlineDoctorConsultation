@@ -13,7 +13,13 @@
     },
     "factual": "This page shows the details the vet or clinic gave, and the registration waytovet checked. It is not an advertisement or a ranking.",
     "days": {
-      "mon": "Mon", "tue": "Tue", "wed": "Wed", "thu": "Thu", "fri": "Fri", "sat": "Sat", "sun": "Sun"
+      "mon": "Mon",
+      "tue": "Tue",
+      "wed": "Wed",
+      "thu": "Thu",
+      "fri": "Fri",
+      "sat": "Sat",
+      "sun": "Sun"
     },
     "vet": {
       "registered": "Registered with {{council}}, number {{number}}",
@@ -114,6 +120,25 @@
       "visitAt": "Visit at {{clinic}}",
       "reviewingClinic": "You are reviewing the clinic",
       "noneVisits": "No clinic visit is waiting for a review."
+    },
+    "verify": {
+      "title": "Check a vet certificate",
+      "hint": "Type the certificate number and the check code printed on it, or scan its QR. You see whether it is real and still valid; nothing private about the family.",
+      "number": "Certificate number",
+      "code": "Check code",
+      "check": "Check",
+      "checking": "Checking…",
+      "failed": "The check could not be done just now. Try again in a minute.",
+      "kind": "Certificate",
+      "practice": "Practice",
+      "animalId": "Animal ID",
+      "vetClosed": "A vet who no longer uses waytovet",
+      "privacy": "This check shows only what proves the certificate. The family's details, findings and notes are never shown here.",
+      "state": {
+        "valid": "Valid certificate",
+        "revoked": "This certificate was withdrawn by the vet",
+        "expired": "This certificate has expired"
+      }
     }
   }
 }

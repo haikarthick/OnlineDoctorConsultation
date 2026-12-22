@@ -537,7 +537,11 @@
     "draft": "प्रारूप",
     "revoked": "रद्द",
     "active": "प्रमाणित",
-    "expired": "समाप्त"
+    "expired": "समाप्त",
+    "generated": "बनाया गया",
+    "checkHint": "इस प्रमाणपत्र की जाँच यहाँ करें",
+    "checkCode": "जाँच कोड",
+    "checkQrAlt": "इस प्रमाणपत्र की जाँच का QR कोड"
   },
   "certificates": {
     "title": "स्वास्थ्य प्रमाण पत्र",

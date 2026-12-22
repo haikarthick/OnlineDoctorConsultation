@@ -10,6 +10,8 @@ export interface VaccinationEntry {
 export interface CertificatePrintData {
   id: string
   certificateNumber: string
+  /** the random check code printed with the check link (GR-14) */
+  verifyCode?: string | null
   certificateType: string
   status: 'draft' | 'active' | 'revoked' | 'expired'
   examinationDate?: string

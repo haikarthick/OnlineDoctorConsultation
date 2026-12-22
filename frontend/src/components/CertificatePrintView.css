@@ -364,6 +364,28 @@
   white-space: nowrap;
 }
 
+/* the public check (GR-14): QR + link + code, small, under the footer */
+.cert-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+.cert-check-qr {
+  width: 22mm;
+  height: 22mm;
+  flex: none;
+}
+.cert-check-text {
+  font-size: 7.5pt;
+  color: #4a5568;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.cert-check-url {
+  font-family: 'Courier New', monospace;
+}
+
 /* ── Print media ── */
 /* When printing directly from browser (Ctrl+P on a page that happens to have
    the modal open), hide everything except the certificate document. */

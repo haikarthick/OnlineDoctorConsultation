@@ -212,7 +212,7 @@ Build only pages with **real, unique data behind them**.
 | GR-11 | **Vet public profile** `/vet/<slug>` (vet opts in, D2) | qualification, **registration number verified**, languages, species treated, districts, fees, rating and reviews, "Book" button | `Person` with `jobTitle` and `worksFor` (clinic); `AggregateRating` only from real reviews |
 | GR-12 | **Clinic/hospital page** `/clinic/<slug>` (extends `/network/:id`) | address, map, hours, services, vets, reviews | `VeterinaryCare` (schema.org) |
 | GR-13 | **Directory pages** `/vets/<state>/<district>/<species>` and `/buy/<species>/<district>` | **only when at least N real vets or listings exist** (rule like EN-04's "≥ 3 farms"); otherwise no page | `ItemList` |
-| GR-14 | **Certificate check** `/verify/<code>` (G11) | confirms a vet certificate or vaccination passport is real, without private details | none needed |
+| GR-14 | **Certificate check** `/verify/<code>` (G11) | confirms a vet certificate or vaccination passport is real, without private details. **Vet certificates built 2026-12-22** (`/verify/<number>?c=<check code>`, migration 136, `backend/src/services/CertificateCheckService.ts`, QR on the print); the vaccination passport check is not built yet | none needed |
 
 **Vet profiles (D2, owner 2026-12-10): public**, as free advertising for the vet. Every vet profile is public by default with
 professional details only (name, qualification, verified registration number, languages, species, districts, fees, rating). The

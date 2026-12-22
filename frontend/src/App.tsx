@@ -119,6 +119,7 @@ const PublicMarketplace = lazy(() => import('./pages/PublicMarketplace'))
 const PublicVetPage = lazy(() => import('./pages/public/PublicVetPage'))
 const PublicClinicPage = lazy(() => import('./pages/public/PublicClinicPage'))
 const VetDirectory = lazy(() => import('./pages/public/VetDirectory'))
+const VerifyCertificate = lazy(() => import('./pages/public/VerifyCertificate'))
 const Sustainability = lazy(() => import('./pages/Sustainability'))
 const WellnessPortal = lazy(() => import('./pages/WellnessPortal'))
 const GeospatialAnalytics = lazy(() => import('./pages/GeospatialAnalytics'))
@@ -298,6 +299,8 @@ function AppRoutes() {
       <Route path="/vet/:slug" element={<PublicVetPage />} />
       <Route path="/clinic/:slug" element={<PublicClinicPage />} />
       <Route path="/vets" element={<VetDirectory />} />
+      <Route path="/verify" element={<VerifyCertificate />} />
+      <Route path="/verify/:number" element={<VerifyCertificate />} />
       <Route path="/policies/:docType" element={<PolicyPage />} />
       <Route path="/b/:code" element={<PublicBatch />} />
       <Route path="/network/:id" element={<NetworkPublicProfile />} />

@@ -429,6 +429,8 @@ class CertificateService {
     return {
       id: r.id,
       certificateNumber: r.certificate_number,
+      // the check code for the public certificate check (GR-14); only those who may open the certificate see it
+      verifyCode: r.verify_code || null,
       certificateType: r.certificate_type,
       status: r.status,
       veterinarianId: r.veterinarian_id,

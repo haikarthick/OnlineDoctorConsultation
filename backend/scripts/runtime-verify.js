@@ -432,7 +432,7 @@ async function http(method, url, body, token, extra) {
   }
   let json = null;
   try { json = await res.json(); } catch { /* non-JSON */ }
-  return { status: res.status, json };
+  return { status: res.status, json, headers: Object.fromEntries(res.headers.entries()) };
 }
 
 // ── Main ──────────────────────────────────────────────────────────────────
@@ -9368,6 +9368,34 @@ async function http(method, url, body, token, extra) {
                   seenCodes[st] = r.status === 403 && r.json?.error?.code === code ? 'ok' : brief(r);
                 }
                 check(Object.values(seenCodes).every(x => x === 'ok'), `VPR-236: sign-in refusals: ${JSON.stringify(seenCodes)}`);
+              }
+              // VPR-172 (GR-14): anyone holding a certificate checks it by number AND printed check code, no account; only what proves it
+              {
+                const pet = rows(`SELECT id FROM ${S}.animals WHERE owner_id = '${petOwner.id}' LIMIT 1`)[0]?.id || null;
+                const num = `VPR172-${stamp}`;
+                sql(`INSERT INTO ${S}.vet_certificates (certificate_number, certificate_type, status, veterinarian_id, pet_owner_id, animal_id, issued_at, valid_until, clinical_findings, diagnosis, notes)
+                     VALUES ('${num}', 'health_certificate', 'active', '${otherVet.id}', '${petOwner.id}', ${pet ? `'${pet}'` : 'NULL'}, NOW(), CURRENT_DATE + 30, 'SecretFinding172', 'SecretDiagnosis172', 'SecretNote172')`);
+                const code = rows(`SELECT verify_code FROM ${S}.vet_certificates WHERE certificate_number = '${num}'`)[0]?.verify_code || '';
+                const owner = rows(`SELECT first_name, last_name, phone, email FROM ${S}.users WHERE id = '${petOwner.id}'`)[0] || {};
+                const chk = (n, c) => http('GET', `${apiBase}/public/certificates/${encodeURIComponent(n)}/check?code=${encodeURIComponent(c)}`, null, null);
+                const ok = await chk(num, code);
+                const lower = await chk(num, code.toLowerCase());
+                const wrongCode = await chk(num, code === 'ABCDEF0123' ? 'ABCDEF0124' : 'ABCDEF0123');
+                const noNumber = await chk(`NOPE-${stamp}`, code);
+                const badShape = await chk(num, 'x');
+                const body = JSON.stringify(ok.json || {});
+                const leaks = ['SecretFinding172', 'SecretDiagnosis172', 'SecretNote172', owner.phone, owner.email, owner.last_name].filter((x) => x && body.includes(String(x)));
+                sql(`UPDATE ${S}.vet_certificates SET status = 'revoked', revocation_reason = 'journey' WHERE certificate_number = '${num}'`);
+                const revoked = await chk(num, code);
+                sql(`UPDATE ${S}.vet_certificates SET status = 'active', valid_until = CURRENT_DATE - 1 WHERE certificate_number = '${num}'`);
+                const lapsed = await chk(num, code);
+                sql(`UPDATE ${S}.vet_certificates SET status = 'draft' WHERE certificate_number = '${num}'`);
+                const draft = await chk(num, code);
+                const same = [wrongCode, noNumber, badShape, draft].every((r) => r.status === 404 && r.json?.error?.code === 'PUB_CERT_NOT_FOUND');
+                check(/^[0-9A-F]{10}$/.test(code) && ok.status === 200 && ok.json?.data?.state === 'valid' && ok.json?.data?.type === 'health_certificate' && lower.status === 200
+                    && leaks.length === 0 && same && revoked.json?.data?.state === 'revoked' && lapsed.json?.data?.state === 'expired'
+                    && (ok.headers?.['cache-control'] || '').includes('no-store'),
+                  `VPR-172: code ${code ? 'set' : 'missing'}; check ${brief(ok)} state ${ok.json?.data?.state}; lower-case code ${lower.status}; leaks ${JSON.stringify(leaks)}; wrong code / unknown number / bad shape / draft ${[wrongCode, noNumber, badShape, draft].map((r) => r.status).join('/')} same answer ${same}; revoked ${revoked.json?.data?.state}; lapsed ${lapsed.json?.data?.state}; cache ${ok.headers?.['cache-control']}`);
               }
               // VPR-222 / VPR-223 / VPR-224 / VPR-225: admin view as and act as - reason + own password, one live session, read-only view, hard denials, stamped writes, append-only log
               {

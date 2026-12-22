@@ -554,3 +554,17 @@ test.describe('Auto-Discovered - /vets', () => {
   })
 })
 
+test.describe('Auto-Discovered - /verify', () => {
+  test('should load /verify without crash', async ({ browser }) => {
+    const context = await browser.newContext()
+    const page = await context.newPage()
+    await loginAs(page, 'admin')
+    await page.goto('/verify')
+    await page.waitForLoadState('domcontentloaded')
+    await expect(page).not.toHaveURL(/\/login/)
+    const content = await page.textContent('body')
+    expect(content!.length).toBeGreaterThan(0)
+    await context.close()
+  })
+})
+

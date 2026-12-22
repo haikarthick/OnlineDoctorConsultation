@@ -537,7 +537,11 @@
     "draft": "DRAFT",
     "revoked": "REVOKED",
     "active": "CERTIFIED",
-    "expired": "EXPIRED"
+    "expired": "EXPIRED",
+    "generated": "Generated",
+    "checkHint": "Check this certificate at",
+    "checkCode": "Check code",
+    "checkQrAlt": "QR code to check this certificate"
   },
   "certificates": {
     "title": "Health Certificates",

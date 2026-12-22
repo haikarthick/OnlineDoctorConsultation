@@ -921,6 +921,7 @@
     "NOTIF_CLINIC_CLOSED_TITLE": "The clinic closed",
     "NOTIF_CLINIC_CLOSED_BODY": "{{clinic}} was closed by its owner, so your access to it is paused. Your own account and records are unchanged.",
     "NOTIF_CLINIC_REOPENED_TITLE": "The clinic is open again",
-    "NOTIF_CLINIC_REOPENED_BODY": "{{clinic}} is open again, and your place on its team is back."
+    "NOTIF_CLINIC_REOPENED_BODY": "{{clinic}} is open again, and your place on its team is back.",
+    "PUB_CERT_NOT_FOUND": "No certificate matches this number and check code. Check both against the paper, or ask the vet who signed it."
   }
 }
