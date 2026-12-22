@@ -9409,7 +9409,7 @@ async function http(method, url, body, token, extra) {
                 check(badPw.status === 400 && badPw.json?.error?.code === 'ADM_ACCESS_PASSWORD' && shortWhy.status === 400 && shortWhy.json?.error?.code === 'ADM_ACCESS_REASON' && onAdmin.status === 400 && onOtherAdmin.status >= 400 && notAdmin.status === 403,
                   `VPR-222/224: bad password ${brief(badPw)}, short reason ${brief(shortWhy)}, own account ${brief(onAdmin)}, another admin ${brief(onOtherAdmin)}, by a non-admin ${brief(notAdmin)}`);
 
-                const mine0 = JSON.stringify((await http('GET', `${apiBase}/animals?limit=200`, null, target.token)).json?.data?.items?.map(a => a.id) || []);
+                const mine0 = JSON.stringify((await http('GET', `${apiBase}/animals?limit=200`, null, target.token)).json?.data?.animals?.map(a => a.id) || []);
                 // view as: read-only
                 const v = await start(target.id, 'view');
                 const vTok = v.json?.data?.token;
@@ -9432,9 +9432,9 @@ async function http(method, url, body, token, extra) {
                 const second = await start(target.id, 'act');
                 const vEnd = await http('POST', `${apiBase}/access/end`, {}, vTok);
                 const vAfter = await http('GET', `${apiBase}/animals?limit=1`, null, vTok);
-                check(v.status === 200 && !!vTok && JSON.stringify(vRead.json?.data?.items?.map(a => a.id) || []) === mine0 && vWrite.status === 403 && vWrite.json?.error?.code === 'AU_VIEW_ONLY' && vAdmin.status === 403 && vWho.status === 200 && vWho.json?.data?.mode === 'view'
+                check(v.status === 200 && !!vTok && JSON.parse(mine0).length > 0 && JSON.stringify(vRead.json?.data?.animals?.map(a => a.id) || []) === mine0 && vWrite.status === 403 && vWrite.json?.error?.code === 'AU_VIEW_ONLY' && vAdmin.status === 403 && vWho.status === 200 && vWho.json?.data?.mode === 'view'
                     && second.status === 409 && second.json?.error?.code === 'ADM_ACCESS_OPEN' && vEnd.status === 200 && vAfter.status === 401 && vAfter.json?.error?.code === 'AU_ACCESS_ENDED',
-                  `VPR-223: view as: start ${brief(v)}, same list as the person ${JSON.stringify(vRead.json?.data?.items?.map(a => a.id) || []) === mine0}, write ${brief(vWrite)}, admin route ${brief(vAdmin)}, who ${brief(vWho)}, second session ${brief(second)}, end ${brief(vEnd)}, after end ${brief(vAfter)}`);
+                  `VPR-223: view as: start ${brief(v)}, same list as the person ${JSON.stringify(vRead.json?.data?.animals?.map(a => a.id) || []) === mine0}, write ${brief(vWrite)}, admin route ${brief(vAdmin)}, who ${brief(vWho)}, second session ${brief(second)}, end ${brief(vEnd)}, after end ${brief(vAfter)}`);
 
                 // act as: works as the person, stamped, with hard denials, the person is told
                 const a = await start(target.id, 'act');
