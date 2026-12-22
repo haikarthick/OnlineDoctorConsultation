@@ -102,6 +102,14 @@ const FinanceReports: React.FC<FinanceReportsProps> = () => {
             {tile(t('financeAdmin.netRevenue'), formatCurrency(data.revenue.netPlatformRevenue), data.revenue.netPlatformRevenue >= 0 ? '#15803d' : '#dc2626', t('financeAdmin.netRevenueHint'))}
           </div>
 
+          {data.subscriptionRevenue && <>
+            <h2 className="si-229a75d2">Clinic plans</h2>
+            <div className="si-2f255410">
+              {tile('Plan payments recorded', formatCurrency(data.subscriptionRevenue.collected), '#15803d', `${data.subscriptionRevenue.payments} payments from ${data.subscriptionRevenue.clinics} clinics`)}
+              {tile('Plans running now', String(data.subscriptionRevenue.plansRunning), '#6d28d9', 'Paid and trial plans that have not ended. Desk visit receipts are the clinics\' own money and are not counted here.')}
+            </div>
+          </>}
+
           <h2 className="si-229a75d2">{t('financeAdmin.pharmacyRevenueTitle')}</h2>
           <div className="si-2f255410">
             {tile(t('financeAdmin.pharmacyCollected'), formatCurrency(data.pharmacyRevenue.collected), '#15803d', t('financeAdmin.paidCount', { count: data.pharmacyRevenue.dispensedCount }))}

@@ -222,7 +222,9 @@ const RECORD_SELECT = `
   COALESCE(ou.unique_id, '') as "ownerUniqueId",
   COALESCE(a.name, '') as "animalName",
   COALESCE(a.unique_id, '') as "animalUniqueId",
-  COALESCE(vu.first_name || ' ' || vu.last_name, '') as "veterinarianName"
+  COALESCE(vu.first_name || ' ' || vu.last_name, '') as "veterinarianName",
+  -- the practice the record is stamped with (VPR-161 admin view; the two-layer rule)
+  mr.practice_id as "practiceId", (SELECT ph.name FROM vet_hospitals ph WHERE ph.id = mr.practice_id) as "practiceName"
 `;
 
 const RECORD_FROM = `

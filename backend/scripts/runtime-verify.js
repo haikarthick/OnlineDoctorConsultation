@@ -9089,6 +9089,14 @@ async function http(method, url, body, token, extra) {
             const pl2 = (await http('GET', P, null, ownerVet.token)).json?.data; const rev = (await http('GET', `${apiBase}/admin/clinic-subscriptions`, null, admin.token)).json?.data?.revenue;
             check(askPlan.status === 201 && askedList?.clinics?.find(c => c.id === H)?.requestedCycle === 'annually' && pays.status === 201 && pl2?.status === 'active' && !pl2.requested && new Date(pl2.endsAt).getTime() > Date.now() + 360 * 86400000 && rev?.month >= 9990,
               `VPR-112/152/155: asked ${brief(askPlan)}, paid ${brief(pays)}, plan ${JSON.stringify(pl2).slice(0, 200)}, revenue ${JSON.stringify(rev)}`);
+            // VPR-155: the admin finance overview counts the plan payment (desk receipts stay out of payments: checked 2026-12-21)
+            {
+              const day = rows(`SELECT app_today()::text AS d`)[0]?.d;
+              const fin = await http('GET', `${apiBase}/admin/reports/finance/overview?from=${day}&to=${day}`, null, admin.token);
+              const sr = fin.json?.data?.subscriptionRevenue;
+              check(fin.status === 200 && Number(sr?.collected) >= 9990 && sr?.clinics >= 1 && sr?.plansRunning >= 1,
+                `VPR-155: finance overview ${brief(fin)} plans ${JSON.stringify(sr)}`);
+            }
             // the admin changes a price and nothing else moves; the clinic sees the new price
             const before = rows(`SELECT is_published, sort_order FROM ${S}.network_subscription_plans WHERE id = '${clinicPlan}'`)[0];
             const reprice = (v) => http('PUT', `${apiBase}/admin/network-subscription-plans/${clinicPlan}`, { price_monthly: v }, admin.token);
@@ -9891,6 +9899,20 @@ async function http(method, url, body, token, extra) {
               check(dayFig.status === 200 && Number(dayFig.json?.data?.summary?.visits) >= 2 && Number(dayFig.json?.data?.summary?.billed) >= 250
                     && expRows.status === 200 && expList.some((r) => /Grooming and bath/.test(String(r.items))),
                 `VPR-177: day figures ${JSON.stringify(dayFig.json?.data?.summary || dayFig.status)}; export ${expRows.status} with the grooming line ${expList.some((r) => /Grooming and bath/.test(String(r.items)))}`);
+              // VPR-161: the admin's Medical records show clinic visit records of every practice and the practice each record is stamped with
+              {
+                const goatName = rows(`SELECT name FROM ${S}.animals WHERE id = '${npA}'`)[0]?.name || '';
+                const adminVisits = await http('GET', `${apiBase}/admin/clinic-visits?search=${encodeURIComponent(goatName)}&limit=50`, null, admin.token);
+                const vlist = adminVisits.json?.data?.visits || [];
+                const byVet = await http('GET', `${apiBase}/admin/clinic-visits`, null, ownerVet.token);
+                const stamped = rows(`SELECT id FROM ${S}.medical_records WHERE practice_id = '${H}' ORDER BY created_at DESC LIMIT 1`)[0]?.id;
+                const recs = stamped ? await http('GET', `${apiBase}/medical-records?limit=100&search=${encodeURIComponent(rows(`SELECT record_number AS n FROM ${S}.medical_records WHERE id = '${stamped}'`)[0]?.n || '')}`, null, admin.token) : { status: 0 };
+                const rec = (recs.json?.data?.records || []).find((r) => r.id === stamped);
+                const clinicName = rows(`SELECT name FROM ${S}.vet_hospitals WHERE id = '${H}'`)[0]?.name;
+                check(adminVisits.status === 200 && vlist.length >= 2 && vlist.every((v) => v.practiceName === clinicName) && vlist.some((v) => /Grooming and bath/.test(String(v.items)))
+                    && byVet.status === 403 && (!stamped || (rec && rec.practiceName === clinicName)),
+                  `VPR-161: admin clinic visits ${brief(adminVisits)} ${vlist.length} for the goat, clinic named ${vlist.every((v) => v.practiceName === clinicName)}; a vet on the admin list ${byVet.status}; stamped record ${stamped ? (rec ? rec.practiceName : 'not listed') : 'none written'}`);
+              }
             }
 
             // VPR-024 / 116 / 117: where a vet works, a leaver's appointments, closing and opening a clinic

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSettings } from '../../context/SettingsContext'
+import AdminClinicVisitsTab from '../../components/admin/AdminClinicVisitsTab'
 import apiService from '../../services/api'
 import '../../styles/modules.css'
 
@@ -26,7 +27,7 @@ const SEVERITY_COLORS: Record<string, string> = {
 const MedicalRecordManagement: React.FC<MedicalRecordManagementProps> = ({ onNavigate: _onNavigate }) => {
   const { t } = useTranslation()
   const { formatDate, formatDateTime } = useSettings()
-  const [activeTab, setActiveTab] = useState<'records' | 'audit' | 'stats'>('records')
+  const [activeTab, setActiveTab] = useState<'records' | 'audit' | 'stats' | 'visits'>('records')
   const [loading, setLoading] = useState(true)
   const [records, setRecords] = useState<any[]>([])
   const [recordsTotal, setRecordsTotal] = useState(0)
@@ -99,7 +100,7 @@ const MedicalRecordManagement: React.FC<MedicalRecordManagementProps> = ({ onNav
     return '#6b7280'
   }
 
-  const tabBtn = (tab: 'records' | 'audit' | 'stats', label: string) => (
+  const tabBtn = (tab: 'records' | 'audit' | 'stats' | 'visits', label: string) => (
     <button
       onClick={() => setActiveTab(tab)}
       style={{
@@ -124,7 +125,7 @@ const MedicalRecordManagement: React.FC<MedicalRecordManagementProps> = ({ onNav
           <button className="btn btn-outline" onClick={() => {
             if (activeTab === 'records') loadRecords()
             else if (activeTab === 'audit') loadAuditLogs()
-            else loadStats()
+            else if (activeTab === 'stats') loadStats()
           }}>🔄 {t('medicalRecordManagement.refresh')}</button>
         </div>
       </div>
@@ -134,7 +135,10 @@ const MedicalRecordManagement: React.FC<MedicalRecordManagementProps> = ({ onNav
         {tabBtn('records', `📄 ${t('medicalRecordManagement.allRecords')} (${recordsTotal})`)}
         {tabBtn('audit', '📜 ' + t('medicalRecordManagement.auditTrail'))}
         {tabBtn('stats', '📊 ' + t('medicalRecordManagement.statistics'))}
+        {tabBtn('visits', '🏥 Clinic visits')}
       </div>
+
+      {activeTab === 'visits' && <AdminClinicVisitsTab />}
 
       {/* ═══ RECORDS TAB ═══════════════════════════════════ */}
       {activeTab === 'records' && (
@@ -194,7 +198,10 @@ const MedicalRecordManagement: React.FC<MedicalRecordManagementProps> = ({ onNav
                             {rec.ownerName || '-'}
                             {rec.ownerUniqueId && <div className="si-95a3275e">{rec.ownerUniqueId}</div>}
                           </td>
-                          <td>{rec.veterinarianName || '-'}</td>
+                          <td>
+                            {rec.veterinarianName || '-'}
+                            {rec.practiceName && <div className="si-323dcf2c">{rec.practiceName}</div>}
+                          </td>
                           <td>
                             {rec.severity && (
                               <span style={{ padding: '2px 8px', borderRadius: 12, fontSize: 11, fontWeight: 600,

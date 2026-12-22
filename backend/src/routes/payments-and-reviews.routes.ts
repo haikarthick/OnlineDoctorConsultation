@@ -154,7 +154,7 @@ router.get('/admin/reports/finance/overview', authMiddleware, roleMiddleware(['a
   if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) {
     return res.status(400).json({ success: false, error: 'from/to must be YYYY-MM-DD' });
   }
-  const [payments, pharmacyPayments, earnings, wallets, tds, health] = await Promise.all([
+  const [payments, pharmacyPayments, earnings, wallets, tds, health, subs] = await Promise.all([
     database.query(
       `SELECT
          COALESCE(SUM(amount) FILTER (WHERE status IN ('completed', 'partially_refunded', 'refunded', 'transferred')), 0) as gmv,
@@ -203,9 +203,18 @@ router.get('/admin/reports/finance/overview', authMiddleware, roleMiddleware(['a
          COUNT(*) FILTER (WHERE status IN ('created', 'pending')) as open_holds
        FROM payments WHERE payment_source = 'consultation'`
     ),
+    // VPR-155: clinic plan payments the admin recorded (VPR-112). Desk visit receipts are the clinic's own money and never count here.
+    database.query(
+      `SELECT COALESCE(SUM(amount), 0) AS collected, COUNT(*) AS payments,
+              COUNT(DISTINCT hospital_id) AS clinics,
+              (SELECT COUNT(*) FROM clinic_subscriptions WHERE status IN ('active', 'trial') AND (ends_at IS NULL OR ends_at > NOW())) AS running
+         FROM clinic_subscription_payments
+        WHERE recorded_at >= $1::date AND recorded_at < ($2::date + INTERVAL '1 day')`,
+      [from, to]
+    ),
   ]);
   const p = payments.rows[0]; const pp = pharmacyPayments.rows[0]; const e = earnings.rows[0]; const w = wallets.rows[0];
-  const t = tds.rows[0]; const h = health.rows[0];
+  const t = tds.rows[0]; const h = health.rows[0]; const sb = subs.rows[0];
   res.json({
     success: true,
     data: {
@@ -215,6 +224,10 @@ router.get('/admin/reports/finance/overview', authMiddleware, roleMiddleware(['a
         refundsOut: parseFloat(p.refunds_out), processingCharges: parseFloat(p.processing_charges),
         gatewayFees: parseFloat(p.gateway_fees), paidCount: parseInt(p.paid_count, 10),
         netPlatformRevenue: Math.round((parseFloat(p.commission_earned) + parseFloat(p.processing_charges) - parseFloat(p.gateway_fees)) * 100) / 100,
+      },
+      subscriptionRevenue: {
+        collected: parseFloat(sb.collected), payments: parseInt(sb.payments, 10),
+        clinics: parseInt(sb.clinics, 10), plansRunning: parseInt(sb.running, 10),
       },
       pharmacyRevenue: {
         collected: parseFloat(pp.collected), pendingAmount: parseFloat(pp.pending_amount),

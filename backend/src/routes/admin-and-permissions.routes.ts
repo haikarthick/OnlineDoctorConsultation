@@ -1,3 +1,4 @@
+import ClinicVisitService from '../services/ClinicVisitService';
 import { Router, Request, Response } from 'express';
 import DeskLookupService from '../services/DeskLookupService';
 import { authMiddleware, roleMiddleware, validateBody, AuthRequest } from '../middleware/auth';
@@ -31,6 +32,11 @@ router.get('/dashboard/corporate', authMiddleware, roleMiddleware(['corporate_ad
 router.get('/admin/withdrawal/summary', authMiddleware, roleMiddleware(['admin']), asyncHandler(async (_req: Request, res: Response) => { res.json({ success: true, data: await WithdrawalService.adminCounts() }); }));
 router.get('/admin/dashboard', authMiddleware, roleMiddleware(['admin']), asyncHandler((req: Request, res: Response) => AdminController.getDashboardStats(req, res)));
 router.get('/admin/users', authMiddleware, roleMiddleware(['admin']), asyncHandler((req: Request, res: Response) => AdminController.listUsers(req, res)));
+// VPR-161: clinic visit records of every practice, for the admin's Medical records screen (read-only)
+router.get('/admin/clinic-visits', authMiddleware, roleMiddleware(['admin']), asyncHandler(async (req: Request, res: Response) => {
+  const { search, limit, offset } = req.query as Record<string, string>;
+  res.json({ success: true, data: await ClinicVisitService.adminList({ search, limit: Number(limit), offset: Number(offset) }) });
+}));
 router.get('/admin/users/pending', authMiddleware, roleMiddleware(['admin']), asyncHandler((req: Request, res: Response) => AdminController.listPendingUsers(req, res)));
 router.put('/admin/users/:id/role', authMiddleware, roleMiddleware(['admin']), validateBody(changeUserRoleSchema), asyncHandler((req: Request, res: Response) => AdminController.changeUserRole(req, res)));
 router.post('/admin/users/:id/approve', authMiddleware, roleMiddleware(['admin']), asyncHandler((req: Request, res: Response) => AdminController.approveUser(req, res)));

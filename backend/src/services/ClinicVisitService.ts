@@ -254,6 +254,23 @@ class ClinicVisitService {
          ${FROM} WHERE v.hospital_id = $1 AND v.visit_date BETWEEN $2::date AND $3::date ORDER BY v.receipt_no`, [hospitalId, from, to]);
     return r.rows;
   }
+  /** Admin, Medical records (VPR-161): clinic visit records across every practice, newest first. Read-only; admin only. */
+  async adminList(input: { search?: string; limit?: number; offset?: number }): Promise<{ visits: any[]; total: number }> {
+    const limit = Math.min(Math.max(Number(input.limit) || 50, 1), 200);
+    const offset = Math.max(Number(input.offset) || 0, 0);
+    const q = String(input.search || '').trim().slice(0, 100);
+    const where = q ? `WHERE (a.name ILIKE $1 OR h.name ILIKE $1 OR concat_ws(' ', o.first_name, o.last_name) ILIKE $1 OR a.unique_id ILIKE $1)` : '';
+    const args: any[] = q ? [`%${q}%`] : [];
+    const [rows, count] = await Promise.all([
+      database.query(
+        `SELECT ${ROW}, h.name AS "practiceName", concat_ws(' ', w.first_name, w.last_name) AS "writtenBy",
+                (SELECT string_agg(l.description, '; ' ORDER BY l.position) FROM clinic_visit_lines l WHERE l.visit_id = v.id) AS items
+           ${FROM} JOIN vet_hospitals h ON h.id = v.hospital_id LEFT JOIN users w ON w.id = v.created_by
+           ${where} ORDER BY v.created_at DESC LIMIT $${args.length + 1} OFFSET $${args.length + 2}`, [...args, limit, offset]),
+      database.query(`SELECT COUNT(*)::int AS n ${FROM} JOIN vet_hospitals h ON h.id = v.hospital_id ${where}`, args),
+    ]);
+    return { visits: rows.rows, total: count.rows[0]?.n || 0 };
+  }
 }
 
 export default new ClinicVisitService();

@@ -197,6 +197,12 @@ export const medicalRecordsApi = {
     return response.data
   },
 
+  /** Admin, Medical records, Clinic visits (VPR-161) */
+  async adminListClinicVisits(params?: { search?: string; limit?: number; offset?: number }) {
+    const response = await sharedClient.get('/admin/clinic-visits', { params })
+    return response.data?.data
+  },
+
   async listMedicalRecords(params?: { limit?: number; offset?: number; animalId?: string; groupId?: string; recordType?: string; status?: string; severity?: string; search?: string }) {
     const response = await sharedClient.get('/medical-records', { params })
     return response.data
