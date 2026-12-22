@@ -173,9 +173,9 @@ export class AuditService {
 
       // Daily event counts (last 14 days)
       const dailyTrend = await database.query(
-        `SELECT DATE(created_at) as date, COUNT(*) as count
+        `SELECT app_date(created_at) as date, COUNT(*) as count
          FROM audit_logs WHERE created_at > NOW() - INTERVAL '14 days'
-         GROUP BY DATE(created_at) ORDER BY date`
+         GROUP BY app_date(created_at) ORDER BY date`
       );
 
       // Active sessions count
