@@ -95,7 +95,28 @@
     "animalQrAlt": "QR code of animal ID {{number}}",
     "vaccinesDue": "Vaccines due",
     "vaccineDueLine": "{{name}}: {{date}}",
-    "remindBroughtBy": "They agree to an SMS reminder the day before the next visit"
+    "remindBroughtBy": "They agree to an SMS reminder the day before the next visit",
+    "round": {
+      "title": "Village round or camp",
+      "none": "No village round or camp is open.",
+      "start": "Start a village round or camp",
+      "end": "End round",
+      "past": "Earlier rounds",
+      "roundAt": "Round at {{village}}",
+      "campAt": "Camp at {{village}}",
+      "sums": "{{households}} households · billed {{billed}} · collected {{collected}}",
+      "kind": "Kind",
+      "kindRound": "Village round (house to house)",
+      "kindCamp": "Vaccination camp (animals brought to one place)",
+      "village": "Village or place",
+      "chargeLabel": "Visit charge per household",
+      "chargeHint": "Added as the first line of each receipt; you can change or remove it. Start the round before you leave: it needs signal once.",
+      "notes": "Notes",
+      "visitCharge": "Visit charge",
+      "onRound": "This receipt is for the round at {{village}}.",
+      "onCamp": "This receipt is for the camp at {{village}}.",
+      "flockHint": "For a flock, write the number of birds as the quantity."
+    }
   },
   "reportable": {
     "title": "{{disease}} must be reported",

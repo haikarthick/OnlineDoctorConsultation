@@ -11,6 +11,7 @@ import ReceiptView from './ReceiptView'
 import type { Receipt, VisitRow } from './visitTypes'
 import { useFarmOutbox } from '../../hooks/useFarmOutbox'
 import { FarmOutboxBanner } from '../farmRecords/FarmOutboxBanner'
+import ClinicRoundBar, { type OpenRound } from './ClinicRoundBar'
 import '../clinicDesk/clinicDesk.css'
 import './clinicVisits.css'
 
@@ -45,6 +46,8 @@ const ClinicMoneyTab: React.FC<Props> = ({ hospitalId, registered, clinical, sub
   useEffect(() => { load() }, [load])
   // VPR-139: receipts written here without signal wait on this phone and go by themselves when it is back
   const [note, setNote] = useState('')
+  const [round, setRound] = useState<OpenRound | null>(null)
+  const [roundsVersion, setRoundsVersion] = useState(0)
   const outbox = useFarmOutbox(() => { setNote(t('farmRecords.outbox.sent')); load() })
   const mine = outbox.items.filter(i => i.kind === 'clinicVisit' && (i.payload as { hospitalId?: string }).hospitalId === hospitalId)
 
@@ -78,6 +81,7 @@ const ClinicMoneyTab: React.FC<Props> = ({ hospitalId, registered, clinical, sub
       {historyOnly && <p className="cd-note">{t('clinicVisits.nowBranch')}</p>}
       {error && <p className="cd-note is-error" role="alert">{error}</p>}
       {note && <p className="cd-note" role="status">{note}</p>}
+      {!historyOnly && <ClinicRoundBar hospitalId={hospitalId} version={roundsVersion} onOpenRound={setRound} />}
       <FarmOutboxBanner items={mine} waiting={mine.filter(i => !i.error).length} onSendNow={() => { void outbox.flush() }} onDiscard={outbox.discard} onRetry={outbox.retry} />
 
       {view === 'day' && s && (
@@ -142,7 +146,8 @@ const ClinicMoneyTab: React.FC<Props> = ({ hospitalId, registered, clinical, sub
 
       {!historyOnly && (adding || subject) && (
         <ReceiptForm hospitalId={hospitalId} registered={registered} subject={subject} onClose={() => { setAdding(false); onSubjectDone() }}
-          onSaved={r => { setAdding(false); onSubjectDone(); setOpen(r); load() }}
+          round={round}
+          onSaved={r => { setAdding(false); onSubjectDone(); setOpen(r); load(); setRoundsVersion(n => n + 1) }}
           onQueued={() => { setAdding(false); onSubjectDone(); setNote(t('farmRecords.outbox.queued')) }} />
       )}
       {open && <ReceiptView receipt={open} onClose={() => setOpen(null)} onChanged={r => { setOpen(r); load() }} />}

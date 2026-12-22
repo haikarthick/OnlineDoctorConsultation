@@ -932,6 +932,10 @@
     "HSP_TYPE_LABEL": "Give the practice type a name.",
     "HSP_TYPE_NOT_FOUND": "That practice type is not in the list any more. Refresh the page.",
     "MD_CONSULT_NOTES_VET_ONLY": "Only the vet of this consultation writes its diagnosis and notes. If something in them looks wrong, tell the vet in the chat.",
-    "MD_NOTE_TEMPLATE_NOT_FOUND": "We could not find that note template among yours. It may already be deleted; your list shows the ones you have."
+    "MD_NOTE_TEMPLATE_NOT_FOUND": "We could not find that note template among yours. It may already be deleted; your list shows the ones you have.",
+    "DESK_ROUND_VILLAGE": "Write the village or place of the round. Nothing was saved.",
+    "DESK_ROUND_CHARGE": "The visit charge must be a number from 0 to 1,00,000. Nothing was saved.",
+    "DESK_ROUND_NOT_FOUND": "We could not find that round at this clinic. Open the Money tab again to see the rounds.",
+    "DESK_ROUND_CLOSED": "This round is already ended, so the receipt was not added to it. Save it without the round, or start a new round."
   }
 }

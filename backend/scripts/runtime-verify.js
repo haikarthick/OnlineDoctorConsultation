@@ -9960,6 +9960,31 @@ async function http(method, url, body, token, extra) {
                   && p1.status === 201 && p2.status === 200 && paid() === 150,
                   `VPR-139: first ${brief(first)}; again ${brief(second)} replayed ${second.json?.replayed}; receipts ${before}->${after}; payment ${p1.status}/${p2.status}; paid ${paid()}`);
               }
+              // VPR-138: a vaccination camp for smallholders with no farm: receipts per household tagged to it, the visit charge as
+              // the first line, a flock as one line with its bird count; the camp's sums; an ended camp takes no more receipts.
+              // VPR-139 too: a receipt kept on the phone keeps the day it was written (a week back at most, never ahead).
+              {
+                const camp = await http('POST', `${apiBase}/hospitals/${H}/rounds`, { kind: 'camp', village: 'Kallur', visitCharge: 50 }, ownerVet.token);
+                const noVillage = await http('POST', `${apiBase}/hospitals/${H}/rounds`, { kind: 'round', village: ' ' }, ownerVet.token);
+                const notTheirs = await http('POST', `${apiBase}/hospitals/${H}/rounds`, { kind: 'round', village: 'Elsewhere' }, otherVet.token);
+                const cId = camp.json?.data?.id;
+                const yesterday = rowsSp(`SELECT (app_today() - 1)::text AS d`)[0]?.d;
+                const monthAgo = rowsSp(`SELECT (app_today() - 30)::text AS d, app_today()::text AS t`)[0];
+                const lines = [{ kind: 'service', description: 'Visit charge', quantity: 1, unitPrice: 50, taxRate: 0 }, { kind: 'service', description: 'Ranikhet vaccine (flock)', quantity: 30, unitPrice: 5, taxRate: 0 }];
+                const r1 = await http('POST', `${apiBase}/hospitals/${H}/visits`, { animalId: npA, roundId: cId, lines, payment: { amount: 150, mode: 'cash' }, visitDate: yesterday }, ownerVet.token);
+                const r2 = await http('POST', `${apiBase}/hospitals/${H}/visits`, { animalId: npA, lines: [{ kind: 'service', description: 'Check', quantity: 1, unitPrice: 10, taxRate: 0 }], visitDate: monthAgo.d }, ownerVet.token);
+                const stored = rowsSp(`SELECT round_id::text AS r, visit_date::text AS d FROM clinic_visits WHERE id IN ('${r1.json?.data?.id}', '${r2.json?.data?.id}') ORDER BY receipt_no`);
+                const list = listOf(await http('GET', `${apiBase}/hospitals/${H}/rounds`, null, ownerVet.token));
+                const mine = list.find((x) => x.id === cId) || {};
+                const closed = cId ? await http('POST', `${apiBase}/hospitals/${H}/rounds/${cId}/close`, {}, ownerVet.token) : { status: 0 };
+                const late = await http('POST', `${apiBase}/hospitals/${H}/visits`, { animalId: npA, roundId: cId, lines }, ownerVet.token);
+                check(camp.status === 201 && noVillage.status === 400 && codeOf(noVillage) === 'DESK_ROUND_VILLAGE' && [403, 404].includes(notTheirs.status)
+                  && r1.status === 201 && r2.status === 201
+                  && stored[0]?.r === cId && stored[0]?.d === yesterday && stored[1]?.d === monthAgo.t
+                  && mine.households === 1 && mine.receipts === 1 && mine.billed === 200 && mine.collected === 150
+                  && closed.status === 200 && !!closed.json?.data?.closedAt && late.status === 409 && codeOf(late) === 'DESK_ROUND_CLOSED',
+                  `VPR-138: camp ${brief(camp)}; no village ${brief(noVillage)}; other vet ${notTheirs.status}; receipts ${brief(r1)} / ${brief(r2)}; stored ${JSON.stringify(stored)}; sums ${JSON.stringify(mine)}; close ${brief(closed)}; after close ${brief(late)}`);
+              }
               // VPR-177: the practice's own figures are its Money screen (day totals, dues, one export), not a second report builder
               const todayD = rowsSp(`SELECT app_today()::text AS d`)[0]?.d;
               const dayFig = await http('GET', `${apiBase}/hospitals/${H}/visits?date=${todayD}`, null, ownerVet.token);

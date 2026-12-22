@@ -10,23 +10,29 @@ import type { HospitalService } from '../../types'
 import { PAY_MODES, TAX_RATES, draftTotal, shelfLabel, type DraftLine, type Receipt } from './visitTypes'
 import type { StockItem } from '../clinicStock/stockTypes'
 import { newOutboxId } from '../../utils/farmOutbox'
+import { businessToday } from '../../utils/businessDate'
+import type { OpenRound } from './ClinicRoundBar'
 import { useFarmOutbox } from '../../hooks/useFarmOutbox'
 import './clinicVisits.css'
 
 export interface ReceiptFor { id: string; name?: string; species?: string; breed?: string; owner_first_name?: string; owner_last_name?: string; owner_phone?: string; queueEntryId?: string; bookingId?: string }
-interface Props { hospitalId: string; registered: boolean; subject: ReceiptFor | null; onClose: () => void; onSaved: (r: Receipt) => void; /** Kept on the phone to send when there is signal (VPR-139). */ onQueued?: () => void }
+interface Props { hospitalId: string; registered: boolean; subject: ReceiptFor | null; onClose: () => void; onSaved: (r: Receipt) => void; /** Kept on the phone to send when there is signal (VPR-139). */ onQueued?: () => void; /** The open village round or camp (VPR-138). */ round?: OpenRound | null }
 
 const emptyLine = (): DraftLine => ({ kind: 'service', description: '', quantity: '1', unitPrice: '', taxRate: '0' })
 
 /** A new receipt at the clinic's desk: tap the services, type the price, say what was paid. Nothing is lost when saving fails - the sheet stays open. */
-const ReceiptForm: React.FC<Props> = ({ hospitalId, registered, subject, onClose, onSaved, onQueued }) => {
+const ReceiptForm: React.FC<Props> = ({ hospitalId, registered, subject, onClose, onSaved, onQueued, round }) => {
   const { t } = useTranslation()
   const { formatCurrency } = useSettings()
   const [animal, setAnimal] = useState<ReceiptFor | null>(subject)
   const [services, setServices] = useState<HospitalService[]>([])
   const [shelf, setShelf] = useState<StockItem[]>([])
   const [prescribed, setPrescribed] = useState<StockItem[]>([])
-  const [lines, setLines] = useState<DraftLine[]>([emptyLine()])
+  const [lines, setLines] = useState<DraftLine[]>(() => (round && round.visitCharge > 0
+    ? [{ ...emptyLine(), description: t('clinicVisits.round.visitCharge'), unitPrice: String(round.visitCharge) }]
+    : [emptyLine()]))
+  // VPR-139: the day this receipt was written, kept if it waits on the phone overnight
+  const writtenOn = useRef(businessToday())
   const [discount, setDiscount] = useState('')
   const [paid, setPaid] = useState<string | null>(null)
   const [mode, setMode] = useState<string>('cash')
@@ -82,6 +88,7 @@ const ReceiptForm: React.FC<Props> = ({ hospitalId, registered, subject, onClose
     animalId: animal!.id, queueEntryId: animal!.queueEntryId, bookingId: animal!.bookingId,
     lines: lines.filter(l => l.description.trim()).map(l => ({ ...l, quantity: l.quantity || 1, unitPrice: l.unitPrice || 0 })),
     discount: discount || 0, payment: { amount: paidNow || 0, mode }, nextVisitDate: nextVisitDate || undefined, notes, broughtBy: by,
+    visitDate: writtenOn.current, ...(round ? { roundId: round.id } : {}),
   })
   const saveForLater = () => {
     if (!animal) return
@@ -92,6 +99,7 @@ const ReceiptForm: React.FC<Props> = ({ hospitalId, registered, subject, onClose
   return (
     <BottomSheet open title={t('clinicVisits.newReceipt')} onClose={busy ? () => {} : onClose}>
       <form className="record-sheet" onSubmit={submit} noValidate>
+        {round && <p className="cd-note" role="status">{t(round.kind === 'camp' ? 'clinicVisits.round.onCamp' : 'clinicVisits.round.onRound', { village: round.village })} {t('clinicVisits.round.flockHint')}</p>}
         <AnimalSearchPicker onSelect={setAnimal} selectedAnimal={animal} label={t('clinicVisits.whichAnimal')} hospitalId={hospitalId} />
         {services.length > 0 && (
           <div className="cv-chips">

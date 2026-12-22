@@ -5,6 +5,7 @@ import { asyncHandler } from '../utils/errorHandler';
 import { idempotentWrite } from '../utils/idempotentWrite';
 import ClinicPapersService from '../services/ClinicPapersService';
 import ClinicVisitService from '../services/ClinicVisitService';
+import ClinicRoundService from '../services/ClinicRoundService';
 
 /**
  * Receipts, dues and the day's money of a clinic outside a hospital network (docs/modules/vet-practice-ledger.md VPR-060..069, 107).
@@ -21,6 +22,16 @@ router.get('/hospitals/:hospitalId/visits', authMiddleware, requireStandaloneDes
 router.post('/hospitals/:hospitalId/visits', authMiddleware, requireStandaloneDesk, asyncHandler(async (req: Request, res: Response) => {
   const { data, replayed } = await idempotentWrite(req, uid(req), () => ClinicVisitService.create(req.params.hospitalId, uid(req), req.body));
   res.status(replayed ? 200 : 201).json({ success: true, data, ...(replayed && { replayed: true }) });
+}));
+// VPR-138: village rounds and vaccination camps (a label on the clinic's own receipts)
+router.get('/hospitals/:hospitalId/rounds', authMiddleware, requireStandaloneDesk, asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await ClinicRoundService.list(req.params.hospitalId) });
+}));
+router.post('/hospitals/:hospitalId/rounds', authMiddleware, requireStandaloneDesk, asyncHandler(async (req: Request, res: Response) => {
+  res.status(201).json({ success: true, data: await ClinicRoundService.start(req.params.hospitalId, uid(req), req.body) });
+}));
+router.post('/hospitals/:hospitalId/rounds/:roundId/close', authMiddleware, requireStandaloneDesk, asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await ClinicRoundService.close(req.params.hospitalId, req.params.roundId) });
 }));
 router.get('/hospitals/:hospitalId/visits/export', authMiddleware, requireStandaloneDesk, asyncHandler(async (req: Request, res: Response) => {
   res.json({ success: true, data: await ClinicVisitService.exportRows(req.params.hospitalId, req.query.from, req.query.to) });

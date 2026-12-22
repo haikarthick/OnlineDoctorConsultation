@@ -49,6 +49,11 @@ class ClinicVisitService {
     const queueEntryId = isId(input?.queueEntryId) ? input.queueEntryId : undefined;
     if (!animalId) refuse(400, 'DESK_VISIT_WHO', 'Choose the animal this receipt is for. Nothing was saved.');
     const subject = await assertHospitalSubject(hospitalId, { animalId, bookingId, queueEntryId });
+    // VPR-138: a receipt written on a village round or at a camp carries the round (this clinic's, still open)
+    const roundId = isId(input?.roundId) ? String(input.roundId) : null;
+    if (roundId) await (await import('./ClinicRoundService')).default.assertOpen(hospitalId, roundId);
+    // VPR-139: a receipt kept on the phone without signal keeps the day it was written (at most a week back, never ahead)
+    const writtenOn = isDay(input?.visitDate) ? input.visitDate : null;
 
     const raw: any[] = Array.isArray(input?.lines) ? input.lines.slice(0, 50) : [];
     const typed = raw.map(l => ({
@@ -76,12 +81,14 @@ class ClinicVisitService {
       const no = (await c.query(`UPDATE vet_hospitals SET receipt_counter = receipt_counter + 1 WHERE id = $1 RETURNING receipt_counter`, [hospitalId])).rows[0].receipt_counter;
       const v = await c.query(
         `INSERT INTO clinic_visits (hospital_id, owner_id, animal_id, booking_id, queue_entry_id, receipt_no, visit_date, subtotal, discount, tax, total, gstin, next_visit_date, notes,
-                                    brought_by_name, brought_by_phone, brought_by_relation, created_by, remind_brought_by)
-         VALUES ($1, $2, $3, $4, $5, $6, app_today(), $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18) RETURNING id`,
+                                    brought_by_name, brought_by_phone, brought_by_relation, created_by, remind_brought_by, round_id)
+         VALUES ($1, $2, $3, $4, $5, $6,
+                 CASE WHEN $20::date BETWEEN app_today() - 7 AND app_today() THEN $20::date ELSE app_today() END,
+                 $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19) RETURNING id`,
         [hospitalId, subject.ownerId, animalId, bookingId || null, queueEntryId || null, no, m.subtotal / 100, m.discount / 100, m.tax / 100, m.total / 100, h?.gstin || null, nextVisit,
           text(input?.notes, 500), text(by.name, 120), text(by.phone, 20), text(by.relation, 60), userId,
           // VPR-099: only with a number, and only when the person who brought the animal said yes at the desk
-          by.remind === true && !!text(by.phone, 20) && !!nextVisit]);
+          by.remind === true && !!text(by.phone, 20) && !!nextVisit, roundId, writtenOn]);
       const visitId = v.rows[0].id;
       for (let i = 0; i < m.lines.length; i++) {
         const l = m.lines[i];

@@ -298,6 +298,19 @@ export const hospitalApi = {
     const response = await sharedClient.post(`/hospitals/${hospitalId}/visits`, data, idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : undefined)
     return response.data
   },
+  /** VPR-138: the clinic's village rounds and vaccination camps. */
+  async listClinicRounds(hospitalId: string) {
+    const response = await sharedClient.get(`/hospitals/${hospitalId}/rounds`)
+    return response.data
+  },
+  async startClinicRound(hospitalId: string, data: { kind: string; village: string; roundDate?: string; visitCharge?: number; notes?: string }) {
+    const response = await sharedClient.post(`/hospitals/${hospitalId}/rounds`, data)
+    return response.data
+  },
+  async closeClinicRound(hospitalId: string, roundId: string) {
+    const response = await sharedClient.post(`/hospitals/${hospitalId}/rounds/${roundId}/close`, {})
+    return response.data
+  },
   async exportClinicReceipts(hospitalId: string, from: string, to: string) {
     const response = await sharedClient.get(`/hospitals/${hospitalId}/visits/export`, { params: { from, to } })
     return response.data
