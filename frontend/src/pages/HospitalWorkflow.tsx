@@ -30,6 +30,9 @@ import ReferralsList from '../components/hospitalWorkflow/ReferralsList'
 import NewReferralModal from '../components/hospitalWorkflow/NewReferralModal'
 
 import { userMessage } from '../utils/userMessage'
+import { useFarmOutbox } from '../hooks/useFarmOutbox'
+import { FarmOutboxBanner } from '../components/farmRecords/FarmOutboxBanner'
+import { businessToday } from '../utils/businessDate'
 import { EditFieldsSheet, textOrEmpty, type SheetField } from '../components/mobile/RowActions'
 import { PRIORITIES } from '../components/hospitalWorkflow/hospitalWorkflowShared'
 import { fieldText } from '../utils/recordForm'
@@ -107,6 +110,7 @@ export default function HospitalWorkflow() {
 
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
+  const [queueNote, setQueueNote] = useState('')
 
   // Derived: current hospital's network ID (for walk-in registration)
   const currentHospital = hospitals.find(h => h.id === hospitalId)
@@ -152,6 +156,9 @@ export default function HospitalWorkflow() {
       setLoadError(userMessage(err))
     }
   }, [hospitalId])
+  // Queue steps tapped without signal wait here and go when it returns (VPR-106); only this clinic's are shown.
+  const queueOutbox = useFarmOutbox(() => { setQueueNote(t('farmRecords.outbox.sent')); void loadQueue() })
+  const queueWaiting = queueOutbox.items.filter(i => i.kind === 'queueStatus' && (i.payload as { hospitalId?: string }).hospitalId === hospitalId)
 
   const loadWorkflow = useCallback(async () => {
     if (!hospitalId) return
@@ -322,10 +329,19 @@ export default function HospitalWorkflow() {
   }
 
   async function handleQueueStatus(id: string, status: string) {
+    setQueueNote('')
     try {
       await apiService.updateQueueStatus(id, status)
       loadQueue()
-    } catch (err) { setLoadError(userMessage(err)) }
+    } catch (err) {
+      // No answer at all (no signal): the step waits on this phone and the card moves on now (VPR-106).
+      if (!(err as { response?: unknown })?.response) {
+        const q = queue.find(x => x.id === id)
+        queueOutbox.add({ kind: 'queueStatus', payload: { hospitalId, queueId: id, status, day: businessToday() }, label: `${q?.animal_name || q?.owner_name || ''} - ${status.replace(/_/g, ' ')}` })
+        setQueue(prev => prev.map(x => (x.id === id ? { ...x, status } : x)))
+        setQueueNote(t('clinicDesk.queueSaved'))
+      } else setLoadError(userMessage(err))
+    }
   }
 
   async function handleCreateCase() {
@@ -340,7 +356,7 @@ export default function HospitalWorkflow() {
       setCaseForm({ chiefComplaint: '', priority: 'normal', animalId: '', ownerId: '' })
       setCaseAnimal(null)
       loadWorkflow()
-    } catch { /* empty */ }
+    } catch (err) { setLoadError(userMessage(err)) }
   }
 
   async function handleTransition() {
@@ -351,7 +367,7 @@ export default function HospitalWorkflow() {
       setTransNotes('')
       setSelectedCase(null)
       loadWorkflow()
-    } catch { /* empty */ }
+    } catch (err) { setLoadError(userMessage(err)) }
   }
 
   async function handleCreateReferral() {
@@ -379,7 +395,7 @@ export default function HospitalWorkflow() {
     try {
       await apiService.updateReferralStatus(id, status)
       loadReferrals()
-    } catch { /* empty */ }
+    } catch (err) { setLoadError(userMessage(err)) }
   }
 
   async function loadCaseDetail(id: string) {
@@ -396,7 +412,7 @@ export default function HospitalWorkflow() {
       } else {
         setCaseMedicalSummary(null)
       }
-    } catch { /* empty */ }
+    } catch (err) { setLoadError(userMessage(err)) }
   }
 
   if (loading && !hospitalId) {
@@ -483,7 +499,10 @@ export default function HospitalWorkflow() {
             </button>
           </div>
 
+          {queueNote && <div className="module-alert success" role="status">{queueNote}</div>}
+          <FarmOutboxBanner items={queueWaiting} waiting={queueWaiting.filter(i => !i.error).length} onSendNow={() => { void queueOutbox.flush() }} onDiscard={queueOutbox.discard} onRetry={queueOutbox.retry} />
           <QueueList
+            waitingIds={new Set(queueWaiting.filter(i => !i.error).map(i => String((i.payload as { queueId?: string }).queueId)))}
             queue={queue}
             queueStatusFilter={queueStatusFilter}
             t={t}

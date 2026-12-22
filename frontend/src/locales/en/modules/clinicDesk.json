@@ -69,6 +69,9 @@
     },
     "checkInSaved": "Saved on this phone: the check-in is sent when the signal is back.",
     "checkInWaiting": "Waiting to send",
-    "checkInStale": "This check-in was made on an earlier day, so it was not sent. Check the patient in again if they are here today."
+    "checkInStale": "This check-in was made on an earlier day, so it was not sent. Check the patient in again if they are here today.",
+    "queueSaved": "Saved on this phone. The step goes through by itself when there is signal again.",
+    "queueWaiting": "Waits for signal",
+    "queueStale": "This step was tapped on an earlier day, so it was not sent. Check the queue and tap it again if it is still needed."
   }
 }

@@ -31,6 +31,13 @@ export async function sendItem(item: OutboxItem): Promise<SendResult> {
       try { await apiService.checkInToQueue(hospitalId, body as any) }
       catch (err) { if (serverErrorCode(err) !== 'HOSP_ALREADY_QUEUED') throw err }
     }
+    else if (item.kind === 'queueStatus') {
+      // VPR-106: a queue step (exam, treatment, discharge, no-show) tapped without signal. Same day only; the server treats a
+      // step the row already has as done, so a replay never writes the discharge record twice.
+      const { queueId, status, day } = item.payload as { queueId: string; status: string; day: string }
+      if (day !== businessToday()) return { ok: false, reached: true, reason: i18n.t('clinicDesk.queueStale') }
+      await apiService.updateQueueStatus(queueId, status)
+    }
     else if (item.kind === 'treatment') {
       const { farmId, ...body } = item.payload as { farmId: string } & Record<string, unknown>
       await apiService.addSelfTreatment(farmId, { ...(body as any), id: item.id }) // id = the row id, so a replay makes no second row

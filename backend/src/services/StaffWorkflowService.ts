@@ -306,6 +306,9 @@ class StaffWorkflowService {
       [queueId]
     );
     const qe = queueEntry.rows[0];
+    // A step the row already has is done: a desk phone replaying a tap made without signal (VPR-106) never writes a second
+    // discharge record or moves the row back.
+    if (qe && qe.status === status) return qe;
 
     if (status === 'discharged' || status === 'no_show') {
       const result = await database.query(

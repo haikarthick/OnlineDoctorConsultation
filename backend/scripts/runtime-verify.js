@@ -10632,6 +10632,21 @@ async function http(method, url, body, token, extra) {
           }
         }
 
+        // VPR-106: a queue step tapped without signal is sent again when signal returns. The second send of the same step is
+        // done, not a second discharge record.
+        journey('VPR-106 a discharge sent twice by a desk phone that lost signal writes one visit record');
+        {
+          const qd = (await http('POST', `${apiBase}/animals`, { name: `VpryQ${stamp}`, species: 'Dog', gender: 'male' }, petOwner.token)).json?.data?.id;
+          const qid = uuid();
+          sql(`INSERT INTO appointment_queue (id, hospital_id, animal_id, owner_id, status, queue_number) VALUES ('${qid}', '${H}', '${qd}', '${petOwner.id}', 'in_examination', 1)`);
+          const d1 = await http('PATCH', `${apiBase}/queue/${qid}/status`, { status: 'discharged' }, ownerVet.token);
+          const d2 = await http('PATCH', `${apiBase}/queue/${qid}/status`, { status: 'discharged' }, ownerVet.token);
+          const recs = rows(`SELECT COUNT(*)::int AS n FROM ${S}.medical_records WHERE animal_id = '${qd}' AND record_type = 'follow_up'`)[0]?.n;
+          const qs = rows(`SELECT status FROM ${S}.appointment_queue WHERE id = '${qid}'`)[0]?.status;
+          check(d1.status === 200 && d2.status === 200 && recs === 1 && qs === 'discharged',
+            `VPR-106: discharge ${brief(d1)}, again ${brief(d2)}; visit records ${recs}; queue row ${qs}`);
+        }
+
         // VPR-183: a 5,000-patient practice. Run last in this phase, for a family of its own, so the extra rows touch no
         // other journey and no browser screen. Each desk answer must stay quick and bounded.
         journey('VPR-183 a 5,000-patient practice: the desk day, dues, a year export, a phone lookup and a family\'s receipts stay fast and bounded');

@@ -8,6 +8,8 @@ interface QueueListProps {
   formatDateTime: (date: any) => string
   onTriage: (q: any) => void
   onStatusChange: (id: string, status: string) => void
+  /** Queue rows whose last step was tapped without signal and still waits on this phone (VPR-106). */
+  waitingIds?: Set<string>
   clinical: boolean
   canTriage: boolean
   /** A clinic outside a network writes its receipt from here. */
@@ -20,7 +22,7 @@ interface QueueListProps {
   onFamilyNumbers?: (q: any) => void
 }
 
-export default function QueueList({ queue, queueStatusFilter, t, speciesLabel, formatDateTime, onTriage, onStatusChange, clinical, canTriage, onReceipt, onConsent, onOwnerDetails, onFamilyNumbers }: QueueListProps) {
+export default function QueueList({ queue, queueStatusFilter, t, speciesLabel, formatDateTime, onTriage, onStatusChange, waitingIds, clinical, canTriage, onReceipt, onConsent, onOwnerDetails, onFamilyNumbers }: QueueListProps) {
   let filtered = queue
   if (queueStatusFilter === 'emergency') {
     filtered = queue.filter(q => q.priority === 'emergency')
@@ -78,6 +80,7 @@ export default function QueueList({ queue, queueStatusFilter, t, speciesLabel, f
           </div>
           <span className={`hw-priority-badge pri-${q.priority}`}>{q.priority}</span>
           <span className="si-9e05cc79">{(q.status || '').replace(/_/g, ' ')}</span>
+          {waitingIds?.has(q.id) && <span className="hw-queue-waiting">{t('clinicDesk.queueWaiting')}</span>}
           <div className="si-9f48dfc6">
             {canTriage && q.status === 'waiting' && (
               <button onClick={() => onTriage(q)} className="si-ac0a504f">{t('hospitalWorkflow.triage')}</button>

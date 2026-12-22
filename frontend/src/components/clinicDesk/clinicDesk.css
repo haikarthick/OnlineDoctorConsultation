@@ -26,3 +26,5 @@
   .cd-row { flex-wrap: wrap; }
   .cd-row .cd-action { width: 100%; }
 }
+/* A queue step tapped without signal, still waiting on this phone (VPR-106) */
+.hw-queue-waiting { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #fffbeb; border: 1px solid #fcd34d; color: #92400e; }
