@@ -122,11 +122,7 @@ const GrantConsentModal: React.FC<GrantConsentModalProps> = ({
                 {p => (
                 <SearchSelect
                   fieldProps={p}
-                  placeholder={
-                    form.grantToType === 'doctor'   ? 'Search by name or email...' :
-                    form.grantToType === 'hospital' ? 'Search by hospital name or city...' :
-                    'Search by network name...'
-                  }
+                  placeholder={t(`patientConsent.modal.searchPlaceholder.${form.grantToType === 'doctor' ? 'doctor' : form.grantToType === 'hospital' ? 'hospital' : 'network'}`)}
                   value={form.grantToId}
                   displayValue={grantToLabel}
                   loadOnOpen={true}
@@ -138,7 +134,7 @@ const GrantConsentModal: React.FC<GrantConsentModalProps> = ({
                       return (res.data?.data || []).map((d: any) => ({
                         value: d.id,
                         label: d.name,
-                        sublabel: [d.email, d.specialization].filter(Boolean).join(' · '),
+                        sublabel: d.specialization || undefined,
                       }))
                     } else if (form.grantToType === 'hospital') {
                       const res = await apiService.get('/consent/search-hospitals', { params: { q } })

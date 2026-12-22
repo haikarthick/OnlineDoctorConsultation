@@ -3,23 +3,43 @@ import database from '../utils/database';
 import { asyncHandler } from '../utils/errorHandler';
 import { CodedError } from '../utils/errors';
 
-/**
- * The people who run the desk of a clinic outside any hospital network: its owner, its doctors, its receptionist, nurse and other staff.
- * Networks have their own desk and consent rules, so a hospital inside one never passes here.
- */
-export const requireStandaloneDesk = asyncHandler(async (req: Request, _res: Response, next: NextFunction) => {
+const MEMBER_SQL = `SELECT (h.is_network_branch IS TRUE OR h.branch_network_id IS NOT NULL
+          OR EXISTS (SELECT 1 FROM hospital_network_hospitals j WHERE j.hospital_id = h.id AND j.is_active = true)) AS branch
+     FROM vet_hospitals h
+    WHERE h.id = $1 AND h.is_active = true
+      AND (h.owner_id = $2
+        OR EXISTS (SELECT 1 FROM hospital_doctors d WHERE d.hospital_id = h.id AND d.doctor_id = $2 AND d.is_active = true AND (d.ends_at IS NULL OR d.ends_at > NOW()))
+        OR EXISTS (SELECT 1 FROM staff_positions s WHERE s.hospital_id = h.id AND s.user_id = $2 AND s.is_active = true))`;
+
+/** What a clinic that has since joined a hospital network may still do on its own clinic screens: read its history, and collect old dues. */
+const BRANCH_MAY = [
+  (m: string) => m === 'GET',
+  (m: string, p: string) => m === 'POST' && p === '/hospitals/:hospitalId/visits/:visitId/payments',
+  (m: string, p: string) => m === 'POST' && p === '/hospitals/:hospitalId/visits/dues/remind',
+];
+const NOW_BRANCH = 'This clinic is now part of a hospital network, so new visits, receipts, papers and stock changes are made on the network\'s desk and pharmacy. The clinic\'s earlier receipts, papers and stock stay here to read, and old dues can still be collected.';
+
+const deskGate = (keepsHistory: boolean) => asyncHandler(async (req: Request, _res: Response, next: NextFunction) => {
   const id = req.params.hospitalId;
-  const member = /^[0-9a-f-]{36}$/i.test(String(id)) && (await database.query(
-    `SELECT 1 FROM vet_hospitals h
-      WHERE h.id = $1 AND h.is_active = true AND h.is_network_branch IS NOT TRUE
-        AND NOT EXISTS (SELECT 1 FROM hospital_network_hospitals j WHERE j.hospital_id = h.id AND j.is_active = true)
-        AND (h.owner_id = $2
-          OR EXISTS (SELECT 1 FROM hospital_doctors d WHERE d.hospital_id = h.id AND d.doctor_id = $2 AND d.is_active = true AND (d.ends_at IS NULL OR d.ends_at > NOW()))
-          OR EXISTS (SELECT 1 FROM staff_positions s WHERE s.hospital_id = h.id AND s.user_id = $2 AND s.is_active = true))`,
-    [id, (req as any).userId])).rows.length > 0;
-  if (!member) throw new CodedError(403, 'HOSP_NOT_MEMBER', 'You are not a member of this hospital');
+  const row = /^[0-9a-f-]{36}$/i.test(String(id)) ? (await database.query(MEMBER_SQL, [id, (req as any).userId])).rows[0] : undefined;
+  if (!row) throw new CodedError(403, 'HOSP_NOT_MEMBER', 'You are not a member of this hospital');
+  if (row.branch) {
+    // VPR-115: a clinic that became a network branch keeps its own records; new desk work moves to the network's own rules
+    const path = String((req as any).route?.path || '');
+    if (!keepsHistory || !BRANCH_MAY.some(f => f(req.method, path))) throw new CodedError(403, 'DESK_NOW_BRANCH', NOW_BRANCH);
+  }
   next();
 });
+
+/**
+ * The people who run the desk of a clinic outside any hospital network: its owner, its doctors, its receptionist, nurse and other staff.
+ * Networks have their own desk and consent rules. A clinic that has since joined a network keeps reading its own history here and can
+ * still collect old dues; anything new is refused in words (VPR-115).
+ */
+export const requireStandaloneDesk = deskGate(true);
+
+/** The same people, for what only a clinic outside a network has at all (its plan): a network branch is refused in words. */
+export const requireStandaloneOnly = deskGate(false);
 
 /** After requireStandaloneDesk: only the person who owns the clinic (its plan is theirs to choose). */
 export const requireClinicOwner = asyncHandler(async (req: Request, _res: Response, next: NextFunction) => {

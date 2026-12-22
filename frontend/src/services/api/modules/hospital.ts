@@ -265,6 +265,12 @@ export const hospitalApi = {
     const response = await sharedClient.post(`/hospital-networks/${networkId}/register-walkin`, data)
     return response.data
   },
+  /** VPR-055: add who the owner is of an emergency animal the desk registered without one. */
+  async nameEmergencyOwner(hospitalId: string, ownerId: string, data: { name: string; phone?: string; email?: string }) {
+    const response = await sharedClient.put(`/hospitals/${hospitalId}/desk/emergency-owners/${ownerId}`, data)
+    return response.data
+  },
+
   async registerWalkInStandalone(hospitalId: string, data: {
     patientName: string; patientPhone?: string; patientEmail?: string; patientAddress?: string;
     animalName: string; animalSpecies: string; animalBreed?: string;
@@ -273,6 +279,7 @@ export const hospitalApi = {
     animalIsNeutered?: boolean | null; animalMedicalNotes?: string; animalAvatarUrl?: string;
     animalInsuranceProvider?: string; animalInsurancePolicyNumber?: string; animalInsuranceExpiry?: string;
     animalEarTagId?: string;
+    emergency?: boolean;
   }) {
     const response = await sharedClient.post(`/hospitals/${hospitalId}/register-walkin`, data)
     return response.data
@@ -356,6 +363,13 @@ export const hospitalApi = {
   async remindRecheck(recheckOf: string) {
     const response = await sharedClient.post('/vet/rechecks/remind', { recheckOf })
     return response.data
+  },
+  // VPR-049: other records of this patient's owner at the clinic, and asking the owner whether two are one animal
+  async getClinicTwins(hospitalId: string, animalId: string) {
+    return (await sharedClient.get(`/hospitals/${hospitalId}/past-patients/${animalId}/twins`)).data?.data || []
+  },
+  async proposeAnimalMerge(hospitalId: string, animalId: string, otherId: string, reason: string) {
+    return (await sharedClient.post(`/hospitals/${hospitalId}/merge-proposals`, { animalId, otherId, reason })).data
   },
   async getPastPatients(hospitalId: string, q: string, page: number, quietMonths?: number) {
     const response = await sharedClient.get(`/hospitals/${hospitalId}/past-patients`, { params: { q, page, quietMonths: quietMonths || undefined } })

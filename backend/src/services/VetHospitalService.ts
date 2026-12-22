@@ -547,7 +547,9 @@ export class VetHospitalService {
               (SELECT COUNT(*) FROM hospital_doctors WHERE hospital_id = h.id AND is_active = true) AS doctor_count,
               (SELECT COUNT(*) FROM hospital_departments WHERE hospital_id = h.id AND is_active = true) AS department_count,
               COALESCE(h.branch_network_id, hnm.network_id) AS branch_network_id,
-              (h.is_network_branch = true OR hnm.id IS NOT NULL) AS is_network_branch
+              (h.is_network_branch = true OR hnm.id IS NOT NULL) AS is_network_branch,
+              (EXISTS (SELECT 1 FROM clinic_visits cv WHERE cv.hospital_id = h.id) OR EXISTS (SELECT 1 FROM clinic_drug_register cr WHERE cr.hospital_id = h.id)
+                OR EXISTS (SELECT 1 FROM hospital_pharmacies hp WHERE hp.practice_id = h.id)) AS clinic_history
        FROM vet_hospitals h
        JOIN users u ON h.owner_id = u.id
        LEFT JOIN hospital_doctors hd ON hd.hospital_id = h.id AND hd.doctor_id = $1 AND hd.is_active = true
@@ -566,6 +568,7 @@ export class VetHospitalService {
       gstRegistered: !!r.gstin, // whether receipts may carry GST; the number itself stays with the owner
       clinical: r.owner_id === vetId || r.is_doctor === true || r.is_network_branch === true || r.is_staff_vet === true,
       nurse: r.hospital_role === 'nurse',
+      clinicHistory: r.clinic_history === true, // the clinic's own receipts, papers or stock exist: kept readable if it joins a network (VPR-115)
     }));
   }
 
@@ -1378,6 +1381,8 @@ export class VetHospitalService {
     animalIsNeutered?: boolean | null; animalMedicalNotes?: string; animalAvatarUrl?: string;
     animalInsuranceProvider?: string; animalInsurancePolicyNumber?: string; animalInsuranceExpiry?: string;
     animalEarTagId?: string;
+    /** Emergency, owner not reachable (VPR-055): the owner's name may be left out and added later at the desk. */
+    emergency?: boolean;
   }): Promise<{ ownerId: string; animalId: string }> {
     try {
       // Only a family this clinic's own desk registered is matched by what is typed (VPR-002, 003).
@@ -1390,8 +1395,10 @@ export class VetHospitalService {
         const placeholderPassword = crypto.randomBytes(32).toString('hex');
         const placeholderEmailSuffix = crypto.randomBytes(8).toString('hex');
         const passwordHash = await bcrypt.hash(placeholderPassword, 10);
-        const nameParts = data.patientName.trim().split(/\s+/);
-        const firstName = nameParts[0] || 'Walk-In';
+        const nameParts = (data.patientName || '').trim().split(/\s+/).filter(Boolean);
+        // an emergency owner nobody could name yet is stored without a name; every screen says "owner not known yet"
+        const unknown = !!data.emergency && nameParts.length === 0 && !data.patientPhone && !data.patientEmail;
+        const firstName = nameParts[0] || (unknown ? '' : 'Walk-In');
         const lastName = nameParts.slice(1).join(' ');
         const placeholderEmail = data.patientEmail || `walkin-${placeholderEmailSuffix}@placeholder.local`;
         // A new person keeping a farm animal is a farmer; the species' master data says which it is (VPR-005). An
@@ -1399,11 +1406,11 @@ export class VetHospitalService {
         const kind = await database.query(`SELECT farm_segment FROM master_species WHERE lower(code) = lower($1) LIMIT 1`, [data.animalSpecies]);
         const ownerRole = ['pet', 'equine'].includes(kind.rows[0]?.farm_segment ?? 'pet') ? 'pet_owner' : 'farmer';
         const userRes = await database.query(
-          `INSERT INTO users (first_name, last_name, email, phone, password_hash, role, is_active, desk_unclaimed, desk_hospital_id, village)
-           VALUES ($1, $2, $3, $4, $5, $6, true, true, $7, $8)
+          `INSERT INTO users (first_name, last_name, email, phone, password_hash, role, is_active, desk_unclaimed, desk_hospital_id, village, desk_owner_unknown)
+           VALUES ($1, $2, $3, $4, $5, $6, true, true, $7, $8, $9)
            ON CONFLICT (email) DO UPDATE SET first_name = EXCLUDED.first_name
            RETURNING id`,
-          [firstName, lastName, placeholderEmail, data.patientPhone || null, passwordHash, ownerRole, data.hospitalId, data.patientAddress?.trim().slice(0, 120) || null]
+          [firstName, lastName, placeholderEmail, data.patientPhone || null, passwordHash, ownerRole, data.hospitalId, data.patientAddress?.trim().slice(0, 120) || null, unknown]
         );
         ownerId = userRes.rows[0].id;
         if (data.patientEmail) await DeskAccountService.sendClaimLink({ id: ownerId!, email: data.patientEmail, firstName });

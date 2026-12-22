@@ -5,6 +5,8 @@ import { businessToday } from '../../utils/businessDate'
 
 export interface WalkInForm {
   ownerName: string; ownerPhone: string; ownerEmail: string; noEmail?: boolean; ownerAddress: string
+  /** Emergency, owner not reachable (VPR-055): the owner may be named later at the desk. */
+  emergency?: boolean
   animalName: string; animalSpecies: string; animalBreed: string
   animalGender: string; animalClass: string; animalDob: string; animalWeight: string
   animalColor: string; animalMicrochipId: string; animalRegistrationNumber: string
@@ -33,13 +35,15 @@ interface WalkInRegisterFormProps {
   speciesLabel: (species: string, t: TFunction) => string
   resolveLabel: (term: any, t: TFunction) => string
   t: TFunction
+  /** Clinics outside a network may register an emergency without the owner (VPR-055). */
+  allowEmergency?: boolean
 }
 
 export default function WalkInRegisterForm({
   walkInForm, setWalkInForm, walkInPhotoPreview, setWalkInPhotoFile, setWalkInPhotoPreview,
   walkInError, walkInRegistering, walkInFormValid, handleWalkInRegister, onBackToSearch,
   speciesCategories, breedsForSpecies, breedLabel, classTermsForSpecies, findClassTerm,
-  earTagSpecies, speciesLabel, resolveLabel, t,
+  earTagSpecies, speciesLabel, resolveLabel, t, allowEmergency = false,
 }: WalkInRegisterFormProps) {
   return (
     <div className="si-7a28b1a9">
@@ -82,10 +86,17 @@ export default function WalkInRegisterForm({
 
       {/* Owner Details */}
       <div className="si-9a250e84">
+        {allowEmergency && (
+          <label className="module-hint">
+            <input type="checkbox" checked={!!walkInForm.emergency} onChange={e => setWalkInForm(f => ({ ...f, emergency: e.target.checked, noEmail: e.target.checked ? true : f.noEmail, ownerEmail: e.target.checked ? '' : f.ownerEmail }))} />
+            {' '}{t('hospitalWorkflow.walkIn.emergency')}
+          </label>
+        )}
+        {walkInForm.emergency && <p className="module-hint">{t('hospitalWorkflow.walkIn.emergencyHint')}</p>}
         <div className="si-27da07a6">👤 {t('hospitalWorkflow.walkIn.ownerDetails')}</div>
         <div className="si-51b511c9">
           <div>
-            <label className="si-2561596d">{t('hospitalWorkflow.walkIn.ownerName')} <span className="si-f84f41a5">*</span></label>
+            <label className="si-2561596d">{t('hospitalWorkflow.walkIn.ownerName')} {walkInForm.emergency ? <span className="si-17788c1c">(optional)</span> : <span className="si-f84f41a5">*</span>}</label>
             <input placeholder={t('hospitalWorkflow.walkIn.ownerNamePlaceholder')} value={walkInForm.ownerName} onChange={e => setWalkInForm(f => ({ ...f, ownerName: e.target.value }))} className="si-d0e0df59" />
           </div>
           <div className="si-347df862">

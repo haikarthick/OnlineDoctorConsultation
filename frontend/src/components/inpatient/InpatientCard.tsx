@@ -28,7 +28,7 @@ export const InpatientCard: React.FC<{
         <div>
           <div className="si-9dd702ba">{p.animal_name}</div>
           <div className="si-4801fc30">{speciesLabel(p.animal_species, t)}{p.animal_breed ? ` - ${p.animal_breed}` : ''}{p.animal_weight ? ` • ${p.animal_weight}kg` : ''}</div>
-          <div className="si-db3602ae">{t('inpatientManagement.owner')}: {p.owner_first_name} {p.owner_last_name}{p.owner_phone ? ` • ${p.owner_phone}` : ''}</div>
+          <div className="si-db3602ae">{t('inpatientManagement.owner')}: {p.owner_first_name} {p.owner_last_name}{p.owner_account_closed ? ` • ${t('hospitalWorkflow.ownerClosed')}` : p.owner_phone ? ` • ${p.owner_phone}` : ''}</div>
           {p.enterpriseName && (
             <div className="si-e893254c">
               🏢 {p.enterpriseName}{p.groupName ? ` › ${p.groupName}` : ''}

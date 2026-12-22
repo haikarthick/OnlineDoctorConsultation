@@ -255,8 +255,8 @@ export const medicalRecordsApi = {
   async getMergeSuggestions() {
     return (await sharedClient.get('/animal-merge/suggestions')).data?.data || []
   },
-  async mergeAnimals(keepId: string, otherId: string) {
-    return (await sharedClient.post(`/animals/${keepId}/merge`, { otherId })).data
+  async mergeAnimals(keepId: string, otherId: string, confirmNetworks = false) {
+    return (await sharedClient.post(`/animals/${keepId}/merge`, { otherId, confirmNetworks })).data
   },
   async dismissMerge(animalId: string, otherId: string) {
     return (await sharedClient.post(`/animals/${animalId}/merge/dismiss`, { otherId })).data

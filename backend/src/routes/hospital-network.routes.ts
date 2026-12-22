@@ -21,6 +21,8 @@ import {
 
 import { assertNetworkHospital } from '../services/hospitalNetwork/networkHospitals';
 import { sendCaughtError } from '../utils/errorHandler';
+import { visibleUserSql } from '../services/accountVisibility';
+import AuditService from '../services/AuditService';
 
 const router = Router();
 const WALKIN_FAILED_MESSAGE = 'We could not register this patient just now, so nothing was saved. Check the details and try again.';
@@ -266,7 +268,7 @@ router.get('/hospital-networks/:id/user-search', authMiddleware, requireNetworkA
     const result = await database.query(
       `SELECT u.id, u.first_name AS "firstName", u.last_name AS "lastName", u.email, u.role
          FROM users u
-        WHERE u.is_active = true
+        WHERE ${visibleUserSql('u')}
           AND EXISTS (
             SELECT 1
               FROM hospital_network_hospitals hnh
@@ -295,7 +297,7 @@ router.get('/hospital-networks/:id/user-search', authMiddleware, requireNetworkA
     res.json({ success: true, data: result.rows });
   } catch (err: any) {
     logger.error('Network candidate search failed', { error: err.message, networkId });
-    res.status(500).json({ success: false, message: 'Search failed' });
+    throw new CodedError(500, 'HN_SEARCH_FAILED', 'The search could not be run just now. Try again in a moment.');
   }
 }));
 
@@ -459,6 +461,15 @@ router.get('/animals/:animalId/referrals', authMiddleware, requireAnimalAccess('
 router.post('/patient-consent', authMiddleware, validateBody(createPatientConsentSchema), asyncHandler((req: Request, res: Response) => HospitalNetworkController.createConsent(req, res)));
 router.get('/patient-consent/:animalId', authMiddleware, asyncHandler((req: Request, res: Response) => HospitalNetworkController.listConsents(req, res)));
 router.delete('/patient-consent/:consentId', authMiddleware, asyncHandler((req: Request, res: Response) => HospitalNetworkController.revokeConsent(req, res)));
+// VPR-013: the owner reads who in a hospital network opened the animal's records - the same log admin Compliance reads.
+// The gate lets anyone with access to the animal through; this list is for its owner (and admin) only.
+router.get('/patient-consent/:animalId/opened-by', authMiddleware, requireAnimal('params:animalId'), asyncHandler(async (req: Request, res: Response) => {
+  if ((req as any).userRole !== 'admin') {
+    const own = await database.query(`SELECT 1 FROM animals WHERE id = $1 AND owner_id = $2`, [req.params.animalId, (req as any).userId]);
+    if (!own.rows[0]) throw new CodedError(403, 'HN_TRAIL_OWNER_ONLY', "Only the animal's owner can see who opened its records.");
+  }
+  res.json({ success: true, data: await AuditService.getAnimalAccessTrail(req.params.animalId) });
+}));
 
 // Consent search endpoints (search-and-select dropdowns)
 router.get('/consent/search-doctors', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
@@ -466,23 +477,24 @@ router.get('/consent/search-doctors', authMiddleware, asyncHandler(async (req: R
   try {
     const filter = q.length >= 1 ? `%${q}%` : '%';
     const result = await database.query(
-      `SELECT u.id, u.first_name || ' ' || u.last_name AS name, u.email,
+      `SELECT u.id, u.first_name || ' ' || u.last_name AS name,
               COALESCE(vp.specializations[1], '') AS specialization
        FROM users u
        LEFT JOIN vet_profiles vp ON vp.user_id = u.id
-       WHERE u.role = 'veterinarian' AND u.is_active = true
+       WHERE u.role = 'veterinarian' AND ${visibleUserSql('u')}
          AND (
-           u.first_name ILIKE $1 OR u.last_name ILIKE $1 OR u.email ILIKE $1
+           u.first_name ILIKE $1 OR u.last_name ILIKE $1
            OR (u.first_name || ' ' || u.last_name) ILIKE $1
+           OR LOWER(u.email) = LOWER($2)
          )
        ORDER BY u.first_name, u.last_name
        LIMIT 20`,
-      [filter]
+      [filter, q]
     );
     res.json({ success: true, data: result.rows });
   } catch (err: any) {
     logger.error('Consent doctor search failed', { error: err.message });
-    res.status(500).json({ success: false, message: 'Search failed' });
+    throw new CodedError(500, 'HN_SEARCH_FAILED', 'The search could not be run just now. Try again in a moment.');
   }
 }));
 
@@ -710,10 +722,12 @@ router.post('/hospitals/:hospitalId/register-walkin', authMiddleware, asyncHandl
       if (!memberRole) { res.status(403).json({ success: false, message: 'You are not a member of this hospital', error: { message: 'You are not a member of this hospital', code: 'HOSP_NOT_MEMBER' } }); return; }
     }
     const { patientName, patientPhone, patientEmail, patientAddress, animalName, animalSpecies, animalBreed, animalGender, animalClass, animalDob, animalWeight, animalColor, animalMicrochipId, animalRegistrationNumber, animalIsNeutered, animalMedicalNotes, animalAvatarUrl, animalInsuranceProvider, animalInsurancePolicyNumber, animalInsuranceExpiry, animalEarTagId } = req.body;
-    if (!patientName || !animalName || !animalSpecies) {
-      res.status(400).json({ success: false, message: 'patientName, animalName, and animalSpecies are required' }); return;
+    const emergency = req.body?.emergency === true;
+    if ((!patientName && !emergency) || !animalName || !animalSpecies) {
+      throw new CodedError(400, 'DESK_WALKIN_REQUIRED', emergency ? "Type the animal's name and choose its species." : "Type the owner's name and the animal's name, and choose its species.");
     }
     const result = await VetHospitalService.registerWalkInStandalone({
+      emergency,
       hospitalId: req.params.hospitalId,
       registeredBy: (req as any).userId,
       patientName, patientPhone, patientEmail, patientAddress, animalName, animalSpecies, animalBreed,

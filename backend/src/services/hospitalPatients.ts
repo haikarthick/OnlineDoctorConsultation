@@ -3,6 +3,7 @@ import { CodedError } from '../utils/errors';
 import logger from '../utils/logger';
 import NotificationService from './NotificationService';
 import { liveBookingSql, grantingConsultationSql, VET_ACCESS_DAYS } from './vetClientRule';
+import { visibleUserSql } from './accountVisibility';
 
 /**
  * WHO IS A HOSPITAL'S PATIENT - one rule for the desk search, check-in, cases, admissions and desk referrals.
@@ -91,6 +92,9 @@ export async function recordClinicVisit(hospitalId: string, animalId: string, us
 
 export interface DeskSubject {
   animalId?: string | null; ownerId?: string | null; bookingId?: string | null; queueEntryId?: string | null; caseId?: string | null;
+  /** Opening something new (check-in, case, admission, referral): refused when the owner's account is closed or paused (VPR-233).
+   *  Papers and receipts for a visit already open are not new and stay possible; the hospital's past records always stay. */
+  newVisit?: boolean;
 }
 
 /**
@@ -128,6 +132,10 @@ export async function assertHospitalSubject(hospitalId: string, s: DeskSubject):
     if (!id) continue;
     const r = await database.query(`SELECT 1 FROM ${table} WHERE id = $2 AND hospital_id = $1`, [hospitalId, id]);
     if (!r.rows[0]) refuse('HOSP_RECORD_NOT_HERS', NOT_YOUR_HOSPITAL_RECORD_MESSAGE);
+  }
+  if (s.newVisit && ownerId) {
+    const open = await database.query(`SELECT 1 FROM users u WHERE u.id = $1 AND ${visibleUserSql('u')}`, [ownerId]);
+    if (!open.rows[0]) refuse('HOSP_OWNER_CLOSED', "This owner's account is closed or paused, so no new visit, case, admission or referral can be started for their animal. The hospital's earlier records stay. Ask the owner to contact support.");
   }
   return { ownerId };
 }

@@ -144,6 +144,7 @@ export default function CheckInModal(props: CheckInModalProps) {
             speciesLabel={props.speciesLabel}
             resolveLabel={props.resolveLabel}
             t={t}
+            allowEmergency={!props.isNetwork}
           />
         )}
       </div>

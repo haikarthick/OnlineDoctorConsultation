@@ -22,95 +22,87 @@ router.get('/hospital-staff-invites/token/:token', asyncHandler(async (req: Requ
     `SELECT hsi.*, hn.name AS "networkName", vh.name AS "hospitalName" FROM hospital_staff_invites hsi JOIN hospital_networks hn ON hn.id=hsi.network_id LEFT JOIN vet_hospitals vh ON vh.id=hsi.hospital_id WHERE hsi.invite_token=$1`,
     [req.params.token]
   );
-  if (result.rows.length === 0) return res.status(404).json({ success: false, message: 'Invite not found' });
+  if (result.rows.length === 0) throw new CodedError(404, 'HN_INVITE_NOT_FOUND', 'This invitation link was not found. Check that you opened the whole link from the email, or ask for a new invitation.');
   const invite = result.rows[0];
-  if (invite.status !== 'pending') return res.status(400).json({ success: false, message: `Invite has been ${invite.status}` });
+  if (invite.status !== 'pending') throw new CodedError(400, 'HN_INVITE_INVALID', 'This invitation link is no longer valid: it has expired or was already used. Ask the person who invited you to send a new one.');
   if (new Date(invite.expires_at) < new Date()) {
     await db.query(`UPDATE hospital_staff_invites SET status='expired' WHERE invite_token=$1`, [req.params.token]);
-    return res.status(400).json({ success: false, message: 'This invite has expired. Ask your administrator to resend.' });
+    throw new CodedError(400, 'HN_INVITE_INVALID', 'This invitation link is no longer valid: it has expired or was already used. Ask the person who invited you to send a new one.');
   }
   res.json({ success: true, data: { email: invite.invitee_email, name: invite.invitee_name, position: invite.staff_position, networkName: invite.networkName, hospitalName: invite.hospitalName } });
 }));
 
+// VPR-197: one real transaction on one connection (BEGIN/COMMIT through the pool could land on different connections), the invite and the
+// network's subscription row locked so two people accepting at once cannot both take the last seat, the email compared without case,
+// and every refusal said in words with a code; an unexpected failure goes to the shared handler, which never shows technical text.
 router.post('/hospital-staff-invites/accept', validateBody(acceptStaffInviteSchema), asyncHandler(async (req: Request, res: Response) => {
-  const db = (await import('../utils/database')).default;
   const { token, first_name, last_name, phone, password } = req.body;
-  const inviteResult = await db.query(`SELECT * FROM hospital_staff_invites WHERE invite_token=$1 AND status='pending' AND expires_at>NOW()`, [token]);
-  if (inviteResult.rows.length === 0) return res.status(400).json({ success: false, message: 'Invalid, expired, or already used invite' });
-  const invite = inviteResult.rows[0];
-  const existing = await db.query(`SELECT id FROM users WHERE email=$1`, [invite.invitee_email]);
-  if (existing.rows.length > 0) return res.status(409).json({ success: false, message: 'An account with this email already exists. Please log in.' });
-
-  // CRITICAL: Wrap the entire accept flow in a transaction to prevent seat limit race conditions
-  // Without this, two parallel accepts could both pass the seat check but exceed the limit when committed
+  const bcrypt = require('bcryptjs');
+  const password_hash = await bcrypt.hash(password, 12);
+  const phoneE164 = await UserServiceForPhone.phoneForStorage(phone).catch(() => null);
+  let newUser: { id: string; email: string };
   try {
-    // Direct db usage - transactions need explicit BEGIN/COMMIT
-    await db.query('BEGIN ISOLATION LEVEL SERIALIZABLE');
+    newUser = await database.transaction(async (client: any) => {
+      const inviteResult = await client.query(`SELECT * FROM hospital_staff_invites WHERE invite_token=$1 AND status='pending' AND expires_at>NOW() FOR UPDATE`, [token]);
+      if (inviteResult.rows.length === 0) throw new CodedError(400, 'HN_INVITE_INVALID', 'This invitation link is no longer valid: it has expired or was already used. Ask the person who invited you to send a new one.');
+      const invite = inviteResult.rows[0];
+      const existing = await client.query(`SELECT id FROM users WHERE LOWER(email)=LOWER($1)`, [invite.invitee_email]);
+      if (existing.rows.length > 0) throw new CodedError(409, 'HN_INVITE_EMAIL_TAKEN', 'An account with this email already exists. Sign in with it instead, or ask for the invitation to be sent to another email.');
 
-    // Re-check seat limit INSIDE the transaction (row-level lock prevents other accepts from executing in parallel)
-    const seat = await db.query(`
-      SELECT (SELECT COUNT(*) FROM users u
-              INNER JOIN hospital_network_members hnm ON u.id = hnm.user_id
-              WHERE hnm.network_id = $1 AND hnm.is_active = true
-                AND (hnm.valid_until IS NULL OR hnm.valid_until > NOW())) as used_seats,
-             hn.seat_limit
-      FROM network_subscriptions hn
-      WHERE hn.network_id = $1
-    `, [invite.network_id]);
-
-    if (seat.rows.length > 0) {
-      const { used_seats, seat_limit } = seat.rows[0];
-      if (parseInt(used_seats) >= parseInt(seat_limit)) {
-        await db.query('ROLLBACK');
-        return res.status(403).json({ success: false, message: 'Seat limit reached. Contact your network administrator.', code: 'seat_limit_exceeded' });
+      // the subscription row is the lock: a second accept for the same network waits here until the first one has committed
+      const sub = await client.query(`SELECT seat_limit FROM network_subscriptions WHERE network_id = $1 FOR UPDATE`, [invite.network_id]);
+      if (sub.rows.length > 0 && sub.rows[0].seat_limit !== null) {
+        const used = await client.query(
+          `SELECT COUNT(*) AS n FROM hospital_network_members hnm WHERE hnm.network_id = $1 AND hnm.is_active = true AND (hnm.valid_until IS NULL OR hnm.valid_until > NOW())`,
+          [invite.network_id]);
+        if (parseInt(used.rows[0].n, 10) >= parseInt(sub.rows[0].seat_limit, 10)) {
+          throw new CodedError(403, 'HN_INVITE_SEATS_FULL', 'This hospital network has no free places for new staff right now, so the account was not created. Ask the network administrator to free a place or add more.');
+        }
       }
-    }
 
-    const bcrypt = require('bcryptjs');
-    const password_hash = await bcrypt.hash(password, 12);
-    // Derive system role from invited staff_position - pharmacist gets dedicated role
-    const staffPositionRoleMap: Record<string, string> = { pharmacist: 'pharmacist' };
-    const assignedRole = staffPositionRoleMap[invite.staff_position] || 'hospital_staff';
-    // network_role must satisfy the DB check constraint - always 'hospital_staff' for position-based invites
-    const networkRole = 'hospital_staff';
-    const userResult = await db.query(
-      `INSERT INTO users (email, first_name, last_name, phone, role, password_hash, phone_e164) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id, email, first_name, last_name, role`,
-      [invite.invitee_email, first_name, last_name, phone || '', assignedRole, password_hash, await UserServiceForPhone.phoneForStorage(phone).catch(() => null)]
-    );
-    const newUser = userResult.rows[0];
-    await db.query(`INSERT INTO hospital_network_members (network_id, user_id, network_role, hospital_id, granted_by) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (network_id, user_id) DO NOTHING`,
-      [invite.network_id, newUser.id, networkRole, invite.hospital_id, invite.invited_by]);
-    // staff_positions may not have a unique constraint - use INSERT only if not exists
-    const existingPos = await db.query(`SELECT id FROM staff_positions WHERE hospital_id=$1 AND user_id=$2`, [invite.hospital_id, newUser.id]);
-    if (existingPos.rows.length === 0 && invite.hospital_id) {
-      await db.query(`INSERT INTO staff_positions (hospital_id, user_id, position) VALUES ($1,$2,$3)`,
-        [invite.hospital_id, newUser.id, invite.staff_position]).catch((err: any) => logger.error('Staff position insert failed', { error: err.message }));
-    }
-    await db.query(`UPDATE hospital_staff_invites SET status='accepted', accepted_at=NOW(), accepted_user_id=$1 WHERE invite_token=$2`, [newUser.id, token]);
-
-    await db.query('COMMIT');
-
-    // §17.2: record provable policy consent for the invited user (context 'invite')
-    try {
-      const LegalService = (await import('../services/LegalService')).default;
-      await LegalService.recordAcceptances({
-        userId: newUser.id,
-        userEmail: newUser.email,
-        docTypes: ['terms', 'privacy'],
-        context: 'invite',
-        ipAddress: req.ip,
-        userAgent: req.headers['user-agent'],
-      });
-    } catch (consentErr: any) {
-      logger.error('Policy acceptance recording failed at invite accept', { userId: newUser.id, error: consentErr.message });
-    }
-
-    res.status(201).json({ success: true, message: 'Account created successfully. You can now log in.' });
+      // Derive system role from invited staff_position - pharmacist gets dedicated role
+      const staffPositionRoleMap: Record<string, string> = { pharmacist: 'pharmacist' };
+      const assignedRole = staffPositionRoleMap[invite.staff_position] || 'hospital_staff';
+      // network_role must satisfy the DB check constraint - always 'hospital_staff' for position-based invites
+      const networkRole = 'hospital_staff';
+      const userResult = await client.query(
+        `INSERT INTO users (email, first_name, last_name, phone, role, password_hash, phone_e164) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id, email`,
+        [invite.invitee_email, first_name, last_name, phone || '', assignedRole, password_hash, phoneE164]
+      );
+      const user = userResult.rows[0];
+      await client.query(`INSERT INTO hospital_network_members (network_id, user_id, network_role, hospital_id, granted_by) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (network_id, user_id) DO NOTHING`,
+        [invite.network_id, user.id, networkRole, invite.hospital_id, invite.invited_by]);
+      if (invite.hospital_id) {
+        const existingPos = await client.query(`SELECT id FROM staff_positions WHERE hospital_id=$1 AND user_id=$2`, [invite.hospital_id, user.id]);
+        if (existingPos.rows.length === 0) {
+          await client.query(`INSERT INTO staff_positions (hospital_id, user_id, position) VALUES ($1,$2,$3)`, [invite.hospital_id, user.id, invite.staff_position]);
+        }
+      }
+      await client.query(`UPDATE hospital_staff_invites SET status='accepted', accepted_at=NOW(), accepted_user_id=$1 WHERE id=$2`, [user.id, invite.id]);
+      return user;
+    });
   } catch (err: any) {
-    try { await db.query('ROLLBACK'); } catch (rollbackErr: any) { logger.error('Rollback failed', { error: rollbackErr.message }); }
-    logger.error('Accept invite failed', { error: err.message, stack: err.stack });
-    res.status(500).json({ success: false, message: err.message || 'Failed to create account' });
+    // two accepts for the same email at once: the unique email index answers the second, which hears the same plain sentence
+    if (err?.code === '23505') throw new CodedError(409, 'HN_INVITE_EMAIL_TAKEN', 'An account with this email already exists. Sign in with it instead, or ask for the invitation to be sent to another email.');
+    throw err;
   }
+
+  // §17.2: record provable policy consent for the invited user (context 'invite')
+  try {
+    const LegalService = (await import('../services/LegalService')).default;
+    await LegalService.recordAcceptances({
+      userId: newUser.id,
+      userEmail: newUser.email,
+      docTypes: ['terms', 'privacy'],
+      context: 'invite',
+      ipAddress: req.ip,
+      userAgent: req.headers['user-agent'],
+    });
+  } catch (consentErr: any) {
+    logger.error('Policy acceptance recording failed at invite accept', { userId: newUser.id, error: consentErr.message });
+  }
+
+  res.status(201).json({ success: true, message: 'Account created successfully. You can now log in.' });
 }));
 
 // Send a staff invite via email

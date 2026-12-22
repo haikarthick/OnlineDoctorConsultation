@@ -16,7 +16,7 @@ const SHOWN = 40
 const TAKE_KINDS = ['expire', 'damage', 'return', 'correct'] as const
 
 /** The clinic's medicine shelf (VPR-080..090): find an item, see what is left and until when, add a delivery, take out what is spoilt. */
-const StockTab: React.FC<{ hospitalId: string; onOpenPlan: () => void }> = ({ hospitalId, onOpenPlan }) => {
+const StockTab: React.FC<{ hospitalId: string; onOpenPlan: () => void; /** joined a network: the shelf stays to read (VPR-115) */ historyOnly?: boolean }> = ({ hospitalId, onOpenPlan, historyOnly = false }) => {
   const { t } = useTranslation()
   const { formatDate, formatCurrency } = useSettings()
   const [data, setData] = useState<{ canChange: boolean; items: StockItem[] } | null>(null)
@@ -62,7 +62,7 @@ const StockTab: React.FC<{ hospitalId: string; onOpenPlan: () => void }> = ({ ho
   return (
     <div>
       <p className="cd-help">{t('clinicStock.help')}</p>
-      {data && !data.canChange && (
+      {historyOnly ? <p className="cd-note">{t('clinicVisits.nowBranch')}</p> : data && !data.canChange && (
         <p className="cd-note">{t('clinicStock.planNeeded')} <button type="button" className="cd-more" onClick={onOpenPlan}>{t('clinicStock.openPlan')}</button></p>
       )}
       <div className="cv-bar">

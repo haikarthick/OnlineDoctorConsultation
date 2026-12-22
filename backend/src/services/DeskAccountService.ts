@@ -12,7 +12,8 @@ import EmailService from './EmailService';
 import SmsService from './SmsService';
 import { normalizePhone, maskPhone } from './sms/phone';
 import { getFrontendUrl } from '../config';
-import { ConflictError } from '../utils/errors';
+import { CodedError, ConflictError } from '../utils/errors';
+import UserService from './UserService';
 
 const LINK_DAYS = 7;
 export const PLACEHOLDER_DOMAIN = '@placeholder.local';
@@ -23,6 +24,38 @@ const maskEmail = (email: string) => email.replace(/^(.)[^@]*(@.*)$/, '$1***$2')
 const realEmail = (email?: string | null) => (email && !email.endsWith(PLACEHOLDER_DOMAIN) ? email : null);
 
 class DeskAccountService {
+  /**
+   * VPR-055: the desk names the owner of an emergency animal it registered without one. Only an owner THIS clinic created and marked
+   * "not known yet" can be named here. A number or email that already belongs to an account is refused in words: records are never
+   * attached to someone's account from a typed number; the clinic keeps its visit.
+   */
+  async nameUnknownOwner(hospitalId: string, ownerId: string, input: { name?: string; phone?: string; email?: string }): Promise<{ ownerId: string; claim: ClaimSent | null }> {
+    const row = /^[0-9a-f-]{36}$/i.test(ownerId) ? (await database.query(
+      `SELECT id FROM users WHERE id = $1 AND desk_unclaimed = true AND desk_hospital_id = $2 AND desk_owner_unknown = true`, [ownerId, hospitalId])).rows[0] : undefined;
+    if (!row) throw new CodedError(404, 'DESK_EMERGENCY_NOT_FOUND', "This owner's details were already added, or this is not an emergency record of this clinic. Search for the animal again.");
+    const parts = String(input.name || '').trim().split(/\s+/).filter(Boolean);
+    if (!parts.length) throw new CodedError(400, 'DESK_EMERGENCY_NAME', "Type the owner's name.");
+    const taken = "This number or email already belongs to a waytovet account, so it was not added to the emergency record. The clinic keeps the visit. Ask the owner to show the animal from their own app at the next visit, or type another number.";
+    let e164: string | null = null;
+    try { e164 = await UserService.phoneForStorage(input.phone, ownerId); } catch (err: any) {
+      if (err?.errorCode === 'AU_PHONE_TAKEN' || err?.errorCode === 'AU_ACCOUNT_CLOSED_REUSE') throw new CodedError(409, 'DESK_EMERGENCY_TAKEN', taken);
+      throw err;
+    }
+    const email = String(input.email || '').trim().toLowerCase() || null;
+    if (email) {
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new CodedError(400, 'DESK_EMERGENCY_EMAIL', 'Type the email in full, like name@example.com, or leave it empty.');
+      const other = await database.query(`SELECT 1 FROM users WHERE LOWER(email) = $1 AND id <> $2`, [email, ownerId]);
+      if (other.rows.length) throw new CodedError(409, 'DESK_EMERGENCY_TAKEN', taken);
+    }
+    const u = (await database.query(
+      `UPDATE users SET first_name = $2, last_name = $3, phone = COALESCE($4, phone), phone_e164 = COALESCE($5, phone_e164),
+              email = COALESCE($6, email), desk_owner_unknown = false, updated_at = NOW()
+        WHERE id = $1 RETURNING id, email, first_name, phone`,
+      [ownerId, parts[0].slice(0, 100), parts.slice(1).join(' ').slice(0, 100), input.phone ? String(input.phone).trim().slice(0, 20) : null, e164, email])).rows[0];
+    const claim = email || e164 ? await this.sendClaimLink({ id: u.id, email: u.email, firstName: u.first_name, phone: u.phone }) : null;
+    return { ownerId, claim };
+  }
+
   /** Send the set-password link to the address already on the account. A link sent in the last 5 minutes is not repeated. */
   async sendClaimLink(user: { id: string; email: string; firstName: string; phone?: string | null }): Promise<ClaimSent> {
     const email = realEmail(user.email);

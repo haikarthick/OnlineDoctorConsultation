@@ -215,6 +215,17 @@
         "first": "First entry",
         "last": "Last entry",
         "entries": "Entries"
+      },
+      "merge": {
+        "ask": "Same animal as another record?",
+        "hint": "If this animal was registered twice, choose the other record. The owner is asked and decides; nothing is merged until they agree.",
+        "which": "The other record",
+        "reason": "Why you think so (optional)",
+        "send": "Ask the owner",
+        "cancel": "Cancel",
+        "pickFirst": "Choose the other record first.",
+        "sent": "The owner has been asked. When they agree, the two records become one and you will see it here.",
+        "failed": "The owner could not be asked just now. Nothing was sent. Try again in a moment."
       }
     },
     "team": {
@@ -445,7 +456,10 @@
       "animalEarTagId": "Ear Tag ID",
       "animalEarTagPlaceholder": "e.g., ET-2024-001",
       "noEmail": "They have no email address",
-      "emailNeeded": "Enter the family's email address: it is how they get their sign-in link, visit notices and reminders. If they have none, tick that box."
+      "emailNeeded": "Enter the family's email address: it is how they get their sign-in link, visit notices and reminders. If they have none, tick that box.",
+      "emergency": "Emergency: the owner can't be reached now",
+      "emergencyHint": "Treat first. Only the animal's name and species are needed now; add the owner's details from the queue when they arrive.",
+      "emergencyRequired": "Type the animal's name and choose its species."
     },
     "noAnimalsFound": "No animals found",
     "noHospitals": "No hospitals assigned",
@@ -460,7 +474,10 @@
       "checkIn": "Check in",
       "failed": "That did not work. Please try again.",
       "scan": "Scan the family QR from a receipt"
-    }
+    },
+    "ownerClosed": "owner account closed",
+    "ownerUnknown": "owner not known yet",
+    "addOwner": "Add owner's details"
   },
   "hospitalStaff": {
     "validatingInvite": "Validating your invite...",

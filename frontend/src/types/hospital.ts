@@ -66,6 +66,8 @@ export interface VetHospital {
   totalDepartments?: number   // alias for departmentCount
   hospitalRole?: string  // current user's role (when listing own hospitals)
   isNetworkBranch?: boolean
+  /** The clinic's own receipts, papers or stock exist: still readable after it joins a network (VPR-115). */
+  clinicHistory?: boolean
   branchNetworkId?: string | null
 }
 

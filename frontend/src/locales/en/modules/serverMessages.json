@@ -858,7 +858,26 @@
     "AN_MERGE_SAME": "Choose two different animals to put together.",
     "AN_MERGE_NOT_YOURS": "Only two of your own animals can be put together. One of these is not on your account any more.",
     "AN_MERGE_SPECIES": "These two are different kinds of animal, so they cannot be the same animal.",
-    "AN_MERGE_NETWORK": "One of these animals is registered with a hospital network. Ask that hospital to put the two records together.",
-    "AN_MERGE_CONFLICT": "Both records hold an entry that can exist only once for an animal, so they were not put together. Nothing was changed. Ask support to help."
+    "AN_MERGE_NETWORK_CONFIRM": "{{networks}} will see the records of both animals, under the permission you gave them. Read the note above the button, then tap it again to put them together.",
+    "AN_MERGE_CONFLICT": "Both records hold an entry that can exist only once for an animal, so they were not put together. Nothing was changed. Ask support to help.",
+    "HN_INVITE_NOT_FOUND": "This invitation link was not found. Check that you opened the whole link from the email, or ask for a new invitation.",
+    "HN_INVITE_INVALID": "This invitation link is no longer valid: it has expired or was already used. Ask the person who invited you to send a new one.",
+    "HN_INVITE_EMAIL_TAKEN": "An account with this email already exists. Sign in with it instead, or ask for the invitation to be sent to another email.",
+    "HN_INVITE_SEATS_FULL": "This hospital network has no free places for new staff right now, so the account was not created. Ask the network administrator to free a place or add more.",
+    "HN_SEARCH_FAILED": "The search could not be run just now. Try again in a moment.",
+    "HOSP_OWNER_CLOSED": "This owner's account is closed or paused, so no new visit, case, admission or referral can be started for their animal. The hospital's earlier records stay. Ask the owner to contact support.",
+    "DESK_NOW_BRANCH": "This clinic is now part of a hospital network, so new visits, receipts, papers and stock changes are made on the network's desk and pharmacy. The clinic's earlier receipts, papers and stock stay here to read, and old dues can still be collected.",
+    "DESK_EMERGENCY_NOT_FOUND": "This owner's details were already added, or this is not an emergency record of this clinic. Search for the animal again.",
+    "DESK_EMERGENCY_NAME": "Type the owner's name.",
+    "DESK_EMERGENCY_EMAIL": "Type the email in full, like name@example.com, or leave it empty.",
+    "DESK_EMERGENCY_TAKEN": "This number or email already belongs to a waytovet account, so it was not added to the emergency record. The clinic keeps the visit. Ask the owner to show the animal from their own app at the next visit, or type another number.",
+    "DESK_WALKIN_REQUIRED": "Type the owner's name and the animal's name, and choose its species.",
+    "HN_TRAIL_OWNER_ONLY": "Only the animal's owner can see who opened its records.",
+    "AN_PROPOSE_PICK": "Choose the other record of this animal from the list.",
+    "AN_PROPOSE_NOT_OURS": "Only two records of one owner that are both this clinic's patients can be proposed as the same animal.",
+    "AN_PROPOSE_OWNER_SAID_NO": "The owner has already said these are two different animals, so they are not asked again.",
+    "AN_PROPOSE_WAITING": "The owner has already been asked about these two records and has not answered yet.",
+    "NOTIF_MERGE_PROPOSED_TITLE": "Are these the same animal?",
+    "NOTIF_MERGE_PROPOSED_BODY": "{{clinic}} thinks {{first}} and {{second}} are one animal recorded twice. Open My animals to put them together or say they are different."
   }
 }

@@ -6,13 +6,14 @@ import { useMasterData } from '../../context/MasterDataContext'
 import { ChipSelect } from '../mobile/ChipSelect'
 import { formatEarTag } from '../../utils/animalTag'
 
-interface Side { id: string; name: string; species: string; breed?: string | null; dateOfBirth?: string | null; earTagId?: string | null; microchipId?: string | null; uniqueId: string }
-interface Pair { first: Side; second: Side; why: 'tag' | 'chip' | 'name' }
+interface Side { id: string; name: string; species: string; breed?: string | null; dateOfBirth?: string | null; earTagId?: string | null; microchipId?: string | null; uniqueId: string; networks?: string[] }
+interface Pair { first: Side; second: Side; why: 'tag' | 'chip' | 'name' | 'clinic'; clinic?: string; reason?: string | null }
 
 /**
  * "These may be the same animal" (VPR-049): two of the owner's own records with the same ear tag, microchip, or kind and
  * name. One tap says which record to keep and puts them together, every record of both in one place; or "not the same",
- * and the pair is not asked about again. Shows nothing when there is nothing to ask.
+ * and the pair is not asked about again. Shows nothing when there is nothing to ask. When either is in a hospital network,
+ * the networks that will see both are named right above the button that confirms it.
  */
 const MergeSuggestions: React.FC<{ onMerged: () => void }> = ({ onMerged }) => {
   const { t } = useTranslation()
@@ -31,6 +32,7 @@ const MergeSuggestions: React.FC<{ onMerged: () => void }> = ({ onMerged }) => {
 
   if (!pairs.length && !done) return null
   const key = (p: Pair) => `${p.first.id}:${p.second.id}`
+  const networksOf = (p: Pair) => Array.from(new Set([...(p.first.networks || []), ...(p.second.networks || [])]))
   const describe = (s: Side) => [speciesLabel(s.species, t), s.breed, s.dateOfBirth?.slice(0, 10), s.earTagId && formatEarTag(s.earTagId), s.uniqueId].filter(Boolean).join(' · ')
 
   const run = async (action: () => Promise<unknown>, after: string) => {
@@ -45,7 +47,8 @@ const MergeSuggestions: React.FC<{ onMerged: () => void }> = ({ onMerged }) => {
       {pairs.map(p => (
         <div key={key(p)}>
           <strong>{t('animals.merge.title')}</strong>
-          <p className="module-hint">{t(`animals.merge.why.${p.why}`)}</p>
+          <p className="module-hint">{t(`animals.merge.why.${p.why}`, { clinic: p.clinic || '' })}</p>
+          {p.why === 'clinic' && p.reason && <p className="module-hint">{t('animals.merge.clinicReason', { reason: p.reason })}</p>}
           <p>{p.first.name}: {describe(p.first)}</p>
           <p>{p.second.name}: {describe(p.second)}</p>
           {open === key(p) ? (
@@ -53,9 +56,10 @@ const MergeSuggestions: React.FC<{ onMerged: () => void }> = ({ onMerged }) => {
               <ChipSelect label={t('animals.merge.keepWhich')} value={keep} onChange={setKeep}
                 options={[p.first, p.second].map(s => ({ value: s.id, label: `${s.name} (${s.uniqueId})` }))} />
               <p className="module-hint">{t('animals.merge.explain')}</p>
+              {networksOf(p).length > 0 && <p className="module-hint">{t('animals.merge.networks', { networks: networksOf(p).join(', ') })}</p>}
               {message && <p role="alert" className="module-hint">{message}</p>}
               <button type="button" className="btn btn-primary" aria-busy={busy}
-                onClick={() => run(() => apiService.mergeAnimals(keep, keep === p.first.id ? p.second.id : p.first.id), t('animals.merge.done'))}>{t('animals.merge.confirm')}</button>
+                onClick={() => run(() => apiService.mergeAnimals(keep, keep === p.first.id ? p.second.id : p.first.id, networksOf(p).length > 0), t('animals.merge.done'))}>{t('animals.merge.confirm')}</button>
               <button type="button" className="btn btn-secondary" onClick={() => { setOpen(''); setMessage('') }}>{t('animals.actions.cancel')}</button>
             </>
           ) : (

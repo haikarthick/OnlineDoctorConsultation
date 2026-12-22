@@ -10,6 +10,11 @@ export const patientConsentRolesApi = {
     const response = await sharedClient.get(`/patient-consent/${animalId}`)
     return response.data
   },
+  // VPR-013: who in a hospital network opened this animal's records (the owner's own animals only)
+  async getAnimalOpenedBy(animalId: string) {
+    const response = await sharedClient.get(`/patient-consent/${animalId}/opened-by`)
+    return response.data?.data || []
+  },
   async revokePatientConsent(consentId: string) {
     const response = await sharedClient.delete(`/patient-consent/${consentId}`)
     return response.data

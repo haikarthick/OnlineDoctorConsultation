@@ -89,7 +89,8 @@
       "drop": "{{count}} drops"
     },
     "familyQr": "Show this at your next visit: the clinic scans it to find your animals.",
-    "familyQrAlt": "QR code of the family number {{number}}"
+    "familyQrAlt": "QR code of the family number {{number}}",
+    "nowBranch": "This clinic is now part of a hospital network. Its earlier receipts, papers and stock stay here to read, and old dues can still be collected; new visits, receipts and stock are done on the network's desk and pharmacy."
   },
   "reportable": {
     "title": "{{disease}} must be reported",

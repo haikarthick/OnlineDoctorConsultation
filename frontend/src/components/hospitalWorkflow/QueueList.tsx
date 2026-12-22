@@ -14,9 +14,11 @@ interface QueueListProps {
   onReceipt?: (q: any) => void
   /** Consent signed at the desk, clinics outside a network only. */
   onConsent?: (q: any) => void
+  /** Name the owner of an emergency animal registered without one, clinics outside a network only (VPR-055). */
+  onOwnerDetails?: (q: any) => void
 }
 
-export default function QueueList({ queue, queueStatusFilter, t, speciesLabel, formatDateTime, onTriage, onStatusChange, clinical, canTriage, onReceipt, onConsent }: QueueListProps) {
+export default function QueueList({ queue, queueStatusFilter, t, speciesLabel, formatDateTime, onTriage, onStatusChange, clinical, canTriage, onReceipt, onConsent, onOwnerDetails }: QueueListProps) {
   let filtered = queue
   if (queueStatusFilter === 'emergency') {
     filtered = queue.filter(q => q.priority === 'emergency')
@@ -40,7 +42,9 @@ export default function QueueList({ queue, queueStatusFilter, t, speciesLabel, f
           </div>
           <div className="si-42eae7d1">
             <div className="si-b2cfcbec">{q.animal_name || t('hospitalWorkflow.unknownPatient')} <span className="si-db3602ae">({speciesLabel(q.animal_species, t)}{q.animal_breed ? ` - ${q.animal_breed}` : ''})</span></div>
-            <div className="si-4801fc30">{t('hospitalWorkflow.owner')}: {q.owner_first_name} {q.owner_last_name}</div>
+            <div className="si-4801fc30">{t('hospitalWorkflow.owner')}: {q.owner_unknown ? t('hospitalWorkflow.ownerUnknown') : `${q.owner_first_name || ''} ${q.owner_last_name || ''}`}
+              {q.owner_unknown && onOwnerDetails && <>{' '}<button type="button" className="cd-action" onClick={() => onOwnerDetails(q)}>{t('hospitalWorkflow.addOwner')}</button></>}
+            </div>
             {q.enterpriseName && (
               <div className="si-e893254c">
                 🏢 {q.enterpriseName}{q.groupName ? ` › ${q.groupName}` : ''}

@@ -237,16 +237,19 @@
       "why": {
         "tag": "Both have the same ear tag.",
         "chip": "Both have the same microchip.",
-        "name": "Same kind of animal with the same name."
+        "name": "Same kind of animal with the same name.",
+        "clinic": "{{clinic}} thinks these are one animal recorded twice."
       },
       "same": "Same animal",
       "notSame": "Two different animals",
       "keepWhich": "Which record to keep",
       "explain": "Every visit, vaccination, prescription and farm entry of both will be on the one you keep. Its name and ID stay; empty details are filled from the other. The other record is switched off.",
+      "networks": "This animal is registered with {{networks}}. After you put them together, they will see the records of both, under the permission you gave them. You can change that permission in Sharing afterwards.",
       "confirm": "Put them together",
       "done": "Done: the two records are now one animal.",
       "dismissed": "Noted: they stay two animals and you will not be asked again.",
-      "failed": "The two records could not be put together. Nothing was changed. Try again, or ask support."
+      "failed": "The two records could not be put together. Nothing was changed. Try again, or ask support.",
+      "clinicReason": "The clinic says: {{reason}}"
     }
   },
   "animalGroups": {

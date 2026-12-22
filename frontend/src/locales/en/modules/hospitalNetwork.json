@@ -651,7 +651,30 @@
       "searchHospital": "Search for a hospital",
       "searchNetwork": "Search for a hospital network",
       "chooseRecipient": "Pick the doctor, hospital or network from the list, so we know who may see this animal's records.",
-      "granting": "Granting…"
+      "granting": "Granting…",
+      "searchPlaceholder": {
+        "doctor": "Search by doctor name, or type their full email",
+        "hospital": "Search by hospital name or city",
+        "network": "Search by network name"
+      }
+    },
+    "openedBy": {
+      "title": "Who opened these records",
+      "hint": "Every time someone at a hospital network opened, searched, printed or exported this animal's records, and whether your permission allowed it.",
+      "loading": "Loading…",
+      "empty": "No one at a hospital network has opened this animal's records.",
+      "someone": "Someone at the hospital",
+      "allowed": "allowed",
+      "refused": "refused, no permission",
+      "failed": "The list of who opened these records could not be loaded. Try again in a moment.",
+      "kind": {
+        "view": "opened",
+        "search": "searched",
+        "export": "exported",
+        "print": "printed",
+        "api_call": "read by a connected system",
+        "audit": "checked for an audit"
+      }
     }
   },
   "referrals": {

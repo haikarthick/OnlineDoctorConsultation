@@ -21,7 +21,7 @@ const SHOWN = 30
 const blank = { drug: '', unit: 'ml', kind: 'used', quantity: '', wasted: '', batch: '', reason: '' }
 
 /** The controlled-drug register of the clinic, on every plan (VPR-071). Entries are never edited; a correction is a new entry that says why. */
-const DrugRegisterTab: React.FC<{ hospitalId: string }> = ({ hospitalId }) => {
+const DrugRegisterTab: React.FC<{ hospitalId: string; /** joined a network: the register stays to read (VPR-115) */ historyOnly?: boolean }> = ({ hospitalId, historyOnly = false }) => {
   const { t } = useTranslation()
   const { formatDate } = useSettings()
   const [month, setMonth] = useState(businessToday().slice(0, 7))
@@ -61,8 +61,9 @@ const DrugRegisterTab: React.FC<{ hospitalId: string }> = ({ hospitalId }) => {
         <input type="month" className="cv-date" aria-label={t('clinicPapers.month')} value={month} max={businessToday().slice(0, 7)} onChange={e => { if (e.target.value) { setMonth(e.target.value); setAll(false) } }} />
         <span className="cv-grow" />
         {entries.length > 0 && <button type="button" className="cd-action" onClick={download}>{t('clinicVisits.export')}</button>}
-        <button type="button" className="btn btn-primary" onClick={() => { setFormError(''); setAdding(true) }}>+ {t('clinicPapers.newEntry')}</button>
+        {!historyOnly && <button type="button" className="btn btn-primary" onClick={() => { setFormError(''); setAdding(true) }}>+ {t('clinicPapers.newEntry')}</button>}
       </div>
+      {historyOnly && <p className="cd-note">{t('clinicVisits.nowBranch')}</p>}
       {error && <p className="cd-note is-error" role="alert">{error}</p>}
       {!!data?.balances.length && (
         <dl className="cv-sums">{data.balances.map(b => <div key={`${b.drug}${b.unit}`} className="cv-sum"><dt>{b.drug}</dt><dd className={b.balance === 0 ? 'cp-low' : undefined}>{b.balance} {t(`clinicPapers.units.${b.unit}`)}</dd></div>)}</dl>

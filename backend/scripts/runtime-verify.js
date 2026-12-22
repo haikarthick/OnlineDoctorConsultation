@@ -7134,10 +7134,72 @@ async function http(method, url, body, token, extra) {
             check(accSeen.posts.some((x) => x < 300) && mem?.hospital_id === h8, `accepting the invite on the accept page: ${JSON.stringify(accSeen)} member ${JSON.stringify(mem)}`);
             const li = await call('POST', '/auth/login', null, { email: mail, password: 'Password1' });
             check(!!li.json?.data?.token, `the invited person cannot sign in: ${brief(li)}`);
+            // VPR-013: one access log - a read the network isolation layer records is listed in admin Compliance with the platform's own rows
+            {
+              const calId = uuid();
+              sql(`INSERT INTO clinical_data_access_log (id, accessed_by, accessor_role, accessor_network_id, record_type, access_type, access_granted, denial_reason)
+                   VALUES ('${calId}', '${apiBoss.id}', 'corporate_admin', '${nid}', 'medical_record', 'view', false, 'no consent')`);
+              const log = await call('GET', `/admin/compliance/phi-access?userId=${apiBoss.id}&limit=200`, admin.token);
+              const row = (log.json?.data?.items || []).find((x) => x.id === calId);
+              check(log.status === 200 && row?.action === 'network_view' && row?.details?.hipaaCategory === 'access_denied' && row?.details?.source === 'hospital_network' && Number(log.json?.data?.total) >= 1,
+                `admin Compliance does not list the network's own access log: ${brief(log)} row ${JSON.stringify(row)}`);
+              // ...and the owner reads the same log for their own animal; no one else does, and no email is in it
+              const ownId = uuid();
+              sql(`INSERT INTO clinical_data_access_log (id, accessed_by, accessor_role, accessor_network_id, animal_id, record_type, access_type, access_granted)
+                   VALUES ('${ownId}', '${apiBoss.id}', 'corporate_admin', '${nid}', '${strangerDog}', 'medical_record', 'print', true)`);
+              const mine = await call('GET', `/patient-consent/${strangerDog}/opened-by`, stranger.token);
+              const seen = (mine.json?.data || []).find((x) => x.id === ownId);
+              const notMine = await call('GET', `/patient-consent/${strangerDog}/opened-by`, apiBoss.token);
+              check(mine.status === 200 && seen?.accessType === 'print' && seen?.granted === true && !!seen?.network && !JSON.stringify(mine.json).includes('@') && notMine.status === 403,
+                `VPR-013 owner trail: owner ${brief(mine)} row ${JSON.stringify(seen)}, the network's own admin ${brief(notMine)}`);
+            }
+            // VPR-197: refusals in words with a code, the email compared without case, and the last seat taken once even when two accept at once
+            {
+              const mkInv = (m) => { const t = `q8tok${Date.now()}${Math.random().toString(36).slice(2)}xx`; sql(`INSERT INTO hospital_staff_invites (network_id, hospital_id, invited_by, invitee_email, staff_position, invite_token) VALUES ('${nid}', '${h8}', '${apiBoss.id}', '${m}', 'nurse', '${t}')`); return t; };
+              // a person with no account yet sends what the accept page sends: the CSRF cookie and the same value in the header
+              const csrf = (await http('GET', `${apiBase}/csrf-token`)).json?.csrfToken;
+              const accept = (t) => http('POST', `${apiBase}/hospital-staff-invites/accept`, { token: t, first_name: 'Seat', last_name: 'Test', phone: `9${String(seq++).padStart(9, '0')}`, password: 'Password1', acceptTerms: true }, null, { Cookie: `__csrf=${csrf}`, 'x-csrf-token': csrf });
+              const again = await accept(tk);
+              const look = await call('GET', `/hospital-staff-invites/token/${tk}`, null);
+              check(again.status === 400 && again.json?.error?.code === 'HN_INVITE_INVALID' && look.json?.error?.code === 'HN_INVITE_INVALID' && !/pending|accepted/.test(String(look.json?.message)),
+                `a used invitation link is not refused in words: ${brief(again)} / ${brief(look)}`);
+              const upper = mkInv(mail.toUpperCase());
+              const dup = await accept(upper);
+              check(dup.status === 409 && dup.json?.error?.code === 'HN_INVITE_EMAIL_TAKEN' && Number(rows(`SELECT COUNT(*) AS n FROM ${S}.users WHERE LOWER(email) = LOWER('${mail}')`)[0]?.n) === 1,
+                `an invitation to the same email in capitals made a second account: ${brief(dup)}`);
+              const subs = rows(`SELECT id, seat_limit FROM ${S}.network_subscriptions WHERE network_id = '${nid}'`);
+              const used = Number(rows(`SELECT COUNT(*) AS n FROM ${S}.hospital_network_members WHERE network_id = '${nid}' AND is_active = true AND (valid_until IS NULL OR valid_until > NOW())`)[0]?.n);
+              if (subs.length) sql(`UPDATE network_subscriptions SET seat_limit = ${used + 1} WHERE network_id = '${nid}'`);
+              else sql(`INSERT INTO network_subscriptions (network_id, seat_limit, status) VALUES ('${nid}', ${used + 1}, 'active')`);
+              try {
+                const stamp = Date.now();
+                const [r1, r2] = await Promise.all([accept(mkInv(`q8.seat.a.${stamp}@example.com`)), accept(mkInv(`q8.seat.b.${stamp}@example.com`))]);
+                const made = Number(rows(`SELECT COUNT(*) AS n FROM ${S}.users WHERE email IN ('q8.seat.a.${stamp}@example.com', 'q8.seat.b.${stamp}@example.com')`)[0]?.n);
+                const codes = [r1, r2].map((r) => r.status === 201 ? 'made' : r.json?.error?.code).sort();
+                check(made === 1 && codes[0] === 'HN_INVITE_SEATS_FULL' && codes[1] === 'made',
+                  `two people accepting the last place at once: ${made} accounts, answers ${JSON.stringify(codes)} / ${brief(r1)} / ${brief(r2)}`);
+                const technical = [again, look, dup, r1, r2].filter((r) => /error:|violat|constraint|stack|ECONN|status code/i.test(String(r.json?.message || '')));
+                check(technical.length === 0, `an invitation refusal shows technical text: ${technical.map(brief).join(' / ')}`);
+              } finally {
+                if (subs.length) for (const x of subs) sql(`UPDATE network_subscriptions SET seat_limit = ${Number(x.seat_limit)} WHERE id = '${x.id}'`);
+                else sql(`DELETE FROM network_subscriptions WHERE network_id = '${nid}'`);
+              }
+            }
             const ov = await mkVet();
             const own = idOf(await works('a vet creates their own hospital', 'POST', '/vet-hospitals', ov.token, { name: `Q8 Attach Hospital ${Date.now()}`, hospitalType: 'clinic', address: '2 Road', city: 'Kochi', state: 'Kerala', country: 'IN', phone: '9000000014' }));
             const at = await call('POST', `/hospital-networks/${nid}/hospitals/${own}`, admin.token, {});
             check(at.status < 300 && (await hospitalsOf()).some((h) => h.id === own), `attaching an existing hospital: ${brief(at)}; listed ${(await hospitalsOf()).some((h) => h.id === own)}`);
+            // VPR-115: the clinic that became a branch keeps reading its own clinic history; anything new is refused in words, never "not a member"
+            {
+              const reads = await Promise.all([`/hospitals/${own}/visits`, `/hospitals/${own}/drug-register`, `/hospitals/${own}/stock`].map((u) => call('GET', u, ov.token)));
+              const newVisit = await call('POST', `/hospitals/${own}/visits`, ov.token, { lines: [{ kind: 'service', description: 'Check-up', quantity: 1, unitPrice: 100 }] });
+              const plan = await call('GET', `/hospitals/${own}/plan`, ov.token);
+              const desk = await call('GET', `/hospitals/${own}/desk/lookup?q=9876543210`, ov.token);
+              const stranger = await call('GET', `/hospitals/${own}/visits`, (await mkVet()).token);
+              check(reads.every((r) => r.status === 200) && [newVisit, plan, desk].every((r) => r.status === 403 && r.json?.error?.code === 'DESK_NOW_BRANCH')
+                  && stranger.status === 403 && stranger.json?.error?.code === 'HOSP_NOT_MEMBER',
+                `VPR-115: a clinic that joined a network: reads ${reads.map((r) => r.status)} new visit ${brief(newVisit)} plan ${brief(plan)} desk ${brief(desk)} stranger ${brief(stranger)}`);
+            }
             const p = await enrolAt('Q8 Attach Patient', h1);
             const r = await call('POST', '/network-referrals', staffVet.token, refBody({ animalId: p.d, toHospitalId: own }));
             const m2 = await mkVet(); const am = await call('POST', `/hospital-networks/${nid}/members`, apiBoss.token, { userId: m2.id, networkRole: 'hospital_staff', hospitalId: own });
@@ -8731,6 +8793,31 @@ async function http(method, url, body, token, extra) {
                 `VPR-049: suggestions ${sug.length}, stranger ${brief(mStranger)}, species ${brief(mSpecies)}, bad id ${brief(mBad)}, merge ${brief(merged)}, after ${JSON.stringify(after)}, again ${brief(again)}, dismiss ${brief(dis)}, then ${sug2.length}`);
               sql(`UPDATE animals SET is_active = false WHERE id IN ('${twinA}', '${odd}', '${odd2}', '${cat}');`);
             }
+            // VPR-049 (network, owner approval 2026-12-22): an animal in a hospital network merges only once the owner was told
+            // which networks see both; one enrolment per network survives (the stronger); a signed clinic paper follows the animal
+            {
+              const mk = async (name) => (await http('POST', `${apiBase}/animals`, { name, species: 'Dog', gender: 'male' }, petOwner.token)).json?.data?.id;
+              const nA = await mk(`Verify NetTwin ${stamp}`);
+              const nB = await mk(`Verify NetTwin ${stamp}`);
+              const net = psqlJson('verifydb', `SELECT id, name FROM ${SCHEMA}.hospital_networks ORDER BY created_at LIMIT 1`)[0];
+              const hosp = psqlJson('verifydb', `SELECT id FROM ${SCHEMA}.vet_hospitals ORDER BY created_at LIMIT 1`)[0];
+              sql(`INSERT INTO animal_care_contexts (animal_id, network_id, enrollment_status, corporate_patient_id) VALUES ('${nA}', '${net.id}', 'pending_consent', 'KEEP-${stamp}'), ('${nB}', '${net.id}', 'active', 'DROP-${stamp}');
+                   INSERT INTO clinic_drug_register (hospital_id, drug, unit, kind, quantity, balance, animal_id, animal_name, recorded_by) VALUES ('${hosp.id}', 'Verifyzine ${stamp}', 'ml', 'received', 5, 5, '${nB}', 'NetTwin', '${petOwner.id}');`);
+              const sugN = listOf(await http('GET', `${apiBase}/animal-merge/suggestions`, null, petOwner.token));
+              const pairN = sugN.find(p => [p.first.id, p.second.id].sort().join() === [nA, nB].sort().join());
+              const unconfirmed = await http('POST', `${apiBase}/animals/${nA}/merge`, { otherId: nB }, petOwner.token);
+              const stillTwo = psqlJson('verifydb', `SELECT COUNT(*)::int AS n FROM ${SCHEMA}.animal_care_contexts WHERE animal_id IN ('${nA}', '${nB}')`)[0]?.n;
+              const okN = await http('POST', `${apiBase}/animals/${nA}/merge`, { otherId: nB, confirmNetworks: true }, petOwner.token);
+              const afterN = psqlJson('verifydb', `SELECT (SELECT json_agg(json_build_object('a', animal_id, 's', enrollment_status, 'p', corporate_patient_id)) FROM ${SCHEMA}.animal_care_contexts WHERE animal_id IN ('${nA}', '${nB}')) AS ctx,
+                (SELECT animal_id FROM ${SCHEMA}.clinic_drug_register WHERE drug = 'Verifyzine ${stamp}') AS paper,
+                (SELECT details->'foldedEnrolments'->0->>'patientId' FROM ${SCHEMA}.audit_logs WHERE action = 'animal_merge' AND entity_id = '${nA}' ORDER BY created_at DESC LIMIT 1) AS logged`)[0] || {};
+              let reEdit = true; try { sql(`UPDATE clinic_drug_register SET quantity = 6 WHERE drug = 'Verifyzine ${stamp}';`); } catch { reEdit = false; }
+              const ctx = afterN.ctx || [];
+              check(!!net && (pairN?.first?.networks || []).concat(pairN?.second?.networks || []).includes(net.name) && codeOf(unconfirmed) === 'AN_MERGE_NETWORK_CONFIRM' && stillTwo === 2
+                && okN.status === 200 && ctx.length === 1 && ctx[0].a === nA && ctx[0].s === 'active' && ctx[0].p === `DROP-${stamp}` && afterN.logged === `KEEP-${stamp}` && afterN.paper === nA && reEdit === false,
+                `VPR-049 network: pair ${JSON.stringify(pairN || {}).slice(0, 160)}, unconfirmed ${brief(unconfirmed)}, contexts before ${stillTwo}, merge ${brief(okN)}, after ${JSON.stringify(afterN)}, paper re-edit allowed ${reEdit}`);
+              sql(`DELETE FROM animal_care_contexts WHERE animal_id = '${nA}'; UPDATE animals SET is_active = false WHERE id = '${nA}';`);
+            }
             const AM = `${apiBase}/admin/master-data/antimicrobials`;
             const amAdd = await http('POST', AM, { name: `Verifycillin${stamp}`, otherNames: [], drugClass: 'Penicillin', highestPriority: false }, admin.token);
             const amTwice = await http('POST', AM, { name: `verifycillin${stamp}`, otherNames: [], drugClass: 'Penicillin', highestPriority: false }, admin.token);
@@ -9300,6 +9387,90 @@ async function http(method, url, body, token, extra) {
             const stopped = await http('POST', `${apiBase}/animals/${sid}/clinic-visits/${H}/stop`, {}, petOwner.token);
             const after = await http('GET', `${apiBase}/animals/${sid}`, null, ownerVet.token);
             check(stopped.status === 200 && after.status === 403, `VPR-030: stop access: ${brief(stopped)} then the clinic vet got ${brief(after)}`);
+          }
+          // VPR-033: an animal a network hospital holds PRIVATE keeps the stricter rule - the clinic's walk-in no longer opens it,
+          // but the clinic still lists it among its own past patients (its own records only); nothing in network code changes
+          {
+            const pa = await http('POST', `${apiBase}/animals`, { name: `VpryPriv${stamp}`, species: 'Dog', gender: 'male' }, petOwner.token);
+            const pid = pa.json?.data?.id;
+            sql(`INSERT INTO hospital_patients (hospital_id, animal_id, source) VALUES ('${H}', '${pid}', 'walk_in');`);
+            // past patients lists what the clinic WROTE, so the clinic's vet writes one record while the animal is open
+            sql(`INSERT INTO medical_records (user_id, animal_id, veterinarian_id, created_by, record_type, title, content)
+                 VALUES ('${petOwner.id}', '${pid}', '${ownerVet.id}', '${ownerVet.id}', 'other', 'VPR-033 clinic note', 'x');`);
+            const open = await http('GET', `${apiBase}/animals/${pid}`, null, ownerVet.token);
+            const netId = require('crypto').randomUUID();
+            sql(`INSERT INTO hospital_networks (id, name) VALUES ('${netId}', 'VPR-033 Private Network ${stamp}');
+                 INSERT INTO animal_care_contexts (animal_id, network_id, visibility, enrollment_status, is_active) VALUES ('${pid}', '${netId}', 'private', 'active', true);`);
+            const shut = await http('GET', `${apiBase}/animals/${pid}`, null, ownerVet.token);
+            const listed = await http('GET', `${apiBase}/hospitals/${H}/past-patients?q=${encodeURIComponent(`VpryPriv${stamp}`)}`, null, ownerVet.token);
+            check(open.status === 200 && shut.status === 403 && listed.status === 200 && (listed.json?.data?.items || []).some((p) => p.id === pid),
+              `VPR-033: a network-private animal: walk-in opens ${brief(open)}, after the network made it private ${brief(shut)}, own past patients ${brief(listed)}`);
+            sql(`DELETE FROM animal_care_contexts WHERE animal_id = '${pid}';`); // the access log keeps its rows (append-only), so the test network stays
+          }
+          // VPR-055: an emergency at night - the desk registers the animal with only its name and species, treats it, and names the owner
+          // later; a number that already has an account is refused in words and attaches nothing
+          {
+            const plain = await http('POST', `${apiBase}/hospitals/${H}/register-walkin`, { animalName: `VpryNight${stamp}`, animalSpecies: 'Dog' }, ownerVet.token);
+            const em = await http('POST', `${apiBase}/hospitals/${H}/register-walkin`, { emergency: true, animalName: `VpryNight${stamp}`, animalSpecies: 'Dog' }, ownerVet.token);
+            const eo = em.json?.data?.ownerId; const ea = em.json?.data?.animalId;
+            const flag = rows(`SELECT desk_owner_unknown AS u, first_name AS f FROM ${S}.users WHERE id = '${eo}'`)[0];
+            const ck = await http('POST', `${apiBase}/hospitals/${H}/queue/check-in`, { animalId: ea, reason: 'Hit by a car', priority: 'emergency' }, ownerVet.token);
+            const q = await http('GET', `${apiBase}/hospitals/${H}/queue`, null, ownerVet.token);
+            const qrow = (q.json?.data || []).find((r) => r.animal_id === ea);
+            const takenPhone = rows(`SELECT phone FROM ${S}.users WHERE id = '${petOwner.id}'`)[0]?.phone;
+            const taken = await http('PUT', `${apiBase}/hospitals/${H}/desk/emergency-owners/${eo}`, { name: 'Night Owner', phone: takenPhone }, ownerVet.token);
+            const stillAnon = rows(`SELECT owner_id FROM ${S}.animals WHERE id = '${ea}'`)[0]?.owner_id === eo;
+            const named = await http('PUT', `${apiBase}/hospitals/${H}/desk/emergency-owners/${eo}`, { name: 'Night Owner', phone: `9${String(Date.now()).slice(-9)}` }, ownerVet.token);
+            const twice = await http('PUT', `${apiBase}/hospitals/${H}/desk/emergency-owners/${eo}`, { name: 'Night Owner' }, ownerVet.token);
+            const other = await http('PUT', `${apiBase}/hospitals/${H}/desk/emergency-owners/${petOwner.id}`, { name: 'Taken Over' }, ownerVet.token);
+            const after = rows(`SELECT desk_owner_unknown AS u, first_name AS f FROM ${S}.users WHERE id = '${eo}'`)[0];
+            check(plain.status === 400 && plain.json?.error?.code === 'DESK_WALKIN_REQUIRED' && em.status === 200 && flag?.u === true && flag?.f === ''
+                && ck.status < 300 && qrow?.owner_unknown === true
+                && taken.status === 409 && taken.json?.error?.code === 'DESK_EMERGENCY_TAKEN' && stillAnon && takenPhone
+                && named.status === 200 && after?.u === false && after?.f === 'Night'
+                && twice.json?.error?.code === 'DESK_EMERGENCY_NOT_FOUND' && other.json?.error?.code === 'DESK_EMERGENCY_NOT_FOUND',
+              `VPR-055: emergency walk-in ${brief(plain)} / ${brief(em)} flag ${JSON.stringify(flag)} check-in ${brief(ck)} queue row ${JSON.stringify(qrow && { u: qrow.owner_unknown })} taken ${brief(taken)} named ${brief(named)} twice ${brief(twice)} other ${brief(other)} after ${JSON.stringify(after)}`);
+          }
+          // VPR-049 (clinic half): the clinic sees two records of one animal among its patients and asks the owner; only the owner
+          // merges; both clinic patient rows become one; "two different animals" answers the question and stops it being asked again
+          {
+            const mk = async (name) => (await http('POST', `${apiBase}/animals`, { name, species: 'Dog', gender: 'female' }, petOwner.token)).json?.data?.id;
+            const [pA, pB, pC, pD] = [await mk(`VpryTwinA${stamp}`), await mk(`VpryTwinB${stamp}`), await mk(`VpryPairC${stamp}`), await mk(`VpryPairD${stamp}`)];
+            sql(`INSERT INTO hospital_patients (hospital_id, animal_id, source) VALUES ('${H}', '${pA}', 'walk_in'), ('${H}', '${pB}', 'walk_in'), ('${H}', '${pC}', 'walk_in'), ('${H}', '${pD}', 'walk_in');`);
+            const twins = await http('GET', `${apiBase}/hospitals/${H}/past-patients/${pA}/twins`, null, ownerVet.token);
+            const twinsOther = await http('GET', `${apiBase}/hospitals/${H}/past-patients/${pA}/twins`, null, otherVet.token);
+            const ask = await http('POST', `${apiBase}/hospitals/${H}/merge-proposals`, { animalId: pA, otherId: pB, reason: 'Same scar on the left ear' }, ownerVet.token);
+            const askAgain = await http('POST', `${apiBase}/hospitals/${H}/merge-proposals`, { animalId: pB, otherId: pA }, ownerVet.token);
+            const askStranger = await http('POST', `${apiBase}/hospitals/${H}/merge-proposals`, { animalId: pA, otherId: pB }, otherVet.token);
+            const sugs = listOf(await http('GET', `${apiBase}/animal-merge/suggestions`, null, petOwner.token));
+            const asked = sugs.find((p) => p.why === 'clinic' && [p.first.id, p.second.id].sort().join() === [pA, pB].sort().join());
+            const told = rows(`SELECT COUNT(*)::int AS n FROM ${S}.notifications WHERE user_id = '${petOwner.id}' AND title = 'Are these the same animal?'`)[0]?.n;
+            const merged = await http('POST', `${apiBase}/animals/${pA}/merge`, { otherId: pB }, petOwner.token);
+            const afterP = rows(`SELECT (SELECT status FROM ${S}.animal_merge_proposals WHERE id = '${ask.json?.data?.id}') AS st,
+                (SELECT COUNT(*)::int FROM ${S}.hospital_patients WHERE hospital_id = '${H}' AND animal_id IN ('${pA}', '${pB}')) AS rowsLeft`)[0] || {};
+            const askCD = await http('POST', `${apiBase}/hospitals/${H}/merge-proposals`, { animalId: pC, otherId: pD }, ownerVet.token);
+            const no = await http('POST', `${apiBase}/animals/${pC}/merge/dismiss`, { otherId: pD }, petOwner.token);
+            const stCD = rows(`SELECT status FROM ${S}.animal_merge_proposals WHERE id = '${askCD.json?.data?.id}'`)[0]?.status;
+            const askCD2 = await http('POST', `${apiBase}/hospitals/${H}/merge-proposals`, { animalId: pC, otherId: pD }, ownerVet.token);
+            check(twins.status === 200 && (twins.json?.data || []).some((x) => x.id === pB) && twinsOther.status === 403
+                && ask.status === 200 && askAgain.json?.error?.code === 'AN_PROPOSE_WAITING' && askStranger.status === 403
+                && asked?.clinic === `Verify VPRY Clinic ${stamp}` && asked?.reason === 'Same scar on the left ear' && told >= 1
+                && merged.status === 200 && afterP.st === 'merged' && afterP.rowsleft === 1
+                && askCD.status === 200 && no.status === 200 && stCD === 'declined' && askCD2.json?.error?.code === 'AN_PROPOSE_OWNER_SAID_NO',
+              `VPR-049 clinic: twins ${brief(twins)} other vet ${brief(twinsOther)} ask ${brief(ask)} again ${brief(askAgain)} stranger ${brief(askStranger)} owner sees ${JSON.stringify(asked || {}).slice(0, 200)} told ${told} merge ${brief(merged)} after ${JSON.stringify(afterP)} C/D ${brief(askCD)} ${brief(no)} ${stCD} ${brief(askCD2)}`);
+          }
+          // VPR-233: a closed account starts nothing new at the desk (said in words), the desk search marks the owner closed and
+          // shows no contact; the vet search people use to share records never returns an email
+          {
+            const wk = await http('POST', `${apiBase}/hospitals/${H}/register-walkin`, { patientName: 'Closed Owner', patientPhone: `8${String(Date.now()).slice(-9)}`, animalName: `VpryClosed${stamp}`, animalSpecies: 'Dog' }, ownerVet.token);
+            const co = wk.json?.data?.ownerId; const ca = wk.json?.data?.animalId;
+            sql(`UPDATE users SET account_status = 'archived' WHERE id = '${co}';`);
+            const ckClosed = await http('POST', `${apiBase}/hospitals/${H}/queue/check-in`, { animalId: ca, reason: 'Limping', priority: 'normal' }, ownerVet.token);
+            const vets = await http('GET', `${apiBase}/consent/search-doctors?q=a`, null, petOwner.token);
+            const vetRows = vets.json?.data || [];
+            check(wk.status === 200 && ckClosed.status >= 400 && ckClosed.status < 500 && ckClosed.json?.error?.code === 'HOSP_OWNER_CLOSED' && !!ckClosed.json?.message
+                && vets.status === 200 && vetRows.every((r) => !('email' in r)),
+              `VPR-233: walk-in ${brief(wk)}, closed owner check-in ${brief(ckClosed)}, vet search ${brief(vets)} keys ${JSON.stringify(Object.keys(vetRows[0] || {}))}`);
           }
           // VPR-026: the clinic reads what it wrote, however long ago, and nothing else
           sql(`UPDATE hospital_patients SET created_at = NOW() - INTERVAL '90 days' WHERE hospital_id = '${H}' AND animal_id = '${walkId}';`);

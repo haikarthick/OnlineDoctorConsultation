@@ -6,6 +6,7 @@ import { userMessage } from '../../utils/userMessage'
 import { useMasterData } from '../../context/MasterDataContext'
 import { useSettings } from '../../context/SettingsContext'
 import { downloadCsv } from '../../utils/downloadCsv'
+import MergeProposal from './MergeProposal'
 
 interface Patient { id: string; name: string; species: string; uniqueId: string; earTagId?: string; lastAt: string }
 interface Entry { id: string; kind: string; at: string; title?: string; detail?: string; mistaken: boolean; writtenBy?: string }
@@ -54,6 +55,7 @@ export default function PastPatientsTab({ hospitalId, t }: { hospitalId: string;
       <div>
         <button type="button" className="btn btn-secondary" onClick={() => { setOpen(null); setError('') }}>← {t('vetHospitalManage.past.back')}</button>
         <h3>{open.name} · {speciesLabel(open.species, t)} · {open.uniqueId}</h3>
+        <MergeProposal hospitalId={hospitalId} animalId={open.id} t={t} />
         {error && <p role="alert" className="module-hint">{error}</p>}
         {!entries && !error && <p className="module-hint">{t('common.loading')}</p>}
         {entries?.map(e => (

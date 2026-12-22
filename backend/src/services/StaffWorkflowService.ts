@@ -3,6 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import database from '../utils/database';
 import logger from '../utils/logger';
 import { CodedError } from '../utils/errors';
+import { visibleUserSql } from './accountVisibility';
 import { hospitalPatientSql, hospitalIdsOfPerson, assertHospitalSubject, notifyOwnerOfClinicVisit } from './hospitalPatients';
 
 const WORKFLOW_STAGES = ['triage', 'examination', 'treatment', 'observation', 'discharge'] as const;
@@ -20,7 +21,8 @@ class StaffWorkflowService {
   async searchAnimals(query: string, actor: { userId: string; role?: string; hospitalId?: string }, limit = 15) {
     const columns = `a.id, a.name, a.species, a.breed, a.weight, a.date_of_birth, a.gender, a.microchip_id, a.unique_id, a.color, a.status AS animal_status,
         u.id AS owner_id, u.first_name AS owner_first_name, u.last_name AS owner_last_name,
-        u.phone AS owner_phone, u.email AS owner_email`;
+        CASE WHEN ${visibleUserSql('u')} THEN u.phone END AS owner_phone, CASE WHEN ${visibleUserSql('u')} THEN u.email END AS owner_email,
+        NOT ${visibleUserSql('u')} AS owner_account_closed`;
     const match = `(a.name ILIKE $1 OR u.first_name ILIKE $1 OR u.last_name ILIKE $1 OR a.microchip_id ILIKE $1 OR a.species ILIKE $1 OR a.unique_id ILIKE $1)`;
     const like = `%${animalIdTerm(query)}%`;
     if (!actor.hospitalId && actor.role === 'admin') {
@@ -46,7 +48,7 @@ class StaffWorkflowService {
 
   async searchVets(query: string, excludeUserId?: string, limit = 20) {
     const params: unknown[] = [];
-    let whereClause = `u.role = 'veterinarian' AND u.is_active = true`;
+    let whereClause = `u.role = 'veterinarian' AND ${visibleUserSql('u')}`;
 
     if (excludeUserId) {
       params.push(excludeUserId);
@@ -87,7 +89,8 @@ class StaffWorkflowService {
     const [animal, records, prescriptions, vaccinations, allergies] = await Promise.all([
       database.query(`
         SELECT a.*, u.first_name AS owner_first_name, u.last_name AS owner_last_name,
-          u.phone AS owner_phone, u.email AS owner_email
+          CASE WHEN ${visibleUserSql('u')} THEN u.phone END AS owner_phone, CASE WHEN ${visibleUserSql('u')} THEN u.email END AS owner_email,
+          NOT ${visibleUserSql('u')} AS owner_account_closed
         FROM animals a JOIN users u ON u.id = a.owner_id WHERE a.id = $1
       `, [animalId]),
       database.query(`
@@ -193,7 +196,7 @@ class StaffWorkflowService {
   async getQueue(hospitalId: string, status?: string) {
     let sql = `
       SELECT aq.*,
-        u_owner.first_name AS owner_first_name, u_owner.last_name AS owner_last_name,
+        u_owner.first_name AS owner_first_name, u_owner.last_name AS owner_last_name, COALESCE(u_owner.desk_owner_unknown, false) AS owner_unknown,
         u_vet.first_name AS vet_first_name, u_vet.last_name AS vet_last_name,
         a.name AS animal_name, a.species AS animal_species, a.breed AS animal_breed,
         e.name AS "enterpriseName", e.enterprise_type AS "enterpriseType",
@@ -239,7 +242,7 @@ class StaffWorkflowService {
     assignedVetId?: string; priority?: string; reason?: string;
   }) {
     // Everything named must belong with THIS hospital; the owner is the animal's own owner, never the one in the request.
-    const subject = await assertHospitalSubject(data.hospitalId, { animalId: data.animalId, ownerId: data.ownerId, bookingId: data.bookingId });
+    const subject = await assertHospitalSubject(data.hospitalId, { animalId: data.animalId, ownerId: data.ownerId, bookingId: data.bookingId, newVisit: true });
     data = { ...data, ownerId: subject.ownerId || undefined };
     // Prevent duplicate active check-ins for the same animal today
     if (data.animalId) {
@@ -393,7 +396,7 @@ class StaffWorkflowService {
     assignedStaffId?: string; priority?: string; chiefComplaint?: string;
     createdBy: string;
   }) {
-    const subject = await assertHospitalSubject(data.hospitalId, { animalId: data.animalId, ownerId: data.ownerId, bookingId: data.bookingId, queueEntryId: data.queueEntryId });
+    const subject = await assertHospitalSubject(data.hospitalId, { animalId: data.animalId, ownerId: data.ownerId, bookingId: data.bookingId, queueEntryId: data.queueEntryId, newVisit: true });
     data = { ...data, ownerId: subject.ownerId || undefined };
     const id = uuidv4();
     const result = await database.query(`
@@ -598,7 +601,7 @@ class StaffWorkflowService {
     if (!data.reason?.trim()) {
       throw new CodedError(400, 'HOSP_REFERRAL_REASON', 'Write the reason for the referral so the other doctor knows why.');
     }
-    await assertHospitalSubject(data.hospitalId, { animalId: data.animalId, caseId: data.caseId });
+    await assertHospitalSubject(data.hospitalId, { animalId: data.animalId, caseId: data.caseId, newVisit: true });
     const vetCheck = await database.query(
       `SELECT id FROM users WHERE id = $1 AND role = 'veterinarian' AND is_active = true`,
       [data.toVetId]
@@ -667,7 +670,7 @@ class StaffWorkflowService {
     careInstructions?: string; medications?: unknown[]; specialNeeds?: string;
     estimatedDischarge?: string; dailyRate?: number;
   }) {
-    const subject = await assertHospitalSubject(data.hospitalId, { animalId: data.animalId, ownerId: data.ownerId, caseId: data.caseId });
+    const subject = await assertHospitalSubject(data.hospitalId, { animalId: data.animalId, ownerId: data.ownerId, caseId: data.caseId, newVisit: true });
     data = { ...data, ownerId: subject.ownerId || data.ownerId };
     // Prevent duplicate active admission for same animal at same hospital
     const existing = await database.query(
@@ -701,7 +704,8 @@ class StaffWorkflowService {
     let sql = `
       SELECT ip.*,
         a.name AS animal_name, a.species AS animal_species, a.breed AS animal_breed, a.weight AS animal_weight,
-        u_owner.first_name AS owner_first_name, u_owner.last_name AS owner_last_name, u_owner.phone AS owner_phone,
+        u_owner.first_name AS owner_first_name, u_owner.last_name AS owner_last_name,
+        CASE WHEN ${visibleUserSql('u_owner')} THEN u_owner.phone END AS owner_phone, NOT ${visibleUserSql('u_owner')} AS owner_account_closed,
         u_vet.first_name AS admitted_by_first, u_vet.last_name AS admitted_by_last,
         e.name AS enterprise_name, e.id AS enterprise_id,
         e.name AS "enterpriseName", ag.name AS "groupName"

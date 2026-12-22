@@ -6,7 +6,8 @@ import PracticeRecordsService from '../services/PracticeRecordsService';
 import logger from '../utils/logger';
 import PracticeService from '../services/PracticeService';
 import WhoCanSeeService from '../services/WhoCanSeeService';
-import { requireAnimal, requireRecordAccess, refuseIfDeceased } from '../middleware/recordAccess';
+import { requireAnimal, requireAnimalRefs, requireRecordAccess, refuseIfDeceased } from '../middleware/recordAccess';
+import AnimalMergeService from '../services/AnimalMergeService';
 import { authMiddleware, roleMiddleware, validateBody, AuthRequest } from '../middleware/auth';
 import { asyncHandler } from '../utils/errorHandler';
 import { ValidationError } from '../utils/errors';
@@ -34,7 +35,7 @@ import {
 } from '../middleware/validation';
 import PlacesService from '../services/farm/PlacesService';
 import { businessToday } from '../utils/businessDate';
-import { requireClinicDoctor, requireStandaloneDesk } from '../middleware/clinicDesk';
+import { requireClinicDoctor, requireStandaloneDesk, requireStandaloneOnly } from '../middleware/clinicDesk';
 import ClinicDayService from '../services/ClinicDayService';
 import DeskLookupService from '../services/DeskLookupService';
 import VetHospitalService from '../services/VetHospitalService';
@@ -680,13 +681,23 @@ router.get('/hospitals/:hospitalId/past-patients/:animalId/records', authMiddlew
   res.json({ success: true, data: await PracticeRecordsService.records(req.params.hospitalId, req.params.animalId, (req as AuthRequest).userId!) });
 }));
 
-router.get('/hospitals/:hospitalId/desk/lookup', authMiddleware, requireStandaloneDesk, asyncHandler(async (req: Request, res: Response) => {
+// VPR-049: the clinic sees two records of one animal and asks the owner; only the owner puts them together. Both animals
+// must be in the clinic's care now (the animal gate) and both its patients, of one owner (the service).
+router.get('/hospitals/:hospitalId/past-patients/:animalId/twins', authMiddleware, requirePracticeRecords, requireAnimal('params:animalId'), asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await AnimalMergeService.clinicTwins(req.params.hospitalId, req.params.animalId) });
+}));
+router.post('/hospitals/:hospitalId/merge-proposals', authMiddleware, requirePracticeRecords, requireAnimalRefs('animalId', 'otherId'), asyncHandler(async (req: Request, res: Response) => {
+  const b = req.body || {};
+  res.json({ success: true, data: await AnimalMergeService.propose(req.params.hospitalId, (req as AuthRequest).userId!, String(b.animalId || ''), String(b.otherId || ''), String(b.reason || '')) });
+}));
+
+router.get('/hospitals/:hospitalId/desk/lookup', authMiddleware, requireStandaloneOnly, asyncHandler(async (req: Request, res: Response) => {
   const data = await DeskLookupService.lookup(req.params.hospitalId, (req as AuthRequest).userId!, String(req.query.q || ''));
   res.json({ success: true, data });
 }));
 
 // The day's appointments for whoever runs the desk (VPR-095)
-router.get('/hospitals/:hospitalId/desk/appointments', authMiddleware, requireStandaloneDesk, asyncHandler(async (req: Request, res: Response) => {
+router.get('/hospitals/:hospitalId/desk/appointments', authMiddleware, requireStandaloneOnly, asyncHandler(async (req: Request, res: Response) => {
   res.json({ success: true, data: await ClinicDayService.appointments(req.params.hospitalId, req.query.day === 'tomorrow' ? 'tomorrow' : 'today') });
 }));
 
@@ -700,7 +711,14 @@ router.post('/vet/rechecks/remind', authMiddleware, roleMiddleware(['veterinaria
   res.json({ success: true });
 }));
 
-router.post('/hospitals/:hospitalId/desk/check-in', authMiddleware, requireStandaloneDesk, asyncHandler(async (req: Request, res: Response) => {
+// VPR-055: the desk adds who the owner is of an emergency animal it registered without one
+router.put('/hospitals/:hospitalId/desk/emergency-owners/:ownerId', authMiddleware, requireStandaloneOnly, asyncHandler(async (req: Request, res: Response) => {
+  const b = req.body || {};
+  const DeskAccountService = (await import('../services/DeskAccountService')).default;
+  res.json({ success: true, data: await DeskAccountService.nameUnknownOwner(req.params.hospitalId, req.params.ownerId, { name: String(b.name || '').slice(0, 200), phone: b.phone ? String(b.phone).slice(0, 20) : undefined, email: b.email ? String(b.email).slice(0, 255) : undefined }) });
+}));
+
+router.post('/hospitals/:hospitalId/desk/check-in', authMiddleware, requireStandaloneOnly, asyncHandler(async (req: Request, res: Response) => {
   const data = await DeskLookupService.checkIn(req.params.hospitalId, (req as AuthRequest).userId!, req.body?.ticket);
   res.json({ success: true, data });
 }));

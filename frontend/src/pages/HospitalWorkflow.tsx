@@ -87,6 +87,7 @@ export default function HospitalWorkflow() {
 
   // Walk-in patient registration (within check-in modal)
   const [checkInMode, setCheckInMode] = useState<'search' | 'register'>('search')
+  const [ownerFor, setOwnerFor] = useState<any | null>(null) // an emergency animal whose owner the desk is naming (VPR-055)
   const [walkInForm, setWalkInForm] = useState<WalkInForm>({
     ownerName: '', ownerPhone: '', ownerEmail: '', ownerAddress: '',
     animalName: '', animalSpecies: '', animalBreed: '',
@@ -110,9 +111,12 @@ export default function HospitalWorkflow() {
   // A receptionist or other non-vet runs the desk: cases and referrals are the vets' (the server refuses them too).
   // Receipts belong to a clinic outside a network; hospitals in a network keep their own billing.
   const standalone = !!currentHospital && !networkId && !currentHospital.isNetworkBranch
-  const mayOpen = (x: string) => (x === 'queue' ? true : x === 'money' || x === 'stock' ? standalone : x === 'register' ? standalone && currentHospital?.clinical !== false : currentHospital?.clinical !== false)
+  // A clinic that has since joined a network keeps its own receipts, papers and stock to read (VPR-115); new work is the network desk's.
+  const history = !standalone && !!currentHospital?.clinicHistory
+  const clinicTabs = standalone || history
+  const mayOpen = (x: string) => (x === 'queue' ? true : x === 'money' || x === 'stock' ? clinicTabs : x === 'register' ? clinicTabs && currentHospital?.clinical !== false : currentHospital?.clinical !== false)
   const tabs = (['queue', 'money', 'stock', 'register', 'workflow', 'referrals'] as const).filter(mayOpen)
-  useEffect(() => { setTab(cur => (mayOpen(cur) ? cur : 'queue')) }, [currentHospital?.clinical, standalone]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setTab(cur => (mayOpen(cur) ? cur : 'queue')) }, [currentHospital?.clinical, standalone, history]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Load hospitals
   useEffect(() => {
@@ -213,11 +217,12 @@ export default function HospitalWorkflow() {
   async function handleWalkInRegister() {
     if (!hospitalId) return
     const { ownerName, animalName, animalSpecies } = walkInForm
-    if (!ownerName.trim() || !animalName.trim() || !animalSpecies.trim()) {
-      setWalkInError(t('hospitalWorkflow.walkIn.requiredFields'))
+    const emergency = !networkId && !!walkInForm.emergency
+    if ((!emergency && !ownerName.trim()) || !animalName.trim() || !animalSpecies.trim()) {
+      setWalkInError(t(emergency ? 'hospitalWorkflow.walkIn.emergencyRequired' : 'hospitalWorkflow.walkIn.requiredFields'))
       return
     }
-    if (!walkInForm.noEmail && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(walkInForm.ownerEmail.trim())) {
+    if (!emergency && !walkInForm.noEmail && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(walkInForm.ownerEmail.trim())) {
       setWalkInError(t('hospitalWorkflow.walkIn.emailNeeded'))
       return
     }
@@ -269,6 +274,7 @@ export default function HospitalWorkflow() {
         registered = res.data
       } else {
         const res = await apiService.registerWalkInStandalone(hospitalId, {
+          emergency: emergency || undefined,
           patientName: walkInForm.ownerName.trim(),
           patientPhone: walkInForm.ownerPhone.trim() || undefined,
           patientEmail: walkInForm.ownerEmail.trim() || undefined,
@@ -395,7 +401,7 @@ export default function HospitalWorkflow() {
   }
 
   // Derived helpers for walk-in form (extracted to avoid duplication)
-  const walkInFormValid = walkInForm.ownerName.trim() !== '' && walkInForm.animalName.trim() !== '' && walkInForm.animalSpecies.trim() !== ''
+  const walkInFormValid = (walkInForm.ownerName.trim() !== '' || (!networkId && !!walkInForm.emergency)) && walkInForm.animalName.trim() !== '' && walkInForm.animalSpecies.trim() !== ''
   function openRegisterMode() { setCheckInMode('register'); setWalkInError('') }
 
   if (!loading && hospitals.length === 0) {
@@ -486,6 +492,7 @@ export default function HospitalWorkflow() {
               setReceiptFor({ id: q.animal_id, name: q.animal_name, species: q.animal_species, breed: q.animal_breed, owner_first_name: q.owner_first_name, owner_last_name: q.owner_last_name, queueEntryId: q.id, bookingId: q.booking_id || undefined })
               setTab('money')
             } : undefined}
+            onOwnerDetails={standalone ? q => setOwnerFor(q) : undefined}
             onConsent={standalone ? q => setConsentFor({ id: q.animal_id, name: q.animal_name, ownerName: [q.owner_first_name, q.owner_last_name].filter(Boolean).join(' ') }) : undefined}
           />
 
@@ -538,13 +545,18 @@ export default function HospitalWorkflow() {
         </div>
       )}
 
-      {tab === 'money' && standalone && (
-        <ClinicMoneyTab key={hospitalId} hospitalId={hospitalId} registered={!!currentHospital?.gstRegistered} clinical={currentHospital?.clinical !== false}
+      {tab === 'money' && clinicTabs && (
+        <ClinicMoneyTab key={hospitalId} hospitalId={hospitalId} registered={!!currentHospital?.gstRegistered} clinical={currentHospital?.clinical !== false} historyOnly={history}
           subject={receiptFor} onSubjectDone={() => setReceiptFor(null)} />
       )}
 
-      {tab === 'stock' && mayOpen('stock') && <StockTab key={hospitalId} hospitalId={hospitalId} onOpenPlan={() => { window.location.href = '/vet-hospitals/manage?tab=plan' }} />}
-      {tab === 'register' && mayOpen('register') && <DrugRegisterTab key={hospitalId} hospitalId={hospitalId} />}
+      {tab === 'stock' && mayOpen('stock') && <StockTab key={hospitalId} hospitalId={hospitalId} historyOnly={history} onOpenPlan={() => { window.location.href = '/vet-hospitals/manage?tab=plan' }} />}
+      {tab === 'register' && mayOpen('register') && <DrugRegisterTab key={hospitalId} hospitalId={hospitalId} historyOnly={history} />}
+      <EditFieldsSheet open={!!ownerFor} title={t('hospitalWorkflow.addOwner')} onClose={() => setOwnerFor(null)} onDone={() => { setOwnerFor(null); loadQueue() }}
+        onSave={async v => { await apiService.nameEmergencyOwner(hospitalId, ownerFor.owner_id, { name: v.name, phone: v.phone || undefined, email: v.email || undefined }) }}
+        fields={[{ key: 'name', label: t('hospitalWorkflow.walkIn.ownerName'), type: 'text', required: true },
+          { key: 'phone', label: t('hospitalWorkflow.walkIn.ownerPhone'), type: 'text' }, { key: 'email', label: t('hospitalWorkflow.walkIn.ownerEmail'), type: 'text' }]}
+        initial={{ name: '', phone: '', email: '' }} />
       {consentFor && <ConsentSheet hospitalId={hospitalId} clinicName={currentHospital?.name || ''} animal={consentFor} onClose={() => setConsentFor(null)} />}
 
       {/* ═══ WORKFLOW TAB ═══ */}

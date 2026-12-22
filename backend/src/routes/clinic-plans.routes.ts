@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import Joi from 'joi';
 import { authMiddleware, roleMiddleware, validateBody } from '../middleware/auth';
-import { requireClinicOwner, requireStandaloneDesk } from '../middleware/clinicDesk';
+import { requireClinicOwner, requireStandaloneOnly } from '../middleware/clinicDesk';
 import { asyncHandler } from '../utils/errorHandler';
 import database from '../utils/database';
 import ClinicPlanService from '../services/ClinicPlanService';
@@ -15,13 +15,13 @@ const router = Router();
 const uid = (req: Request) => (req as any).userId as string;
 const admin = [authMiddleware, roleMiddleware(['admin'])];
 
-router.get('/hospitals/:hospitalId/plan', authMiddleware, requireStandaloneDesk, requireClinicOwner, asyncHandler(async (req: Request, res: Response) => {
+router.get('/hospitals/:hospitalId/plan', authMiddleware, requireStandaloneOnly, requireClinicOwner, asyncHandler(async (req: Request, res: Response) => {
   res.json({ success: true, data: await ClinicPlanService.view(req.params.hospitalId) });
 }));
-router.post('/hospitals/:hospitalId/plan/trial', authMiddleware, requireStandaloneDesk, requireClinicOwner, asyncHandler(async (req: Request, res: Response) => {
+router.post('/hospitals/:hospitalId/plan/trial', authMiddleware, requireStandaloneOnly, requireClinicOwner, asyncHandler(async (req: Request, res: Response) => {
   res.status(201).json({ success: true, data: await ClinicPlanService.startTrial(req.params.hospitalId, req.body?.planId) });
 }));
-router.post('/hospitals/:hospitalId/plan/request', authMiddleware, requireStandaloneDesk, requireClinicOwner, asyncHandler(async (req: Request, res: Response) => {
+router.post('/hospitals/:hospitalId/plan/request', authMiddleware, requireStandaloneOnly, requireClinicOwner, asyncHandler(async (req: Request, res: Response) => {
   res.status(201).json({ success: true, data: await ClinicPlanService.ask(req.params.hospitalId, req.body?.planId, req.body?.cycle) });
 }));
 

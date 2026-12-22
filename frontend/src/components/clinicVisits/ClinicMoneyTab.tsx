@@ -14,12 +14,12 @@ import './clinicVisits.css'
 
 interface Day { date: string; visits: VisitRow[]; summary: { visits: number; billed: number; tax: number; stillDue: number; oldDuesPaid: number; taken: number; waiting: number; noShows: number; newFamilies: number; controlledUsed?: number; low?: number; expiringSoon?: number; modes: Array<{ mode: string; amount: number }> } }
 interface Due { ownerId: string; ownerName?: string; phone?: string; due: number; visits: number; since: string; remindedAt?: string | null; oldest: { id: string; receiptNo: number } }
-interface Props { hospitalId: string; registered: boolean; clinical: boolean; subject: ReceiptFor | null; onSubjectDone: () => void }
+interface Props { hospitalId: string; registered: boolean; clinical: boolean; subject: ReceiptFor | null; onSubjectDone: () => void; /** joined a network: read and collect old dues only (VPR-115) */ historyOnly?: boolean }
 const SHOWN = 20
 const WEEK = 7 * 86400000
 
 /** The clinic's receipts of a day, who still owes, and the file for the accountant (VPR-060, 066, 107, 108). */
-const ClinicMoneyTab: React.FC<Props> = ({ hospitalId, registered, clinical, subject, onSubjectDone }) => {
+const ClinicMoneyTab: React.FC<Props> = ({ hospitalId, registered, clinical, subject, onSubjectDone, historyOnly = false }) => {
   const { t } = useTranslation()
   const { formatDate, formatCurrency } = useSettings()
   const [view, setView] = useState<'day' | 'dues'>('day')
@@ -67,8 +67,9 @@ const ClinicMoneyTab: React.FC<Props> = ({ hospitalId, registered, clinical, sub
         {view === 'day' && <input type="date" className="cv-date" aria-label={t('clinicVisits.date')} value={date} max={businessToday()} onChange={e => { if (e.target.value) { setDate(e.target.value); setAll(false) } }} />}
         <span className="cv-grow" />
         <button type="button" className="cd-action" onClick={() => setExporting(true)}>{t('clinicVisits.export')}</button>
-        <button type="button" className="btn btn-primary" onClick={() => setAdding(true)}>+ {t('clinicVisits.newReceipt')}</button>
+        {!historyOnly && <button type="button" className="btn btn-primary" onClick={() => setAdding(true)}>+ {t('clinicVisits.newReceipt')}</button>}
       </div>
+      {historyOnly && <p className="cd-note">{t('clinicVisits.nowBranch')}</p>}
       {error && <p className="cd-note is-error" role="alert">{error}</p>}
 
       {view === 'day' && s && (
@@ -131,7 +132,7 @@ const ClinicMoneyTab: React.FC<Props> = ({ hospitalId, registered, clinical, sub
         </section>
       )}
 
-      {(adding || subject) && (
+      {!historyOnly && (adding || subject) && (
         <ReceiptForm hospitalId={hospitalId} registered={registered} subject={subject} onClose={() => { setAdding(false); onSubjectDone() }}
           onSaved={r => { setAdding(false); onSubjectDone(); setOpen(r); load() }} />
       )}
