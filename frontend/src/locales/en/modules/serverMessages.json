@@ -1000,6 +1000,7 @@
     "NOTIF_PAY_PAYOUT_BODY": "Your earnings of {{amount}} are paid: {{net}} after TDS, reference {{ref}}.",
     "NOTIF_GR_PAYOUT_TITLE": "Payout sent",
     "NOTIF_GR_PAYOUT_BODY": "We paid you {{amount}} for {{count}} completed booking(s) ({{period}}), by {{method}}, reference {{ref}}. Open Earnings & Payouts for the full statement.",
-    "NOTIF_GR_PAYOUT_TDS_BODY": "We paid you {{amount}} for {{count}} completed booking(s) ({{period}}) after {{tds}} TDS withheld, by {{method}}, reference {{ref}}. Open Earnings & Payouts for the full statement."
+    "NOTIF_GR_PAYOUT_TDS_BODY": "We paid you {{amount}} for {{count}} completed booking(s) ({{period}}) after {{tds}} TDS withheld, by {{method}}, reference {{ref}}. Open Earnings & Payouts for the full statement.",
+    "HSP_CLINIC_PAUSED": "{{name}} is paused because the owner's account is closed, so its desk and records cannot be opened now. Your place on the team comes back by itself if the owner's account is restored."
   }
 }

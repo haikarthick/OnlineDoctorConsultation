@@ -37,7 +37,7 @@ class AccountClosureService {
     add('farm_team', await q(`SELECT COUNT(*) AS n FROM enterprises e JOIN enterprise_members m ON m.enterprise_id = e.id AND m.is_active = true AND m.user_id <> e.owner_id
                                WHERE e.owner_id = $1 AND e.is_active = true`), '/farm-team');
     add('bookings_upcoming', await q(`SELECT COUNT(*) AS n FROM bookings WHERE (pet_owner_id = $1 OR veterinarian_id = $1) AND status IN ('pending','confirmed','rescheduled')
-                                       AND scheduled_date >= app_today() AND scheduled_date <= app_today() + 30`), '/bookings');
+                                       AND scheduled_date >= app_today()`), '/bookings'); // any upcoming one: a vet is waiting for it, however far ahead
     add('payout_pending', await q(`SELECT (SELECT COUNT(*) FROM withdrawal_requests WHERE doctor_id = $1 AND status IN ('requested','approved'))
                                         + (SELECT COUNT(*) FROM wallet_withdrawal_requests WHERE user_id = $1 AND status IN ('requested','approved')) AS n`), '/wallet');
     add('wallet_balance', await q(`SELECT COUNT(*) AS n FROM wallets WHERE user_id = $1 AND balance > 0`), '/wallet');

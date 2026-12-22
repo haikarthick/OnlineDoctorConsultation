@@ -378,6 +378,17 @@ async function standaloneHospitalPeople(hospitalId: string, userId: string, res:
         OR EXISTS (SELECT 1 FROM staff_positions s WHERE s.hospital_id = h.id AND s.user_id = $2 AND s.is_active = true))`,
     [hospitalId, userId]);
   if (mine.rows.length) return true;
+  // VPR-226 J2: the person IS on this clinic's team, but the owner's account was closed and the clinic paused with it. Say that,
+  // not "a hospital you do not work for": their place comes back by itself if the owner's account is restored.
+  const paused = await database.query(
+    `SELECT h.name FROM vet_hospitals h WHERE h.id = $1 AND h.paused_by_archive = true
+        AND EXISTS (SELECT 1 FROM staff_positions s WHERE s.hospital_id = h.id AND s.user_id = $2 AND s.paused_by_archive = true)`,
+    [hospitalId, userId]);
+  if (paused.rows.length) {
+    const closed = `${paused.rows[0].name} is paused because the owner's account is closed, so its desk and records cannot be opened now. Your place on the team comes back by itself if the owner's account is restored.`;
+    res.status(403).json({ success: false, code: 'HSP_CLINIC_PAUSED', message: closed, error: { message: closed, code: 'HSP_CLINIC_PAUSED', params: { name: paused.rows[0].name } } });
+    return false;
+  }
   const message = 'This belongs to a hospital you do not work for, so nothing was shown or changed. Ask the hospital to add you to its team.';
   res.status(403).json({ success: false, message, error: { message, code: 'HOSPITAL_NOT_YOURS' } });
   return false;

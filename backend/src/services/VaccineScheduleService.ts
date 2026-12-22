@@ -9,6 +9,7 @@ const FARM_REMINDER_COVERS = `(a.enterprise_id IS NOT NULL AND a.status = 'activ
   OR EXISTS (SELECT 1 FROM enterprise_members m WHERE m.enterprise_id = a.enterprise_id AND m.user_id = a.owner_id
               AND m.is_active = true AND m.role IN ('owner', 'manager', 'supervisor'))))`;
 import { ValidationError, CodedError } from '../utils/errors';
+import { visibleUserSql } from './accountVisibility';
 import VaccineProtocolService, { VaccineProtocol } from './VaccineProtocolService';
 
 // ─── Interfaces ──────────────────────────────────────────────────────────────
@@ -276,7 +277,9 @@ class VaccineScheduleService {
   async getAnimalPassport(animalId: string): Promise<PassportAnimal | null> {
     const animalRes = await database.query(
       `SELECT a.id, a.name, a.unique_id, a.species, a.breed,
-              u.first_name || ' ' || u.last_name AS owner_name, u.phone AS family_number
+              u.first_name || ' ' || u.last_name AS owner_name,
+              -- a closed or paused owner's phone is never shown (VPR-226 J3), as on the desk
+              CASE WHEN ${visibleUserSql('u')} THEN u.phone END AS family_number
        FROM animals a
        JOIN users u ON u.id = a.owner_id
        WHERE a.id = $1`,

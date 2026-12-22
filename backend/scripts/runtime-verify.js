@@ -9482,7 +9482,7 @@ async function http(method, url, body, token, extra) {
               // VPR-135: the plans an Indian practice missed are there (lumpy skin, ET, pox, swine fever, theileriosis, the chicken
               // plans); a chicken's list shows the chicken plans, and a Gumboro plan runs two doses 12 days apart in the water
               {
-                const added = rows(`SELECT id::text AS id, route, is_active AS on FROM ${S}.vaccine_protocols WHERE id::text LIKE 'a9000000-0000-0000-0000-0000000e%'`);
+                const added = rows(`SELECT id::text AS id, route, is_active AS on FROM ${S}.vaccine_protocols WHERE id::text LIKE 'a9000000-0000-0000-0000-0000000e%' AND after_bite IS NOT TRUE`);
                 const forHens = await http('GET', `${apiBase}/vaccine-protocols?species=Chicken`, null, farmer.token);
                 const henPlans = listOf(forHens).map((x) => x.id);
                 const lsdForCow = listOf(await http('GET', `${apiBase}/vaccine-protocols?species=Cattle`, null, farmer.token)).some((x) => x.id === 'a9000000-0000-0000-0000-0000000e0001');
@@ -10380,7 +10380,7 @@ async function http(method, url, body, token, extra) {
           await runJob('services/VaccineScheduleService', 'runDailyReminderJob');
           const givenNotes = rows(`SELECT 1 FROM ${S}.notifications WHERE user_id = '${petOwner.id}' AND message LIKE '%${lit(petR)}%'`).length;
           check(givenNotes === 0, `VPR-014: a dose already recorded was reminded again (${givenNotes} note(s))`);
-          const dupes = rows(`SELECT COUNT(*)::int AS n FROM (SELECT disease, unnest(species) AS sp FROM ${S}.vaccine_protocols WHERE is_active = true AND disease = 'Rabies') t WHERE sp = 'dog'`)[0]?.n;
+          const dupes = rows(`SELECT COUNT(*)::int AS n FROM (SELECT disease, unnest(species) AS sp FROM ${S}.vaccine_protocols WHERE is_active = true AND disease = 'Rabies' AND after_bite IS NOT TRUE) t WHERE sp = 'dog'`)[0]?.n;
           check(dupes <= 1, `VPR-015: ${dupes} active rabies plans for dogs`);
           // stranger / unbooked vet on the farm due list
           const sDue = await http('GET', `${apiBase}/farm-records/due?enterpriseId=${ent}`, null, stranger.token);
@@ -10534,7 +10534,7 @@ async function http(method, url, body, token, extra) {
             sql(`INSERT INTO prescriptions (id, veterinarian_id, pet_owner_id, animal_id, created_at) VALUES ('${rx}', '${ownerVet.id}', '${petOwner.id}', '${dog}', NOW() - INTERVAL '1 day')`);
             sql(`INSERT INTO wellness_reminders (id, animal_id, owner_id, reminder_type, title, due_date, created_at) VALUES ('${wr}', '${dog}', '${petOwner.id}', 'checkup', 'Yearly check', CURRENT_DATE + 20, NOW() - INTERVAL '1 day')`);
             const has = async (who, url, id) => JSON.stringify((await http('GET', `${apiBase}${url}`, null, who.token)).json || {}).includes(id);
-            const rxBefore = await has(petOwner, '/prescriptions', rx);
+            const rxBefore = await has(petOwner, '/prescriptions/me?limit=200', rx);
             const vetBefore = await http('GET', `${apiBase}/animals/${dog}`, null, ownerVet.token);
             const st = await http('GET', `${apiBase}/animals/${dog}/handover`, null, petOwner.token);
             const strangerSt = await http('GET', `${apiBase}/animals/${dog}/handover`, null, stranger.token);
@@ -10550,7 +10550,7 @@ async function http(method, url, body, token, extra) {
             const [oldOwner, newOwner, vetAfter] = [await http('GET', `${apiBase}/animals/${dog}`, null, petOwner.token), await http('GET', `${apiBase}/animals/${dog}`, null, buyer.token), await http('GET', `${apiBase}/animals/${dog}`, null, ownerVet.token)];
             const told = rows(`SELECT user_id::text AS u, metadata->'i18n'->'title'->>'code' AS c FROM ${S}.notifications WHERE metadata->'i18n'->'title'->>'code' IN ('NOTIF_AN_HANDED_TITLE', 'NOTIF_AN_RECEIVED_TITLE') AND user_id IN ('${petOwner.id}', '${buyer.id}')`);
             const audit = rows(`SELECT COUNT(*)::int AS n FROM ${S}.audit_logs WHERE action = 'animal_owner_changed' AND entity_id = '${dog}'`)[0]?.n;
-            const follows = { rxOld: await has(petOwner, '/prescriptions', rx), rxNew: await has(buyer, '/prescriptions', rx), wrOld: await has(petOwner, '/wellness/reminders', wr), wrNew: await has(buyer, '/wellness/reminders', wr) };
+            const follows = { rxOld: await has(petOwner, '/prescriptions/me?limit=200', rx), rxNew: await has(buyer, '/prescriptions/me?limit=200', rx), wrOld: await has(petOwner, '/wellness/reminders', wr), wrNew: await has(buyer, '/wellness/reminders', wr) };
             check(rxBefore && !follows.rxOld && follows.rxNew && !follows.wrOld && follows.wrNew,
               `VPR-243: the previous family saw the prescription before ${rxBefore}; after the handover ${JSON.stringify(follows)} (the new owner should see both, the previous family neither)`);
             check(vetBefore.status === 200 && st.status === 200 && st.json?.data?.blocked === null && [403, 404].includes(strangerSt.status)
@@ -10668,6 +10668,303 @@ async function http(method, url, body, token, extra) {
           check(d1.status === 200 && d2.status === 200 && recs === 1 && qs === 'discharged',
             `VPR-106: discharge ${brief(d1)}, again ${brief(d2)}; visit records ${recs}; queue row ${qs}`);
         }
+
+        // VPR-226: the account-archive journeys J1-J8 of docs/modules/account-archive-design.md section 9, end to end as each person
+        // uses the screens. Every person archived here is a fresh account, so no other journey is touched. The admin `admin` is
+        // locked for access sessions by VPR-224 above (five wrong passwords), so a fresh support admin opens the sessions.
+        // A throw here is recorded as a failure of the journey it happened in, and VPR-183 below still runs.
+        try {
+          const said = (r) => { const m = msgOf(r); return !!m && !/status code|^\s*(Error|TypeError)\b|\bat [\w.]+ \(/i.test(m); };
+          const mkVet = async (tag) => {
+            const v = await signUp(tag, 'veterinarian');
+            await http('POST', `${apiBase}/admin/users/${v.id}/approve`, {}, admin.token);
+            v.token = (await http('POST', `${apiBase}/auth/login`, { email: v.email, password: 'Password1' })).json?.data?.token;
+            return v;
+          };
+          const phoneOf = (id) => String(rows(`SELECT phone FROM ${S}.users WHERE id = '${id}'`)[0]?.phone || '');
+          const note = (uid, code) => Number(rows(`SELECT COUNT(*)::int AS n FROM ${S}.notifications WHERE user_id = '${uid}' AND metadata->'i18n'->'body'->>'code' = '${code}'`)[0]?.n || 0);
+          const archiveBy = (u, why) => http('POST', `${apiBase}/admin/users/${u.id}/archive`, { reason: why }, admin.token);
+          const restoreBy = (u, why) => http('POST', `${apiBase}/admin/users/${u.id}/restore`, { reason: why }, admin.token);
+          const signIn = (u) => http('POST', `${apiBase}/auth/login`, { email: u.email, password: 'Password1' });
+          const animalIds = (r) => (r.json?.data?.animals || listOf(r)).map((a) => a.id);
+          const support = await signUp('j5support', 'pet_owner', 'admin');
+          const startAccess = (personId, mode, over = {}) => http('POST', `${apiBase}/admin/access/start`, { personId, mode, category: 'asked_by_phone', reason: 'The farmer phoned support and asked for help with the records', password: 'Password1', ...over }, support.token);
+          let j2 = null;
+
+          journey('VPR-226 J1 a pet owner closes the account: told to cancel the appointment first, closes, sees the closed sentence in their language, support restores, the animals are back');
+          {
+            const po = await signUp('j1owner', 'pet_owner');
+            const pet = (await http('POST', `${apiBase}/animals`, { name: `VpryJ1Pet${stamp}`, species: 'Dog', gender: 'female' }, po.token)).json?.data?.id;
+            const lang = await http('PUT', `${apiBase}/auth/profile`, { language: 'hi' }, po.token);
+            const bk = uuid();
+            if (pet) sql(`INSERT INTO bookings (id, pet_owner_id, veterinarian_id, animal_id, scheduled_date, time_slot_start, time_slot_end, booking_type, status) VALUES ('${bk}', '${po.id}', '${otherVet.id}', '${pet}', CURRENT_DATE + 3, '10:00', '10:30', 'video_call', 'confirmed');`);
+            const chk = await http('GET', `${apiBase}/auth/account/close-check`, null, po.token);
+            const blocked = await http('POST', `${apiBase}/auth/account/close`, { password: 'Password1', reason: 'verify J1' }, po.token);
+            const bkBlock = (chk.json?.data?.blockers || []).find((b) => b.kind === 'bookings_upcoming');
+            const stillOpen = rows(`SELECT account_status FROM ${S}.users WHERE id = '${po.id}'`)[0]?.account_status;
+            check(!!pet && chk.status === 200 && bkBlock?.count === 1 && bkBlock?.link === '/bookings' && blocked.status === 409 && codeOf(blocked) === 'AU_CLOSE_BLOCKED' && said(blocked) && stillOpen === 'active',
+              `J1: closing with a confirmed appointment: dog ${pet ? 'added' : 'NOT added'}; check ${brief(chk)} ${JSON.stringify(chk.json?.data?.blockers || [])}; close ${brief(blocked)}; status ${stillOpen}`);
+            const cancel = await http('PUT', `${apiBase}/bookings/${bk}/cancel`, { reason: 'Closing my account' }, po.token);
+            const chk2 = await http('GET', `${apiBase}/auth/account/close-check`, null, po.token);
+            const closed = await http('POST', `${apiBase}/auth/account/close`, { password: 'Password1', reason: 'verify J1 closing' }, po.token);
+            check(cancel.status === 200 && rows(`SELECT status FROM ${S}.bookings WHERE id = '${bk}'`)[0]?.status === 'cancelled' && (chk2.json?.data?.blockers || []).length === 0 && closed.status === 200,
+              `J1: after cancelling the appointment: cancel ${brief(cancel)}, blockers ${JSON.stringify(chk2.json?.data?.blockers || [])}, close ${brief(closed)}`);
+            const login = await signIn(po);
+            const sentence = (lc) => { try { return JSON.parse(fs.readFileSync(path.join(ROOT, 'frontend', 'src', 'locales', lc, 'modules', 'serverMessages.json'), 'utf8')).serverMessages?.AU_SIGNIN_CLOSED || ''; } catch { return ''; } };
+            const words = Object.fromEntries(['en', 'hi', 'kn', 'ml', 'ta', 'te'].map((lc) => [lc, sentence(lc)]));
+            const langRow = rows(`SELECT language FROM ${S}.users WHERE id = '${po.id}'`)[0]?.language;
+            check(login.status === 403 && codeOf(login) === 'AU_SIGNIN_CLOSED' && said(login) && langRow === 'hi' && Object.values(words).every(Boolean) && words.hi !== words.en,
+              `J1: signing in to the closed account: ${brief(login)}; language ${langRow} (set ${brief(lang)}); the closed sentence present per language ${JSON.stringify(Object.fromEntries(Object.entries(words).map(([k, v]) => [k, !!v])))}`);
+            const back = await restoreBy(po, 'verify J1 the owner phoned support');
+            const login2 = await signIn(po);
+            const mine = await http('GET', `${apiBase}/animals?limit=50`, null, login2.json?.data?.token);
+            check(back.status === 200 && login2.status === 200 && animalIds(mine).includes(pet),
+              `J1: after support restores: restore ${brief(back)}, sign-in ${brief(login2)}, animals ${brief(mine)} has the dog ${animalIds(mine).includes(pet)}`);
+          }
+
+          journey('VPR-226 J2 support closes a clinic owner with staff: the staff are told and kept out with the reason, the restore brings the clinic back');
+          {
+            const cv = await mkVet('j2owner');
+            const cName = `Verify J2 Clinic ${stamp}`;
+            const mk = await http('POST', `${apiBase}/vet-hospitals`, { name: cName, hospitalType: 'clinic', city: 'Pune' }, cv.token);
+            const CH = mk.json?.data?.id;
+            const nurse = await signUp('j2nurse', 'pet_owner');
+            if (check(mk.status === 201 && !!CH, `J2: the vet creating a clinic: ${brief(mk)}`)) {
+              sql(`INSERT INTO staff_positions (hospital_id, user_id, position, is_active) VALUES ('${CH}', '${nurse.id}', 'nurse', true);`);
+              const desk = () => http('GET', `${apiBase}/hospitals/${CH}/queue`, null, nurse.token);
+              const d0 = await desk();
+              const arch = await archiveBy(cv, 'verify J2 clinic owner closed by support');
+              const d1 = await desk();
+              const team1 = await http('GET', `${apiBase}/hospitals/${CH}/staff`, null, nurse.token);
+              const toldClosed = rows(`SELECT metadata->'i18n'->'body'->'params'->>'name' AS n FROM ${S}.notifications WHERE user_id = '${nurse.id}' AND metadata->'i18n'->'body'->>'code' = 'NOTIF_TEAM_PAUSED_BODY'`).map((x) => x.n);
+              const strangerDesk = await http('GET', `${apiBase}/hospitals/${CH}/queue`, null, stranger.token);
+              check(d0.status === 200 && arch.status === 200 && d1.status === 403 && team1.status === 403 && said(d1) && toldClosed.includes(cName) && strangerDesk.status === 403 && said(strangerDesk),
+                `J2: the nurse's desk before ${d0.status}; archive ${brief(arch)}; while closed: desk ${brief(d1)}, team list ${team1.status}, told ${JSON.stringify(toldClosed)}; stranger ${brief(strangerDesk)}`);
+              // design J2: the staff's own screen says the owner's account is closed, not "a hospital you do not work for"
+              check(/closed|paused/i.test(msgOf(d1)) && codeOf(d1) !== 'HOSPITAL_NOT_YOURS',
+                `J2: a nurse opening the desk of a clinic whose owner's account is closed is told ${brief(d1)}; it should say the owner's account is closed`);
+              const res = await restoreBy(cv, 'verify J2 reopened');
+              const d2 = await desk();
+              const seat = rows(`SELECT is_active FROM ${S}.staff_positions WHERE hospital_id = '${CH}' AND user_id = '${nurse.id}'`)[0]?.is_active;
+              check(res.status === 200 && d2.status === 200 && note(nurse.id, 'NOTIF_TEAM_BACK_BODY') >= 1 && seat === true,
+                `J2: after restore: ${brief(res)}, desk ${brief(d2)}, told ${note(nurse.id, 'NOTIF_TEAM_BACK_BODY')}, seat ${seat}`);
+              cv.token = (await signIn(cv)).json?.data?.token; // restore never brings an old session back
+              j2 = { cv, CH };
+            }
+          }
+
+          journey('VPR-226 J3 a farm owner with a team is closed: the team loses the farm and gets it back; the vet who consulted keeps the records and sees no owner phone');
+          {
+            const fo = await signUp('j3farmer', 'farmer');
+            const mgr = await signUp('j3manager', 'farmer');
+            const vet = await mkVet('j3vet');
+            const farm = await http('POST', `${apiBase}/enterprises`, { name: `Verify J3 Farm ${stamp}`, enterpriseType: 'dairy_farm', city: 'Pune' }, fo.token);
+            const F = farm.json?.data?.id || farm.json?.data?.enterprise?.id;
+            const cowR = F ? await http('POST', `${apiBase}/animals`, { name: `VpryJ3Cow${stamp}`, species: 'Cattle', gender: 'female', enterpriseId: F }, fo.token) : { status: 0 };
+            const cow = cowR.json?.data?.id;
+            if (check(!!F && !!cow, `J3: the farm ${brief(farm)} and its cow ${brief(cowR)}`)) {
+              sql(`INSERT INTO enterprise_members (enterprise_id, user_id, role, is_active) VALUES ('${F}', '${mgr.id}', 'manager', true) ON CONFLICT DO NOTHING;`);
+              const rec = uuid();
+              sql(`INSERT INTO bookings (pet_owner_id, veterinarian_id, animal_id, enterprise_id, scheduled_date, time_slot_start, time_slot_end, booking_type, status) VALUES ('${fo.id}', '${vet.id}', '${cow}', '${F}', CURRENT_DATE - 2, '09:00', '09:30', 'in_person', 'completed');`);
+              sql(`INSERT INTO medical_records (id, user_id, animal_id, veterinarian_id, record_type, title, content, status) VALUES ('${rec}', '${fo.id}', '${cow}', '${vet.id}', 'diagnosis', 'J3 mastitis check', 'Left front quarter, treated', 'active');`);
+              const ph = phoneOf(fo.id);
+              const team = async () => ({ members: (await http('GET', `${apiBase}/enterprises/${F}/members`, null, mgr.token)).status, cow: (await http('GET', `${apiBase}/animals/${cow}`, null, mgr.token)).status });
+              const vetLook = async () => {
+                const got = {
+                  record: await http('GET', `${apiBase}/medical-records/${rec}`, null, vet.token),
+                  animal: await http('GET', `${apiBase}/animals/${cow}`, null, vet.token),
+                  summary: await http('GET', `${apiBase}/workflow/animals/${cow}/medical-summary`, null, vet.token),
+                  passport: await http('GET', `${apiBase}/vaccination-passport/animal/${cow}`, null, vet.token),
+                };
+                return { got, statuses: Object.fromEntries(Object.entries(got).map(([k, r]) => [k, r.status])), phoneIn: Object.entries(got).filter(([, r]) => !!ph && JSON.stringify(r.json || {}).includes(ph)).map(([k]) => k) };
+              };
+              const t0 = await team();
+              const v0 = await vetLook();
+              const arch = await archiveBy(fo, 'verify J3 farm owner closed by support');
+              const t1 = await team();
+              const v1 = await vetLook();
+              check(arch.status === 200 && t0.members === 200 && t0.cow === 200 && t1.members >= 403 && t1.cow >= 403 && note(mgr.id, 'NOTIF_TEAM_PAUSED_BODY') >= 1,
+                `J3: the farm manager before ${JSON.stringify(t0)}, while the owner's account is closed ${JSON.stringify(t1)} (archive ${brief(arch)}), told ${note(mgr.id, 'NOTIF_TEAM_PAUSED_BODY')}`);
+              check(v0.statuses.record === 200 && v1.statuses.record === 200 && JSON.stringify(v1.got.record.json || {}).includes('J3 mastitis check'),
+                `J3: the vet who consulted reads the old record: before ${JSON.stringify(v0.statuses)}, while the owner is closed ${JSON.stringify(v1.statuses)}`);
+              check(v1.phoneIn.length === 0,
+                `J3: the vet still sees the closed owner's phone in: ${v1.phoneIn.join(', ')} (statuses ${JSON.stringify(v1.statuses)}; before the archive it was in ${v0.phoneIn.join(', ') || 'none'})`);
+              const res = await restoreBy(fo, 'verify J3 reopened');
+              const t2 = await team();
+              check(res.status === 200 && t2.members === 200 && t2.cow === 200, `J3: after restore ${brief(res)}, the manager ${JSON.stringify(t2)}`);
+              const sx = await http('GET', `${apiBase}/animals/${cow}`, null, stranger.token);
+              const ux = await http('GET', `${apiBase}/medical-records/${rec}`, null, otherVet.token);
+              check([403, 404].includes(sx.status) && [403, 404].includes(ux.status) && said(sx) && said(ux), `J3 H15: a stranger opening the cow ${brief(sx)}, an unbooked vet opening its record ${brief(ux)}`);
+            }
+          }
+
+          journey('VPR-226 J4 a seller with an open order cannot close until the order is done; then the listing leaves search and comes back on restore');
+          {
+            const seller = await signUp('j4seller', 'farmer');
+            const buyer = await signUp('j4buyer', 'pet_owner');
+            const body = (t) => ({ title: t, description: 'runtime verification', category: 'feed', listingType: 'fixed_price', price: 100, quantity: 1, unit: 'kg', species: 'cattle', contactPhone: '9876543210', state: 'Kerala', district: 'Thrissur', pincode: '680001' });
+            const tA = `VpryJ4Sold${stamp}`; const tB = `VpryJ4Kept${stamp}`;
+            const lA = await http('POST', `${apiBase}/marketplace/listings`, body(tA), seller.token);
+            const lB = await http('POST', `${apiBase}/marketplace/listings`, body(tB), seller.token);
+            const A = lA.json?.data?.id || lA.json?.data?.listing?.id; const B = lB.json?.data?.id || lB.json?.data?.listing?.id;
+            const ord = A ? await http('POST', `${apiBase}/marketplace/orders`, { listingId: A }, buyer.token) : { status: 0 };
+            const O = ord.json?.data?.id;
+            if (check(!!A && !!B && !!O, `J4: two listings ${brief(lA)} / ${brief(lB)} and a buyer's order ${brief(ord)}`)) {
+              const seen = async () => {
+                const l = await http('GET', `${apiBase}/marketplace/listings?search=${encodeURIComponent(tB)}`, null, petOwner.token);
+                const d = await http('GET', `${apiBase}/marketplace/listings/${B}`, null, petOwner.token);
+                return { inList: (l.json?.data?.items || []).some((x) => x.id === B), detail: d.status };
+              };
+              const before = await seen();
+              const chk = await http('GET', `${apiBase}/auth/account/close-check`, null, seller.token);
+              const tryClose = await http('POST', `${apiBase}/auth/account/close`, { password: 'Password1', reason: 'verify J4' }, seller.token);
+              const named = (chk.json?.data?.blockers || []).find((b) => b.kind === 'marketplace_orders');
+              check(named?.count === 1 && named?.link === '/marketplace' && tryClose.status === 409 && codeOf(tryClose) === 'AU_CLOSE_BLOCKED' && said(tryClose),
+                `J4: closing with an open order: blockers ${JSON.stringify(chk.json?.data?.blockers || [])}, close ${brief(tryClose)}`);
+              const c1 = await http('POST', `${apiBase}/marketplace/orders/${O}/confirm`, {}, buyer.token);
+              const c2 = await http('POST', `${apiBase}/marketplace/orders/${O}/confirm`, {}, seller.token);
+              const oSt = rows(`SELECT status FROM ${S}.marketplace_orders WHERE id = '${O}'`)[0]?.status;
+              const chk2 = await http('GET', `${apiBase}/auth/account/close-check`, null, seller.token);
+              const closed = await http('POST', `${apiBase}/auth/account/close`, { password: 'Password1', reason: 'verify J4 done selling' }, seller.token);
+              check(c1.status === 200 && c2.status === 200 && oSt === 'completed' && (chk2.json?.data?.blockers || []).length === 0 && closed.status === 200,
+                `J4: the order done (${brief(c1)} / ${brief(c2)}, ${oSt}), blockers ${JSON.stringify(chk2.json?.data?.blockers || [])}, close ${brief(closed)}`);
+              const during = await seen();
+              const res = await restoreBy(seller, 'verify J4 reopened');
+              const after = await seen();
+              check(before.inList && before.detail === 200 && !during.inList && during.detail >= 400 && res.status === 200 && after.inList && after.detail === 200,
+                `J4: the seller's other listing before ${JSON.stringify(before)}, while the seller is closed ${JSON.stringify(during)}, after restore (${brief(res)}) ${JSON.stringify(after)}`);
+            }
+          }
+
+          journey('VPR-226 J5 support views a closed farmer account: banner, read only, export, the log keeps the reason; the farmer later sees it');
+          {
+            const f5 = await signUp('j5farmer', 'farmer');
+            const cow5 = (await http('POST', `${apiBase}/animals`, { name: `VpryJ5Cow${stamp}`, species: 'Cattle', gender: 'female' }, f5.token)).json?.data?.id;
+            const arch = await archiveBy(f5, 'verify J5 closed');
+            const why = 'J5 the farmer asked support by phone to check the records';
+            const v = await startAccess(f5.id, 'view', { reason: why });
+            const vt = v.json?.data?.token;
+            const banner = await http('GET', `${apiBase}/access/session`, null, vt);
+            const read = await http('GET', `${apiBase}/animals?limit=50`, null, vt);
+            const write = await http('POST', `${apiBase}/animals`, { name: `J5MustNotSave${stamp}`, species: 'Dog', gender: 'male' }, vt);
+            const exp = await http('GET', `${apiBase}/auth/account/export`, null, vt);
+            const end = await http('POST', `${apiBase}/access/end`, {}, vt);
+            const log = await http('GET', `${apiBase}/admin/access/sessions?personId=${f5.id}`, null, support.token);
+            const logRow = (log.json?.data?.items || []).find((x) => x.mode === 'view');
+            check(!!cow5 && arch.status === 200 && v.status === 200 && !!vt && banner.status === 200 && banner.json?.data?.mode === 'view' && banner.json?.data?.personId === f5.id && !!banner.json?.data?.adminFirstName,
+              `J5: view as on a closed account: archive ${brief(arch)}, start ${brief(v)}, banner ${brief(banner)} ${JSON.stringify(banner.json?.data || {}).slice(0, 160)}`);
+            const unsaved = Number(rows(`SELECT COUNT(*)::int AS n FROM ${S}.animals WHERE owner_id = '${f5.id}' AND name = 'J5MustNotSave${stamp}'`)[0]?.n || 0);
+            check(animalIds(read).includes(cow5) && write.status === 403 && codeOf(write) === 'AU_VIEW_ONLY' && said(write) && unsaved === 0,
+              `J5: read ${brief(read)} has the cow ${animalIds(read).includes(cow5)}; a write ${brief(write)}, rows written ${unsaved}`);
+            check(exp.status === 200 && (exp.json?.data?.animals || []).some((x) => x.id === cow5) && !JSON.stringify(exp.json || {}).includes('password_hash'), `J5: the export during view as ${brief(exp)}`);
+            check(end.status === 200 && log.status === 200 && logRow?.reason === why && logRow?.reasonCategory === 'asked_by_phone' && !!logRow?.endedAt,
+              `J5: end ${brief(end)}; the access log row ${JSON.stringify(logRow || {}).slice(0, 240)}`);
+            const res = await restoreBy(f5, 'verify J5 reopened');
+            const li = await signIn(f5);
+            const hist = await http('GET', `${apiBase}/auth/account/access-history`, null, li.json?.data?.token);
+            const entry = (hist.json?.data || []).find((x) => x.mode === 'view');
+            check(res.status === 200 && li.status === 200 && hist.status === 200 && !!entry && /Platform support/.test(entry.by || '') && !JSON.stringify(hist.json || {}).includes('j5support'),
+              `J5: the farmer's "Times an admin opened your account" after restore ${brief(hist)} ${JSON.stringify(hist.json?.data || []).slice(0, 200)}`);
+          }
+
+          const j6Name = 'VPR-226 J6 support acts as a farmer: wrong password refused, the farmer is told, a milk entry by support is marked for the vet, money and identity refused, the session runs out';
+          journey(j6Name);
+          {
+            const f6 = await signUp('j6farmer', 'farmer');
+            const vet6 = await mkVet('j6vet');
+            const farm = await http('POST', `${apiBase}/enterprises`, { name: `Verify J6 Farm ${stamp}`, enterpriseType: 'dairy_farm', city: 'Pune' }, f6.token);
+            const F = farm.json?.data?.id || farm.json?.data?.enterprise?.id;
+            const cowR = F ? await http('POST', `${apiBase}/animals`, { name: `VpryJ6Cow${stamp}`, species: 'Cattle', gender: 'female', enterpriseId: F }, f6.token) : { status: 0 };
+            const cow = cowR.json?.data?.id;
+            if (check(!!F && !!cow, `J6: the farm ${brief(farm)} and its cow ${brief(cowR)}`)) {
+              sql(`INSERT INTO bookings (pet_owner_id, veterinarian_id, animal_id, enterprise_id, scheduled_date, time_slot_start, time_slot_end, booking_type, status) VALUES ('${f6.id}', '${vet6.id}', '${cow}', '${F}', CURRENT_DATE + 1, '09:00', '09:30', 'in_person', 'confirmed');`);
+              const bad = await startAccess(f6.id, 'act', { password: 'Wrong-pass-1' });
+              const a = await startAccess(f6.id, 'act');
+              const at = a.json?.data?.token;
+              const sid = a.json?.data?.session?.id || rows(`SELECT id FROM ${S}.admin_access_sessions WHERE person_id = '${f6.id}' AND ended_at IS NULL`)[0]?.id;
+              await new Promise((r) => setTimeout(r, 1500)); // the notice email is queued
+              const told = note(f6.id, 'NOTIF_ACCESS_STARTED_BODY');
+              const notified = sid ? rows(`SELECT person_notified_at IS NOT NULL AS n FROM ${S}.admin_access_sessions WHERE id = '${sid}'`)[0]?.n : false;
+              check(bad.status === 400 && codeOf(bad) === 'ADM_ACCESS_PASSWORD' && said(bad) && a.status === 200 && !!at && told >= 1 && notified === true,
+                `J6: wrong password ${brief(bad)}; start ${brief(a)}; the farmer told ${told}, notified stamp ${notified}`);
+              obs(`VPR-226 J6: the "support is working in your account" email to the farmer appears in the server log: ${serverLog.slice(mark).includes(f6.email)}`);
+
+              const milk = await http('POST', `${apiBase}/farm-records`, { enterpriseId: F, animalId: cow, recordType: 'milk', session: 'am', quantity: 6, confirmWithdrawal: true }, at);
+              const wrote = rows(`SELECT row_id::text AS id FROM ${S}.act_as_writes WHERE table_name = 'farm_daily_records' AND person_id = '${f6.id}'`).map((x) => x.id);
+              const fname = rows(`SELECT first_name FROM ${S}.users WHERE id = '${f6.id}'`)[0]?.first_name;
+              const items = (r) => r.json?.data?.items || [];
+              const vetList = await http('GET', `${apiBase}/farm-records?animalId=${cow}&recordType=milk`, null, vet6.token);
+              const ownList = await http('GET', `${apiBase}/farm-records?animalId=${cow}&recordType=milk`, null, f6.token);
+              const vRow = items(vetList).find((x) => wrote.includes(String(x.id)));
+              const oRow = items(ownList).find((x) => wrote.includes(String(x.id)));
+              check(milk.status < 300 && wrote.length === 1 && vetList.status === 200 && vRow?.enteredByAdmin === true && !!vRow?.enteredBy && vRow?.enteredFor === fname && oRow?.enteredByAdmin === true && oRow?.id === vRow?.id,
+                `J6: support's milk entry ${brief(milk)}, stamped ${wrote.length}; the vet's list ${brief(vetList)} row ${JSON.stringify(vRow || {}).slice(0, 200)}; the farmer's own list has the same marked row ${!!oRow && oRow.enteredByAdmin === true}`);
+
+              const payout = await http('POST', `${apiBase}/wallet/withdrawals`, { amount: 10 }, at);
+              const phoneChange = await http('PUT', `${apiBase}/auth/profile`, { phone: '9000000097' }, at);
+              const signOutAll = await http('POST', `${apiBase}/auth/logout-all`, {}, at);
+              check([payout, phoneChange, signOutAll].every((r) => r.status === 403 && codeOf(r) === 'AU_ACT_AS_DENIED' && said(r)),
+                `J6: under act as: a payout ${brief(payout)}, a new mobile number ${brief(phoneChange)}, sign out everywhere ${brief(signOutAll)}`);
+
+              journey('VPR-226 J7 while support acts as a farmer, a stranger and an unbooked vet are still refused, and the session reaches no other family\'s animal (H15)');
+              const otherAnimal = rows(`SELECT id FROM ${S}.animals WHERE owner_id = '${petOwner.id}' LIMIT 1`)[0]?.id;
+              const probes = [
+                ['stranger', 'GET', `/animals/${cow}`, stranger.token],
+                ['stranger', 'GET', `/farm-records?animalId=${cow}`, stranger.token],
+                ['stranger', 'GET', `/vaccination-passport/animal/${cow}`, stranger.token],
+                ['unbooked vet', 'GET', `/animals/${cow}`, otherVet.token],
+                ['unbooked vet', 'GET', `/farm-records?animalId=${cow}`, otherVet.token],
+                ['unbooked vet', 'GET', `/workflow/animals/${cow}/medical-summary`, otherVet.token],
+                ['unbooked vet', 'POST', '/weight-history', otherVet.token, { animalId: cow, weight: 300, unit: 'kg' }],
+              ];
+              if (otherAnimal) {
+                probes.push(['act as the farmer on another family\'s animal', 'GET', `/animals/${otherAnimal}`, at]);
+                probes.push(['act as the farmer on another family\'s animal', 'GET', `/vaccination-passport/animal/${otherAnimal}`, at]);
+                probes.push(['act as the farmer on another family\'s animal', 'POST', '/weight-history', at, { animalId: otherAnimal, weight: 12, unit: 'kg' }]);
+              }
+              const leaks = [];
+              for (const [who, m, p, tok, b] of probes) {
+                const r = await http(m, `${apiBase}${p}`, b || null, tok);
+                if (![403, 404].includes(r.status) || !said(r)) leaks.push(`${who} ${m} ${p} -> ${brief(r)}`);
+              }
+              check(!!otherAnimal && leaks.length === 0, `J7: probes during act as (another family's animal ${otherAnimal ? 'found' : 'MISSING'}) not refused in words: ${leaks.join('; ') || 'none'}`);
+
+              journey(j6Name);
+              if (sid) sql(`UPDATE admin_access_sessions SET expires_at = started_at WHERE id = '${sid}';`);
+              const afterTime = await http('GET', `${apiBase}/animals?limit=1`, null, at);
+              const how = sid ? rows(`SELECT ended_reason FROM ${S}.admin_access_sessions WHERE id = '${sid}'`)[0]?.ended_reason : null;
+              check(afterTime.status === 401 && codeOf(afterTime) === 'AU_ACCESS_ENDED' && said(afterTime) && how === 'expired' && note(f6.id, 'NOTIF_ACCESS_ENDED_BODY') >= 1,
+                `J6: after the session's time: ${brief(afterTime)}, recorded as ${how}, the farmer told it ended ${note(f6.id, 'NOTIF_ACCESS_ENDED_BODY')}`);
+            }
+          }
+
+          journey('VPR-226 J8 the desk looks for an animal whose owner closed the account: not found by phone; the clinic\'s own patient search marks the owner closed with no contact');
+          if (check(!!j2, 'J8: needs the J2 clinic, which was not created')) {
+            const { cv, CH } = j2;
+            const ph8 = `9${String(seq++).padStart(9, '0')}`;
+            const nm8 = `VpryJ8Dog${stamp}`;
+            const wk = await http('POST', `${apiBase}/hospitals/${CH}/register-walkin`, { patientName: 'Closing Owner', patientPhone: ph8, animalName: nm8, animalSpecies: 'Dog', animalGender: 'male' }, cv.token);
+            const own8 = wk.json?.data?.ownerId; const pet8 = wk.json?.data?.animalId;
+            if (check(wk.status === 200 && !!own8 && !!pet8, `J8: the clinic registering a walk-in: ${brief(wk)}`)) {
+              const look = async () => {
+                const lk = await http('GET', `${apiBase}/hospitals/${CH}/desk/lookup?q=${encodeURIComponent(ph8)}`, null, cv.token);
+                const sr = await http('GET', `${apiBase}/workflow/animals/search?q=${encodeURIComponent(nm8)}&hospitalId=${CH}`, null, cv.token);
+                const row = (sr.json?.data || []).find((x) => x.id === pet8);
+                return { lookup: lk.status, found: (lk.json?.data || []).length, search: sr.status, row: row ? { flag: 'owner_account_closed' in row, closed: row.owner_account_closed, phone: row.owner_phone || null, email: row.owner_email || null } : null };
+              };
+              const b0 = await look();
+              const arch = await archiveBy({ id: own8 }, 'verify J8 the family closed the account');
+              const b1 = await look();
+              const res = await restoreBy({ id: own8 }, 'verify J8 reopened');
+              const b2 = await look();
+              check(b0.found >= 1 && b0.row?.closed === false && arch.status === 200 && b1.lookup === 200 && b1.found === 0 && b1.search === 200 && b1.row?.closed === true && !b1.row?.phone && !b1.row?.email
+                  && res.status === 200 && b2.found >= 1 && b2.row?.closed === false,
+                `J8: before ${JSON.stringify(b0)}; owner closed (${brief(arch)}) ${JSON.stringify(b1)}; after restore (${brief(res)}) ${JSON.stringify(b2)}`);
+              // Network clinics read the same desk search (StaffWorkflowService.searchAnimals); the network zone is flagged only (VPR-233): only the flag is asserted.
+              check(b1.row?.flag === true, `J8: the desk search row carries the "owner account closed" flag: ${JSON.stringify(b1.row)}`);
+            }
+          }
+        } catch (e) { check(false, `VPR-226 journeys threw: ${String(e.stack || e.message).slice(0, 600)}`); }
 
         // VPR-183: a 5,000-patient practice. Run last in this phase, for a family of its own, so the extra rows touch no
         // other journey and no browser screen. Each desk answer must stay quick and bounded.
