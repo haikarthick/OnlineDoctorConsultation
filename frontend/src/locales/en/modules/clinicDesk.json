@@ -66,6 +66,9 @@
       "failed": "That did not work. Nothing was changed. Try again.",
       "closedBanner": "This clinic is closed. Its records stay here to read; nothing new can be added until its owner opens it again.",
       "whereReceipts": "To keep your receipts, download them from Desk, Money, Export (a year at a time). They stay there after closing too."
-    }
+    },
+    "checkInSaved": "Saved on this phone: the check-in is sent when the signal is back.",
+    "checkInWaiting": "Waiting to send",
+    "checkInStale": "This check-in was made on an earlier day, so it was not sent. Check the patient in again if they are here today."
   }
 }

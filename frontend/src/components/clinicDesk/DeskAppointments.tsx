@@ -3,6 +3,9 @@ import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { userMessage } from '../../utils/userMessage'
 import { useMasterData } from '../../context/MasterDataContext'
+import { businessToday } from '../../utils/businessDate'
+import { useFarmOutbox } from '../../hooks/useFarmOutbox'
+import { FarmOutboxBanner } from '../farmRecords/FarmOutboxBanner'
 import './clinicDesk.css'
 
 interface DeskAppointment {
@@ -20,6 +23,7 @@ const DeskAppointments: React.FC<{ hospitalId: string; onCheckedIn: () => void }
   const [all, setAll] = useState(false)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
+  const [note, setNote] = useState('')
 
   const load = useCallback(async () => {
     try {
@@ -32,18 +36,27 @@ const DeskAppointments: React.FC<{ hospitalId: string; onCheckedIn: () => void }
     }
   }, [hospitalId, day])
   useEffect(() => { setRows(null); load() }, [load])
+  // VPR-106: a check-in made without signal waits on this phone and is sent when the signal is back
+  const outbox = useFarmOutbox(() => { setNote(t('farmRecords.outbox.sent')); void load(); onCheckedIn() })
+  const waiting = outbox.items.filter(i => i.kind === 'checkIn' && (i.payload as { hospitalId?: string }).hospitalId === hospitalId)
+  const isWaiting = (a: DeskAppointment) => waiting.some(i => !i.error && ((i.payload as { body?: { bookingId?: string } }).body?.bookingId === a.id))
 
   const checkIn = async (a: DeskAppointment) => {
-    setBusy(a.id)
+    setBusy(a.id); setNote('')
+    const body = {
+      bookingId: a.id, animalId: a.animalId || undefined, ownerId: a.animalId ? a.ownerId : undefined,
+      priority: a.priority || 'normal', reason: [a.herd ? a.name : '', a.reason].filter(Boolean).join(' - '),
+    }
     try {
-      await apiService.checkInToQueue(hospitalId, {
-        bookingId: a.id, animalId: a.animalId || undefined, ownerId: a.animalId ? a.ownerId : undefined,
-        priority: a.priority || 'normal', reason: [a.herd ? a.name : '', a.reason].filter(Boolean).join(' - '),
-      })
+      await apiService.checkInToQueue(hospitalId, body)
       await load()
       onCheckedIn()
     } catch (err) {
-      setError(userMessage(err, 'clinicDesk.actionFailed'))
+      // No answer at all (no signal) for one animal: keep it on the phone. A herd visit has no animal to tell a repeat apart, so it waits for signal.
+      if (!(err as { response?: unknown })?.response && a.animalId) {
+        outbox.add({ kind: 'checkIn', payload: { hospitalId, body, day: businessToday() }, label: `${a.name || a.ownerName || ''} - ${t('clinicDesk.checkIn')}` })
+        setNote(t('clinicDesk.checkInSaved'))
+      } else setError(userMessage(err, 'clinicDesk.actionFailed'))
     } finally {
       setBusy('')
     }
@@ -63,6 +76,8 @@ const DeskAppointments: React.FC<{ hospitalId: string; onCheckedIn: () => void }
         </div>
       </div>
       {error && <p className="cd-note is-error" role="alert">{error}</p>}
+      {note && <p className="cd-note" role="status">{note}</p>}
+      <FarmOutboxBanner items={waiting} waiting={waiting.filter(i => !i.error).length} onSendNow={() => { void outbox.flush() }} onDiscard={outbox.discard} onRetry={outbox.retry} />
       {rows && rows.length === 0 && <p className="cd-note">{t('clinicDesk.none')}</p>}
       {shown.length > 0 && (
         <ul className="cd-list">
@@ -80,6 +95,7 @@ const DeskAppointments: React.FC<{ hospitalId: string; onCheckedIn: () => void }
               </div>
               {day === 'today' && (a.checkedIn
                 ? <span className="cd-coming">{t('clinicDesk.checkedIn')}</span>
+                : isWaiting(a) ? <span className="cd-line">{t('clinicDesk.checkInWaiting')}</span>
                 : a.status === 'confirmed' && (
                   <button type="button" className="cd-action" disabled={!!busy} onClick={() => checkIn(a)}>
                     {busy === a.id ? '⏳' : t('clinicDesk.checkIn')}

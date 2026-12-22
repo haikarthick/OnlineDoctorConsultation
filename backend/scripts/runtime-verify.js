@@ -9984,7 +9984,7 @@ async function http(method, url, body, token, extra) {
                 const notTheirs = await http('POST', `${apiBase}/hospitals/${H}/rounds`, { kind: 'round', village: 'Elsewhere' }, otherVet.token);
                 const cId = camp.json?.data?.id;
                 const yesterday = rowsSp(`SELECT (app_today() - 1)::text AS d`)[0]?.d;
-                const monthAgo = rowsSp(`SELECT (app_today() - 30)::text AS d, app_today()::text AS t`)[0];
+                const monthAgo = rowsSp(`SELECT (app_today() - 30)::text AS d, app_today()::text AS today`)[0];
                 const lines = [{ kind: 'service', description: 'Visit charge', quantity: 1, unitPrice: 50, taxRate: 0 }, { kind: 'service', description: 'Ranikhet vaccine (flock)', quantity: 30, unitPrice: 5, taxRate: 0 }];
                 const r1 = await http('POST', `${apiBase}/hospitals/${H}/visits`, { animalId: npA, roundId: cId, lines, payment: { amount: 150, mode: 'cash' }, visitDate: yesterday }, ownerVet.token);
                 const r2 = await http('POST', `${apiBase}/hospitals/${H}/visits`, { animalId: npA, lines: [{ kind: 'service', description: 'Check', quantity: 1, unitPrice: 10, taxRate: 0 }], visitDate: monthAgo.d }, ownerVet.token);
@@ -9995,7 +9995,7 @@ async function http(method, url, body, token, extra) {
                 const late = await http('POST', `${apiBase}/hospitals/${H}/visits`, { animalId: npA, roundId: cId, lines }, ownerVet.token);
                 check(camp.status === 201 && noVillage.status === 400 && codeOf(noVillage) === 'DESK_ROUND_VILLAGE' && [403, 404].includes(notTheirs.status)
                   && r1.status === 201 && r2.status === 201
-                  && stored[0]?.r === cId && stored[0]?.d === yesterday && stored[1]?.d === monthAgo.t
+                  && stored[0]?.r === cId && stored[0]?.d === yesterday && stored[1]?.d === monthAgo.today
                   && mine.households === 1 && mine.receipts === 1 && mine.billed === 200 && mine.collected === 150
                   && closed.status === 200 && !!closed.json?.data?.closedAt && late.status === 409 && codeOf(late) === 'DESK_ROUND_CLOSED',
                   `VPR-138: camp ${brief(camp)}; no village ${brief(noVillage)}; other vet ${notTheirs.status}; receipts ${brief(r1)} / ${brief(r2)}; stored ${JSON.stringify(stored)}; sums ${JSON.stringify(mine)}; close ${brief(closed)}; after close ${brief(late)}`);
@@ -10588,13 +10588,13 @@ async function http(method, url, body, token, extra) {
                SELECT '${H}', '${fam.id}', x.id, ${base} + x.n, app_today() - (x.n % 300)::int, 500, 500
                  FROM (SELECT a.id, row_number() OVER (ORDER BY a.created_at, a.id) AS n FROM animals a WHERE a.owner_id = '${fam.id}') x`);
           const made = Number(rowsSp(`SELECT COUNT(*) AS n FROM clinic_visits WHERE owner_id = '${fam.id}'`)[0]?.n || 0);
-          const day = rowsSp(`SELECT app_today()::text AS t, (app_today() - 365)::text AS y`)[0];
+          const day = rowsSp(`SELECT app_today()::text AS today, (app_today() - 365)::text AS y`)[0];
           const timed = async (label, method, url, tok) => { const t0 = Date.now(); const r = await http(method, `${apiBase}${url}`, null, tok); return { label, r, ms: Date.now() - t0 }; };
           const phone = rowsSp(`SELECT phone FROM users WHERE id = '${fam.id}'`)[0]?.phone || '';
           const probes = [
-            await timed('desk day', 'GET', `/hospitals/${H}/visits?date=${day.t}`, ownerVet.token),
+            await timed('desk day', 'GET', `/hospitals/${H}/visits?date=${day.today}`, ownerVet.token),
             await timed('dues', 'GET', `/hospitals/${H}/visits/dues`, ownerVet.token),
-            await timed('year export', 'GET', `/hospitals/${H}/visits/export?from=${day.y}&to=${day.t}`, ownerVet.token),
+            await timed('year export', 'GET', `/hospitals/${H}/visits/export?from=${day.y}&to=${day.today}`, ownerVet.token),
             await timed('phone lookup', 'GET', `/hospitals/${H}/desk/lookup?q=${encodeURIComponent(phone)}`, ownerVet.token),
             await timed('family receipts', 'GET', '/my/clinic-receipts', fam.token),
           ];

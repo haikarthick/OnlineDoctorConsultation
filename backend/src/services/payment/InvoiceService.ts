@@ -293,7 +293,7 @@ class InvoiceService {
       `SELECT invoice_number, invoice_type, subtotal, tax_amount, total, sac_code, tax_rate,
               issued_at, recipient_details
        FROM invoices
-       WHERE issued_at >= $1::date AND issued_at < ($2::date + INTERVAL '1 day')
+       WHERE app_date(issued_at) BETWEEN $1::date AND $2::date -- the business (India) day, so a 00:30 IST invoice is in its own month
        ORDER BY issued_at ASC`,
       [from, to]
     );

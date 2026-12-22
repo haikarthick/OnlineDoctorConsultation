@@ -164,7 +164,7 @@ router.get('/admin/reports/finance/overview', authMiddleware, roleMiddleware(['a
          COALESCE(SUM(gateway_fee_amount) FILTER (WHERE status IN ('completed', 'partially_refunded', 'refunded', 'transferred')), 0) as gateway_fees,
          COUNT(*) FILTER (WHERE status IN ('completed', 'partially_refunded')) as paid_count
        FROM payments WHERE payment_source = 'consultation'
-         AND created_at >= $1::date AND created_at < ($2::date + INTERVAL '1 day')`,
+         AND app_date(created_at) BETWEEN $1::date AND $2::date`,
       [from, to]
     ),
     // Pharmacy revenue has no platform commission split (it's the network's own dispensing
@@ -176,7 +176,7 @@ router.get('/admin/reports/finance/overview', authMiddleware, roleMiddleware(['a
          COUNT(*) FILTER (WHERE status = 'completed') as dispensed_count,
          COUNT(*) FILTER (WHERE status = 'pending') as pending_count
        FROM payments WHERE payment_source = 'pharmacy'
-         AND created_at >= $1::date AND created_at < ($2::date + INTERVAL '1 day')`,
+         AND app_date(created_at) BETWEEN $1::date AND $2::date`,
       [from, to]
     ),
     database.query(
@@ -194,7 +194,7 @@ router.get('/admin/reports/finance/overview', authMiddleware, roleMiddleware(['a
       `SELECT COALESCE(SUM(tds_amount), 0) as tds_total, COUNT(*) as settled_count,
               COALESCE(SUM(net_paid_amount), 0) as net_paid_total
        FROM withdrawal_requests
-       WHERE status = 'settled' AND settled_at >= $1::date AND settled_at < ($2::date + INTERVAL '1 day')`,
+       WHERE status = 'settled' AND app_date(settled_at) BETWEEN $1::date AND $2::date`,
       [from, to]
     ),
     database.query(
@@ -209,7 +209,7 @@ router.get('/admin/reports/finance/overview', authMiddleware, roleMiddleware(['a
               COUNT(DISTINCT hospital_id) AS clinics,
               (SELECT COUNT(*) FROM clinic_subscriptions WHERE status IN ('active', 'trial') AND (ends_at IS NULL OR ends_at > NOW())) AS running
          FROM clinic_subscription_payments
-        WHERE recorded_at >= $1::date AND recorded_at < ($2::date + INTERVAL '1 day')`,
+        WHERE app_date(recorded_at) BETWEEN $1::date AND $2::date`,
       [from, to]
     ),
   ]);

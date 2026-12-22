@@ -139,7 +139,10 @@ jobs:
     # lands (broke silently when runners moved to ubuntu26.04 - see the 2026-11-13 CI-repair
     # commit). Bump this deliberately alongside a Playwright upgrade, not by GitHub's default.
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    # A whole run is ~25 min. 60, not 40: since 2026-12-22 the runners' Ubuntu mirror has served Playwright's system
+    # packages at ~150 kB/s (222 MB in 24 min), so runs were cut off in PHASE 7 with every check before it green.
+    # A wall-clock limit only; no check is skipped or softened.
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:

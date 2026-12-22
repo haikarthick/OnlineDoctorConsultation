@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
+import i18n from 'i18next'
 import apiService from '../services/api'
+import { businessToday } from '../utils/businessDate'
 import { useAuth } from '../context/AuthContext'
 import { userMessage, serverErrorCode } from '../utils/userMessage'
 import {
@@ -10,7 +12,7 @@ import {
 const EMPTY: OutboxItem[] = []
 
 /** Sends one waiting entry. "Reached" means the server answered at all (even to refuse it). */
-async function sendItem(item: OutboxItem): Promise<SendResult> {
+export async function sendItem(item: OutboxItem): Promise<SendResult> {
   try {
     if (item.kind === 'feeding') {
       const { animalId, body } = item.payload as { animalId: string; body: Record<string, unknown> }
@@ -20,6 +22,14 @@ async function sendItem(item: OutboxItem): Promise<SendResult> {
       // VPR-139: a receipt the desk wrote without signal; the id is its Idempotency-Key, so it is never written twice
       const { hospitalId, body } = item.payload as { hospitalId: string; body: Record<string, unknown> }
       await apiService.createClinicReceipt(hospitalId, body, item.id)
+    }
+    else if (item.kind === 'checkIn') {
+      // VPR-106: a desk check-in made without signal. It counts only on the day it was made; the server refuses a second
+      // check-in of the same animal that day, which here means it already went through.
+      const { hospitalId, body, day } = item.payload as { hospitalId: string; body: Record<string, unknown>; day: string }
+      if (day !== businessToday()) return { ok: false, reached: true, reason: i18n.t('clinicDesk.checkInStale') }
+      try { await apiService.checkInToQueue(hospitalId, body as any) }
+      catch (err) { if (serverErrorCode(err) !== 'HOSP_ALREADY_QUEUED') throw err }
     }
     else if (item.kind === 'treatment') {
       const { farmId, ...body } = item.payload as { farmId: string } & Record<string, unknown>
