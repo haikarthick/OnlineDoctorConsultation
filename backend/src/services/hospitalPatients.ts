@@ -2,6 +2,8 @@ import database from '../utils/database';
 import { CodedError } from '../utils/errors';
 import logger from '../utils/logger';
 import NotificationService from './NotificationService';
+import SmsService from './SmsService';
+import { getFrontendUrl } from '../config';
 import { liveBookingSql, grantingConsultationSql, VET_ACCESS_DAYS } from './vetClientRule';
 import { visibleUserSql } from './accountVisibility';
 
@@ -164,7 +166,7 @@ export const endClinicRegistrationsSql = `UPDATE hospital_patients SET source = 
 export async function notifyOwnerOfClinicVisit(hospitalId: string, animalId: string): Promise<void> {
   try {
     const r = await database.query(
-      `SELECT a.owner_id, a.name, h.name AS clinic
+      `SELECT a.owner_id, a.name, h.name AS clinic, u.phone
          FROM animals a
          JOIN users u ON u.id = a.owner_id
          JOIN vet_hospitals h ON h.id = $1
@@ -179,6 +181,8 @@ export async function notifyOwnerOfClinicVisit(hospitalId: string, animalId: str
       `${row.name} was checked in at ${row.clinic}. Its doctors can see ${row.name}'s records during this visit and for ${VET_ACCESS_DAYS} days after. If you did not visit them, contact support.`,
       'in_app', { type: 'clinic_visit', animalId, hospitalId,
         i18n: { title: { code: 'NOTIF_CLINIC_VISIT_TITLE', params }, body: { code: 'NOTIF_CLINIC_VISIT_BODY', params: { ...params, days: VET_ACCESS_DAYS } } } });
+    // VPR-043: the family number is told by SMS as well ("Not you?"), when the admin has SMS on; off, nothing is sent and the log says why
+    if (row.phone) await SmsService.send({ to: row.phone, template: 'clinic_check_in', vars: { name: row.name, clinic: row.clinic, link: `${getFrontendUrl()}/animals` } });
   } catch (err: any) {
     logger.warn('Could not tell the owner about a clinic check-in', { hospitalId, animalId, error: err.message });
   }

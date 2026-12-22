@@ -12,7 +12,7 @@ export interface VisitPayment { kind: 'payment' | 'correction'; amount: number; 
 export interface VisitMedicine { name: string; dosage?: string; frequency?: string; duration?: string; route?: string; withdrawal?: RxLineWithdrawalData | null }
 export interface Receipt extends VisitRow {
   hospitalId: string; subtotal: number; discount: number; tax: number; gstin?: string | null; nextVisitDate?: string | null; notes?: string | null; cancelReason?: string | null
-  broughtByName?: string | null; broughtByPhone?: string | null; broughtByRelation?: string | null; animalUniqueId?: string; earTagId?: string; familyNumber?: string | null
+  broughtByName?: string | null; broughtByPhone?: string | null; broughtByRelation?: string | null; animalUniqueId?: string; earTagId?: string; vaccinesDue?: Array<{ name: string; date: string }>; familyNumber?: string | null
   letterhead?: { name?: string; tagline?: string; address?: string; phone?: string; email?: string; registrationNumber?: string; logoUrl?: string } | null
   lines: VisitLine[]; payments: VisitPayment[]; medicines: VisitMedicine[]
 }

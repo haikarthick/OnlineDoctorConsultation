@@ -220,7 +220,8 @@ export class AuditService {
     try {
       const params: any[] = [];
       const p = (v: any) => { params.push(v); return `$${params.length}`; };
-      const auditWhere = [`al.details->>'hipaaCategory' IN ('phi_access','phi_modify','phi_create','phi_delete','phi_export')`];
+      // desk rows (VPR-031/156): searches, check-ins, past-patient reads and exports, "not me" - the same log, not a second one
+      const auditWhere = [`(al.details->>'hipaaCategory' IN ('phi_access','phi_modify','phi_create','phi_delete','phi_export') OR al.resource = 'desk')`];
       const netWhere: string[] = ['TRUE'];
       if (filters.userId) { const x = p(filters.userId); auditWhere.push(`al.user_id = ${x}`); netWhere.push(`cal.accessed_by = ${x}`); }
       if (filters.entityType) { const x = p(filters.entityType); auditWhere.push(`al.entity_type = ${x}`); netWhere.push(`cal.record_type = ${x}`); }
@@ -228,7 +229,12 @@ export class AuditService {
       if (filters.endDate) { const x = p(filters.endDate); auditWhere.push(`al.created_at <= ${x}`); netWhere.push(`cal.accessed_at <= ${x}`); }
       const both = `
         SELECT al.id, al.user_id AS "userId", al.action, al.entity_type AS "entityType", al.entity_id AS "entityId",
-               al.ip_address::text AS "ipAddress", al.user_agent AS "userAgent", al.details, al.created_at AS "createdAt"
+               al.ip_address::text AS "ipAddress", al.user_agent AS "userAgent",
+               CASE WHEN al.resource = 'desk' THEN COALESCE(al.details, '{}'::jsonb) || jsonb_build_object('source', 'clinic_desk', 'hospitalId', al.entity_id,
+                      'hipaaCategory', CASE WHEN al.action = 'past_patients_export' THEN 'phi_export' ELSE 'phi_access' END,
+                      'severity', CASE WHEN al.action = 'desk_visit_refused' THEN 'warning' ELSE 'info' END)
+                    ELSE al.details END AS details,
+               al.created_at AS "createdAt"
           FROM audit_logs al WHERE ${auditWhere.join(' AND ')}
         UNION ALL
         SELECT cal.id, cal.accessed_by, 'network_' || cal.access_type, cal.record_type, cal.record_id,
@@ -254,19 +260,32 @@ export class AuditService {
   }
 
   /**
-   * VPR-013: the owner reads the same log admin Compliance reads - every time someone in a hospital network opened,
-   * searched, printed or exported this animal's records, and whether it was allowed. Records merged into this animal
-   * (VPR-049) are included. Names and network only: no email, phone or address of the person who looked.
+   * VPR-013 / VPR-031: the owner reads the same log admin Compliance reads - every time someone in a hospital network opened,
+   * searched, printed or exported this animal's records, and every time a clinic desk found it in a search, checked it in or
+   * read its past records, and whether it was allowed. Records merged into this animal (VPR-049) are included. Names, network
+   * and clinic only: no email, phone or address of the person who looked. The owner's own "not me" and "stop" are not listed.
    */
   async getAnimalAccessTrail(animalId: string, limit = 50): Promise<any[]> {
     const r = await database.query(
-      `SELECT cal.id, cal.accessed_at AS "at", NULLIF(trim(COALESCE(u.first_name, '') || ' ' || COALESCE(u.last_name, '')), '') AS "who",
-              n.name AS "network", cal.access_type AS "accessType", cal.access_granted AS "granted"
-         FROM clinical_data_access_log cal
-         LEFT JOIN users u ON u.id = cal.accessed_by
-         LEFT JOIN hospital_networks n ON n.id = cal.accessor_network_id
-        WHERE cal.animal_id = $1 OR cal.animal_id IN (SELECT a.id FROM animals a WHERE a.merged_into = $1)
-        ORDER BY cal.accessed_at DESC LIMIT $2`, [animalId, Math.min(Math.max(limit, 1), 200)]);
+      `WITH ids AS (SELECT $1::uuid AS id UNION SELECT a.id FROM animals a WHERE a.merged_into = $1)
+       SELECT * FROM (
+         SELECT cal.id, cal.accessed_at AS "at", NULLIF(trim(COALESCE(u.first_name, '') || ' ' || COALESCE(u.last_name, '')), '') AS "who",
+                n.name AS "network", NULL::text AS "clinic", cal.access_type AS "accessType", cal.access_granted AS "granted"
+           FROM clinical_data_access_log cal
+           LEFT JOIN users u ON u.id = cal.accessed_by
+           LEFT JOIN hospital_networks n ON n.id = cal.accessor_network_id
+          WHERE cal.animal_id IN (SELECT id FROM ids)
+         UNION ALL
+         SELECT al.id, al.timestamp, NULLIF(trim(COALESCE(u.first_name, '') || ' ' || COALESCE(u.last_name, '')), ''),
+                NULL, h.name,
+                CASE al.action WHEN 'desk_check_in' THEN 'check_in' WHEN 'desk_lookup_match' THEN 'search' ELSE 'view' END, true
+           FROM audit_logs al
+           LEFT JOIN users u ON u.id = al.user_id
+           LEFT JOIN vet_hospitals h ON h.id = al.entity_id
+          WHERE al.resource = 'desk' AND al.action IN ('desk_check_in', 'desk_lookup_match', 'past_patient_read')
+            AND (al.details->>'animalId' IN (SELECT id::text FROM ids)
+                 OR (al.details ? 'animalIds' AND EXISTS (SELECT 1 FROM jsonb_array_elements_text(al.details->'animalIds') x WHERE x IN (SELECT id::text FROM ids))))
+       ) t ORDER BY t."at" DESC LIMIT $2`, [animalId, Math.min(Math.max(limit, 1), 200)]);
     return r.rows;
   }
 

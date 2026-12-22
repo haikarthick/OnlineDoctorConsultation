@@ -60,6 +60,13 @@ export const razorpayCredentialsSchema = Joi.object({
 });
 
 // ─── Review ──────────────────────────────────────────────────
+export const createVisitReviewSchema = Joi.object({
+  visitId: requiredUuid,
+  rating: Joi.number().integer().min(1).max(5).required(),
+  comment: longText(2000).optional().allow('', null),
+  isPublic: Joi.boolean().optional(),
+});
+
 export const createReviewSchema = Joi.object({
   consultationId: requiredUuid,
   veterinarianId: requiredUuid,

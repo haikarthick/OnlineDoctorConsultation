@@ -118,8 +118,14 @@ const ReceiptView: React.FC<Props> = ({ receipt: r, onClose, onChanged }) => {
           </>
         )}
         {r.nextVisitDate && <p className="cv-strong">{t('clinicVisits.nextVisitOn', { date: formatDate(r.nextVisitDate) })}</p>}
+        {(r.vaccinesDue || []).length > 0 && (
+          <>
+            <p className="cv-strong">{t('clinicVisits.vaccinesDue')}</p>
+            <ul className="cd-list">{(r.vaccinesDue || []).map((v, i) => <li key={i}>{t('clinicVisits.vaccineDueLine', { name: v.name, date: formatDate(v.date) })}</li>)}</ul>
+          </>
+        )}
         {r.notes && <p>{r.notes}</p>}
-        {r.familyNumber && <FamilyQr number={r.familyNumber} />}
+        {r.familyNumber ? <FamilyQr number={r.familyNumber} /> : r.animalUniqueId ? <FamilyQr number={r.animalUniqueId} kind="animal" /> : null}
         <p>{t('clinicVisits.recordOnly')}</p>
         {onChanged && !r.cancelledAt && (
           <div className="cv-bar cv-actions">

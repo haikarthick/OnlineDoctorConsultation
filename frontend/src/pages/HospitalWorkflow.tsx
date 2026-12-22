@@ -1,4 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
+import DeskFamilyNumbersSheet from '../components/familyNumbers/DeskFamilyNumbersSheet'
+import WorkingPracticePicker from '../components/practice/WorkingPracticePicker'
 import { useTranslation } from 'react-i18next'
 import { useSettings } from '../context/SettingsContext'
 import { vetHospitalApi } from '../services/api/vetHospitalApi'
@@ -88,6 +90,7 @@ export default function HospitalWorkflow() {
   // Walk-in patient registration (within check-in modal)
   const [checkInMode, setCheckInMode] = useState<'search' | 'register'>('search')
   const [ownerFor, setOwnerFor] = useState<any | null>(null) // an emergency animal whose owner the desk is naming (VPR-055)
+  const [numbersFor, setNumbersFor] = useState<any | null>(null) // a family this desk registered: its numbers (VPR-045, 047)
   const [walkInForm, setWalkInForm] = useState<WalkInForm>({
     ownerName: '', ownerPhone: '', ownerEmail: '', ownerAddress: '',
     animalName: '', animalSpecies: '', animalBreed: '',
@@ -446,6 +449,8 @@ export default function HospitalWorkflow() {
           </select>
         )}
       </div>
+      {standalone && <WorkingPracticePicker />}
+      {(currentHospital as any)?.closedAt && <div className="module-alert" role="status">{t('clinicDesk.close.closedBanner')}</div>}
 
       {/* Tab Navigation */}
       <div className="si-7b57eef9">
@@ -493,6 +498,7 @@ export default function HospitalWorkflow() {
               setTab('money')
             } : undefined}
             onOwnerDetails={standalone ? q => setOwnerFor(q) : undefined}
+            onFamilyNumbers={standalone ? q => setNumbersFor(q) : undefined}
             onConsent={standalone ? q => setConsentFor({ id: q.animal_id, name: q.animal_name, ownerName: [q.owner_first_name, q.owner_last_name].filter(Boolean).join(' ') }) : undefined}
           />
 
@@ -557,6 +563,7 @@ export default function HospitalWorkflow() {
         fields={[{ key: 'name', label: t('hospitalWorkflow.walkIn.ownerName'), type: 'text', required: true },
           { key: 'phone', label: t('hospitalWorkflow.walkIn.ownerPhone'), type: 'text' }, { key: 'email', label: t('hospitalWorkflow.walkIn.ownerEmail'), type: 'text' }]}
         initial={{ name: '', phone: '', email: '' }} />
+      {numbersFor && <DeskFamilyNumbersSheet hospitalId={hospitalId} ownerId={numbersFor.owner_id} ownerName={`${numbersFor.owner_first_name || ''} ${numbersFor.owner_last_name || ''}`.trim()} onClose={() => setNumbersFor(null)} />}
       {consentFor && <ConsentSheet hospitalId={hospitalId} clinicName={currentHospital?.name || ''} animal={consentFor} onClose={() => setConsentFor(null)} />}
 
       {/* ═══ WORKFLOW TAB ═══ */}

@@ -1,0 +1,15 @@
+/* The vet's and the clinic's public page switch (VPR-121, 122, 124). Scoped to .pps-root (DESIGN_SYSTEM 2b). */
+:where(.pps-root) { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
+:where(.pps-root) h3 { margin: 0; }
+:where(.pps-root) .pps-help { margin: 0; color: var(--gray-600); font-size: 0.9rem; }
+:where(.pps-root) .pps-toggle { display: flex; align-items: center; gap: 10px; min-height: var(--tap-min); font-weight: 600; cursor: pointer; }
+:where(.pps-root) .pps-toggle input { width: 20px; height: 20px; }
+:where(.pps-root) .pps-link { display: flex; flex-direction: column; gap: 6px; }
+:where(.pps-root) .pps-label { font-size: 0.85rem; color: var(--gray-600); }
+:where(.pps-root) .pps-url { background: var(--gray-100); border-radius: var(--radius); padding: 8px 10px; overflow-wrap: anywhere; font-size: 0.9rem; }
+:where(.pps-root) .pps-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+:where(.pps-root) .pps-actions .module-btn { min-height: var(--tap-min); display: inline-flex; align-items: center; text-decoration: none; }
+:where(.pps-root) .pps-note { margin: 0; padding: 8px 12px; border-radius: var(--radius); background: var(--info-light); }
+:where(.pps-root) .pps-note.is-warning { background: var(--warning-light); }
+:where(.pps-root) .pps-note.is-error { background: var(--danger-light); }
+:where(.pps-root) .pps-table { overflow-x: auto; }

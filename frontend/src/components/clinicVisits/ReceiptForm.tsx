@@ -30,7 +30,7 @@ const ReceiptForm: React.FC<Props> = ({ hospitalId, registered, subject, onClose
   const [mode, setMode] = useState<string>('cash')
   const [nextVisitDate, setNextVisitDate] = useState('')
   const [notes, setNotes] = useState('')
-  const [by, setBy] = useState({ name: '', phone: '', relation: '' })
+  const [by, setBy] = useState({ name: '', phone: '', relation: '', remind: false })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const { total } = draftTotal(lines, discount)
@@ -127,6 +127,9 @@ const ReceiptForm: React.FC<Props> = ({ hospitalId, registered, subject, onClose
             <div className="record-sheet-field"><label htmlFor="cv-by">{t('clinicVisits.broughtBy')}</label><input id="cv-by" value={by.name} maxLength={120} onChange={e => setBy(b => ({ ...b, name: e.target.value }))} /></div>
             <div className="record-sheet-field"><label htmlFor="cv-rel">{t('clinicVisits.relation')}</label><input id="cv-rel" value={by.relation} maxLength={60} onChange={e => setBy(b => ({ ...b, relation: e.target.value }))} /></div>
             <div className="record-sheet-field"><label htmlFor="cv-ph">{t('clinicVisits.theirPhone')}</label><input id="cv-ph" type="tel" inputMode="tel" value={by.phone} maxLength={20} onChange={e => setBy(b => ({ ...b, phone: e.target.value }))} /></div>
+            {by.phone.trim() && nextVisitDate && (
+              <label className="record-sheet-check"><input type="checkbox" checked={by.remind} onChange={e => setBy(b => ({ ...b, remind: e.target.checked }))} /> {t('clinicVisits.remindBroughtBy')}</label>
+            )}
             <div className="record-sheet-field"><label htmlFor="cv-notes">{t('clinicVisits.notes')}</label><textarea id="cv-notes" rows={2} maxLength={500} value={notes} onChange={e => setNotes(e.target.value)} /></div>
           </div>
         </details>

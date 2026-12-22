@@ -76,10 +76,12 @@ class ClinicVisitService {
       const no = (await c.query(`UPDATE vet_hospitals SET receipt_counter = receipt_counter + 1 WHERE id = $1 RETURNING receipt_counter`, [hospitalId])).rows[0].receipt_counter;
       const v = await c.query(
         `INSERT INTO clinic_visits (hospital_id, owner_id, animal_id, booking_id, queue_entry_id, receipt_no, visit_date, subtotal, discount, tax, total, gstin, next_visit_date, notes,
-                                    brought_by_name, brought_by_phone, brought_by_relation, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, app_today(), $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) RETURNING id`,
+                                    brought_by_name, brought_by_phone, brought_by_relation, created_by, remind_brought_by)
+         VALUES ($1, $2, $3, $4, $5, $6, app_today(), $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18) RETURNING id`,
         [hospitalId, subject.ownerId, animalId, bookingId || null, queueEntryId || null, no, m.subtotal / 100, m.discount / 100, m.tax / 100, m.total / 100, h?.gstin || null, nextVisit,
-          text(input?.notes, 500), text(by.name, 120), text(by.phone, 20), text(by.relation, 60), userId]);
+          text(input?.notes, 500), text(by.name, 120), text(by.phone, 20), text(by.relation, 60), userId,
+          // VPR-099: only with a number, and only when the person who brought the animal said yes at the desk
+          by.remind === true && !!text(by.phone, 20) && !!nextVisit]);
       const visitId = v.rows[0].id;
       for (let i = 0; i < m.lines.length; i++) {
         const l = m.lines[i];
@@ -156,8 +158,13 @@ class ClinicVisitService {
     if (!isId(visitId)) this.notFound();
     const r = (await database.query(
       `SELECT ${ROW}, v.hospital_id AS "hospitalId", v.subtotal::float8 AS subtotal, v.discount::float8 AS discount, v.tax::float8 AS tax, v.gstin, v.next_visit_date::text AS "nextVisitDate", v.notes,
-              v.cancel_reason AS "cancelReason", v.brought_by_name AS "broughtByName", v.brought_by_phone AS "broughtByPhone", v.brought_by_relation AS "broughtByRelation",
-              a.unique_id AS "animalUniqueId", a.ear_tag_id AS "earTagId", o.phone AS "familyNumber", practice_letterhead(v.hospital_id) AS letterhead
+              v.cancel_reason AS "cancelReason", v.brought_by_name AS "broughtByName", v.brought_by_phone AS "broughtByPhone", v.brought_by_relation AS "broughtByRelation", v.remind_brought_by AS "remindBroughtBy",
+              a.unique_id AS "animalUniqueId", a.ear_tag_id AS "earTagId", o.phone AS "familyNumber", practice_letterhead(v.hospital_id) AS letterhead,
+              -- VPR-052: the reminders a family without a phone takes home on paper - the next vaccines due for this animal
+              (SELECT COALESCE(json_agg(json_build_object('name', d.vaccine_name, 'date', d.next_due_date::text) ORDER BY d.next_due_date), '[]'::json)
+                 FROM (SELECT vr.vaccine_name, vr.next_due_date FROM vaccination_records vr
+                        WHERE vr.animal_id = v.animal_id AND vr.is_valid IS NOT FALSE AND vr.entered_by_mistake_at IS NULL AND vr.next_due_date >= v.visit_date::date
+                        ORDER BY vr.next_due_date LIMIT 3) d) AS "vaccinesDue"
          ${FROM} WHERE v.id = $1 AND ($2::uuid IS NULL OR v.hospital_id = $2::uuid) AND ($3::uuid IS NULL OR v.owner_id = $3::uuid)`, [visitId, who.hospitalId || null, who.ownerId || null])).rows[0];
     if (!r || !(who.hospitalId || who.ownerId)) this.notFound();
     const [lines, payments, rx] = await Promise.all([

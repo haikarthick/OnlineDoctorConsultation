@@ -1,5 +1,6 @@
 import database from '../utils/database';
 import logger from '../utils/logger';
+import { visibleUserSql } from './accountVisibility';
 import BodyMeasurementService from './BodyMeasurementService';
 
 class HealthAnalyticsService {
@@ -18,7 +19,7 @@ class HealthAnalyticsService {
     params.push(Math.min(Math.max(parseInt(filters.limit) || 50, 1), 200));
     params.push(Math.max(parseInt(filters.offset) || 0, 0));
     const result = await database.query(
-      `SELECT ho.*, a.name as animal_name, u.first_name || ' ' || u.last_name as observer_name,
+      `SELECT ho.*, a.name as animal_name, CASE WHEN u.id IS NULL THEN NULL WHEN ${visibleUserSql('u')} THEN u.first_name || ' ' || u.last_name ELSE 'Former team member' END as observer_name,
               -- an animal's weight and body condition live in ONE place (its body-measurement history); older rows keep their own copy
               COALESCE(wh.weight, ho.weight) AS obs_weight, COALESCE(wh.unit, ho.weight_unit) AS obs_weight_unit,
               COALESCE(wh.body_condition_score, ho.body_condition_score) AS obs_bcs

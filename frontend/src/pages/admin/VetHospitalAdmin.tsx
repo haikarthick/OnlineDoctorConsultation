@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { vetHospitalApi } from '../../services/api/vetHospitalApi'
 import type { VetHospital, HospitalAdminStats } from '../../types'
+import PublicPagesAdminTab from '../../components/admin/PublicPagesAdminTab'
 import '../../styles/modules.css'
 import '../VetHospitals.css'
 
@@ -27,7 +28,7 @@ const VetHospitalAdmin: React.FC = () => {
   const [reasonError, setReasonError] = useState('')
   const [success, setSuccess] = useState('')
   const [error, setError] = useState('')
-  const [adminTab, setAdminTab] = useState<'hospitals' | 'documents'>('hospitals')
+  const [adminTab, setAdminTab] = useState<'hospitals' | 'documents' | 'public'>('hospitals')
   const [pendingHospitals, setPendingHospitals] = useState<any[]>([])
   const [pendingLoading, setPendingLoading] = useState(false)
 
@@ -118,7 +119,12 @@ const VetHospitalAdmin: React.FC = () => {
         <button className={`vh-tab${adminTab === 'documents' ? ' active' : ''}`} onClick={() => setAdminTab('documents')}>
           📄 {t('vetHospitalAdmin.documentReview')} {pendingHospitals.length > 0 ? `(${pendingHospitals.length})` : ''}
         </button>
+        <button className={`vh-tab${adminTab === 'public' ? ' active' : ''}`} onClick={() => setAdminTab('public')}>
+          🌐 Public pages
+        </button>
       </div>
+
+      {adminTab === 'public' && <PublicPagesAdminTab />}
 
       {adminTab === 'hospitals' && (<>
       {/* Filters */}

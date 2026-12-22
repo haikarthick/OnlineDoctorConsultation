@@ -3,9 +3,9 @@ import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { userMessage } from '../../utils/userMessage'
 
-interface Row { id: string; at: string; who: string | null; network: string | null; accessType: string; granted: boolean }
+interface Row { id: string; at: string; who: string | null; network: string | null; clinic?: string | null; accessType: string; granted: boolean }
 
-const KINDS = ['view', 'search', 'export', 'print', 'api_call', 'audit']
+const KINDS = ['view', 'search', 'export', 'print', 'api_call', 'audit', 'check_in']
 
 /**
  * VPR-013: under the owner's sharing permissions, who in a hospital network opened this animal's records, when, and
@@ -41,7 +41,7 @@ const OpenedByList: React.FC<{ animalId: string }> = ({ animalId }) => {
           <ul className="history-list">
             {rows.map(r => (
               <li key={r.id}>
-                <span><strong>{r.who || t('patientConsent.openedBy.someone')}</strong>{r.network ? ` · ${r.network}` : ''}</span>
+                <span><strong>{r.who || t('patientConsent.openedBy.someone')}</strong>{r.network || r.clinic ? ` · ${r.network || r.clinic}` : ''}</span>
                 <span className="module-hint">
                   {when(r.at)} · {t(`patientConsent.openedBy.kind.${KINDS.includes(r.accessType) ? r.accessType : 'view'}`)} · {r.granted ? t('patientConsent.openedBy.allowed') : t('patientConsent.openedBy.refused')}
                 </span>

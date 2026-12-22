@@ -62,10 +62,11 @@ export function exactIdentifier(typed: string): { where: string; values: string[
   // Twelve digits are an ear tag, and can also read as a number with its country code: look for both.
   if (/^\d{12}$/.test(digits)) {
     const e164 = normalizePhone(digits);
-    return { where: `(${tag} = $1 OR u.phone_e164 = '+' || $1)`, values: [e164 ? e164.slice(1) : digits] };
+    return { where: `(${tag} = $1 OR u.phone_e164 = '+' || $1 OR EXISTS (SELECT 1 FROM user_contact_phones cp WHERE cp.user_id = u.id AND cp.phone_e164 = '+' || $1))`, values: [e164 ? e164.slice(1) : digits] };
   }
   const phone = /^\+?\d{10,13}$/.test(digits) ? normalizePhone(digits) : null;
-  if (phone) return { where: 'u.phone_e164 = $1', values: [phone] };
+  // VPR-045: the family's other numbers find the same family; they never sign in
+  if (phone) return { where: '(u.phone_e164 = $1 OR EXISTS (SELECT 1 FROM user_contact_phones cp WHERE cp.user_id = u.id AND cp.phone_e164 = $1))', values: [phone] };
   throw new ValidationError('Type a full mobile number, animal ID, ear tag or microchip number, or the owner\'s name and village with a comma between them. A name alone does not search.', undefined, 'DESK_EXACT');
 }
 
@@ -91,6 +92,8 @@ class DeskLookupService {
           AND (u.desk_unclaimed = false OR u.desk_hospital_id = $${id.values.length + 1})
           AND NOT EXISTS (SELECT 1 FROM animal_care_contexts c WHERE c.animal_id = a.id AND c.enrollment_status IN ('active', 'pending_consent'))
         ORDER BY a.name LIMIT 10`, [...id.values, hospitalId]);
+    // which animals a search found is written down too, so each owner sees the clinic searched for them (VPR-031)
+    if (found.rows.length) await this.log(userId, 'desk_lookup_match', hospitalId, { animalIds: found.rows.map((r: any) => r.id) });
     return found.rows.map((r: any) => ({ ...r, id: undefined, ticket: deskTicket(hospitalId, userId, r.id) }));
   }
 
@@ -120,6 +123,12 @@ class DeskLookupService {
        RETURNING a.name`, [animalId, hospitalId, userId]);
     if (!done.rows.length) throw new ForbiddenError('There is no clinic visit of yours to turn down here. It may already be closed.', 'DESK_NO_VISIT');
     await this.log(userId, 'desk_visit_refused', hospitalId, { animalId });
+    // VPR-043/157: "not me" opens a case in the admin's disputes queue, so it is followed up and closed, not only read
+    const clinic = (await database.query(`SELECT name FROM vet_hospitals WHERE id = $1`, [hospitalId])).rows[0]?.name || '';
+    await database.query(
+      `INSERT INTO disputes (reported_by, subject, description, dispute_type) VALUES ($1, $2, $3, 'data_privacy')`,
+      [userId, `Clinic check-in not recognised: ${done.rows[0].name}`.slice(0, 255),
+       `The owner of ${done.rows[0].name} says they did not visit ${clinic}. The clinic's access to the animal was stopped at once. Check the clinic's desk activity (Admin -> Compliance) and contact the clinic if this repeats. Animal ${animalId}, clinic ${hospitalId}.`]);
     const admins = await database.query(`SELECT id FROM users WHERE role = 'admin' AND is_active = true`);
     for (const a of admins.rows) {
       await NotificationService.createNotification(a.id, 'system', 'A family says a clinic check-in was not theirs',

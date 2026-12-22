@@ -1,5 +1,5 @@
 import database from '../utils/database';
-import { normalizePhone, looksLikePhone } from './sms/phone';
+import { normalizePhone, looksLikePhone, maskPhone } from './sms/phone';
 
 const ARCHIVED_REUSE_MESSAGE = 'An account with these details was closed. Contact support to open it again, and tell them which email or mobile number you used.';
 export const PHONE_TAKEN_MESSAGE = 'That mobile number is already registered. Sign in with it, or use a different number.';
@@ -103,6 +103,9 @@ export class UserService {
       if (owner.rows[0].account_status === 'archived') throw new ConflictError(ARCHIVED_REUSE_MESSAGE, undefined, 'AU_ACCOUNT_CLOSED_REUSE');
       throw new ConflictError(PHONE_TAKEN_MESSAGE, undefined, 'AU_PHONE_TAKEN');
     }
+    // VPR-045: a number kept as another family's contact number is theirs too
+    const contact = await database.query(`SELECT user_id FROM user_contact_phones WHERE phone_e164 = $1`, [e164]);
+    if (contact.rows.length && contact.rows[0].user_id !== exceptUserId) throw new ConflictError(PHONE_TAKEN_MESSAGE, undefined, 'AU_PHONE_TAKEN');
     return e164;
   }
 
@@ -146,8 +149,10 @@ export class UserService {
     try {
       const { passwordHash, ...dataToUpdate } = updates;
       // A changed phone number keeps its normalised copy (the login identifier) in step.
+      let oldE164: string | null = null;
       if ((dataToUpdate as any).phone !== undefined) {
         (dataToUpdate as any).phoneE164 = await this.phoneForStorage((dataToUpdate as any).phone, userId);
+        oldE164 = (await database.query(`SELECT phone_e164 FROM users WHERE id = $1`, [userId])).rows[0]?.phone_e164 ?? null;
       }
       const fields = Object.keys(dataToUpdate).map((key, idx) => {
         const snakeKey = key.replace(/([A-Z])/g, '_$1').toLowerCase();
@@ -168,10 +173,31 @@ export class UserService {
       }
 
       logger.info('User updated', { userId });
+      const newE164 = (dataToUpdate as any).phoneE164 ?? null;
+      if (oldE164 && oldE164 !== newE164) await this.tellNumberChanged(userId, oldE164, newE164);
       return result.rows[0];
     } catch (error) {
       if (error instanceof ConflictError || error instanceof ValidationError) throw error;
       throw new DatabaseError('Error updating user', { originalError: error });
+    }
+  }
+
+  /**
+   * VPR-047: the family number changed. The account, its animals and its records stay as they are; the person is told in the app
+   * and the OLD number is told by SMS (when the admin has SMS on), so a change nobody asked for is noticed. Never blocks the change.
+   */
+  private async tellNumberChanged(userId: string, oldE164: string, newE164: string | null): Promise<void> {
+    try {
+      const NotificationService = (await import('./NotificationService')).default;
+      const SmsService = (await import('./SmsService')).default;
+      const phone = newE164 ? maskPhone(newE164) : '-';
+      const params = { phone };
+      await NotificationService.createNotification(userId, 'system', 'Your family number was changed',
+        `The number you sign in with is now ${phone}. Your animals and records stay as they were. If you did not change it, open Settings and change your password.`,
+        'in_app', { email: true, link: '/settings', i18n: { title: { code: 'NOTIF_NUMBER_CHANGED_TITLE', params }, body: { code: 'NOTIF_NUMBER_CHANGED_BODY', params } } });
+      await SmsService.send({ to: oldE164, template: 'number_changed', vars: { phone } });
+    } catch (err: any) {
+      logger.warn('Could not tell the person about the number change', { userId, error: err?.message });
     }
   }
 

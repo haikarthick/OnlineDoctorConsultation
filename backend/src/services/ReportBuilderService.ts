@@ -117,7 +117,7 @@ class ReportBuilderService {
 
     params.push(Math.min(Math.max(parseInt(filters.limit) || 30, 1), 200));
     const result = await database.query(
-      `SELECT gr.*, u.first_name || ' ' || u.last_name as generated_by_name
+      `SELECT gr.*, CASE WHEN u.id IS NULL THEN NULL WHEN ${visibleUserSql('u')} THEN u.first_name || ' ' || u.last_name ELSE 'Former team member' END as generated_by_name
        FROM generated_reports gr
        LEFT JOIN users u ON u.id = gr.generated_by
        WHERE ${conds.join(' AND ')}
@@ -129,7 +129,7 @@ class ReportBuilderService {
 
   async getReport(id: string): Promise<any> {
     const result = await database.query(
-      `SELECT gr.*, u.first_name || ' ' || u.last_name as generated_by_name
+      `SELECT gr.*, CASE WHEN u.id IS NULL THEN NULL WHEN ${visibleUserSql('u')} THEN u.first_name || ' ' || u.last_name ELSE 'Former team member' END as generated_by_name
        FROM generated_reports gr LEFT JOIN users u ON u.id = gr.generated_by
        WHERE gr.id = $1`, [id]
     );

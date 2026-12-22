@@ -34,6 +34,38 @@
     "diedTitle": "Record that {{name}} has died. The records are kept, reminders stop, and you can correct it later.",
     "diedDate": "Date",
     "diedMistake": "This is a mistake, the animal is alive",
-    "diedMistakeConfirm": "Record that {{name}} is alive? Reminders start again. A farm animal must be put back in its group."
+    "diedMistakeConfirm": "Record that {{name}} is alive? Reminders start again. A farm animal must be put back in its group.",
+    "staffNotes": {
+      "title": "What the front desk can read",
+      "hint": "The receptionist and other front-desk staff see who is waiting, not what the vets and the nurse wrote. You can let them read those notes too. Only the clinic's vets can write them.",
+      "allow": "Let the whole team read the vets' and nurse's notes",
+      "saved": "Saved.",
+      "failed": "We could not save this. Check your connection and try again."
+    },
+    "practice": {
+      "label": "I am working at",
+      "auto": "Decide by the appointment (usual)",
+      "hint": "What you write today is stamped with this practice. An appointment booked at a clinic always counts for that clinic.",
+      "saved": "Records you write now are stamped {{name}}.",
+      "savedAuto": "Records follow the appointment again.",
+      "failed": "The choice could not be saved. Try again."
+    },
+    "close": {
+      "title": "Close the clinic",
+      "closedTitle": "This clinic is closed",
+      "hint": "Closing deletes nothing. You keep reading every receipt and record and can download them; the team's access is paused; families keep their animals and receipts; the public page goes away. You can open the clinic again later.",
+      "start": "Close the clinic…",
+      "reason": "Why the clinic is closing",
+      "confirm": "I understand the team's access stops and nothing new can be added until I open the clinic again.",
+      "confirmNeeded": "Tick the box to confirm.",
+      "submit": "Close the clinic",
+      "closing": "Closing…",
+      "cancel": "Keep it open",
+      "closedNote": "Closed: {{reason}}. Everything stays here to read and download. Open it again to add new visits.",
+      "reopen": "Open the clinic again",
+      "failed": "That did not work. Nothing was changed. Try again.",
+      "closedBanner": "This clinic is closed. Its records stay here to read; nothing new can be added until its owner opens it again.",
+      "whereReceipts": "To keep your receipts, download them from Desk, Money, Export (a year at a time). They stay there after closing too."
+    }
   }
 }

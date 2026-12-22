@@ -1,0 +1,16 @@
+/* The family number (VPR-045, 047, 050): Settings panel and the desk sheet. Scoped to .fn-root (DESIGN_SYSTEM 2b). */
+:where(.fn-root) { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
+:where(.fn-root) h3, :where(.fn-root) h4 { margin: 0; }
+:where(.fn-root) .fn-help { margin: 0; color: var(--gray-600); font-size: 0.9rem; }
+:where(.fn-root) .fn-main { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+:where(.fn-root) .fn-label { font-size: 0.85rem; color: var(--gray-600); }
+:where(.fn-root) .fn-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+:where(.fn-root) .fn-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: var(--tap-min); }
+:where(.fn-root) .fn-phone { font-weight: 600; overflow-wrap: anywhere; }
+:where(.fn-root) .fn-tag { background: var(--gray-100); border-radius: var(--radius); padding: 2px 8px; font-size: 0.85rem; overflow-wrap: anywhere; }
+:where(.fn-root) .fn-row .module-btn { margin-left: auto; min-height: var(--tap-min); }
+:where(.fn-root) .fn-form { display: flex; flex-direction: column; gap: 8px; }
+:where(.fn-root) .fn-form .module-btn { min-height: var(--tap-min); align-self: flex-start; }
+:where(.fn-root) .fn-merge { border-top: 1px solid var(--gray-200); padding-top: 12px; margin-top: 6px; }
+:where(.fn-root) .fn-note { margin: 0; padding: 8px 12px; border-radius: var(--radius); background: var(--info-light); }
+:where(.fn-root) .fn-note.is-error { background: var(--danger-light); }

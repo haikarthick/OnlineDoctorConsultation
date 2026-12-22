@@ -1,0 +1,119 @@
+{
+  "publicPages": {
+    "back": "Back",
+    "signIn": "Sign in",
+    "findVets": "Find a vet",
+    "loading": "Loading this page…",
+    "loadFailed": "We could not load this page. Check your internet connection and try again.",
+    "retry": "Try again",
+    "notFound": {
+      "title": "This page is not available",
+      "body": "The vet or clinic may have switched their page off, or the address may be mistyped.",
+      "next": "Find a vet near you"
+    },
+    "factual": "This page shows the details the vet or clinic gave, and the registration waytovet checked. It is not an advertisement or a ranking.",
+    "days": {
+      "mon": "Mon", "tue": "Tue", "wed": "Wed", "thu": "Thu", "fri": "Fri", "sat": "Sat", "sun": "Sun"
+    },
+    "vet": {
+      "registered": "Registered with {{council}}, number {{number}}",
+      "registeredNumber": "Registration number {{number}}",
+      "checked": "Registration checked by waytovet",
+      "experience": "{{count}} years in practice",
+      "languages": "Speaks",
+      "worksWith": "Works with",
+      "fee": "Consultation fee",
+      "hours": "Hours",
+      "hoursValue": "{{days}}, {{from}} to {{to}}",
+      "emergency": "Takes emergencies",
+      "notAvailable": "Not taking new appointments right now.",
+      "districts": "Consults online for these districts",
+      "clinics": "Works at",
+      "book": "Book a consultation",
+      "bookHint": "At the next step you sign in, or make a free account in a minute.",
+      "qualifications": "Qualifications"
+    },
+    "clinic": {
+      "address": "Address",
+      "openMap": "Open in maps",
+      "call": "Call the clinic",
+      "emergencyCall": "Emergency number",
+      "hours": "Opening hours",
+      "allDay": "Open 24 hours",
+      "closed": "Closed",
+      "services": "Services",
+      "species": "Animals treated",
+      "vets": "Vets at this clinic",
+      "noVets": "The vets of this clinic have not made their pages public yet. Call the clinic to book.",
+      "since": "Since {{year}}",
+      "seeVet": "See profile and book",
+      "service": {
+        "emergency": "Emergency care",
+        "ambulance": "Ambulance",
+        "pharmacy": "Pharmacy",
+        "lab": "Laboratory",
+        "imaging": "X-ray and scans",
+        "surgery": "Surgery",
+        "icu": "Intensive care"
+      }
+    },
+    "reviews": {
+      "title": "Reviews",
+      "none": "No reviews yet.",
+      "summary": "{{average}} out of 5 from {{count}} reviews",
+      "stars": "{{count}} out of 5 stars",
+      "anonymous": "A waytovet user",
+      "reply": "Reply",
+      "only": "Only people who had a consultation or a recorded visit can write a review."
+    },
+    "directory": {
+      "title": "Find a vet",
+      "subtitle": "Vets whose registration waytovet has checked, town by town.",
+      "places": "Towns with at least {{min}} verified vets",
+      "noPlaces": "No town has {{min}} verified vets on waytovet yet. Check again soon, or sign in to book an online consultation with any vet.",
+      "vetsIn": "Verified vets in {{city}}",
+      "notEnough": "Fewer than {{min}} verified vets are listed in {{city}} so far, so there is no list for this town yet. Sign in to book an online consultation with any vet.",
+      "allTowns": "All towns",
+      "vetsCount": "{{count}} vets",
+      "search": "Type a town name",
+      "noMatch": "No town matches what you typed."
+    },
+    "settings": {
+      "title": "Your public page",
+      "hint": "A page anyone can open, showing only your verified details. Your phone number and email are never shown.",
+      "on": "Show my public page",
+      "notVerified": "Your page will appear once waytovet has checked your registration.",
+      "link": "Your page address",
+      "copy": "Copy link",
+      "copied": "Link copied",
+      "open": "Open my page",
+      "districts": "Districts you serve online",
+      "districtsHint": "Shown only if you have no clinic page. Separate the districts with commas.",
+      "save": "Save",
+      "saved": "Saved.",
+      "failed": "We could not save this. Check your connection and try again.",
+      "loadFailed": "We could not load your public page settings. Check your connection and try again.",
+      "takenDown": "waytovet support took your page down. Reason: {{reason}} Reply to support to talk about it.",
+      "live": "Your page is live.",
+      "off": "Your page is switched off. Nobody can open it."
+    },
+    "clinicSettings": {
+      "title": "Clinic public page",
+      "hint": "Families can find the clinic, its hours and its vets, call you, and book. Shown only once the clinic is verified.",
+      "on": "Show the clinic page",
+      "notVerified": "The clinic page will appear once waytovet has verified the clinic.",
+      "poster": "Print a counter poster",
+      "posterTitle": "Book your next visit",
+      "posterHint": "Point your phone camera at this code.",
+      "takenDown": "waytovet support took the clinic page down. Reason: {{reason}} Reply to support to talk about it."
+    },
+    "visitReview": {
+      "consultations": "Consultations",
+      "visits": "Clinic visits",
+      "visitOf": "{{animal}} at {{clinic}}",
+      "visitAt": "Visit at {{clinic}}",
+      "reviewingClinic": "You are reviewing the clinic",
+      "noneVisits": "No clinic visit is waiting for a review."
+    }
+  }
+}

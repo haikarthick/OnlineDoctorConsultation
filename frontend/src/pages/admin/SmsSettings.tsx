@@ -157,6 +157,15 @@ const SmsSettings: React.FC = () => {
         <h3 className="sms-section-title">Walk-in family: set-password message</h3>
         {provider === 'msg91' && field('sms.template.account_claim.id', 'smsSettings.fields.templateId')}
         {provider === 'twilio' && field('sms.template.account_claim.text', 'smsSettings.fields.templateText', { multiline: true })}
+        <h3 className="sms-section-title">Clinic check-in: tell the family (Not you?)</h3>
+        {provider === 'msg91' && field('sms.template.clinic_check_in.id', 'smsSettings.fields.templateId')}
+        {provider === 'twilio' && field('sms.template.clinic_check_in.text', 'smsSettings.fields.templateText', { multiline: true })}
+        <h3 className="sms-section-title">Next visit tomorrow: the person who brought the animal</h3>
+        {provider === 'msg91' && field('sms.template.clinic_recheck.id', 'smsSettings.fields.templateId')}
+        {provider === 'twilio' && field('sms.template.clinic_recheck.text', 'smsSettings.fields.templateText', { multiline: true })}
+        <h3 className="sms-section-title">Family number changed: tell the old number</h3>
+        {provider === 'msg91' && field('sms.template.number_changed.id', 'smsSettings.fields.templateId')}
+        {provider === 'twilio' && field('sms.template.number_changed.text', 'smsSettings.fields.templateText', { multiline: true })}
       </section>
 
       <div className="sms-actions">

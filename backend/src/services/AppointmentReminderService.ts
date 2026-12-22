@@ -27,20 +27,26 @@ const APPOINTMENTS = (when: string) => `
      AND COALESCE(a.status, '') <> 'deceased' AND ${when} AND ${notSent('b.pet_owner_id', BOOKING_REF)}
    LIMIT 500`;
 
-// The next-visit date is written on the visit (prescription writer) or on a medical record; either one counts, once.
+// The next-visit date is written on the visit (prescription writer), on a medical record or on a clinic receipt (VPR-099);
+// any one counts, once. A receipt's reminder also reaches the person who brought the animal, when they said yes at the desk.
 const RECHECKS = `
   SELECT d.ref, a.owner_id AS "userId", a.name, to_char(d.due, 'DD-MM-YYYY') AS date, concat_ws(' ', v.first_name, v.last_name) AS vet, d.id,
-         vet_practice_id(d.vet_id, NULL) AS clinic
+         COALESCE(d.hospital_id, vet_practice_id(d.vet_id, NULL)) AS clinic, d.extra_phone AS "extraPhone",
+         (SELECT h.name FROM vet_hospitals h WHERE h.id = COALESCE(d.hospital_id, vet_practice_id(d.vet_id, NULL))) AS "clinicName"
     FROM (
-      SELECT DISTINCT ON (s.animal_id) s.animal_id, s.vet_id, s.due, s.id, concat_ws(' ', s.animal_id::text, s.due::text) AS ref
+      SELECT DISTINCT ON (s.animal_id) s.animal_id, s.vet_id, s.due, s.id, s.hospital_id, s.extra_phone, concat_ws(' ', s.animal_id::text, s.due::text) AS ref
         FROM (
-          SELECT id, animal_id, veterinarian_id AS vet_id, follow_up_date AS due FROM consultations
+          SELECT id, animal_id, veterinarian_id AS vet_id, follow_up_date AS due, NULL::uuid AS hospital_id, NULL::text AS extra_phone FROM consultations
            WHERE status = 'completed' AND follow_up_date = ${TODAY} + 1
           UNION ALL
-          SELECT id, animal_id, veterinarian_id, follow_up_date FROM medical_records
+          SELECT id, animal_id, veterinarian_id, follow_up_date, NULL::uuid, NULL::text FROM medical_records
            WHERE status = 'active' AND is_confidential IS NOT TRUE AND follow_up_date = ${TODAY} + 1
+          UNION ALL
+          SELECT cv.id, cv.animal_id, h.owner_id, cv.next_visit_date, cv.hospital_id, CASE WHEN cv.remind_brought_by THEN cv.brought_by_phone END
+            FROM clinic_visits cv JOIN vet_hospitals h ON h.id = cv.hospital_id
+           WHERE cv.cancelled_at IS NULL AND cv.next_visit_date = ${TODAY} + 1
         ) s
-       ORDER BY s.animal_id, s.id
+       ORDER BY s.animal_id, s.extra_phone NULLS LAST, s.id
     ) d
     JOIN users v ON v.id = d.vet_id
     JOIN animals a ON a.id = d.animal_id
@@ -126,6 +132,10 @@ class AppointmentReminderService {
           i18n: { title: { code: w.titleCode, params }, body: { code: w.bodyCode, params } },
         });
         sent++;
+        if (kind === 'recheck' && r.extraPhone) {
+          const SmsService = (await import('./SmsService')).default;
+          await SmsService.send({ to: r.extraPhone, template: 'clinic_recheck', vars: { clinic: r.clinicName || '', name: r.name, date: r.date } });
+        }
       } catch (err: any) {
         logger.warn('A reminder could not be sent', { kind, ref: r.ref, error: err.message });
       }

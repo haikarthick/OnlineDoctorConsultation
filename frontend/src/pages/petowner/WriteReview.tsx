@@ -20,6 +20,16 @@ interface ReviewableConsultation {
   consultationType: string
 }
 
+/** A recorded clinic visit the family has not reviewed yet (VPR-125): the review belongs to the clinic. */
+interface ReviewableVisit {
+  visitId: string
+  hospitalId: string
+  clinicName: string
+  city?: string
+  visitDate: string
+  animalName?: string
+}
+
 interface WriteReviewProps {
   consultationId?: string
   vetId?: string
@@ -72,6 +82,8 @@ const WriteReview: React.FC<WriteReviewProps> = ({ consultationId, vetId, onNavi
   const [reviewableConsultations, setReviewableConsultations] = useState<ReviewableConsultation[]>([])
   const [loadingConsultations, setLoadingConsultations] = useState(false)
   const [selectedConsultation, setSelectedConsultation] = useState<ReviewableConsultation | null>(null)
+  const [visits, setVisits] = useState<ReviewableVisit[]>([])
+  const [selectedVisit, setSelectedVisit] = useState<ReviewableVisit | null>(null)
 
   const [rating, setRating] = useState(0)
   const [hoverRating, setHoverRating] = useState(0)
@@ -84,8 +96,12 @@ const WriteReview: React.FC<WriteReviewProps> = ({ consultationId, vetId, onNavi
   const loadConsultations = useCallback(async () => {
     try {
       setLoadingConsultations(true)
-      const result = await apiService.getReviewableConsultations()
+      const [result, visitResult] = await Promise.all([
+        apiService.getReviewableConsultations(),
+        apiService.getReviewableVisits().catch(() => ({ data: [] })),
+      ])
       setReviewableConsultations(Array.isArray(result.data) ? result.data : [])
+      setVisits(Array.isArray(visitResult.data) ? visitResult.data : [])
     } catch (err: any) {
       setError(userMessage(err, 'writeReview.failedToSubmit'))
     } finally {
@@ -115,7 +131,15 @@ const WriteReview: React.FC<WriteReviewProps> = ({ consultationId, vetId, onNavi
     }
   }, [hasUrlParams]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  const handleSelectVisit = (v: ReviewableVisit) => {
+    setSelectedVisit(v)
+    setSelectedConsultation(null)
+    setStep('write')
+    setError('')
+  }
+
   const handleSelectConsultation = (c: ReviewableConsultation) => {
+    setSelectedVisit(null)
     setSelectedConsultation(c)
     setStep('write')
     setError('')
@@ -134,10 +158,16 @@ const WriteReview: React.FC<WriteReviewProps> = ({ consultationId, vetId, onNavi
     setError('')
 
     if (!form.validate()) return
-    if (!selectedConsultation) { setError('No consultation selected'); return }
+    if (!selectedConsultation && !selectedVisit) { setStep('pick'); return }
 
     try {
       setSubmitting(true)
+      if (selectedVisit) {
+        await apiService.createVisitReview({ visitId: selectedVisit.visitId, rating, comment: comment.trim(), isPublic })
+        setSubmitted(true)
+        return
+      }
+      if (!selectedConsultation) return
       await apiService.createReview({
         consultationId: selectedConsultation.consultationId,
         veterinarianId: selectedConsultation.vetId,
@@ -154,14 +184,15 @@ const WriteReview: React.FC<WriteReviewProps> = ({ consultationId, vetId, onNavi
   }
 
   /* ────── SUCCESS ────── */
-  if (submitted && selectedConsultation) {
+  const reviewedName = selectedVisit ? selectedVisit.clinicName : selectedConsultation?.vetName || ''
+  if (submitted && (selectedConsultation || selectedVisit)) {
     return (
       <div className="module-page">
         <div className="wr-success">
           <div className="wr-success-icon">🎉</div>
           <h1 className="si-dab75309">{t('writeReview.thankYou')}</h1>
           <p className="si-712f4327">
-            {t('writeReview.submittedFor', { name: selectedConsultation.vetName })}
+            {t('writeReview.submittedFor', { name: reviewedName })}
           </p>
           <p className="si-ccddda80">
             {t('writeReview.helpCommunity')}
@@ -199,7 +230,7 @@ const WriteReview: React.FC<WriteReviewProps> = ({ consultationId, vetId, onNavi
 
         {loadingConsultations ? (
           <div className="loading-container"><div className="loading-spinner" /></div>
-        ) : reviewableConsultations.length === 0 ? (
+        ) : reviewableConsultations.length === 0 && visits.length === 0 ? (
           <div className="wr-empty">
             <div className="wr-empty-icon">🎉</div>
             <h3>{t('writeReview.noReviewable')}</h3>
@@ -208,7 +239,24 @@ const WriteReview: React.FC<WriteReviewProps> = ({ consultationId, vetId, onNavi
               {t('writeReview.myBookings')}
             </button>
           </div>
-        ) : (
+        ) : (<>
+          {visits.length > 0 && (<>
+            <h2 className="wr-section-title">{t('publicPages.visitReview.visits')}</h2>
+            <div className="wr-consultation-list">
+              {visits.map(v => (
+                <button type="button" key={v.visitId} className="wr-consultation-card wr-card-button" onClick={() => handleSelectVisit(v)}>
+                  <div className="wr-avatar-initials" aria-hidden="true">🏥</div>
+                  <div className="wr-vet-info">
+                    <p className="wr-vet-name">{v.animalName ? t('publicPages.visitReview.visitOf', { animal: v.animalName, clinic: v.clinicName }) : t('publicPages.visitReview.visitAt', { clinic: v.clinicName })}</p>
+                    {v.city && <p className="wr-vet-meta">{v.city}</p>}
+                    <p className="wr-consult-date">📅 {formatDate(v.visitDate)}</p>
+                  </div>
+                  <div className="wr-arrow" aria-hidden="true">›</div>
+                </button>
+              ))}
+            </div>
+          </>)}
+          {reviewableConsultations.length > 0 && visits.length > 0 && <h2 className="wr-section-title">{t('publicPages.visitReview.consultations')}</h2>}
           <div className="wr-consultation-list">
             {reviewableConsultations.map(c => (
               <div key={c.consultationId} className="wr-consultation-card" onClick={() => handleSelectConsultation(c)}>
@@ -239,7 +287,7 @@ const WriteReview: React.FC<WriteReviewProps> = ({ consultationId, vetId, onNavi
               </div>
             ))}
           </div>
-        )}
+        </>)}
       </div>
     )
   }
@@ -250,9 +298,9 @@ const WriteReview: React.FC<WriteReviewProps> = ({ consultationId, vetId, onNavi
       <div className="module-header">
         <div>
           <h1>{t('writeReview.title')}</h1>
-          {selectedConsultation && (
+          {(selectedConsultation || selectedVisit) && (
             <p className="module-subtitle">
-              {t('writeReview.writeFor', { name: selectedConsultation.vetName })}
+              {t('writeReview.writeFor', { name: reviewedName })}
             </p>
           )}
         </div>
@@ -267,6 +315,17 @@ const WriteReview: React.FC<WriteReviewProps> = ({ consultationId, vetId, onNavi
 
       <div className="module-card si-4b1d66f9">
         {error && <div className="wr-error">{error}</div>}
+
+        {selectedVisit && (
+          <div className="wr-context-banner">
+            <div className="wr-context-initials" aria-hidden="true">🏥</div>
+            <div className="wr-context-info">
+              <div className="wr-context-label">{t('publicPages.visitReview.reviewingClinic')}</div>
+              <p className="wr-context-name">{selectedVisit.clinicName}</p>
+              <div className="wr-context-meta">📅 {formatDate(selectedVisit.visitDate)}{selectedVisit.animalName ? ` · ${selectedVisit.animalName}` : ''}</div>
+            </div>
+          </div>
+        )}
 
         {/* Doctor context banner */}
         {selectedConsultation && (

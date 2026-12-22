@@ -90,7 +90,12 @@
     },
     "familyQr": "Show this at your next visit: the clinic scans it to find your animals.",
     "familyQrAlt": "QR code of the family number {{number}}",
-    "nowBranch": "This clinic is now part of a hospital network. Its earlier receipts, papers and stock stay here to read, and old dues can still be collected; new visits, receipts and stock are done on the network's desk and pharmacy."
+    "nowBranch": "This clinic is now part of a hospital network. Its earlier receipts, papers and stock stay here to read, and old dues can still be collected; new visits, receipts and stock are done on the network's desk and pharmacy.",
+    "animalQr": "No phone? Show this card at your next visit: the clinic scans animal ID {{number}} to find your animal.",
+    "animalQrAlt": "QR code of animal ID {{number}}",
+    "vaccinesDue": "Vaccines due",
+    "vaccineDueLine": "{{name}}: {{date}}",
+    "remindBroughtBy": "They agree to an SMS reminder the day before the next visit"
   },
   "reportable": {
     "title": "{{disease}} must be reported",

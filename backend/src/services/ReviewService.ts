@@ -129,8 +129,8 @@ export class ReviewService {
       // Update vet profile rating and review count (fix: was total_consultations, now correct total_reviews)
       await database.query(`
         UPDATE vet_profiles SET
-          rating = (SELECT COALESCE(AVG(r.rating), 0) FROM reviews r WHERE r.veterinarian_id = $1 AND r.status = 'active'),
-          total_reviews = (SELECT COUNT(*) FROM reviews r WHERE r.veterinarian_id = $1 AND r.status = 'active')
+          rating = (SELECT COALESCE(AVG(r.rating), 0) FROM reviews r WHERE r.veterinarian_id = $1 AND r.status = 'active' AND r.hospital_id IS NULL),
+          total_reviews = (SELECT COUNT(*) FROM reviews r WHERE r.veterinarian_id = $1 AND r.status = 'active' AND r.hospital_id IS NULL)
         WHERE user_id = $1
       `, [veterinarianId]);
 
@@ -160,7 +160,8 @@ export class ReviewService {
                COALESCE(b.reason_for_visit, c.symptom_description) as "consultationReason",
                EXISTS (SELECT 1 FROM review_reactions x WHERE x.review_id = r.id AND x.user_id = $4 AND x.kind = 'helpful') as "markedHelpful",
                EXISTS (SELECT 1 FROM review_reactions x WHERE x.review_id = r.id AND x.user_id = $4 AND x.kind = 'report') as "reportedByMe",
-               r.created_at as "createdAt", r.updated_at as "updatedAt"
+               r.created_at as "createdAt", r.updated_at as "updatedAt",
+               (SELECT h.name FROM vet_hospitals h WHERE h.id = r.hospital_id) as "clinicName"
         FROM reviews r
         JOIN users u ON u.id = r.reviewer_id
         LEFT JOIN consultations c ON c.id = r.consultation_id
@@ -170,7 +171,7 @@ export class ReviewService {
       `;
       const countQuery = `
         SELECT COUNT(*) as count, COALESCE(AVG(rating), 0) as "avgRating"
-        FROM reviews WHERE veterinarian_id = $1 AND status = 'active'
+        FROM reviews WHERE veterinarian_id = $1 AND status = 'active' AND hospital_id IS NULL
       `;
       const [reviewsResult, countResult] = await Promise.all([
         database.query(query, [veterinarianId, limit, offset, viewerId || null]),
@@ -184,6 +185,43 @@ export class ReviewService {
     } catch (error) {
       throw new DatabaseError('Error listing reviews', { originalError: error });
     }
+  }
+
+  /**
+   * A family's recorded clinic visits they have not reviewed yet (VPR-125): the last 180 days, not cancelled. A clinic is
+   * reviewed only by someone it actually saw.
+   */
+  async getReviewableVisits(userId: string) {
+    const r = await database.query(
+      `SELECT v.id AS "visitId", v.hospital_id AS "hospitalId", h.name AS "clinicName", h.city, v.visit_date::text AS "visitDate",
+              a.name AS "animalName"
+         FROM clinic_visits v JOIN vet_hospitals h ON h.id = v.hospital_id LEFT JOIN animals a ON a.id = v.animal_id
+        WHERE v.owner_id = $1 AND v.cancelled_at IS NULL AND v.visit_date >= app_today() - 180
+          AND NOT EXISTS (SELECT 1 FROM reviews x WHERE x.visit_id = v.id AND x.reviewer_id = $1)
+        ORDER BY v.visit_date DESC LIMIT 20`, [userId]);
+    return r.rows;
+  }
+
+  /** The family reviews a recorded visit; the review belongs to the clinic and its owner-vet answers it. */
+  async createVisitReview(reviewerId: string, visitId: string, rating: number, comment?: string, isPublic: boolean = true) {
+    const v = await database.query(
+      `SELECT v.id, v.hospital_id, h.owner_id FROM clinic_visits v JOIN vet_hospitals h ON h.id = v.hospital_id
+        WHERE v.id = $1 AND v.owner_id = $2 AND v.cancelled_at IS NULL`, [visitId, reviewerId]);
+    const visit = v.rows[0];
+    if (!visit) throw new CodedError(403, 'RV_VISIT_NOT_YOURS', 'You can review a clinic only for a visit recorded on your own account.');
+    if (visit.owner_id === reviewerId) throw new CodedError(403, 'RV_OWN_REVIEW', 'You cannot review yourself.');
+    const ins = await database.query(
+      `INSERT INTO reviews (id, consultation_id, reviewer_id, veterinarian_id, hospital_id, visit_id, rating, comment, is_public, created_at, updated_at)
+       VALUES ($1, NULL, $2, $3, $4, $5, $6, $7, $8, NOW(), NOW())
+       ON CONFLICT (visit_id, reviewer_id) WHERE visit_id IS NOT NULL DO NOTHING
+       RETURNING id, rating, comment, is_public AS "isPublic", status, created_at AS "createdAt"`,
+      [uuidv4(), reviewerId, visit.owner_id, visit.hospital_id, visitId, rating, comment || null, isPublic]);
+    if (!ins.rows[0]) throw new CodedError(409, 'RV_VISIT_DONE', 'You have already reviewed this visit.');
+    await database.query(
+      `UPDATE vet_hospitals SET rating = (SELECT COALESCE(AVG(rating), 0) FROM reviews WHERE hospital_id = $1 AND status = 'active'),
+              total_reviews = (SELECT COUNT(*) FROM reviews WHERE hospital_id = $1 AND status = 'active') WHERE id = $1`, [visit.hospital_id]);
+    logger.info('Clinic visit review created', { reviewerId, hospitalId: visit.hospital_id, rating });
+    return ins.rows[0];
   }
 
   /** Only the reviewed vet may answer; saying it again replaces the earlier answer (the vet can correct it). */

@@ -1,3 +1,5 @@
+import VetPublicPageSettings from '../components/publicPages/VetPublicPageSettings'
+import FamilyNumbersPanel from '../components/familyNumbers/FamilyNumbersPanel'
 import { rememberUpload, discardUpload, commitUploads } from '../utils/uploadedFiles'
 import React, { useState, useEffect, useRef } from 'react'
 import { useAuth } from '../context/AuthContext'
@@ -342,6 +344,8 @@ const Settings: React.FC = () => {
             saved={saved === 'basic'}
           />
 
+          {(user?.role === 'pet_owner' || user?.role === 'farmer') && <FamilyNumbersPanel mainPhone={user?.phone} />}
+
           {isVet && (
             <>
               <VetProfessionalSection
@@ -356,6 +360,8 @@ const Settings: React.FC = () => {
                 firstNameInitial={user?.firstName?.charAt(0)}
                 lastNameInitial={user?.lastName?.charAt(0)}
               />
+
+              <VetPublicPageSettings />
 
               <CertificateServicesPanel
                 selectedCertTypes={selectedCertTypes}

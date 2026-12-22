@@ -556,8 +556,8 @@ export class VetHospitalService {
        LEFT JOIN staff_positions sp ON sp.hospital_id = h.id AND sp.user_id = $1 AND sp.is_active = true
        LEFT JOIN hospital_network_members hnm ON hnm.hospital_id = h.id AND hnm.user_id = $1 AND hnm.is_active = true
          AND (hnm.valid_until IS NULL OR hnm.valid_until > NOW())
-       WHERE h.is_active = true
-         AND (hd.id IS NOT NULL OR sp.id IS NOT NULL OR hnm.id IS NOT NULL)
+       WHERE (h.is_active = true OR (h.closed_at IS NOT NULL AND h.owner_id = $1))
+         AND (hd.id IS NOT NULL OR sp.id IS NOT NULL OR hnm.id IS NOT NULL OR (h.closed_at IS NOT NULL AND h.owner_id = $1))
        ORDER BY h.id, hd.is_primary_hospital DESC NULLS LAST, h.name ASC`,
       [vetId]
     );
@@ -569,6 +569,8 @@ export class VetHospitalService {
       clinical: r.owner_id === vetId || r.is_doctor === true || r.is_network_branch === true || r.is_staff_vet === true,
       nurse: r.hospital_role === 'nurse',
       clinicHistory: r.clinic_history === true, // the clinic's own receipts, papers or stock exist: kept readable if it joins a network (VPR-115)
+      closedAt: r.closed_at || null, // VPR-117: a closed clinic, read-only for its owner
+      closedReason: r.owner_id === vetId ? r.closed_reason || null : undefined,
     }));
   }
 
@@ -672,6 +674,8 @@ export class VetHospitalService {
        WHERE hospital_id = $1 AND doctor_id = $2`,
       [hospitalId, doctorId]
     );
+    // VPR-116: at a clinic outside a network, their open work goes to the clinic (no-op for a network hospital)
+    await (await import('./PracticeLifecycleService')).default.handOver(hospitalId, doctorId);
   }
 
   async updateDoctor(hospitalId: string, doctorId: string, data: {
@@ -1110,6 +1114,7 @@ export class VetHospitalService {
     const doc = await database.query(`UPDATE hospital_doctors SET is_active = false, updated_at = NOW() WHERE hospital_id = $1 AND doctor_id = $2 AND is_active = true RETURNING id`, [hospitalId, userId]);
     if (!staff.rows.length && !doc.rows.length) throw new NotFoundError('You are not on the team of this clinic, so nothing was changed.', undefined, 'HSP_LEAVE_NONE');
     await (await import('./ClinicTeamService')).default.syncRole(userId);
+    await (await import('./PracticeLifecycleService')).default.handOver(hospitalId, userId); // VPR-116
     const who = await database.query(`SELECT first_name, last_name FROM users WHERE id = $1`, [userId]);
     const leaver = [who.rows[0]?.first_name, who.rows[0]?.last_name].filter(Boolean).join(' ') || 'A team member';
     await this.notifyClinicOwner(hospitalId, 'Team member left', `${leaver} left your clinic's team.`, ['NOTIF_CLINIC_LEFT_TITLE', 'NOTIF_CLINIC_LEFT_BODY'], { name: leaver });

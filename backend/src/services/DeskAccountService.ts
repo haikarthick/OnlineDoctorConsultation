@@ -154,7 +154,8 @@ class DeskAccountService {
     if (digits.length < 10 && !email) return null;
     const found = await database.query(
       `SELECT id FROM users WHERE desk_hospital_id = $1
-          AND (($2::text IS NOT NULL AND right(regexp_replace(COALESCE(phone, ''), '\\D', '', 'g'), 10) = $2)
+          AND (($2::text IS NOT NULL AND (right(regexp_replace(COALESCE(phone, ''), '\\D', '', 'g'), 10) = $2
+                    OR EXISTS (SELECT 1 FROM user_contact_phones cp WHERE cp.user_id = users.id AND right(cp.phone_e164, 10) = $2)))
                OR ($3::text IS NOT NULL AND lower(email) = lower($3)))
         ORDER BY created_at LIMIT 1`, [hospitalId, digits.length === 10 ? digits : null, email || null]);
     return found?.rows?.[0]?.id ?? null;

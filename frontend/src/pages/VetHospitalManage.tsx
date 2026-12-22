@@ -1,3 +1,6 @@
+import ClinicPublicPageSettings from '../components/publicPages/ClinicPublicPageSettings'
+import ClinicStaffNotesSetting from '../components/publicPages/ClinicStaffNotesSetting'
+import ClinicCloseSettings from '../components/practice/ClinicCloseSettings'
 import React, { useState, useEffect, useCallback, useRef } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
@@ -634,7 +637,13 @@ const VetHospitalManage: React.FC = () => {
       )}
 
       {activeTab === 'settings' && (
-        <SettingsTab t={t} settingsForm={settingsForm} setSettingsForm={setSettingsForm} onSubmit={handleSettingsSave} />
+        <>
+          <SettingsTab t={t} settingsForm={settingsForm} setSettingsForm={setSettingsForm} onSubmit={handleSettingsSave} />
+          {hospital && standalone && <ClinicPublicPageSettings key={hospital.id} hospitalId={hospital.id} />}
+          {hospital && standalone && <ClinicStaffNotesSetting key={`notes-${hospital.id}`} hospitalId={hospital.id} />}
+          {hospital && showPlan && <ClinicCloseSettings key={`close-${hospital.id}`} hospitalId={hospital.id} closedAt={(hospital as any).closedAt} closedReason={(hospital as any).closedReason}
+            onChanged={() => window.location.reload()} />}
+        </>
       )}
 
       <InviteDoctorModal roles={otherRoles} standalone={standalone} t={t} show={showInviteDoctor} onClose={() => setShowInviteDoctor(false)}

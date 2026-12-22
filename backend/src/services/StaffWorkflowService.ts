@@ -179,6 +179,8 @@ class StaffWorkflowService {
       ? await database.query('UPDATE staff_positions SET is_active = false, updated_at = NOW() WHERE id = $1 RETURNING user_id, hospital_id', [id])
       : await database.query('DELETE FROM staff_positions WHERE id = $1 RETURNING user_id, hospital_id', [id]);
     if (gone.rows[0]) await (await import('./ClinicTeamService')).default.syncRole(gone.rows[0].user_id);
+    // VPR-116: a vet removed from a clinic that runs on its own hands their open work to the clinic
+    if (gone.rows[0] && standalone.rows.length) await (await import('./PracticeLifecycleService')).default.handOver(gone.rows[0].hospital_id, gone.rows[0].user_id);
     // at a clinic that runs on its own the person is told they are no longer on the team (VPR-211)
     if (gone.rows[0] && standalone.rows.length) {
       try {
@@ -197,6 +199,7 @@ class StaffWorkflowService {
     let sql = `
       SELECT aq.*,
         u_owner.first_name AS owner_first_name, u_owner.last_name AS owner_last_name, COALESCE(u_owner.desk_owner_unknown, false) AS owner_unknown,
+        (COALESCE(u_owner.desk_unclaimed, false) AND u_owner.desk_hospital_id = aq.hospital_id) AS owner_desk_family,
         u_vet.first_name AS vet_first_name, u_vet.last_name AS vet_last_name,
         a.name AS animal_name, a.species AS animal_species, a.breed AS animal_breed,
         e.name AS "enterpriseName", e.enterprise_type AS "enterpriseType",

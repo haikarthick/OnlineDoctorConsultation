@@ -5,11 +5,12 @@ import database from '../utils/database';
 import { emitDataRefresh, emitRoleRefresh } from '../utils/socketIO';
 import PaymentController from '../controllers/PaymentController';
 import ReviewController from '../controllers/ReviewController';
+import ReviewService from '../services/ReviewService';
 import BookingController from '../controllers/BookingController';
 import WalletController from '../controllers/WalletController';
 import WalletWithdrawalService from '../services/WalletWithdrawalService';
 import {
-  createReviewSchema,
+  createReviewSchema, createVisitReviewSchema,
   checkoutPaymentSchema, verifyPaymentSchema, legalAcceptSchema, adminLegalDocSchema, razorpayCredentialsSchema,
   createPlatformReferralSchema, acceptReferralSchema, declineReferralSchema,
   walletWithdrawalRequestSchema,
@@ -584,6 +585,14 @@ router.get('/doctors/:vetId/reliability', authMiddleware, asyncHandler((req: Req
 // ─── Review routes ───────────────────────────────────────────
 router.get('/reviews/reviewable', authMiddleware, asyncHandler((req: Request, res: Response) => ReviewController.listReviewableConsultations(req, res)));
 router.post('/reviews', authMiddleware, validateBody(createReviewSchema), asyncHandler((req: Request, res: Response) => ReviewController.createReview(req, res)));
+// A clinic is reviewed from a recorded visit of the family writing it (VPR-125); the service checks the visit is theirs.
+router.get('/reviews/reviewable-visits', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await ReviewService.getReviewableVisits((req as any).userId) });
+}));
+router.post('/reviews/visit', authMiddleware, validateBody(createVisitReviewSchema), asyncHandler(async (req: Request, res: Response) => {
+  const b = req.body;
+  res.status(201).json({ success: true, data: await ReviewService.createVisitReview((req as any).userId, b.visitId, b.rating, b.comment, b.isPublic !== false) });
+}));
 // Public list; when the reader is signed in the answer also says which reviews they already marked or reported.
 const optionalAuth = (req: Request, res: Response, next: NextFunction) => (req.headers.authorization ? authMiddleware(req as any, res, next) : next());
 router.get('/reviews/vet/:vetId', optionalAuth, asyncHandler((req: Request, res: Response) => ReviewController.listReviews(req, res)));

@@ -660,7 +660,7 @@
     },
     "openedBy": {
       "title": "Who opened these records",
-      "hint": "Every time someone at a hospital network opened, searched, printed or exported this animal's records, and whether your permission allowed it.",
+      "hint": "Every time a hospital network or a clinic desk opened, searched for, checked in, printed or exported this animal's records, and whether your permission allowed it.",
       "loading": "Loading…",
       "empty": "No one at a hospital network has opened this animal's records.",
       "someone": "Someone at the hospital",
@@ -673,7 +673,8 @@
         "export": "exported",
         "print": "printed",
         "api_call": "read by a connected system",
-        "audit": "checked for an audit"
+        "audit": "checked for an audit",
+        "check_in": "checked in at the clinic"
       }
     }
   },

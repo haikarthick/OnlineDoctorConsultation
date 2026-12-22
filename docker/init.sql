@@ -9624,3 +9624,204 @@ CREATE TABLE IF NOT EXISTS animal_merge_proposals (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS uq_animal_merge_proposal_open ON animal_merge_proposals (first_id, second_id) WHERE status = 'open';
 CREATE INDEX IF NOT EXISTS idx_animal_merge_proposals_owner ON animal_merge_proposals (owner_id) WHERE status = 'open';
+
+-- ===== migration 129_public_pages.sql =====
+-- Public vet and clinic pages (VPR-121..129; owner approved building them 2026-12-22).
+-- A verified vet and a verified clinic each get one public page at /vet/<slug> and /clinic/<slug>: factual only, never a
+-- personal phone, email or home address. The vet (or the clinic's owner-vet) switches the page off; an admin takes it down
+-- with a reason the vet is told. Reviews of a clinic come only from a recorded visit (VPR-125) and never count toward one
+-- vet's own rating.
+
+-- The address of a page: the name in Latin letters plus a short piece of the id, so it is unique and never changes when the
+-- name is edited (a printed QR poster keeps working). A name with no Latin letters gives just 'vet-<id>' / 'clinic-<id>'.
+CREATE OR REPLACE FUNCTION public_slug_of(label TEXT, prefix TEXT, rid UUID) RETURNS TEXT
+LANGUAGE sql IMMUTABLE AS $$
+  SELECT left(COALESCE(NULLIF(trim(both '-' from regexp_replace(lower(COALESCE(label, '')), '[^a-z0-9]+', '-', 'g')), ''), prefix), 80)
+         || '-' || left(replace(rid::text, '-', ''), 8)
+$$;
+
+ALTER TABLE vet_profiles ADD COLUMN IF NOT EXISTS public_slug VARCHAR(100);
+ALTER TABLE vet_profiles ADD COLUMN IF NOT EXISTS public_page_on BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE vet_profiles ADD COLUMN IF NOT EXISTS public_districts TEXT[] NOT NULL DEFAULT '{}';
+ALTER TABLE vet_profiles ADD COLUMN IF NOT EXISTS public_down_reason TEXT;
+ALTER TABLE vet_profiles ADD COLUMN IF NOT EXISTS public_down_by UUID REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE vet_profiles ADD COLUMN IF NOT EXISTS public_down_at TIMESTAMPTZ;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_vet_profiles_public_slug ON vet_profiles (public_slug);
+
+ALTER TABLE vet_hospitals ADD COLUMN IF NOT EXISTS public_slug VARCHAR(100);
+ALTER TABLE vet_hospitals ADD COLUMN IF NOT EXISTS public_page_on BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE vet_hospitals ADD COLUMN IF NOT EXISTS public_down_reason TEXT;
+ALTER TABLE vet_hospitals ADD COLUMN IF NOT EXISTS public_down_by UUID REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE vet_hospitals ADD COLUMN IF NOT EXISTS public_down_at TIMESTAMPTZ;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_vet_hospitals_public_slug ON vet_hospitals (public_slug);
+
+CREATE OR REPLACE FUNCTION vet_profile_public_slug() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.public_slug IS NULL THEN
+    NEW.public_slug := public_slug_of((SELECT concat_ws(' ', 'dr', u.first_name, u.last_name) FROM users u WHERE u.id = NEW.user_id), 'vet', NEW.user_id);
+  END IF;
+  RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS trg_vet_profile_public_slug ON vet_profiles;
+CREATE TRIGGER trg_vet_profile_public_slug BEFORE INSERT OR UPDATE ON vet_profiles FOR EACH ROW EXECUTE FUNCTION vet_profile_public_slug();
+
+CREATE OR REPLACE FUNCTION vet_hospital_public_slug() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.public_slug IS NULL THEN
+    NEW.public_slug := public_slug_of(concat_ws(' ', NEW.name, NEW.city), 'clinic', NEW.id);
+  END IF;
+  RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS trg_vet_hospital_public_slug ON vet_hospitals;
+CREATE TRIGGER trg_vet_hospital_public_slug BEFORE INSERT OR UPDATE ON vet_hospitals FOR EACH ROW EXECUTE FUNCTION vet_hospital_public_slug();
+
+UPDATE vet_profiles vp SET public_slug = public_slug_of((SELECT concat_ws(' ', 'dr', u.first_name, u.last_name) FROM users u WHERE u.id = vp.user_id), 'vet', vp.user_id)
+ WHERE vp.public_slug IS NULL;
+UPDATE vet_hospitals h SET public_slug = public_slug_of(concat_ws(' ', h.name, h.city), 'clinic', h.id) WHERE h.public_slug IS NULL;
+
+-- A clinic's review comes from one recorded visit of the family that writes it; the clinic's owner-vet answers it.
+ALTER TABLE reviews ADD COLUMN IF NOT EXISTS hospital_id UUID REFERENCES vet_hospitals(id) ON DELETE SET NULL;
+ALTER TABLE reviews ADD COLUMN IF NOT EXISTS visit_id UUID REFERENCES clinic_visits(id) ON DELETE SET NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_reviews_visit_reviewer ON reviews (visit_id, reviewer_id) WHERE visit_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_reviews_hospital ON reviews (hospital_id) WHERE hospital_id IS NOT NULL;
+
+INSERT INTO system_settings (key, value, category, description)
+VALUES ('public_pages.enabled', 'true', 'growth',
+        'Public vet and clinic pages (/vet, /clinic, /vets). Off hides every public page at once; each vet and clinic can also switch its own page off.')
+ON CONFLICT (key) DO NOTHING;
+
+-- ===== migration 130_clinic_staff_notes.sql =====
+-- VPR-035: at a clinic outside a hospital network, front-desk staff (receptionist and other non-vet positions) see who is
+-- waiting but not what the vet or nurse wrote. The clinic's owner-vet can allow the whole team to READ those notes; writing
+-- clinical notes stays with the clinic's vets (and the nurse for triage) whatever this says. Off by default.
+ALTER TABLE vet_hospitals ADD COLUMN IF NOT EXISTS staff_read_clinical BOOLEAN NOT NULL DEFAULT false;
+
+-- ===== migration 131_clinic_checkin_sms.sql =====
+-- VPR-043: the family number is told by SMS too when a clinic desk checks an animal in ("Not you?"), once the admin has
+-- SMS switched on and this template approved (DLT). The text is the admin's to change in Admin -> SMS Settings.
+INSERT INTO system_settings (key, value, category, description) VALUES
+  ('sms.template.clinic_check_in.id',   '', 'sms', 'DLT-approved template / MSG91 flow id for the message that tells a family their animal was checked in at a clinic.'),
+  ('sms.template.clinic_check_in.text', '{name} was checked in at {clinic} today. Not you? Open WayToVet: {link}', 'sms', 'Message text (Twilio) - must match the DLT-approved template. Variables: {name}, {clinic}, {link}.')
+ON CONFLICT (key) DO NOTHING;
+
+-- ===== migration 132_family_contact_numbers.sql =====
+-- VPR-045: one family number signs in; up to two other numbers of the family are kept as contact numbers. They find the
+-- same account at a clinic desk but never sign in. A number is one person's anywhere on the platform: a login number
+-- cannot be someone's contact number and the other way round (checked in ContactPhoneService and the trigger below).
+CREATE TABLE IF NOT EXISTS user_contact_phones (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  phone_e164 VARCHAR(16) NOT NULL,
+  label VARCHAR(40),
+  added_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  added_at_hospital UUID REFERENCES vet_hospitals(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_user_contact_phones_phone ON user_contact_phones(phone_e164);
+CREATE INDEX IF NOT EXISTS idx_user_contact_phones_user ON user_contact_phones(user_id);
+
+-- VPR-047: the old number is told by SMS when the family number changes (admin-editable, DLT template for MSG91)
+INSERT INTO system_settings (key, value, category, description) VALUES
+  ('sms.template.number_changed.id',   '', 'sms', 'DLT-approved template / MSG91 flow id for the message sent to the OLD number when a family number is changed.'),
+  ('sms.template.number_changed.text', 'Your WayToVet sign-in number was changed to {phone}. If you did not ask for this, contact WayToVet support.', 'sms', 'Message text (Twilio) - must match the DLT-approved template. Variables: {phone}.')
+ON CONFLICT (key) DO NOTHING;
+
+-- The login-number safety net also leaves a number empty when it is already someone else's contact number.
+CREATE OR REPLACE FUNCTION users_set_phone_e164() RETURNS trigger AS $$
+DECLARE
+  d TEXT;
+  intl BOOLEAN;
+  v TEXT;
+BEGIN
+  IF NEW.phone_e164 IS NOT NULL OR COALESCE(NEW.phone, '') = '' THEN
+    RETURN NEW;
+  END IF;
+  d := regexp_replace(NEW.phone, '\D', '', 'g');
+  intl := NEW.phone ~ '^\s*(\+|00)';
+  v := CASE
+    WHEN intl THEN
+      CASE WHEN regexp_replace(d, '^00', '') ~ '^91' AND regexp_replace(d, '^00', '') !~ '^91[6-9][0-9]{9}$' THEN NULL
+           WHEN length(regexp_replace(d, '^00', '')) BETWEEN 8 AND 15 THEN '+' || regexp_replace(d, '^00', '')
+           ELSE NULL END
+    WHEN d ~ '^91[6-9][0-9]{9}$' THEN '+' || d
+    WHEN d ~ '^0[6-9][0-9]{9}$'  THEN '+91' || substr(d, 2)
+    WHEN d ~ '^[6-9][0-9]{9}$'   THEN '+91' || d
+    ELSE NULL
+  END;
+  IF v IS NOT NULL AND EXISTS (SELECT 1 FROM users o WHERE o.phone_e164 = v AND o.id <> NEW.id) THEN
+    v := NULL;
+  END IF;
+  IF v IS NOT NULL AND EXISTS (SELECT 1 FROM user_contact_phones c WHERE c.phone_e164 = v AND c.user_id <> NEW.id) THEN
+    v := NULL;
+  END IF;
+  NEW.phone_e164 := v;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+-- ===== migration 133_owner_account_merge.sql =====
+-- VPR-050 / VPR-157: two owner accounts of one family become one. The folded-in account is archived (never deleted) and
+-- points at the account it was joined to, so support can always see where it went and an old link explains itself.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS merged_into_user UUID REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS merged_at TIMESTAMPTZ;
+
+-- ===== migration 134_visit_reminders.sql =====
+-- VPR-099: the next visit written on a clinic receipt is reminded the day before, like a vet's recheck, to the family number in
+-- the family's language; when the person who brought the animal agreed at the desk, their number gets an SMS too (admin
+-- template, sent only while SMS is switched on).
+ALTER TABLE clinic_visits ADD COLUMN IF NOT EXISTS remind_brought_by BOOLEAN NOT NULL DEFAULT false;
+INSERT INTO system_settings (key, value, category, description) VALUES
+  ('sms.template.clinic_recheck.id',   '', 'sms', 'DLT-approved template / MSG91 flow id for the day-before reminder sent to the person who brought the animal.'),
+  ('sms.template.clinic_recheck.text', 'Reminder from {clinic}: {name} is due back tomorrow, {date}. Please bring {name} or call the clinic.', 'sms', 'Message text (Twilio) - must match the DLT-approved template. Variables: {clinic}, {name}, {date}.')
+ON CONFLICT (key) DO NOTHING;
+
+-- ===== migration 135_practice_choice_and_close.sql =====
+-- VPR-024: a vet who works at more than one practice says where they are working; the one stamping rule reads it right
+-- after an appointment booked at a clinic. VPR-117: a clinic outside a network can close and open again; nothing is deleted
+-- and the team's seats are paused (not removed) while it is closed.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS working_practice_id UUID REFERENCES vet_hospitals(id) ON DELETE SET NULL;
+ALTER TABLE vet_hospitals ADD COLUMN IF NOT EXISTS closed_at TIMESTAMPTZ;
+ALTER TABLE vet_hospitals ADD COLUMN IF NOT EXISTS closed_reason TEXT;
+ALTER TABLE vet_hospitals ADD COLUMN IF NOT EXISTS closed_by UUID REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE staff_positions ADD COLUMN IF NOT EXISTS paused_by_close BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE hospital_doctors ADD COLUMN IF NOT EXISTS paused_by_close BOOLEAN NOT NULL DEFAULT false;
+
+CREATE OR REPLACE FUNCTION set_record_practice() RETURNS trigger AS $$
+DECLARE
+  rec jsonb := to_jsonb(NEW);
+  author uuid;
+  col text;
+  booked uuid;
+BEGIN
+  IF TG_OP = 'UPDATE' THEN
+    IF OLD.practice_id IS NOT NULL THEN NEW.practice_id := OLD.practice_id; RETURN NEW; END IF;
+  END IF;
+  NEW.practice_id := NULL;
+  IF rec->>'network_id' IS NOT NULL THEN RETURN NEW; END IF;
+  IF TG_TABLE_NAME = 'consultations' AND COALESCE(rec->>'status', '') NOT IN ('in_progress', 'completed') THEN RETURN NEW; END IF;
+  -- the columns in order of trust: the first one filled is the writer
+  FOREACH col IN ARRAY TG_ARGV LOOP
+    author := NULLIF(rec->>col, '')::uuid;
+    EXIT WHEN author IS NOT NULL;
+  END LOOP;
+  IF author IS NULL THEN RETURN NEW; END IF;
+  SELECT b.hospital_id INTO booked FROM bookings b
+   WHERE b.id = COALESCE(NULLIF(rec->>'booking_id', '')::uuid,
+                         (SELECT c.booking_id FROM consultations c WHERE c.id = NULLIF(rec->>'consultation_id', '')::uuid));
+  SELECT h.id INTO NEW.practice_id
+    FROM vet_hospitals h JOIN users u ON u.id = author
+   WHERE h.is_active = true AND NOT (h.is_network_branch IS TRUE OR EXISTS (SELECT 1 FROM hospital_network_hospitals j WHERE j.hospital_id = h.id AND j.is_active = true))
+     AND (h.owner_id = author
+          -- being added to a clinic is not agreeing to it: an accepted invitation, or an appointment booked there
+          OR (EXISTS (SELECT 1 FROM hospital_doctors d WHERE d.hospital_id = h.id AND d.doctor_id = author AND d.is_active = true)
+              AND (h.id = booked OR EXISTS (SELECT 1 FROM hospital_invites i WHERE i.hospital_id = h.id AND i.status = 'accepted' AND i.staff_position IN ('veterinarian', 'surgeon') AND lower(i.email) = lower(u.email)))))
+   ORDER BY
+     (h.id = booked) DESC NULLS LAST,
+     -- VPR-024: the practice the vet said they are working in today, when it is one they may write for
+     (h.id = u.working_practice_id) DESC NULLS LAST,
+     (SELECT MAX(hp.created_at) FROM hospital_patients hp WHERE hp.hospital_id = h.id AND hp.animal_id = NULLIF(rec->>'animal_id', '')::uuid
+         AND hp.source = 'walk_in') DESC NULLS LAST,
+     (h.owner_id = author) DESC, h.created_at
+   LIMIT 1;
+  RETURN NEW;
+END $$ LANGUAGE plpgsql;

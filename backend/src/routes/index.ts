@@ -27,6 +27,9 @@ import clinicVisitsRoutes from './clinic-visits.routes';
 import clinicPlansRoutes from './clinic-plans.routes';
 import clinicStockRoutes from './clinic-stock.routes';
 import animalMergeRoutes from './animal-merge.routes';
+import publicPagesRoutes from './public-pages.routes';
+import familyNumbersRoutes from './family-numbers.routes';
+import practiceLifecycleRoutes from './practice-lifecycle.routes';
 
 const router = Router();
 
@@ -58,5 +61,8 @@ router.use(clinicVisitsRoutes);
 router.use(clinicPlansRoutes);
 router.use(clinicStockRoutes);
 router.use(animalMergeRoutes);
+router.use(publicPagesRoutes);
+router.use(familyNumbersRoutes);
+router.use(practiceLifecycleRoutes);
 
 export default router;

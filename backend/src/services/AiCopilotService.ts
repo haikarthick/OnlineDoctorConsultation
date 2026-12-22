@@ -14,6 +14,7 @@ import dotenv from 'dotenv';
 dotenv.config({ path: path.join(__dirname, '../../.env') });
 
 import pool from '../utils/database';
+import { visibleUserSql } from './accountVisibility';
 import logger from '../utils/logger';
 import { v4 as uuidv4 } from 'uuid';
 import OpenAI, { toFile } from 'openai';
@@ -209,7 +210,7 @@ class AiCopilotService {
                   u.first_name AS vet_first, u.last_name AS vet_last
            FROM consultations c
            JOIN animals a ON c.animal_id = a.id
-           LEFT JOIN users u ON c.veterinarian_id = u.id
+           LEFT JOIN users u ON c.veterinarian_id = u.id AND ${visibleUserSql('u')}
            WHERE c.animal_id = ANY($1)
            ORDER BY c.created_at DESC LIMIT 300`,
           [historyIds]
@@ -251,7 +252,7 @@ class AiCopilotService {
                   u.first_name AS vet_first, u.last_name AS vet_last
            FROM bookings b
            LEFT JOIN animals a ON b.animal_id = a.id
-           LEFT JOIN users u ON b.veterinarian_id = u.id
+           LEFT JOIN users u ON b.veterinarian_id = u.id AND ${visibleUserSql('u')}
            WHERE b.pet_owner_id = $1
            ORDER BY b.scheduled_date DESC LIMIT 300`,
           [userId]

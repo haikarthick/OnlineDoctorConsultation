@@ -7,7 +7,7 @@ import { visibleUserSql, isVisibleUser } from '../../src/services/accountVisibil
  * (`services/accountVisibility.ts`), never with their own `is_active` check. This list may only GROW: a new reader of that kind is added here.
  */
 const SERVICES = path.join(__dirname, '..', '..', 'src', 'services');
-const READERS = ['MarketplaceService.ts', 'DeskLookupService.ts', 'ReviewService.ts', 'EnterpriseService.ts'];
+const READERS = ['MarketplaceService.ts', 'DeskLookupService.ts', 'ReviewService.ts', 'EnterpriseService.ts', 'AiCopilotService.ts', 'ReportBuilderService.ts', 'HealthAnalyticsService.ts', 'PublicPagesService.ts'];
 
 describe('account visibility (archived, frozen, suspended people are hidden from others)', () => {
   it.each(READERS)('%s uses the shared rule', (file) => {

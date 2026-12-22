@@ -1,0 +1,12 @@
+/* Where a vet works (VPR-024) and closing a clinic (VPR-117). Scoped to .pl-root (DESIGN_SYSTEM 2b). */
+:where(.pl-root) { display: flex; flex-direction: column; gap: 8px; }
+:where(.pl-root) h3 { margin: 0; }
+:where(.pl-root.pl-picker) { margin: 8px 0; }
+:where(.pl-root) select { min-height: var(--tap-min); max-width: 100%; }
+:where(.pl-root) .pl-help { margin: 0; color: var(--gray-600); font-size: 0.9rem; }
+:where(.pl-root) .pl-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+:where(.pl-root) .pl-actions .module-btn { min-height: var(--tap-min); }
+:where(.pl-root) .pl-form { display: flex; flex-direction: column; gap: 8px; }
+:where(.pl-root) .pl-note { margin: 0; padding: 8px 12px; border-radius: var(--radius); background: var(--info-light); }
+:where(.pl-root) .pl-note.is-warning { background: var(--warning-light); }
+:where(.pl-root) .pl-note.is-error { background: var(--danger-light); }

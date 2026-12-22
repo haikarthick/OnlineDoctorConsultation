@@ -377,6 +377,9 @@ class AdminService {
        response_from_vet as "responseFromVet", is_public as "isPublic",
        status, helpful_count as "helpfulCount", report_count as "reportCount",
        (SELECT COALESCE(array_agg(DISTINCT x.reason), '{}') FROM review_reactions x WHERE x.review_id = reviews.id AND x.kind = 'report') as "reportReasons",
+       (SELECT TRIM(COALESCE(u.first_name, '') || ' ' || COALESCE(u.last_name, '')) FROM users u WHERE u.id = reviews.veterinarian_id) as "vetName",
+       -- VPR-159: a review of a clinic visit names the clinic, so the admin moderates it as the clinic's
+       (SELECT h.name FROM vet_hospitals h WHERE h.id = reviews.hospital_id) as "clinicName", visit_id as "visitId",
        created_at as "createdAt", updated_at as "updatedAt"
        FROM reviews ${whereClause} ORDER BY (report_count > 0) DESC, created_at DESC LIMIT $${queryParams.length + 1} OFFSET $${queryParams.length + 2}`,
       [...queryParams, limit, offset]

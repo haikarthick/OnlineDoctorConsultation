@@ -15,6 +15,19 @@ const router = Router();
 const uid = (req: Request) => (req as any).userId as string;
 const admin = [authMiddleware, roleMiddleware(['admin'])];
 
+// VPR-035: the owner-vet lets the whole team READ the vets' and nurse's notes on the queue (default off); writing stays with the vets.
+router.get('/hospitals/:hospitalId/staff-notes', authMiddleware, requireStandaloneOnly, requireClinicOwner, asyncHandler(async (req: Request, res: Response) => {
+  const r = await database.query(`SELECT staff_read_clinical AS allow FROM vet_hospitals WHERE id = $1`, [req.params.hospitalId]);
+  res.json({ success: true, data: { allow: !!r.rows[0]?.allow } });
+}));
+router.put('/hospitals/:hospitalId/staff-notes', authMiddleware, requireStandaloneOnly, requireClinicOwner, validateBody(Joi.object({ allow: Joi.boolean().required() })), asyncHandler(async (req: Request, res: Response) => {
+  await database.query(`UPDATE vet_hospitals SET staff_read_clinical = $2, updated_at = NOW() WHERE id = $1`, [req.params.hospitalId, req.body.allow]);
+  await database.query(
+    `INSERT INTO audit_logs (user_id, action, resource, entity_type, entity_id, details) VALUES ($1, 'clinic_staff_notes', 'clinic', 'vet_hospital', $2, $3)`,
+    [uid(req), req.params.hospitalId, JSON.stringify({ allow: req.body.allow })]);
+  res.json({ success: true, data: { allow: req.body.allow } });
+}));
+
 router.get('/hospitals/:hospitalId/plan', authMiddleware, requireStandaloneOnly, requireClinicOwner, asyncHandler(async (req: Request, res: Response) => {
   res.json({ success: true, data: await ClinicPlanService.view(req.params.hospitalId) });
 }));

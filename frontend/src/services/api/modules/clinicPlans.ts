@@ -2,6 +2,12 @@ import { sharedClient } from '../core'
 
 /** Plans of clinics outside a hospital network, and Admin -> SMS Settings -> WhatsApp (backend routes/clinic-plans.routes.ts). */
 export const clinicPlansApi = {
+  async getClinicStaffNotes(hospitalId: string) {
+    return (await sharedClient.get(`/hospitals/${hospitalId}/staff-notes`)).data
+  },
+  async setClinicStaffNotes(hospitalId: string, allow: boolean) {
+    return (await sharedClient.put(`/hospitals/${hospitalId}/staff-notes`, { allow })).data
+  },
   async getClinicPlan(hospitalId: string) {
     return (await sharedClient.get(`/hospitals/${hospitalId}/plan`)).data
   },
