@@ -10502,6 +10502,56 @@ async function http(method, url, body, token, extra) {
           const deskAfter2 = await http('GET', `${apiBase}/workflow/animals/search?q=${encodeURIComponent(`VpryKeep${stamp}`)}&hospitalId=${H}`, null, ownerVet.token);
           obs(`after the suspension: the clinic desk search still finds the animal: ${listOf(deskAfter2).some(x => x.id === A)}`);
 
+        // VPR-056 / 241 / 242: a pet owner hands a dog to a new owner with a one-time code. The history follows the dog, the
+        // previous family and the vet they booked lose it, insurance is cleared, the code works once; an open appointment blocks.
+        journey('VPR-056 a dog handed to its new owner by a one-time code: the history follows the dog, the previous family and their vet lose it');
+        {
+          const buyer = await signUp('buyer', 'pet_owner');
+          const mk = await http('POST', `${apiBase}/animals`, { name: `VpryGive${stamp}`, species: 'Dog', gender: 'female', insuranceProvider: 'Old Policy Co', insurancePolicyNumber: 'POL-1' }, petOwner.token);
+          const dog = mk.json?.data?.id;
+          if (check(mk.status === 201 && !!dog, `VPR-056: the pet owner adding the dog: ${brief(mk)}`)) {
+            // the family's vet saw the dog yesterday: a completed appointment, inside the 30-day window
+            const bk = uuid();
+            sql(`INSERT INTO bookings (id, pet_owner_id, veterinarian_id, animal_id, scheduled_date, time_slot_start, time_slot_end, booking_type, status, created_at, updated_at)
+                 VALUES ('${bk}', '${petOwner.id}', '${ownerVet.id}', '${dog}', CURRENT_DATE - 1, '10:00', '10:30', 'in_person', 'completed', NOW() - INTERVAL '1 day', NOW())`);
+            const vetBefore = await http('GET', `${apiBase}/animals/${dog}`, null, ownerVet.token);
+            const st = await http('GET', `${apiBase}/animals/${dog}/handover`, null, petOwner.token);
+            const strangerSt = await http('GET', `${apiBase}/animals/${dog}/handover`, null, stranger.token);
+            const made = await http('POST', `${apiBase}/animals/${dog}/handover`, {}, petOwner.token);
+            const again = await http('POST', `${apiBase}/animals/${dog}/handover`, {}, petOwner.token);
+            const code = made.json?.data?.code;
+            const wrong = await http('POST', `${apiBase}/animal-handovers/preview`, { code: 'ZZZZ-9999' }, buyer.token);
+            const self = await http('POST', `${apiBase}/animal-handovers/preview`, { code }, petOwner.token);
+            const look = await http('POST', `${apiBase}/animal-handovers/preview`, { code: String(code || '').toLowerCase().replace('-', ' ') }, buyer.token);
+            const took = await http('POST', `${apiBase}/animal-handovers/accept`, { code }, buyer.token);
+            const twice = await http('POST', `${apiBase}/animal-handovers/accept`, { code }, stranger.token);
+            const row = rows(`SELECT owner_id::text AS o, (owner_since IS NOT NULL) AS since, insurance_provider AS ins FROM ${S}.animals WHERE id = '${dog}'`)[0] || {};
+            const [oldOwner, newOwner, vetAfter] = [await http('GET', `${apiBase}/animals/${dog}`, null, petOwner.token), await http('GET', `${apiBase}/animals/${dog}`, null, buyer.token), await http('GET', `${apiBase}/animals/${dog}`, null, ownerVet.token)];
+            const told = rows(`SELECT user_id::text AS u, metadata->'i18n'->'title'->>'code' AS c FROM ${S}.notifications WHERE metadata->'i18n'->'title'->>'code' IN ('NOTIF_AN_HANDED_TITLE', 'NOTIF_AN_RECEIVED_TITLE') AND user_id IN ('${petOwner.id}', '${buyer.id}')`);
+            const audit = rows(`SELECT COUNT(*)::int AS n FROM ${S}.audit_logs WHERE action = 'animal_owner_changed' AND entity_id = '${dog}'`)[0]?.n;
+            check(vetBefore.status === 200 && st.status === 200 && st.json?.data?.blocked === null && [403, 404].includes(strangerSt.status)
+              && made.status === 201 && /^[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(code || '') && again.status === 409 && codeOf(again) === 'AN_TRANSFER_OPEN'
+              && wrong.status === 400 && codeOf(wrong) === 'AN_CODE_INVALID' && self.status === 409 && codeOf(self) === 'AN_CODE_SELF'
+              && look.status === 200 && look.json?.data?.name === `VpryGive${stamp}` && look.json?.data?.ownerId === undefined
+              && took.status === 200 && twice.status === 400 && codeOf(twice) === 'AN_CODE_INVALID'
+              && row.o === buyer.id && row.since === true && row.ins === null
+              && [403, 404].includes(oldOwner.status) && newOwner.status === 200 && [403, 404].includes(vetAfter.status)
+              && told.some((x) => x.u === petOwner.id && x.c === 'NOTIF_AN_HANDED_TITLE') && told.some((x) => x.u === buyer.id && x.c === 'NOTIF_AN_RECEIVED_TITLE') && audit === 1,
+              `VPR-056/241/242: vet before ${vetBefore.status}; status ${brief(st)}; stranger ${strangerSt.status}; made ${brief(made)}; again ${brief(again)}; wrong ${brief(wrong)}; self ${brief(self)}; look ${brief(look)}; accept ${brief(took)}; twice ${brief(twice)}; row ${JSON.stringify(row)}; old owner ${oldOwner.status}, new ${newOwner.status}, vet after ${vetAfter.status}; told ${JSON.stringify(told)}; audit ${audit}`);
+
+            // an open appointment blocks the handover, and the screen says so before the tap
+            const mk2 = await http('POST', `${apiBase}/animals`, { name: `VpryKeep${stamp}`, species: 'Cat', gender: 'male' }, petOwner.token);
+            const cat = mk2.json?.data?.id;
+            sql(`INSERT INTO bookings (id, pet_owner_id, veterinarian_id, animal_id, scheduled_date, time_slot_start, time_slot_end, booking_type, status)
+                 VALUES ('${uuid()}', '${petOwner.id}', '${ownerVet.id}', '${cat}', CURRENT_DATE + 3, '10:00', '10:30', 'in_person', 'pending')`);
+            const st2 = await http('GET', `${apiBase}/animals/${cat}/handover`, null, petOwner.token);
+            const go2 = await http('POST', `${apiBase}/animals/${cat}/handover`, {}, petOwner.token);
+            const cancelNone = await http('DELETE', `${apiBase}/animals/${cat}/handover`, null, petOwner.token);
+            check(st2.json?.data?.blocked?.code === 'AN_TRANSFER_OPEN_BOOKING' && go2.status === 409 && codeOf(go2) === 'AN_TRANSFER_OPEN_BOOKING' && cancelNone.status === 404 && codeOf(cancelNone) === 'AN_HANDOVER_NOT_FOUND',
+              `VPR-056: an open appointment: status ${brief(st2)}; start ${brief(go2)}; cancel with none ${brief(cancelNone)}`);
+          }
+        }
+
         // VPR-183: a 5,000-patient practice. Run last in this phase, for a family of its own, so the extra rows touch no
         // other journey and no browser screen. Each desk answer must stay quick and bounded.
         journey('VPR-183 a 5,000-patient practice: the desk day, dues, a year export, a phone lookup and a family\'s receipts stay fast and bounded');
@@ -10584,6 +10634,7 @@ async function http(method, url, body, token, extra) {
 
     // ── PHASE 7: the browser ──
     let sweepAccounts = [];
+    let sweepPrepIssue = '';
     if (serverHealthy && port) {
       const FRONTEND = path.join(ROOT, 'frontend');
       const distIndex = path.join(FRONTEND, 'dist', 'index.html');
@@ -10638,6 +10689,21 @@ async function http(method, url, body, token, extra) {
             }
             psql('verifydb', `SET search_path TO ${SCHEMA}, public; ${sql.join(' ')}`);
             sweepAccounts.push({ role, email, password: 'Password1' });
+            if (role === 'veterinarian') {
+              // VPR-184: the sweep's vet runs a standalone clinic with a walk-in, a part-paid receipt and an open camp,
+              // so the desk screens (/hospital-workflow, /vet-hospitals/manage: Money, rounds, receipts, staff) are
+              // opened and their tabs tapped with real rows, not only their "no clinic yet" state.
+              const vt = (await http('POST', `${apiBase}/auth/login`, { email, password: 'Password1' })).json?.data?.token;
+              const hc = vt ? await http('POST', `${apiBase}/vet-hospitals`, { name: `Sweep Clinic ${stamp}`, hospitalType: 'clinic', city: 'Pune' }, vt) : null;
+              const hid = hc?.json?.data?.id;
+              const wk = hid ? await http('POST', `${apiBase}/hospitals/${hid}/register-walkin`, { patientName: 'Sweep Family', patientPhone: `9${String(seq++).padStart(9, '0')}`, animalName: 'Sweepy', animalSpecies: 'Dog', animalGender: 'female' }, vt) : null;
+              const aid = wk?.json?.data?.animalId;
+              const camp = hid ? await http('POST', `${apiBase}/hospitals/${hid}/rounds`, { kind: 'camp', village: 'Sweep village', visitCharge: 50 }, vt) : null;
+              const rc = aid ? await http('POST', `${apiBase}/hospitals/${hid}/visits`, { animalId: aid, roundId: camp?.json?.data?.id, lines: [{ kind: 'service', description: 'Visit charge', quantity: 1, unitPrice: 50, taxRate: 0 }, { kind: 'service', description: 'Rabies vaccine', quantity: 1, unitPrice: 300, taxRate: 0 }], payment: { amount: 100, mode: 'cash' } }, vt) : null;
+              if (!(hc?.status === 201 && aid && camp?.status === 201 && rc?.status === 201)) {
+                sweepPrepIssue = `the sweep vet's clinic could not be prepared (clinic ${hc?.status}, walk-in ${wk?.status}, camp ${camp?.status}, receipt ${rc?.status}): the desk screens would be swept empty`;
+              }
+            }
           }
         } catch { /* best effort: the sweep still covers farmer and pet owner */ }
 
@@ -10660,6 +10726,7 @@ async function http(method, url, body, token, extra) {
             env: { ...process.env, PLAYWRIGHT_JSON_OUTPUT_NAME: path.join(FRONTEND, 'test-results', 'last-run.json'), E2E_BASE_URL: `http://127.0.0.1:${port}`, CI: '1', SWEEP_ACCOUNTS: JSON.stringify(sweepAccounts), NUTRI_FIXTURES: JSON.stringify(globalThis.__nutriFixtures || null) },
           });
           ok('registration, shell render, i18n, password toggle, whole-app sweep');
+          if (sweepPrepIssue) fail('PHASE 7: ' + sweepPrepIssue);
         } catch (e) {
           const out = `${(e.stdout || '').toString()}\n${(e.stderr || '').toString()}`.trim();
           if (/Executable doesn't exist|playwright install/i.test(out)) {

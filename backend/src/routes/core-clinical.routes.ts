@@ -4,6 +4,7 @@ import { clinicWalkInVisitSql } from '../services/hospitalPatients';
 import { Router, Request, Response } from 'express';
 import { requireAnimal, requireRecordAccess, requireAnimalRefs, requireNewParentRefs, refuseIfDeceased } from '../middleware/recordAccess';
 import AnimalService from '../services/AnimalService';
+import AnimalHandoverService from '../services/AnimalHandoverService';
 import ClinicDayService from '../services/ClinicDayService';
 import { requireConsultationParty, requireSessionParty, requirePrescriptionAuthor, requireOwnSchedule, requireVetSubject, requireLinkedRefs } from '../middleware/partyAccess';
 import { authMiddleware, roleMiddleware, validateBody, AuthRequest } from '../middleware/auth';
@@ -432,6 +433,28 @@ router.put('/animals/:id', authMiddleware, requireNewParentRefs('sireId', 'damId
 router.put('/animals/:id/life-status', authMiddleware, requireAnimal('params:id'), asyncHandler(async (req: Request, res: Response) => {
   const r = req as AuthRequest;
   res.json({ success: true, data: await AnimalService.setDied(req.params.id, r.userId!, r.userRole === 'admin', req.body?.died === true, req.body?.date) });
+}));
+// Handing an animal to a new owner with a one-time code (VPR-056). The owner's routes name the animal gate; the new owner's
+// routes take no animal id at all - the code is the proof, and every wrong, used or expired code gets the same answer.
+router.get('/animals/:animalId/handover', authMiddleware, requireAnimal('params:animalId'), asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await AnimalHandoverService.status(req.params.animalId, (req as AuthRequest).userId!) });
+}));
+router.post('/animals/:animalId/handover', authMiddleware, requireAnimal('params:animalId'), asyncHandler(async (req: Request, res: Response) => {
+  res.status(201).json({ success: true, data: await AnimalHandoverService.start(req.params.animalId, (req as AuthRequest).userId!) });
+}));
+router.delete('/animals/:animalId/handover', authMiddleware, requireAnimal('params:animalId'), asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await AnimalHandoverService.cancel(req.params.animalId, (req as AuthRequest).userId!) });
+}));
+const handoverRoles = (r: AuthRequest): string[] => [r.userRole, ...((r as any).userRoles || [])].filter(Boolean) as string[];
+router.post('/animal-handovers/preview', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
+  const r = req as AuthRequest;
+  res.json({ success: true, data: await AnimalHandoverService.preview(req.body?.code, r.userId!, handoverRoles(r)) });
+}));
+router.post('/animal-handovers/accept', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
+  const r = req as AuthRequest;
+  const data = await AnimalHandoverService.accept(req.body?.code, r.userId!, handoverRoles(r));
+  emitDataRefresh(r.userId!, 'animals');
+  res.json({ success: true, data });
 }));
 router.delete('/animals/:id', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   res.on('finish', () => { if (res.statusCode < 300) { const r = req as AuthRequest; if (r.userId) emitDataRefresh(r.userId, 'animals') } })

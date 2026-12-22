@@ -10,6 +10,7 @@ import { asNumber } from '../../utils/farmProfile/animalFacts'
 import NutritionPanel from '../nutrition/NutritionPanel'
 import WhoCanSee from './WhoCanSee'
 import LifeStatus from './LifeStatus'
+import { GiveAnimal } from './AnimalHandover'
 
 interface Props {
   detailAnimal: AnimalData
@@ -99,6 +100,7 @@ const AnimalDetailModal: React.FC<Props> = ({
         <NutritionPanel animalId={detailAnimal.id} compact />
         <WhoCanSee key={detailAnimal.id} animalId={detailAnimal.id} navigate={navigate} />
         <LifeStatus animal={detailAnimal} onChanged={onChanged} />
+        <GiveAnimal key={`handover-${detailAnimal.id}`} animal={detailAnimal} />
 
         <SectionTitle icon="🏷️" text={t('animals.detailModal.identificationSection')} />
         <div className="si-7e1e70ef">

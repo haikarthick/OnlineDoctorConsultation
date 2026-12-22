@@ -21,6 +21,7 @@ import AnimalCard from '../components/animals/AnimalCard'
 import AnimalDetailModal from '../components/animals/AnimalDetailModal'
 import BulkImportModal from '../components/animals/BulkImportModal'
 import { FindByCardSheet } from '../components/animals/FindByCardSheet'
+import { ReceiveAnimalSheet } from '../components/animals/AnimalHandover'
 import { emptyAnimalFormData, animalToFormData, buildAnimalPayload, type AnimalData, type EnterpriseOption, type GroupOption } from '../components/animals/animalsShared'
 
 import { userMessage } from '../utils/userMessage'
@@ -47,6 +48,7 @@ const Animals: React.FC = () => {
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const [searchTerm, setSearchTerm] = useState('')
   const [findByCardOpen, setFindByCardOpen] = useState(false)
+  const [receiveOpen, setReceiveOpen] = useState(false)
   const [speciesFilter, setSpeciesFilter] = useState('')
   const [enterpriseFilter, setEnterpriseFilter] = useState('')
   const [groupFilter, setGroupFilter] = useState('')
@@ -368,6 +370,11 @@ const Animals: React.FC = () => {
               </button>
             </>
           )}
+          {(isPetOwner || isFarmer || (isVet && vetView === 'my-pets')) && (
+            <button className="btn-small si-0a803082" onClick={() => setReceiveOpen(true)}>
+              🤝 {t('animals.handover.receiveOpen')}
+            </button>
+          )}
           {canManageAnimals && (
             <button className="btn-primary" onClick={() => { resetForm(); setShowForm(!showForm) }}>
               {showForm ? t('animals.actions.cancel') : t('animals.registerAnimal')}
@@ -379,6 +386,8 @@ const Animals: React.FC = () => {
       {successMsg && <div className="si-3e658aef">{successMsg}</div>}
       {error && <div className="si-1bc255da">{error}</div>}
       {(isPetOwner || isFarmer) && <MergeSuggestions onMerged={fetchAnimals} />}
+      <ReceiveAnimalSheet open={receiveOpen} onClose={() => setReceiveOpen(false)}
+        onReceived={name => { setSuccessMsg(t('animals.handover.received', { name })); void fetchAnimals() }} />
 
       {/* ─── Vet View Tabs ─────────────────────────────── */}
       {isVet && (

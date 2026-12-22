@@ -151,6 +151,33 @@ export const medicalRecordsApi = {
     return response.data
   },
 
+  /** Handing an animal to a new owner (VPR-056): the owner's side. */
+  async animalHandover(id: string) {
+    const response = await sharedClient.get(`/animals/${id}/handover`)
+    return response.data
+  },
+
+  async startAnimalHandover(id: string) {
+    const response = await sharedClient.post(`/animals/${id}/handover`, {})
+    return response.data
+  },
+
+  async cancelAnimalHandover(id: string) {
+    const response = await sharedClient.delete(`/animals/${id}/handover`)
+    return response.data
+  },
+
+  /** The new owner's side: the code is the proof. */
+  async previewAnimalHandover(code: string) {
+    const response = await sharedClient.post('/animal-handovers/preview', { code })
+    return response.data
+  },
+
+  async acceptAnimalHandover(code: string) {
+    const response = await sharedClient.post('/animal-handovers/accept', { code })
+    return response.data
+  },
+
   async updateAnimal(id: string, data: Record<string, unknown>) {
     const response = await sharedClient.put(`/animals/${id}`, data)
     return response.data

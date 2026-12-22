@@ -38,6 +38,25 @@ export const DOC_LABELS: Record<DocType, string> = {
   drug_license:  'Drug License',
 };
 
+/** The document's name said in the clinic owner's language in a notification (serverMessages.NOTIF_HDOC_TYPE_*). */
+const DOC_CODES: Record<DocType, string> = {
+  pan: 'NOTIF_HDOC_TYPE_PAN',
+  gst: 'NOTIF_HDOC_TYPE_GST',
+  aadhaar: 'NOTIF_HDOC_TYPE_AADHAAR',
+  bank_account: 'NOTIF_HDOC_TYPE_BANK',
+  vet_council: 'NOTIF_HDOC_TYPE_COUNCIL',
+  trade_license: 'NOTIF_HDOC_TYPE_TRADE',
+  drug_license: 'NOTIF_HDOC_TYPE_DRUG',
+};
+const docCode = (t: string): string => DOC_CODES[t as DocType] || t;
+/** A DATE column arrives as local midnight: say the day itself, never a time zone string. */
+const dayText = (v: unknown): string => {
+  if (v instanceof Date) return `${String(v.getDate()).padStart(2, '0')}-${String(v.getMonth() + 1).padStart(2, '0')}-${v.getFullYear()}`;
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v ?? ''));
+  return m ? `${m[3]}-${m[2]}-${m[1]}` : String(v ?? '');
+};
+const coded = (title: string, body: string, params: Record<string, unknown>) => ({ i18n: { title: { code: title, params }, body: { code: body, params } } });
+
 export type DocStatus = 'pending_review' | 'approved' | 'rejected';
 
 export type VerificationStatus =
@@ -267,7 +286,9 @@ export class HospitalDocumentService {
           `Your ${DOC_LABELS[doc.docType as DocType] || doc.docType} for ${hospital.rows[0].name} was rejected.` +
           (dto.rejectionReason ? ` Reason: ${dto.rejectionReason}` : ' Please re-upload a valid document.'),
           'all',
-          { hospitalId, docType: doc.docType, rejectionReason: dto.rejectionReason },
+          { hospitalId, docType: doc.docType, rejectionReason: dto.rejectionReason,
+            ...coded('NOTIF_HDOC_REJECTED_TITLE', dto.rejectionReason ? 'NOTIF_HDOC_REJECTED_BODY' : 'NOTIF_HDOC_REJECTED_NO_REASON_BODY',
+              { doc: docCode(doc.docType), clinic: hospital.rows[0].name, reason: dto.rejectionReason || '' }) },
         ).catch(() => {});
       }
     }
@@ -337,9 +358,10 @@ export class HospitalDocumentService {
           row.owner_id,
           'hospital_doc_expiry_warning',
           `Document Expiring Soon - ${label}`,
-          `Your ${label} for ${row.hospital_name} will expire on ${row.expiry_date}. Please renew it before it lapses to avoid suspension.`,
+          `Your ${label} for ${row.hospital_name} will expire on ${dayText(row.expiry_date)}. Please renew it before it lapses to avoid suspension.`,
           'all',
-          { hospitalId: row.hospital_id, docType: row.doc_type, expiryDate: row.expiry_date },
+          { hospitalId: row.hospital_id, docType: row.doc_type, expiryDate: row.expiry_date,
+            ...coded('NOTIF_HDOC_EXPIRING_TITLE', 'NOTIF_HDOC_EXPIRING_BODY', { doc: docCode(row.doc_type), clinic: row.hospital_name, date: dayText(row.expiry_date) }) },
         ).catch(() => {});
         logger.info(`Expiry warning sent: ${row.doc_type}`, { hospitalId: row.hospital_id });
       }
@@ -371,9 +393,10 @@ export class HospitalDocumentService {
           row.owner_id,
           'hospital_auto_suspended',
           `Hospital Suspended - Expired Document`,
-          `Your hospital "${row.name}" has been suspended because the ${label} expired on ${row.expiry_date}. Please upload a renewed document and contact support for re-activation.`,
+          `Your hospital "${row.name}" has been suspended because the ${label} expired on ${dayText(row.expiry_date)}. Please upload a renewed document and contact support for re-activation.`,
           'all',
-          { hospitalId: row.id, docType: row.doc_type, expiryDate: row.expiry_date },
+          { hospitalId: row.id, docType: row.doc_type, expiryDate: row.expiry_date,
+            ...coded('NOTIF_HDOC_SUSPENDED_TITLE', 'NOTIF_HDOC_SUSPENDED_BODY', { doc: docCode(row.doc_type), clinic: row.name, date: dayText(row.expiry_date) }) },
         ).catch(() => {});
         logger.warn(`Hospital auto-suspended (expired doc): ${row.name}`, {
           hospitalId: row.id, docType: row.doc_type,
@@ -435,7 +458,7 @@ export class HospitalDocumentService {
           'Documents Submitted - Under Review',
           `All required documents for "${h.rows[0].name}" have been submitted. Our team will review them within 2-3 business days. Your hospital account will be activated once approved.`,
           'all',
-          { hospitalId },
+          { hospitalId, ...coded('NOTIF_HDOC_REVIEW_TITLE', 'NOTIF_HDOC_REVIEW_BODY', { clinic: h.rows[0].name }) },
         ).catch(() => {});
       }
       logger.info(`Hospital moved to under_review`, { hospitalId });
@@ -470,7 +493,7 @@ export class HospitalDocumentService {
           'Hospital Account Approved! 🎉',
           `Congratulations! Your hospital "${h.rows[0].name}" has been verified and is now live on waytovet. Patients can now discover and book appointments.`,
           'all',
-          { hospitalId },
+          { hospitalId, ...coded('NOTIF_HDOC_APPROVED_TITLE', 'NOTIF_HDOC_APPROVED_BODY', { clinic: h.rows[0].name }) },
         ).catch(() => {});
       }
       logger.info(`Hospital activated after all docs approved`, { hospitalId });

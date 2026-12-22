@@ -46,7 +46,7 @@ class AnimalAccessService {
     // stranger which ids exist. (Before 2026-11-25 a missing id fell through to the handler's 404 while a real one got 403.)
     const isAdmin = hasRole(user.role, user.roles, 'admin');
     if (!animalId || !/^[0-9a-f-]{36}$/i.test(animalId)) return { found: !isAdmin, allowed: false };
-    const r = await database.query(`SELECT id, owner_id, enterprise_id, group_id FROM animals WHERE id = $1`, [animalId]);
+    const r = await database.query(`SELECT id, owner_id, enterprise_id, group_id, owner_since FROM animals WHERE id = $1`, [animalId]);
     const a = r.rows[0];
     if (!a) return { found: !isAdmin, allowed: false };
     if (hasRole(user.role, user.roles, 'admin')) return { found: true, allowed: true, via: 'admin' };
@@ -75,11 +75,14 @@ class AnimalAccessService {
         `SELECT 1 WHERE
            EXISTS (SELECT 1 FROM bookings b WHERE b.veterinarian_id = $1
                     AND (b.animal_id = $2 OR ($3::uuid IS NOT NULL AND b.group_id = $3::uuid))
-                    AND ${liveBookingSql('b')})
+                    AND ${liveBookingSql('b')}
+                    AND ($4::timestamptz IS NULL OR b.created_at >= $4::timestamptz))
            OR EXISTS (SELECT 1 FROM consultations c WHERE c.veterinarian_id = $1
                     AND (c.animal_id = $2 OR ($3::uuid IS NOT NULL AND c.group_id = $3::uuid))
-                    AND ${grantingConsultationSql('c')})`,
-        [user.userId, animalId, a.group_id]
+                    AND ${grantingConsultationSql('c')}
+                    AND ($4::timestamptz IS NULL OR c.created_at >= $4::timestamptz))`,
+        // VPR-242: only appointments made since the current owner took the animal count (owner_since is set by the one owner change)
+        [user.userId, animalId, a.group_id, a.owner_since || null]
       );
       if (v.rows.length) return { found: true, allowed: true, via: 'vet' };
       const w = await database.query(`SELECT 1 WHERE ${clinicWalkInVisitSql('$1', '$2')}`, [user.userId, animalId]);

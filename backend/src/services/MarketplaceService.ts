@@ -5,7 +5,7 @@
  * Compliant with PCA Act 1960, Dog Breeding Rules 2017, Pet Shop Rules 2018.
  * Enhanced with livestock-specific fields, admin controls, and market intelligence.
  */
-import { endClinicRegistrationsSql } from './hospitalPatients';
+import { changeOwner } from './AnimalHandoverService';
 import WithdrawalService from './withdrawal/WithdrawalService';
 import pool from '../utils/database';
 import { visibleUserSql } from './accountVisibility';
@@ -634,13 +634,10 @@ class MarketplaceService {
           listingTitle = l.title;
           const closedStatus = MODERATED_CATEGORIES.includes(l.category) ? 'rehomed' : 'sold';
           await client.query(`UPDATE marketplace_listings SET status = $1, updated_at = NOW() WHERE id = $2`, [closedStatus, o.listing_id]);
-          // Ownership record follows the animal only after both sides confirmed
+          // Ownership follows the animal only after both sides confirmed, through the one owner change (VPR-241). A farm
+          // animal is not moved: the farm records the sale in its Daily records and keeps its own records.
           if (l.linked_animal_id) {
-            await client.query(
-              `UPDATE animals SET owner_id = $1, updated_at = NOW() WHERE id = $2 AND owner_id = $3`,
-              [o.buyer_id, l.linked_animal_id, o.seller_id]
-            );
-            await client.query(endClinicRegistrationsSql, [l.linked_animal_id]);
+            await changeOwner(client, { animalId: l.linked_animal_id, fromId: o.seller_id, toId: o.buyer_id, via: 'marketplace', actorId: userId, refId: orderId });
           }
         }
       } else {

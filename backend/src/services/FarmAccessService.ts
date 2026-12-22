@@ -131,13 +131,15 @@ class FarmAccessService {
                   WHERE b.veterinarian_id = $1 AND ${askedBookingSql('b')}
                     AND (($2::uuid IS NOT NULL AND b.animal_id = $2::uuid) OR ($3::uuid IS NOT NULL AND b.group_id = $3::uuid))
                     AND (b.status = 'confirmed'
-                         OR (b.status = 'completed' AND b.updated_at >= NOW() - ($4::int * INTERVAL '1 day'))))
+                         OR (b.status = 'completed' AND b.updated_at >= NOW() - ($4::int * INTERVAL '1 day')))
+                    AND ($2::uuid IS NULL OR b.created_at >= COALESCE((SELECT oa.owner_since FROM animals oa WHERE oa.id = $2::uuid), '-infinity'::timestamptz)))
          OR EXISTS (SELECT 1 FROM consultations c
                      WHERE c.veterinarian_id = $1
                        AND (($2::uuid IS NOT NULL AND c.animal_id = $2::uuid) OR ($3::uuid IS NOT NULL AND c.group_id = $3::uuid))
                        AND ${grantingConsultationSql('c')}
                        AND (c.status IN ('confirmed', 'scheduled', 'in_progress')
-                            OR (c.status = 'completed' AND c.completed_at >= NOW() - ($4::int * INTERVAL '1 day'))))`,
+                            OR (c.status = 'completed' AND c.completed_at >= NOW() - ($4::int * INTERVAL '1 day')))
+                       AND ($2::uuid IS NULL OR c.created_at >= COALESCE((SELECT oa.owner_since FROM animals oa WHERE oa.id = $2::uuid), '-infinity'::timestamptz)))`,
       [vetUserId, subject.animalId || null, subject.groupId || null, VET_ACCESS_DAYS]
     );
     return r.rows.length > 0;
