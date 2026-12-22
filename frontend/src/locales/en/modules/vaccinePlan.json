@@ -13,6 +13,19 @@
     "saveDose": "Save dose",
     "saving": "Saving...",
     "doseSaved": "Dose saved. It is now in the vaccination history and the passport.",
-    "saveFailed": "This could not be saved, so nothing was changed. Please try again."
+    "saveFailed": "This could not be saved, so nothing was changed. Please try again.",
+    "bite": {
+      "hint": "Was this animal bitten by a dog, cat, jackal or another animal? Start the rabies course from the day of the bite.",
+      "button": "It was bitten",
+      "title": "{{name}} was bitten",
+      "day": "Day of the bite",
+      "vaccinated": "Had a rabies vaccination in the last year?",
+      "yes": "Yes, a valid rabies vaccination",
+      "no": "No, or not sure",
+      "explain": "The doses are set from the day of the bite. An animal with a valid rabies vaccination needs fewer doses. If you are not sure, choose No.",
+      "people": "Wash the wound with soap and running water for 15 minutes. If a person was bitten too, they must see a doctor today.",
+      "start": "Start the rabies course",
+      "started": "The rabies course is started. Its doses are in the plan above."
+    }
   }
 }

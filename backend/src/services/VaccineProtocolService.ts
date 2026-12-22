@@ -11,6 +11,8 @@ export const protocolKind = (v: unknown): ProtocolKind => (v === 'deworming' ? '
 export interface VaccineProtocol {
   id: string;
   kind: ProtocolKind;
+  afterBite?: boolean;
+  doseDays?: number[] | null;
   name: string;
   disease: string;
   species: string[];
@@ -94,6 +96,9 @@ function mapRow(row: any): VaccineProtocol {
   return {
     id: row.id,
     kind: protocolKind(row.kind),
+    // VPR-135: an after-bite plan starts on the bite date (its own action), never from the age list
+    afterBite: row.after_bite === true,
+    doseDays: Array.isArray(row.dose_days) ? row.dose_days : null,
     name: row.name,
     disease: row.disease,
     species: row.species || [],
@@ -197,7 +202,7 @@ class VaccineProtocolService {
   ): Promise<VaccineProtocol[]> {
     let query = `
       SELECT * FROM vaccine_protocols
-      WHERE is_active = true
+      WHERE is_active = true AND after_bite IS NOT TRUE -- an after-bite plan is never suggested by age (VPR-135)
         AND $1 = ANY(species)
         AND (applicable_gender = 'all' OR applicable_gender = $2)
     `;

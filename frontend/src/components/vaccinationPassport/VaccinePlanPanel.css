@@ -10,3 +10,6 @@
 :where(.vp-plan-error) { padding: 8px 12px; border-radius: 10px; background: #fef2f2; border: 1px solid #fca5a5; color: #991b1b; }
 :where(.vp-plan-sheet) { display: flex; flex-direction: column; gap: 12px; }
 :where(.vp-plan-sheet) label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+:where(.vp-plan-bite) { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+:where(.vp-plan-bite) .module-btn { min-height: 44px; }
+:where(.vp-plan-warn) { padding: 8px 12px; border-radius: 10px; background: #fffbeb; border: 1px solid #fcd34d; color: #92400e; font-size: 14px; margin: 0; }

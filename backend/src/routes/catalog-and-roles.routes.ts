@@ -389,6 +389,8 @@ router.post('/animals/:animalId/vaccine-assignments', authMiddleware, requireAni
   const authReq = req as AuthRequest;
   const { protocolId, notes } = req.body;
   if (!protocolId) return res.status(400).json({ success: false, message: 'protocolId required' });
+  const chosen = await VaccineProtocolService.getProtocol(protocolId);
+  if (chosen?.afterBite) throw new CodedError(409, 'HSP_PLAN_AFTER_BITE', 'This rabies plan starts on the day of a bite. Use "It was bitten" on the animal\'s vaccination plan instead.');
   const assignment = await VaccineProtocolService.assignProtocolToAnimal(
     req.params.animalId, protocolId, authReq.userId!, notes
   );
@@ -400,6 +402,12 @@ router.post('/animals/:animalId/vaccine-assignments', authMiddleware, requireAni
     req.params.animalId, protocolId, animalRes.rows[0]?.date_of_birth ?? null
   );
   res.status(201).json({ success: true, data: assignment });
+}));
+
+// Rabies after a bite (VPR-135): the course starts on the bite date, chosen by whether the animal had a valid rabies vaccination
+router.post('/animals/:animalId/rabies-after-bite', authMiddleware, requireAnimal('params:animalId'), refuseIfDeceased(), asyncHandler(async (req: Request, res: Response) => {
+  const r = req as AuthRequest;
+  res.status(201).json({ success: true, data: await VaccineScheduleService.startAfterBite(req.params.animalId, r.userId!, req.body?.biteDate, req.body?.vaccinated === true) });
 }));
 
 router.patch('/animals/:animalId/vaccine-assignments/:protocolId/waive', authMiddleware, requireAnimal('params:animalId'), asyncHandler(async (req: Request, res: Response) => {

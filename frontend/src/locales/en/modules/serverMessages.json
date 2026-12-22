@@ -973,6 +973,10 @@
     "NOTIF_AN_HANDED_TITLE": "{{animal}} is with its new owner",
     "NOTIF_AN_HANDED_BODY": "{{animal}} now belongs to its new owner, with its health history. Your receipts and payments stay with you.",
     "NOTIF_AN_RECEIVED_TITLE": "{{animal}} is now yours",
-    "NOTIF_AN_RECEIVED_BODY": "{{animal}} is in your animals with its health history. Add your own insurance if it has any."
+    "NOTIF_AN_RECEIVED_BODY": "{{animal}} is in your animals with its health history. Add your own insurance if it has any.",
+    "HSP_BITE_DATE": "Choose the day of the bite: today or a day in the last 30 days.",
+    "HSP_NO_AFTER_BITE_PLAN": "There is no after-bite rabies plan for this kind of animal yet. Ask your vet for the doses and record each one as a vaccination.",
+    "HSP_AFTER_BITE_OPEN": "An after-bite course is already running for this animal. Give its open doses; a new course can start when it is finished.",
+    "HSP_PLAN_AFTER_BITE": "This rabies plan starts on the day of a bite. Use \"It was bitten\" on the animal's vaccination plan instead."
   }
 }

@@ -95,6 +95,12 @@ export const hospitalApi = {
     return response.data
   },
 
+  /** Rabies after a bite (VPR-135): the course starts on the bite date; vaccinated = had a valid rabies vaccination. */
+  async startRabiesAfterBite(animalId: string, data: { biteDate: string; vaccinated: boolean }) {
+    const response = await sharedClient.post(`/animals/${animalId}/rabies-after-bite`, data)
+    return response.data
+  },
+
   async assignVaccineProtocol(animalId: string, data: { protocolId: string; notes?: string }) {
     const response = await sharedClient.post(`/animals/${animalId}/vaccine-assignments`, data)
     return response.data

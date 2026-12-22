@@ -9,7 +9,7 @@ import type { PassportAnimal, PassportDose } from './vaccinationPassportShared'
 import { useFormErrors, FormField, required, minLength, chosen, type FormSchema } from '../../forms'
 import './VaccinePlanPanel.css'
 
-interface Protocol { id: string; name: string; disease?: string; kind?: 'vaccine' | 'deworming' }
+interface Protocol { id: string; name: string; disease?: string; kind?: 'vaccine' | 'deworming'; afterBite?: boolean }
 interface ScheduleRow { id: string; protocolId: string; protocolName?: string; doseNumber: number; dueDate: string; status: string }
 interface Props {
   animal: PassportAnimal
@@ -40,6 +40,7 @@ export function VaccinePlanPanel({ animal, onChanged }: Props) {
   const [schedule, setSchedule] = useState<ScheduleRow[]>([])
   const [assignedIds, setAssignedIds] = useState<Set<string>>(new Set(animal.protocols.map(p => p.protocolId)))
   const [reload, setReload] = useState(0)
+  const [bite, setBite] = useState<{ day: string; vaccinated: '' | 'yes' | 'no' } | null>(null)
 
   // The plan's own lists come from the plan endpoints, so they are right the moment something is saved.
   useEffect(() => {
@@ -65,12 +66,20 @@ export function VaccinePlanPanel({ animal, onChanged }: Props) {
       .catch(() => { if (live) setProtocols([]) })
     return () => { live = false }
   }, [animal.species])
-  const choices = protocols.filter(p => !assigned.has(p.id))
+  // An after-bite rabies plan starts on the bite date, so it is its own button below, never in the age list (VPR-135).
+  const choices = protocols.filter(p => !assigned.has(p.id) && !p.afterBite)
+  const hasAfterBite = protocols.some(p => p.afterBite)
   const planLabel = t('vaccinePlan.addLabel')
   const waiveLabel = t('recordCorrections.waiveReason')
   const dateLabel = t('vaccinePlan.dateGiven')
   const planForm = useFormErrors({ plan: { label: planLabel, id: `vp-plan-${animal.animalId}`, rules: [chosen(planLabel)] } } as FormSchema, { plan: choice })
   const waiveForm = useFormErrors({ reason: { label: waiveLabel, rules: [required(waiveLabel), minLength(waiveLabel, 3)] } } as FormSchema, { reason: waiveReason })
+  const biteDayLabel = t('vaccinePlan.bite.day')
+  const biteVaxLabel = t('vaccinePlan.bite.vaccinated')
+  const biteForm = useFormErrors({
+    day: { label: biteDayLabel, rules: [required(biteDayLabel)] },
+    vaccinated: { label: biteVaxLabel, id: `vp-bite-vax-${animal.animalId}`, rules: [chosen(biteVaxLabel)] },
+  } as FormSchema, { day: bite?.day || '', vaccinated: bite?.vaccinated || '' })
   const doseForm = useFormErrors({ date: { label: dateLabel, rules: [required(dateLabel)] } } as FormSchema, { date })
 
   const run = async (fn: () => Promise<unknown>, okText: string) => {
@@ -97,6 +106,16 @@ export function VaccinePlanPanel({ animal, onChanged }: Props) {
       await apiService.markVaccineDoseAdministered(dose.scheduleId, { vaccinationRecordId: recordId, administeredAt: date })
       setGiving(null); setBatch('')
     }, t('vaccinePlan.doseSaved'))
+  }
+
+  const startBite = () => {
+    if (!bite || !biteForm.validate()) return
+    const { day, vaccinated } = bite
+    return run(async () => {
+      const res = await apiService.startRabiesAfterBite(animal.animalId, { biteDate: day, vaccinated: vaccinated === 'yes' })
+      setBite(null)
+      return res
+    }, t('vaccinePlan.bite.started'))
   }
 
   const followed = animal.protocols.filter(p => !p.waived)
@@ -160,6 +179,42 @@ export function VaccinePlanPanel({ animal, onChanged }: Props) {
           </FormField>
         )}
       </div>
+
+      {hasAfterBite && (
+        <div className="vp-plan-bite">
+          <p className="vp-plan-muted">{t('vaccinePlan.bite.hint')}</p>
+          <button type="button" className="module-btn" disabled={busy} onClick={() => { setMessage(null); setBite({ day: localIsoDate(), vaccinated: '' }) }}>{t('vaccinePlan.bite.button')}</button>
+        </div>
+      )}
+
+      <BottomSheet open={!!bite} title={t('vaccinePlan.bite.title', { name: animal.animalName })} onClose={() => setBite(null)}>
+        {bite && (
+          <div className="vp-plan-sheet">
+            <p className="vp-plan-muted">{t('vaccinePlan.bite.explain')}</p>
+            <FormField form={biteForm} name="day" labelClassName="ff-sr" label={biteDayLabel} required>
+              {({ id, 'aria-invalid': ai, 'aria-describedby': ad }) => (
+                <div id={id} tabIndex={-1} aria-invalid={ai} aria-describedby={ad}>
+                  <DateQuick label={biteDayLabel} value={bite.day} onChange={day => setBite({ ...bite, day })} />
+                </div>
+              )}
+            </FormField>
+            <FormField form={biteForm} name="vaccinated" label={biteVaxLabel} required>
+              {p => (
+                <select {...p} value={bite.vaccinated} onChange={e => setBite({ ...bite, vaccinated: e.target.value as 'yes' | 'no' | '' })}>
+                  <option value="">{t('vaccinePlan.choose')}</option>
+                  <option value="yes">{t('vaccinePlan.bite.yes')}</option>
+                  <option value="no">{t('vaccinePlan.bite.no')}</option>
+                </select>
+              )}
+            </FormField>
+            <p className="vp-plan-warn">{t('vaccinePlan.bite.people')}</p>
+            <div className="record-sheet-actions">
+              <button type="button" className="module-btn" onClick={() => setBite(null)}>{t('common.cancel')}</button>
+              <button type="button" className="module-btn primary" disabled={busy} onClick={startBite}>{busy ? t('vaccinePlan.saving') : t('vaccinePlan.bite.start')}</button>
+            </div>
+          </div>
+        )}
+      </BottomSheet>
 
       <BottomSheet open={!!waiving} title={t('recordCorrections.waiveTitle', { plan: waiving?.name || '' })} onClose={() => setWaiving(null)}>
         <div className="vp-plan-sheet">

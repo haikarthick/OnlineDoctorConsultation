@@ -8,7 +8,7 @@ const FARM_REMINDER_COVERS = `(a.enterprise_id IS NOT NULL AND a.status = 'activ
   EXISTS (SELECT 1 FROM enterprises e WHERE e.id = a.enterprise_id AND e.owner_id = a.owner_id)
   OR EXISTS (SELECT 1 FROM enterprise_members m WHERE m.enterprise_id = a.enterprise_id AND m.user_id = a.owner_id
               AND m.is_active = true AND m.role IN ('owner', 'manager', 'supervisor'))))`;
-import { ValidationError } from '../utils/errors';
+import { ValidationError, CodedError } from '../utils/errors';
 import VaccineProtocolService, { VaccineProtocol } from './VaccineProtocolService';
 
 // ─── Interfaces ──────────────────────────────────────────────────────────────
@@ -162,6 +162,42 @@ class VaccineScheduleService {
     }
 
     return newRows;
+  }
+
+  /**
+   * Rabies after a bite (VPR-135): the course starts on the day of the bite, not at an age. The plan is chosen by whether the
+   * animal had a valid rabies vaccination (fewer doses) or not; its dose_days set each dose's day after the bite. A second bite
+   * months later starts a new course on the same plan: its doses carry on the numbering. Refused while a course is still open.
+   */
+  async startAfterBite(animalId: string, userId: string, biteDate: unknown, vaccinated: unknown): Promise<{ protocolId: string; name: string; doses: string[] }> {
+    const day = String(biteDate ?? '').slice(0, 10);
+    const ok = /^\d{4}-\d{2}-\d{2}$/.test(day)
+      && (await database.query(`SELECT ($1::date BETWEEN app_today() - 30 AND app_today()) AS ok`, [day])).rows[0]?.ok === true;
+    if (!ok) throw new CodedError(400, 'HSP_BITE_DATE', 'Choose the day of the bite: today or a day in the last 30 days.');
+    const animal = (await database.query(`SELECT species FROM animals WHERE id = $1`, [animalId])).rows[0];
+    const plans = (await database.query(
+      `SELECT id, name, dose_days FROM vaccine_protocols
+        WHERE after_bite = true AND is_active IS NOT FALSE AND COALESCE(array_length(dose_days, 1), 0) > 0
+          AND LOWER($1) = ANY(SELECT LOWER(s) FROM unnest(species) s)
+        ORDER BY array_length(dose_days, 1), name`, [animal?.species || ''])).rows;
+    if (!plans.length) throw new CodedError(409, 'HSP_NO_AFTER_BITE_PLAN', 'There is no after-bite rabies plan for this kind of animal yet. Ask your vet for the doses and record each one as a vaccination.');
+    const plan = vaccinated === true ? plans[0] : plans[plans.length - 1];
+    const open = (await database.query(
+      `SELECT 1 FROM vaccine_schedule s JOIN vaccine_protocols p ON p.id = s.protocol_id
+        WHERE s.animal_id = $1 AND p.after_bite = true AND s.status IN ('pending', 'overdue') LIMIT 1`, [animalId])).rows.length > 0;
+    if (open) throw new CodedError(409, 'HSP_AFTER_BITE_OPEN', 'An after-bite course is already running for this animal. Give its open doses; a new course can start when it is finished.');
+    await VaccineProtocolService.assignProtocolToAnimal(animalId, plan.id, userId, `After a bite on ${day}`);
+    const assignmentId = (await database.query(`SELECT id FROM animal_vaccine_assignments WHERE animal_id = $1 AND protocol_id = $2`, [animalId, plan.id])).rows[0]?.id ?? null;
+    const from = Number((await database.query(`SELECT COALESCE(MAX(dose_number), 0)::int AS n FROM vaccine_schedule WHERE animal_id = $1 AND protocol_id = $2`, [animalId, plan.id])).rows[0]?.n ?? 0);
+    const doses: string[] = [];
+    for (const [i, offset] of (plan.dose_days as number[]).entries()) {
+      const r = await database.query(
+        `INSERT INTO vaccine_schedule (animal_id, protocol_id, assignment_id, dose_number, due_date)
+         VALUES ($1, $2, $3, $4, $5::date + $6::int) ON CONFLICT DO NOTHING RETURNING due_date::text AS d`,
+        [animalId, plan.id, assignmentId, from + i + 1, day, offset]);
+      if (r.rows[0]) doses.push(r.rows[0].d);
+    }
+    return { protocolId: plan.id, name: plan.name, doses };
   }
 
   /**

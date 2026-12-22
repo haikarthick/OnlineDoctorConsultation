@@ -10576,6 +10576,33 @@ async function http(method, url, body, token, extra) {
           }
         }
 
+        // VPR-135: rabies after a bite. The course starts on the bite day, the animal's vaccination decides the plan, the age list
+        // never offers it, a second course waits for the first; a stranger is refused.
+        journey('VPR-135 rabies after a bite: the doses run from the day of the bite, two for a vaccinated dog, five for one that was not');
+        {
+          const mkA = await http('POST', `${apiBase}/animals`, { name: `VpryBit${stamp}`, species: 'Dog', gender: 'male' }, petOwner.token);
+          const mkB = await http('POST', `${apiBase}/animals`, { name: `VpryBitV${stamp}`, species: 'Dog', gender: 'female' }, petOwner.token);
+          const [bitten, vaxed] = [mkA.json?.data?.id, mkB.json?.data?.id];
+          if (check(!!bitten && !!vaxed, `VPR-135: adding the dogs: ${brief(mkA)} / ${brief(mkB)}`)) {
+            const day = rowsSp(`SELECT (app_today() - 2)::text AS d, (app_today() - 40)::text AS old`)[0] || {};
+            const plans = listOf(await http('GET', `${apiBase}/vaccine-protocols?species=Dog`, null, petOwner.token)).filter((p) => p.afterBite);
+            const viaList = await http('POST', `${apiBase}/animals/${bitten}/vaccine-assignments`, { protocolId: plans[0]?.id }, petOwner.token);
+            const strangerTry = await http('POST', `${apiBase}/animals/${bitten}/rabies-after-bite`, { biteDate: day.d, vaccinated: false }, stranger.token);
+            const tooOld = await http('POST', `${apiBase}/animals/${bitten}/rabies-after-bite`, { biteDate: day.old, vaccinated: false }, petOwner.token);
+            const go = await http('POST', `${apiBase}/animals/${bitten}/rabies-after-bite`, { biteDate: day.d, vaccinated: false }, petOwner.token);
+            const again = await http('POST', `${apiBase}/animals/${bitten}/rabies-after-bite`, { biteDate: day.d, vaccinated: false }, petOwner.token);
+            const goV = await http('POST', `${apiBase}/animals/${vaxed}/rabies-after-bite`, { biteDate: day.d, vaccinated: true }, petOwner.token);
+            const sched = listOf(await http('GET', `${apiBase}/vaccine-schedule/animal/${bitten}`, null, petOwner.token));
+            const due = rows(`SELECT (s.due_date - '${day.d}'::date)::int AS gap FROM ${S}.vaccine_schedule s WHERE s.animal_id = '${bitten}' ORDER BY s.dose_number`).map((x) => x.gap);
+            const dueV = rows(`SELECT (s.due_date - '${day.d}'::date)::int AS gap FROM ${S}.vaccine_schedule s WHERE s.animal_id = '${vaxed}' ORDER BY s.dose_number`).map((x) => x.gap);
+            check(plans.length === 2 && viaList.status === 409 && codeOf(viaList) === 'HSP_PLAN_AFTER_BITE' && [403, 404].includes(strangerTry.status)
+              && tooOld.status === 400 && codeOf(tooOld) === 'HSP_BITE_DATE' && go.status === 201 && go.json?.data?.doses?.length === 5
+              && again.status === 409 && codeOf(again) === 'HSP_AFTER_BITE_OPEN' && goV.status === 201
+              && JSON.stringify(due) === '[0,3,7,14,28]' && JSON.stringify(dueV) === '[0,3]' && sched.length === 5,
+              `VPR-135: plans ${plans.length}; via the age list ${brief(viaList)}; stranger ${strangerTry.status}; 40 days ago ${brief(tooOld)}; start ${brief(go)}; again ${brief(again)}; vaccinated ${brief(goV)}; days ${JSON.stringify(due)} / ${JSON.stringify(dueV)}; schedule rows ${sched.length}`);
+          }
+        }
+
         // VPR-183: a 5,000-patient practice. Run last in this phase, for a family of its own, so the extra rows touch no
         // other journey and no browser screen. Each desk answer must stay quick and bounded.
         journey('VPR-183 a 5,000-patient practice: the desk day, dues, a year export, a phone lookup and a family\'s receipts stay fast and bounded');
