@@ -2,7 +2,8 @@ import { Router, Request, Response, NextFunction } from 'express';
 import { authMiddleware, validateBody } from '../middleware/auth';
 import { saveFarmRecordSchema, groupEventSchema, feedDraftSchema } from '../middleware/validation';
 import FeedDraftService, { isFeedDraftAvailable } from '../services/FeedDraftService';
-import { requireBodyFarm } from '../middleware/recordAccess';
+import { requireBodyFarm, requireAnimal } from '../middleware/recordAccess';
+import BreedingService from '../services/BreedingService';
 import { asyncHandler } from '../utils/errorHandler';
 import { idempotentWrite } from '../utils/idempotentWrite';
 import FarmRecordService from '../services/FarmRecordService';
@@ -61,6 +62,11 @@ router.get('/farm-records/due', authMiddleware, farmRecordsEnabled, asyncHandler
   const enterpriseId = String(req.query.enterpriseId || '');
   if (!enterpriseId) return res.status(400).json({ success: false, message: 'enterpriseId is required' });
   res.json({ success: true, data: { items: await FarmDueService.list(enterpriseId, caller(req)) } });
+}));
+
+// VPR-137: an animal's breeding history and whether the caller may add a mating / AI or a pregnancy check (vet's consultation room).
+router.get('/animals/:animalId/breeding', authMiddleware, farmRecordsEnabled, requireAnimal('params:animalId'), asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await BreedingService.forAnimal(req.params.animalId, caller(req)) });
 }));
 
 router.post('/farm-records', authMiddleware, farmRecordsEnabled, validateBody(saveFarmRecordSchema), asyncHandler(async (req: Request, res: Response) => {

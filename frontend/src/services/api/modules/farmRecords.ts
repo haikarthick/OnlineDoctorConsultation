@@ -44,6 +44,11 @@ export const farmRecordsApi = {
     const response = await sharedClient.post('/farm-records/events', data, idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : undefined)
     return response.data
   },
+  /** VPR-137: one animal's breeding history and whether the caller may add a mating / AI or a pregnancy check. */
+  async animalBreeding(animalId: string) {
+    const response = await sharedClient.get(`/animals/${animalId}/breeding`)
+    return response.data
+  },
   async deleteFarmRecord(id: string) {
     const response = await sharedClient.delete(`/farm-records/${id}`)
     return response.data

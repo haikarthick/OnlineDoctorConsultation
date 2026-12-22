@@ -6,7 +6,8 @@ import BreedingService from '../../src/services/BreedingService';
 import AnimalService from '../../src/services/AnimalService';
 import AnimalGroupService from '../../src/services/AnimalGroupService';
 import MedicalRecordService from '../../src/services/MedicalRecordService';
-import { ValidationError, NotFoundError } from '../../src/utils/errors';
+import { ValidationError, NotFoundError, ForbiddenError } from '../../src/utils/errors';
+import FarmAccessService from '../../src/services/FarmAccessService';
 
 jest.mock('../../src/utils/database');
 jest.mock('../../src/services/FarmRecordService');
@@ -16,6 +17,7 @@ jest.mock('../../src/services/BreedingService');
 jest.mock('../../src/services/AnimalService');
 jest.mock('../../src/services/AnimalGroupService');
 jest.mock('../../src/services/MedicalRecordService');
+jest.mock('../../src/services/FarmAccessService', () => ({ __esModule: true, VET_NOT_BOOKED_MESSAGE: 'Farm records are shared only with the vet who is booked.', default: { vetMayRecordBreeding: jest.fn() } }));
 
 const query = database.query as jest.Mock;
 const loadSubject = FarmRecordService.loadSubject as jest.Mock;
@@ -29,6 +31,7 @@ const update = BreedingService.update as jest.Mock;
 const updateAnimal = AnimalService.updateAnimal as jest.Mock;
 const removeAnimal = AnimalGroupService.removeAnimal as jest.Mock;
 const addWeight = MedicalRecordService.addWeight as jest.Mock;
+const vetMay = FarmAccessService.vetMayRecordBreeding as jest.Mock;
 
 const caller = { userId: 'u1', role: 'farmer' };
 const cow = { enterpriseId: 'e1', kind: 'animal', id: 'a1', speciesCode: 'Cattle', animalClass: 'cattle_cow', gender: 'female', managementMode: 'individual', groupType: null, cycleId: null };
@@ -180,6 +183,35 @@ describe('individual animal events', () => {
     await expect(run('heat')).rejects.toBeInstanceOf(NotFoundError);
     expect(loadSubject).toHaveBeenCalledWith({ animalId: 'a1' }, caller, true);
     expect(create).not.toHaveBeenCalled();
+  });
+
+  // VPR-137: a vet records the AI and the pregnancy check themselves, into the same breeding records
+  it('a vet booked for the cow records an AI: the farm check is the vet rule, and the vet is named as technician', async () => {
+    const vet = { userId: 'v1', role: 'veterinarian' };
+    vetMay.mockResolvedValue(true);
+    await FarmEventService.recordEvent({ animalId: 'a1', eventType: 'insemination', eventDate: '2026-11-10', detail: { method: 'artificial_insemination' } } as any, vet);
+    expect(loadSubject).toHaveBeenCalledWith({ animalId: 'a1' }, vet, true, true);
+    expect(vetMay).toHaveBeenCalledWith('e1', 'v1', 'a1');
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ damId: 'a1', technicianId: 'v1', breedingMethod: 'artificial_insemination' }));
+  });
+
+  it('a vet not booked for the cow is refused in words and nothing is written', async () => {
+    const vet = { userId: 'v2', role: 'veterinarian' };
+    vetMay.mockResolvedValue(false);
+    await expect(FarmEventService.recordEvent({ animalId: 'a1', eventType: 'insemination', eventDate: '2026-11-10', detail: { method: 'natural' } } as any, vet)).rejects.toBeInstanceOf(ForbiddenError);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('a vet recording a heat goes through the farm team rule (heat is the farm\'s own observation)', async () => {
+    const vet = { userId: 'v1', role: 'veterinarian' };
+    await FarmEventService.recordEvent({ animalId: 'a1', eventType: 'heat', eventDate: '2026-11-10' } as any, vet).catch(() => {});
+    expect(loadSubject).toHaveBeenCalledWith({ animalId: 'a1' }, vet, true);
+    expect(vetMay).not.toHaveBeenCalled();
+  });
+
+  it('a farmer\'s own AI names no technician', async () => {
+    await run('insemination', { detail: { method: 'natural' } });
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ technicianId: null }));
   });
 
   it('the allowed list is what the screen offers', () => {

@@ -2,6 +2,7 @@ import React from 'react'
 import { useTranslation } from 'react-i18next'
 import { SubjectSummary } from '../shared/SubjectSummary'
 import { RecentFarmRecords } from '../farmRecords/RecentFarmRecords'
+import { VetBreedingCard } from '../farmRecords/VetBreedingCard'
 import NutritionPanel from '../nutrition/NutritionPanel'
 import { WithdrawalBanner } from '../treatments/WithdrawalBanner'
 import GroupFeedingCard from '../nutrition/GroupFeedingCard'
@@ -74,6 +75,8 @@ const MedicalHistoryPanel: React.FC<MedicalHistoryPanelProps> = ({
           <WithdrawalBanner animalId={animalInfo.id} />
           {/* What the farm team recorded in the last 7 days - only for the vet booked for this animal */}
           <RecentFarmRecords animalId={animalInfo.id} />
+          {/* Matings and pregnancy checks: the farm's breeding records, and the vet's own entries into them (VPR-137) */}
+          <VetBreedingCard animalId={animalInfo.id} />
           {/* Food plan and body condition - the vet reviews or sets the plan here, in the same panel the owner uses */}
           <NutritionPanel animalId={animalInfo.id} compact />
 

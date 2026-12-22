@@ -150,6 +150,15 @@
       "noMic": "The microphone could not be used. Allow it for this site, or enter it yourself.",
       "filled": "Filled in for you. Check it.",
       "missing": "Not understood. Fill it in."
+    },
+    "vetBreeding": {
+      "title": "Breeding",
+      "empty": "No mating or pregnancy check is recorded for this animal yet.",
+      "recordMating": "Record mating / AI",
+      "recordCheck": "Record pregnancy check",
+      "dueOn": "Due {{date}}",
+      "by": "by {{name}}",
+      "hint": "What you record here goes into the farm's breeding records, where the farm team sees it."
     }
   }
 }

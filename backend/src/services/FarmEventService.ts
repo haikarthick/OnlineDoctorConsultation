@@ -1,6 +1,6 @@
 import WithdrawalService from './withdrawal/WithdrawalService';
 import database from '../utils/database';
-import { ValidationError } from '../utils/errors';
+import { ValidationError, ForbiddenError } from '../utils/errors';
 import FarmProfileService from './FarmProfileService';
 import FarmRecordService from './FarmRecordService';
 import BatchManagementService, { PopulationEventType } from './BatchManagementService';
@@ -9,6 +9,10 @@ import AnimalService from './AnimalService';
 import AnimalGroupService from './AnimalGroupService';
 import MedicalRecordService from './MedicalRecordService';
 import NutritionService from './nutrition/NutritionService';
+import FarmAccessService, { VET_NOT_BOOKED_MESSAGE } from './FarmAccessService';
+
+/** VPR-137: the breeding events a vet records themselves (heat stays the farm team's own observation). */
+export const VET_BREEDING_EVENTS = ['insemination', 'pregnancy_check'];
 
 /**
  * Farm EVENTS on a batch group - placing a flock, stocking a pond, culling, a partial sale or
@@ -82,7 +86,13 @@ class FarmEventService {
     if (!ANIMAL_EVENT_CODES.includes(input.eventType)) {
       throw new ValidationError(`'${input.eventType}' cannot be recorded here. Choose one of: ${ANIMAL_EVENT_CODES.join(', ')}.`, undefined, 'FM_EVENT_NOT_HERE_ANIMAL', { event: String(input.eventType), options: ANIMAL_EVENT_CODES.join(', ') });
     }
-    const subject = await FarmRecordService.loadSubject({ animalId: input.animalId }, caller, true);
+    const vetBreeding = caller.role === 'veterinarian' && VET_BREEDING_EVENTS.includes(input.eventType);
+    const subject = vetBreeding
+      ? await FarmRecordService.loadSubject({ animalId: input.animalId }, caller, true, true)
+      : await FarmRecordService.loadSubject({ animalId: input.animalId }, caller, true);
+    if (vetBreeding && !(await FarmAccessService.vetMayRecordBreeding(subject.enterpriseId, caller.userId, subject.id))) {
+      throw new ForbiddenError(VET_NOT_BOOKED_MESSAGE, 'FARM_VET_NOT_BOOKED');
+    }
     const eventDate = FarmRecordService.checkDate(input.eventDate);
     const rt = await FarmRecordService.loadRecordType(input.eventType, 'event');
     await FarmProfileService.assertRecordTypeAllowed({
@@ -111,6 +121,7 @@ class FarmEventService {
         const rec = await BreedingService.create({
           enterpriseId: subject.enterpriseId, damId: subject.id, species: subject.speciesCode,
           breedingMethod: (detail.method as string) || 'natural', breedingDate: eventDate, status: 'bred', notes: input.notes || null,
+          technicianId: caller.role === 'veterinarian' ? caller.userId : null,
         });
         return { ...base, breedingRecordId: rec.id, expectedDueDate: rec.expectedDueDate ?? null };
       }

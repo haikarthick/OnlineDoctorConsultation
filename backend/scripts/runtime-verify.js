@@ -9095,7 +9095,7 @@ async function http(method, url, body, token, extra) {
               `VPR-112/152/155: asked ${brief(askPlan)}, paid ${brief(pays)}, plan ${JSON.stringify(pl2).slice(0, 200)}, revenue ${JSON.stringify(rev)}`);
             // VPR-155: the admin finance overview counts the plan payment (desk receipts stay out of payments: checked 2026-12-21)
             {
-              const day = rows(`SELECT app_today()::text AS d`)[0]?.d;
+              const day = rowsSp(`SELECT app_today()::text AS d`)[0]?.d;
               const fin = await http('GET', `${apiBase}/admin/reports/finance/overview?from=${day}&to=${day}`, null, admin.token);
               const sr = fin.json?.data?.subscriptionRevenue;
               check(fin.status === 200 && Number(sr?.collected) >= 9990 && sr?.clinics >= 1 && sr?.plansRunning >= 1,
@@ -9431,7 +9431,7 @@ async function http(method, url, body, token, extra) {
               // VPR-097: a puppy's deworming plan runs on the vaccine plan engine: 2-weekly series, its own reminder words, and recording
               // dose 1 never adds a second "dose 2" (the old engine did, for vaccine series too)
               {
-                const born = rows(`SELECT (app_today() - 7)::text AS d`)[0]?.d;
+                const born = rowsSp(`SELECT (app_today() - 7)::text AS d`)[0]?.d;
                 const pup = await http('POST', `${apiBase}/animals`, { name: `WormPup${stamp}`, species: 'Dog', gender: 'female', dateOfBirth: born }, petOwner.token);
                 const pupId = pup.json?.data?.id || pup.json?.data?.animal?.id;
                 const PUPPY = 'a9000000-0000-0000-0000-0000000d0001';
@@ -9442,7 +9442,7 @@ async function http(method, url, body, token, extra) {
                 const gaps = made.slice(1).map((d, i) => Math.round((new Date(d.due) - new Date(made[i].due)) / 86400000));
                 await runJob('services/VaccineScheduleService', 'runDailyReminderJob');
                 const note = rows(`SELECT metadata->'i18n'->'title'->>'code' AS code FROM ${S}.notifications WHERE user_id = '${petOwner.id}' AND metadata->>'animalId' = '${pupId}' ORDER BY created_at DESC LIMIT 1`)[0]?.code;
-                const today = rows(`SELECT app_today()::text AS d`)[0]?.d;
+                const today = rowsSp(`SELECT app_today()::text AS d`)[0]?.d;
                 const rec = await http('POST', `${apiBase}/vaccinations`, { animalId: pupId, vaccineName: 'Puppy deworming', dateAdministered: today }, petOwner.token);
                 const recId = rec.json?.data?.id;
                 const given = made[0] && recId ? await http('PATCH', `${apiBase}/vaccine-schedule/${made[0].id}/administer`, { vaccinationRecordId: recId, administeredAt: today }, petOwner.token) : { status: 0 };
@@ -9461,7 +9461,7 @@ async function http(method, url, body, token, extra) {
                 const forHens = await http('GET', `${apiBase}/vaccine-protocols?species=Chicken`, null, farmer.token);
                 const henPlans = listOf(forHens).map((x) => x.id);
                 const lsdForCow = listOf(await http('GET', `${apiBase}/vaccine-protocols?species=Cattle`, null, farmer.token)).some((x) => x.id === 'a9000000-0000-0000-0000-0000000e0001');
-                const born = rows(`SELECT (app_today() - 3)::text AS d`)[0]?.d;
+                const born = rowsSp(`SELECT (app_today() - 3)::text AS d`)[0]?.d;
                 const hen = await http('POST', `${apiBase}/animals`, { name: `Hen${stamp}`, species: 'Chicken', gender: 'female', dateOfBirth: born }, farmer.token);
                 const henId = hen.json?.data?.id || hen.json?.data?.animal?.id;
                 const IBD = 'a9000000-0000-0000-0000-0000000e0011';
@@ -10188,6 +10188,37 @@ async function http(method, url, body, token, extra) {
           };
           const cowName = `VpryCow${stamp}`;
           const cow = await mkCow(cowName);
+          // VPR-137: the vet booked for this cow records the AI and the pregnancy check into the farm's breeding records (one
+          // table, the farmer's own list shows them, the vet named as who did it); a vet not booked for her is refused in words
+          if (cow) {
+            const bkB = await http('POST', `${apiBase}/bookings`, { veterinarianId: ownerVet.id, animalId: cow, scheduledDate: '2099-03-10', timeSlotStart: '11:00', timeSlotEnd: '11:30', bookingType: 'farm_visit', reasonForVisit: 'AI and pregnancy check' }, farmer.token);
+            let bkId = bkB.json?.data?.id || bkB.json?.data?.booking?.id;
+            if (!bkId) {
+              obs(`VPR-137: booking a farm visit through the API did not work (${brief(bkB)}); the appointment is put in directly`);
+              bkId = uuid();
+              sql(`INSERT INTO ${S}.bookings (id, pet_owner_id, veterinarian_id, animal_id, scheduled_date, time_slot_start, time_slot_end, booking_type, status) VALUES ('${bkId}', '${farmer.id}', '${ownerVet.id}', '${cow}', '2099-03-10', '11:00', '11:30', 'farm_visit', 'confirmed')`);
+            }
+            sql(`UPDATE ${S}.bookings SET status = 'confirmed' WHERE id = '${bkId}'`);
+            const cardVet = await http('GET', `${apiBase}/animals/${cow}/breeding`, null, ownerVet.token);
+            const cardOther = await http('GET', `${apiBase}/animals/${cow}/breeding`, null, otherVet.token);
+            const aiDay = rowsSp(`SELECT (app_today() - 40)::text AS d`)[0]?.d;
+            const ai = await http('POST', `${apiBase}/farm-records/events`, { animalId: cow, eventType: 'insemination', eventDate: aiDay, detail: { method: 'artificial_insemination' } }, ownerVet.token);
+            const stranger137 = await http('POST', `${apiBase}/farm-records/events`, { animalId: cow, eventType: 'insemination', eventDate: aiDay, detail: { method: 'natural' } }, otherVet.token);
+            const pd = await http('POST', `${apiBase}/farm-records/events`, { animalId: cow, eventType: 'pregnancy_check', detail: { result: 'pregnant' } }, ownerVet.token);
+            const heatByVet = await http('POST', `${apiBase}/farm-records/events`, { animalId: cow, eventType: 'heat' }, ownerVet.token);
+            const br = rows(`SELECT status, technician_id::text AS tech, breeding_method AS m FROM ${S}.breeding_records WHERE dam_id = '${cow}'`);
+            const farmerList = listOf(await http('GET', `${apiBase}/enterprises/${ent}/breeding`, null, farmer.token));
+            const after = await http('GET', `${apiBase}/animals/${cow}/breeding`, null, ownerVet.token);
+            check(cardVet.status === 200 && cardVet.json?.data?.mayRecord === true && cardVet.json?.data?.subject?.id === cow
+              && cardOther.status === 403
+              && [200, 201].includes(ai.status) && [200, 201].includes(pd.status)
+              && stranger137.status === 403 && String(stranger137.json?.message || '').length > 20
+              && heatByVet.status === 403
+              && br.length === 1 && br[0].status === 'confirmed_pregnant' && br[0].tech === ownerVet.id && br[0].m === 'artificial_insemination'
+              && farmerList.some((r) => r.damId === cow && r.status === 'confirmed_pregnant')
+              && (after.json?.data?.items || [])[0]?.technicianName,
+              `VPR-137: booking ${brief(bkB)}; card vet ${brief(cardVet)} other ${cardOther.status}; AI ${brief(ai)}; unbooked vet ${brief(stranger137)}; check ${brief(pd)}; heat by vet ${heatByVet.status}; rows ${JSON.stringify(br)}; farmer list ${farmerList.length}; card after ${brief(after)}`);
+          }
           const asg = await http('POST', `${apiBase}/animals/${cow}/vaccine-assignments`, { protocolId: proto.id }, farmer.token);
           check(asg.status === 201, `putting the cow on the vaccine plan: ${brief(asg)}`);
           const sched1 = listOf(await http('GET', `${apiBase}/vaccine-schedule/animal/${cow}`, null, farmer.token));

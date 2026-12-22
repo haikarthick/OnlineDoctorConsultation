@@ -44,6 +44,8 @@ interface RecordEntrySheetProps {
   records: FarmRecord[]
   /** Open on this record type (the tile the farmer tapped); defaults to the first that applies. */
   initialType?: string
+  /** Offer only these record types (the vet's breeding card offers just the one they tapped). */
+  onlyTypes?: string[]
   onClose: () => void
   /** Called after a successful save with the API result; the screen refreshes and closes the sheet. */
   onSaved: (result: any) => void
@@ -57,7 +59,7 @@ interface RecordEntrySheetProps {
  * says which record types apply, the record type says which fields), so there is no per-species or
  * per-record code here. Saving the same entry again corrects it - a double tap cannot duplicate.
  */
-export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({ subject, date, records, initialType, onClose, onSaved, onQueued }) => {
+export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({ subject, date, records, initialType, onlyTypes, onClose, onSaved, onQueued }) => {
   const { t } = useTranslation()
   const { recordTypeEntry, resolveLabel, farmMaster } = useMasterData()
   const { user } = useAuth()
@@ -71,7 +73,8 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({ subject, dat
   const emptyGroup = subject.kind === 'group' && subject.headCount === 0
   const types = useMemo(() => (subject.kind === 'farm'
     ? farmWideTypes(farmMaster.recordTypes, code => recordTypeEntry(code)?.fields || [])
-    : recordableTypesFor(profile, subject.kind, { emptyGroup })), [profile, subject.kind, emptyGroup, farmMaster.recordTypes, recordTypeEntry])
+    : recordableTypesFor(profile, subject.kind, { emptyGroup }))
+    .filter(x => !onlyTypes || onlyTypes.includes(x.code)), [profile, subject.kind, emptyGroup, farmMaster.recordTypes, recordTypeEntry, onlyTypes?.join(',')]) // eslint-disable-line react-hooks/exhaustive-deps
   const [typeCode, setTypeCode] = useState<string>(initialType && types.some(x => x.code === initialType) ? initialType : (types[0]?.code || ''))
   const entry = typeCode ? recordTypeEntry(typeCode) : undefined
   const fields = useMemo(() => visibleFields(entry?.fields || []), [entry])

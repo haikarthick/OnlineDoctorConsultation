@@ -143,6 +143,16 @@ class FarmAccessService {
     return r.rows.length > 0;
   }
 
+  /**
+   * VPR-137: a mating / AI or a pregnancy check is the vet's own work, so a vet may record it for a cow on the farm
+   * team (any role with clinical rights, farm vet included) or for the one animal they are booked for. It goes into
+   * the farm's breeding records, the same table the farmer's entries use.
+   */
+  async vetMayRecordBreeding(enterpriseId: string, vetUserId: string, animalId: string): Promise<boolean> {
+    if (roleCan(await this.roleOf(enterpriseId, vetUserId), 'clinical')) return true;
+    return this.consultingVetMayRead(vetUserId, { animalId });
+  }
+
   /** A vet may write a prescription for a group they are booked for, or one on a farm where they are the farm vet (or the owner). */
   async vetMayPrescribeForGroup(vetUserId: string, groupId: string): Promise<boolean> {
     const g = await database.query('SELECT enterprise_id FROM animal_groups WHERE id = $1', [groupId]);
