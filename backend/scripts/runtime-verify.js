@@ -8413,6 +8413,16 @@ async function http(method, url, body, token, extra) {
             const wdText = String(wd.result || '');
             check(rxCow.status < 300 && wdText.includes(med) && wdText.includes('"what":"milk"') && wdText.includes('"what":"meat"'),
               `VPR-174: clinic prescription ${brief(rxCow)} on the farm withdrawal list: ${(wdText || wd.err).slice(0, 240)}`);
+            // VPR-053: back at the desk the cow is found by its 12-digit ear tag, and the family's next farm animal joins the same farm
+            const tag12 = `91${String(stamp).slice(-10).padStart(10, '0')}`;
+            sql(`UPDATE animals SET ear_tag_id = '${tag12.slice(0, 4)} ${tag12.slice(4, 8)} ${tag12.slice(8)}' WHERE id = '${cowId}';`);
+            const byTag = await http('GET', `${apiBase}/hospitals/${H}/desk/lookup?q=${tag12}`, null, ownerVet.token);
+            const fam = rows(`SELECT u.phone, u.first_name AS f FROM ${S}.animals a JOIN ${S}.users u ON u.id = a.owner_id WHERE a.id = '${cowId}'`)[0] || {};
+            const calf = await http('POST', `${apiBase}/hospitals/${H}/register-walkin`, { patientName: 'Selvi K', patientPhone: fam.phone, animalName: `VpryCalf${stamp}`, animalSpecies: 'Cattle', animalGender: 'female' }, ownerVet.token);
+            const calfFarm = rows(`SELECT enterprise_id FROM ${S}.animals WHERE id = '${calf.json?.data?.animalId}'`)[0]?.enterprise_id;
+            const farms = Number(rows(`SELECT COUNT(*) AS n FROM ${S}.enterprises e JOIN ${S}.animals a ON a.owner_id = e.owner_id WHERE a.id = '${cowId}'`)[0]?.n);
+            check(byTag.status === 200 && listOf(byTag).some((x) => x.name === `VpryCowWalk${stamp}`) && calf.status === 200 && calf.json?.data?.ownerId === rows(`SELECT owner_id FROM ${S}.animals WHERE id = '${cowId}'`)[0]?.owner_id && calfFarm === farmId && farms === 1,
+              `VPR-053: ear tag lookup ${brief(byTag)}; second cow ${brief(calf)} on farm ${calfFarm === farmId ? 'the same farm' : calfFarm}; farms ${farms}`);
           }
 
           // another vet's clinic cannot find a family that has not claimed its account: nobody could tell them
