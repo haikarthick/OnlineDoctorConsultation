@@ -49,11 +49,30 @@ class PracticeRecordsService {
       `WITH written AS (SELECT animal_id, MAX(at) AS "lastAt" FROM (${records('$4')}) x WHERE practice_id = $1 AND animal_id IS NOT NULL GROUP BY animal_id)
        SELECT a.id, a.name, a.species, a.unique_id AS "uniqueId", a.ear_tag_id AS "earTagId", w."lastAt", COUNT(*) OVER()::int AS total
          FROM written w JOIN animals a ON a.id = w.animal_id
-        WHERE ($2::text = '' OR a.name ILIKE '%' || $2 || '%' OR a.unique_id ILIKE '%' || $2 || '%' OR a.ear_tag_id ILIKE '%' || $2 || '%')
+        WHERE ($2::text = '' OR a.name ILIKE '%' || $2 || '%' OR a.unique_id ILIKE '%' || $2 || '%' OR a.ear_tag_id ILIKE '%' || $2 || '%' OR (length(regexp_replace($2, '[\\s-]', '', 'g')) >= 4 AND regexp_replace(COALESCE(a.ear_tag_id, '') || ' ' || COALESCE(a.microchip_id, ''), '[\\s-]', '', 'g') LIKE '%' || regexp_replace($2, '[\\s-]', '', 'g') || '%'))
           ${quiet ? `AND w."lastAt" < NOW() - INTERVAL '${quiet} months' AND a.status = 'active'` : ''}
         ORDER BY w."lastAt" ${quiet ? 'ASC' : 'DESC'} LIMIT ${PAGE} OFFSET $3`,
       [practiceId, term, Math.max(0, page - 1) * PAGE, readerId]);
     return { items: r.rows.map(({ total, ...p }: any) => p), total: r.rows[0]?.total ?? 0, pageSize: PAGE };
+  }
+
+  /**
+   * Every animal this clinic has written for, as rows for a file the clinic keeps (VPR-108): name, species, ids, owner's
+   * name, first and last entry, how many entries. No phone numbers or emails: a list of contacts is not a clinical record.
+   * The download is written down like a look at a record.
+   */
+  async exportPatients(practiceId: string, readerId: string) {
+    const r = await database.query(
+      `WITH written AS (SELECT animal_id, MIN(at) AS "firstAt", MAX(at) AS "lastAt", COUNT(*)::int AS entries FROM (${records('$2')}) x WHERE practice_id = $1 AND animal_id IS NOT NULL GROUP BY animal_id)
+       SELECT a.name, a.species, a.unique_id AS "uniqueId", a.ear_tag_id AS "earTagId", a.microchip_id AS "microchipId",
+              concat_ws(' ', o.first_name, o.last_name) AS "ownerName", app_date(w."firstAt")::text AS "firstAt", app_date(w."lastAt")::text AS "lastAt", w.entries
+         FROM written w JOIN animals a ON a.id = w.animal_id LEFT JOIN users o ON o.id = a.owner_id
+        ORDER BY w."lastAt" DESC LIMIT 5000`,
+      [practiceId, readerId]);
+    await database.query(
+      `INSERT INTO audit_logs (user_id, action, resource, entity_type, entity_id, details) VALUES ($1, 'past_patients_export', 'desk', 'vet_hospital', $2, $3)`,
+      [readerId, practiceId, JSON.stringify({ rows: r.rows.length })]);
+    return r.rows;
   }
 
   async records(practiceId: string, animalId: string, readerId: string) {

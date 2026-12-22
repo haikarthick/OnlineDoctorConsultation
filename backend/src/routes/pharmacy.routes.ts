@@ -17,7 +17,8 @@ async function guardPharmacy(req: Request, res: Response, pharmacyId: string): P
   const authReq = req as any;
   if (!pharmacyId) { res.status(400).json({ success: false, message: 'pharmacyId is required' }); return null; }
   const p = await database.query('SELECT network_id, is_active FROM hospital_pharmacies WHERE id=$1', [pharmacyId]);
-  if (!p.rows[0]) { res.status(404).json({ success: false, message: 'Pharmacy not found' }); return null; }
+  // a clinic outside a network keeps its own store (routes/clinic-stock.routes.ts); it is not a network pharmacy
+  if (!p.rows[0] || !p.rows[0].network_id) { res.status(404).json({ success: false, message: 'Pharmacy not found' }); return null; }
   if (authReq.userRole === 'admin') return p.rows[0].network_id;
   const m = await database.query(
     'SELECT 1 FROM hospital_network_members WHERE network_id=$1 AND user_id=$2 AND is_active=true AND (valid_until IS NULL OR valid_until > NOW())',

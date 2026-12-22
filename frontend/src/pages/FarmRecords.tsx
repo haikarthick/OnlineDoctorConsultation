@@ -1,4 +1,5 @@
 import TreatmentsCard from '../components/treatments/TreatmentsCard'
+import { FarmAntibioticsCard } from '../components/farmRecords/FarmAntibioticsCard'
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -276,6 +277,7 @@ const FarmRecords: React.FC = () => {
           )}
 
           <DistrictAdviceCard enterpriseId={farmId} />
+          <FarmAntibioticsCard enterpriseId={farmId} />
           <FarmSummaryCard farmId={farmId} refreshKey={summaryKey} />
 
           {loading || !farmMasterLoaded ? (

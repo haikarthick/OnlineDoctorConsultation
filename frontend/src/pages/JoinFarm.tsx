@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { resetOnFarmTeamCache } from '../hooks/useOnFarmTeam'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import apiService from '../services/api'
@@ -65,7 +66,7 @@ const JoinFarm: React.FC = () => {
   const answer = async (accept: boolean) => {
     setBusy(true); setError('')
     try {
-      if (accept) await apiService.acceptFarmInvitation(token)
+      if (accept) { await apiService.acceptFarmInvitation(token); resetOnFarmTeamCache() }
       else await apiService.declineFarmInvitation(token)
       setDone(accept ? 'joined' : 'declined')
     } catch (err) {

@@ -4010,6 +4010,8 @@ button.record-due-row { cursor: pointer; }
 .wd-field { display: grid; gap: 4px; font-size: 0.9rem; }
 .wd-label-box { border: 1px solid var(--border-color, #e5e7eb); border-radius: 10px; padding: 10px; margin: 0; }
 .wd-label-box legend { font-weight: 600; padding: 0 6px; }
+.wd-weight { display: grid; gap: 6px; border: 1px dashed var(--border-color, #e5e7eb); border-radius: 10px; padding: 10px; }
+.wd-link { background: none; border: 0; padding: 6px 0; min-height: 36px; color: var(--primary-color, #2563eb); font-weight: 600; cursor: pointer; text-align: left; }
 .wd-none { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 0.9rem; }
 @media (max-width: 480px) { .wd-two { grid-template-columns: 1fr; } }
 

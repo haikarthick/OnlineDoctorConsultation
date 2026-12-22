@@ -2,7 +2,7 @@ import { v4 as uuidv4 } from 'uuid';
 import AnimalService from './AnimalService';
 import database from '../utils/database';
 import { markEnteredByAdmin } from './actAsStamp';
-import { DatabaseError, NotFoundError, ValidationError } from '../utils/errors';
+import { CodedError, DatabaseError, NotFoundError, ValidationError } from '../utils/errors';
 import logger from '../utils/logger';
 import VaccineProtocolService from './VaccineProtocolService';
 import BodyMeasurementService from './BodyMeasurementService';
@@ -441,6 +441,10 @@ class MedicalRecordService {
       const protocolId: string | null = (data as any).protocolId || null;
       // animalId OR groupId - a batch group is one subject, so a flock vaccination is one row.
       const groupId = (data as any).groupId || null;
+      const batchExpiry: string | null = /^\d{4}-\d{2}-\d{2}$/.test(String((data as any).batchExpiry || '')) ? (data as any).batchExpiry : null;
+      if (batchExpiry && data.dateAdministered && String(data.dateAdministered).slice(0, 10) > batchExpiry) {
+        throw new CodedError(400, 'MD_VACC_BATCH_EXPIRED', 'This batch was already out of date on the day it was given, so the vaccination was not saved. Check the expiry date on the vial; if the date is right, give a dose from another batch.');
+      }
       let cycleId = (data as any).cycleId || null;
       if (groupId && !cycleId) {
         const active = await database.query(
@@ -453,15 +457,15 @@ class MedicalRecordService {
           id, animal_id, vaccine_name, vaccine_type, batch_number, manufacturer,
           date_administered, next_due_date, administered_by, site_of_administration,
           dosage, reaction_notes, is_valid, certificate_number, protocol_id, created_by,
-          group_id, cycle_id, head_count_treated, created_at, updated_at
-        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,NOW(),NOW())
+          group_id, cycle_id, head_count_treated, batch_expiry, created_at, updated_at
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,NOW(),NOW())
       `, [
         id, animalId || null, data.vaccineName, data.vaccineType || null, data.batchNumber || null,
         data.manufacturer || null, data.dateAdministered, data.nextDueDate || null,
         data.administeredBy || createdBy || null, data.siteOfAdministration || null,
         data.dosage || null, data.reactionNotes || null, true,
         data.certificateNumber || null, protocolId, createdBy || null,
-        groupId, cycleId, (data as any).headCountTreated ?? null,
+        groupId, cycleId, (data as any).headCountTreated ?? null, batchExpiry,
       ]);
       // If a protocol was selected from the master list, auto-assign it to the animal so
       // the vaccination appears on the Vaccination Passport page. The assignProtocolToAnimal
@@ -480,6 +484,7 @@ class MedicalRecordService {
       await logMedicalAudit(id, 'vaccination', 'CREATE', createdBy, createdByName, null, { vaccineName: data.vaccineName, animalId });
       return this.getVaccination(id);
     } catch (error) {
+      if (error instanceof CodedError) throw error;
       throw new DatabaseError('Error creating vaccination record', { originalError: error });
     }
   }
@@ -488,7 +493,7 @@ class MedicalRecordService {
     try {
       const query = `
         SELECT vr.id, vr.animal_id as "animalId", vr.vaccine_name as "vaccineName",
-               vr.vaccine_type as "vaccineType", vr.batch_number as "batchNumber",
+               vr.vaccine_type as "vaccineType", vr.batch_number as "batchNumber", vr.batch_expiry::text as "batchExpiry",
                vr.manufacturer, vr.date_administered as "dateAdministered",
                vr.next_due_date as "nextDueDate", vr.administered_by as "administeredBy",
                vr.site_of_administration as "siteOfAdministration", vr.dosage,
@@ -517,7 +522,7 @@ class MedicalRecordService {
     try {
       const query = `
         SELECT vr.id, vr.animal_id as "animalId", vr.vaccine_name as "vaccineName",
-               vr.vaccine_type as "vaccineType", vr.batch_number as "batchNumber",
+               vr.vaccine_type as "vaccineType", vr.batch_number as "batchNumber", vr.batch_expiry::text as "batchExpiry",
                vr.manufacturer, vr.date_administered as "dateAdministered",
                vr.next_due_date as "nextDueDate", vr.administered_by as "administeredBy",
                vr.dosage, vr.reaction_notes as "reactionNotes",
@@ -1286,7 +1291,7 @@ class MedicalRecordService {
 
       const query = `
         SELECT vr.id, vr.animal_id as "animalId", vr.vaccine_name as "vaccineName",
-               vr.vaccine_type as "vaccineType", vr.batch_number as "batchNumber",
+               vr.vaccine_type as "vaccineType", vr.batch_number as "batchNumber", vr.batch_expiry::text as "batchExpiry",
                vr.manufacturer, vr.date_administered as "dateAdministered",
                vr.next_due_date as "nextDueDate", vr.administered_by as "administeredBy",
                vr.is_valid as "isValid", vr.dosage, vr.reaction_notes as "reactionNotes",

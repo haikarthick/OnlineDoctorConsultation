@@ -48,6 +48,11 @@
     "signature": "Signature",
     "saveConsent": "Save signed consent",
     "earlier": "Signed before",
-    "mine": "Consent signed at a clinic"
+    "mine": "Consent signed at a clinic",
+    "antibiotics": "Antibiotics this month",
+    "antibioticsHelp": "{{count}} of the clinic's {{total}} prescriptions this month had an antibiotic. * marks classes that matter most for people.",
+    "highestPriority": "Highest-priority antibiotics given this month",
+    "foodAnimals": "{{count}} for milk, meat or eggs",
+    "foodAnimal": "kept for milk, meat or eggs"
   }
 }

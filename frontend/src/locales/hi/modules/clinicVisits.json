@@ -78,7 +78,18 @@
     "newFamilies": "नए परिवार",
     "noShows": "नहीं आए",
     "todayAt": "आज {{clinic}} में",
-    "openDesk": "क्लिनिक डेस्क खोलें"
+    "openDesk": "क्लिनिक डेस्क खोलें",
+    "dose": {
+      "morning": "सुबह",
+      "noon": "दोपहर",
+      "night": "रात",
+      "tablet": "{{count}} गोली",
+      "capsule": "{{count}} कैप्सूल",
+      "ml": "{{count}} ml",
+      "drop": "{{count}} बूँद"
+    },
+    "familyQr": "अगली बार यह दिखाएँ: क्लिनिक इसे स्कैन करके आपके जानवर ढूँढ लेगा।",
+    "familyQrAlt": "परिवार नंबर {{number}} का QR कोड"
   },
   "reportable": {
     "title": "{{disease}} की सूचना देना जरूरी है",

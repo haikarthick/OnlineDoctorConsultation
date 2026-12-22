@@ -133,7 +133,9 @@
     "NOTIF_VACC_DUE_TITLE": "Vaccination due: {{name}}",
     "NOTIF_VACC_DUE_BODY": "The {{vaccine}} vaccination of {{name}} is due on {{date}}. Please book an appointment.",
     "NOTIF_VACC_OVERDUE_TITLE": "Vaccination overdue: {{name}}",
-    "NOTIF_VACC_OVERDUE_BODY": "The {{vaccine}} vaccination of {{name}} was due on {{date}}. Please have it given as soon as possible."
+    "NOTIF_VACC_OVERDUE_BODY": "The {{vaccine}} vaccination of {{name}} was due on {{date}}. Please have it given as soon as possible.",
+    "NOTIF_STOCK_TITLE": "Stock at {{clinic}}",
+    "NOTIF_STOCK_BODY": "{{low}} items are running low and {{expiring}} go out of date within 30 days. Open Stock to see which."
   },
   "hi": {
     "NOTIF_ACCESS_STARTED_TITLE": "सहायता टीम आपके खाते में काम कर रही है",
@@ -269,7 +271,9 @@
     "NOTIF_VACC_DUE_TITLE": "टीका लगवाना है: {{name}}",
     "NOTIF_VACC_DUE_BODY": "{{name}} का {{vaccine}} टीका {{date}} को लगना है। कृपया अपॉइंटमेंट बुक करें।",
     "NOTIF_VACC_OVERDUE_TITLE": "टीके की तारीख़ निकल गई: {{name}}",
-    "NOTIF_VACC_OVERDUE_BODY": "{{name}} का {{vaccine}} टीका {{date}} को लगना था। कृपया जल्द से जल्द लगवाएँ।"
+    "NOTIF_VACC_OVERDUE_BODY": "{{name}} का {{vaccine}} टीका {{date}} को लगना था। कृपया जल्द से जल्द लगवाएँ।",
+    "NOTIF_STOCK_TITLE": "{{clinic}} में स्टॉक",
+    "NOTIF_STOCK_BODY": "{{low}} चीज़ें कम बची हैं और {{expiring}} अगले 30 दिनों में एक्सपायर होंगी। कौन सी, यह स्टॉक खोलकर देखें।"
   },
   "kn": {
     "NOTIF_ACCESS_STARTED_TITLE": "ಬೆಂಬಲ ತಂಡ ನಿಮ್ಮ ಖಾತೆಯಲ್ಲಿ ಕೆಲಸ ಮಾಡುತ್ತಿದೆ",
@@ -405,7 +409,9 @@
     "NOTIF_VACC_DUE_TITLE": "ಲಸಿಕೆ ಬಾಕಿ: {{name}}",
     "NOTIF_VACC_DUE_BODY": "{{name}} ಗೆ {{vaccine}} ಲಸಿಕೆ {{date}} ರಂದು ಹಾಕಿಸಬೇಕು. ದಯವಿಟ್ಟು ಭೇಟಿ ಬುಕ್ ಮಾಡಿ.",
     "NOTIF_VACC_OVERDUE_TITLE": "ಲಸಿಕೆ ದಿನ ಮೀರಿದೆ: {{name}}",
-    "NOTIF_VACC_OVERDUE_BODY": "{{name}} ಗೆ {{vaccine}} ಲಸಿಕೆ {{date}} ರಂದು ಹಾಕಿಸಬೇಕಿತ್ತು. ದಯವಿಟ್ಟು ಆದಷ್ಟು ಬೇಗ ಹಾಕಿಸಿ."
+    "NOTIF_VACC_OVERDUE_BODY": "{{name}} ಗೆ {{vaccine}} ಲಸಿಕೆ {{date}} ರಂದು ಹಾಕಿಸಬೇಕಿತ್ತು. ದಯವಿಟ್ಟು ಆದಷ್ಟು ಬೇಗ ಹಾಕಿಸಿ.",
+    "NOTIF_STOCK_TITLE": "{{clinic}} ನಲ್ಲಿ ಸ್ಟಾಕ್",
+    "NOTIF_STOCK_BODY": "{{low}} ವಸ್ತುಗಳು ಕಡಿಮೆ ಉಳಿದಿವೆ ಮತ್ತು {{expiring}} 30 ದಿನಗಳಲ್ಲಿ ಅವಧಿ ಮುಗಿಯುತ್ತವೆ. ಯಾವುವು ಎಂದು ಸ್ಟಾಕ್ ತೆರೆದು ನೋಡಿ."
   },
   "ml": {
     "NOTIF_ACCESS_STARTED_TITLE": "പിന്തുണാ ടീം നിങ്ങളുടെ അക്കൗണ്ടിൽ പ്രവർത്തിക്കുന്നു",
@@ -541,7 +547,9 @@
     "NOTIF_VACC_DUE_TITLE": "വാക്സിനേഷൻ സമയമായി: {{name}}",
     "NOTIF_VACC_DUE_BODY": "{{name}}-ന്റെ {{vaccine}} വാക്സിനേഷൻ {{date}}-ന് നൽകണം. ദയവായി അപ്പോയിന്റ്മെന്റ് ബുക്ക് ചെയ്യുക.",
     "NOTIF_VACC_OVERDUE_TITLE": "വാക്സിനേഷൻ വൈകി: {{name}}",
-    "NOTIF_VACC_OVERDUE_BODY": "{{name}}-ന്റെ {{vaccine}} വാക്സിനേഷൻ {{date}}-ന് നൽകേണ്ടതായിരുന്നു. ദയവായി എത്രയും വേഗം നൽകുക."
+    "NOTIF_VACC_OVERDUE_BODY": "{{name}}-ന്റെ {{vaccine}} വാക്സിനേഷൻ {{date}}-ന് നൽകേണ്ടതായിരുന്നു. ദയവായി എത്രയും വേഗം നൽകുക.",
+    "NOTIF_STOCK_TITLE": "{{clinic}} ലെ സ്റ്റോക്ക്",
+    "NOTIF_STOCK_BODY": "{{low}} ഇനങ്ങൾ കുറവാണ്, {{expiring}} എണ്ണം 30 ദിവസത്തിനകം കാലാവധി തീരും. ഏതൊക്കെയെന്ന് സ്റ്റോക്ക് തുറന്ന് കാണുക."
   },
   "ta": {
     "NOTIF_ACCESS_STARTED_TITLE": "ஆதரவுக் குழு உங்கள் கணக்கில் பணியாற்றுகிறது",
@@ -677,7 +685,9 @@
     "NOTIF_VACC_DUE_TITLE": "தடுப்பூசி போட வேண்டும்: {{name}}",
     "NOTIF_VACC_DUE_BODY": "{{name}} க்கு {{vaccine}} தடுப்பூசி {{date}} அன்று போட வேண்டும். சந்திப்பை முன்பதிவு செய்யவும்.",
     "NOTIF_VACC_OVERDUE_TITLE": "தடுப்பூசி தேதி கடந்தது: {{name}}",
-    "NOTIF_VACC_OVERDUE_BODY": "{{name}} க்கு {{vaccine}} தடுப்பூசி {{date}} அன்று போட்டிருக்க வேண்டும். விரைவில் போடவும்."
+    "NOTIF_VACC_OVERDUE_BODY": "{{name}} க்கு {{vaccine}} தடுப்பூசி {{date}} அன்று போட்டிருக்க வேண்டும். விரைவில் போடவும்.",
+    "NOTIF_STOCK_TITLE": "{{clinic}} இல் இருப்பு",
+    "NOTIF_STOCK_BODY": "{{low}} பொருட்கள் குறைவாக உள்ளன, {{expiring}} 30 நாட்களில் காலாவதியாகும். எவை என்று இருப்பைத் திறந்து பாருங்கள்."
   },
   "te": {
     "NOTIF_ACCESS_STARTED_TITLE": "మద్దతు బృందం మీ ఖాతాలో పని చేస్తోంది",
@@ -813,6 +823,8 @@
     "NOTIF_VACC_DUE_TITLE": "టీకా వేయించాలి: {{name}}",
     "NOTIF_VACC_DUE_BODY": "{{name}}కు {{vaccine}} టీకా {{date}}న వేయించాలి. దయచేసి అపాయింట్‌మెంట్ బుక్ చేయండి.",
     "NOTIF_VACC_OVERDUE_TITLE": "టీకా తేదీ దాటింది: {{name}}",
-    "NOTIF_VACC_OVERDUE_BODY": "{{name}}కు {{vaccine}} టీకా {{date}}న వేయించాల్సింది. దయచేసి వీలైనంత త్వరగా వేయించండి."
+    "NOTIF_VACC_OVERDUE_BODY": "{{name}}కు {{vaccine}} టీకా {{date}}న వేయించాల్సింది. దయచేసి వీలైనంత త్వరగా వేయించండి.",
+    "NOTIF_STOCK_TITLE": "{{clinic}}లో స్టాక్",
+    "NOTIF_STOCK_BODY": "{{low}} వస్తువులు తక్కువగా ఉన్నాయి, {{expiring}} 30 రోజుల్లో గడువు ముగుస్తాయి. ఏవో స్టాక్ తెరిచి చూడండి."
   }
 }

@@ -1466,6 +1466,7 @@
 :where(.module-page) .mr-field { width: 100%; padding: 8px 12px; border-radius: 6px; border: 1px solid #d1d5db; font-size: 13px; }
 :where(.module-page) .mr-field--h60 { height: 60px; }
 :where(.module-page) .mr-field--h100 { height: 100px; }
+:where(.module-page) .mr-shelf { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; font-size: 13px; font-weight: 600; }
 
 :where(.module-page) .mr-stat-card {
   padding: 16px; background: #fff; border: 1px solid #e5e7eb; border-radius: 8px;

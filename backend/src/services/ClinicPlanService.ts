@@ -112,6 +112,14 @@ class ClinicPlanService {
       { plan: r.plan, seats: r.seats });
   }
 
+  /** Stock is on every plan but Free (owner 2026-12-16). A clinic inside a network keeps the network pharmacy instead. */
+  async hasStock(hospitalId: string): Promise<boolean> {
+    const alone = await database.query(`SELECT 1 FROM vet_hospitals h WHERE h.id = $1 AND ${STANDALONE}`, [hospitalId]);
+    if (!alone.rows.length) return false;
+    const { plan } = await this.today(hospitalId);
+    return !!plan && plan.key !== 'free';
+  }
+
   /** May this clinic's reminder still go on WhatsApp this month? A hospital inside a network is not counted here. The owner is told once a month. */
   async whatsAppRoom(hospitalId: string): Promise<boolean> {
     const alone = await database.query(`SELECT 1 FROM vet_hospitals h WHERE h.id = $1 AND ${STANDALONE}`, [hospitalId]);

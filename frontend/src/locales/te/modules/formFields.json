@@ -636,6 +636,9 @@
     "appliesTo": "ఎవరికి నిషేధం",
     "audience": "ప్లాన్ ఎవరికి",
     "trial_days": "ఉచిత ట్రయల్ రోజులు",
-    "whatsapp_monthly": "నెలకు WhatsApp రిమైండర్లు"
+    "whatsapp_monthly": "నెలకు WhatsApp రిమైండర్లు",
+    "batchExpiry": "బ్యాచ్ గడువు తేదీ",
+    "drugClass": "వర్గం",
+    "highestPriority": "మనుషులకు అత్యంత ముఖ్యం"
   }
 }

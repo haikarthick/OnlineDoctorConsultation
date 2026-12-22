@@ -636,6 +636,9 @@
     "appliesTo": "Banned for",
     "audience": "Who the plan is for",
     "trial_days": "Free trial days",
-    "whatsapp_monthly": "WhatsApp reminders a month"
+    "whatsapp_monthly": "WhatsApp reminders a month",
+    "batchExpiry": "Batch expiry date",
+    "drugClass": "Class",
+    "highestPriority": "Highest priority for people"
   }
 }

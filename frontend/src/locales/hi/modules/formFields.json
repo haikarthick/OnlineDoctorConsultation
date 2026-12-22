@@ -636,6 +636,9 @@
     "appliesTo": "किसके लिए प्रतिबंधित",
     "audience": "प्लान किसके लिए है",
     "trial_days": "मुफ़्त ट्रायल के दिन",
-    "whatsapp_monthly": "हर महीने के WhatsApp रिमाइंडर"
+    "whatsapp_monthly": "हर महीने के WhatsApp रिमाइंडर",
+    "batchExpiry": "बैच की एक्सपायरी तारीख",
+    "drugClass": "वर्ग",
+    "highestPriority": "इंसानों के लिए सबसे ज़रूरी"
   }
 }

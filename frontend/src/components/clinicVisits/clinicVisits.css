@@ -31,6 +31,12 @@
 .cv-print .cv-strong { font-weight: 700; }
 .cv-print .cv-hold { display: block; margin-top: 4px; font-size: 17px; font-weight: 700; }
 .cv-print .cv-void { margin: 8px 0; padding: 8px; border: 2px solid #991b1b; color: #991b1b; font-weight: 700; }
+.cv-print .cv-family-qr { display: flex; align-items: center; gap: 10px; margin: 12px 0; }
+.cv-print .cv-family-qr figcaption { font-size: 13px; }
+.cv-print .cv-dose { display: flex; flex-wrap: wrap; gap: 10px; margin: 4px 0; font-size: 17px; font-weight: 700; }
+.cv-print .cv-dose-slot { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border: 1px solid #111; border-radius: 6px; }
+.cv-print .cv-dose-slot.is-none { opacity: .45; font-weight: 400; }
+.cv-print .cv-dose-icon { font-size: 20px; }
 @media print {
   body:has(> #clinic-receipt-root) > *:not(#clinic-receipt-root) { display: none !important; }
   body:has(> #clinic-receipt-root) > #clinic-receipt-root { display: block !important; position: static; padding: 0; overflow: visible; background: none; }

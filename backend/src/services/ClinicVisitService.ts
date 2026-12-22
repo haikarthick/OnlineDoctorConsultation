@@ -11,6 +11,7 @@ import MedicineRuleService from './MedicineRuleService';
 import { CodedError } from '../utils/errors';
 import { assertHospitalSubject } from './hospitalPatients';
 import { lineWithdrawal } from './withdrawal/withdrawalMath';
+import ClinicStockService from './ClinicStockService';
 
 export const PAY_MODES = ['cash', 'upi', 'card', 'other'] as const;
 const LINE_KINDS = ['service', 'medicine', 'other'];
@@ -23,7 +24,7 @@ const paise = (v: unknown) => Math.round(Number(v) * 100);
 const refuse = (status: number, code: string, message: string): never => { throw new CodedError(status, code, message); };
 const badAmount = () => refuse(400, 'DESK_VISIT_AMOUNT', 'One of the amounts is not a number we can save. Use a plain number such as 350, then save again. Nothing was saved.');
 
-interface Line { kind: string; description: string; quantity: number; unitPrice: number; amount: number; taxRate: number }
+interface Line { kind: string; description: string; quantity: number; unitPrice: number; amount: number; taxRate: number; itemId?: string }
 
 /** The money of one receipt, in paise. Prices include GST; services by a vet are exempt, so only medicine and other lines may carry a rate, and only when the clinic has a GST number. */
 export function visitTotals(lines: Array<Omit<Line, 'amount'>>, discount: number, registered: boolean): { lines: Line[]; subtotal: number; discount: number; total: number; tax: number } {
@@ -53,7 +54,7 @@ class ClinicVisitService {
     const typed = raw.map(l => ({
       kind: LINE_KINDS.includes(l?.kind) ? l.kind : 'service', description: String(l?.description || '').trim().slice(0, 200),
       quantity: l?.quantity === undefined || l?.quantity === '' ? 1 : Number(l.quantity), unitPrice: Number(l?.unitPrice || 0),
-      taxRate: TAX_RATES.includes(Number(l?.taxRate)) ? Number(l.taxRate) : 0,
+      taxRate: TAX_RATES.includes(Number(l?.taxRate)) ? Number(l.taxRate) : 0, itemId: isId(l?.itemId) ? String(l.itemId) : undefined,
     })).filter(l => l.description);
     if (!typed.length) refuse(400, 'DESK_VISIT_EMPTY', 'Add at least one line, for example "Consultation" with its price. Nothing was saved.');
     if (typed.some(l => !(l.quantity > 0 && l.quantity <= 9999) || !(l.unitPrice >= 0 && l.unitPrice <= MAX_AMOUNT))) badAmount();
@@ -82,9 +83,13 @@ class ClinicVisitService {
       const visitId = v.rows[0].id;
       for (let i = 0; i < m.lines.length; i++) {
         const l = m.lines[i];
-        await c.query(`INSERT INTO clinic_visit_lines (visit_id, position, kind, description, quantity, unit_price, amount, tax_rate) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-          [visitId, i, l.kind, l.description, l.quantity, l.unitPrice, l.amount / 100, l.taxRate]);
+        await c.query(`INSERT INTO clinic_visit_lines (visit_id, position, kind, description, quantity, unit_price, amount, tax_rate, medication_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+          [visitId, i, l.kind, l.description, l.quantity, l.unitPrice, l.amount / 100, l.taxRate, l.itemId || null]);
       }
+      // what came from the clinic's own shelf goes down in the same save, or the receipt is not saved (VPR-084)
+      const taken = new Map<string, number>();
+      for (const l of m.lines) if (l.itemId) taken.set(l.itemId, (taken.get(l.itemId) || 0) + l.quantity);
+      await ClinicStockService.takeForVisit(c, hospitalId, visitId, userId, [...taken].map(([itemId, quantity]) => ({ itemId, quantity })), animalId!);
       if (pay) await c.query(`INSERT INTO clinic_visit_payments (visit_id, kind, amount, mode, recorded_by) VALUES ($1, 'payment', $2, $3, $4)`, [visitId, pay.amount / 100, pay.mode, userId]);
       return visitId;
     });
@@ -139,6 +144,7 @@ class ClinicVisitService {
         `INSERT INTO clinic_visit_payments (visit_id, kind, amount, mode, reason, recorded_by)
          SELECT $1::uuid, 'correction', -SUM(amount), mode, $2, $3::uuid FROM clinic_visit_payments WHERE visit_id = $1::uuid GROUP BY mode HAVING SUM(amount) <> 0`, [visitId, reason, userId]);
       await c.query(`UPDATE clinic_visits SET cancelled_at = NOW(), cancelled_by = $2, cancel_reason = $3 WHERE id = $1`, [visitId, userId, reason]);
+      await ClinicStockService.putBack(c, hospitalId, visitId, userId, reason);
     });
     return this.receipt(visitId, { hospitalId });
   }
@@ -188,7 +194,8 @@ class ClinicVisitService {
            FROM appointment_queue q WHERE q.hospital_id = $1 AND app_date(q.checked_in_at) = $2::date`, [hospitalId, day]),
     ]);
     const taken = modes.rows.reduce((n: number, m: any) => n + paise(m.amount), 0) / 100;
-    return { date: day, visits: visits.rows, summary: { ...sums.rows[0], ...queue.rows[0], taken, modes: modes.rows } };
+    const shelf = await ClinicStockService.dayFacts(hospitalId, day);
+    return { date: day, visits: visits.rows, summary: { ...sums.rows[0], ...queue.rows[0], ...shelf, taken, modes: modes.rows } };
   }
 
   /** Who still owes the clinic, one row per family. */

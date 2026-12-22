@@ -422,7 +422,12 @@ async function http(method, url, body, token, extra) {
       break;
     } catch (e) {
       const code = e && e.cause && (e.cause.code || e.cause.name);
-      if (attempt >= 1 || !['ECONNRESET', 'UND_ERR_SOCKET', 'EPIPE', 'SocketError'].includes(code)) throw e;
+      // The pool can hold several dead idle sockets (rv7 2026-12-22 failed on the second): each failed try discards one,
+      // so up to three tries. A refused connection (server down) or any HTTP answer is never retried.
+      if (attempt >= 2 || !['ECONNRESET', 'UND_ERR_SOCKET', 'EPIPE', 'SocketError'].includes(code)) {
+        if (e && e.message && code && !String(e.message).includes(code)) e.message = `${e.message} (${code}, ${method} ${url})`;
+        throw e;
+      }
     }
   }
   let json = null;
@@ -8606,6 +8611,132 @@ async function http(method, url, body, token, extra) {
             const duesNow = listOf(await http('GET', `${V}/dues`, null, desk.token)).find(d => d.ownerId === petOwner.id);
             const dayNow = (await http('GET', V, null, desk.token)).json?.data;
             check(duesNow?.due === 450 && dayNow?.summary?.visits >= 2 && dayNow?.summary?.taken === 350 && JSON.stringify(dayNow.summary.modes) === JSON.stringify([{ mode: 'cash', amount: 100 }, { mode: 'upi', amount: 250 }]), `VPR-066/107: family dues ${JSON.stringify(duesNow)}; the day ${JSON.stringify(dayNow?.summary)}`);
+            // VPR-080..090: the clinic's own shelf. Free has none; on a plan the receipt takes from it (opened or earliest expiry first) and a cancelled receipt puts it back
+            const ST = `${apiBase}/hospitals/${H}/stock`;
+            const shelf = async (who = desk) => (await http('GET', ST, null, who.token)).json?.data;
+            const freeShelf = await shelf(); const freeAdd = await http('POST', ST, { name: 'Meloxicam', unit: 'ml' }, desk.token);
+            check(freeShelf?.canChange === false && codeOf(freeAdd) === 'DESK_STOCK_PLAN', `VPR-085: Free has no stock: ${JSON.stringify(freeShelf)} ${brief(freeAdd)}`);
+            sql(`INSERT INTO clinic_subscriptions (hospital_id, plan_id, status) SELECT '${H}', id, 'active' FROM network_subscription_plans WHERE plan_key = 'clinic' ON CONFLICT (hospital_id) DO UPDATE SET plan_id = EXCLUDED.plan_id, status = 'active', ends_at = NULL;`);
+            const day = (n) => rowsSp(`SELECT (app_today() + ${n})::text AS d`)[0].d;
+            const add = (body, who = desk) => http('POST', ST, body, who.token);
+            const melo = await add({ name: 'Meloxicam', strength: '5 mg/ml', unit: 'ml', price: 20, lowAt: 20, quantity: 10, batch: 'B-LATE', expiry: day(200), milkDays: 3, meatDays: 5 });
+            const meloId = melo.json?.data?.id;
+            const [twice, oldDate, noName] = [await add({ name: 'meloxicam', strength: '5 MG/ML', unit: 'ml' }), await add({ name: 'Old Pack', unit: 'tablet', quantity: 5, expiry: day(-1) }), await add({ name: '', unit: 'ml' })];
+            const got = await http('POST', `${ST}/${meloId}/receive`, { quantity: 5, batch: 'B-SOON', expiry: day(40), supplier: 'Verify Pharma' }, desk.token);
+            const s1 = (await shelf()).items.find(i => i.id === meloId);
+            check(melo.status === 201 && codeOf(twice) === 'DESK_STOCK_SAME' && codeOf(oldDate) === 'DESK_STOCK_EXPIRY' && codeOf(noName) === 'DESK_STOCK_ITEM' && got.status === 201 && s1?.left === 15 && s1.low && s1.soon && s1.batches.length === 2,
+              `VPR-080/087: added ${brief(melo)}, same name ${brief(twice)}, past expiry ${brief(oldDate)}, no name ${brief(noName)}, delivery ${brief(got)}, shelf ${JSON.stringify(s1)}`);
+            const [otherSees, otherAdds, strangerSees] = [await http('GET', ST, null, otherVet.token), await add({ name: 'X', unit: 'ml' }, otherVet), await http('GET', ST, null, stranger.token)];
+            const store = rows(`SELECT id, network_id FROM ${S}.hospital_pharmacies WHERE practice_id = '${H}'`)[0];
+            const viaNetwork = await http('GET', `${apiBase}/pharmacies/${store?.id}/inventory`, null, admin.token);
+            check(otherSees.status === 403 && otherAdds.status === 403 && strangerSees.status === 403 && store && store.network_id === null && viaNetwork.status === 404, `VPR-081/086: another vet ${brief(otherSees)} / ${brief(otherAdds)}, a stranger ${brief(strangerSees)}, the store ${JSON.stringify(store)}, through the network pharmacy ${brief(viaNetwork)}`);
+            const rxM = await http('POST', `${apiBase}/prescriptions`, { animalId: famPet, medications: [{ name: 'Inj. Meloxicam 5mg/ml', dosage: '1 ml', frequency: 'once', duration: '3 days' }], instructions: 'x' }, ownerVet.token);
+            const offered = listOf(await http('GET', `${ST}/for-animal?animal=${famPet}`, null, desk.token));
+            const sell = (quantity, who = desk, itemId = meloId) => http('POST', V, { animalId: famPet, lines: [{ kind: 'medicine', description: 'Meloxicam 5 mg/ml', quantity, unitPrice: 20, itemId }], payment: { amount: 0, mode: 'cash' } }, who.token);
+            const receiptsBefore = rows(`SELECT COUNT(*)::int AS n FROM ${S}.clinic_visits WHERE hospital_id = '${H}'`)[0].n;
+            const tooMuch = await sell(100);
+            const receiptsAfter = rows(`SELECT COUNT(*)::int AS n FROM ${S}.clinic_visits WHERE hospital_id = '${H}'`)[0].n;
+            const sold = await sell(7);
+            const s2 = (await shelf()).items.find(i => i.id === meloId);
+            const took = rows(`SELECT batch_number AS b, adjustment_qty::float8 AS q FROM ${S}.pharmacy_stock_adjustments WHERE visit_id = '${sold.json?.data?.id}' ORDER BY batch_number DESC`);
+            check(rxM.status < 300 && offered.some(i => i.id === meloId) && codeOf(tooMuch) === 'DESK_STOCK_SHORT' && receiptsBefore === receiptsAfter && sold.status === 201 && s2?.left === 8
+              && JSON.stringify(took) === JSON.stringify([{ b: 'B-SOON', q: -5 }, { b: 'B-LATE', q: -2 }]),
+              `VPR-083/084: offered ${JSON.stringify(offered.map(i => i.name))}, too much ${brief(tooMuch)} (receipts ${receiptsBefore} -> ${receiptsAfter}), sold ${brief(sold)}, left ${s2?.left}, taken ${JSON.stringify(took)}`);
+            const undo = await http('POST', `${V}/${sold.json?.data?.id}/cancel`, { reason: 'wrong animal' }, desk.token);
+            const s3 = (await shelf()).items.find(i => i.id === meloId);
+            const late = s3?.batches.find(b => b.batch === 'B-LATE');
+            const [noReason, spoilt, recount] = [
+              await http('POST', `${ST}/${meloId}/adjust`, { batchId: late?.id, kind: 'correct', quantity: 9 }, desk.token),
+              await http('POST', `${ST}/${meloId}/adjust`, { batchId: late?.id, kind: 'damage', quantity: 1, reason: 'vial cracked' }, desk.token),
+              await http('POST', `${ST}/${meloId}/adjust`, { batchId: late?.id, kind: 'correct', quantity: 8, reason: 'counted again' }, desk.token)];
+            const s4 = (await shelf()).items.find(i => i.id === meloId);
+            const hist = listOf(await http('GET', `${ST}/${meloId}/history`, null, desk.token));
+            check(undo.status === 200 && s3?.left === 15 && codeOf(noReason) === 'DESK_VISIT_REASON' && spoilt.status === 201 && recount.status === 201 && s4?.left === 13 && hist.some(h => h.kind === 'return') && hist.some(h => h.kind === 'dispense' && h.receiptNo),
+              `VPR-084/087: cancelled ${brief(undo)} left ${s3?.left}; correction without a reason ${brief(noReason)}, broken ${brief(spoilt)}, recount ${brief(recount)}, left ${s4?.left}; history ${JSON.stringify(hist.map(h => h.kind))}`);
+            // a controlled medicine also goes into the drug register, and only a doctor may give it out
+            const ket = await add({ name: `Ketamine ${stamp}`, unit: 'ml', controlled: true, quantity: 10, expiry: day(300) }, ownerVet);
+            const badUnit = await add({ name: 'Controlled powder', unit: 'g', controlled: true });
+            const deskGives = await sell(2, desk, ket.json?.data?.id);
+            const vetGives = await sell(2, ownerVet, ket.json?.data?.id);
+            const ketReg = rows(`SELECT kind, quantity::float8 AS q, balance::float8 AS b, animal_name AS a FROM ${S}.clinic_drug_register WHERE hospital_id = '${H}' AND drug = 'Ketamine ${stamp}' ORDER BY entry_no`);
+            check(ket.status === 201 && codeOf(badUnit) === 'DESK_STOCK_REGISTER_UNIT' && codeOf(deskGives) === 'DESK_STOCK_CONTROLLED' && vetGives.status === 201 && ketReg.length === 2 && ketReg[0].kind === 'received' && ketReg[1].kind === 'used' && ketReg[1].b === 8 && !!ketReg[1].a,
+              `VPR-071/084: controlled added ${brief(ket)}, bad unit ${brief(badUnit)}, by the desk ${brief(deskGives)}, by the doctor ${brief(vetGives)}, register ${JSON.stringify(ketReg)}`);
+            const dayStock = (await http('GET', V, null, desk.token)).json?.data?.summary;
+            if (vetGives.json?.data?.id) await http('POST', `${V}/${vetGives.json.data.id}/cancel`, { reason: 'verify: keep the dues below as they were' }, ownerVet.token);
+            check(dayStock?.controlledUsed >= 1 && dayStock?.expiringSoon >= 0 && dayStock?.low >= 1, `VPR-107: the day shows the shelf ${JSON.stringify(dayStock)}`);
+            // VPR-088: the vet's vaccination form offers the vials on the shelves of the clinics they work at, and only theirs
+            const vac = await add({ name: `Rabivax ${stamp}`, kind: 'vaccine', unit: 'dose', quantity: 5, batch: 'RV1', expiry: day(100), manufacturer: 'Verify Bio' }, ownerVet);
+            const [myVac, otherVac, ownerVac] = [listOf(await http('GET', `${apiBase}/my/clinic-vaccines`, null, ownerVet.token)), listOf(await http('GET', `${apiBase}/my/clinic-vaccines`, null, otherVet.token)), await http('GET', `${apiBase}/my/clinic-vaccines`, null, petOwner.token)];
+            check(vac.status === 201 && myVac.some(v => v.name === `Rabivax ${stamp}` && v.batch === 'RV1' && v.expiry === day(100)) && !otherVac.some(v => v.name === `Rabivax ${stamp}`) && ownerVac.status === 403,
+              `VPR-088: vaccine added ${brief(vac)}, the vet sees ${JSON.stringify(myVac.map(v => v.name))}, another vet ${otherVac.length}, a pet owner ${brief(ownerVac)}`);
+            // VPR-088: a vaccination from a batch already out of date is refused; the expiry is kept on the record
+            const vx1 = await http('POST', `${apiBase}/vaccinations`, { animalId: famPet, vaccineName: 'Rabies', dateAdministered: day(0), batchNumber: 'RB1', batchExpiry: day(-3) }, ownerVet.token);
+            const vx2 = await http('POST', `${apiBase}/vaccinations`, { animalId: famPet, vaccineName: 'Rabies', dateAdministered: day(0), batchNumber: 'RB2', batchExpiry: day(90) }, ownerVet.token);
+            const vxRow = rows(`SELECT batch_expiry::text AS e FROM ${S}.vaccination_records WHERE animal_id = '${famPet}' AND batch_number = 'RB2'`)[0];
+            check(codeOf(vx1) === 'MD_VACC_BATCH_EXPIRED' && vx2.status < 300 && vxRow?.e === day(90), `VPR-088: expired batch ${brief(vx1)}, good batch ${brief(vx2)} kept ${JSON.stringify(vxRow)}`);
+            // the plan ends: the shelf stays readable, nothing more is taken or added
+            sql(`UPDATE clinic_subscriptions SET ends_at = NOW() - INTERVAL '1 day' WHERE hospital_id = '${H}';`);
+            const lapsed = await shelf(); const lapsedAdd = await http('POST', `${ST}/${meloId}/receive`, { quantity: 1 }, desk.token);
+            const lapsedSale = await sell(1);
+            check(lapsed?.canChange === false && lapsed.items.length >= 2 && codeOf(lapsedAdd) === 'DESK_STOCK_PLAN' && codeOf(lapsedSale) === 'DESK_STOCK_PLAN', `VPR-090: after the plan: ${lapsed?.canChange}, ${lapsed?.items?.length} items, delivery ${brief(lapsedAdd)}, sale from the shelf ${brief(lapsedSale)}`);
+            sql(`DELETE FROM clinic_subscriptions WHERE hospital_id = '${H}';`);
+            // VPR-072: the class of what a vet prescribes, the clinic's monthly antibiotic use (its doctors only), and the admin's list
+            const amrList = listOf(await http('GET', `${apiBase}/antimicrobials`, null, ownerVet.token));
+            const amrOwner = await http('GET', `${apiBase}/antimicrobials`, null, petOwner.token);
+            const rxE = await http('POST', `${apiBase}/prescriptions`, { animalId: famPet, medications: [{ name: 'Inj. Enrofloxacin 10%', dosage: '1 ml', frequency: 'once', duration: '3 days' }], instructions: 'x' }, ownerVet.token);
+            const useNow = (await http('GET', `${apiBase}/hospitals/${H}/antibiotic-use`, null, ownerVet.token)).json?.data;
+            const useDesk = await http('GET', `${apiBase}/hospitals/${H}/antibiotic-use`, null, desk.token);
+            const useOther = await http('GET', `${apiBase}/hospitals/${H}/antibiotic-use`, null, otherVet.token);
+            check(amrList.some(a => a.name === 'Enrofloxacin' && a.highestPriority) && amrOwner.status === 403 && rxE.status < 300 && useNow?.byClass?.some(c => c.drugClass === 'Fluoroquinolone' && c.prescriptions >= 1)
+              && useNow.highest.some(h => /Enrofloxacin/.test(h.medicine)) && useNow.withAntibiotic >= 1 && codeOf(useDesk) === 'DESK_DOCTOR_ONLY' && useOther.status === 403,
+              `VPR-072: list ${amrList.length}, a pet owner ${brief(amrOwner)}, prescription ${brief(rxE)}, use ${JSON.stringify(useNow).slice(0, 400)}, the desk ${brief(useDesk)}, another vet ${brief(useOther)}`);
+            const yearOwner = listOf(await http('GET', `${apiBase}/animals/${famPet}/antibiotics`, null, petOwner.token));
+            const yearStranger = await http('GET', `${apiBase}/animals/${famPet}/antibiotics`, null, stranger.token);
+            check(yearOwner.some(g => /Enrofloxacin/.test(g.medicine) && g.drugClass === 'Fluoroquinolone') && yearStranger.status === 403, `VPR-072: the animal's year ${JSON.stringify(yearOwner).slice(0, 200)}, a stranger ${brief(yearStranger)}`);
+            // VPR-072: the farm's year - the family's animal placed on a farm of theirs; the owner reads it, a stranger cannot
+            {
+              const farmAmr = require('crypto').randomUUID();
+              sql(`INSERT INTO enterprises (id, name, enterprise_type, owner_id) VALUES ('${farmAmr}', 'Verify AMR Farm ${stamp}', 'dairy', '${petOwner.id}'); UPDATE animals SET enterprise_id = '${farmAmr}' WHERE id = '${famPet}';`);
+              const farmYear = await http('GET', `${apiBase}/enterprises/${farmAmr}/antibiotics`, null, petOwner.token);
+              const farmStranger = await http('GET', `${apiBase}/enterprises/${farmAmr}/antibiotics`, null, stranger.token);
+              sql(`UPDATE animals SET enterprise_id = NULL WHERE id = '${famPet}'; DELETE FROM enterprise_members WHERE enterprise_id = '${farmAmr}'; DELETE FROM enterprises WHERE id = '${farmAmr}';`);
+              check(farmYear.status === 200 && farmYear.json?.data?.byClass?.some(c => c.drugClass === 'Fluoroquinolone') && farmYear.json?.data?.highest?.length >= 1 && farmStranger.status === 403,
+                `VPR-072: the farm's year ${brief(farmYear)} ${JSON.stringify(farmYear.json?.data || {}).slice(0, 200)}, a stranger ${brief(farmStranger)}`);
+            }
+            // VPR-049: two records of one animal become one - suggested, refused to a stranger and across species, records follow
+            {
+              const mk = async (name, species) => (await http('POST', `${apiBase}/animals`, { name, species, gender: 'female' }, petOwner.token)).json?.data?.id;
+              const twinA = await mk(`Verify Twin ${stamp}`, 'Dog');
+              const twinB = await mk(`verify twin ${stamp} `, 'Dog');
+              const odd = await mk(`Verify Odd ${stamp}`, 'Dog');
+              const odd2 = await mk(`Verify Odd ${stamp}`, 'Dog');
+              const cat = await mk(`Verify Twin ${stamp}`, 'Cat');
+              await http('POST', `${apiBase}/weight-history`, { animalId: twinB, weight: 9.5, unit: 'kg' }, petOwner.token);
+              sql(`UPDATE animals SET microchip_id = '985112345670000' WHERE id = '${twinB}';`);
+              const sug = listOf(await http('GET', `${apiBase}/animal-merge/suggestions`, null, petOwner.token));
+              const pairOf = (a, b) => sug.find(p => [p.first.id, p.second.id].sort().join() === [a, b].sort().join());
+              const mStranger = await http('POST', `${apiBase}/animals/${twinA}/merge`, { otherId: twinB }, stranger.token);
+              const mSpecies = await http('POST', `${apiBase}/animals/${twinA}/merge`, { otherId: cat }, petOwner.token);
+              const mBad = await http('POST', `${apiBase}/animals/${twinA}/merge`, { otherId: 'nope' }, petOwner.token);
+              const merged = await http('POST', `${apiBase}/animals/${twinA}/merge`, { otherId: twinB }, petOwner.token);
+              const after = psqlJson('verifydb', `SELECT (SELECT COUNT(*)::int FROM ${SCHEMA}.weight_history WHERE animal_id = '${twinA}') AS w, (SELECT COUNT(*)::int FROM ${SCHEMA}.weight_history WHERE animal_id = '${twinB}') AS wb,
+                (SELECT is_active FROM ${SCHEMA}.animals WHERE id = '${twinB}') AS active, (SELECT merged_into FROM ${SCHEMA}.animals WHERE id = '${twinB}') AS "intoId",
+                (SELECT microchip_id FROM ${SCHEMA}.animals WHERE id = '${twinA}') AS chip`)[0] || {};
+              const again = await http('POST', `${apiBase}/animals/${twinA}/merge`, { otherId: twinB }, petOwner.token);
+              const dis = await http('POST', `${apiBase}/animals/${odd}/merge/dismiss`, { otherId: odd2 }, petOwner.token);
+              const sug2 = listOf(await http('GET', `${apiBase}/animal-merge/suggestions`, null, petOwner.token));
+              check(!!pairOf(twinA, twinB) && !!pairOf(odd, odd2) && !pairOf(twinA, cat) && mStranger.status === 403 && codeOf(mSpecies) === 'AN_MERGE_SPECIES' && (mBad.status === 403 || codeOf(mBad) === 'AN_MERGE_NOT_YOURS')
+                && merged.status === 200 && merged.json?.data?.moved >= 1 && after.w >= 1 && after.wb === 0 && after.active === false && after.intoId === twinA && after.chip === '985112345670000'
+                && (again.status === 403 || codeOf(again) === 'AN_MERGE_NOT_YOURS') && dis.status === 200 && !sug2.some(p => [p.first.id, p.second.id].includes(twinB)) && !sug2.some(p => [p.first.id, p.second.id].sort().join() === [odd, odd2].sort().join()),
+                `VPR-049: suggestions ${sug.length}, stranger ${brief(mStranger)}, species ${brief(mSpecies)}, bad id ${brief(mBad)}, merge ${brief(merged)}, after ${JSON.stringify(after)}, again ${brief(again)}, dismiss ${brief(dis)}, then ${sug2.length}`);
+              sql(`UPDATE animals SET is_active = false WHERE id IN ('${twinA}', '${odd}', '${odd2}', '${cat}');`);
+            }
+            const AM = `${apiBase}/admin/master-data/antimicrobials`;
+            const amAdd = await http('POST', AM, { name: `Verifycillin${stamp}`, otherNames: [], drugClass: 'Penicillin', highestPriority: false }, admin.token);
+            const amTwice = await http('POST', AM, { name: `verifycillin${stamp}`, otherNames: [], drugClass: 'Penicillin', highestPriority: false }, admin.token);
+            const amOff = await http('PUT', `${AM}/${amAdd.json?.data?.id}`, { otherNames: [], drugClass: 'Penicillin', highestPriority: false, isActive: false }, admin.token);
+            const amVet = await http('POST', AM, { name: 'X', drugClass: 'Y', highestPriority: false }, ownerVet.token);
+            check(amAdd.status === 201 && codeOf(amTwice) === 'RX_RULE_EXISTS' && amOff.json?.data?.isActive === false && amVet.status === 403, `VPR-072 admin: add ${brief(amAdd)}, again ${brief(amTwice)}, switch off ${brief(amOff)}, a vet ${brief(amVet)}`);
             const ask = (who) => http('POST', `${V}/dues/remind`, { ownerId: petOwner.id }, who.token);
             // VPR-098/101: off until the admin switches it on and the person agrees; then the reminder is also written as a WhatsApp one, for this clinic
             const wa = (changes, who = admin) => http('PUT', `${apiBase}/admin/whatsapp-settings`, { changes }, who.token);
@@ -8650,7 +8781,9 @@ async function http(method, url, body, token, extra) {
             const [d3, d4, d5, d6] = [await dreg({ kind: 'used', quantity: 50, animalId: famPet }), await dreg({ kind: 'used', quantity: 1 }), await dreg({ kind: 'correction', quantity: -1 }), await dreg({ kind: 'received', quantity: 1 }, desk)];
             const drugReg = await http('GET', `${apiBase}/hospitals/${H}/drug-register`, null, ownerVet.token); let rewrote = true;
             try { sql(`UPDATE clinic_drug_register SET quantity = 99 WHERE hospital_id = '${H}';`); } catch { rewrote = false; }
-            check(d1.status === 201 && d2.status === 201 && codeOf(d3) === 'DESK_DRUG_BALANCE' && codeOf(d4) === 'DESK_DRUG_WHO' && codeOf(d5) === 'DESK_VISIT_REASON' && codeOf(d6) === 'DESK_DOCTOR_ONLY' && drugReg.json?.data?.balances?.[0]?.balance === 8 && drugReg.json.data.entries.length === 2 && !rewrote,
+            check(d1.status === 201 && d2.status === 201 && codeOf(d3) === 'DESK_DRUG_BALANCE' && codeOf(d4) === 'DESK_DRUG_WHO' && codeOf(d5) === 'DESK_VISIT_REASON' && codeOf(d6) === 'DESK_DOCTOR_ONLY' && drugReg.json?.data?.balances?.find(b => String(b.drug).toLowerCase() === 'ketamine')?.balance === 8
+              // the stock journey above writes its own controlled medicine into this register: count this check's drug only
+              && (drugReg.json.data.entries || []).filter(e => String(e.drug).toLowerCase() === 'ketamine').length === 2 && !rewrote,
               `VPR-071: received ${brief(d1)}, used ${brief(d2)}, more than left ${brief(d3)}, for nobody ${brief(d4)}, corrected without a reason ${brief(d5)}, by the desk ${brief(d6)}, balances ${JSON.stringify(drugReg.json?.data?.balances)}, rewritten in the database: ${rewrote}`);
             // VPR-132: consent is signed at the desk, the owner is told and reads it; only the owner agrees to euthanasia
             const pen = 'data:image/png;base64,' + 'iVBORw0KGgo'.repeat(12); const cons = (body, who = desk) => http('POST', `${apiBase}/hospitals/${H}/consents`, { animalId: famPet, kind: 'surgery', procedure: 'Neutering', statement: 'I agree', signedBy: 'Neighbour', signerIsOwner: false, relation: 'friend', signature: pen, ...body }, who.token);
@@ -9177,6 +9310,24 @@ async function http(method, url, body, token, extra) {
           check(mineOnly.status === 200 && body.includes(`VpryStamp ${stamp} ${ownerVet.id}`) && !body.includes(`VpryStamp ${stamp} ${petOwner.id}`), `VPR-026: the practice's own records only: ${brief(mineOnly)}`);
           const theirs = await http('GET', `${apiBase}/hospitals/${H}/past-patients/${walkId}/records`, null, otherVet.token);
           check(theirs.status === 403, `VPR-026: a vet outside the practice read its records: ${brief(theirs)}`);
+          // VPR-108: the clinic downloads its patient list; no phone numbers or emails in it; an outside vet cannot
+          const file = await http('GET', `${apiBase}/hospitals/${H}/past-patients/export`, null, ownerVet.token);
+          const fileOut = await http('GET', `${apiBase}/hospitals/${H}/past-patients/export`, null, otherVet.token);
+          const fileText = JSON.stringify(file.json?.data || []);
+          check(file.status === 200 && (file.json?.data || []).length >= 1 && !/phone|email|@/i.test(fileText) && fileOut.status === 403
+            && Number(psqlJson('verifydb', `SELECT COUNT(*)::int AS n FROM ${SCHEMA}.audit_logs WHERE action = 'past_patients_export' AND entity_id = '${H}'`)[0]?.n) >= 1,
+            `VPR-108: patient list ${brief(file)} ${fileText.slice(0, 160)}, an outside vet ${brief(fileOut)}`);
+          // VPR-054: a 12-digit ear tag and a 15-digit microchip are kept digits-only however typed, and found typed either way
+          {
+            const was = psqlJson('verifydb', `SELECT ear_tag_id AS tag, microchip_id AS chip FROM ${SCHEMA}.animals WHERE id = '${walkId}'`)[0] || {};
+            const tagNo = String(Date.now()).slice(-12).padStart(12, '7');
+            sql(`UPDATE animals SET ear_tag_id = '${tagNo.slice(0, 4)}-${tagNo.slice(4, 8)} ${tagNo.slice(8)}', microchip_id = '985 1123 4567 8901' WHERE id = '${walkId}';`);
+            const kept = psqlJson('verifydb', `SELECT ear_tag_id AS tag, microchip_id AS chip FROM ${SCHEMA}.animals WHERE id = '${walkId}'`)[0] || {};
+            const spaced = await http('GET', `${apiBase}/hospitals/${H}/past-patients?q=${encodeURIComponent(`${tagNo.slice(0, 4)} ${tagNo.slice(4, 8)}`)}`, null, ownerVet.token);
+            sql(`UPDATE animals SET ear_tag_id = ${was.tag ? `'${was.tag}'` : 'NULL'}, microchip_id = ${was.chip ? `'${was.chip}'` : 'NULL'} WHERE id = '${walkId}';`);
+            check(kept.tag === tagNo && kept.chip === '985112345678901' && (spaced.json?.data?.items || []).some(x => x.id === walkId),
+              `VPR-054: stored ${JSON.stringify(kept)} for ${tagNo}, search with spaces ${brief(spaced)}`);
+          }
           // back inside the visit window: the checks after this one open the walk-in as a current patient
           sql(`UPDATE hospital_patients SET created_at = NOW() WHERE hospital_id = '${H}' AND animal_id = '${walkId}';`);
           }

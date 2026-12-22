@@ -839,6 +839,26 @@
     "NOTIF_VACC_DUE_TITLE": "Vaccination due: {{name}}",
     "NOTIF_VACC_DUE_BODY": "The {{vaccine}} vaccination of {{name}} is due on {{date}}. Please book an appointment.",
     "NOTIF_VACC_OVERDUE_TITLE": "Vaccination overdue: {{name}}",
-    "NOTIF_VACC_OVERDUE_BODY": "The {{vaccine}} vaccination of {{name}} was due on {{date}}. Please have it given as soon as possible."
+    "NOTIF_VACC_OVERDUE_BODY": "The {{vaccine}} vaccination of {{name}} was due on {{date}}. Please have it given as soon as possible.",
+    "DESK_STOCK_PLAN": "Stock is part of the Clinic and Hospital plans. What you recorded stays here to read and download.",
+    "DESK_STOCK_ITEM": "Give the item a name and choose the unit you count it in, for example tablet or ml. Nothing was saved.",
+    "DESK_STOCK_REGISTER_UNIT": "A controlled medicine is counted in the drug register, so its unit must be ml, mg, tablet, ampoule or vial. Nothing was saved.",
+    "DESK_STOCK_SAME": "An item with this name and strength is already on your shelf. Open it and add the new batch there. Nothing was saved.",
+    "DESK_STOCK_AMOUNT": "One of the numbers is not one we can save. Use a plain number such as 2.5, not below zero. Nothing was saved.",
+    "DESK_STOCK_EXPIRY": "Check the expiry date on the pack. It must be a real date that has not passed yet. Nothing was saved.",
+    "DESK_STOCK_NONE": "We could not find this item on your shelf. It may have been removed. Reload the list and try again. Nothing was saved.",
+    "DESK_STOCK_SHORT": "Only {{left}} {{unit}} of {{name}} can be used from the shelf. Make the amount smaller, or add the new batch in Stock first. Nothing was saved.",
+    "DESK_STOCK_CONTROLLED": "{{name}} is a controlled medicine, so only a doctor of the clinic can give it out or count it. Ask the doctor to save this. Nothing was saved.",
+    "DESK_STOCK_UNIT_FIXED": "This item was already counted, so its unit and its \"controlled\" mark cannot change. Add it again as a new item instead. Nothing was saved.",
+    "DESK_STOCK_OPEN_DAYS": "First say how many days this item is good for after opening: change the item and fill \"Days after opening\". Nothing was saved.",
+    "DESK_STOCK_NOT_EMPTY": "There is still {{left}} {{unit}} of {{name}} on the shelf. Take it out first (out of date, broken or sent back), then remove the item. Nothing was changed.",
+    "MD_VACC_BATCH_EXPIRED": "This batch was already out of date on the day it was given, so the vaccination was not saved. Check the expiry date on the vial; if the date is right, give a dose from another batch.",
+    "NOTIF_STOCK_TITLE": "Stock at {{clinic}}",
+    "NOTIF_STOCK_BODY": "{{low}} items are running low and {{expiring}} go out of date within 30 days. Open Stock to see which.",
+    "AN_MERGE_SAME": "Choose two different animals to put together.",
+    "AN_MERGE_NOT_YOURS": "Only two of your own animals can be put together. One of these is not on your account any more.",
+    "AN_MERGE_SPECIES": "These two are different kinds of animal, so they cannot be the same animal.",
+    "AN_MERGE_NETWORK": "One of these animals is registered with a hospital network. Ask that hospital to put the two records together.",
+    "AN_MERGE_CONFLICT": "Both records hold an entry that can exist only once for an animal, so they were not put together. Nothing was changed. Ask support to help."
   }
 }

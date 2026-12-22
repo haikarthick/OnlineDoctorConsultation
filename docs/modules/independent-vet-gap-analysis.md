@@ -399,6 +399,15 @@ reviews; book or call without signing up first (sign-up at the moment of booking
   **factual only**: qualifications, registration, services, hours, fees, location, real reviews. No "best vet", no
   discounts used to solicit clients, no paid ranking. A legal read of the actual clause is still needed before launch (IV-D12;
   the growth plan says the same).
+- **Correction 2026-12-22 (the regulation text was read, Gazette copy, regulations 7, 8, 10, 11, 39 and 42):** the rule is
+  stricter than the summary above. Regulation 7 says a vet "should not make use of or let others make use of" their name in
+  any advertising or publicity through lay channels that draws attention to their position or skill, and allows a press
+  announcement only for six matters (starting a practice, change of type, address, absence, coming back, taking over a
+  practice); publishing cases, operations or letters of thanks from clients in lay papers is not allowed. Regulation 42.8
+  limits a board to name, qualifications, titles, speciality and registration number. Regulations 11 and 42.10 forbid paying
+  or taking a commission for bringing clients and using touts or agents. So a public directory with reviews, and platform
+  commission on consultations, need a written opinion from a veterinary-law lawyer or the State Veterinary Council before
+  public pages go live; until then nothing is published (VPR-120).
 - **Verified only:** a page goes live after the registration number is verified (`vet_profiles.is_verified`) and the clinic
   after its documents are approved (`vet_hospitals.verification_status`).
 - **Reviews only from real visits** (a completed booking or a recorded visit), moderated, and the vet can reply.

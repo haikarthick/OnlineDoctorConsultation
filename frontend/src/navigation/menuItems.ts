@@ -152,6 +152,8 @@ export function buildMenuItems(t: TFunction, user: User | null): MenuItem[] {
       roles: ['veterinarian'], section: 'Vet Network' },
     { id: 'hospital-workflow', label: t('hospitalWorkflow.title'), icon: '🔄', path: '/hospital-workflow',
       roles: ['veterinarian', 'admin', 'hospital_staff', 'corporate_admin'], section: 'Vet Network' },
+    { id: 'clinic-stock', label: t('clinicStock.tab'), icon: '💊', path: '/hospital-workflow?tab=stock',
+      roles: ['veterinarian', 'hospital_staff'], section: 'Vet Network' },
     { id: 'inpatient', label: t('inpatientManagement.title'), icon: '🛏️', path: '/inpatient',
       roles: ['veterinarian', 'admin', 'hospital_staff', 'corporate_admin'], section: 'Vet Network' },
     { id: 'pharmacy', label: t('pharmacy.nav.title'), icon: '💊', path: '/pharmacy',

@@ -2,7 +2,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import PrescriptionLineForm, { type RecentLine } from './PrescriptionLineForm'
 
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string, o?: Record<string, unknown>) => (o?.count !== undefined ? `${k}:${o.count}` : k) }) }))
+vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string, o?: Record<string, unknown>) => (o?.count !== undefined ? `${k}:${o.count}` : o?.mg !== undefined ? `${k}:${o.mg}:${o.ml}` : k) }) }))
+vi.mock('../../context/SettingsContext', () => ({ useSettings: () => ({ formatDate: (d: string) => `fmt:${d}` }) }))
 
 const recent: RecentLine[] = [
   { name: 'Product A', kind: 'medicine', dosage: '5 ml', frequency: 'Once daily', treatmentDays: 3, withdrawalMilkDays: 4, withdrawalMeatDays: 28 },
@@ -54,5 +55,22 @@ describe('PrescriptionLineForm', () => {
     render(<PrescriptionLineForm foodProducing recent={[]} onAdd={onAdd} />)
     fireEvent.click(screen.getByText('withdrawal.kind.diet'))
     expect(screen.queryByText('withdrawal.fromLabel')).toBeNull()
+  })
+
+  it('with a recent weight the vet can work the dose out and put it in the dose field (VPR-074)', () => {
+    const recentlyWeighed = new Date(Date.now() - 2 * 86_400_000).toISOString()
+    render(<PrescriptionLineForm foodProducing recent={[]} onAdd={onAdd} weight={{ kg: 400, recordedAt: recentlyWeighed }} />)
+    fireEvent.click(screen.getByText('prescriptionWriter.byWeight.open'))
+    const [perKg, perMl] = screen.getAllByRole('group', { name: 'prescriptionWriter.byWeight.title' })[0].querySelectorAll('input')
+    fireEvent.change(perKg, { target: { value: '2.5' } })
+    fireEvent.change(perMl, { target: { value: '50' } })
+    expect(screen.getByText(/prescriptionWriter\.byWeight\.resultMl:1000:20/)).toBeTruthy()
+    fireEvent.click(screen.getByText('prescriptionWriter.byWeight.use'))
+    expect((screen.getByPlaceholderText('prescriptionWriter.dosage') as HTMLInputElement).value).toBe('prescriptionWriter.byWeight.resultMl:1000:20')
+  })
+
+  it('without a weight there is no dose-by-weight helper', () => {
+    render(<PrescriptionLineForm foodProducing recent={[]} onAdd={onAdd} weight={null} />)
+    expect(screen.queryByText('prescriptionWriter.byWeight.open')).toBeNull()
   })
 })

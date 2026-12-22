@@ -9446,3 +9446,146 @@ INSERT INTO system_settings (key, value, category, description) VALUES
   ('whatsapp.template.vaccine_overdue', '', 'whatsapp', 'Approved template name (Twilio: content SID) for a vaccination that is overdue.'),
   ('whatsapp.template.payment_due', '', 'whatsapp', 'Approved template name (Twilio: content SID) for a payment still due at a clinic.')
 ON CONFLICT (key) DO NOTHING;
+
+-- ===== migration 124_clinic_stock.sql =====
+-- 124: stock owned by a clinic outside any network (VPR-080..090, owner decision "option B" 2026-12-16).
+-- Same tables as the network pharmacy; a store, medicine or supplier now belongs to exactly ONE of a network or a clinic. Network rows are unchanged.
+ALTER TABLE hospital_pharmacies ADD COLUMN IF NOT EXISTS practice_id UUID REFERENCES vet_hospitals(id) ON DELETE RESTRICT;
+ALTER TABLE pharmacy_suppliers ADD COLUMN IF NOT EXISTS practice_id UUID REFERENCES vet_hospitals(id) ON DELETE RESTRICT;
+ALTER TABLE pharmacy_medications ADD COLUMN IF NOT EXISTS practice_id UUID REFERENCES vet_hospitals(id) ON DELETE RESTRICT;
+ALTER TABLE hospital_pharmacies ALTER COLUMN network_id DROP NOT NULL;
+ALTER TABLE pharmacy_suppliers ALTER COLUMN network_id DROP NOT NULL;
+ALTER TABLE pharmacy_medications ALTER COLUMN network_id DROP NOT NULL;
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'hospital_pharmacies_one_owner_ck') THEN
+    ALTER TABLE hospital_pharmacies ADD CONSTRAINT hospital_pharmacies_one_owner_ck CHECK (num_nonnulls(network_id, practice_id) = 1);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'pharmacy_suppliers_one_owner_ck') THEN
+    ALTER TABLE pharmacy_suppliers ADD CONSTRAINT pharmacy_suppliers_one_owner_ck CHECK (num_nonnulls(network_id, practice_id) = 1);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'pharmacy_medications_one_owner_ck') THEN
+    ALTER TABLE pharmacy_medications ADD CONSTRAINT pharmacy_medications_one_owner_ck CHECK (num_nonnulls(network_id, practice_id) = 1);
+  END IF;
+END $$;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_hospital_pharmacies_practice ON hospital_pharmacies (practice_id) WHERE practice_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_pharmacy_medications_practice_name ON pharmacy_medications (practice_id, lower(name), lower(COALESCE(strength, ''))) WHERE practice_id IS NOT NULL AND is_active = true;
+
+-- half a millilitre is a real dose: amounts may have decimals (whole numbers stay exactly as they were)
+DO $$ DECLARE c RECORD; BEGIN
+  FOR c IN SELECT table_name::text AS t, column_name::text AS col FROM information_schema.columns
+            WHERE table_schema = current_schema() AND data_type = 'integer'
+              AND ((table_name = 'pharmacy_inventory' AND column_name = 'quantity') OR (table_name = 'pharmacy_stock_adjustments' AND column_name = 'adjustment_qty')) LOOP
+    EXECUTE format('ALTER TABLE %I ALTER COLUMN %I TYPE NUMERIC(12,3)', c.t, c.col);
+  END LOOP;
+END $$;
+
+ALTER TABLE pharmacy_medications ADD COLUMN IF NOT EXISTS is_vaccine BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE pharmacy_medications ADD COLUMN IF NOT EXISTS pack_name VARCHAR(50);
+ALTER TABLE pharmacy_medications ADD COLUMN IF NOT EXISTS units_per_pack NUMERIC(10,3) CHECK (units_per_pack > 0);
+ALTER TABLE pharmacy_medications ADD COLUMN IF NOT EXISTS days_after_opening INTEGER CHECK (days_after_opening BETWEEN 1 AND 365);
+ALTER TABLE pharmacy_medications ADD COLUMN IF NOT EXISTS tax_rate NUMERIC(5,2) NOT NULL DEFAULT 0;
+ALTER TABLE pharmacy_inventory ADD COLUMN IF NOT EXISTS opened_on DATE;
+ALTER TABLE pharmacy_inventory ADD COLUMN IF NOT EXISTS discard_on DATE;
+ALTER TABLE pharmacy_stock_adjustments ADD COLUMN IF NOT EXISTS visit_id UUID REFERENCES clinic_visits(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS idx_stock_adjustments_visit ON pharmacy_stock_adjustments (visit_id) WHERE visit_id IS NOT NULL;
+ALTER TABLE clinic_visit_lines ADD COLUMN IF NOT EXISTS medication_id UUID REFERENCES pharmacy_medications(id) ON DELETE SET NULL;
+
+-- the vaccination record says when its batch expires (VPR-088, 135)
+ALTER TABLE vaccination_records ADD COLUMN IF NOT EXISTS batch_expiry DATE;
+
+-- ===== migration 125_antimicrobials.sql =====
+-- 125: antibiotic classes (VPR-072). The one list an admin keeps (Master Data > Antibiotics); a prescription line is matched to it by name,
+-- so a clinic can see its antibiotic use per month and a vet is warned before giving a highest-priority one to an animal kept for milk, meat or eggs.
+-- Highest priority follows the WHO list of medically important antimicrobials for people; a vet must check the starting list (ledger VPR-072).
+CREATE TABLE IF NOT EXISTS antimicrobials (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  name VARCHAR(120) NOT NULL,
+  other_names TEXT[] NOT NULL DEFAULT '{}',
+  drug_class VARCHAR(80) NOT NULL,
+  highest_priority BOOLEAN NOT NULL DEFAULT false,
+  is_active BOOLEAN NOT NULL DEFAULT true,
+  updated_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_antimicrobials_name ON antimicrobials (lower(name));
+INSERT INTO antimicrobials (name, other_names, drug_class, highest_priority) VALUES
+  ('Enrofloxacin', '{}', 'Fluoroquinolone', true),
+  ('Ciprofloxacin', '{}', 'Fluoroquinolone', true),
+  ('Marbofloxacin', '{}', 'Fluoroquinolone', true),
+  ('Norfloxacin', '{}', 'Fluoroquinolone', true),
+  ('Ofloxacin', '{}', 'Fluoroquinolone', true),
+  ('Levofloxacin', '{}', 'Fluoroquinolone', true),
+  ('Ceftriaxone', '{}', 'Cephalosporin, 3rd generation', true),
+  ('Ceftiofur', '{}', 'Cephalosporin, 3rd generation', true),
+  ('Cefoperazone', '{}', 'Cephalosporin, 3rd generation', true),
+  ('Cefotaxime', '{}', 'Cephalosporin, 3rd generation', true),
+  ('Cefpodoxime', '{}', 'Cephalosporin, 3rd generation', true),
+  ('Cefovecin', '{}', 'Cephalosporin, 3rd generation', true),
+  ('Cefquinome', '{}', 'Cephalosporin, 4th generation', true),
+  ('Cefalexin', '{"cephalexin"}', 'Cephalosporin, 1st generation', false),
+  ('Cefadroxil', '{}', 'Cephalosporin, 1st generation', false),
+  ('Tylosin', '{}', 'Macrolide', true),
+  ('Tilmicosin', '{}', 'Macrolide', true),
+  ('Tulathromycin', '{}', 'Macrolide', true),
+  ('Erythromycin', '{}', 'Macrolide', true),
+  ('Azithromycin', '{}', 'Macrolide', true),
+  ('Colistin', '{"polymyxin e"}', 'Polymyxin', true),
+  ('Amoxicillin', '{"amoxycillin","amoxyclav","co-amoxiclav"}', 'Penicillin', false),
+  ('Ampicillin', '{}', 'Penicillin', false),
+  ('Benzylpenicillin', '{"penicillin","procaine penicillin","benzathine penicillin"}', 'Penicillin', false),
+  ('Cloxacillin', '{}', 'Penicillin', false),
+  ('Oxytetracycline', '{}', 'Tetracycline', false),
+  ('Doxycycline', '{}', 'Tetracycline', false),
+  ('Chlortetracycline', '{}', 'Tetracycline', false),
+  ('Gentamicin', '{"gentamycin"}', 'Aminoglycoside', false),
+  ('Streptomycin', '{"dihydrostreptomycin"}', 'Aminoglycoside', false),
+  ('Amikacin', '{}', 'Aminoglycoside', false),
+  ('Neomycin', '{}', 'Aminoglycoside', false),
+  ('Sulfadimidine', '{"sulphadimidine"}', 'Sulfonamide', false),
+  ('Sulfamethoxazole', '{"cotrimoxazole","co-trimoxazole","trimethoprim"}', 'Sulfonamide with trimethoprim', false),
+  ('Metronidazole', '{}', 'Nitroimidazole', false),
+  ('Florfenicol', '{}', 'Amphenicol', false),
+  ('Lincomycin', '{}', 'Lincosamide', false),
+  ('Clindamycin', '{}', 'Lincosamide', false),
+  ('Tiamulin', '{}', 'Pleuromutilin', false)
+ON CONFLICT DO NOTHING;
+
+-- ===== migration 126_animal_tags_and_merge.sql =====
+-- 126: a Pashu Aadhaar ear tag (12 digits) and an ISO microchip (15 digits) are kept digits-only, however they were typed
+-- (VPR-054). Every screen shows them grouped (4-4-4, 3-4-4-4); every search compares digits. Other tags, such as a farm's
+-- own "KA-01-123", are kept exactly as written. One trigger covers every path that writes an animal.
+CREATE OR REPLACE FUNCTION animals_tag_digits() RETURNS trigger AS $$
+BEGIN
+  IF NEW.ear_tag_id IS NOT NULL AND regexp_replace(NEW.ear_tag_id, '[\s-]', '', 'g') ~ '^\d{12}$' THEN
+    NEW.ear_tag_id := regexp_replace(NEW.ear_tag_id, '[\s-]', '', 'g');
+  END IF;
+  IF NEW.microchip_id IS NOT NULL AND regexp_replace(NEW.microchip_id, '[\s-]', '', 'g') ~ '^\d{15}$' THEN
+    NEW.microchip_id := regexp_replace(NEW.microchip_id, '[\s-]', '', 'g');
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_animals_tag_digits ON animals;
+CREATE TRIGGER trg_animals_tag_digits BEFORE INSERT OR UPDATE OF ear_tag_id, microchip_id ON animals
+  FOR EACH ROW EXECUTE FUNCTION animals_tag_digits();
+
+UPDATE animals SET ear_tag_id = regexp_replace(ear_tag_id, '[\s-]', '', 'g')
+ WHERE ear_tag_id ~ '[\s-]' AND regexp_replace(ear_tag_id, '[\s-]', '', 'g') ~ '^\d{12}$';
+UPDATE animals SET microchip_id = regexp_replace(microchip_id, '[\s-]', '', 'g')
+ WHERE microchip_id ~ '[\s-]' AND regexp_replace(microchip_id, '[\s-]', '', 'g') ~ '^\d{15}$';
+
+-- VPR-049: two records of one animal become one. The record that is folded in is kept (switched off) and says which
+-- animal it became, so a link from a printed card or an old message still finds the animal.
+ALTER TABLE animals ADD COLUMN IF NOT EXISTS merged_into UUID REFERENCES animals(id) ON DELETE SET NULL;
+ALTER TABLE animals ADD COLUMN IF NOT EXISTS merged_at TIMESTAMP;
+-- "These are not the same animal": the owner said so once, the suggestion does not come back
+CREATE TABLE IF NOT EXISTS animal_merge_dismissed (
+  owner_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  first_id UUID NOT NULL REFERENCES animals(id) ON DELETE CASCADE,
+  second_id UUID NOT NULL REFERENCES animals(id) ON DELETE CASCADE,
+  created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (first_id, second_id),
+  CHECK (first_id < second_id)
+);

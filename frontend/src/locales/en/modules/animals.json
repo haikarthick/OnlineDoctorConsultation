@@ -231,6 +231,22 @@
       "consents_other": "Shared by you with {{count}} others (see Data consent).",
       "records": "Clinics that keep the records they wrote:",
       "failed": "We could not show this right now. Please try again."
+    },
+    "merge": {
+      "title": "These may be the same animal",
+      "why": {
+        "tag": "Both have the same ear tag.",
+        "chip": "Both have the same microchip.",
+        "name": "Same kind of animal with the same name."
+      },
+      "same": "Same animal",
+      "notSame": "Two different animals",
+      "keepWhich": "Which record to keep",
+      "explain": "Every visit, vaccination, prescription and farm entry of both will be on the one you keep. Its name and ID stay; empty details are filled from the other. The other record is switched off.",
+      "confirm": "Put them together",
+      "done": "Done: the two records are now one animal.",
+      "dismissed": "Noted: they stay two animals and you will not be asked again.",
+      "failed": "The two records could not be put together. Nothing was changed. Try again, or ask support."
     }
   },
   "animalGroups": {

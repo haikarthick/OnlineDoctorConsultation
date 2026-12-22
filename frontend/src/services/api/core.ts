@@ -1,4 +1,4 @@
-import { activeToken, accessToken, announceRefusal, closeAccess } from '../../utils/accessSession'
+import { activeToken, accessToken, announceRefusal, backToAdmin, isLeaving, startLeaving } from '../../utils/accessSession'
 import axios, { AxiosInstance, AxiosError, InternalAxiosRequestConfig, AxiosResponse } from 'axios'
 import { rememberSessionEnded } from '../../utils/returnPath'
 
@@ -55,10 +55,9 @@ sharedClient.interceptors.response.use(
     const originalConfig = error.config as InternalAxiosRequestConfig & { _authRetry?: boolean; _csrfRetry?: boolean }
 
     // On 401, try to refresh the token before logging out
-    if (error.response?.status === 401 && originalConfig && !originalConfig._authRetry && accessToken()) {
-      // an admin access session ended or timed out: back to the admin's own screen, never a sign-out of the admin
-      closeAccess()
-      window.location.assign('/admin/users')
+    if (error.response?.status === 401 && originalConfig && !originalConfig._authRetry && (accessToken() || isLeaving())) {
+      // an admin access session ended or timed out: back to the admin's own screen, never a sign-out of the admin (once, however many reads come back refused)
+      if (startLeaving()) backToAdmin()
       return Promise.reject(error)
     }
     if (error.response?.status === 401 && originalConfig && !originalConfig._authRetry) {

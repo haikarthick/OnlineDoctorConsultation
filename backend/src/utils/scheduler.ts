@@ -291,6 +291,12 @@ async function runFarmDueReminders(): Promise<void> {
 
 async function runPharmacyStockAlerts(): Promise<void> {
   try {
+    const clinics = await (await import('../services/ClinicStockService')).default.tellOwners();
+    if (clinics > 0) logger.info(`[Clinic stock] Told ${clinics} clinic owner(s) about their shelf`);
+  } catch (err: any) {
+    logger.warn('Clinic stock note failed', { error: err.message });
+  }
+  try {
     const pharmaciesRes = await database.query(
       `WITH stock_per_med AS (
          SELECT pi.pharmacy_id, pi.med_id, SUM(pi.quantity) AS total_qty, pm.min_stock_level

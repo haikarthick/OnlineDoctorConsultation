@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import ReportableDiseaseService from '../services/ReportableDiseaseService';
 import MedicineRuleService from '../services/MedicineRuleService';
+import AntimicrobialService from '../services/AntimicrobialService';
 import PracticeRecordsService from '../services/PracticeRecordsService';
 import logger from '../utils/logger';
 import PracticeService from '../services/PracticeService';
@@ -29,11 +30,11 @@ import {
   createMasterAnimalClassSchema, updateMasterAnimalClassSchema,
   createMasterMarketplaceCategorySchema, updateMasterMarketplaceCategorySchema,
   createMasterMarketplaceConditionSchema, updateMasterMarketplaceConditionSchema,
-  createMasterDistrictSchema, updateMasterPlaceSchema, createMedicineRuleSchema, updateMedicineRuleSchema, createReportableDiseaseSchema, updateReportableDiseaseSchema,
+  createMasterDistrictSchema, updateMasterPlaceSchema, createMedicineRuleSchema, updateMedicineRuleSchema, createAntimicrobialSchema, updateAntimicrobialSchema, createReportableDiseaseSchema, updateReportableDiseaseSchema,
 } from '../middleware/validation';
 import PlacesService from '../services/farm/PlacesService';
 import { businessToday } from '../utils/businessDate';
-import { requireStandaloneDesk } from '../middleware/clinicDesk';
+import { requireClinicDoctor, requireStandaloneDesk } from '../middleware/clinicDesk';
 import ClinicDayService from '../services/ClinicDayService';
 import DeskLookupService from '../services/DeskLookupService';
 import VetHospitalService from '../services/VetHospitalService';
@@ -195,6 +196,26 @@ router.post('/admin/master-data/medicine-rules', authMiddleware, roleMiddleware(
 }));
 router.put('/admin/master-data/medicine-rules/:id', authMiddleware, roleMiddleware(['admin']), validateBody(updateMedicineRuleSchema), asyncHandler(async (req: Request, res: Response) => {
   res.json({ success: true, data: await MedicineRuleService.update(req.params.id, req.body, (req as AuthRequest).userId!) });
+}));
+
+// ─── Antibiotic classes (VPR-072): every signed-in vet reads the list to see the class of what they prescribe; the admin keeps it ───
+router.get('/antimicrobials', authMiddleware, roleMiddleware(['veterinarian', 'admin']), asyncHandler(async (_req: Request, res: Response) => {
+  res.json({ success: true, data: (await AntimicrobialService.list()).filter(a => a.isActive) });
+}));
+router.get('/animals/:animalId/antibiotics', authMiddleware, requireAnimal('params:animalId'), asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await AntimicrobialService.animalYear(req.params.animalId) });
+}));
+router.get('/hospitals/:hospitalId/antibiotic-use', authMiddleware, requireStandaloneDesk, requireClinicDoctor, asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await AntimicrobialService.clinicMonth(req.params.hospitalId, String(req.query.month || '')) });
+}));
+router.get('/admin/master-data/antimicrobials', authMiddleware, roleMiddleware(['admin']), asyncHandler(async (_req: Request, res: Response) => {
+  res.json({ success: true, data: await AntimicrobialService.list() });
+}));
+router.post('/admin/master-data/antimicrobials', authMiddleware, roleMiddleware(['admin']), validateBody(createAntimicrobialSchema), asyncHandler(async (req: Request, res: Response) => {
+  res.status(201).json({ success: true, data: await AntimicrobialService.create(req.body, (req as AuthRequest).userId!) });
+}));
+router.put('/admin/master-data/antimicrobials/:id', authMiddleware, roleMiddleware(['admin']), validateBody(updateAntimicrobialSchema), asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await AntimicrobialService.update(req.params.id, req.body, (req as AuthRequest).userId!) });
 }));
 
 // ─── Admin: diseases that must be reported (VPR-134) ───
@@ -649,6 +670,10 @@ const requirePracticeRecords = asyncHandler(async (req: Request, res: Response, 
 router.get('/hospitals/:hospitalId/past-patients', authMiddleware, requirePracticeRecords, asyncHandler(async (req: Request, res: Response) => {
   const data = await PracticeRecordsService.patients(req.params.hospitalId, String(req.query.q || '').slice(0, 100), Number(req.query.page) || 1, (req as AuthRequest).userId!, Number(req.query.quietMonths) || 0);
   res.json({ success: true, data });
+}));
+
+router.get('/hospitals/:hospitalId/past-patients/export', authMiddleware, requirePracticeRecords, asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await PracticeRecordsService.exportPatients(req.params.hospitalId, (req as AuthRequest).userId!) });
 }));
 
 router.get('/hospitals/:hospitalId/past-patients/:animalId/records', authMiddleware, requirePracticeRecords, asyncHandler(async (req: Request, res: Response) => {

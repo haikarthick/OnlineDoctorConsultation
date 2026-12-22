@@ -9,11 +9,12 @@ import './MasterDataManagement.css'
 import FarmMasterDataTabs from './masterData/FarmMasterDataTabs'
 import PlacesTab from './masterData/PlacesTab'
 import MedicineRulesTab from './masterData/MedicineRulesTab'
+import AntimicrobialsTab from './masterData/AntimicrobialsTab'
 import ReportableDiseasesTab from './masterData/ReportableDiseasesTab'
 import { BIRTH_EVENT_TERMS, FARM_SEGMENTS, LOCALE_LABEL_FIELDS, LocaleLabelCols, WATER_TYPES } from './masterData/farmMasterShared'
 
 import { userMessage } from '../../utils/userMessage'
-type TabKey = 'species' | 'breeds' | 'classes' | 'groupTypes' | 'recordTypes' | 'categories' | 'conditions' | 'places' | 'medicines' | 'diseases'
+type TabKey = 'species' | 'breeds' | 'classes' | 'groupTypes' | 'recordTypes' | 'categories' | 'conditions' | 'places' | 'medicines' | 'antibiotics' | 'diseases'
 
 interface SpeciesRow {
   id: string; code: string; label: string; labelKey: string | null;
@@ -253,13 +254,14 @@ const MasterDataManagement: React.FC = () => {
     { key: 'conditions', label: t('masterData.tabs.conditions', 'Marketplace Conditions'), icon: '🏷️' },
     { key: 'places', label: t('places.admin.tab'), icon: '📍' },
     { key: 'medicines', label: 'Medicines', icon: '💊' },
+    { key: 'antibiotics', label: 'Antibiotics', icon: '🧫' },
     { key: 'diseases', label: 'Reportable diseases', icon: '📣' },
   ]
 
   const needsSpeciesScope = tab === 'breeds' || tab === 'classes'
   const isFarmTab = tab === 'groupTypes' || tab === 'recordTypes'
   /** Tabs that load and show their own rows (not the shared table below). */
-  const ownTab = isFarmTab || tab === 'places' || tab === 'medicines' || tab === 'diseases'
+  const ownTab = isFarmTab || tab === 'places' || tab === 'medicines' || tab === 'antibiotics' || tab === 'diseases'
 
   return (
     <div className="module-page master-data-page">
@@ -298,6 +300,7 @@ const MasterDataManagement: React.FC = () => {
 
       {tab === 'places' && <PlacesTab onError={setError} onSuccess={setSuccess} clearMessages={clearMessages} />}
       {tab === 'medicines' && <MedicineRulesTab onError={setError} onSuccess={setSuccess} clearMessages={clearMessages} />}
+      {tab === 'antibiotics' && <AntimicrobialsTab onError={setError} onSuccess={setSuccess} clearMessages={clearMessages} />}
       {tab === 'diseases' && <ReportableDiseasesTab onError={setError} onSuccess={setSuccess} clearMessages={clearMessages} />}
 
       {!ownTab && (

@@ -15,6 +15,8 @@ import '../../styles/modules.css'
 
 import { userMessage } from '../../utils/userMessage'
 import { businessToday } from '../../utils/businessDate'
+import AntibioticHistory from '../../components/prescription/AntibioticHistory'
+import { latestWeight, type WeightFact } from '../../utils/weightDose'
 interface PrescriptionWriterProps {
   consultationId?: string
   onNavigate: (path: string) => void
@@ -90,6 +92,15 @@ const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({ consultationId,
     return () => { cancelled = true }
   }, [urlGroupId])
   const summaryAnimalId = selectedAnimalId || urlAnimalId || consultationAnimalId
+  useEffect(() => {
+    let live = true
+    setWeight(null)
+    if (!summaryAnimalId) return
+    apiService.listWeightHistory(summaryAnimalId, { limit: 5 })
+      .then((r: any) => { if (live) setWeight(latestWeight(Array.isArray(r?.data) ? r.data : [])) })
+      .catch(() => { /* no weight: the dose-by-weight helper stays hidden, the line is typed as before */ })
+    return () => { live = false }
+  }, [summaryAnimalId])
   useEffect(() => {
     if (!needsSubject || !consultationOwnerId) return
     let cancelled = false
@@ -173,6 +184,8 @@ const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({ consultationId,
 
   // The vet's OWN recent medicines (with the label days they typed) fill a line in one tap; the platform lists no medicine.
   const [recentLines, setRecentLines] = useState<RecentLine[]>([])
+  // VPR-074: the latest weight from the one weight history, for a dose by weight
+  const [weight, setWeight] = useState<WeightFact | null>(null)
   useEffect(() => {
     if (!isVet && !isAdmin) return
     apiService.myRecentPrescriptionLines().then((res: any) => setRecentLines(res?.data || [])).catch(() => setRecentLines([]))
@@ -492,7 +505,8 @@ const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({ consultationId,
                   )}
                 </FormField>
 
-                <PrescriptionLineForm foodProducing={foodProducing} recent={recentLines} onAdd={line => setMedications(m => [...m, line as Medication])} />
+                {summaryAnimalId && <AntibioticHistory animalId={summaryAnimalId} />}
+                <PrescriptionLineForm foodProducing={foodProducing} recent={recentLines} weight={weight} onAdd={line => setMedications(m => [...m, line as Medication])} />
               </div>
             </div>
           </div>

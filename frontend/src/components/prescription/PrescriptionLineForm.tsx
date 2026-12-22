@@ -2,6 +2,9 @@ import React, { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChipSelect } from '../mobile/ChipSelect'
 import { isUnusualCourse, type PrescriptionLine } from '../../utils/withdrawal'
+import { classifyMedicine, useAntimicrobials } from '../../utils/antimicrobial'
+import type { WeightFact } from '../../utils/weightDose'
+import WeightDoseHelper from './WeightDoseHelper'
 
 export interface RecentLine {
   name: string; kind: string; dosage: string; frequency: string
@@ -16,6 +19,8 @@ interface Props {
   /** A line to start from, e.g. one from the consultation link. */
   start?: Partial<PrescriptionLine> | null
   onAdd: (line: PrescriptionLine) => void
+  /** The animal's latest weight, for working out a dose by weight (VPR-074); absent for a herd or an animal never weighed. */
+  weight?: WeightFact | null
 }
 
 const KINDS = ['medicine', 'medicated_feed', 'diet', 'supplement'] as const
@@ -27,7 +32,7 @@ const num = (v: string): number | undefined => (v.trim() === '' || !/^\d+$/.test
  * dose: the vet types the product and, for a food-producing animal, the label's treatment days and withdrawal days (or
  * "none"). Their own recent medicines fill the form in one tap, label days included.
  */
-export const PrescriptionLineForm: React.FC<Props> = ({ foodProducing, recent, start, onAdd }) => {
+export const PrescriptionLineForm: React.FC<Props> = ({ foodProducing, recent, start, onAdd, weight }) => {
   const { t } = useTranslation()
   const [line, setLine] = useState<PrescriptionLine>(() => ({ ...empty(), ...(start || {}) }))
   const [days, setDays] = useState(start?.treatmentDays ? String(start.treatmentDays) : '')
@@ -41,6 +46,7 @@ export const PrescriptionLineForm: React.FC<Props> = ({ foodProducing, recent, s
   const kind = line.kind || 'medicine'
   const needsLabel = foodProducing && (kind === 'medicine' || kind === 'medicated_feed')
   const names = useMemo(() => recent.map(r => r.name), [recent])
+  const antibiotic = classifyMedicine(line.name, useAntimicrobials())
 
   const fillFrom = (r: RecentLine) => {
     setLine(l => ({ ...l, name: r.name, kind: (r.kind as PrescriptionLine['kind']) || 'medicine', dosage: r.dosage, frequency: r.frequency }))
@@ -105,6 +111,7 @@ export const PrescriptionLineForm: React.FC<Props> = ({ foodProducing, recent, s
         <input className="form-input" placeholder={t('prescriptionWriter.dosage')} value={line.dosage} onChange={e => setLine(l => ({ ...l, dosage: e.target.value }))} />
         <input className="form-input" placeholder={t('prescriptionWriter.frequency')} value={line.frequency} onChange={e => setLine(l => ({ ...l, frequency: e.target.value }))} />
       </div>
+      {kind === 'medicine' && <WeightDoseHelper weight={weight || null} onUse={d => setLine(l => ({ ...l, dosage: d }))} />}
       <div className="wd-two">
         <label className="wd-field">
           <span>{t('withdrawal.treatmentDays')}</span>
@@ -112,6 +119,11 @@ export const PrescriptionLineForm: React.FC<Props> = ({ foodProducing, recent, s
         </label>
         <input className="form-input" placeholder={t('prescriptionWriter.instructions')} value={line.instructions || ''} onChange={e => setLine(l => ({ ...l, instructions: e.target.value }))} />
       </div>
+      {antibiotic && (
+        <p className={antibiotic.highestPriority && foodProducing ? 'wd-error' : 'wd-hint'} role="note">
+          {t(antibiotic.highestPriority && foodProducing ? 'prescriptionWriter.antibioticHighFood' : antibiotic.highestPriority ? 'prescriptionWriter.antibioticHigh' : 'prescriptionWriter.antibioticClass', { name: antibiotic.name, drugClass: antibiotic.drugClass })}
+        </p>
+      )}
       {needsLabel && (
         <fieldset className="wd-label-box">
           <legend>{t('withdrawal.fromLabel')}</legend>

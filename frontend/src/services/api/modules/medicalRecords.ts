@@ -251,6 +251,17 @@ export const medicalRecordsApi = {
     return response.data
   },
 
+  // ─── One animal, two records (VPR-049) ─────────────────────
+  async getMergeSuggestions() {
+    return (await sharedClient.get('/animal-merge/suggestions')).data?.data || []
+  },
+  async mergeAnimals(keepId: string, otherId: string) {
+    return (await sharedClient.post(`/animals/${keepId}/merge`, { otherId })).data
+  },
+  async dismissMerge(animalId: string, otherId: string) {
+    return (await sharedClient.post(`/animals/${animalId}/merge/dismiss`, { otherId })).data
+  },
+
   // ─── Weight History ───────────────────────────────────────
   async addWeight(data: { animalId: string; weight: number; unit?: string; notes?: string }) {
     const response = await sharedClient.post('/weight-history', data)

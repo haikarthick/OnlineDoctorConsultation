@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import ClinicPlansSummary from '../../components/admin/ClinicPlansSummary'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '../../context/AuthContext'
 import apiService from '../../services/api'
@@ -164,6 +165,9 @@ setError(userMessage(err))
           <div className="stat-label">{t('adminDashboard.pendingPayments')}</div>
         </div>
       </div>
+
+      {/* Clinics outside a network: plans, trials, WhatsApp (VPR-160) */}
+      <ClinicPlansSummary onNavigate={onNavigate} />
 
       {/* Pending Actions */}
       {(stats.pendingUserApprovals ?? 0) > 0 && (

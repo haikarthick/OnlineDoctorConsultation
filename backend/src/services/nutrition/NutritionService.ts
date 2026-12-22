@@ -1112,7 +1112,8 @@ class NutritionService {
     const where = [`a.is_active = true`, `(${scope.join(' OR ')})`];
     if (params.search) {
       values.push(`%${animalIdTerm(String(params.search).trim().slice(0, 60))}%`);
-      where.push(`(a.name ILIKE $${values.length} OR a.unique_id ILIKE $${values.length} OR a.ear_tag_id ILIKE $${values.length})`);
+      // a tag typed with or without spaces or dashes finds the same animal (VPR-054)
+      where.push(`(a.name ILIKE $${values.length} OR a.unique_id ILIKE $${values.length} OR a.ear_tag_id ILIKE $${values.length} OR regexp_replace(COALESCE(a.ear_tag_id, ''), '[\\s-]', '', 'g') ILIKE regexp_replace($${values.length}, '[\\s-]', '', 'g'))`);
     }
     // A herd of thousands is narrowed by design, not scrolled: what needs attention, what has no plan yet.
     if (params.filter === 'attention') {

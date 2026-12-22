@@ -29,6 +29,28 @@ export function closeAccess(): void {
   try { sessionStorage.removeItem(TOKEN); sessionStorage.removeItem(INFO) } catch { /* nothing to clear */ }
 }
 
+let leaving = false
+/**
+ * Leave the access tab ONCE. Ending a session makes the reads still on their way come back refused; each used to send the admin back
+ * again, and the second trip cut off the first (End now sometimes never reached the Users screen). Returns false when already leaving.
+ */
+export function startLeaving(): boolean {
+  if (leaving) return false
+  leaving = true
+  return true
+}
+
+/** True from the moment the tab starts leaving: the token is already gone, so a refused read landing then must not take the ordinary signed-out path. */
+export function isLeaving(): boolean {
+  return leaving
+}
+
+/** Back to the admin's own Users screen, with this tab's access token gone. */
+export function backToAdmin(): void {
+  closeAccess()
+  window.location.assign('/admin/users')
+}
+
 /** The token every request carries: the access token in an access tab, else the person's own sign-in. */
 export function activeToken(): string | null {
   return accessToken() || localStorage.getItem('authToken')

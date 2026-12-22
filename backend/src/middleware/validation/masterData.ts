@@ -186,6 +186,9 @@ const medicineRule = {
 };
 export const createMedicineRuleSchema = Joi.object({ name: Joi.string().trim().min(2).max(120).required(), ...medicineRule });
 export const updateMedicineRuleSchema = Joi.object({ ...medicineRule, isActive: Joi.boolean().required() });
+const antimicrobial = { otherNames: medicineRule.otherNames, drugClass: Joi.string().trim().min(2).max(80).required(), highestPriority: Joi.boolean().required() };
+export const createAntimicrobialSchema = Joi.object({ name: Joi.string().trim().min(2).max(120).required(), ...antimicrobial });
+export const updateAntimicrobialSchema = Joi.object({ ...antimicrobial, isActive: Joi.boolean().required() });
 const reportableDisease = { otherNames: medicineRule.otherNames, spreadsToPeople: Joi.boolean().required() };
 export const createReportableDiseaseSchema = Joi.object({ name: Joi.string().trim().min(2).max(120).required(), ...reportableDisease });
 export const updateReportableDiseaseSchema = Joi.object({ ...reportableDisease, isActive: Joi.boolean().required() });

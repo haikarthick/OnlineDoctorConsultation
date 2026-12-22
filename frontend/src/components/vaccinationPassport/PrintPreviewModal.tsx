@@ -31,6 +31,8 @@ export function PrintPreviewModal({ printHtml, onClose, t }: PrintPreviewModalPr
           id="vp-print-iframe"
           className="vp-print-iframe"
           srcDoc={printHtml}
+          // no scripts in the printed page; same origin only so the Print button can reach it
+          sandbox="allow-same-origin allow-modals"
           title="Vaccination Passport"
         />
       </div>

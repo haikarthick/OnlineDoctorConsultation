@@ -1,0 +1,10 @@
+{
+  "farmAntibiotics": {
+    "summary_one": "Antibiotics on this farm in the last 12 months: {{count}} prescription, {{highest}} of the kind that matters most for people",
+    "summary_other": "Antibiotics on this farm in the last 12 months: {{count}} prescriptions, {{highest}} of the kind that matters most for people",
+    "times_one": "{{count}} time",
+    "times_other": "{{count}} times",
+    "highestTitle": "Most important for people (*): ask your vet if another medicine would do next time",
+    "why": "From what your vets prescribed. Fewer antibiotics keep them working for your animals and your family."
+  }
+}

@@ -7,7 +7,8 @@ import { useSettings } from '../../context/SettingsContext'
 import { BottomSheet } from '../mobile/BottomSheet'
 import AnimalSearchPicker from '../AnimalSearchPicker'
 import type { HospitalService } from '../../types'
-import { PAY_MODES, TAX_RATES, draftTotal, type DraftLine, type Receipt } from './visitTypes'
+import { PAY_MODES, TAX_RATES, draftTotal, shelfLabel, type DraftLine, type Receipt } from './visitTypes'
+import type { StockItem } from '../clinicStock/stockTypes'
 import './clinicVisits.css'
 
 export interface ReceiptFor { id: string; name?: string; species?: string; breed?: string; owner_first_name?: string; owner_last_name?: string; owner_phone?: string; queueEntryId?: string; bookingId?: string }
@@ -21,6 +22,8 @@ const ReceiptForm: React.FC<Props> = ({ hospitalId, registered, subject, onClose
   const { formatCurrency } = useSettings()
   const [animal, setAnimal] = useState<ReceiptFor | null>(subject)
   const [services, setServices] = useState<HospitalService[]>([])
+  const [shelf, setShelf] = useState<StockItem[]>([])
+  const [prescribed, setPrescribed] = useState<StockItem[]>([])
   const [lines, setLines] = useState<DraftLine[]>([emptyLine()])
   const [discount, setDiscount] = useState('')
   const [paid, setPaid] = useState<string | null>(null)
@@ -36,8 +39,20 @@ const ReceiptForm: React.FC<Props> = ({ hospitalId, registered, subject, onClose
 
   // the clinic's own price list only saves typing; without it every line can still be typed
   useEffect(() => { vetHospitalApi.listServices(hospitalId).then(s => setServices((s || []).filter(x => x.isAvailable !== false))).catch(() => setServices([])) }, [hospitalId])
+  // the shelf only saves typing too: a clinic on Free, or with nothing on the shelf, types the line as before
+  useEffect(() => { apiService.getClinicStock(hospitalId).then(r => setShelf(r.data?.canChange ? (r.data.items || []).filter((i: StockItem) => i.left > 0) : [])).catch(() => setShelf([])) }, [hospitalId])
+  useEffect(() => {
+    if (!animal?.id || !shelf.length) { setPrescribed([]); return }
+    apiService.getClinicStockForAnimal(hospitalId, animal.id).then(r => setPrescribed(r.data || [])).catch(() => setPrescribed([]))
+  }, [hospitalId, animal?.id, shelf.length])
 
   const set = (i: number, patch: Partial<DraftLine>) => setLines(p => p.map((l, k) => (k === i ? { ...l, ...patch } : l)))
+  const fromShelf = (it: StockItem): DraftLine => ({ kind: 'medicine', description: shelfLabel(it), quantity: '1', unitPrice: it.price ? String(it.price) : '', taxRate: String(it.taxRate || 0), itemId: it.id })
+  const describe = (i: number, text: string) => {
+    const it = shelf.find(s => shelfLabel(s).toLowerCase() === text.trim().toLowerCase())
+    set(i, it ? { ...fromShelf(it), quantity: lines[i].quantity || '1' } : { description: text, itemId: undefined })
+  }
+  const addShelf = (it: StockItem) => setLines(p => (p.length === 1 && !p[0].description.trim() ? [fromShelf(it)] : [...p, fromShelf(it)]))
   const addService = (s: HospitalService) => setLines(p => {
     const line: DraftLine = { ...emptyLine(), description: s.serviceName, unitPrice: s.priceMin ? String(Number(s.priceMin)) : '' }
     return p.length === 1 && !p[0].description.trim() ? [line] : [...p, line]
@@ -68,11 +83,18 @@ const ReceiptForm: React.FC<Props> = ({ hospitalId, registered, subject, onClose
             {services.slice(0, 12).map(s => <button key={s.id} type="button" className="cv-chip" onClick={() => addService(s)}>+ {s.serviceName}</button>)}
           </div>
         )}
+        {prescribed.length > 0 && (
+          <div className="cv-chips" role="group" aria-label={t('clinicStock.prescribedToday')}>
+            {prescribed.filter(it => !lines.some(l => l.itemId === it.id)).map(it => <button key={it.id} type="button" className="cv-chip" onClick={() => addShelf(it)}>+ {shelfLabel(it)}</button>)}
+          </div>
+        )}
+        {shelf.length > 0 && <datalist id="cv-shelf">{shelf.map(it => <option key={it.id} value={shelfLabel(it)} />)}</datalist>}
         {lines.map((l, i) => (
           <div key={i} className="cv-line">
             <div className="record-sheet-field">
               <label htmlFor={`cv-d${i}`}>{t('clinicVisits.item')} {i + 1}</label>
-              <input id={`cv-d${i}`} value={l.description} maxLength={200} placeholder={t('clinicVisits.itemExample')} onChange={e => set(i, { description: e.target.value })} />
+              <input id={`cv-d${i}`} value={l.description} maxLength={200} placeholder={t('clinicVisits.itemExample')} list={shelf.length ? 'cv-shelf' : undefined} onChange={e => describe(i, e.target.value)} />
+              {l.itemId && (() => { const it = shelf.find(s => s.id === l.itemId); return it ? <small className="record-sheet-hint">{t('clinicStock.fromShelf')}: {t('clinicStock.leftOnShelf', { count: it.left, unit: t(`clinicStock.units.${it.unit}`) })}</small> : null })()}
             </div>
             <div className="cv-pair">
               <div className="record-sheet-field"><label htmlFor={`cv-q${i}`}>{t('clinicVisits.quantity')}</label><input id={`cv-q${i}`} type="number" inputMode="decimal" min="0" step="any" value={l.quantity} onChange={e => set(i, { quantity: e.target.value })} /></div>

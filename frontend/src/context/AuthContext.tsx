@@ -3,7 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom'
 import { returnPathFrom, takeReturnTo } from '../utils/returnPath'
 import { UserFacingError } from '../utils/userMessage'
 import { User, AuthContextType, RegisterData, UserRole } from '../types'
-import { accessToken, accessInfo, closeAccess } from '../utils/accessSession'
+import { accessToken, accessInfo, backToAdmin, startLeaving } from '../utils/accessSession'
 
 const API_BASE = '/api/v1'
 
@@ -158,9 +158,9 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const logout = async () => {
     if (accessToken()) {
       // signing out of an access tab ends the access session only; the admin's own sign-in is untouched
+      if (!startLeaving()) return
       try { await fetch(`${API_BASE}/access/end`, { method: 'POST', headers: headersWithCsrf({ Authorization: `Bearer ${accessToken()}` }), credentials: 'include', body: '{}' }) } catch { /* already over */ }
-      closeAccess()
-      window.location.assign('/admin/users')
+      backToAdmin()
       return
     }
     // Revoke refresh token on server

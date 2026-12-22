@@ -636,6 +636,9 @@
     "appliesTo": "ആർക്ക് നിരോധിച്ചു",
     "audience": "പ്ലാൻ ആർക്കുള്ളതാണ്",
     "trial_days": "സൗജന്യ ട്രയൽ ദിവസങ്ങൾ",
-    "whatsapp_monthly": "മാസത്തെ WhatsApp ഓർമ്മപ്പെടുത്തലുകൾ"
+    "whatsapp_monthly": "മാസത്തെ WhatsApp ഓർമ്മപ്പെടുത്തലുകൾ",
+    "batchExpiry": "ബാച്ചിന്റെ കാലാവധി തീയതി",
+    "drugClass": "വിഭാഗം",
+    "highestPriority": "മനുഷ്യർക്ക് ഏറ്റവും പ്രധാനം"
   }
 }

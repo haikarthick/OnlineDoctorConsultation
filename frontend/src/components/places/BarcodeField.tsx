@@ -22,7 +22,9 @@ export const BarcodeField: React.FC<{
   onCode?: (code: string) => void
   id?: string
   label?: string
-}> = ({ value, onChange, onCode, id = 'bag-code', label }) => {
+  /** Camera only: the screen already has its own field for typing (the desk search). */
+  scanOnly?: boolean
+}> = ({ value, onChange, onCode, id = 'bag-code', label, scanOnly = false }) => {
   const { t } = useTranslation()
   const [scanning, setScanning] = useState(false)
   const [problem, setProblem] = useState('')
@@ -73,9 +75,9 @@ export const BarcodeField: React.FC<{
 
   return (
     <div className="form-group">
-      <label htmlFor={id}>{label || t('barcode.label')}</label>
+      {!scanOnly && <label htmlFor={id}>{label || t('barcode.label')}</label>}
       <div className="fd-scan">
-        <input
+        {!scanOnly && <input
           id={id}
           value={value}
           inputMode="numeric"
@@ -84,16 +86,16 @@ export const BarcodeField: React.FC<{
           onChange={e => onChange(e.target.value)}
           onKeyDown={e => { if (e.key === 'Enter' && value.trim()) { e.preventDefault(); onCode?.(value.trim()) } }}
           onBlur={() => { if (value.trim()) onCode?.(value.trim()) }}
-        />
+        />}
         {canScanBarcodes() && (
           <button type="button" className="btn btn-secondary" onClick={() => { setProblem(''); if (scanning) stop(); else setScanning(true) }}>
-            {scanning ? t('barcode.stopScan') : t('barcode.scan')}
+            {scanning ? t('barcode.stopScan') : scanOnly && label ? label : t('barcode.scan')}
           </button>
         )}
       </div>
       {scanning && <video ref={videoRef} className="fd-video" muted playsInline aria-label={t('barcode.cameraView')} />}
       {problem && <p className="fd-hint" role="status">{problem}</p>}
-      {!canScanBarcodes() && <p className="fd-hint">{t('barcode.typeHint')}</p>}
+      {!canScanBarcodes() && !scanOnly && <p className="fd-hint">{t('barcode.typeHint')}</p>}
     </div>
   )
 }

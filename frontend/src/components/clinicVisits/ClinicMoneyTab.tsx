@@ -12,7 +12,7 @@ import type { Receipt, VisitRow } from './visitTypes'
 import '../clinicDesk/clinicDesk.css'
 import './clinicVisits.css'
 
-interface Day { date: string; visits: VisitRow[]; summary: { visits: number; billed: number; tax: number; stillDue: number; oldDuesPaid: number; taken: number; waiting: number; noShows: number; newFamilies: number; modes: Array<{ mode: string; amount: number }> } }
+interface Day { date: string; visits: VisitRow[]; summary: { visits: number; billed: number; tax: number; stillDue: number; oldDuesPaid: number; taken: number; waiting: number; noShows: number; newFamilies: number; controlledUsed?: number; low?: number; expiringSoon?: number; modes: Array<{ mode: string; amount: number }> } }
 interface Due { ownerId: string; ownerName?: string; phone?: string; due: number; visits: number; since: string; remindedAt?: string | null; oldest: { id: string; receiptNo: number } }
 interface Props { hospitalId: string; registered: boolean; clinical: boolean; subject: ReceiptFor | null; onSubjectDone: () => void }
 const SHOWN = 20
@@ -83,6 +83,9 @@ const ClinicMoneyTab: React.FC<Props> = ({ hospitalId, registered, clinical, sub
             {s.newFamilies > 0 && <div className="cv-sum"><dt>{t('clinicVisits.newFamilies')}</dt><dd>{s.newFamilies}</dd></div>}
             {s.noShows > 0 && <div className="cv-sum"><dt>{t('clinicVisits.noShows')}</dt><dd>{s.noShows}</dd></div>}
             {s.tax > 0 && <div className="cv-sum"><dt>{t('clinicVisits.taxInside')}</dt><dd>{formatCurrency(s.tax)}</dd></div>}
+            {!!s.controlledUsed && <div className="cv-sum"><dt>{t('clinicPapers.registerTab')}</dt><dd>{s.controlledUsed}</dd></div>}
+            {!!s.low && <div className="cv-sum"><dt>{t('clinicStock.filters.low')}</dt><dd>{s.low}</dd></div>}
+            {!!s.expiringSoon && <div className="cv-sum"><dt>{t('clinicStock.filters.soon')}</dt><dd>{s.expiringSoon}</dd></div>}
           </dl>
           <section className="cd-panel">
             {visits.length === 0 ? <p className="cd-note">{t('clinicVisits.noneToday')}</p> : (

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import apiService from '../services/api'
-import { ACCESS_REFUSED, accessInfo, closeAccess } from '../utils/accessSession'
+import { ACCESS_REFUSED, accessInfo, backToAdmin, startLeaving } from '../utils/accessSession'
 import './AccessBanner.css'
 
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -44,9 +44,9 @@ export const AccessBanner: React.FC = () => {
 
   if (!info) return null
   const end = async () => {
+    if (!startLeaving()) return
     try { await apiService.accessEnd() } catch { /* the session may already be over */ }
-    closeAccess()
-    window.location.assign('/admin/users')
+    backToAdmin()
   }
   const expired = left <= 0
   const mins = Math.max(0, Math.floor(left / 60000)); const secs = Math.max(0, Math.floor((left % 60000) / 1000))

@@ -116,6 +116,7 @@ export const createVaccinationSchema = Joi.object({
   vaccineName: shortText().required(),
   vaccineType: shortText(100).optional().allow('', null),
   batchNumber: shortText(100).optional().allow('', null),
+  batchExpiry: Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/).optional().allow('', null),
   manufacturer: shortText().optional().allow('', null),
   dateAdministered: Joi.string().required(),
   nextDueDate: Joi.string().optional().allow('', null),

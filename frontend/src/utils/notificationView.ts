@@ -53,6 +53,7 @@ export function notificationTarget(n: AppNotification): string | null {
   if (kind === 'recheck') return '/book-consultation'
   if (kind === 'clinic_plan') return '/vet-hospitals/manage?tab=plan'
   if (kind === 'clinic_plan_request') return '/admin/network-subscriptions?tab=clinics'
+  if (kind === 'clinic_stock') return '/hospital-workflow?tab=stock'
   if ((kind === 'clinic_receipt' || kind === 'clinic_consent') && m.animalId) return `/medical-records?animalId=${m.animalId}&tab=hospital_visits`
   if (kind.startsWith('farm_ownership')) return '/enterprises'
   if (kind.startsWith('farm_invite')) return '/enterprises'

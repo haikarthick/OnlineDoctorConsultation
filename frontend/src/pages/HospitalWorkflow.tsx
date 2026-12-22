@@ -10,6 +10,7 @@ import { TRIAGE_LEVELS } from '../components/hospitalWorkflow/hospitalWorkflowSh
 import type { WalkInForm } from '../components/hospitalWorkflow/WalkInRegisterForm'
 import QueueStatsTiles from '../components/hospitalWorkflow/QueueStatsTiles'
 import DrugRegisterTab from '../components/clinicPapers/DrugRegisterTab'
+import StockTab from '../components/clinicStock/StockTab'
 import ConsentSheet from '../components/clinicPapers/ConsentSheet'
 import ClinicMoneyTab from '../components/clinicVisits/ClinicMoneyTab'
 import type { ReceiptFor } from '../components/clinicVisits/ReceiptForm'
@@ -36,7 +37,7 @@ export default function HospitalWorkflow() {
   const { breedsForSpecies, breedLabel, classTermsForSpecies, findClassTerm, earTagSpecies, speciesLabel, resolveLabel } = useMasterData()
   const speciesCategories = useSpeciesCategories()
 
-  const [tab, setTab] = useState<'queue' | 'money' | 'register' | 'workflow' | 'referrals'>('queue')
+  const [tab, setTab] = useState<'queue' | 'money' | 'stock' | 'register' | 'workflow' | 'referrals'>(() => (new URLSearchParams(window.location.search).get('tab') === 'stock' ? 'stock' : 'queue'))
   const [consentFor, setConsentFor] = useState<{ id: string; name: string; ownerName?: string } | null>(null)
   const [receiptFor, setReceiptFor] = useState<ReceiptFor | null>(null)
   const [hospitalId, setHospitalId] = useState('')
@@ -109,8 +110,8 @@ export default function HospitalWorkflow() {
   // A receptionist or other non-vet runs the desk: cases and referrals are the vets' (the server refuses them too).
   // Receipts belong to a clinic outside a network; hospitals in a network keep their own billing.
   const standalone = !!currentHospital && !networkId && !currentHospital.isNetworkBranch
-  const mayOpen = (x: string) => (x === 'queue' ? true : x === 'money' ? standalone : x === 'register' ? standalone && currentHospital?.clinical !== false : currentHospital?.clinical !== false)
-  const tabs = (['queue', 'money', 'register', 'workflow', 'referrals'] as const).filter(mayOpen)
+  const mayOpen = (x: string) => (x === 'queue' ? true : x === 'money' || x === 'stock' ? standalone : x === 'register' ? standalone && currentHospital?.clinical !== false : currentHospital?.clinical !== false)
+  const tabs = (['queue', 'money', 'stock', 'register', 'workflow', 'referrals'] as const).filter(mayOpen)
   useEffect(() => { setTab(cur => (mayOpen(cur) ? cur : 'queue')) }, [currentHospital?.clinical, standalone]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Load hospitals
@@ -445,7 +446,7 @@ export default function HospitalWorkflow() {
         {tabs.map(tb => (
           <button key={tb} onClick={() => setTab(tb)}
             className={`hw-tab-btn ${tab === tb ? 'is-active' : ''}`}>
-            {tb === 'queue' ? `📋 ${t('hospitalWorkflow.queueAndTriage')}` : tb === 'money' ? `🧾 ${t('clinicVisits.tab')}` : tb === 'register' ? `🔐 ${t('clinicPapers.registerTab')}` : tb === 'workflow' ? `🔄 ${t('hospitalWorkflow.clinicalWorkflow')}` : `🔀 ${t('hospitalWorkflow.referrals')}`}
+            {tb === 'queue' ? `📋 ${t('hospitalWorkflow.queueAndTriage')}` : tb === 'money' ? `🧾 ${t('clinicVisits.tab')}` : tb === 'stock' ? `💊 ${t('clinicStock.tab')}` : tb === 'register' ? `🔐 ${t('clinicPapers.registerTab')}` : tb === 'workflow' ? `🔄 ${t('hospitalWorkflow.clinicalWorkflow')}` : `🔀 ${t('hospitalWorkflow.referrals')}`}
           </button>
         ))}
       </div>
@@ -542,6 +543,7 @@ export default function HospitalWorkflow() {
           subject={receiptFor} onSubjectDone={() => setReceiptFor(null)} />
       )}
 
+      {tab === 'stock' && mayOpen('stock') && <StockTab key={hospitalId} hospitalId={hospitalId} onOpenPlan={() => { window.location.href = '/vet-hospitals/manage?tab=plan' }} />}
       {tab === 'register' && mayOpen('register') && <DrugRegisterTab key={hospitalId} hospitalId={hospitalId} />}
       {consentFor && <ConsentSheet hospitalId={hospitalId} clinicName={currentHospital?.name || ''} animal={consentFor} onClose={() => setConsentFor(null)} />}
 

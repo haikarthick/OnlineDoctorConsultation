@@ -5,6 +5,7 @@ import { usePermission, NAV_PERMISSION_MAP } from '../context/PermissionContext'
 import { useGroomingEnabled } from '../hooks/useGroomingEnabled'
 import { useFarmRecordsEnabled } from '../hooks/useFarmRecordsEnabled'
 import { useNutritionEnabled } from '../hooks/useNutritionEnabled'
+import { useOnFarmTeam } from '../hooks/useOnFarmTeam'
 import { MenuItem, UserRole } from '../types'
 import { buildMenuItems } from './menuItems'
 
@@ -13,6 +14,9 @@ import { buildMenuItems } from './menuItems'
  * role, live permission and feature flags. The sidebar, the bottom tab bar and the quick-action
  * sheet all call this, so an item hidden in one place is hidden in all of them.
  */
+/** Pages a vet reaches only through a farm they belong to. */
+const VET_FARM_ONLY = new Set(['animal-groups', 'herd-medical', 'campaigns', 'health-analytics', 'alerts', 'disease-prediction', 'genomic-lineage', 'supply-chain', 'report-builder'])
+
 export function useNavMenuItems(): MenuItem[] {
   const { user } = useAuth()
   const { hasPermission, networks } = usePermission()
@@ -20,6 +24,10 @@ export function useNavMenuItems(): MenuItem[] {
   const { enabled: farmRecordsEnabled } = useFarmRecordsEnabled(!!user)
   const { enabled: nutritionEnabled } = useNutritionEnabled(!!user)
   const { t } = useTranslation()
+  // A vet whose only roles are clinical: are they on any farm? (VPR-105)
+  const roles = user?.roles && user.roles.length > 0 ? user.roles : (user?.role ? [user.role] : [])
+  const vetOnly = roles.includes('veterinarian' as UserRole) && !roles.some(r => ['farmer', 'admin', 'corporate_admin'].includes(r))
+  const onFarmTeam = useOnFarmTeam(vetOnly && user?.id ? user.id : null)
 
   return useMemo(() => {
     const menuItems = buildMenuItems(t, user)
@@ -52,11 +60,16 @@ export function useNavMenuItems(): MenuItem[] {
       if (item.id === 'farm-records' && !farmRecordsEnabled) {
         return false
       }
+      // A clinic vet who is on no farm: the farm pages list only a person's own farms, so they would be empty (VPR-105).
+      // The addresses still open; only the menu leaves them out.
+      if (vetOnly && !onFarmTeam && VET_FARM_ONLY.has(item.id)) {
+        return false
+      }
       // Same for animal nutrition (nutrition.enabled).
       if ((item.id === 'nutrition' || item.id === 'admin-nutrition') && !nutritionEnabled) {
         return false
       }
       return true
     })
-  }, [t, user, hasPermission, networks, groomingEnabled, farmRecordsEnabled, nutritionEnabled])
+  }, [t, user, hasPermission, networks, groomingEnabled, farmRecordsEnabled, nutritionEnabled, vetOnly, onFarmTeam])
 }

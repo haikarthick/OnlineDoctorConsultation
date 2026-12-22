@@ -17,7 +17,10 @@ export interface Receipt extends VisitRow {
   lines: VisitLine[]; payments: VisitPayment[]; medicines: VisitMedicine[]
 }
 
-export interface DraftLine { kind: 'service' | 'medicine' | 'other'; description: string; quantity: string; unitPrice: string; taxRate: string }
+export interface DraftLine { kind: 'service' | 'medicine' | 'other'; description: string; quantity: string; unitPrice: string; taxRate: string; itemId?: string }
+
+/** The name a shelf item shows in the receipt's picker: one string, so typing it exactly is choosing it. */
+export const shelfLabel = (i: { name: string; strength?: string | null }) => (i.strength ? `${i.name} ${i.strength}` : i.name)
 
 /** What the form shows while typing. The server works the real figures out again; both round each line to the paisa. */
 export function draftTotal(lines: DraftLine[], discount: string): { subtotal: number; total: number } {

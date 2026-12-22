@@ -1,4 +1,5 @@
 import React from 'react'
+import { formatEarTag, formatMicrochip } from '../../utils/animalTag'
 import { TFunction } from 'i18next'
 
 interface Props {
@@ -81,8 +82,8 @@ const MedicalRecordsHeader: React.FC<Props> = ({
           {selectedAnimalData.isNeutered && <span className="si-487e8582">{t('medicalRecords.animalInfo.neutered')}</span>}
         </div>
         <div className="si-dd57460c">
-          {selectedAnimalData.microchipId && <span>🏷️ {t('medicalRecords.animalInfo.microchip')} <strong className="si-d70e5ad0">{selectedAnimalData.microchipId}</strong></span>}
-          {selectedAnimalData.earTagId && <span>🏷️ {t('medicalRecords.animalInfo.earTag')} <strong className="si-d70e5ad0">{selectedAnimalData.earTagId}</strong></span>}
+          {selectedAnimalData.microchipId && <span>🏷️ {t('medicalRecords.animalInfo.microchip')} <strong className="si-d70e5ad0">{formatMicrochip(selectedAnimalData.microchipId)}</strong></span>}
+          {selectedAnimalData.earTagId && <span>🏷️ {t('medicalRecords.animalInfo.earTag')} <strong className="si-d70e5ad0">{formatEarTag(selectedAnimalData.earTagId)}</strong></span>}
           {selectedAnimalData.registrationNumber && <span>📋 {t('medicalRecords.animalInfo.regNumber')} <strong className="si-d70e5ad0">{selectedAnimalData.registrationNumber}</strong></span>}
           {selectedAnimalData.insuranceProvider && <span>🛡️ {t('medicalRecords.animalInfo.insurance')} <strong>{selectedAnimalData.insuranceProvider}</strong>{selectedAnimalData.insurancePolicyNumber ? ` (${selectedAnimalData.insurancePolicyNumber})` : ''}</span>}
         </div>

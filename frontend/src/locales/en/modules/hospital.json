@@ -203,7 +203,19 @@
       "quiet": "Not seen for a while",
       "quietAll": "Show all patients",
       "quietMonths": "No record for {{months}} months or more",
-      "quietNone": "No patient has been away that long."
+      "quietNone": "No patient has been away that long.",
+      "export": "Download the patient list",
+      "exportFailed": "The patient list could not be downloaded. Check your connection and try again.",
+      "col": {
+        "name": "Name",
+        "species": "Species",
+        "tag": "Ear tag",
+        "chip": "Microchip",
+        "owner": "Owner",
+        "first": "First entry",
+        "last": "Last entry",
+        "entries": "Entries"
+      }
     },
     "team": {
       "staffTitle": "Clinic staff",
@@ -446,7 +458,8 @@
       "none": "No animal found with that number. Register it as new below.",
       "owner": "Owner: {{name}}",
       "checkIn": "Check in",
-      "failed": "That did not work. Please try again."
+      "failed": "That did not work. Please try again.",
+      "scan": "Scan the family QR from a receipt"
     }
   },
   "hospitalStaff": {

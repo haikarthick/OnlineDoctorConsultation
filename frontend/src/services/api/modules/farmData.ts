@@ -6,6 +6,7 @@ export type Texts = Partial<Record<Lang, string | null>>
 
 export interface ReportableDisease { id: string; name: string; otherNames: string[]; spreadsToPeople: boolean; isActive: boolean }
 export interface MedicineRule { id: string; name: string; otherNames: string[]; appliesTo: 'all' | 'food'; basis: string | null; isActive: boolean }
+export interface Antimicrobial { id: string; name: string; otherNames: string[]; drugClass: string; highestPriority: boolean; isActive: boolean }
 export interface Place {
   code: number; name: string; labelHi: string | null; labelKn: string | null; labelMl: string | null
   labelTa: string | null; labelTe: string | null; isActive: boolean
@@ -48,6 +49,27 @@ export const farmDataApi = {
   },
   async adminUpdateReportableDisease(id: string, data: Omit<ReportableDisease, 'id' | 'name'>) {
     return (await sharedClient.put(`/admin/master-data/reportable-diseases/${id}`, data)).data
+  },
+  async getAntimicrobials(): Promise<Antimicrobial[]> {
+    return (await sharedClient.get('/antimicrobials')).data?.data || []
+  },
+  async getFarmAntibiotics(enterpriseId: string) {
+    return (await sharedClient.get(`/enterprises/${enterpriseId}/antibiotics`)).data?.data || null
+  },
+  async getAnimalAntibiotics(animalId: string) {
+    return (await sharedClient.get(`/animals/${animalId}/antibiotics`)).data?.data || []
+  },
+  async getClinicAntibioticUse(hospitalId: string, month: string) {
+    return (await sharedClient.get(`/hospitals/${hospitalId}/antibiotic-use`, { params: { month } })).data?.data
+  },
+  async adminListAntimicrobials(): Promise<Antimicrobial[]> {
+    return (await sharedClient.get('/admin/master-data/antimicrobials')).data?.data || []
+  },
+  async adminAddAntimicrobial(data: Omit<Antimicrobial, 'id' | 'isActive'>) {
+    return (await sharedClient.post('/admin/master-data/antimicrobials', data)).data
+  },
+  async adminUpdateAntimicrobial(id: string, data: Omit<Antimicrobial, 'id' | 'name'>) {
+    return (await sharedClient.put(`/admin/master-data/antimicrobials/${id}`, data)).data
   },
   async adminListMedicineRules(): Promise<MedicineRule[]> {
     return (await sharedClient.get('/admin/master-data/medicine-rules')).data?.data || []

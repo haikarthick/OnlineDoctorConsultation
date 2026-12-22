@@ -8,9 +8,22 @@ interface Row { id: string; mode: 'view' | 'act'; reasonCategory: string; starte
 const AccessHistorySection: React.FC = () => {
   const { t, i18n } = useTranslation()
   const [rows, setRows] = useState<Row[]>([])
-  useEffect(() => {
-    apiService.accountAccessHistory().then((r: any) => setRows(Array.isArray(r?.data) ? r.data : [])).catch(() => setRows([]))
-  }, [])
+  const [failed, setFailed] = useState(false)
+  const load = () => {
+    setFailed(false)
+    apiService.accountAccessHistory().then((r: any) => setRows(Array.isArray(r?.data) ? r.data : [])).catch(() => setFailed(true))
+  }
+  useEffect(load, [])
+  // A failed load is said, never shown as "support never opened my account"
+  if (failed) {
+    return (
+      <div className="si-4c7fdb19" role="status">
+        <h4 className="si-9449bd55">{t('accountAccess.title')}</h4>
+        <p>{t('accountAccess.loadFailed')}</p>
+        <button type="button" className="btn btn-secondary" onClick={load}>{t('common.retry')}</button>
+      </div>
+    )
+  }
   if (rows.length === 0) return null
   return (
     <div className="si-4c7fdb19">

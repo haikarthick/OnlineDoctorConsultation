@@ -1,4 +1,6 @@
 import React, { useState } from 'react'
+import { formatEarTag } from '../../utils/animalTag'
+import FamilyQr from './FamilyQr'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
@@ -7,6 +9,22 @@ import { RxLineWithdrawal } from '../prescription/RxLineWithdrawal'
 import { EditFieldsSheet, type SheetField } from '../mobile/RowActions'
 import { PAY_MODES, type Receipt } from './visitTypes'
 import './clinicVisits.css'
+import { dosePicture } from '../../utils/dosePicture'
+
+const SLOT_ICON = { morning: '☀️', noon: '🌤️', night: '🌙' } as const
+/** Three pictures of the day with how much to give at each; nothing when the vet's words cannot be read for sure (VPR-075). */
+const DoseRow: React.FC<{ frequency?: string; dosage?: string }> = ({ frequency, dosage }) => {
+  const { t } = useTranslation()
+  const p = dosePicture(frequency, dosage)
+  if (!p) return null
+  const how = (n: number) => (n === 0 ? '-' : p.amount && p.unit ? t(`clinicVisits.dose.${p.unit}`, { count: Math.round(n * p.amount * 100) / 100 }) : String(n))
+  return (
+    <span className="cv-dose" role="img" aria-label={(['morning', 'noon', 'night'] as const).map(k => `${t(`clinicVisits.dose.${k}`)}: ${how(p.slots[k])}`).join(', ')}>
+      {(['morning', 'noon', 'night'] as const).map(k => <span key={k} className={`cv-dose-slot${p.slots[k] ? '' : ' is-none'}`} aria-hidden="true"><span className="cv-dose-icon">{SLOT_ICON[k]}</span>{how(p.slots[k])}</span>)}
+    </span>
+  )
+}
+
 
 interface Props {
   receipt: Receipt
@@ -62,7 +80,7 @@ const ReceiptView: React.FC<Props> = ({ receipt: r, onClose, onChanged }) => {
         <div className="cv-meta">
           <p className="cv-strong">{t('clinicVisits.receiptNo', { no: r.receiptNo })} · {formatDate(r.visitDate)}</p>
           <p>{r.ownerName}{r.familyNumber ? ` · ${t('clinicVisits.familyNumber')}: ${r.familyNumber}` : ''}</p>
-          <p>{r.animalName}{r.earTagId || r.animalUniqueId ? ` (${r.earTagId || r.animalUniqueId})` : ''}</p>
+          <p>{r.animalName}{r.earTagId || r.animalUniqueId ? ` (${r.earTagId ? formatEarTag(r.earTagId) : r.animalUniqueId})` : ''}</p>
           {r.broughtByName && <p>{t('clinicVisits.broughtBy')}: {[r.broughtByName, r.broughtByRelation, r.broughtByPhone].filter(Boolean).join(', ')}</p>}
         </div>
         <table>
@@ -92,6 +110,7 @@ const ReceiptView: React.FC<Props> = ({ receipt: r, onClose, onChanged }) => {
               {r.medicines.map((m, i) => (
                 <tr key={i}><td>
                   <span className="cv-strong">{m.name}</span> {[m.dosage, m.frequency, m.duration, m.route].filter(Boolean).join(', ')}
+                  <DoseRow frequency={m.frequency} dosage={m.dosage} />
                   <RxLineWithdrawal w={m.withdrawal} className="cv-hold" />
                 </td></tr>
               ))}
@@ -100,6 +119,7 @@ const ReceiptView: React.FC<Props> = ({ receipt: r, onClose, onChanged }) => {
         )}
         {r.nextVisitDate && <p className="cv-strong">{t('clinicVisits.nextVisitOn', { date: formatDate(r.nextVisitDate) })}</p>}
         {r.notes && <p>{r.notes}</p>}
+        {r.familyNumber && <FamilyQr number={r.familyNumber} />}
         <p>{t('clinicVisits.recordOnly')}</p>
         {onChanged && !r.cancelledAt && (
           <div className="cv-bar cv-actions">

@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
+import { formatEarTag } from '../../utils/animalTag'
 import type { TFunction } from 'i18next'
 import apiService from '../../services/api'
 import { userMessage } from '../../utils/userMessage'
 import { useMasterData } from '../../context/MasterDataContext'
 import { useSettings } from '../../context/SettingsContext'
+import { downloadCsv } from '../../utils/downloadCsv'
 
 interface Patient { id: string; name: string; species: string; uniqueId: string; earTagId?: string; lastAt: string }
 interface Entry { id: string; kind: string; at: string; title?: string; detail?: string; mistaken: boolean; writtenBy?: string }
@@ -35,6 +37,18 @@ export default function PastPatientsTab({ hospitalId, t }: { hospitalId: string;
       .catch((err: unknown) => setError(userMessage(err, 'vetHospitalManage.past.loadFailed')))
   }
 
+  const [exporting, setExporting] = useState(false)
+  const exportAll = () => {
+    if (exporting) return
+    setExporting(true); setError('')
+    apiService.exportPastPatients(hospitalId)
+      .then((r: any) => downloadCsv('patients.csv',
+        [t('vetHospitalManage.past.col.name'), t('vetHospitalManage.past.col.species'), 'ID', t('vetHospitalManage.past.col.tag'), t('vetHospitalManage.past.col.chip'), t('vetHospitalManage.past.col.owner'), t('vetHospitalManage.past.col.first'), t('vetHospitalManage.past.col.last'), t('vetHospitalManage.past.col.entries')],
+        (r.data || []).map((p: any) => [p.name, speciesLabel(p.species, t), p.uniqueId, p.earTagId || '', p.microchipId || '', p.ownerName || '', p.firstAt, p.lastAt, p.entries])))
+      .catch((err: unknown) => setError(userMessage(err, 'vetHospitalManage.past.exportFailed')))
+      .finally(() => setExporting(false))
+  }
+
   if (open) {
     return (
       <div>
@@ -57,6 +71,7 @@ export default function PastPatientsTab({ hospitalId, t }: { hospitalId: string;
   return (
     <div>
       <p className="module-hint">{t('vetHospitalManage.past.hint')}</p>
+      <button type="button" className="btn btn-secondary" aria-busy={exporting} onClick={exportAll}>{t('vetHospitalManage.past.export')}</button>
       <div className="form-group">
         <label className="form-label" htmlFor="past-q">{t('vetHospitalManage.past.search')}</label>
         <input id="past-q" className="form-input" value={q} onChange={e => { setQ(e.target.value); setPage(1) }} />
@@ -72,7 +87,7 @@ export default function PastPatientsTab({ hospitalId, t }: { hospitalId: string;
       {list && list.items.length === 0 && <p className="module-hint">{t(quiet ? 'vetHospitalManage.past.quietNone' : q.trim() ? 'vetHospitalManage.past.noMatch' : 'vetHospitalManage.past.empty')}</p>}
       {list?.items.map(p => (
         <div key={p.id} className="card">
-          <strong>{p.name}</strong> · {[speciesLabel(p.species, t), p.uniqueId, p.earTagId].filter(Boolean).join(' · ')}
+          <strong>{p.name}</strong> · {[speciesLabel(p.species, t), p.uniqueId, p.earTagId && formatEarTag(p.earTagId)].filter(Boolean).join(' · ')}
           <p className="module-hint">{t('vetHospitalManage.past.last', { date: formatDate(p.lastAt) })}</p>
           <button type="button" className="btn btn-secondary" onClick={() => show(p)}>{t('vetHospitalManage.past.view')}</button>
         </div>

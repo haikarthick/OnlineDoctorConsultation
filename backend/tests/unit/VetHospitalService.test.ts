@@ -9,6 +9,12 @@ jest.mock('../../src/services/EmailService', () => ({
   __esModule: true,
   default: { send: jest.fn().mockResolvedValue({ messageId: 'test-msg', mode: 'mock' }) }
 }));
+// The plan's seat rule (VPR-110) has its own tests and runtime journey; here it only has to be asked.
+jest.mock('../../src/services/ClinicPlanService', () => ({
+  __esModule: true,
+  default: { assertSeat: jest.fn().mockResolvedValue(undefined) }
+}));
+import ClinicPlanService from '../../src/services/ClinicPlanService';
 
 describe('VetHospitalService', () => {
   beforeEach(() => { jest.clearAllMocks(); (database.query as jest.Mock).mockReset(); });
@@ -179,6 +185,8 @@ describe('VetHospitalService', () => {
         .mockResolvedValueOnce({ rows: [mockHospitalRow] }); // getHospital for email
       const result = await vetHospitalService.inviteDoctor('h1', { email: 'doc@test.com' }, 'u1');
       expect(result).toBeDefined();
+      // an invitation takes a seat of the clinic's plan: the seat check runs before the invite is written
+      expect(ClinicPlanService.assertSeat).toHaveBeenCalledWith('h1');
     });
   });
 

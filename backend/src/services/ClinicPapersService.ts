@@ -52,17 +52,25 @@ class ClinicPapersService {
       await assertHospitalSubject(hospitalId, { animalId: input.animalId });
       who = (await database.query(`SELECT a.name, concat_ws(' ', u.first_name, u.last_name) AS owner FROM animals a LEFT JOIN users u ON u.id = a.owner_id WHERE a.id = $1`, [input.animalId])).rows[0];
     }
-    await database.transaction(async (c: any) => {
-      await c.query(`SELECT 1 FROM vet_hospitals WHERE id = $1 FOR UPDATE`, [hospitalId]); // one entry at a time, or two saves would start from the same balance
-      const last = (await c.query(`SELECT drug, balance::float8 AS balance FROM clinic_drug_register WHERE hospital_id = $1 AND lower(drug) = lower($2) AND unit = $3 ORDER BY entry_no DESC LIMIT 1`, [hospitalId, drug, unit])).rows[0];
-      const left = last?.balance || 0;
-      const balance = Math.round((left + registerChange(kind, quantity, wasted)) * 1000) / 1000;
-      if (balance < 0) refuse(409, 'DESK_DRUG_BALANCE', `The register shows only ${left} ${unit} of ${drug} left. Record what was received first, or correct the register. Nothing was saved.`, { left, unit, name: drug! });
-      await c.query(
-        `INSERT INTO clinic_drug_register (hospital_id, drug, unit, kind, quantity, wasted, balance, batch, animal_id, animal_name, owner_name, reason, recorded_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
-        [hospitalId, last?.drug || drug, unit, kind, quantity, wasted, balance, text(input?.batch, 80), who ? input.animalId : null, who?.name || null, who?.owner || null, reason, userId]);
-    });
+    await database.transaction((c: any) => this.write(c, hospitalId, userId, { drug: drug!, unit, kind, quantity, wasted, batch: text(input?.batch, 80), reason, who: who ? { id: input.animalId, ...who } : null }));
+  }
+
+  /** The stock writes here inside its own save when a controlled medicine comes in, is used, or is put right (VPR-071 with VPR-080). */
+  async append(c: any, hospitalId: string, userId: string, e: { drug: string; unit: string; kind: 'received' | 'used' | 'correction'; quantity: number; wasted?: number; batch?: string | null; reason?: string | null; animalId?: string }): Promise<void> {
+    const who = e.animalId ? (await c.query(`SELECT a.name, concat_ws(' ', u.first_name, u.last_name) AS owner FROM animals a LEFT JOIN users u ON u.id = a.owner_id WHERE a.id = $1`, [e.animalId])).rows[0] : null;
+    await this.write(c, hospitalId, userId, { ...e, wasted: e.wasted || 0, batch: e.batch ? String(e.batch).slice(0, 80) : null, reason: e.reason ? String(e.reason).slice(0, 500) : null, who: who ? { id: e.animalId!, ...who } : null });
+  }
+
+  private async write(c: any, hospitalId: string, userId: string, e: { drug: string; unit: string; kind: string; quantity: number; wasted: number; batch: string | null; reason: string | null; who: { id: string; name: string; owner: string } | null }): Promise<void> {
+    await c.query(`SELECT 1 FROM vet_hospitals WHERE id = $1 FOR UPDATE`, [hospitalId]); // one entry at a time, or two saves would start from the same balance
+    const last = (await c.query(`SELECT drug, balance::float8 AS balance FROM clinic_drug_register WHERE hospital_id = $1 AND lower(drug) = lower($2) AND unit = $3 ORDER BY entry_no DESC LIMIT 1`, [hospitalId, e.drug, e.unit])).rows[0];
+    const left = last?.balance || 0;
+    const balance = Math.round((left + registerChange(e.kind, e.quantity, e.wasted)) * 1000) / 1000;
+    if (balance < 0) refuse(409, 'DESK_DRUG_BALANCE', `The register shows only ${left} ${e.unit} of ${e.drug} left. Record what was received first, or correct the register. Nothing was saved.`, { left, unit: e.unit, name: e.drug });
+    await c.query(
+      `INSERT INTO clinic_drug_register (hospital_id, drug, unit, kind, quantity, wasted, balance, batch, animal_id, animal_name, owner_name, reason, recorded_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+      [hospitalId, last?.drug || e.drug, e.unit, e.kind, e.quantity, e.wasted, balance, e.batch, e.who?.id || null, e.who?.name || null, e.who?.owner || null, e.reason, userId]);
   }
 
   private consentRows(where: string, params: unknown[]): Promise<any[]> {

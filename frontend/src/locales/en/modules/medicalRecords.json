@@ -232,7 +232,8 @@
       "resultPlaceholder": "Test result...",
       "normalRangePlaceholder": "e.g., 5.5-8.5",
       "unitPlaceholder": "e.g., mg/dL, mmol/L...",
-      "interpretationPlaceholder": "Clinical interpretation..."
+      "interpretationPlaceholder": "Clinical interpretation...",
+      "batchExpiry": "Batch expiry date"
     },
     "recordTypes": {
       "diagnosis": "Diagnosis",
@@ -717,7 +718,24 @@
     "errorAnimalRequired": "Choose the animal this prescription is for first.",
     "ownerHasNoAnimals": "This owner has no animal on the platform yet. Ask them to add the animal first, then write the prescription.",
     "courseStart": "The course starts on",
-    "courseStartHint": "Starts today unless you choose another day. It decides when milk and meat can go again."
+    "courseStartHint": "Starts today unless you choose another day. It decides when milk and meat can go again.",
+    "antibioticClass": "Antibiotic: {{drugClass}}.",
+    "antibioticHigh": "{{name}} is a {{drugClass}}, one of the antibiotics that matter most for people. Use it only when nothing else will work.",
+    "antibioticHighFood": "{{name}} is a {{drugClass}}, one of the antibiotics that matter most for people, and this animal is kept for milk, meat or eggs. Use it only when a test or the case shows nothing else will work, and write why in the notes.",
+    "antibioticYear": "Antibiotics this animal had in the last 12 months ({{count}}). * matters most for people.",
+    "byWeight": {
+      "open": "Work out the dose from the weight ({{kg}} kg)",
+      "title": "Dose by weight",
+      "weight": "Latest weight {{kg}} kg, taken {{date}}.",
+      "weightOld": "The latest weight, {{kg}} kg, is {{days}} days old ({{date}}). Weigh the animal again before dosing if it may have changed.",
+      "perKg": "mg per kg (from the label)",
+      "perMl": "Strength, mg per ml (optional)",
+      "resultMl": "{{mg}} mg = {{ml}} ml",
+      "resultMg": "{{mg}} mg",
+      "use": "Use as the dose",
+      "notNumber": "Type the mg per kg as a number, for example 2.5.",
+      "check": "Only arithmetic: check the dose against the label before you add the line."
+    }
   },
   "prescriptionPrint": {
     "previewTitle": "Prescription Preview",

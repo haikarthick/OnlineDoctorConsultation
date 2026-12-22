@@ -1,4 +1,7 @@
 ﻿import ClinicVisitNotice from '../components/animals/ClinicVisitNotice'
+import MergeSuggestions from '../components/animals/MergeSuggestions'
+import { tagDigits } from '../utils/animalTag'
+import { escapeHtml as esc } from '../utils/escapeHtml'
 import { matchesAnimalId } from '../utils/animalId'
 import React, { useState, useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -227,6 +230,7 @@ const Animals: React.FC = () => {
     const matchSearch = !searchTerm || a.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
       matchesAnimalId(a.uniqueId, searchTerm) ||
       (a.earTagId || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (tagDigits(searchTerm).length >= 4 && tagDigits(`${a.earTagId || ''} ${a.microchipId || ''}`).includes(tagDigits(searchTerm))) ||
       (a.microchipId || '').toLowerCase().includes(searchTerm.toLowerCase())
     const matchSpecies = !speciesFilter || a.species === speciesFilter
         const matchEnterprise = !enterpriseFilter || a.enterpriseId === enterpriseFilter
@@ -264,13 +268,13 @@ const Animals: React.FC = () => {
       const records: any[] = medRes?.data?.data?.records || medRes?.data?.records || (Array.isArray(medRes?.data?.data) ? medRes.data.data : []) || []
 
       const microchipHtml = animal.microchipId
-        ? '<div class="info-item"><span class="label">Microchip:</span> ' + animal.microchipId + '</div>'
+        ? '<div class="info-item"><span class="label">Microchip:</span> ' + esc(animal.microchipId) + '</div>'
         : ''
       const vaccRowsHtml = vaccinations.map((v: any) =>
-        '<tr><td>' + (v.vaccineName || v.vaccine_name || '') + '</td>' +
-        '<td>' + ((v.dateAdministered || v.date_administered || '').split('T')[0] || 'N/A') + '</td>' +
-        '<td>' + ((v.nextDueDate || v.next_due_date || '').split('T')[0] || 'N/A') + '</td>' +
-        '<td>' + (v.batchNumber || v.batch_number || 'N/A') + '</td></tr>'
+        '<tr><td>' + esc(v.vaccineName || v.vaccine_name || '') + '</td>' +
+        '<td>' + esc((v.dateAdministered || v.date_administered || '').split('T')[0] || 'N/A') + '</td>' +
+        '<td>' + esc((v.nextDueDate || v.next_due_date || '').split('T')[0] || 'N/A') + '</td>' +
+        '<td>' + esc(v.batchNumber || v.batch_number || 'N/A') + '</td></tr>'
       ).join('')
       // A failed fetch must never render as "none found" on a medical document -
       // an empty section has to mean "there are none", not "we could not ask".
@@ -282,10 +286,10 @@ const Animals: React.FC = () => {
         ? '<p style="color:#999">No vaccination records found</p>'
         : '<table><thead><tr><th>Vaccine</th><th>Date Administered</th><th>Next Due</th><th>Batch</th></tr></thead><tbody>' + vaccRowsHtml + '</tbody></table>'
       const medRowsHtml = records.map((r: any) =>
-        '<tr><td>' + ((r.createdAt || r.created_at || '').split('T')[0] || 'N/A') + '</td>' +
-        '<td>' + (r.recordType || r.record_type || r.type || '') + '</td>' +
-        '<td>' + (r.title || '') + '</td>' +
-        '<td>' + (r.vetName || r.vet_name || 'N/A') + '</td></tr>'
+        '<tr><td>' + esc((r.createdAt || r.created_at || '').split('T')[0] || 'N/A') + '</td>' +
+        '<td>' + esc(r.recordType || r.record_type || r.type || '') + '</td>' +
+        '<td>' + esc(r.title || '') + '</td>' +
+        '<td>' + esc(r.vetName || r.vet_name || 'N/A') + '</td></tr>'
       ).join('')
       const medHtml = medFailed
         ? couldNotLoad('Medical history')
@@ -296,7 +300,7 @@ const Animals: React.FC = () => {
       const html = `<!DOCTYPE html>
 <html>
 <head>
-  <title>Health Passport - ${animal.name}</title>
+  <title>Health Passport - ${esc(animal.name)}</title>
   <style>
     body { font-family: Arial, sans-serif; max-width: 800px; margin: 0 auto; padding: 20px; }
     h1 { color: #1a5276; border-bottom: 2px solid #1a5276; padding-bottom: 10px; }
@@ -315,12 +319,12 @@ const Animals: React.FC = () => {
   <p style="color:#666; margin:0;">Generated on ${new Date().toLocaleDateString(appLocale())}</p>
   <h2>Animal Information</h2>
   <div class="info-grid">
-    <div class="info-item"><span class="label">Name:</span> ${animal.name}</div>
-    <div class="info-item"><span class="label">Species:</span> ${animal.species}</div>
-    <div class="info-item"><span class="label">Breed:</span> ${animal.breed || 'N/A'}</div>
-    <div class="info-item"><span class="label">Gender:</span> ${animal.gender || 'N/A'}</div>
-    <div class="info-item"><span class="label">DOB:</span> ${animal.dateOfBirth ? animal.dateOfBirth.split('T')[0] : 'N/A'}</div>
-    <div class="info-item"><span class="label">Weight:</span> ${animal.weight ? String(animal.weight) + ' kg' : 'N/A'}</div>
+    <div class="info-item"><span class="label">Name:</span> ${esc(animal.name)}</div>
+    <div class="info-item"><span class="label">Species:</span> ${esc(animal.species)}</div>
+    <div class="info-item"><span class="label">Breed:</span> ${esc(animal.breed || 'N/A')}</div>
+    <div class="info-item"><span class="label">Gender:</span> ${esc(animal.gender || 'N/A')}</div>
+    <div class="info-item"><span class="label">DOB:</span> ${esc(animal.dateOfBirth ? animal.dateOfBirth.split('T')[0] : 'N/A')}</div>
+    <div class="info-item"><span class="label">Weight:</span> ${esc(animal.weight ? String(animal.weight) + ' kg' : 'N/A')}</div>
     ${microchipHtml}
   </div>
   <h2>Vaccination History (${vaccinations.length} records)</h2>
@@ -374,6 +378,7 @@ const Animals: React.FC = () => {
 
       {successMsg && <div className="si-3e658aef">{successMsg}</div>}
       {error && <div className="si-1bc255da">{error}</div>}
+      {(isPetOwner || isFarmer) && <MergeSuggestions onMerged={fetchAnimals} />}
 
       {/* ─── Vet View Tabs ─────────────────────────────── */}
       {isVet && (

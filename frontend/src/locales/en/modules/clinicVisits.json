@@ -78,7 +78,18 @@
     "newFamilies": "New families",
     "noShows": "Did not come",
     "todayAt": "Today at {{clinic}}",
-    "openDesk": "Open the clinic desk"
+    "openDesk": "Open the clinic desk",
+    "dose": {
+      "morning": "Morning",
+      "noon": "Afternoon",
+      "night": "Night",
+      "tablet": "{{count}} tab",
+      "capsule": "{{count}} cap",
+      "ml": "{{count}} ml",
+      "drop": "{{count}} drops"
+    },
+    "familyQr": "Show this at your next visit: the clinic scans it to find your animals.",
+    "familyQrAlt": "QR code of the family number {{number}}"
   },
   "reportable": {
     "title": "{{disease}} must be reported",

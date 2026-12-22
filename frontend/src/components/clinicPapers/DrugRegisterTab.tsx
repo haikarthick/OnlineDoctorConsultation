@@ -7,6 +7,7 @@ import { downloadCsv } from '../../utils/downloadCsv'
 import { useSettings } from '../../context/SettingsContext'
 import { BottomSheet } from '../mobile/BottomSheet'
 import AnimalSearchPicker from '../AnimalSearchPicker'
+import AntibioticUse from './AntibioticUse'
 import '../clinicDesk/clinicDesk.css'
 import '../clinicVisits/clinicVisits.css'
 import './clinicPapers.css'
@@ -85,6 +86,7 @@ const DrugRegisterTab: React.FC<{ hospitalId: string }> = ({ hospitalId }) => {
           {!all && entries.length > SHOWN && <button type="button" className="cd-more" onClick={() => setAll(true)}>{t('clinicDesk.showAll', { count: entries.length })}</button>}
         </section>
       )}
+      <AntibioticUse hospitalId={hospitalId} month={month} />
       <BottomSheet open={adding} title={t('clinicPapers.newEntry')} onClose={() => { if (!busy) setAdding(false) }}>
         <form className="record-sheet" onSubmit={submit} noValidate>
           <div className="cv-chips" role="group" aria-label={t('common.type')}>
