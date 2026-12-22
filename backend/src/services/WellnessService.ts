@@ -3,6 +3,7 @@
  * Pet owner wellness scorecards, vaccination reminders, health timelines,
  * and personalized animal wellness tracking.
  */
+import { mineByOwnerSql } from './ownerHistory';
 import pool from '../utils/database';
 import { v4 as uuidv4 } from 'uuid';
 import NutritionService from './nutrition/NutritionService';
@@ -29,7 +30,7 @@ class WellnessService {
                  FROM wellness_scorecards ws
                  JOIN animals a ON ws.animal_id = a.id
                  LEFT JOIN users u ON ws.assessed_by = u.id
-                 WHERE ws.owner_id = $1`;
+                 WHERE ${mineByOwnerSql('ws.owner_id', 'ws.created_at', 'ws.animal_id', '$1')}`;
     const params: any[] = [ownerId]; let idx = 2;
     if (animalId) { query += ` AND ws.animal_id = $${idx++}`; params.push(animalId); }
     query += ` ORDER BY ws.assessed_at DESC LIMIT $${idx++} OFFSET $${idx}`;
@@ -86,7 +87,7 @@ class WellnessService {
     let query = `SELECT wr.*, a.name as animal_name, a.species
                  FROM wellness_reminders wr
                  JOIN animals a ON wr.animal_id = a.id
-                 WHERE wr.owner_id = $1`;
+                 WHERE ${mineByOwnerSql('wr.owner_id', 'wr.created_at', 'wr.animal_id', '$1')}`; // VPR-243: follows the animal's owner (ownerHistory)
     const params: any[] = [ownerId]; let idx = 2;
     if (status) { query += ` AND wr.status = $${idx++}`; params.push(status); }
     if (animalId) { query += ` AND wr.animal_id = $${idx++}`; params.push(animalId); }
@@ -146,15 +147,15 @@ class WellnessService {
     const [scorecards, upcomingReminders, overdueReminders, animalBreakdown] = await Promise.all([
       pool.query(`SELECT ws.*, a.name as animal_name, a.species
                   FROM wellness_scorecards ws JOIN animals a ON ws.animal_id = a.id
-                  WHERE ws.owner_id = $1 AND ws.id IN (
-                    SELECT DISTINCT ON (animal_id) id FROM wellness_scorecards WHERE owner_id = $1 ORDER BY animal_id, assessed_at DESC
+                  WHERE ${mineByOwnerSql('ws.owner_id', 'ws.created_at', 'ws.animal_id', '$1')} AND ws.id IN (
+                    SELECT DISTINCT ON (s2.animal_id) s2.id FROM wellness_scorecards s2 WHERE ${mineByOwnerSql('s2.owner_id', 's2.created_at', 's2.animal_id', '$1')} ORDER BY s2.animal_id, s2.assessed_at DESC
                   )`, [ownerId]),
       pool.query(`SELECT wr.*, a.name as animal_name FROM wellness_reminders wr JOIN animals a ON wr.animal_id = a.id
-                  WHERE wr.owner_id = $1 AND wr.status = 'pending' AND wr.due_date >= app_today() AND wr.due_date <= app_today() + INTERVAL '14 days'
+                  WHERE ${mineByOwnerSql('wr.owner_id', 'wr.created_at', 'wr.animal_id', '$1')} AND wr.status = 'pending' AND wr.due_date >= app_today() AND wr.due_date <= app_today() + INTERVAL '14 days'
                   ORDER BY wr.due_date ASC LIMIT 10`, [ownerId]),
-      pool.query(`SELECT COUNT(*) as count FROM wellness_reminders WHERE owner_id = $1 AND status = 'pending' AND due_date < app_today()`, [ownerId]),
+      pool.query(`SELECT COUNT(*) as count FROM wellness_reminders wr WHERE ${mineByOwnerSql('wr.owner_id', 'wr.created_at', 'wr.animal_id', '$1')} AND wr.status = 'pending' AND wr.due_date < app_today()`, [ownerId]),
       pool.query(`SELECT a.species, COUNT(*) as count, AVG(ws.overall_score) as avg_score
-                  FROM animals a LEFT JOIN wellness_scorecards ws ON ws.animal_id = a.id AND ws.owner_id = $1
+                  FROM animals a LEFT JOIN wellness_scorecards ws ON ws.animal_id = a.id
                   WHERE a.owner_id = $1 GROUP BY a.species`, [ownerId]),
     ]);
 

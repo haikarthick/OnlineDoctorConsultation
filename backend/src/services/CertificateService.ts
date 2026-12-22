@@ -1,3 +1,4 @@
+import { mineByOwnerSql } from './ownerHistory';
 import { animalIdTerm } from '../utils/animalId';
 import { ValidationError } from '../utils/errors';
 import database from '../utils/database';
@@ -302,7 +303,7 @@ class CertificateService {
   async listByOwner(ownerId: string, params: { limit?: number; offset?: number; type?: string; status?: string; animalId?: string; enterpriseId?: string }): Promise<{ certificates: any[]; total: number }> {
     const limit = params.limit || 20;
     const offset = params.offset || 0;
-    let where = `WHERE vc.pet_owner_id = $1`;
+    let where = `WHERE ${mineByOwnerSql('vc.pet_owner_id', 'vc.created_at', 'vc.animal_id', '$1')}`;
     const vals: any[] = [ownerId];
     let p = 2;
 

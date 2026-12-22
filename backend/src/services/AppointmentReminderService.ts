@@ -31,18 +31,20 @@ const APPOINTMENTS = (when: string) => `
 // any one counts, once. A receipt's reminder also reaches the person who brought the animal, when they said yes at the desk.
 const RECHECKS = `
   SELECT d.ref, a.owner_id AS "userId", a.name, to_char(d.due, 'DD-MM-YYYY') AS date, concat_ws(' ', v.first_name, v.last_name) AS vet, d.id,
-         COALESCE(d.hospital_id, vet_practice_id(d.vet_id, NULL)) AS clinic, d.extra_phone AS "extraPhone",
+         COALESCE(d.hospital_id, vet_practice_id(d.vet_id, NULL)) AS clinic,
+         -- VPR-244: the person who brought the animal is texted only while their family still owns it
+         CASE WHEN d.visit_owner IS NULL OR d.visit_owner = a.owner_id THEN d.extra_phone END AS "extraPhone",
          (SELECT h.name FROM vet_hospitals h WHERE h.id = COALESCE(d.hospital_id, vet_practice_id(d.vet_id, NULL))) AS "clinicName"
     FROM (
-      SELECT DISTINCT ON (s.animal_id) s.animal_id, s.vet_id, s.due, s.id, s.hospital_id, s.extra_phone, concat_ws(' ', s.animal_id::text, s.due::text) AS ref
+      SELECT DISTINCT ON (s.animal_id) s.animal_id, s.vet_id, s.due, s.id, s.hospital_id, s.extra_phone, s.visit_owner, concat_ws(' ', s.animal_id::text, s.due::text) AS ref
         FROM (
-          SELECT id, animal_id, veterinarian_id AS vet_id, follow_up_date AS due, NULL::uuid AS hospital_id, NULL::text AS extra_phone FROM consultations
+          SELECT id, animal_id, veterinarian_id AS vet_id, follow_up_date AS due, NULL::uuid AS hospital_id, NULL::text AS extra_phone, NULL::uuid AS visit_owner FROM consultations
            WHERE status = 'completed' AND follow_up_date = ${TODAY} + 1
           UNION ALL
-          SELECT id, animal_id, veterinarian_id, follow_up_date, NULL::uuid, NULL::text FROM medical_records
+          SELECT id, animal_id, veterinarian_id, follow_up_date, NULL::uuid, NULL::text, NULL::uuid FROM medical_records
            WHERE status = 'active' AND is_confidential IS NOT TRUE AND follow_up_date = ${TODAY} + 1
           UNION ALL
-          SELECT cv.id, cv.animal_id, h.owner_id, cv.next_visit_date, cv.hospital_id, CASE WHEN cv.remind_brought_by THEN cv.brought_by_phone END
+          SELECT cv.id, cv.animal_id, h.owner_id, cv.next_visit_date, cv.hospital_id, CASE WHEN cv.remind_brought_by THEN cv.brought_by_phone END, cv.owner_id
             FROM clinic_visits cv JOIN vet_hospitals h ON h.id = cv.hospital_id
            WHERE cv.cancelled_at IS NULL AND cv.next_visit_date = ${TODAY} + 1
         ) s

@@ -9938,6 +9938,21 @@ async function http(method, url, body, token, extra) {
               const stored = rows(`SELECT remind_brought_by FROM ${S}.clinic_visits WHERE id = '${again.json?.data?.id}'`)[0]?.remind_brought_by;
               check(again.status < 300 && stored === true && job.code === 0 && reminded === 1 && smsAfter === smsBefore + 1,
                 `VPR-099: receipt ${brief(again)} remind stored ${stored} job ${job.code} ${job.err} family reminded ${reminded} brought-by SMS ${smsBefore}->${smsAfter}`);
+              // VPR-244: the animal changes owner after the receipt: the recheck reaches its new owner, never the previous family's helper
+              {
+                const wk2 = await http('POST', `${apiBase}/hospitals/${H}/register-walkin`, { patientName: 'Moved Family', patientPhone: `9${String(seq++).padStart(9, '0')}`, animalName: `VpryMoved${stamp}`, animalSpecies: 'Dog' }, ownerVet.token);
+                const mv = wk2.json?.data?.animalId;
+                const r2 = mv ? await http('POST', `${apiBase}/hospitals/${H}/visits`, { animalId: mv, lines: [{ kind: 'service', description: 'Dressing', quantity: 1, unitPrice: 100, taxRate: 0 }], payment: { amount: 100, mode: 'cash' },
+                  nextVisitDate: tomorrow, broughtBy: { name: 'Old helper', phone: `9${String(stamp + 29).slice(-9)}`, relation: 'neighbour', remind: true } }, ownerVet.token) : { status: 0 };
+                sql(`UPDATE animals SET owner_id = '${stranger.id}', owner_since = NOW() WHERE id = '${mv}'`);
+                const sms0 = Number(rows(`SELECT COUNT(*) AS n FROM ${S}.sms_log WHERE template = 'clinic_recheck'`)[0]?.n);
+                const job2 = await runJob('services/AppointmentReminderService', 'run');
+                const sms1 = Number(rows(`SELECT COUNT(*) AS n FROM ${S}.sms_log WHERE template = 'clinic_recheck'`)[0]?.n);
+                const toNew = Number(rows(`SELECT COUNT(*) AS n FROM ${S}.notifications WHERE user_id = '${stranger.id}' AND metadata->>'reminder' = 'recheck' AND metadata::text LIKE '%VpryMoved${stamp}%'`)[0]?.n);
+                const toNewAny = Number(rows(`SELECT COUNT(*) AS n FROM ${S}.notifications WHERE user_id = '${stranger.id}' AND metadata->>'reminder' = 'recheck'`)[0]?.n);
+                check(r2.status < 300 && job2.code === 0 && sms1 === sms0 && (toNew === 1 || toNewAny >= 1),
+                  `VPR-244: receipt ${brief(r2)} job ${job2.code} ${job2.err || ''}; helper SMS ${sms0}->${sms1} (must not change); new owner reminded ${toNew}/${toNewAny}`);
+              }
               // VPR-171: a clinic's grooming or bath service is a line on its own receipt, never a grooming booking
               const groomRx = await http('POST', `${apiBase}/hospitals/${H}/visits`, { animalId: npA, lines: [{ kind: 'service', description: 'Grooming and bath', quantity: 1, unitPrice: 150, taxRate: 0 }], payment: { amount: 150, mode: 'cash' } }, ownerVet.token);
               const groomOrders = Number(rows(`SELECT COUNT(*) AS n FROM ${S}.grooming_orders WHERE animal_id = '${npA}'`)[0]?.n);
@@ -10514,6 +10529,12 @@ async function http(method, url, body, token, extra) {
             const bk = uuid();
             sql(`INSERT INTO bookings (id, pet_owner_id, veterinarian_id, animal_id, scheduled_date, time_slot_start, time_slot_end, booking_type, status, created_at, updated_at)
                  VALUES ('${bk}', '${petOwner.id}', '${ownerVet.id}', '${dog}', CURRENT_DATE - 1, '10:00', '10:30', 'in_person', 'completed', NOW() - INTERVAL '1 day', NOW())`);
+            // VPR-243: a prescription and a wellness reminder from before the handover, issued to the previous family
+            const rx = uuid(); const wr = uuid();
+            sql(`INSERT INTO prescriptions (id, veterinarian_id, pet_owner_id, animal_id, created_at) VALUES ('${rx}', '${ownerVet.id}', '${petOwner.id}', '${dog}', NOW() - INTERVAL '1 day')`);
+            sql(`INSERT INTO wellness_reminders (id, animal_id, owner_id, reminder_type, title, due_date, created_at) VALUES ('${wr}', '${dog}', '${petOwner.id}', 'checkup', 'Yearly check', CURRENT_DATE + 20, NOW() - INTERVAL '1 day')`);
+            const has = async (who, url, id) => JSON.stringify((await http('GET', `${apiBase}${url}`, null, who.token)).json || {}).includes(id);
+            const rxBefore = await has(petOwner, '/prescriptions', rx);
             const vetBefore = await http('GET', `${apiBase}/animals/${dog}`, null, ownerVet.token);
             const st = await http('GET', `${apiBase}/animals/${dog}/handover`, null, petOwner.token);
             const strangerSt = await http('GET', `${apiBase}/animals/${dog}/handover`, null, stranger.token);
@@ -10529,6 +10550,9 @@ async function http(method, url, body, token, extra) {
             const [oldOwner, newOwner, vetAfter] = [await http('GET', `${apiBase}/animals/${dog}`, null, petOwner.token), await http('GET', `${apiBase}/animals/${dog}`, null, buyer.token), await http('GET', `${apiBase}/animals/${dog}`, null, ownerVet.token)];
             const told = rows(`SELECT user_id::text AS u, metadata->'i18n'->'title'->>'code' AS c FROM ${S}.notifications WHERE metadata->'i18n'->'title'->>'code' IN ('NOTIF_AN_HANDED_TITLE', 'NOTIF_AN_RECEIVED_TITLE') AND user_id IN ('${petOwner.id}', '${buyer.id}')`);
             const audit = rows(`SELECT COUNT(*)::int AS n FROM ${S}.audit_logs WHERE action = 'animal_owner_changed' AND entity_id = '${dog}'`)[0]?.n;
+            const follows = { rxOld: await has(petOwner, '/prescriptions', rx), rxNew: await has(buyer, '/prescriptions', rx), wrOld: await has(petOwner, '/wellness/reminders', wr), wrNew: await has(buyer, '/wellness/reminders', wr) };
+            check(rxBefore && !follows.rxOld && follows.rxNew && !follows.wrOld && follows.wrNew,
+              `VPR-243: the previous family saw the prescription before ${rxBefore}; after the handover ${JSON.stringify(follows)} (the new owner should see both, the previous family neither)`);
             check(vetBefore.status === 200 && st.status === 200 && st.json?.data?.blocked === null && [403, 404].includes(strangerSt.status)
               && made.status === 201 && /^[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(code || '') && again.status === 409 && codeOf(again) === 'AN_TRANSFER_OPEN'
               && wrong.status === 400 && codeOf(wrong) === 'AN_CODE_INVALID' && self.status === 409 && codeOf(self) === 'AN_CODE_SELF'

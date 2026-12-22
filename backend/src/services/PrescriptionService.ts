@@ -1,3 +1,4 @@
+import { mineByOwnerSql } from './ownerHistory';
 import MedicineRuleService from './MedicineRuleService';
 import WithdrawalService from './withdrawal/WithdrawalService';
 import { needsWithdrawalChoice, withdrawalAnswered, wholeDays, lineWithdrawal } from './withdrawal/withdrawalMath';
@@ -399,7 +400,7 @@ class PrescriptionService {
        LEFT JOIN consultations c ON c.id = p.consultation_id
        LEFT JOIN hospital_pharmacies hp ON hp.id = p.target_pharmacy_id
        LEFT JOIN dispensing_records dr ON dr.prescription_id = p.id AND dr.dispensing_status != 'cancelled'
-       WHERE p.pet_owner_id = $1 ORDER BY p.created_at DESC LIMIT $2 OFFSET $3`,
+       WHERE ${mineByOwnerSql('p.pet_owner_id', 'p.created_at', 'p.animal_id', '$1')} ORDER BY p.created_at DESC LIMIT $2 OFFSET $3`,
       [petOwnerId, limit, offset]
     );
     return result.rows.map((row: any) => {
