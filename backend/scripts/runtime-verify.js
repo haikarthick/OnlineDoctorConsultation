@@ -9442,6 +9442,40 @@ async function http(method, url, body, token, extra) {
                     && given.status === 200 && after.length === 4 && after.filter((d) => d.n === 2).length === 1 && unique && onCard?.kind === 'deworming',
                   `VPR-097: plan kind ${kind.kind}; assign ${brief(plan)}; doses ${made.length} gaps ${JSON.stringify(gaps)}; reminder ${note}; record dose 1 ${brief(rec)} / ${brief(given)}; doses after ${after.length} (dose 2 x${after.filter((d) => d.n === 2).length}); one-dose key ${unique}; card kind ${onCard?.kind}`);
               }
+              // VPR-021 / 150 / 151 / 158: one practice types list decides address and documents; a solo vet is verified on the council
+              // document alone; the admin list shows every practice with its plan and documents; the approval screen shows the council
+              {
+                const types = await http('GET', `${apiBase}/practice-types`);
+                const list = types.json?.data || [];
+                const tele = list.find((x) => x.key === 'tele_practice');
+                const solo = list.find((x) => x.key === 'solo_clinic');
+                const pvet = await signUp('typevet', 'veterinarian');
+                const pending = await http('GET', `${apiBase}/admin/users/pending`, null, admin.token);
+                const listedPending = (pending.json?.data || []).find((u) => u.id === pvet.id);
+                await http('POST', `${apiBase}/admin/users/${pvet.id}/approve`, { registerCouncil: 'Karnataka Veterinary Council' }, admin.token);
+                pvet.token = (await http('POST', `${apiBase}/auth/login`, { email: pvet.email, password: 'Password1' })).json?.data?.token;
+                const own = rows(`SELECT id, hospital_type AS kind FROM ${S}.vet_hospitals WHERE owner_id = '${pvet.id}' AND metadata->>'ownPractice' = 'true'`)[0] || {};
+                const badType = own.id ? await http('PUT', `${apiBase}/vet-hospitals/${own.id}`, { hospitalType: 'space_station' }, pvet.token) : { status: 0 };
+                const goodType = own.id ? await http('PUT', `${apiBase}/vet-hospitals/${own.id}`, { hospitalType: 'tele_practice', city: 'Mysuru' }, pvet.token) : { status: 0 };
+                const adminEdit = await http('PUT', `${apiBase}/admin/practice-types/tele_practice`, { requiredDocuments: ['vet_council'], needsAddress: false }, admin.token);
+                const notAdmin = await http('PUT', `${apiBase}/admin/practice-types/tele_practice`, { label: 'Hijack' }, pvet.token);
+                const badDoc = await http('PUT', `${apiBase}/admin/practice-types/tele_practice`, { requiredDocuments: ['passport_photo'] }, admin.token);
+                if (own.id) sql(`INSERT INTO ${S}.hospital_documents (hospital_id, doc_type, file_name, file_url, expiry_date) VALUES ('${own.id}', 'vet_council', 'council.pdf', '/uploads/council.pdf', CURRENT_DATE + 365)`);
+                const docId = own.id ? rows(`SELECT id FROM ${S}.hospital_documents WHERE hospital_id = '${own.id}' AND doc_type = 'vet_council'`)[0]?.id : null;
+                const review = docId ? await http('PUT', `${apiBase}/vet-hospitals/${own.id}/documents/${docId}/review`, { status: 'approved' }, admin.token) : { status: 0 };
+                const after = own.id ? rows(`SELECT verification_status AS vs, is_verified AS ok FROM ${S}.vet_hospitals WHERE id = '${own.id}'`)[0] || {} : {};
+                const adminList = await http('GET', `${apiBase}/vet-hospitals?limit=100&search=${encodeURIComponent(rows(`SELECT name FROM ${S}.vet_hospitals WHERE id = '${own.id}'`)[0]?.name || 'x')}`, null, admin.token);
+                const row = (adminList.json?.data?.hospitals || []).find((h) => h.id === own.id);
+                const unverified = await http('GET', `${apiBase}/vet-hospitals?limit=100&isVerified=false`, null, admin.token);
+                const leaksVerified = (unverified.json?.data?.hospitals || []).some((h) => h.isVerified === true);
+                check(types.status === 200 && tele?.needsAddress === false && (solo?.requiredDocuments || []).join() === 'vet_council' && own.kind === 'solo_clinic'
+                    && listedPending && 'licenseCouncil' in listedPending
+                    && badType.status === 400 && badType.json?.error?.code === 'HSP_TYPE_UNKNOWN' && goodType.status === 200
+                    && adminEdit.status === 200 && notAdmin.status === 403 && badDoc.status === 400 && badDoc.json?.error?.code === 'HSP_TYPE_DOC_UNKNOWN'
+                    && review.status === 200 && after.vs === 'approved' && after.ok === true
+                    && row?.documents?.required === 1 && row?.documents?.approved === 1 && !!row?.plan && !leaksVerified,
+                  `VPR-021/150/151/158: types ${brief(types)} tele address ${tele?.needsAddress} solo docs ${(solo?.requiredDocuments || []).join()}; own practice ${own.kind}; pending shows council ${listedPending ? 'licenseCouncil' in listedPending : 'not listed'}; unknown type ${brief(badType)}; tele ${brief(goodType)}; admin edit ${brief(adminEdit)} / by a vet ${notAdmin.status} / bad document ${brief(badDoc)}; review ${brief(review)} practice ${after.vs} verified ${after.ok}; admin row docs ${JSON.stringify(row?.documents)} plan ${JSON.stringify(row?.plan)}; unverified filter shows verified ${leaksVerified}`);
+              }
               // VPR-222 / VPR-223 / VPR-224 / VPR-225: admin view as and act as - reason + own password, one live session, read-only view, hard denials, stamped writes, append-only log
               {
                 const start = (personId, mode, over = {}) => http('POST', `${apiBase}/admin/access/start`, { personId, mode, category: 'asked_by_phone', reason: 'The farmer phoned support and asked for help adding a record', password: 'Password1', ...over }, admin.token);

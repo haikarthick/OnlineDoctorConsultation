@@ -744,5 +744,18 @@
     "myDaysOff": "My days off",
     "removeHoliday": "Remove this holiday",
     "doctorDayOff": "This doctor is not available on this day. Choose another day or another doctor."
+  },
+  "practiceTypes": {
+    "solo_clinic": "Solo clinic",
+    "tele_practice": "Online-only practice",
+    "mobile_vet": "Mobile vet (farm visits)",
+    "clinic": "Clinic",
+    "multi_specialty": "Multi-specialty hospital",
+    "specialty": "Specialty hospital",
+    "emergency_center": "Emergency centre",
+    "teaching": "Teaching hospital",
+    "research": "Research centre",
+    "other": "Other",
+    "noAddressHint": "A practice of this kind has no fixed address. Families see only the town."
   }
 }

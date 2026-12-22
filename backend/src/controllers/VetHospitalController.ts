@@ -2,6 +2,7 @@ import database from '../utils/database';
 import logger from '../utils/logger';
 import { Response } from 'express';
 import { AuthRequest } from '../middleware/auth';
+import PracticeTypeService from '../services/PracticeTypeService';
 import VetHospitalService from '../services/VetHospitalService';
 import BookingService from '../services/BookingService';
 import { ValidationError, ForbiddenError, NotFoundError } from '../utils/errors';
@@ -17,6 +18,7 @@ class VetHospitalController {
     }
     const { name, hospitalType } = req.body;
     if (!name || !hospitalType) throw new ValidationError('name and hospitalType are required', undefined, 'GEN_MISSING');
+    await PracticeTypeService.assertUsable(hospitalType);
     const hospital = await VetHospitalService.createHospital(req.userId!, req.body);
     res.status(201).json({ success: true, data: hospital });
   }
@@ -33,7 +35,7 @@ class VetHospitalController {
       search, city, hospitalType, specialization,
       hasEmergency: hasEmergency === 'true',
       is24Hours: is24Hours === 'true',
-      isVerified: isVerified === 'true',
+      isVerified: isVerified === 'true' ? true : isVerified === 'false' ? false : undefined,
       limit: parseInt(limit) || 20,
       offset: parseInt(offset) || 0,
       userId: req.userId,
@@ -49,6 +51,7 @@ class VetHospitalController {
 
   async updateHospital(req: AuthRequest, res: Response): Promise<void> {
     await this.ensureHospitalAccess(req.params.id, req.userId!, req.userRole!);
+    if (req.body?.hospitalType !== undefined) await PracticeTypeService.assertUsable(req.body.hospitalType);
     const hospital = await VetHospitalService.updateHospital(req.params.id, req.body);
     res.json({ success: true, data: hospital });
   }

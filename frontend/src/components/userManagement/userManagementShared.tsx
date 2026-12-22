@@ -21,6 +21,7 @@ export interface PendingUser {
   role: string
   createdAt: string
   licenseNumber?: string
+  licenseCouncil?: string | null
   yearsOfExperience?: number
   specializations?: string[]
   qualifications?: string[]

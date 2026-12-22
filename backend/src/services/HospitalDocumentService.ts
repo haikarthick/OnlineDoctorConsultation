@@ -6,7 +6,7 @@
  *   1. Hospital owner uploads docs (PAN, GST, Aadhaar, Bank, Vet Council, Trade Licence, Drug Licence)
  *   2. Once all 7 required doc types are uploaded → hospital status → under_review
  *   3. Admin reviews each doc individually (approve / reject)
- *   4. When all 7 types are approved → hospital activated (verification_status = approved, is_verified = true)
+ *   4. When every type its practice kind asks for (practice_types) is approved → hospital activated (verification_status = approved, is_verified = true)
  *   5. Nightly job checks expiry dates:
  *      - 30 days before expiry → in-app notification to owner
  *      - 0 days (expired)     → hospital auto-suspended
@@ -391,7 +391,18 @@ export class HospitalDocumentService {
 
   // ─── Internal helpers ─────────────────────────────────────
 
-  /** When all 7 doc types are uploaded (any status), move hospital → under_review */
+  /**
+   * The documents this practice's kind asks for (practice_types, VPR-021): a solo or online vet is not asked for a trade or
+   * drug licence. A practice whose type is not in the list keeps the full set.
+   */
+  private async _requiredFor(hospitalId: string): Promise<string[]> {
+    const r = await database.query(
+      `SELECT pt.required_documents FROM vet_hospitals h JOIN practice_types pt ON pt.key = h.hospital_type WHERE h.id = $1`, [hospitalId]);
+    const list = r?.rows?.[0]?.required_documents;
+    return Array.isArray(list) && list.length ? list : [...REQUIRED_DOC_TYPES];
+  }
+
+  /** When every document the practice's kind asks for is uploaded (any status), move hospital → under_review */
   private async _advanceStatusIfReady(hospitalId: string): Promise<void> {
     const hospital = await database.query(
       `SELECT verification_status FROM vet_hospitals WHERE id = $1`, [hospitalId],
@@ -404,7 +415,7 @@ export class HospitalDocumentService {
       `SELECT doc_type FROM hospital_documents WHERE hospital_id = $1`, [hospitalId],
     );
     const uploadedTypes = new Set(uploaded.rows.map((r: any) => r.doc_type));
-    const allUploaded = REQUIRED_DOC_TYPES.every(t => uploadedTypes.has(t));
+    const allUploaded = uploadedTypes.size > 0 && (await this._requiredFor(hospitalId)).every(t => uploadedTypes.has(t));
 
     if (allUploaded) {
       await database.query(
@@ -431,7 +442,7 @@ export class HospitalDocumentService {
     }
   }
 
-  /** When all 7 required doc types are approved → activate hospital */
+  /** When every document the practice's kind asks for is approved → activate hospital */
   private async _checkAndActivate(hospitalId: string): Promise<void> {
     const approved = await database.query(
       `SELECT doc_type FROM hospital_documents
@@ -439,7 +450,7 @@ export class HospitalDocumentService {
       [hospitalId],
     );
     const approvedTypes = new Set(approved.rows.map((r: any) => r.doc_type));
-    const allApproved = REQUIRED_DOC_TYPES.every(t => approvedTypes.has(t));
+    const allApproved = approvedTypes.size > 0 && (await this._requiredFor(hospitalId)).every(t => approvedTypes.has(t));
 
     if (allApproved) {
       await database.query(

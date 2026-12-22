@@ -1,18 +1,19 @@
 import React from 'react'
 import type { TFunction } from 'i18next'
 import type { VetHospital } from '../../types'
-import { REQUIRED_DOC_TYPES } from '../../types'
 import { getVerificationStatusInfo } from './vetHospitalManageShared'
 
 interface Props {
   t: TFunction
   hospital: VetHospital
+  /** how many documents this kind of practice is asked for (practice_types) */
+  requiredCount: number
   onManageDocuments: () => void
 }
 
-const VerificationBanner: React.FC<Props> = ({ t, hospital, onManageDocuments }) => {
+const VerificationBanner: React.FC<Props> = ({ t, hospital, onManageDocuments, requiredCount }) => {
   const vs = hospital.verificationStatus || 'pending_documents'
-  const info = getVerificationStatusInfo(REQUIRED_DOC_TYPES.length)[vs]
+  const info = getVerificationStatusInfo(requiredCount)[vs]
   if (!info) return null
   return (
     <div className={`verification-banner ${info.className}`}>

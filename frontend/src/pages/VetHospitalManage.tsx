@@ -14,7 +14,8 @@ import './VetHospitals.css'
 import { useSettings } from '../context/SettingsContext'
 import { useTranslation } from 'react-i18next'
 import type { Tab } from '../components/vetHospitalManage/vetHospitalManageShared'
-import { HOSPITAL_TYPE_LABELS, HOSPITAL_ROLES } from '../components/vetHospitalManage/vetHospitalManageShared'
+import { HOSPITAL_ROLES } from '../components/vetHospitalManage/vetHospitalManageShared'
+import { usePracticeTypes, practiceTypeLabel } from '../hooks/usePracticeTypes'
 import VerificationBanner from '../components/vetHospitalManage/VerificationBanner'
 import OverviewTab from '../components/vetHospitalManage/OverviewTab'
 import TeamTab from '../components/vetHospitalManage/TeamTab'
@@ -36,11 +37,15 @@ import DocViewerModal from '../components/vetHospitalManage/DocViewerModal'
 import { userMessage } from '../utils/userMessage'
 const VetHospitalManage: React.FC = () => {
   const { t } = useTranslation()
+  const practiceTypes = usePracticeTypes()
   const { formatCurrency, formatSlotTime, settings } = useSettings()
 
   const { user } = useAuth()
   const navigate = useNavigate()
   const [hospital, setHospital] = useState<VetHospital | null>(null)
+  // the documents this kind of practice is asked for (practice_types, VPR-021); the full set when its type is not listed
+  const listedDocs = practiceTypes.find(p => p.key === hospital?.hospitalType)?.requiredDocuments
+  const requiredDocs = (listedDocs?.length ? REQUIRED_DOC_TYPES.filter(d => listedDocs.includes(d)) : [...REQUIRED_DOC_TYPES]) as DocType[]
   const [hospitals, setHospitals] = useState<VetHospital[]>([])
   const [departments, setDepartments] = useState<HospitalDepartment[]>([])
   const [doctors, setDoctors] = useState<HospitalDoctor[]>([])
@@ -530,7 +535,7 @@ const VetHospitalManage: React.FC = () => {
         <div>
           <h1 className="module-title">🏥 {hospital.name}</h1>
           <p className="module-subtitle si-44087c4b">
-            {HOSPITAL_TYPE_LABELS[hospital.hospitalType] || hospital.hospitalType}
+            {practiceTypeLabel(hospital.hospitalType, t, practiceTypes)}
             {hospital.isVerified && <span className="badge badge-verified si-c6efbebc">✓ Verified</span>}
           </p>
         </div>
@@ -548,7 +553,7 @@ const VetHospitalManage: React.FC = () => {
         </div>
       </div>
 
-      <VerificationBanner t={t} hospital={hospital} onManageDocuments={() => setActiveTab('documents')} />
+      <VerificationBanner t={t} requiredCount={requiredDocs.length} hospital={hospital} onManageDocuments={() => setActiveTab('documents')} />
 
       {error && <div className="error-message si-1cb81cae">{error}</div>}
       {success && <div className="success-message si-1cb81cae">{success}</div>}
@@ -561,7 +566,7 @@ const VetHospitalManage: React.FC = () => {
               tab === 'departments' ? `🏢 ${t('vetHospitalManage.tabs.depts')} (${departments.length})` :
               tab === 'services' ? `💊 ${t('vetHospitalManage.tabs.services')} (${services.length})` :
               tab === 'appointments' ? `📅 ${t('vetHospitalManage.tabs.appointments')}` :
-              tab === 'documents' ? `📄 ${t('vetHospitalManage.tabs.documents')} (${documents.length}/${REQUIRED_DOC_TYPES.length})` :
+              tab === 'documents' ? `📄 ${t('vetHospitalManage.tabs.documents')} (${documents.filter(d => requiredDocs.includes(d.docType)).length}/${requiredDocs.length})` :
               `⚙ ${t('vetHospitalManage.tabs.settings')}`}
           </button>
         ))}
@@ -617,7 +622,7 @@ const VetHospitalManage: React.FC = () => {
       )}
 
       {activeTab === 'documents' && (
-        <DocumentsTab userRole={user?.role} documents={documents} docUploading={docUploading} docError={docError} expiryDates={expiryDates}
+        <DocumentsTab requiredDocs={requiredDocs} userRole={user?.role} documents={documents} docUploading={docUploading} docError={docError} expiryDates={expiryDates}
           fileInputRefs={fileInputRefs}
           onExpiryChange={handleExpiryChange}
           onFileSelected={handleFileSelected}

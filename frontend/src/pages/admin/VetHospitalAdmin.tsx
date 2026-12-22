@@ -4,18 +4,15 @@ import { useNavigate } from 'react-router-dom'
 import { vetHospitalApi } from '../../services/api/vetHospitalApi'
 import type { VetHospital, HospitalAdminStats } from '../../types'
 import PublicPagesAdminTab from '../../components/admin/PublicPagesAdminTab'
+import { usePracticeTypes, practiceTypeLabel } from '../../hooks/usePracticeTypes'
 import '../../styles/modules.css'
 import '../VetHospitals.css'
 
-const HOSPITAL_TYPE_LABELS: Record<string, string> = {
-  general: 'General Practice', emergency: 'Emergency & Trauma', specialty: 'Specialty',
-  multi_specialty: 'Multi-Specialty', teaching: 'Teaching Hospital',
-  research: 'Research Centre', mobile: 'Mobile Unit', shelter: 'Shelter Clinic',
-}
 
 const VetHospitalAdmin: React.FC = () => {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const practiceTypes = usePracticeTypes()
   const [hospitals, setHospitals] = useState<VetHospital[]>([])
   const [stats, setStats] = useState<HospitalAdminStats | null>(null)
   const [loading, setLoading] = useState(true)
@@ -133,7 +130,7 @@ const VetHospitalAdmin: React.FC = () => {
           <input className="vh-search-input" placeholder={t('vetHospitalAdmin.searchPlaceholder')} value={search} onChange={e => setSearch(e.target.value)} />
           <select className="vh-select" value={typeFilter} onChange={e => setTypeFilter(e.target.value)}>
             <option value="">{t('vetHospitalAdmin.allTypes')}</option>
-            {Object.entries(HOSPITAL_TYPE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            {practiceTypes.map(x => <option key={x.key} value={x.key}>{practiceTypeLabel(x.key, t, practiceTypes)}</option>)}
           </select>
           <select className="vh-select" value={verifiedFilter} onChange={e => setVerifiedFilter(e.target.value as any)}>
             <option value="">{t('vetHospitalAdmin.allStatus')}</option>
@@ -159,6 +156,8 @@ const VetHospitalAdmin: React.FC = () => {
                 <th>{t('vetHospitalAdmin.hospital')}</th>
                 <th>{t('vetHospitalAdmin.type')}</th>
                 <th>{t('vetHospitalAdmin.city')}</th>
+                <th>Plan</th>
+                <th>Documents</th>
                 <th>{t('vetHospitalAdmin.doctors')}</th>
                 <th>{t('vetHospitalAdmin.rating')}</th>
                 <th>{t('vetHospitalAdmin.flags')}</th>
@@ -173,8 +172,16 @@ const VetHospitalAdmin: React.FC = () => {
                     <div className="si-b2cfcbec">{h.name}</div>
                     <div className="si-a734c257">{h.id.slice(0,8)}…</div>
                   </td>
-                  <td>{HOSPITAL_TYPE_LABELS[h.hospitalType] || h.hospitalType}</td>
+                  <td>{practiceTypeLabel(h.hospitalType, t, practiceTypes)}</td>
                   <td>{h.city || '-'}{h.state ? `, ${h.state}` : ''}</td>
+                  <td>{h.plan?.name || h.plan?.status || 'Free'}</td>
+                  <td>
+                    {h.documents
+                      ? <span className={`badge ${h.documents.required > 0 && h.documents.approved >= h.documents.required ? 'badge-verified' : 'si-48e60a28'}`}>
+                          {h.documents.approved} of {h.documents.required} approved{h.documents.waiting ? `, ${h.documents.waiting} to review` : ''}
+                        </span>
+                      : '-'}
+                  </td>
                   <td className="si-4b6b7fbc">{(h as any).totalDoctors ?? 0}</td>
                   <td>
                     {Number(h.rating) > 0

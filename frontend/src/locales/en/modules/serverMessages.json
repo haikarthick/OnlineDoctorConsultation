@@ -926,6 +926,10 @@
     "NOTIF_DEWORM_DUE_TITLE": "Deworming due: {{name}}",
     "NOTIF_DEWORM_DUE_BODY": "The {{vaccine}} of {{name}} is due on {{date}}. Give it by body weight, as your vet advised.",
     "NOTIF_DEWORM_OVERDUE_TITLE": "Deworming overdue: {{name}}",
-    "NOTIF_DEWORM_OVERDUE_BODY": "The {{vaccine}} of {{name}} was due on {{date}}. Please have it given soon, by body weight, as your vet advised."
+    "NOTIF_DEWORM_OVERDUE_BODY": "The {{vaccine}} of {{name}} was due on {{date}}. Please have it given soon, by body weight, as your vet advised.",
+    "HSP_TYPE_UNKNOWN": "Choose the kind of practice from the list. If yours is not there, choose \"Other\".",
+    "HSP_TYPE_DOC_UNKNOWN": "One of the documents is not a kind a practice can upload. Pick the documents from the list.",
+    "HSP_TYPE_LABEL": "Give the practice type a name.",
+    "HSP_TYPE_NOT_FOUND": "That practice type is not in the list any more. Refresh the page."
   }
 }

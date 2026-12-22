@@ -11,6 +11,9 @@ import AnimalService from './AnimalService';
 
 export interface VetHospital {
   id: string;
+  /** admin list only (VPR-151) */
+  plan?: { name: string | null; status: string };
+  documents?: { required: number; approved: number; waiting: number };
   name: string;
   tagline?: string;
   hospitalType: string;
@@ -509,7 +512,8 @@ export class VetHospitalService {
     if (specialization) { conditions.push(`$${idx} = ANY(h.specializations)`); params.push(specialization); idx++; }
     if (hasEmergency) { conditions.push(`h.has_emergency = true`); }
     if (is24Hours) { conditions.push(`h.is_24_hours = true`); }
-    if (isVerified) { conditions.push(`h.is_verified = true`); }
+    if (isVerified === true) { conditions.push(`h.is_verified = true`); }
+    if (isVerified === false) { conditions.push(`h.is_verified IS NOT TRUE`); }
 
     const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
     const countResult = await database.query(`SELECT COUNT(*) FROM vet_hospitals h ${where}`, params);
@@ -517,7 +521,15 @@ export class VetHospitalService {
       `SELECT h.*,
               u.first_name || ' ' || u.last_name AS owner_name,
               (SELECT COUNT(*) FROM hospital_doctors WHERE hospital_id = h.id AND is_active = true) AS doctor_count,
-              (SELECT COUNT(*) FROM hospital_departments WHERE hospital_id = h.id AND is_active = true) AS department_count
+              (SELECT COUNT(*) FROM hospital_departments WHERE hospital_id = h.id AND is_active = true) AS department_count${filters.forAdmin ? `,
+              -- VPR-151: for the admin list, the plan and the documents this kind of practice is asked for (practice_types, VPR-021)
+              (SELECT COALESCE(sp.name, cs.status) FROM clinic_subscriptions cs LEFT JOIN network_subscription_plans sp ON sp.id = cs.plan_id
+                WHERE cs.hospital_id = h.id) AS plan_name,
+              (SELECT cs.status FROM clinic_subscriptions cs WHERE cs.hospital_id = h.id) AS plan_status,
+              (SELECT cardinality(pt.required_documents) FROM practice_types pt WHERE pt.key = h.hospital_type) AS docs_required,
+              (SELECT COUNT(*) FROM hospital_documents d JOIN practice_types pt ON pt.key = h.hospital_type
+                WHERE d.hospital_id = h.id AND d.status = 'approved' AND d.doc_type = ANY(pt.required_documents)) AS docs_approved,
+              (SELECT COUNT(*) FROM hospital_documents d WHERE d.hospital_id = h.id AND d.status = 'pending_review') AS docs_waiting` : ''}
        FROM vet_hospitals h
        JOIN users u ON h.owner_id = u.id
        ${where}
@@ -942,6 +954,10 @@ export class VetHospitalService {
       ownerId: row.owner_id, isVerified: row.is_verified, isActive: row.is_active,
       verificationStatus: row.verification_status || 'pending_documents',
       ...(forAdmin ? { verificationNote: row.verification_note ?? null } : {}),
+      ...(forAdmin && row.docs_required !== undefined ? {
+        plan: { name: row.plan_name || null, status: row.plan_status || 'free' },
+        documents: { required: Number(row.docs_required) || 0, approved: Number(row.docs_approved) || 0, waiting: Number(row.docs_waiting) || 0 },
+      } : {}),
       drugLicenseExpiry: row.drug_license_expiry || null,
       tradeLicenseExpiry: row.trade_license_expiry || null,
       registrationRenewalDate: row.registration_renewal_date || null,

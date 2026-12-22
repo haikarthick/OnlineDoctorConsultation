@@ -10,20 +10,8 @@ import { useAutoRefresh } from '../hooks/useAutoRefresh'
 
 import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, chosen, email, mobile, numberBetween, type FormSchema } from '../forms'
 import { userMessage } from '../utils/userMessage'
-const HOSPITAL_TYPE_LABELS: Record<string, string> = {
-  solo_clinic:      'Solo Clinic',
-  tele_practice:    'Online-only Practice',
-  clinic:           'General Practice',
-  emergency_center: 'Emergency & Trauma',
-  specialty:        'Specialty',
-  multi_specialty:  'Multi-Specialty',
-  teaching:         'Teaching Hospital',
-  research:         'Research Centre',
-  mobile_vet:       'Mobile Unit',
-  other:            'Other / Shelter Clinic',
-}
+import { usePracticeTypes, practiceTypeLabel } from '../hooks/usePracticeTypes'
 
-const FILTER_TYPES = ['', 'solo_clinic', 'tele_practice', 'clinic', 'emergency_center', 'specialty', 'multi_specialty', 'teaching', 'research', 'mobile_vet', 'other']
 
 const StarRating: React.FC<{ value: number; max?: number }> = ({ value, max = 5 }) => (
   <span className="star-row" aria-label={`${Number(value).toFixed(1)} stars`}>
@@ -59,7 +47,7 @@ const HospitalCard: React.FC<{ hospital: VetHospital; onView: (h: VetHospital) =
     </div>
     <div className="hcard-body">
       <div className="hcard-type-row">
-        <span className="hcard-type">{HOSPITAL_TYPE_LABELS[hospital.hospitalType] || hospital.hospitalType}</span>
+        <span className="hcard-type">{practiceTypeLabel(hospital.hospitalType, t)}</span>
         {hospital.rating > 0 && <StarRating value={hospital.rating} />}
       </div>
       <h3 className="hcard-name">{hospital.name}</h3>
@@ -82,6 +70,7 @@ const HospitalCard: React.FC<{ hospital: VetHospital; onView: (h: VetHospital) =
 
 const VetHospitals: React.FC = () => {
   const { t } = useTranslation()
+  const practiceTypes = usePracticeTypes()
 
   const { user } = useAuth()
   const navigate = useNavigate()
@@ -190,7 +179,7 @@ const VetHospitals: React.FC = () => {
         <div className="vh-filter-row">
           <select className="vh-select" value={typeFilter} onChange={e => { setTypeFilter(e.target.value); setPage(0) }}>
             <option value="">{t('vetHospitals.allTypes')}</option>
-            {FILTER_TYPES.slice(1).map(t => <option key={t} value={t}>{HOSPITAL_TYPE_LABELS[t]}</option>)}
+            {practiceTypes.filter(x => x.isActive).map(x => <option key={x.key} value={x.key}>{practiceTypeLabel(x.key, t, practiceTypes)}</option>)}
           </select>
           <label className="vh-toggle"><input type="checkbox" checked={onlyEmergency}
             onChange={e => { setOnlyEmergency(e.target.checked); setPage(0) }} /> {t('vetHospitals.emergency')}</label>
@@ -256,7 +245,7 @@ const VetHospitals: React.FC = () => {
                 <FormField form={createChecks} name="hospitalType" label={t('vetHospitals.form.type')} required>
                   {p => (
                   <select {...p} value={formData.hospitalType} onChange={e => setFormData(f => ({ ...f, hospitalType: e.target.value }))}>
-                    {FILTER_TYPES.slice(1).map(t => <option key={t} value={t}>{HOSPITAL_TYPE_LABELS[t]}</option>)}
+                    {practiceTypes.filter(x => x.isActive).map(x => <option key={x.key} value={x.key}>{practiceTypeLabel(x.key, t, practiceTypes)}</option>)}
                   </select>
                   )}
                 </FormField>

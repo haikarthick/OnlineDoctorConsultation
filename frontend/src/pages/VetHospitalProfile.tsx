@@ -8,21 +8,10 @@ import './ModulePage.css'
 import './VetHospitals.css'
 import { useSettings } from '../context/SettingsContext'
 import { useTranslation } from 'react-i18next'
+import { usePracticeTypes, practiceTypeLabel } from '../hooks/usePracticeTypes'
 
 type Tab = 'overview' | 'departments' | 'doctors' | 'services'
 
-const HOSPITAL_TYPE_LABELS: Record<string, string> = {
-  solo_clinic:      'Solo Clinic',
-  tele_practice:    'Online-only Practice',
-  clinic:           'General Practice',
-  emergency_center: 'Emergency & Trauma',
-  specialty:        'Specialty',
-  multi_specialty:  'Multi-Specialty',
-  teaching:         'Teaching Hospital',
-  research:         'Research Centre',
-  mobile_vet:       'Mobile Unit',
-  other:            'Other / Shelter Clinic',
-}
 
 const StarRating: React.FC<{ value: number }> = ({ value }) => (
   <span className="star-row">
@@ -33,6 +22,7 @@ const StarRating: React.FC<{ value: number }> = ({ value }) => (
 
 const VetHospitalProfile: React.FC = () => {
   const { t } = useTranslation()
+  const practiceTypes = usePracticeTypes()
   const { formatCurrency } = useSettings()
 
   const { id } = useParams<{ id: string }>()
@@ -107,7 +97,7 @@ const VetHospitalProfile: React.FC = () => {
               {hospital.is24Hours && <span className="badge badge-24h">24/7</span>}
             </div>
             <div className="vh-hero-meta si-0c8f2772">
-              <span>{HOSPITAL_TYPE_LABELS[hospital.hospitalType] || hospital.hospitalType}</span>
+              <span>{practiceTypeLabel(hospital.hospitalType, t, practiceTypes)}</span>
               {hospital.city && <span>📍 {hospital.city}{hospital.state ? `, ${hospital.state}` : ''}</span>}
               {hospital.rating > 0 && <StarRating value={hospital.rating} />}
             </div>

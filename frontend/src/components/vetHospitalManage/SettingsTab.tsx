@@ -6,7 +6,7 @@ import { userMessage } from '../../utils/userMessage'
 import { compressImage } from '../../utils/imageCompress'
 import '../clinicDesk/clinicDesk.css'
 import type { VetHospital } from '../../types'
-import { HOSPITAL_TYPE_LABELS } from './vetHospitalManageShared'
+import { usePracticeTypes, practiceTypeLabel } from '../../hooks/usePracticeTypes'
 
 interface Props {
   t: TFunction
@@ -25,6 +25,10 @@ const SettingsTab: React.FC<Props> = ({ t, settingsForm, setSettingsForm, onSubm
     gstin: { label: t('clinicDesk.gstin'), rules: [v => (!v || GSTIN.test(v.trim()) ? null : { key: 'clinicDesk.gstinBad' })] },
   }
   const form = useFormErrors(schema, settingsForm as Record<string, unknown>)
+  // the type decides what the practice needs (VPR-021): a practice with no fixed address is asked for none
+  const types = usePracticeTypes()
+  const current = types.find(x => x.key === settingsForm.hospitalType)
+  const needsAddress = current?.needsAddress !== false
   const [logoBusy, setLogoBusy] = useState(false)
   const [logoError, setLogoError] = useState('')
   const pickLogo = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -50,8 +54,8 @@ const SettingsTab: React.FC<Props> = ({ t, settingsForm, setSettingsForm, onSubm
       </FormField>
       <div className="form-group">
         <label>{t('common.type')}</label>
-        <select value={settingsForm.hospitalType || 'clinic'} onChange={e => setSettingsForm(f => ({ ...f, hospitalType: e.target.value as any }))}>
-          {Object.entries(HOSPITAL_TYPE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+        <select value={settingsForm.hospitalType || 'clinic'} onChange={e => setSettingsForm(f => ({ ...f, hospitalType: e.target.value }))}>
+          {types.filter(x => x.isActive || x.key === settingsForm.hospitalType).map(x => <option key={x.key} value={x.key}>{practiceTypeLabel(x.key, t, types)}</option>)}
         </select>
       </div>
     </div>
@@ -86,10 +90,12 @@ const SettingsTab: React.FC<Props> = ({ t, settingsForm, setSettingsForm, onSubm
         <label>{t('vetHospitals.form.website')}</label>
         <input value={settingsForm.website || ''} onChange={e => setSettingsForm(f => ({ ...f, website: e.target.value }))} />
       </div>
-      <div className="form-group">
-        <label>{t('vetHospitalManage.settings.fullAddress')}</label>
-        <input value={settingsForm.address || ''} onChange={e => setSettingsForm(f => ({ ...f, address: e.target.value }))} />
-      </div>
+      {needsAddress ? (
+        <div className="form-group">
+          <label>{t('vetHospitalManage.settings.fullAddress')}</label>
+          <input value={settingsForm.address || ''} onChange={e => setSettingsForm(f => ({ ...f, address: e.target.value }))} />
+        </div>
+      ) : <p className="cd-help">{t('practiceTypes.noAddressHint')}</p>}
     </div>
     {/* only the clinic's owner receives the GST number, so only the owner sees the field */}
     {settingsForm.gstin !== undefined && (

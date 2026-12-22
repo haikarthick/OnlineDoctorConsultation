@@ -2,7 +2,7 @@ import apiClient from './client';
 import type {
   VetHospital, HospitalDepartment, HospitalDoctor, HospitalService,
   HospitalStats, HospitalAdminStats, CreateHospitalData, HospitalDocument,
-  DocType, VerificationStatus,
+  DocType, VerificationStatus, PracticeType,
 } from '../../types';
 
 export const vetHospitalApi = {
@@ -18,6 +18,18 @@ export const vetHospitalApi = {
     limit?: number; offset?: number;
   }): Promise<{ hospitals: VetHospital[]; total: number }> => {
     const res = await apiClient.get('/vet-hospitals', { params });
+    return res.data.data;
+  },
+
+  /** The practice types master list (VPR-021): labels, whether a type has an address, the documents it asks for. */
+  listPracticeTypes: async (): Promise<PracticeType[]> => {
+    const res = await apiClient.get('/practice-types');
+    return Array.isArray(res.data?.data) ? res.data.data : [];
+  },
+
+  /** Admin, Master data: change what a practice type asks for. */
+  updatePracticeType: async (key: string, data: Partial<Omit<PracticeType, 'key'>>): Promise<PracticeType> => {
+    const res = await apiClient.put(`/admin/practice-types/${encodeURIComponent(key)}`, data);
     return res.data.data;
   },
 

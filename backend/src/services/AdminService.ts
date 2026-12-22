@@ -131,7 +131,7 @@ class AdminService {
               u.is_active as "isActive", u.account_status as "accountStatus",
               u.freeze_reason as "freezeReason", u.frozen_at as "frozenAt",
               u.created_at as "createdAt", u.updated_at as "updatedAt",
-              vp.license_number as "licenseNumber",
+              vp.license_number as "licenseNumber", vp.license_council as "licenseCouncil",
               vp.years_of_experience as "yearsOfExperience",
               vp.specializations, vp.qualifications, vet_clinic_name(vp.user_id, vp.clinic_name) as "clinicName"
        FROM users u

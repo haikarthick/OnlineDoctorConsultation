@@ -15,9 +15,11 @@ interface Props {
   onFileSelected: (docType: DocType, file: File) => Promise<void>
   onViewDoc: (url: string, name: string) => void
   onSetReviewForm: (docId: string, status: 'approved' | 'rejected') => void
+  /** the documents this kind of practice is asked for (practice_types, VPR-021); the others may still be uploaded */
+  requiredDocs: DocType[]
 }
 
-const DocumentsTab: React.FC<Props> = ({ userRole, documents, docUploading, docError, expiryDates, fileInputRefs, onExpiryChange, onFileSelected, onViewDoc, onSetReviewForm }) => (
+const DocumentsTab: React.FC<Props> = ({ userRole, documents, docUploading, docError, expiryDates, fileInputRefs, onExpiryChange, onFileSelected, onViewDoc, onSetReviewForm, requiredDocs }) => (
   <div className="doc-tab-root">
     <div className="doc-tab-header">
       <div>
@@ -27,12 +29,12 @@ const DocumentsTab: React.FC<Props> = ({ userRole, documents, docUploading, docE
         </p>
       </div>
       <div className="doc-progress-pill">
-        {documents.filter(d => d.status === 'approved').length} / {REQUIRED_DOC_TYPES.length} approved
+        {documents.filter(d => d.status === 'approved' && requiredDocs.includes(d.docType)).length} / {requiredDocs.length} approved
       </div>
     </div>
 
     <div className="doc-cards-grid">
-      {REQUIRED_DOC_TYPES.map(dt => {
+      {[...requiredDocs, ...REQUIRED_DOC_TYPES.filter(x => !requiredDocs.includes(x))].map(dt => {
         const existing = documents.find(d => d.docType === dt)
         const needsExpiry = EXPIRY_DOC_TYPES.includes(dt)
         const isUploading = docUploading[dt] || false
@@ -42,7 +44,7 @@ const DocumentsTab: React.FC<Props> = ({ userRole, documents, docUploading, docE
           <div key={dt} className={`doc-card${existing ? ` doc-status-${existing.status}` : ' doc-status-missing'}`}>
             <div className="doc-card-top">
               <div>
-                <div className="doc-type-label">{DOC_LABELS[dt]}</div>
+                <div className="doc-type-label">{DOC_LABELS[dt]}{!requiredDocs.includes(dt) && <span className="doc-expiry-hint"> (optional)</span>}</div>
                 {needsExpiry && <div className="doc-expiry-hint">Expiry date required</div>}
               </div>
               <span className={`doc-status-badge ${existing ? existing.status : 'missing'}`}>
@@ -148,13 +150,13 @@ const DocumentsTab: React.FC<Props> = ({ userRole, documents, docUploading, docE
       <div className="doc-admin-summary card">
         <h4 className="si-33c1a83e">Admin Actions</h4>
         <p className="si-936796c2">
-          Review each document above. When all 7 documents are approved, the hospital will be automatically activated.
+          Review each document above. When the {requiredDocs.length} documents this kind of practice is asked for are approved, it is activated automatically.
         </p>
         <div className="doc-admin-counts">
           <span className="dac-item approved">{documents.filter(d => d.status === 'approved').length} Approved</span>
           <span className="dac-item pending">{documents.filter(d => d.status === 'pending_review').length} Pending</span>
           <span className="dac-item rejected">{documents.filter(d => d.status === 'rejected').length} Rejected</span>
-          <span className="dac-item missing">{REQUIRED_DOC_TYPES.length - documents.length} Not Uploaded</span>
+          <span className="dac-item missing">{requiredDocs.filter(x => !documents.some(d => d.docType === x)).length} Not Uploaded</span>
         </div>
       </div>
     )}

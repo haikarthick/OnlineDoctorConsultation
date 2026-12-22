@@ -15,6 +15,7 @@ import database from '../utils/database';
 import { uploadAny } from '../middleware/upload';
 import VetHospitalController from '../controllers/VetHospitalController';
 import HospitalDocumentController from '../controllers/HospitalDocumentController';
+import PracticeTypeService from '../services/PracticeTypeService';
 import VaccineProtocolService from '../services/VaccineProtocolService';
 import MasterDataService from '../services/MasterDataService';
 import VaccineScheduleService from '../services/VaccineScheduleService';
@@ -89,6 +90,16 @@ router.get('/vet-hospitals/admin/pending', authMiddleware, asyncHandler((req: Re
 router.get('/vet-hospitals/:id/documents', authMiddleware, asyncHandler((req: Request, res: Response) => HospitalDocumentController.listDocuments(req, res)));
 router.post('/vet-hospitals/:id/documents', authMiddleware, uploadAny.any(), asyncHandler((req: Request, res: Response) => HospitalDocumentController.uploadDocument(req, res)));
 router.put('/vet-hospitals/:id/documents/:docId/review', authMiddleware, validateBody(reviewHospitalDocSchema), asyncHandler((req: Request, res: Response) => HospitalDocumentController.reviewDocument(req, res)));
+
+// ─── Practice types (VPR-021): one master list; anyone may read it (it names no one), only an admin changes it ──
+router.get('/practice-types', asyncHandler(async (_req: Request, res: Response) => {
+  res.set('Cache-Control', 'public, max-age=300');
+  res.json({ success: true, data: await PracticeTypeService.list(true) });
+}));
+router.put('/admin/practice-types/:key', authMiddleware, roleMiddleware(['admin']), asyncHandler(async (req: Request, res: Response) => {
+  const authReq = req as AuthRequest;
+  res.json({ success: true, data: await PracticeTypeService.update(req.params.key, req.body || {}, authReq.userId!) });
+}));
 
 // ─── Vaccine Protocol routes (admin CRUD) ────────────────────
 router.get('/admin/vaccine-protocols', authMiddleware, roleMiddleware(['admin']), asyncHandler(async (req: Request, res: Response) => {

@@ -5,19 +5,6 @@ export const EMPLOYMENT_TYPES = ['full_time', 'part_time', 'visiting', 'contract
 export const SERVICE_CATEGORIES = ['consultation', 'surgery', 'diagnostics', 'dentistry', 'pharmacy', 'grooming',
   'vaccination', 'emergency', 'radiology', 'laboratory', 'physiotherapy', 'ophthalmology']
 
-export const HOSPITAL_TYPE_LABELS: Record<string, string> = {
-  solo_clinic: 'Solo Clinic',
-  tele_practice: 'Online-only Practice',
-  clinic:           'General Practice',
-  emergency_center: 'Emergency & Trauma',
-  specialty:        'Specialty',
-  multi_specialty:  'Multi-Specialty',
-  teaching:         'Teaching Hospital',
-  research:         'Research Centre',
-  mobile_vet:       'Mobile Unit',
-  other:            'Other / Shelter Clinic',
-}
-
 export function getVerificationStatusInfo(requiredDocCount: number): Record<string, { label: string; className: string; msg: string }> { return {
   pending_documents: {
     label: 'Pending Documents',
