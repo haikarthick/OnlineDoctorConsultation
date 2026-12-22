@@ -884,6 +884,18 @@
     },
     "errors": {
       "loadFailed": "Failed to load vaccination data"
+    },
+    "print": {
+      "name": "Name",
+      "animalId": "Animal ID",
+      "breed": "Breed",
+      "gender": "Gender",
+      "vaccine": "Vaccine",
+      "current": "Current",
+      "overall": "Overall compliance",
+      "generatedOn": "Generated on {{when}}",
+      "familyNumber": "Family number",
+      "familyQrHint": "Show this at the clinic: scanning it finds your animals."
     }
   },
   "vaccineProtocol": {

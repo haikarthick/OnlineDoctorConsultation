@@ -884,6 +884,18 @@
     },
     "errors": {
       "loadFailed": "టీకా డేటా లోడ్ చేయడంలో విఫలమైంది"
+    },
+    "print": {
+      "name": "పేరు",
+      "animalId": "జంతువు ఐడి",
+      "breed": "జాతి",
+      "gender": "లింగం",
+      "vaccine": "టీకా",
+      "current": "సమయానికి",
+      "overall": "మొత్తం పాటింపు",
+      "generatedOn": "{{when}} న తయారు చేయబడింది",
+      "familyNumber": "కుటుంబ నంబర్",
+      "familyQrHint": "క్లినిక్‌లో ఇది చూపించండి: స్కాన్ చేస్తే మీ జంతువులు దొరుకుతాయి."
     }
   },
   "vaccineProtocol": {

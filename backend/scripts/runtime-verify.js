@@ -8431,6 +8431,14 @@ async function http(method, url, body, token, extra) {
           const cowUid = rows(`SELECT unique_id FROM ${S}.animals WHERE id = '${cow.json?.data?.animalId}'`)[0]?.unique_id;
           const poach = await http('GET', `${apiBase}/hospitals/${otherId}/desk/lookup?q=${cowUid}`, null, otherVet.token);
           check(!!otherId && poach.status === 200 && (poach.json?.data || []).length === 0, `VPR-043: another clinic found an unclaimed family's animal: ${brief(otherClinic)} / ${brief(poach)}`);
+          // VPR-178: a specialist from another practice who sees this clinic's cow writes under their OWN practice; the clinic's records keep the clinic
+          {
+            const cowId = cow.json?.data?.animalId;
+            sql(`INSERT INTO medical_records (user_id, animal_id, veterinarian_id, record_type, title, content, status) SELECT owner_id, id, '${otherVet.id}', 'diagnosis', 'Vpry specialist ${stamp}', 'referred', 'active' FROM animals WHERE id = '${cowId}';
+                 INSERT INTO medical_records (user_id, animal_id, veterinarian_id, record_type, title, content, status) SELECT owner_id, id, '${ownerVet.id}', 'diagnosis', 'Vpry referrer ${stamp}', 'sent on', 'active' FROM animals WHERE id = '${cowId}';`);
+            const st = Object.fromEntries(rows(`SELECT split_part(title, ' ', 2) AS who, practice_id FROM ${S}.medical_records WHERE title IN ('Vpry specialist ${stamp}', 'Vpry referrer ${stamp}')`).map((r) => [r.who, r.practice_id]));
+            check(!!otherId && st.specialist === otherId && st.referrer === H, `VPR-178: specialist stamp ${st.specialist === otherId ? 'own practice' : st.specialist}; referring clinic ${st.referrer === H ? 'kept' : st.referrer}`);
+          }
 
           // VPR-002/003: the desk family signs up themselves: no second account, and the link goes only to the address on record
           const famPhone = `9${String(seq++).padStart(9, '0')}`;
@@ -9381,6 +9389,18 @@ async function http(method, url, body, token, extra) {
                 const vWrite = await http('POST', `${apiBase}/animals`, { name: 'ViewAsMustFail', species: 'Dog', gender: 'male' }, vTok);
                 const vAdmin = await http('GET', `${apiBase}/admin/users`, null, vTok);
                 const vWho = await http('GET', `${apiBase}/access/session`, null, vTok);
+                // VPR-046: the vaccination card carries the family number (printed with its QR); only those who may open the passport get it
+                const firstPet = JSON.parse(mine0)[0];
+                const card = firstPet ? await http('GET', `${apiBase}/vaccination-passport/animal/${firstPet}`, null, target.token) : { status: 0 };
+                const strangerCard = firstPet ? await http('GET', `${apiBase}/vaccination-passport/animal/${firstPet}`, null, stranger.token) : { status: 0 };
+                const theirPhone = rows(`SELECT phone FROM ${S}.users WHERE id = '${target.id}'`)[0]?.phone || null;
+                check(card.status === 200 && (card.json?.data?.familyNumber || null) === theirPhone && strangerCard.status >= 400 && !JSON.stringify(strangerCard.json || {}).includes(String(theirPhone)),
+                  `VPR-046: card ${brief(card)} family number ${card.json?.data?.familyNumber === theirPhone ? 'matches' : card.json?.data?.familyNumber}; stranger ${strangerCard.status}`);
+                // VPR-199: during view as, support downloads the person's own records (the same export the person has), nothing else
+                const vExport = await http('GET', `${apiBase}/auth/account/export`, null, vTok);
+                const exportIds = (vExport.json?.data?.animals || []).map((x) => x.id);
+                check(vExport.status === 200 && JSON.parse(mine0).length > 0 && JSON.parse(mine0).every((id) => exportIds.includes(id)),
+                  `VPR-199: export during view as ${brief(vExport)}; every animal of the person's list is in it: ${JSON.stringify(exportIds).slice(0, 120)}`);
                 const second = await start(target.id, 'act');
                 const vEnd = await http('POST', `${apiBase}/access/end`, {}, vTok);
                 const vAfter = await http('GET', `${apiBase}/animals?limit=1`, null, vTok);
@@ -9756,6 +9776,14 @@ async function http(method, url, body, token, extra) {
               const groomRx = await http('POST', `${apiBase}/hospitals/${H}/visits`, { animalId: npA, lines: [{ kind: 'service', description: 'Grooming and bath', quantity: 1, unitPrice: 150, taxRate: 0 }], payment: { amount: 150, mode: 'cash' } }, ownerVet.token);
               const groomOrders = Number(rows(`SELECT COUNT(*) AS n FROM ${S}.grooming_orders WHERE animal_id = '${npA}'`)[0]?.n);
               check(groomRx.status < 300 && groomOrders === 0, `VPR-171: grooming at the clinic ${brief(groomRx)}; grooming bookings made ${groomOrders}`);
+              // VPR-177: the practice's own figures are its Money screen (day totals, dues, one export), not a second report builder
+              const todayD = rowsSp(`SELECT app_today()::text AS d`)[0]?.d;
+              const dayFig = await http('GET', `${apiBase}/hospitals/${H}/visits?date=${todayD}`, null, ownerVet.token);
+              const expRows = await http('GET', `${apiBase}/hospitals/${H}/visits/export?from=${todayD}&to=${todayD}`, null, ownerVet.token);
+              const expList = Array.isArray(expRows.json?.data) ? expRows.json.data : [];
+              check(dayFig.status === 200 && Number(dayFig.json?.data?.summary?.visits) >= 2 && Number(dayFig.json?.data?.summary?.billed) >= 250
+                    && expRows.status === 200 && expList.some((r) => /Grooming and bath/.test(String(r.items))),
+                `VPR-177: day figures ${JSON.stringify(dayFig.json?.data?.summary || dayFig.status)}; export ${expRows.status} with the grooming line ${expList.some((r) => /Grooming and bath/.test(String(r.items)))}`);
             }
 
             // VPR-024 / 116 / 117: where a vet works, a leaver's appointments, closing and opening a clinic

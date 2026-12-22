@@ -33,6 +33,8 @@ export interface PassportAnimal {
   gender: string | null
   dateOfBirth: string | null
   ownerName?: string | null
+  /** the family's number, printed with its QR on the card (VPR-046) */
+  familyNumber?: string | null
   overallCompliancePercent: number
   protocols: PassportProtocol[]
 }

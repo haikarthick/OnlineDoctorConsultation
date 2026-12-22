@@ -639,6 +639,7 @@
     "whatsapp_monthly": "മാസത്തെ WhatsApp ഓർമ്മപ്പെടുത്തലുകൾ",
     "batchExpiry": "ബാച്ചിന്റെ കാലാവധി തീയതി",
     "drugClass": "വിഭാഗം",
-    "highestPriority": "മനുഷ്യർക്ക് ഏറ്റവും പ്രധാനം"
+    "highestPriority": "മനുഷ്യർക്ക് ഏറ്റവും പ്രധാനം",
+    "visitId": "ക്ലിനിക് സന്ദർശനം"
   }
 }

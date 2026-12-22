@@ -41,6 +41,8 @@ export interface PassportAnimal {
   species: string;
   breed: string;
   ownerName: string;
+  /** the family's number, printed with its QR on the vaccination card (VPR-046); the route already limits who opens it */
+  familyNumber?: string | null;
   overallCompliancePercent: number;
   protocols: PassportProtocolStatus[];
 }
@@ -219,7 +221,7 @@ class VaccineScheduleService {
   async getAnimalPassport(animalId: string): Promise<PassportAnimal | null> {
     const animalRes = await database.query(
       `SELECT a.id, a.name, a.unique_id, a.species, a.breed,
-              u.first_name || ' ' || u.last_name AS owner_name
+              u.first_name || ' ' || u.last_name AS owner_name, u.phone AS family_number
        FROM animals a
        JOIN users u ON u.id = a.owner_id
        WHERE a.id = $1`,
@@ -356,6 +358,7 @@ class VaccineScheduleService {
       species: animal.species,
       breed: animal.breed,
       ownerName: animal.owner_name,
+      familyNumber: animal.family_number || null,
       overallCompliancePercent,
       protocols: protocolStatuses,
     };

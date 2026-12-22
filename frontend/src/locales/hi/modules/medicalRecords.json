@@ -884,6 +884,18 @@
     },
     "errors": {
       "loadFailed": "टीकाकरण डेटा लोड करने में विफल"
+    },
+    "print": {
+      "name": "नाम",
+      "animalId": "पशु आईडी",
+      "breed": "नस्ल",
+      "gender": "लिंग",
+      "vaccine": "टीका",
+      "current": "समय पर",
+      "overall": "कुल पालन",
+      "generatedOn": "{{when}} को बनाया गया",
+      "familyNumber": "परिवार का नंबर",
+      "familyQrHint": "क्लिनिक में यह दिखाएँ: इसे स्कैन करने से आपके पशु मिल जाते हैं।"
     }
   },
   "vaccineProtocol": {

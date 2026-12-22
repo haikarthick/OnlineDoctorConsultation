@@ -639,6 +639,7 @@
     "whatsapp_monthly": "WhatsApp reminders a month",
     "batchExpiry": "Batch expiry date",
     "drugClass": "Class",
-    "highestPriority": "Highest priority for people"
+    "highestPriority": "Highest priority for people",
+    "visitId": "Clinic visit"
   }
 }

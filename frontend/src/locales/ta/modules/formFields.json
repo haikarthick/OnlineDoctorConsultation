@@ -639,6 +639,7 @@
     "whatsapp_monthly": "மாத WhatsApp நினைவூட்டல்கள்",
     "batchExpiry": "தொகுதி காலாவதி தேதி",
     "drugClass": "வகை",
-    "highestPriority": "மனிதர்களுக்கு மிக முக்கியம்"
+    "highestPriority": "மனிதர்களுக்கு மிக முக்கியம்",
+    "visitId": "கிளினிக் வருகை"
   }
 }

@@ -639,6 +639,7 @@
     "whatsapp_monthly": "నెలకు WhatsApp రిమైండర్లు",
     "batchExpiry": "బ్యాచ్ గడువు తేదీ",
     "drugClass": "వర్గం",
-    "highestPriority": "మనుషులకు అత్యంత ముఖ్యం"
+    "highestPriority": "మనుషులకు అత్యంత ముఖ్యం",
+    "visitId": "క్లినిక్ సందర్శన"
   }
 }
