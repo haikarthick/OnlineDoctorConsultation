@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { authMiddleware } from '../middleware/auth';
 import { requireClinicDoctor, requireStandaloneDesk } from '../middleware/clinicDesk';
 import { asyncHandler } from '../utils/errorHandler';
+import { idempotentWrite } from '../utils/idempotentWrite';
 import ClinicPapersService from '../services/ClinicPapersService';
 import ClinicVisitService from '../services/ClinicVisitService';
 
@@ -16,8 +17,10 @@ const uid = (req: Request) => (req as any).userId as string;
 router.get('/hospitals/:hospitalId/visits', authMiddleware, requireStandaloneDesk, asyncHandler(async (req: Request, res: Response) => {
   res.json({ success: true, data: await ClinicVisitService.day(req.params.hospitalId, String(req.query.date || '')) });
 }));
+// VPR-139: a receipt sent again with the same Idempotency-Key (the phone lost signal and retried) is written once.
 router.post('/hospitals/:hospitalId/visits', authMiddleware, requireStandaloneDesk, asyncHandler(async (req: Request, res: Response) => {
-  res.status(201).json({ success: true, data: await ClinicVisitService.create(req.params.hospitalId, uid(req), req.body) });
+  const { data, replayed } = await idempotentWrite(req, uid(req), () => ClinicVisitService.create(req.params.hospitalId, uid(req), req.body));
+  res.status(replayed ? 200 : 201).json({ success: true, data, ...(replayed && { replayed: true }) });
 }));
 router.get('/hospitals/:hospitalId/visits/export', authMiddleware, requireStandaloneDesk, asyncHandler(async (req: Request, res: Response) => {
   res.json({ success: true, data: await ClinicVisitService.exportRows(req.params.hospitalId, req.query.from, req.query.to) });
@@ -33,7 +36,8 @@ router.get('/hospitals/:hospitalId/visits/:visitId', authMiddleware, requireStan
   res.json({ success: true, data: await ClinicVisitService.receipt(req.params.visitId, { hospitalId: req.params.hospitalId }) });
 }));
 router.post('/hospitals/:hospitalId/visits/:visitId/payments', authMiddleware, requireStandaloneDesk, asyncHandler(async (req: Request, res: Response) => {
-  res.status(201).json({ success: true, data: await ClinicVisitService.addPayment(req.params.hospitalId, req.params.visitId, uid(req), req.body) });
+  const { data, replayed } = await idempotentWrite(req, uid(req), () => ClinicVisitService.addPayment(req.params.hospitalId, req.params.visitId, uid(req), req.body));
+  res.status(replayed ? 200 : 201).json({ success: true, data, ...(replayed && { replayed: true }) });
 }));
 router.post('/hospitals/:hospitalId/visits/:visitId/cancel', authMiddleware, requireStandaloneDesk, asyncHandler(async (req: Request, res: Response) => {
   res.json({ success: true, data: await ClinicVisitService.cancel(req.params.hospitalId, req.params.visitId, uid(req), req.body?.reason) });

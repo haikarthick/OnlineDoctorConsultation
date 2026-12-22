@@ -16,6 +16,11 @@ async function sendItem(item: OutboxItem): Promise<SendResult> {
       const { animalId, body } = item.payload as { animalId: string; body: Record<string, unknown> }
       await apiService.logFeeding(animalId, body as any, item.id)
     } else if (item.kind === 'event') await apiService.saveGroupEvent(item.payload as any, item.id) // id = the Idempotency-Key
+    else if (item.kind === 'clinicVisit') {
+      // VPR-139: a receipt the desk wrote without signal; the id is its Idempotency-Key, so it is never written twice
+      const { hospitalId, body } = item.payload as { hospitalId: string; body: Record<string, unknown> }
+      await apiService.createClinicReceipt(hospitalId, body, item.id)
+    }
     else if (item.kind === 'treatment') {
       const { farmId, ...body } = item.payload as { farmId: string } & Record<string, unknown>
       await apiService.addSelfTreatment(farmId, { ...(body as any), id: item.id }) // id = the row id, so a replay makes no second row

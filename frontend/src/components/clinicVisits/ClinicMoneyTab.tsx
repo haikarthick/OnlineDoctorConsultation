@@ -9,6 +9,8 @@ import { EditFieldsSheet } from '../mobile/RowActions'
 import ReceiptForm, { type ReceiptFor } from './ReceiptForm'
 import ReceiptView from './ReceiptView'
 import type { Receipt, VisitRow } from './visitTypes'
+import { useFarmOutbox } from '../../hooks/useFarmOutbox'
+import { FarmOutboxBanner } from '../farmRecords/FarmOutboxBanner'
 import '../clinicDesk/clinicDesk.css'
 import './clinicVisits.css'
 
@@ -41,6 +43,10 @@ const ClinicMoneyTab: React.FC<Props> = ({ hospitalId, registered, clinical, sub
     } catch (err) { setError(userMessage(err, 'clinicDesk.loadFailed')) }
   }, [hospitalId, view, date])
   useEffect(() => { load() }, [load])
+  // VPR-139: receipts written here without signal wait on this phone and go by themselves when it is back
+  const [note, setNote] = useState('')
+  const outbox = useFarmOutbox(() => { setNote(t('farmRecords.outbox.sent')); load() })
+  const mine = outbox.items.filter(i => i.kind === 'clinicVisit' && (i.payload as { hospitalId?: string }).hospitalId === hospitalId)
 
   const show = async (id: string) => {
     try { setOpen((await apiService.getClinicReceipt(hospitalId, id)).data) } catch (err) { setError(userMessage(err, 'clinicDesk.loadFailed')) }
@@ -71,6 +77,8 @@ const ClinicMoneyTab: React.FC<Props> = ({ hospitalId, registered, clinical, sub
       </div>
       {historyOnly && <p className="cd-note">{t('clinicVisits.nowBranch')}</p>}
       {error && <p className="cd-note is-error" role="alert">{error}</p>}
+      {note && <p className="cd-note" role="status">{note}</p>}
+      <FarmOutboxBanner items={mine} waiting={mine.filter(i => !i.error).length} onSendNow={() => { void outbox.flush() }} onDiscard={outbox.discard} onRetry={outbox.retry} />
 
       {view === 'day' && s && (
         <>
@@ -134,7 +142,8 @@ const ClinicMoneyTab: React.FC<Props> = ({ hospitalId, registered, clinical, sub
 
       {!historyOnly && (adding || subject) && (
         <ReceiptForm hospitalId={hospitalId} registered={registered} subject={subject} onClose={() => { setAdding(false); onSubjectDone() }}
-          onSaved={r => { setAdding(false); onSubjectDone(); setOpen(r); load() }} />
+          onSaved={r => { setAdding(false); onSubjectDone(); setOpen(r); load() }}
+          onQueued={() => { setAdding(false); onSubjectDone(); setNote(t('farmRecords.outbox.queued')) }} />
       )}
       {open && <ReceiptView receipt={open} onClose={() => setOpen(null)} onChanged={r => { setOpen(r); load() }} />}
       <EditFieldsSheet open={exporting} title={t('clinicVisits.export')} onClose={() => setExporting(false)} onSave={v => download(v.from, v.to)}

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { vetHospitalApi } from '../../services/api/vetHospitalApi'
@@ -9,15 +9,17 @@ import AnimalSearchPicker from '../AnimalSearchPicker'
 import type { HospitalService } from '../../types'
 import { PAY_MODES, TAX_RATES, draftTotal, shelfLabel, type DraftLine, type Receipt } from './visitTypes'
 import type { StockItem } from '../clinicStock/stockTypes'
+import { newOutboxId } from '../../utils/farmOutbox'
+import { useFarmOutbox } from '../../hooks/useFarmOutbox'
 import './clinicVisits.css'
 
 export interface ReceiptFor { id: string; name?: string; species?: string; breed?: string; owner_first_name?: string; owner_last_name?: string; owner_phone?: string; queueEntryId?: string; bookingId?: string }
-interface Props { hospitalId: string; registered: boolean; subject: ReceiptFor | null; onClose: () => void; onSaved: (r: Receipt) => void }
+interface Props { hospitalId: string; registered: boolean; subject: ReceiptFor | null; onClose: () => void; onSaved: (r: Receipt) => void; /** Kept on the phone to send when there is signal (VPR-139). */ onQueued?: () => void }
 
 const emptyLine = (): DraftLine => ({ kind: 'service', description: '', quantity: '1', unitPrice: '', taxRate: '0' })
 
 /** A new receipt at the clinic's desk: tap the services, type the price, say what was paid. Nothing is lost when saving fails - the sheet stays open. */
-const ReceiptForm: React.FC<Props> = ({ hospitalId, registered, subject, onClose, onSaved }) => {
+const ReceiptForm: React.FC<Props> = ({ hospitalId, registered, subject, onClose, onSaved, onQueued }) => {
   const { t } = useTranslation()
   const { formatCurrency } = useSettings()
   const [animal, setAnimal] = useState<ReceiptFor | null>(subject)
@@ -33,6 +35,10 @@ const ReceiptForm: React.FC<Props> = ({ hospitalId, registered, subject, onClose
   const [by, setBy] = useState({ name: '', phone: '', relation: '', remind: false })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  // VPR-139: one key for this receipt, sent with every try, so a retry after lost signal never makes a second receipt
+  const attemptKey = useRef(newOutboxId())
+  const [offline, setOffline] = useState(false)
+  const outbox = useFarmOutbox()
   const { total } = draftTotal(lines, discount)
   // paid in full unless the desk says otherwise
   const paidNow = paid ?? (Number.isFinite(total) && total > 0 ? String(total) : '')
@@ -62,16 +68,25 @@ const ReceiptForm: React.FC<Props> = ({ hospitalId, registered, subject, onClose
     e.preventDefault()
     if (!animal) { setError(t('serverMessages.DESK_VISIT_WHO')); return }
     if (!lines.some(l => l.description.trim())) { setError(t('serverMessages.DESK_VISIT_EMPTY')); return }
-    setBusy(true); setError('')
+    setBusy(true); setError(''); setOffline(false)
     try {
-      const res = await apiService.createClinicReceipt(hospitalId, {
-        animalId: animal.id, queueEntryId: animal.queueEntryId, bookingId: animal.bookingId,
-        lines: lines.filter(l => l.description.trim()).map(l => ({ ...l, quantity: l.quantity || 1, unitPrice: l.unitPrice || 0 })),
-        discount: discount || 0, payment: { amount: paidNow || 0, mode }, nextVisitDate: nextVisitDate || undefined, notes, broughtBy: by,
-      })
+      const res = await apiService.createClinicReceipt(hospitalId, body(), attemptKey.current)
       onSaved(res.data)
-    } catch (err) { setError(userMessage(err, 'clinicDesk.actionFailed')) }
+    } catch (err: any) {
+      setError(userMessage(err, 'clinicDesk.actionFailed'))
+      setOffline(!err?.response)
+    }
     finally { setBusy(false) }
+  }
+  const body = () => ({
+    animalId: animal!.id, queueEntryId: animal!.queueEntryId, bookingId: animal!.bookingId,
+    lines: lines.filter(l => l.description.trim()).map(l => ({ ...l, quantity: l.quantity || 1, unitPrice: l.unitPrice || 0 })),
+    discount: discount || 0, payment: { amount: paidNow || 0, mode }, nextVisitDate: nextVisitDate || undefined, notes, broughtBy: by,
+  })
+  const saveForLater = () => {
+    if (!animal) return
+    outbox.add({ id: attemptKey.current, kind: 'clinicVisit', payload: { hospitalId, body: body() }, label: `${animal.name} - ${t('clinicVisits.newReceipt')}` })
+    onQueued?.()
   }
 
   return (
@@ -134,6 +149,9 @@ const ReceiptForm: React.FC<Props> = ({ hospitalId, registered, subject, onClose
           </div>
         </details>
         {error && <div className="record-sheet-error" role="alert">{error}</div>}
+        {offline && error && (
+          <button type="button" className="btn btn-secondary" onClick={saveForLater}>📤 {t('farmRecords.outbox.saveLater')}</button>
+        )}
         <div className="record-sheet-buttons">
           <button type="button" className="btn-secondary" onClick={onClose} disabled={busy}>{t('recordActions.cancel')}</button>
           <button type="submit" className="btn-primary" disabled={busy}>{busy ? t('recordActions.saving') : t('clinicVisits.save')}</button>

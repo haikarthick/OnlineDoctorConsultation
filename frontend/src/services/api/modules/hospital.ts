@@ -293,8 +293,9 @@ export const hospitalApi = {
     const response = await sharedClient.get(`/hospitals/${hospitalId}/visits`, { params: { date } })
     return response.data
   },
-  async createClinicReceipt(hospitalId: string, data: Record<string, unknown>) {
-    const response = await sharedClient.post(`/hospitals/${hospitalId}/visits`, data)
+  /** The key makes a retry (a receipt sent again after the phone lost signal) safe: the server writes it once (VPR-139). */
+  async createClinicReceipt(hospitalId: string, data: Record<string, unknown>, idempotencyKey?: string) {
+    const response = await sharedClient.post(`/hospitals/${hospitalId}/visits`, data, idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : undefined)
     return response.data
   },
   async exportClinicReceipts(hospitalId: string, from: string, to: string) {
@@ -313,8 +314,8 @@ export const hospitalApi = {
     const response = await sharedClient.get(`/hospitals/${hospitalId}/visits/${visitId}`)
     return response.data
   },
-  async addClinicPayment(hospitalId: string, visitId: string, data: { amount: number; mode: string; kind?: string; reason?: string }) {
-    const response = await sharedClient.post(`/hospitals/${hospitalId}/visits/${visitId}/payments`, data)
+  async addClinicPayment(hospitalId: string, visitId: string, data: { amount: number; mode: string; kind?: string; reason?: string }, idempotencyKey?: string) {
+    const response = await sharedClient.post(`/hospitals/${hospitalId}/visits/${visitId}/payments`, data, idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : undefined)
     return response.data
   },
   async cancelClinicReceipt(hospitalId: string, visitId: string, reason: string) {

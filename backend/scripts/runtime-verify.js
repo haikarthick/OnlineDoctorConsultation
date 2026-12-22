@@ -9942,6 +9942,24 @@ async function http(method, url, body, token, extra) {
               const groomRx = await http('POST', `${apiBase}/hospitals/${H}/visits`, { animalId: npA, lines: [{ kind: 'service', description: 'Grooming and bath', quantity: 1, unitPrice: 150, taxRate: 0 }], payment: { amount: 150, mode: 'cash' } }, ownerVet.token);
               const groomOrders = Number(rows(`SELECT COUNT(*) AS n FROM ${S}.grooming_orders WHERE animal_id = '${npA}'`)[0]?.n);
               check(groomRx.status < 300 && groomOrders === 0, `VPR-171: grooming at the clinic ${brief(groomRx)}; grooming bookings made ${groomOrders}`);
+              // VPR-139: a receipt and a payment sent again by a phone that lost signal (same Idempotency-Key) are written once
+              {
+                const key = `vpr139-${stamp}-${Date.now()}`;
+                const count = () => Number(rowsSp(`SELECT COUNT(*) AS n FROM clinic_visits WHERE animal_id = '${npA}'`)[0]?.n || 0);
+                const before = count();
+                const rBody = { animalId: npA, lines: [{ kind: 'service', description: 'Wound check', quantity: 1, unitPrice: 300, taxRate: 0 }], payment: { amount: 100, mode: 'cash' } };
+                const first = await http('POST', `${apiBase}/hospitals/${H}/visits`, rBody, ownerVet.token, { 'Idempotency-Key': key });
+                const second = await http('POST', `${apiBase}/hospitals/${H}/visits`, rBody, ownerVet.token, { 'Idempotency-Key': key });
+                const after = count();
+                const vId = first.json?.data?.id;
+                const pKey = `${key}-pay`;
+                const paid = () => Number(rowsSp(`SELECT COALESCE(SUM(amount), 0) AS n FROM clinic_visit_payments WHERE visit_id = '${vId}'`)[0]?.n || 0);
+                const p1 = vId ? await http('POST', `${apiBase}/hospitals/${H}/visits/${vId}/payments`, { amount: 50, mode: 'cash' }, ownerVet.token, { 'Idempotency-Key': pKey }) : { status: 0 };
+                const p2 = vId ? await http('POST', `${apiBase}/hospitals/${H}/visits/${vId}/payments`, { amount: 50, mode: 'cash' }, ownerVet.token, { 'Idempotency-Key': pKey }) : { status: 0 };
+                check(first.status === 201 && second.status === 200 && second.json?.replayed === true && second.json?.data?.id === vId && after === before + 1
+                  && p1.status === 201 && p2.status === 200 && paid() === 150,
+                  `VPR-139: first ${brief(first)}; again ${brief(second)} replayed ${second.json?.replayed}; receipts ${before}->${after}; payment ${p1.status}/${p2.status}; paid ${paid()}`);
+              }
               // VPR-177: the practice's own figures are its Money screen (day totals, dues, one export), not a second report builder
               const todayD = rowsSp(`SELECT app_today()::text AS d`)[0]?.d;
               const dayFig = await http('GET', `${apiBase}/hospitals/${H}/visits?date=${todayD}`, null, ownerVet.token);
