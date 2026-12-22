@@ -13,3 +13,5 @@
 :where(.vp-plan-bite) { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
 :where(.vp-plan-bite) .module-btn { min-height: 44px; }
 :where(.vp-plan-warn) { padding: 8px 12px; border-radius: 10px; background: #fffbeb; border: 1px solid #fcd34d; color: #92400e; font-size: 14px; margin: 0; }
+:where(.vp-plan-late) { color: #b45309; font-size: 13px; font-weight: 600; }
+:where(.vp-plan-link) { align-self: flex-start; background: none; border: 0; padding: 8px 0; min-height: 44px; color: #4338ca; font-size: 14px; text-decoration: underline; cursor: pointer; }

@@ -26,6 +26,18 @@
       "people": "Wash the wound with soap and running water for 15 minutes. If a person was bitten too, they must see a doctor today.",
       "start": "Start the rabies course",
       "started": "The rabies course is started. Its doses are in the plan above."
+    },
+    "flock": {
+      "title": "Flock plan",
+      "explain": "Doses for this batch, counted from the day it was placed.",
+      "noCycle": "This group has no batch running, so there is no single age to plan from. Start a batch (placement) to see its plan, or record each vaccination as it is given.",
+      "allDone": "Every dose due so far for this batch is recorded.",
+      "overdue": "Was due {{date}} - give it now",
+      "due": "Due {{date}}",
+      "upcoming": "On {{date}}",
+      "doneCount": "Done ({{count}})",
+      "birds": "Birds or animals given the dose",
+      "oneRecord": "One record for the whole batch, not one per bird."
     }
   }
 }

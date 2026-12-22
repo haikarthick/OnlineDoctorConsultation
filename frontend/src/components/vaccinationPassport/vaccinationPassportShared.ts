@@ -69,4 +69,8 @@ export interface GroupPassportData {
   cycle?: any
   vaccines?: { vaccineName: string; vaccineType?: string; applications: number; headCountTreated: number; batchNumbers: string[]; cyclesCovered: string[]; fromCampaign?: boolean; lastAdministeredAt?: string; nextDueDate?: string; coveragePercent?: number | null }[]
   totalApplications?: number
+  /** VPR-135: the batch's plan, dated from its placement day ('noCycle' for a herd with no batch). */
+  plan?: { basis: 'cycle' | 'noCycle'; doses: FlockPlanDose[] }
 }
+
+export interface FlockPlanDose { protocolId: string; name: string; disease?: string; kind?: string; route?: string; doseNumber: number; dueDate: string; status: 'done' | 'overdue' | 'due' | 'upcoming'; givenOn: string | null }

@@ -10632,6 +10632,28 @@ async function http(method, url, body, token, extra) {
           }
         }
 
+        // VPR-135: a chicken batch's plan is dated from its hatch day (placed 10 days ago at 1 day old); recording a dose for the
+        // whole batch marks it done; a stranger cannot read it. Also proves the group passport loads at all (it asked for
+        // cycle columns that do not exist).
+        journey('VPR-135 a chicken batch: its vaccination plan dated from the hatch day, one record for the batch marks a dose done');
+        {
+          const farmId = uuid(); const flock = uuid();
+          sql(`INSERT INTO enterprises (id, name, owner_id) VALUES ('${farmId}', 'Vpry poultry ${stamp}', '${farmer.id}')`);
+          sql(`INSERT INTO animal_groups (id, enterprise_id, name, species, group_type) VALUES ('${flock}', '${farmId}', 'Batch ${stamp}', 'Chicken', 'flock')`);
+          sql(`INSERT INTO group_cycles (group_id, cycle_number, species, placed_count, current_count, started_at, status, age_at_placement_days) VALUES ('${flock}', 1, 'Chicken', 500, 500, app_today() - 10, 'active', 1)`);
+          const before = await http('GET', `${apiBase}/vaccination-passport/group/${flock}`, null, farmer.token);
+          const plan = before.json?.data?.plan;
+          const marek = (plan?.doses || []).find((d) => /Marek/.test(d.name));
+          const hatch = rowsSp(`SELECT (app_today() - 11)::text AS d, app_today()::text AS today`)[0] || {};
+          const give = marek ? await http('POST', `${apiBase}/vaccinations`, { groupId: flock, protocolId: marek.protocolId, vaccineName: marek.name, dateAdministered: hatch.today, headCountTreated: 500 }, farmer.token) : null;
+          const after = await http('GET', `${apiBase}/vaccination-passport/group/${flock}`, null, farmer.token);
+          const marekAfter = (after.json?.data?.plan?.doses || []).find((d) => /Marek/.test(d.name));
+          const strangerRead = await http('GET', `${apiBase}/vaccination-passport/group/${flock}`, null, stranger.token);
+          check(before.status === 200 && plan?.basis === 'cycle' && (plan?.doses || []).length >= 5 && marek?.dueDate === hatch.d && marek?.status === 'overdue'
+            && give?.status === 201 && marekAfter?.status === 'done' && marekAfter?.givenOn === hatch.today && [403, 404].includes(strangerRead.status),
+            `VPR-135 flock: passport ${brief(before)}; basis ${plan?.basis}, doses ${(plan?.doses || []).length}; Marek's ${JSON.stringify(marek)} (hatch ${hatch.d}); record ${brief(give)}; after ${JSON.stringify(marekAfter)}; stranger ${strangerRead.status}`);
+        }
+
         // VPR-106: a queue step tapped without signal is sent again when signal returns. The second send of the same step is
         // done, not a second discharge record.
         journey('VPR-106 a discharge sent twice by a desk phone that lost signal writes one visit record');

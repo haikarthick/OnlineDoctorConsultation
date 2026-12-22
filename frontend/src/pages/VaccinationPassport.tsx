@@ -61,6 +61,7 @@ const VaccinationPassport: React.FC<VaccinationPassportProps> = ({ onNavigate: _
   const [groupOptions, setGroupOptions] = useState<{ id: string; name: string; species?: string; groupType?: string; animalCount?: number }[]>([])
   const [groupPassport, setGroupPassport] = useState<GroupPassportData | null>(null)
   const [groupLoading, setGroupLoading] = useState(false)
+  const [groupReload, setGroupReload] = useState(0)
   const [groupError, setGroupError] = useState('')
   const [groupSelectedId, setGroupSelectedId] = useState('')
 
@@ -164,7 +165,7 @@ const VaccinationPassport: React.FC<VaccinationPassportProps> = ({ onNavigate: _
     apiService.getGroupVaccinationPassport(groupSelectedId).then(res => {
       setGroupPassport(res.data || null)
     }).catch(() => { setGroupPassport(null); setGroupError(t('vaccinationPassport.groupLoadFailed')) }).finally(() => setGroupLoading(false))
-  }, [groupSelectedId, t])
+  }, [groupSelectedId, t, groupReload])
 
   useEffect(() => {
     loadPassports()
@@ -472,6 +473,7 @@ const VaccinationPassport: React.FC<VaccinationPassportProps> = ({ onNavigate: _
             speciesLabel={speciesLabel}
             formatDate={formatDate}
             t={t}
+            onRecorded={() => setGroupReload(n => n + 1)}
           />
         )}
       </div>

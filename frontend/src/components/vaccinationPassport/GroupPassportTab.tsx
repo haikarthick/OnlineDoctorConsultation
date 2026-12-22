@@ -1,5 +1,6 @@
 import type { GroupPassportData } from './vaccinationPassportShared'
 import { ComplianceMeter } from './VaccinationPassportHelpers'
+import { FlockPlanPanel } from './FlockPlanPanel'
 
 interface GroupPassportTabProps {
   isAdmin: boolean
@@ -17,6 +18,8 @@ interface GroupPassportTabProps {
   speciesLabel: (species: string, t: any) => string
   formatDate: (d: string) => string
   t: (k: string, opts?: any) => string
+  /** Reload the passport after a dose was recorded from the flock plan. */
+  onRecorded?: () => void
 }
 
 export function GroupPassportTab({
@@ -35,6 +38,7 @@ export function GroupPassportTab({
   speciesLabel,
   formatDate,
   t,
+  onRecorded,
 }: GroupPassportTabProps) {
   return (
     <div className="vp-group-tab">
@@ -88,6 +92,10 @@ export function GroupPassportTab({
                     <div className="stat-label">{t('vaccinationPassport.groupVaccines')}</div>
                   </div>
                 </div>
+              )}
+              {groupPassport.group && (
+                <FlockPlanPanel groupId={groupPassport.group.id} plan={groupPassport.plan} headCount={groupPassport.cycle?.placedCount ?? groupPassport.group.currentCount}
+                  canRecord={isFarmer || isVet || isAdmin} onRecorded={() => onRecorded?.()} />
               )}
               {(!groupPassport.vaccines || groupPassport.vaccines.length === 0) ? (
                 <div className="vp-empty">{t('vaccinationPassport.noGroupVaccines')}</div>
