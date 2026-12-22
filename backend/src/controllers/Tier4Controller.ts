@@ -2,7 +2,7 @@
  * Controller: Next-Generation Innovative Modules
  * AI Vet Copilot, Digital Twin, Marketplace, Sustainability, Wellness, Geospatial
  */
-import { WithdrawalConfirmError, CodedError } from '../utils/errors';
+import { WithdrawalConfirmError, CodedError, AppError } from '../utils/errors';
 import { Request, Response } from 'express';
 import aiCopilotService from '../services/AiCopilotService';
 import digitalTwinService from '../services/DigitalTwinService';
@@ -312,6 +312,8 @@ class Tier4Controller {
       const data = await marketplaceService.confirmDeal(req.params.id, userId, req.body.paymentMethod);
       res.json({ data });
     } catch (err: any) {
+      // A coded refusal (the animal cannot change owner yet) keeps its own status and code, so the screen says why in the person's language.
+      if (err instanceof AppError) return res.status(err.statusCode).json({ success: false, code: err.errorCode, message: err.message, error: { code: err.errorCode, message: err.message } });
       const code = /not part of this deal/i.test(err.message) ? 403 : err.message.includes('not found') ? 404 : 400;
       res.status(code).json({ error: { message: err.message } });
     }

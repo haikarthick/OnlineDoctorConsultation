@@ -5,7 +5,7 @@
  * Compliant with PCA Act 1960, Dog Breeding Rules 2017, Pet Shop Rules 2018.
  * Enhanced with livestock-specific fields, admin controls, and market intelligence.
  */
-import { changeOwner } from './AnimalHandoverService';
+import { changeOwner, handoverBlocker } from './AnimalHandoverService';
 import WithdrawalService from './withdrawal/WithdrawalService';
 import pool from '../utils/database';
 import { visibleUserSql } from './accountVisibility';
@@ -602,6 +602,9 @@ class MarketplaceService {
     let completed = false;
     let counterpartyId = '';
     let listingTitle = '';
+    let buyerId = '';
+    let animalMoved = false;
+    let farmAnimal = false;
     await pool.transaction(async (client: any) => {
       const orderRes = await client.query('SELECT * FROM marketplace_orders WHERE id = $1 FOR UPDATE', [orderId]);
       const order = orderRes.rows[0];
@@ -613,6 +616,14 @@ class MarketplaceService {
       counterpartyId = isBuyer ? order.seller_id : order.buyer_id;
       if (isBuyer && order.buyer_confirmed_at) throw new Error('You have already confirmed this deal');
       if (!isBuyer && order.seller_confirmed_at) throw new Error('You have already confirmed this deal');
+
+      // VPR-241/245: the same refusals as a handover by code (an open appointment, an admission, a network enrolment, grooming),
+      // asked at each confirm so neither side confirms a deal that cannot complete. The listing itself is the deal, not a blocker.
+      const linked = (await client.query('SELECT linked_animal_id FROM marketplace_listings WHERE id = $1', [order.listing_id])).rows[0]?.linked_animal_id;
+      if (linked) {
+        const blocked = await handoverBlocker(client, linked, { forDeal: true });
+        if (blocked) throw blocked;
+      }
 
       const confirmCol = isBuyer ? 'buyer_confirmed_at' : 'seller_confirmed_at';
       await client.query(
@@ -636,8 +647,11 @@ class MarketplaceService {
           await client.query(`UPDATE marketplace_listings SET status = $1, updated_at = NOW() WHERE id = $2`, [closedStatus, o.listing_id]);
           // Ownership follows the animal only after both sides confirmed, through the one owner change (VPR-241). A farm
           // animal is not moved: the farm records the sale in its Daily records and keeps its own records.
+          buyerId = o.buyer_id;
           if (l.linked_animal_id) {
-            await changeOwner(client, { animalId: l.linked_animal_id, fromId: o.seller_id, toId: o.buyer_id, via: 'marketplace', actorId: userId, refId: orderId });
+            const farm = (await client.query('SELECT (enterprise_id IS NOT NULL OR group_id IS NOT NULL) AS f FROM animals WHERE id = $1', [l.linked_animal_id])).rows[0];
+            farmAnimal = farm?.f === true;
+            if (!farmAnimal) animalMoved = await changeOwner(client, { animalId: l.linked_animal_id, fromId: o.seller_id, toId: o.buyer_id, via: 'marketplace', actorId: userId, refId: orderId });
           }
         }
       } else {
@@ -647,10 +661,20 @@ class MarketplaceService {
     });
 
     if (completed) {
-      await notifySafe(counterpartyId, 'marketplace_deal_completed', 'Deal completed',
-        `The deal for "${listingTitle}" is complete - both parties confirmed.`, { orderId });
-      await notifySafe(userId, 'marketplace_deal_completed', 'Deal completed',
-        `The deal for "${listingTitle}" is complete - both parties confirmed.`, { orderId });
+      // Each side is told where the animal is now: with the buyer, or still in the farm's records (the farm records the sale).
+      const params = { title: listingTitle };
+      for (const who of [counterpartyId, userId]) {
+        const isBuyerSide = who === buyerId;
+        const body = farmAnimal ? (isBuyerSide ? 'NOTIF_MP_DEAL_DONE_FARM_BUYER' : 'NOTIF_MP_DEAL_DONE_FARM_SELLER')
+          : animalMoved ? (isBuyerSide ? 'NOTIF_MP_DEAL_DONE_MOVED_BUYER' : 'NOTIF_MP_DEAL_DONE_MOVED_SELLER') : 'NOTIF_MP_DEAL_DONE_BODY';
+        const english = farmAnimal
+          ? `The deal for "${listingTitle}" is complete. The animal was on a farm, so it stays in the farm's records: ${isBuyerSide ? 'add it to your own animals if you keep records here.' : 'record the sale in Daily records.'}`
+          : animalMoved
+            ? `The deal for "${listingTitle}" is complete. ${isBuyerSide ? 'The animal and its health history are now in your animals.' : 'The animal and its health history went to the buyer.'}`
+            : `The deal for "${listingTitle}" is complete - both parties confirmed.`;
+        await notifySafe(who, 'marketplace_deal_completed', 'Deal completed', english,
+          { orderId, i18n: { title: { code: 'NOTIF_MP_DEAL_DONE_TITLE' }, body: { code: body, params } } });
+      }
     } else {
       await notifySafe(counterpartyId, 'marketplace_deal_confirm', 'Deal confirmation received',
         `The other party confirmed the deal for "${listingTitle}". Please confirm from your side to complete it.`, { orderId });
@@ -769,7 +793,8 @@ class MarketplaceService {
       [notes || null, id]
     );
     const row = (await pool.query('SELECT * FROM marketplace_listings WHERE id = $1', [id])).rows[0];
-    if (row) await notifySafe(row.seller_id, 'marketplace_listing_approved', 'Listing approved', `Your listing "${row.title}" is now live on the marketplace.`, { listingId: id });
+    if (row) await notifySafe(row.seller_id, 'marketplace_listing_approved', 'Listing approved', `Your listing "${row.title}" is now live on the marketplace.`,
+      { listingId: id, i18n: { title: { code: 'NOTIF_MP_LISTING_APPROVED_TITLE' }, body: { code: 'NOTIF_MP_LISTING_APPROVED_BODY', params: { title: row.title } } } });
     return row;
   }
 
@@ -779,7 +804,8 @@ class MarketplaceService {
       [reason, id]
     );
     const row = (await pool.query('SELECT * FROM marketplace_listings WHERE id = $1', [id])).rows[0];
-    if (row) await notifySafe(row.seller_id, 'marketplace_listing_rejected', 'Listing rejected', `Your listing "${row.title}" was rejected: ${reason}`, { listingId: id });
+    if (row) await notifySafe(row.seller_id, 'marketplace_listing_rejected', 'Listing rejected', `Your listing "${row.title}" was rejected: ${reason}`,
+      { listingId: id, i18n: { title: { code: 'NOTIF_MP_LISTING_REJECTED_TITLE' }, body: { code: 'NOTIF_MP_LISTING_REJECTED_BODY', params: { title: row.title, reason } } } });
     return row;
   }
 

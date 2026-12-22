@@ -6,7 +6,7 @@ import FarmProfileService from './FarmProfileService';
 import BodyMeasurementService from './BodyMeasurementService';
 import { ANIMAL_BREEDING_STATUSES } from '../utils/breedingStatus';
 import logger from '../utils/logger';
-import { liveBookingSql, grantingConsultationSql } from './vetClientRule';
+import { liveBookingSql, grantingConsultationSql, ownerSinceSql } from './vetClientRule';
 import { clinicWalkInVisitSql } from './hospitalPatients';
 
 export interface Animal {
@@ -324,8 +324,8 @@ export class AnimalService {
         FROM animals a
         LEFT JOIN users u ON u.id = a.owner_id
         WHERE a.is_active = true AND (
-          a.id IN (SELECT b.animal_id FROM bookings b WHERE b.veterinarian_id = $1 AND b.animal_id IS NOT NULL AND ${liveBookingSql('b')})
-          OR a.id IN (SELECT c.animal_id FROM consultations c WHERE c.veterinarian_id = $1 AND c.animal_id IS NOT NULL AND ${grantingConsultationSql('c')})
+          a.id IN (SELECT b.animal_id FROM bookings b WHERE b.veterinarian_id = $1 AND b.animal_id IS NOT NULL AND ${liveBookingSql('b')} AND ${ownerSinceSql('b', 'b.animal_id')})
+          OR a.id IN (SELECT c.animal_id FROM consultations c WHERE c.veterinarian_id = $1 AND c.animal_id IS NOT NULL AND ${grantingConsultationSql('c')} AND ${ownerSinceSql('c', 'c.animal_id')})
           OR ${clinicWalkInVisitSql('$1', 'a.id')}
         )
         ORDER BY a.name ASC LIMIT $2 OFFSET $3
@@ -333,8 +333,8 @@ export class AnimalService {
       const countQuery = `
         SELECT COUNT(DISTINCT a.id) as count FROM animals a
         WHERE a.is_active = true AND (
-          a.id IN (SELECT b.animal_id FROM bookings b WHERE b.veterinarian_id = $1 AND b.animal_id IS NOT NULL AND ${liveBookingSql('b')})
-          OR a.id IN (SELECT c.animal_id FROM consultations c WHERE c.veterinarian_id = $1 AND c.animal_id IS NOT NULL AND ${grantingConsultationSql('c')})
+          a.id IN (SELECT b.animal_id FROM bookings b WHERE b.veterinarian_id = $1 AND b.animal_id IS NOT NULL AND ${liveBookingSql('b')} AND ${ownerSinceSql('b', 'b.animal_id')})
+          OR a.id IN (SELECT c.animal_id FROM consultations c WHERE c.veterinarian_id = $1 AND c.animal_id IS NOT NULL AND ${grantingConsultationSql('c')} AND ${ownerSinceSql('c', 'c.animal_id')})
           OR ${clinicWalkInVisitSql('$1', 'a.id')}
         )
       `;

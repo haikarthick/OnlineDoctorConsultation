@@ -35,10 +35,11 @@ function newCode(): string {
 type Db = { query: (sql: string, params?: unknown[]) => Promise<{ rows: any[] }> };
 
 /** The first reason this animal cannot change owner now, or null. One reader for the screen (shown before the tap) and the write. */
-export async function handoverBlocker(db: Db, animalId: string): Promise<CodedError | null> {
+// forDeal: a Buy & Sell deal is completing. Its own listing is the deal (not a blocker) and a farm animal simply stays on the farm.
+export async function handoverBlocker(db: Db, animalId: string, opts: { forDeal?: boolean } = {}): Promise<CodedError | null> {
   const a = (await db.query(`SELECT status, is_active, enterprise_id, group_id FROM animals WHERE id = $1`, [animalId])).rows[0];
-  if (!a) return new CodedError(404, 'AN_HANDOVER_NOT_FOUND', 'This animal was not found. Open your animals again.');
-  if (a.enterprise_id || a.group_id) return new CodedError(409, 'AN_TRANSFER_FARM', 'This animal is on a farm. Record its sale in the farm\'s Daily records instead; the farm keeps its records.');
+  if (!a) return opts.forDeal ? null : new CodedError(404, 'AN_HANDOVER_NOT_FOUND', 'This animal was not found. Open your animals again.');
+  if (a.enterprise_id || a.group_id) return opts.forDeal ? null : new CodedError(409, 'AN_TRANSFER_FARM', 'This animal is on a farm. Record its sale in the farm\'s Daily records instead; the farm keeps its records.');
   if (a.status === 'deceased') return new CodedError(409, 'AN_TRANSFER_DECEASED', 'This animal is recorded as died, so it cannot be handed over. If that was a mistake, correct it on the animal\'s page first.');
   if (a.is_active === false || (a.status && a.status !== 'active')) {
     return new CodedError(409, 'AN_TRANSFER_INACTIVE', 'This animal is no longer active here (removed, sold or joined with another record), so it cannot be handed over.');
@@ -56,7 +57,7 @@ export async function handoverBlocker(db: Db, animalId: string): Promise<CodedEr
     [animalId])).rows[0];
   if (open.booked) return new CodedError(409, 'AN_TRANSFER_OPEN_BOOKING', 'This animal has an appointment or consultation that is not finished. Finish or cancel it first, then hand the animal over.');
   if (open.admitted) return new CodedError(409, 'AN_TRANSFER_ADMITTED', 'This animal is with a clinic or hospital right now (admitted, in the queue or an open case). Hand it over after it goes home.');
-  if (open.listed) return new CodedError(409, 'AN_TRANSFER_LISTED', 'This animal is on Buy & Sell. Complete the deal there, or close the listing first: a completed deal moves the animal by itself.');
+  if (open.listed && !opts.forDeal) return new CodedError(409, 'AN_TRANSFER_LISTED', 'This animal is on Buy & Sell. Complete the deal there, or close the listing first: a completed deal moves the animal by itself.');
   if (open.grooming) return new CodedError(409, 'AN_TRANSFER_GROOMING', 'This animal has a grooming booking that is not finished. Finish or cancel it first.');
   if (open.network) return new CodedError(409, 'AN_TRANSFER_NETWORK', 'This animal is enrolled with a hospital network. Ask the hospital to end the enrolment first; the new owner can enrol it again.');
   return null;

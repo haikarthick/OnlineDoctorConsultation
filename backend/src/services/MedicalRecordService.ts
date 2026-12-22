@@ -7,7 +7,7 @@ import { CodedError, DatabaseError, NotFoundError, ValidationError } from '../ut
 import logger from '../utils/logger';
 import VaccineProtocolService from './VaccineProtocolService';
 import BodyMeasurementService from './BodyMeasurementService';
-import { liveBookingSql, grantingConsultationSql } from './vetClientRule';
+import { liveBookingSql, grantingConsultationSql, ownerSinceSql } from './vetClientRule';
 import { clinicWalkInVisitSql } from './hospitalPatients';
 import { lineWithdrawal, itemFor } from './withdrawal/withdrawalMath';
 
@@ -1089,7 +1089,7 @@ class MedicalRecordService {
 
       if (userId && !isAdmin) {
         userFilter = `WHERE ${mineByOwnerSql('mr.user_id', 'mr.created_at', 'mr.animal_id', `$${paramIdx}`)} OR mr.created_by = $${paramIdx} OR mr.veterinarian_id = $${paramIdx}`;
-        vetAnimalFilter = `WHERE (a.owner_id = $${paramIdx} OR a.id IN (SELECT c.animal_id FROM consultations c WHERE c.veterinarian_id = $${paramIdx} AND c.animal_id IS NOT NULL AND ${grantingConsultationSql('c')}) OR a.id IN (SELECT b.animal_id FROM bookings b WHERE b.veterinarian_id = $${paramIdx} AND b.animal_id IS NOT NULL AND ${liveBookingSql('b')}) OR ${clinicWalkInVisitSql(`$${paramIdx}`, 'a.id')})`;
+        vetAnimalFilter = `WHERE (a.owner_id = $${paramIdx} OR a.id IN (SELECT c.animal_id FROM consultations c WHERE c.veterinarian_id = $${paramIdx} AND c.animal_id IS NOT NULL AND ${grantingConsultationSql('c')} AND ${ownerSinceSql('c', 'c.animal_id')}) OR a.id IN (SELECT b.animal_id FROM bookings b WHERE b.veterinarian_id = $${paramIdx} AND b.animal_id IS NOT NULL AND ${liveBookingSql('b')} AND ${ownerSinceSql('b', 'b.animal_id')}) OR ${clinicWalkInVisitSql(`$${paramIdx}`, 'a.id')})`;
         prescriptionFilter = `WHERE p.veterinarian_id = $${paramIdx} OR ${mineByOwnerSql('p.pet_owner_id', 'p.created_at', 'p.animal_id', `$${paramIdx}`)}`;
         consultationFilter = `WHERE c.veterinarian_id = $${paramIdx} OR c.user_id = $${paramIdx}`;
         // Every filter above refers to the SAME placeholder ($1), so exactly ONE value is bound. (It used
@@ -1104,7 +1104,7 @@ class MedicalRecordService {
         database.query(`SELECT COUNT(*) as total, COUNT(CASE WHEN next_due_date <= app_today() + INTERVAL '30 days' AND next_due_date >= app_today() THEN 1 END) as upcoming FROM vaccination_records vr LEFT JOIN animals a ON a.id = vr.animal_id ${vetAnimalFilter}${vetAnimalFilter ? ' AND' : ' WHERE'} vr.entered_by_mistake_at IS NULL`, vetAnimalFilter ? params.slice(0, 1) : []),
         database.query(`SELECT COUNT(*) as total, COUNT(CASE WHEN ar.is_active THEN 1 END) as active FROM allergy_records ar LEFT JOIN animals a ON a.id = ar.animal_id ${vetAnimalFilter}`, vetAnimalFilter ? params.slice(0, 1) : []),
         database.query(`SELECT COUNT(*) as total, COUNT(CASE WHEN lr.status = 'pending' THEN 1 END) as pending FROM lab_results lr LEFT JOIN animals a ON a.id = lr.animal_id ${vetAnimalFilter}`, vetAnimalFilter ? params.slice(0, 1) : []),
-        database.query(`SELECT COUNT(*) as count FROM medical_records mr ${userFilter ? userFilter.replace(/^WHERE (.*)$/, 'WHERE ($1) AND') : 'WHERE'} follow_up_date IS NOT NULL AND follow_up_date >= app_today() AND follow_up_date <= app_today() + INTERVAL '7 days'`, params.slice(0, userFilter ? 1 : 0)),
+        database.query(`SELECT COUNT(*) as count FROM medical_records mr ${userFilter ? userFilter.replace(/^WHERE ([\s\S]*)$/, 'WHERE ($1) AND') : 'WHERE'} follow_up_date IS NOT NULL AND follow_up_date >= app_today() AND follow_up_date <= app_today() + INTERVAL '7 days'`, params.slice(0, userFilter ? 1 : 0)),
         database.query(`SELECT COUNT(*) as total, COUNT(CASE WHEN p.is_active THEN 1 END) as active FROM prescriptions p ${prescriptionFilter}`, prescriptionFilter ? params.slice(0, 1) : []),
         database.query(`SELECT COUNT(*) as total, COUNT(CASE WHEN c.status = 'completed' THEN 1 END) as completed FROM consultations c ${consultationFilter}`, consultationFilter ? params.slice(0, 1) : []),
       ]);

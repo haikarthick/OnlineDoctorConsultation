@@ -184,11 +184,15 @@ describe('MarketplaceService', () => {
       const reserved = { id: 'o1', listing_id: 'l1', buyer_id: 'u1', seller_id: 's1', status: 'reserved', buyer_confirmed_at: null, seller_confirmed_at: '2026-01-01' };
       (pool.query as jest.Mock)
         .mockResolvedValueOnce({ rows: [reserved] })   // SELECT FOR UPDATE order
+        .mockResolvedValueOnce({ rows: [{ linked_animal_id: 'a1' }] }) // the listing's animal, checked at every confirm
+        .mockResolvedValueOnce({ rows: [{ status: 'active', is_active: true, enterprise_id: null, group_id: null }] }) // handover refusals: the animal
+        .mockResolvedValueOnce({ rows: [{ booked: false, admitted: false, listed: true, grooming: false, network: false }] }) // its own listing is the deal
         .mockResolvedValueOnce({ rows: [] })           // UPDATE buyer_confirmed_at
         .mockResolvedValueOnce({ rows: [{ ...reserved, buyer_confirmed_at: '2026-01-02', seller_confirmed_at: '2026-01-01' }] }) // re-read order (both now confirmed)
         .mockResolvedValueOnce({ rows: [] })           // UPDATE order → completed
         .mockResolvedValueOnce({ rows: [{ id: 'l1', category: 'animal', linked_animal_id: 'a1', seller_id: 's1', title: 'Cow' }] }) // SELECT listing FOR UPDATE
         .mockResolvedValueOnce({ rows: [] })           // UPDATE listing → rehomed
+        .mockResolvedValueOnce({ rows: [{ f: false }] }) // not a farm animal, so it moves
         .mockResolvedValueOnce({ rows: [{ insurance_provider: null }] }) // the one owner change: the seller's animal, not on a farm
         .mockResolvedValueOnce({ rows: [] })           // UPDATE animals owner, owner_since, insurance cleared
         .mockResolvedValueOnce({ rows: [] })           // the previous family's clinic registration stops counting
@@ -203,6 +207,16 @@ describe('MarketplaceService', () => {
       expect(animalUpdate![0]).toMatch(/owner_since = NOW\(\)/);
       const read = (pool.query as jest.Mock).mock.calls.find(c => /FROM animals WHERE id = \$1 AND owner_id = \$2 AND enterprise_id IS NULL/.test(c[0]));
       expect(read).toBeDefined(); // a farm animal is never moved by a deal
+    });
+
+    it('refuses in plain words while the animal has an open appointment, and confirms nothing', async () => {
+      (pool.query as jest.Mock)
+        .mockResolvedValueOnce({ rows: [{ id: 'o1', listing_id: 'l1', buyer_id: 'u1', seller_id: 's1', status: 'reserved' }] })
+        .mockResolvedValueOnce({ rows: [{ linked_animal_id: 'a1' }] })
+        .mockResolvedValueOnce({ rows: [{ status: 'active', is_active: true, enterprise_id: null, group_id: null }] })
+        .mockResolvedValueOnce({ rows: [{ booked: true, admitted: false, listed: true, grooming: false, network: false }] });
+      await expect(marketplaceService.confirmDeal('o1', 'u1')).rejects.toMatchObject({ errorCode: 'AN_TRANSFER_OPEN_BOOKING' });
+      expect((pool.query as jest.Mock).mock.calls.some(c => /buyer_confirmed_at = NOW/.test(c[0]))).toBe(false);
     });
 
     it('should reject confirmation from someone not in the deal', async () => {

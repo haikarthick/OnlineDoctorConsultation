@@ -15,6 +15,14 @@ export const VET_ACCESS_DAYS = 30;
  */
 export const liveBookingSql = (b: string): string =>
   `((${b}.status = 'confirmed' OR (${b}.status = 'completed' AND ${b}.updated_at >= NOW() - INTERVAL '${VET_ACCESS_DAYS} days')) AND ${askedBookingSql(b)})`;
+/**
+ * VPR-242: an appointment or consultation from BEFORE the animal changed owner gives nothing - the previous family's vet loses
+ * the animal at the handover. `row` is the booking / consultation alias, `animal` the animal id expression. Use it beside
+ * liveBookingSql / grantingConsultationSql wherever an animal-scoped window decides access (AnimalAccessService and
+ * FarmAccessService.consultingVetMayRead carry the same cut inline).
+ */
+export const ownerSinceSql = (row: string, animal: string): string =>
+  `NOT EXISTS (SELECT 1 FROM animals oc WHERE oc.id = ${animal} AND oc.owner_since IS NOT NULL AND oc.owner_since > ${row}.created_at)`;
 /** A consultation counts unless it was cancelled or the appointment it was opened from is dead. */
 export const liveConsultationSql = (c: string): string =>
   `(${c}.status <> 'cancelled' AND NOT EXISTS (SELECT 1 FROM bookings dead WHERE dead.id = ${c}.booking_id AND dead.status IN (${DEAD_LIST})))`;

@@ -6,7 +6,7 @@
 import database from '../utils/database';
 import AnimalAccessService from './AnimalAccessService';
 import { ForbiddenError } from '../utils/errors';
-import { liveBookingSql, grantingConsultationSql, vetClientSql } from './vetClientRule';
+import { liveBookingSql, grantingConsultationSql, vetClientSql, ownerSinceSql } from './vetClientRule';
 
 const NAME = `concat_ws(' ', u.first_name, u.last_name)`;
 const WROTE = ['consultations', 'prescriptions', 'medical_records', 'vaccination_records', 'lab_results', 'vet_certificates'];
@@ -21,10 +21,10 @@ class WhoCanSeeService {
     const vets = await q(`
       SELECT ${NAME} AS name FROM users u WHERE u.id IN (
         SELECT b.veterinarian_id FROM bookings b JOIN animals a ON a.id = $1
-         WHERE (b.animal_id = a.id OR (a.group_id IS NOT NULL AND b.group_id = a.group_id)) AND ${liveBookingSql('b')}
+         WHERE (b.animal_id = a.id OR (a.group_id IS NOT NULL AND b.group_id = a.group_id)) AND ${liveBookingSql('b')} AND ${ownerSinceSql('b', 'a.id')}
         UNION
         SELECT c.veterinarian_id FROM consultations c JOIN animals a ON a.id = $1
-         WHERE (c.animal_id = a.id OR (a.group_id IS NOT NULL AND c.group_id = a.group_id)) AND ${grantingConsultationSql('c')}
+         WHERE (c.animal_id = a.id OR (a.group_id IS NOT NULL AND c.group_id = a.group_id)) AND ${grantingConsultationSql('c')} AND ${ownerSinceSql('c', 'a.id')}
         UNION
         -- a vet with an appointment for another of this owner's animals can open the owner's list, and so this one
         SELECT x.id FROM users x JOIN animals a ON a.id = $1

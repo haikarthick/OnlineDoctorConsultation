@@ -234,7 +234,10 @@ class GroomingSettlementService {
           + `booking(s) (${period})${tdsLine}. `
           + `Paid by ${String(settlement.method).replace(/_/g, ' ')}, reference ${settlement.reference}. `
           + `Open Earnings & Payouts to see the full statement of what this covers.`,
-          'all', { settlementId: settlement.id, reference: settlement.reference, netPaid: settlement.netPaid });
+          'all', { settlementId: settlement.id, reference: settlement.reference, netPaid: settlement.netPaid,
+            i18n: { title: { code: 'NOTIF_GR_PAYOUT_TITLE' }, body: { code: Number(settlement.tdsAmount) > 0 ? 'NOTIF_GR_PAYOUT_TDS_BODY' : 'NOTIF_GR_PAYOUT_BODY',
+              params: { amount: Number(settlement.netPaid).toFixed(2), count: String(settlement.entryCount), period, tds: Number(settlement.tdsAmount).toFixed(2),
+                method: String(settlement.method).replace(/_/g, ' '), ref: String(settlement.reference) } } } });
       }
     } catch (err: any) {
       logger.warn('Grooming settlement notification failed (non-blocking)', { providerId, error: err.message });

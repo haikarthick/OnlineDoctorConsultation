@@ -2,7 +2,7 @@ import { animalIdTerm } from '../../utils/animalId';
 import database from '../../utils/database';
 import logger from '../../utils/logger';
 import RecallService from './RecallService';
-import { askedBookingSql, grantingConsultationSql } from '../vetClientRule';
+import { askedBookingSql, grantingConsultationSql, ownerSinceSql } from '../vetClientRule';
 import { clinicWalkInVisitSql } from '../hospitalPatients';
 import NutritionNotifier from './NutritionNotifier';
 import { conditionBand } from './engine/condition';
@@ -1103,9 +1103,9 @@ class NutritionService {
                            UNION SELECT enterprise_id FROM enterprise_members WHERE user_id = $1 AND is_active = true)`,
     ];
     if (!isAdmin && isVet) {
-      scope.push(`a.id IN (SELECT b.animal_id FROM bookings b WHERE b.veterinarian_id = $1 AND b.animal_id IS NOT NULL AND ${askedBookingSql('b')}
+      scope.push(`a.id IN (SELECT b.animal_id FROM bookings b WHERE b.veterinarian_id = $1 AND b.animal_id IS NOT NULL AND ${askedBookingSql('b')} AND ${ownerSinceSql('b', 'b.animal_id')}
                            AND (b.status = 'confirmed' OR (b.status = 'completed' AND b.updated_at >= NOW() - INTERVAL '30 days'))
-                           UNION SELECT c.animal_id FROM consultations c WHERE c.veterinarian_id = $1 AND c.animal_id IS NOT NULL AND ${grantingConsultationSql('c')}
+                           UNION SELECT c.animal_id FROM consultations c WHERE c.veterinarian_id = $1 AND c.animal_id IS NOT NULL AND ${grantingConsultationSql('c')} AND ${ownerSinceSql('c', 'c.animal_id')}
                            AND (c.status IN ('confirmed', 'scheduled', 'in_progress') OR (c.status = 'completed' AND c.completed_at >= NOW() - INTERVAL '30 days')))`);
       scope.push(clinicWalkInVisitSql('$1', 'a.id'));
     }

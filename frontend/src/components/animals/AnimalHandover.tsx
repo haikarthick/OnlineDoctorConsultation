@@ -24,7 +24,8 @@ export const GiveAnimal: React.FC<{ animal: AnimalData }> = ({ animal }) => {
   const { t } = useTranslation()
   const { user } = useAuth()
   const { formatDate } = useSettings()
-  const mine = !!user?.id && animal.ownerId === user.id && !animal.enterpriseId && animal.status !== 'deceased'
+  // A farm animal's owner sees the server's reason (record the sale in Daily records) instead of a missing button.
+  const mine = !!user?.id && animal.ownerId === user.id && animal.status !== 'deceased'
   const [status, setStatus] = useState<HandoverStatus | null>(null)
   const [explain, setExplain] = useState(false)
   const [code, setCode] = useState<{ code: string; expiresAt: string } | null>(null)

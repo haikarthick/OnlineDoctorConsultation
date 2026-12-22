@@ -8343,7 +8343,7 @@ async function http(method, url, body, token, extra) {
       // rows() with the app's search_path: app_today() calls app_date() unqualified, so it needs the schema on the path.
       const rowsSp = (q) => {
         const out = pgRun('psql', ['-h', '127.0.0.1', '-p', String(PG_PORT), '-U', 'postgres', '-d', 'verifydb', '-v', 'ON_ERROR_STOP=1', '-X', '-A', '-t', '-q', '-f', '-'],
-          { input: `SET search_path TO ${S}, public;\nSELECT COALESCE(json_agg(t), '[]'::json)::text FROM (${q}) t;\n` });
+          { input: `SET search_path TO ${S}, public;\nSELECT COALESCE(json_agg(t), '[]'::json)::jsonb::text FROM (${q}) t;\n` });
         return JSON.parse(out.split('\n').map(l => l.trim()).filter(Boolean).pop() || '[]');
       };
       const lit = (s) => String(s).replace(/'/g, "''");
@@ -10563,6 +10563,35 @@ async function http(method, url, body, token, extra) {
               && told.some((x) => x.u === petOwner.id && x.c === 'NOTIF_AN_HANDED_TITLE') && told.some((x) => x.u === buyer.id && x.c === 'NOTIF_AN_RECEIVED_TITLE') && audit === 1,
               `VPR-056/241/242: vet before ${vetBefore.status}; status ${brief(st)}; stranger ${strangerSt.status}; made ${brief(made)}; again ${brief(again)}; wrong ${brief(wrong)}; self ${brief(self)}; look ${brief(look)}; accept ${brief(took)}; twice ${brief(twice)}; row ${JSON.stringify(row)}; old owner ${oldOwner.status}, new ${newOwner.status}, vet after ${vetAfter.status}; told ${JSON.stringify(told)}; audit ${audit}`);
 
+            // VPR-242 everywhere: the previous family's vet loses the dog from the patient list, cannot prescribe for it, and the
+            // new owner's "who can see" list does not name them.
+            const vetList = await http('GET', `${apiBase}/animals?view=patients&limit=200`, null, ownerVet.token);
+            const rxTry = await http('POST', `${apiBase}/prescriptions`, { animalId: dog, petOwnerId: buyer.id, diagnosis: 'Verify', medications: [{ name: 'Verify tab', dosage: '1', frequency: 'Once daily' }] }, ownerVet.token);
+            const access = await http('GET', `${apiBase}/animals/${dog}/access`, null, buyer.token);
+            check(vetList.status === 200 && !JSON.stringify(vetList.json || {}).includes(dog) && [403, 404].includes(rxTry.status)
+              && access.status === 200 && (access.json?.data?.vets || []).length === 0,
+              `VPR-242: the previous vet after the handover: patient list ${vetList.status} has the dog ${JSON.stringify(vetList.json || {}).includes(dog)}; prescribe ${brief(rxTry)}; who can see ${brief(access)}`);
+
+            // VPR-241/245: a Buy & Sell deal moves the animal through the same refusals - an open appointment stops the
+            // confirm in plain words; once it is cleared, both confirms move the dog and each side is told where it went.
+            {
+              const sold = (await http('POST', `${apiBase}/animals`, { name: `VpryDeal${stamp}`, species: 'Dog', gender: 'male' }, petOwner.token)).json?.data?.id;
+              const lst = uuid(); const ord = uuid(); const bk2 = uuid();
+              sql(`INSERT INTO marketplace_listings (id, seller_id, title, linked_animal_id, status) VALUES ('${lst}', '${petOwner.id}', 'VpryDeal ${stamp}', '${sold}', 'reserved')`);
+              sql(`INSERT INTO marketplace_orders (id, listing_id, buyer_id, seller_id, unit_price, total_price, status) VALUES ('${ord}', '${lst}', '${buyer.id}', '${petOwner.id}', 5000, 5000, 'reserved')`);
+              sql(`INSERT INTO bookings (id, pet_owner_id, veterinarian_id, animal_id, scheduled_date, time_slot_start, time_slot_end, booking_type, status)
+                   VALUES ('${bk2}', '${petOwner.id}', '${ownerVet.id}', '${sold}', CURRENT_DATE + 2, '10:00', '10:30', 'in_person', 'pending')`);
+              const early = await http('POST', `${apiBase}/marketplace/orders/${ord}/confirm`, {}, buyer.token);
+              sql(`UPDATE bookings SET status = 'cancelled' WHERE id = '${bk2}'`);
+              const c1 = await http('POST', `${apiBase}/marketplace/orders/${ord}/confirm`, {}, buyer.token);
+              const c2 = await http('POST', `${apiBase}/marketplace/orders/${ord}/confirm`, {}, petOwner.token);
+              const dealRow = rows(`SELECT owner_id::text AS o FROM ${S}.animals WHERE id = '${sold}'`)[0] || {};
+              const dealTold = rows(`SELECT user_id::text AS u, metadata->'i18n'->'body'->>'code' AS c FROM ${S}.notifications WHERE metadata->>'orderId' = '${ord}' AND type = 'marketplace_deal_completed'`);
+              check(early.status === 409 && codeOf(early) === 'AN_TRANSFER_OPEN_BOOKING' && c1.status === 200 && c2.status === 200 && dealRow.o === buyer.id
+                && dealTold.some((x) => x.u === buyer.id && x.c === 'NOTIF_MP_DEAL_DONE_MOVED_BUYER') && dealTold.some((x) => x.u === petOwner.id && x.c === 'NOTIF_MP_DEAL_DONE_MOVED_SELLER'),
+                `VPR-241/245: a deal with an open appointment ${brief(early)}; confirms ${c1.status}/${c2.status}; owner now buyer ${dealRow.o === buyer.id}; told ${JSON.stringify(dealTold)}`);
+            }
+
             // an open appointment blocks the handover, and the screen says so before the tap
             const mk2 = await http('POST', `${apiBase}/animals`, { name: `VpryKeep${stamp}`, species: 'Cat', gender: 'male' }, petOwner.token);
             const cat = mk2.json?.data?.id;
@@ -10756,7 +10785,10 @@ async function http(method, url, body, token, extra) {
               }
             }
           }
-        } catch { /* best effort: the sweep still covers farmer and pet owner */ }
+        } catch (e) {
+          // never silent: a sweep account that could not be prepared would leave its screens unswept (VPR-184)
+          if (!sweepPrepIssue) sweepPrepIssue = `the sweep accounts could not be prepared: ${e && e.message}`;
+        }
 
         // VERIFY_E2E_GREP narrows the browser run (e.g. while developing a spec); default is @critical.
         step(`PHASE 7  Browser journeys (${FULL ? 'FULL e2e suite' : 'critical journeys'} vs the real SPA)`);

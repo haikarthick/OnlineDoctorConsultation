@@ -1,4 +1,4 @@
-import { vetClientSql, liveBookingSql, grantingConsultationSql } from '../services/vetClientRule';
+import { vetClientSql, liveBookingSql, grantingConsultationSql, ownerSinceSql } from '../services/vetClientRule';
 import { Response } from 'express';
 import FarmAccessService from '../services/FarmAccessService';
 import AnimalAccessService from '../services/AnimalAccessService';
@@ -83,8 +83,8 @@ export class AnimalController {
     const r = await database.query(
       `SELECT 1 WHERE
          EXISTS (SELECT 1 FROM bookings b WHERE b.veterinarian_id = $1 AND b.animal_id = $2
-                  AND ${liveBookingSql('b')})
-         OR EXISTS (SELECT 1 FROM consultations c WHERE c.veterinarian_id = $1 AND c.animal_id = $2 AND ${grantingConsultationSql('c')})`,
+                  AND ${liveBookingSql('b')} AND ${ownerSinceSql('b', '$2')})
+         OR EXISTS (SELECT 1 FROM consultations c WHERE c.veterinarian_id = $1 AND c.animal_id = $2 AND ${grantingConsultationSql('c')} AND ${ownerSinceSql('c', '$2')})`,
       [vetId, animal.id]
     );
     if (r.rows.length > 0) return true;

@@ -7,7 +7,7 @@ import database from '../utils/database';
 import { Prescription, CreatePrescriptionDTO, Medication } from '../models/types';
 import { CodedError, NotFoundError } from '../utils/errors';
 import logger from '../utils/logger';
-import { vetClientSql, liveBookingSql, grantingConsultationSql } from './vetClientRule';
+import { vetClientSql, liveBookingSql, grantingConsultationSql, ownerSinceSql } from './vetClientRule';
 import { clinicWalkInVisitSql } from './hospitalPatients';
 import { businessToday, businessDaysFromToday } from '../utils/businessDate';
 
@@ -86,8 +86,8 @@ class PrescriptionService {
           OR (a.owner_id = $2 AND ${vetClientSql('$3', '$2')})
           OR EXISTS (SELECT 1 FROM enterprises e WHERE e.id = a.enterprise_id AND e.owner_id = $3)
           OR EXISTS (SELECT 1 FROM enterprise_members em WHERE em.enterprise_id = a.enterprise_id AND em.user_id = $3 AND em.is_active = true AND em.role = 'farm_vet')
-          OR EXISTS (SELECT 1 FROM bookings b WHERE b.animal_id = a.id AND b.veterinarian_id = $3 AND ${liveBookingSql('b')})
-          OR EXISTS (SELECT 1 FROM consultations c WHERE c.animal_id = a.id AND c.veterinarian_id = $3 AND ${grantingConsultationSql('c')})
+          OR EXISTS (SELECT 1 FROM bookings b WHERE b.animal_id = a.id AND b.veterinarian_id = $3 AND ${liveBookingSql('b')} AND ${ownerSinceSql('b', 'a.id')})
+          OR EXISTS (SELECT 1 FROM consultations c WHERE c.animal_id = a.id AND c.veterinarian_id = $3 AND ${grantingConsultationSql('c')} AND ${ownerSinceSql('c', 'a.id')})
           OR EXISTS (SELECT 1 FROM animal_care_contexts acc JOIN hospital_network_members hnm ON hnm.network_id = acc.network_id
                       WHERE acc.animal_id = a.id AND acc.is_active = true AND acc.enrollment_status = 'active' AND hnm.user_id = $3 AND hnm.is_active = true
                         AND (hnm.valid_until IS NULL OR hnm.valid_until > NOW()))

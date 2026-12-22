@@ -370,7 +370,7 @@ class MarketplaceEngagementService {
         status === 'actioned'
           ? 'Thanks - we reviewed the listing you reported and took action.'
           : 'Thanks for your report. After review, no action was needed on that listing.',
-        { reportId: id });
+        { reportId: id, i18n: { title: { code: 'NOTIF_MP_REPORT_REVIEWED_TITLE' }, body: { code: status === 'actioned' ? 'NOTIF_MP_REPORT_ACTIONED' : 'NOTIF_MP_REPORT_NO_ACTION' } } });
     }
     return (await pool.query('SELECT * FROM marketplace_reports WHERE id = $1', [id])).rows[0];
   }
