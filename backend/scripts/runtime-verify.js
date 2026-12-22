@@ -10458,6 +10458,41 @@ async function http(method, url, body, token, extra) {
           obs(`the suspended client signing in -> ${brief(relog)}`);
           const deskAfter2 = await http('GET', `${apiBase}/workflow/animals/search?q=${encodeURIComponent(`VpryKeep${stamp}`)}&hospitalId=${H}`, null, ownerVet.token);
           obs(`after the suspension: the clinic desk search still finds the animal: ${listOf(deskAfter2).some(x => x.id === A)}`);
+
+        // VPR-183: a 5,000-patient practice. Run last in this phase, for a family of its own, so the extra rows touch no
+        // other journey and no browser screen. Each desk answer must stay quick and bounded.
+        journey('VPR-183 a 5,000-patient practice: the desk day, dues, a year export, a phone lookup and a family\'s receipts stay fast and bounded');
+        {
+          const fam = await signUp('scalefam', 'pet_owner');
+          const longName = 'திருநெல்வேலிசெல்லப்பிராணிமுத்துலட்சுமிகுட்டிநாய்க்குட்டிசெல்வி';
+          sql(`INSERT INTO animals (owner_id, name, species, gender) SELECT '${fam.id}', CASE WHEN g = 1 THEN '${longName}' ELSE 'ScalePet' || g END, 'Dog', 'female' FROM generate_series(1, 5000) g`);
+          const base = Number(rowsSp(`SELECT COALESCE(MAX(receipt_no), 0) AS n FROM clinic_visits WHERE hospital_id = '${H}'`)[0]?.n || 0);
+          sql(`INSERT INTO clinic_visits (hospital_id, owner_id, animal_id, receipt_no, visit_date, subtotal, total)
+               SELECT '${H}', '${fam.id}', x.id, ${base} + x.n, app_today() - (x.n % 300)::int, 500, 500
+                 FROM (SELECT a.id, row_number() OVER (ORDER BY a.created_at, a.id) AS n FROM animals a WHERE a.owner_id = '${fam.id}') x`);
+          const made = Number(rowsSp(`SELECT COUNT(*) AS n FROM clinic_visits WHERE owner_id = '${fam.id}'`)[0]?.n || 0);
+          const day = rowsSp(`SELECT app_today()::text AS t, (app_today() - 365)::text AS y`)[0];
+          const timed = async (label, method, url, tok) => { const t0 = Date.now(); const r = await http(method, `${apiBase}${url}`, null, tok); return { label, r, ms: Date.now() - t0 }; };
+          const phone = rowsSp(`SELECT phone FROM users WHERE id = '${fam.id}'`)[0]?.phone || '';
+          const probes = [
+            await timed('desk day', 'GET', `/hospitals/${H}/visits?date=${day.t}`, ownerVet.token),
+            await timed('dues', 'GET', `/hospitals/${H}/visits/dues`, ownerVet.token),
+            await timed('year export', 'GET', `/hospitals/${H}/visits/export?from=${day.y}&to=${day.t}`, ownerVet.token),
+            await timed('phone lookup', 'GET', `/hospitals/${H}/desk/lookup?q=${encodeURIComponent(phone)}`, ownerVet.token),
+            await timed('family receipts', 'GET', '/my/clinic-receipts', fam.token),
+          ];
+          const n = (pr) => listOf(pr.r).length || (pr.r.json?.data?.visits || []).length || (pr.r.json?.data?.animals || []).length;
+          const famReceipts = listOf(probes[4].r);
+          const SLOW = 3000;
+          const longVisit = rowsSp(`SELECT v.id FROM clinic_visits v JOIN animals a ON a.id = v.animal_id WHERE a.owner_id = '${fam.id}' AND a.name = '${longName}'`)[0]?.id;
+          const longReceipt = longVisit ? await http('GET', `${apiBase}/my/clinic-receipts/${longVisit}`, null, fam.token) : { status: 0 };
+          check(made === 5000 && probes.every((pr) => pr.r.status === 200 && pr.ms < SLOW)
+            && famReceipts.length === 200
+            && (probes[0].r.json?.data?.visits || []).length <= 500
+            && longReceipt.status === 200 && JSON.stringify(longReceipt.json || {}).includes(longName),
+            `VPR-183: rows ${made}; long-name receipt ${longReceipt.status}; ${probes.map((pr) => `${pr.label} ${pr.r.status} in ${pr.ms} ms (${n(pr)} rows)`).join('; ')}`);
+          obs(`VPR-183 timings with 5,000 visits: ${probes.map((pr) => `${pr.label} ${pr.ms} ms`).join(', ')}`);
+        }
         }
       } catch (e) { problems.push(`[${current}] PHASE 6y threw: ${String(e.stack || e.message).slice(0, 600)}`); }
       const sqlErrs = serverLog.slice(mark).split('\n')
