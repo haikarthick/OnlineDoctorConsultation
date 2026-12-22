@@ -4,6 +4,7 @@ import { DatabaseError, NotFoundError } from '../utils/errors';
 import logger from '../utils/logger';
 import emailService from './EmailService';
 import { emailWords, emailBody, inTurn } from './notificationEmail';
+import WhatsAppService from './whatsapp/WhatsAppService';
 
 export interface Notification {
   id: string;
@@ -37,6 +38,10 @@ export class NotificationService {
         this.dispatchEmail(id, userId, title, message, type, metadata).catch(err =>
           logger.error('Failed to dispatch email notification', { userId, error: err?.message })
         );
+      }
+
+      if (metadata?.i18n) {
+        WhatsAppService.forNotification(userId, metadata).catch(err => logger.error('Failed to dispatch WhatsApp reminder', { userId, error: err?.message }));
       }
 
       return result.rows[0];

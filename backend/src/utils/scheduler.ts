@@ -16,6 +16,7 @@ import NotificationService from '../services/NotificationService';
 import MarketplaceService from '../services/MarketplaceService';
 import MarketplaceEngagementService from '../services/MarketplaceEngagementService';
 import FarmDueNotifier from '../services/FarmDueNotifier';
+import ClinicPlanService from '../services/ClinicPlanService';
 import DeviceService from '../services/farm/DeviceService';
 import database from './database';
 import { runErrorDigest } from '../services/ErrorAlertService';
@@ -50,6 +51,10 @@ export function startScheduler(): void {
   // Farm devices (NUT-243): a milk meter or feed scale that has gone quiet is noted to the owner and managers, once a day.
   setTimeout(runQuietDeviceCheck, FIFTEEN_MINUTES);
   setInterval(runQuietDeviceCheck, SIX_HOURS);
+
+  // Clinic plans: a word a week before a plan or trial ends, and when it has ended
+  setTimeout(runClinicPlanEndings, FIFTEEN_MINUTES);
+  setInterval(runClinicPlanEndings, SIX_HOURS);
 
   // Check for missed bookings every 15 minutes
   setInterval(runMissedBookingsCheck, FIFTEEN_MINUTES);
@@ -99,6 +104,14 @@ export function startScheduler(): void {
   setInterval(runUnattachedUploadSweep, TWENTY_FOUR_HOURS);
 
   logger.info('Scheduler started - expiry check every 24h, missed bookings every 15min, pharmacy stock alerts every 24h, weekly digest check every 1h, marketplace boost expiry every 1h, listing expiry every 6h, auction close every 5min, payment hold expiry every 5min, grooming hold expiry every 5min');
+}
+
+async function runClinicPlanEndings(): Promise<void> {
+  try {
+    await ClinicPlanService.runEndings();
+  } catch (err: any) {
+    logger.error('Clinic plan reminders failed', { error: err.message });
+  }
 }
 
 async function runQuietDeviceCheck(): Promise<void> {

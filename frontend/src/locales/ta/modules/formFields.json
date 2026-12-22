@@ -633,6 +633,9 @@
     "te": "தெலுங்கு",
     "methaneClass": "மீத்தேன் குழு",
     "otherNames": "பிற பெயர்கள்",
-    "appliesTo": "யாருக்குத் தடை"
+    "appliesTo": "யாருக்குத் தடை",
+    "audience": "திட்டம் யாருக்கு",
+    "trial_days": "இலவச சோதனை நாட்கள்",
+    "whatsapp_monthly": "மாத WhatsApp நினைவூட்டல்கள்"
   }
 }

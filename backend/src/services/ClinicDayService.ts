@@ -86,12 +86,12 @@ class ClinicDayService {
       throw new CodedError(409, 'DESK_RECHECK_REMINDED', 'This family was reminded in the last 3 days, so no second reminder was sent. Try again later.');
     }
     const who = await database.query(
-      `SELECT a.owner_id AS owner, concat_ws(' ', v.first_name, v.last_name) AS vet FROM animals a JOIN users v ON v.id = $2 WHERE a.id = $1`, [animalId, vetId]);
+      `SELECT a.owner_id AS owner, concat_ws(' ', v.first_name, v.last_name) AS vet, vet_practice_id(v.id, NULL) AS clinic FROM animals a JOIN users v ON v.id = $2 WHERE a.id = $1`, [animalId, vetId]);
     const [y, m, d] = String(row.due).split('-');
     const params = { name: row.name, vet: who.rows[0].vet, date: `${d}-${m}-${y}` };
     await NotificationService.createNotification(who.rows[0].owner, 'booking', `${row.name} is due for a recheck`,
       `Dr ${params.vet} asked to see ${row.name} again on ${params.date}. Please book an appointment.`, 'in_app',
-      { type: 'recheck', reminder: 'recheck_nudge', ref: `${vetId} ${animalId}`, email: true,
+      { type: 'recheck', reminder: 'recheck_nudge', ref: `${vetId} ${animalId}`, hospitalId: who.rows[0].clinic || undefined, email: true,
         i18n: { title: { code: 'NOTIF_RECHECK_NUDGE_TITLE', params }, body: { code: 'NOTIF_RECHECK_NUDGE_BODY', params } } });
   }
 }

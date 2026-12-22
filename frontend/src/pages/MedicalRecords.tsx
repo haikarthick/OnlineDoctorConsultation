@@ -19,6 +19,7 @@ import AllergiesTab from '../components/medicalRecords/AllergiesTab'
 import WeightTab from '../components/medicalRecords/WeightTab'
 import TimelineTab from '../components/medicalRecords/TimelineTab'
 import RecordsTab from '../components/medicalRecords/RecordsTab'
+import MyConsents from '../components/clinicPapers/MyConsents'
 import MyClinicReceipts from '../components/clinicVisits/MyClinicReceipts'
 import HospitalVisitsTab from '../components/medicalRecords/HospitalVisitsTab'
 import CertificatesTab from '../components/medicalRecords/CertificatesTab'
@@ -511,6 +512,7 @@ const MedicalRecords: React.FC = () => {
         {activeTab === 'hospital_visits' && (
           <>
           {selectedAnimal && <MyClinicReceipts animalId={selectedAnimal} />}
+          {selectedAnimal && <MyConsents animalId={selectedAnimal} />}
           <HospitalVisitsTab t={t} selectedAnimal={selectedAnimal} loadingHospitalVisits={loadingHospitalVisits} hospitalVisits={hospitalVisits} networkReferralHistory={networkReferralHistory} fmtDate={fmtDate} />
           </>
         )}

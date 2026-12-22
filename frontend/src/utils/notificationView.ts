@@ -51,7 +51,9 @@ export function notificationTarget(n: AppNotification): string | null {
   if (kind === 'clinic_visit' && m.animalId && m.hospitalId) return `/animals?visit=${m.hospitalId}&animal=${m.animalId}`
   if (kind === 'desk_tomorrow') return '/hospital-workflow'
   if (kind === 'recheck') return '/book-consultation'
-  if (kind === 'clinic_receipt' && m.animalId) return `/medical-records?animalId=${m.animalId}&tab=hospital_visits`
+  if (kind === 'clinic_plan') return '/vet-hospitals/manage?tab=plan'
+  if (kind === 'clinic_plan_request') return '/admin/network-subscriptions?tab=clinics'
+  if ((kind === 'clinic_receipt' || kind === 'clinic_consent') && m.animalId) return `/medical-records?animalId=${m.animalId}&tab=hospital_visits`
   if (kind.startsWith('farm_ownership')) return '/enterprises'
   if (kind.startsWith('farm_invite')) return '/enterprises'
   if (kind === 'booking' || m.bookingId) return '/my-bookings'

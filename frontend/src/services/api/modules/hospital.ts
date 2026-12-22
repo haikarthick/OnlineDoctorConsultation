@@ -314,6 +314,26 @@ export const hospitalApi = {
     const response = await sharedClient.post(`/hospitals/${hospitalId}/visits/${visitId}/cancel`, { reason })
     return response.data
   },
+  async getDrugRegister(hospitalId: string, month: string) {
+    const response = await sharedClient.get(`/hospitals/${hospitalId}/drug-register`, { params: { month } })
+    return response.data
+  },
+  async addDrugEntry(hospitalId: string, data: Record<string, unknown>) {
+    const response = await sharedClient.post(`/hospitals/${hospitalId}/drug-register`, data)
+    return response.data
+  },
+  async getClinicConsents(hospitalId: string, animal: string) {
+    const response = await sharedClient.get(`/hospitals/${hospitalId}/consents`, { params: { animal } })
+    return response.data
+  },
+  async signClinicConsent(hospitalId: string, data: Record<string, unknown>) {
+    const response = await sharedClient.post(`/hospitals/${hospitalId}/consents`, data)
+    return response.data
+  },
+  async getMyClinicConsents(animal: string) {
+    const response = await sharedClient.get('/my/clinic-consents', { params: { animal } })
+    return response.data
+  },
   /** The family's own receipts from clinics. */
   async getMyClinicReceipts(animal?: string) {
     const response = await sharedClient.get('/my/clinic-receipts', { params: { animal } })

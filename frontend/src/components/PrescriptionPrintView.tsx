@@ -35,6 +35,7 @@ export interface PrescriptionPrintData {
   // Vet
   vetName?: string
   vetLicense?: string
+  vetCouncil?: string
   vetSpecialization?: string
   vetClinicName?: string
   vetQualifications?: string
@@ -250,7 +251,7 @@ const PrescriptionPrintView: React.FC<Props> = ({ prescription: rx, template, on
             {rx.vetLicense && (
               <div className="rx-info-row">
                 <span className="rx-info-label">{t('prescriptionPrint.licenseNo')}:</span>
-                <span className="rx-info-value">{rx.vetLicense}</span>
+                <span className="rx-info-value">{[rx.vetLicense, rx.vetCouncil].filter(Boolean).join(', ')}</span>
               </div>
             )}
             {rx.vetSpecialization && (
@@ -371,7 +372,7 @@ const PrescriptionPrintView: React.FC<Props> = ({ prescription: rx, template, on
               <div className="rx-signature-line" />
               <p className="rx-signature-name">Dr. {rx.vetName || '-'}</p>
               {rx.vetLicense && (
-                <p className="rx-signature-reg">{t('prescriptionPrint.regNo')}: {rx.vetLicense}</p>
+                <p className="rx-signature-reg">{t('prescriptionPrint.regNo')}: {[rx.vetLicense, rx.vetCouncil].filter(Boolean).join(', ')}</p>
               )}
               {rx.vetSpecialization && (
                 <p className="rx-signature-reg">{rx.vetSpecialization}</p>

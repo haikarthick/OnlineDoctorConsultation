@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { vetHospitalApi } from '../services/api/vetHospitalApi'
 import apiService from '../services/api'
@@ -22,6 +22,7 @@ import DocumentsTab from '../components/vetHospitalManage/DocumentsTab'
 import AppointmentsTab from '../components/vetHospitalManage/AppointmentsTab'
 import SettingsTab from '../components/vetHospitalManage/SettingsTab'
 import PastPatientsTab from '../components/vetHospitalManage/PastPatientsTab'
+import ClinicPlanTab from '../components/clinicPlan/ClinicPlanTab'
 import InviteDoctorModal from '../components/vetHospitalManage/InviteDoctorModal'
 import AddEditDoctorModal from '../components/vetHospitalManage/AddEditDoctorModal'
 import AddEditDepartmentModal from '../components/vetHospitalManage/AddEditDepartmentModal'
@@ -42,7 +43,9 @@ const VetHospitalManage: React.FC = () => {
   const [doctors, setDoctors] = useState<HospitalDoctor[]>([])
   const [services, setServices] = useState<HospitalService[]>([])
   const [stats, setStats] = useState<HospitalStats | null>(null)
-  const [activeTab, setActiveTab] = useState<Tab>('overview')
+  const [params] = useSearchParams()
+  // a notification about the clinic's plan opens that tab
+  const [activeTab, setActiveTab] = useState<Tab>(params.get('tab') === 'plan' ? 'plan' : 'overview')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
@@ -514,6 +517,7 @@ const VetHospitalManage: React.FC = () => {
   const fixedOwner = user?.role !== 'admin' && !(hospital as any)?.isNetworkBranch && !(hospital as any)?.branchNetworkId
   const otherRoles = fixedOwner ? HOSPITAL_ROLES.filter(r => r !== 'owner') : HOSPITAL_ROLES
   const cardRoles = fixedOwner && editDoctor?.hospitalRole === 'owner' ? ['owner'] : otherRoles
+  const showPlan = standalone && (hospital as any).ownerId === user?.id
   const showPast = !!hospital && !(hospital as any).isNetworkBranch && !(hospital as any).branchNetworkId && doctors.some((d: any) => d.doctorId === user?.id)
 
   return (
@@ -548,9 +552,9 @@ const VetHospitalManage: React.FC = () => {
 
       {/* Tabs */}
       <div className="vh-profile-tabs">
-        {(['overview', ...(showPast ? ['past'] : []), 'doctors','departments','services','appointments','documents','settings'] as Tab[]).map(tab => (
+        {(['overview', ...(showPast ? ['past'] : []), 'doctors','departments','services','appointments','documents', ...(showPlan ? ['plan'] : []), 'settings'] as Tab[]).map(tab => (
           <button key={tab} className={`vh-tab${activeTab === tab ? ' active' : ''}`} onClick={() => setActiveTab(tab)}>
-            {tab === 'past' ? `🗂️ ${t('vetHospitalManage.tabs.past')}` : tab === 'overview' ? `📊 ${t('vetHospitalManage.tabs.overview')}` : tab === 'doctors' ? (standalone ? `👥 ${t('vetHospitalManage.tabs.team')}` : `👨‍⚕️ ${t('vetHospitalManage.tabs.doctors')} (${doctors.length})`) :
+            {tab === 'plan' ? `⭐ ${t('clinicPlan.tab')}` : tab === 'past' ? `🗂️ ${t('vetHospitalManage.tabs.past')}` : tab === 'overview' ? `📊 ${t('vetHospitalManage.tabs.overview')}` : tab === 'doctors' ? (standalone ? `👥 ${t('vetHospitalManage.tabs.team')}` : `👨‍⚕️ ${t('vetHospitalManage.tabs.doctors')} (${doctors.length})`) :
               tab === 'departments' ? `🏢 ${t('vetHospitalManage.tabs.depts')} (${departments.length})` :
               tab === 'services' ? `💊 ${t('vetHospitalManage.tabs.services')} (${services.length})` :
               tab === 'appointments' ? `📅 ${t('vetHospitalManage.tabs.appointments')}` :
@@ -559,6 +563,8 @@ const VetHospitalManage: React.FC = () => {
           </button>
         ))}
       </div>
+
+      {activeTab === 'plan' && showPlan && <ClinicPlanTab key={hospital.id} hospitalId={hospital.id} />}
 
       {activeTab === 'past' && showPast && <PastPatientsTab key={hospital.id} hospitalId={hospital.id} t={t} />}
 

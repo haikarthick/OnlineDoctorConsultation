@@ -453,7 +453,7 @@ class VaccineScheduleService {
       `SELECT vs.id AS schedule_id, vs.animal_id, vs.protocol_id, vs.due_date, vs.status,
               vs.dose_number, vs.reminder_sent,
               a.name AS animal_name, a.owner_id,
-              vp.name AS protocol_name, vp.disease
+              to_char(vs.due_date, 'DD-MM-YYYY') AS due_text, vp.name AS protocol_name, vp.disease
        FROM vaccine_schedule vs
        JOIN animals a ON a.id = vs.animal_id
        JOIN vaccine_protocols vp ON vp.id = vs.protocol_id
@@ -478,7 +478,9 @@ class VaccineScheduleService {
           : `Vaccination Due: ${row.animal_name}`;
         const message = isOverdue
           ? `${row.protocol_name} (${row.disease}) for ${row.animal_name} is overdue. Please vaccinate as soon as possible.`
-          : `${row.protocol_name} (${row.disease}) for ${row.animal_name} is due on ${row.due_date}.`;
+          : `${row.protocol_name} (${row.disease}) for ${row.animal_name} is due on ${row.due_text}.`;
+        const params = { name: row.animal_name, vaccine: row.protocol_name, date: row.due_text };
+        const words = isOverdue ? ['NOTIF_VACC_OVERDUE_TITLE', 'NOTIF_VACC_OVERDUE_BODY'] : ['NOTIF_VACC_DUE_TITLE', 'NOTIF_VACC_DUE_BODY'];
 
         // Check if a notification already exists for this schedule within 3 days
         const existing = await database.query(
@@ -500,6 +502,7 @@ class VaccineScheduleService {
           animalId: row.animal_id,
           protocolId: row.protocol_id,
           dueDate: row.due_date,
+          i18n: { title: { code: words[0], params }, body: { code: words[1], params } },
         });
 
         // Mark reminder_sent
@@ -527,7 +530,7 @@ class VaccineScheduleService {
   async runRecordReminderJob(): Promise<void> {
     const farmReminderOn = await isFarmRecordsEnabled();
     const upcoming = await database.query(
-      `SELECT v.id, v.animal_id AS "animalId", v.vaccine_name AS "vaccineName", v.next_due_date::text AS "nextDueDate",
+      `SELECT v.id, v.animal_id AS "animalId", v.vaccine_name AS "vaccineName", to_char(v.next_due_date, 'DD-MM-YYYY') AS "nextDueDate",
               a.name AS "animalName", a.owner_id AS "ownerId"
          FROM vaccination_records v
          JOIN animals a ON a.id = v.animal_id
@@ -551,7 +554,9 @@ class VaccineScheduleService {
         await NotificationService.createNotification(
           row.ownerId, 'reminder', 'Vaccination Due in 7 Days',
           `${row.animalName}'s ${row.vaccineName} vaccination is due on ${row.nextDueDate}. Please schedule an appointment.`,
-          'all', { animalId: row.animalId, vaccinationId: row.id }
+          'all', { animalId: row.animalId, vaccinationId: row.id, i18n: {
+            title: { code: 'NOTIF_VACC_DUE_TITLE', params: { name: row.animalName } },
+            body: { code: 'NOTIF_VACC_DUE_BODY', params: { name: row.animalName, vaccine: row.vaccineName, date: row.nextDueDate } } } }
         );
       } catch (err: any) {
         logger.warn('[VaccinationReminder] One reminder failed', { vaccinationId: row.id, error: err.message });

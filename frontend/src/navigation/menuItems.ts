@@ -230,7 +230,7 @@ export function buildMenuItems(t: TFunction, user: User | null): MenuItem[] {
       roles: ['admin'], section: 'Hospital Networks' },
     { id: 'admin-staff-settings', label: 'Staff & Positions', icon: '👥', path: '/admin/staff-settings',
       roles: ['admin'], section: 'Hospital Networks' },
-    { id: 'admin-network-subscriptions', label: 'Network Subscriptions', icon: '💳', path: '/admin/network-subscriptions',
+    { id: 'admin-network-subscriptions', label: 'Subscriptions', icon: '💳', path: '/admin/network-subscriptions',
       roles: ['admin'], section: 'Hospital Networks' },
 
     // ── Preferences (bottom) ──

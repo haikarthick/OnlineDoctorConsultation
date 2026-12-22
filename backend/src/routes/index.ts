@@ -24,6 +24,7 @@ import treatmentsRoutes from './treatments.routes';
 import farmDataRoutes from './farm-data.routes';
 import accessRoutes from './access.routes';
 import clinicVisitsRoutes from './clinic-visits.routes';
+import clinicPlansRoutes from './clinic-plans.routes';
 
 const router = Router();
 
@@ -52,5 +53,6 @@ router.use(treatmentsRoutes);
 router.use(farmDataRoutes);
 router.use(accessRoutes);
 router.use(clinicVisitsRoutes);
+router.use(clinicPlansRoutes);
 
 export default router;

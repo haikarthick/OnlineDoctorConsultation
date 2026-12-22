@@ -14,7 +14,6 @@ import CertificateServicesPanel from '../components/settings/CertificateServices
 import ConsultationFeeSection from '../components/settings/ConsultationFeeSection'
 import ClinicAvailabilitySection from '../components/settings/ClinicAvailabilitySection'
 import MyClinicsSection from '../components/settings/MyClinicsSection'
-import PreferencesSection from '../components/settings/PreferencesSection'
 import PrivacyDataSection from '../components/settings/PrivacyDataSection'
 import RoleAndAccountSection from '../components/settings/RoleAndAccountSection'
 
@@ -56,6 +55,8 @@ const Settings: React.FC = () => {
   // P6-NOTIFICATIONS: notification preferences
   const [digestEnabled, setDigestEnabled] = useState(true)
   const [emailEnabled, setEmailEnabled] = useState(true)
+  const [whatsappEnabled, setWhatsappEnabled] = useState(false)
+  const [hasMobile, setHasMobile] = useState(false)
   const [prefSaving, setPrefSaving] = useState(false)
   const [prefSaved, setPrefSaved] = useState(false)
   const [prefLoadError, setPrefLoadError] = useState('')
@@ -64,6 +65,9 @@ const Settings: React.FC = () => {
     apiService.getNotificationPreferences().then((r: any) => {
       setDigestEnabled(r.data?.data?.digestEmailsEnabled ?? r.data?.digestEmailsEnabled ?? true)
       setEmailEnabled(r.data?.data?.emailNotificationsEnabled ?? r.data?.emailNotificationsEnabled ?? true)
+      const p = r.data?.data ?? r.data
+      setWhatsappEnabled(p?.whatsappReminders === true)
+      setHasMobile(p?.hasMobile === true)
     }).catch(() => setPrefLoadError(t('notificationPreferences.loadFailed')))
   }, [t])
 
@@ -310,11 +314,11 @@ const Settings: React.FC = () => {
     setPrefSaving(true)
     setPrefSaved(false)
     try {
-      await apiService.updateNotificationPreferences({ digestEmailsEnabled: digestEnabled, emailNotificationsEnabled: emailEnabled })
+      await apiService.updateNotificationPreferences({ digestEmailsEnabled: digestEnabled, emailNotificationsEnabled: emailEnabled, whatsappReminders: whatsappEnabled })
       setPrefSaved(true)
       setTimeout(() => setPrefSaved(false), 3000)
     } catch (err: any) {
-      console.error('Failed to save preferences:', err?.message)
+      setPrefLoadError(userMessage(err, 'notificationPreferences.saveFailed'))
     } finally {
       setPrefSaving(false)
     }
@@ -379,8 +383,6 @@ const Settings: React.FC = () => {
 
           <MyClinicsSection />
 
-          <PreferencesSection />
-
           <PrivacyDataSection
             dataSummary={dataSummary}
             dataLoading={dataLoading}
@@ -420,6 +422,9 @@ const Settings: React.FC = () => {
         digestEnabled={digestEnabled}
           emailEnabled={emailEnabled}
           setEmailEnabled={setEmailEnabled}
+        whatsappEnabled={whatsappEnabled}
+        setWhatsappEnabled={setWhatsappEnabled}
+        hasMobile={hasMobile}
         setDigestEnabled={setDigestEnabled}
         prefSaving={prefSaving}
         prefSaved={prefSaved}

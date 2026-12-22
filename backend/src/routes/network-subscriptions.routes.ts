@@ -16,17 +16,17 @@ const router = Router();
 
 router.post('/admin/network-subscription-plans', authMiddleware, roleMiddleware(['admin']), validateBody(createNetworkPlanSchema), asyncHandler(async (req: Request, res: Response) => {
   const db = (await import('../utils/database')).default;
-  const { name, description, max_seats, max_hospitals, price_monthly, price_annually, currency, features, is_published, sort_order } = req.body;
+  const { name, description, max_seats, max_hospitals, price_monthly, price_annually, currency, features, is_published, sort_order, audience, whatsapp_monthly, trial_days } = req.body;
   const result = await db.query(
-    `INSERT INTO network_subscription_plans (name, description, max_seats, max_hospitals, price_monthly, price_annually, currency, features, is_published, sort_order) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
-    [name, description||null, max_seats||null, max_hospitals||null, price_monthly||null, price_annually||null, currency||'INR', features ? JSON.stringify(features) : '{}', is_published||false, sort_order||0]
+    `INSERT INTO network_subscription_plans (name, description, max_seats, max_hospitals, price_monthly, price_annually, currency, features, is_published, sort_order, audience, whatsapp_monthly, trial_days) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *`,
+    [name, description||null, max_seats||null, max_hospitals||null, price_monthly ?? null, price_annually ?? null, currency||'INR', features ? JSON.stringify(features) : '{}', is_published||false, sort_order||0, audience||'network', whatsapp_monthly ?? null, trial_days||0]
   );
   res.status(201).json({ success: true, data: result.rows[0] });
 }));
 
 router.put('/admin/network-subscription-plans/:id', authMiddleware, roleMiddleware(['admin']), validateBody(updateNetworkPlanSchema), asyncHandler(async (req: Request, res: Response) => {
   const db = (await import('../utils/database')).default;
-  const allowedFields = ['name','description','max_seats','max_hospitals','price_monthly','price_annually','currency','features','is_published','sort_order','is_active'];
+  const allowedFields = ['name','description','max_seats','max_hospitals','price_monthly','price_annually','currency','features','is_published','sort_order','is_active','whatsapp_monthly','trial_days'];
   const fields = Object.fromEntries(Object.entries(req.body).filter(([k]) => allowedFields.includes(k)));
   if (Object.keys(fields).length === 0) return res.status(400).json({ success: false, message: 'No valid fields to update' });
   const setClauses = Object.keys(fields).map((k, i) => `"${k}" = $${i + 2}`).join(', ');
@@ -38,7 +38,7 @@ router.put('/admin/network-subscription-plans/:id', authMiddleware, roleMiddlewa
 
 router.delete('/admin/network-subscription-plans/:id', authMiddleware, roleMiddleware(['admin']), asyncHandler(async (req: Request, res: Response) => {
   const db = (await import('../utils/database')).default;
-  const inUse = await db.query(`SELECT COUNT(*) FROM network_subscriptions WHERE plan_id = $1`, [req.params.id]);
+  const inUse = await db.query(`SELECT (SELECT COUNT(*) FROM network_subscriptions WHERE plan_id = $1) + (SELECT COUNT(*) FROM clinic_subscriptions WHERE plan_id = $1) + (SELECT COUNT(*) FROM network_subscription_plans WHERE id = $1 AND plan_key = 'free') AS count`, [req.params.id]);
   if (parseInt(inUse.rows[0].count) > 0) throw new CodedError(409, 'HN_PLAN_IN_USE', 'This plan is in use by one or more networks. Move them to another plan first, or hide the plan instead.');
   await db.query(`UPDATE network_subscription_plans SET is_active = false, updated_at = NOW() WHERE id = $1`, [req.params.id]);
   res.json({ success: true });

@@ -1,0 +1,53 @@
+{
+  "clinicPapers": {
+    "registerTab": "Drug register",
+    "registerHelp": "Medicines the law asks you to account for, such as ketamine. Entries cannot be changed; put a mistake right with a correction.",
+    "month": "Month",
+    "newEntry": "New entry",
+    "saveEntry": "Save entry",
+    "noEntries": "No entries in this month.",
+    "entryNo": "Entry no.",
+    "drug": "Medicine",
+    "wasted": "Thrown away",
+    "unit": "Unit",
+    "balance": "Left",
+    "batch": "Batch no.",
+    "recordedBy": "Recorded by",
+    "note": "Note",
+    "difference": "Difference (- to take away)",
+    "entry": {
+      "used": "Used",
+      "received": "Received",
+      "correction": "Correction"
+    },
+    "units": {
+      "ml": "ml",
+      "mg": "mg",
+      "tablet": "tablets",
+      "ampoule": "ampoules",
+      "vial": "vials"
+    },
+    "consent": "Consent",
+    "consentFor": "Consent for {{name}}",
+    "kinds": {
+      "surgery": "Surgery",
+      "anaesthesia": "Anaesthesia",
+      "euthanasia": "Putting to sleep",
+      "other": "Other treatment"
+    },
+    "procedure": "What will be done",
+    "statement": "I agree that {{clinic}} may do this for {{name}}: {{procedure}}. The vet told me why it is needed and what the risks are, and that anaesthesia can, in rare cases, cause death.",
+    "statementEuthanasia": "I agree that {{clinic}} may put {{name}} to sleep: {{procedure}}. The vet explained the other choices. I understand that {{name}} will die and that this cannot be undone.",
+    "whoSigns": "Who signs",
+    "theOwner": "The owner",
+    "someoneElse": "Someone else",
+    "signerName": "Name of the person signing",
+    "ownerAgreedHow": "How the owner agreed",
+    "signHere": "Sign here with a finger",
+    "signAgain": "Clear and sign again",
+    "signature": "Signature",
+    "saveConsent": "Save signed consent",
+    "earlier": "Signed before",
+    "mine": "Consent signed at a clinic"
+  }
+}

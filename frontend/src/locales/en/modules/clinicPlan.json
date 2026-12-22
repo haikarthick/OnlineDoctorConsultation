@@ -1,0 +1,40 @@
+{
+  "clinicPlan": {
+    "tab": "Plan",
+    "yourPlan": "Your plan",
+    "names": {
+      "free": "Free",
+      "clinic": "Clinic",
+      "hospital": "Hospital"
+    },
+    "status": {
+      "free": "No end date",
+      "trial": "Free trial until {{date}}",
+      "active": "Runs until {{date}}",
+      "ended": "Your last plan ended on {{date}}. Everything you recorded is still here."
+    },
+    "people": "People on the team",
+    "waiting": "{{count}} invitation(s) waiting for an answer",
+    "whatsapp": "WhatsApp reminders this month",
+    "ofLimit": "{{used}} of {{limit}}",
+    "noLimit": "{{used}}, no limit",
+    "choose": "Plans you can choose",
+    "monthly": "Monthly",
+    "annually": "Yearly",
+    "perMonth": "{{price}} a month",
+    "perYear": "{{price}} a year",
+    "priceAsk": "Price on request",
+    "gst": "Prices are without GST.",
+    "seats": "Up to {{count}} people",
+    "seatsAny": "Any number of people",
+    "reminders": "{{count}} WhatsApp reminders a month",
+    "everything": "All records, receipts and certificates",
+    "current": "This is your plan",
+    "startTrial": "Try free for {{days}} days",
+    "ask": "Ask for this plan",
+    "asked": "You asked for this plan. We will contact you about the payment.",
+    "note": "Nothing is charged by itself. When a plan ends you go back to Free, your team can still sign in and no record is lost.",
+    "loadFailed": "Your plan could not be loaded. Check your internet and open this tab again.",
+    "failed": "This was not saved. Check your internet and try again."
+  }
+}

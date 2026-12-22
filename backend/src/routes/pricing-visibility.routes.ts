@@ -18,7 +18,7 @@ const isSettingTrue = (value: string | undefined | null): boolean =>
 router.get('/pricing/plans', asyncHandler(async (req: Request, res: Response) => {
   const db = (await import('../utils/database')).default;
   const [plansResult, settingsResult] = await Promise.all([
-    db.query(`SELECT id, name, description, max_seats, max_hospitals, price_monthly, price_annually, currency, features, sort_order FROM network_subscription_plans WHERE is_published = true AND is_active = true ORDER BY sort_order`),
+    db.query(`SELECT id, name, description, max_seats, max_hospitals, price_monthly, price_annually, currency, features, sort_order FROM network_subscription_plans WHERE is_published = true AND is_active = true AND audience = 'network' ORDER BY sort_order`),
     db.query(`SELECT key, value FROM system_settings WHERE key LIKE 'pricing.%'`),
   ]);
   const settings: Record<string, string> = {};
@@ -43,7 +43,9 @@ router.get('/pricing/plans', asyncHandler(async (req: Request, res: Response) =>
 router.get('/admin/pricing-settings', authMiddleware, roleMiddleware(['admin']), asyncHandler(async (req: Request, res: Response) => {
   const db = (await import('../utils/database')).default;
   const [plansResult, settingsResult] = await Promise.all([
-    db.query(`SELECT * FROM network_subscription_plans ORDER BY sort_order`),
+    db.query(`SELECT id, name, description, audience, plan_key AS "planKey", max_seats AS "maxSeats", max_hospitals AS "maxHospitals", price_monthly::float8 AS "priceMonthly", price_annually::float8 AS "priceAnnually",
+                     currency, features, whatsapp_monthly AS "whatsappMonthly", trial_days AS "trialDays", is_published AS "isPublished", sort_order AS "sortOrder", is_active AS "isActive"
+                FROM network_subscription_plans WHERE is_active = true ORDER BY audience DESC, sort_order, name`),
     db.query(`SELECT key, value FROM system_settings WHERE key LIKE 'pricing.%'`),
   ]);
   const settings: Record<string, string> = {};

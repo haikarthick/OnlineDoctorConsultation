@@ -142,8 +142,8 @@ router.get('/notification-preferences', authMiddleware, asyncHandler(async (req:
 }));
 
 router.put('/notification-preferences', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
-  const { digestEmailsEnabled, emailNotificationsEnabled } = req.body;
-  await updateNotificationPreferences((req as any).userId, { digestEmailsEnabled, emailNotificationsEnabled });
+  const { digestEmailsEnabled, emailNotificationsEnabled, whatsappReminders } = req.body;
+  await updateNotificationPreferences((req as any).userId, { digestEmailsEnabled, emailNotificationsEnabled, whatsappReminders });
   res.json({ success: true, message: 'Notification preferences updated' });
 }));
 router.get('/hospital-networks/:id/hospitals', authMiddleware, asyncHandler((req: Request, res: Response) => HospitalNetworkController.listNetworkHospitals(req, res)));

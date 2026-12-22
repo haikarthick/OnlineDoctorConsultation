@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
+import WhatsAppSettingsTab from '../../components/admin/WhatsAppSettingsTab'
 import '../ModulePage.css'
 import { userMessage } from '../../utils/userMessage'
 import { appLocale } from '../../utils/appLocale'
@@ -21,6 +22,7 @@ const PROVIDER_FIELDS: Record<string, string[]> = {
  */
 const SmsSettings: React.FC = () => {
   const { t } = useTranslation()
+  const [tab, setTab] = useState<'sms' | 'whatsapp'>('sms')
   const [rows, setRows] = useState<SettingRow[]>([])
   const [edits, setEdits] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(true)
@@ -119,6 +121,11 @@ const SmsSettings: React.FC = () => {
         </div>
       </div>
 
+      <div className="module-tabs">
+        <button type="button" className={`module-tab ${tab === 'sms' ? 'active' : ''}`} onClick={() => setTab('sms')}>SMS</button>
+        <button type="button" className={`module-tab ${tab === 'whatsapp' ? 'active' : ''}`} onClick={() => setTab('whatsapp')}>WhatsApp</button>
+      </div>
+      {tab === 'whatsapp' ? <WhatsAppSettingsTab /> : <>
       {error && <div className="alert alert-error" role="alert">{error}</div>}
       {message && <div className="alert alert-success" role="status">{message}</div>}
 
@@ -188,6 +195,7 @@ const SmsSettings: React.FC = () => {
           </div>
         )}
       </section>
+      </>}
     </div>
   )
 }

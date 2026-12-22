@@ -633,6 +633,9 @@
     "te": "ತೆಲುಗು",
     "methaneClass": "ಮೀಥೇನ್ ಗುಂಪು",
     "otherNames": "ಇತರ ಹೆಸರುಗಳು",
-    "appliesTo": "ಯಾರಿಗೆ ನಿಷೇಧ"
+    "appliesTo": "ಯಾರಿಗೆ ನಿಷೇಧ",
+    "audience": "ಯೋಜನೆ ಯಾರಿಗಾಗಿ",
+    "trial_days": "ಉಚಿತ ಪ್ರಯೋಗದ ದಿನಗಳು",
+    "whatsapp_monthly": "ತಿಂಗಳ WhatsApp ನೆನಪೋಲೆಗಳು"
   }
 }

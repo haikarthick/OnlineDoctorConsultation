@@ -6,6 +6,9 @@ interface NotificationPreferencesPanelProps {
   emailEnabled: boolean
   setEmailEnabled: (v: boolean) => void
   setDigestEnabled: (v: boolean) => void
+  whatsappEnabled: boolean
+  setWhatsappEnabled: (v: boolean) => void
+  hasMobile: boolean
   prefSaving: boolean
   prefSaved: boolean
   prefLoadError: string
@@ -14,7 +17,7 @@ interface NotificationPreferencesPanelProps {
 }
 
 const NotificationPreferencesPanel: React.FC<NotificationPreferencesPanelProps> = ({
-  digestEnabled, setDigestEnabled, emailEnabled, setEmailEnabled, prefSaving, prefSaved, prefLoadError, setPrefLoadError, onSave,
+  digestEnabled, setDigestEnabled, emailEnabled, setEmailEnabled, whatsappEnabled, setWhatsappEnabled, hasMobile, prefSaving, prefSaved, prefLoadError, setPrefLoadError, onSave,
 }) => {
   const { t } = useTranslation()
   return (
@@ -34,6 +37,15 @@ const NotificationPreferencesPanel: React.FC<NotificationPreferencesPanelProps> 
           <div>
             <div className="si-a9b7f385">{t('notificationPreferences.emailAll')}</div>
             <div className="si-d93f66e1">{t('notificationPreferences.emailAllDesc')}</div>
+          </div>
+        </label>
+        <label className="si-c15e7777">
+          <input type="checkbox" checked={whatsappEnabled} className="si-72c5bae2" disabled={!hasMobile && !whatsappEnabled}
+            onChange={e => setWhatsappEnabled(e.target.checked)} />
+          <div>
+            <div className="si-a9b7f385">{t('notificationPreferences.whatsapp')}</div>
+            <div className="si-d93f66e1">{t('notificationPreferences.whatsappDesc')}</div>
+            {!hasMobile && <div className="si-d93f66e1">{t('notificationPreferences.whatsappNoMobile')}</div>}
           </div>
         </label>
         <label className="si-c15e7777">

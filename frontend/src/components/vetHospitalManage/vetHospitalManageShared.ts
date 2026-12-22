@@ -1,4 +1,4 @@
-export type Tab = 'overview' | 'past' | 'doctors' | 'departments' | 'services' | 'appointments' | 'documents' | 'settings'
+export type Tab = 'overview' | 'past' | 'doctors' | 'departments' | 'services' | 'appointments' | 'documents' | 'plan' | 'settings'
 
 export const HOSPITAL_ROLES = ['owner', 'medical_director', 'department_head', 'consultant', 'resident', 'intern', 'staff', 'visiting']
 export const EMPLOYMENT_TYPES = ['full_time', 'part_time', 'visiting', 'contract', 'honorary']

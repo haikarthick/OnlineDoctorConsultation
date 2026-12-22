@@ -245,7 +245,7 @@ class CertificateService {
          vc.*,
          u_vet.first_name as "vetFirstName", u_vet.last_name as "vetLastName",
          u_vet.email as "vetEmail",
-         vp.license_number as "vetLicenseNumber", vp.specializations as "vetSpecializations",
+         vp.license_number as "vetLicenseNumber", vp.license_council as "vetCouncil", vp.specializations as "vetSpecializations",
          vet_clinic_name(vp.user_id, vp.clinic_name) as "vetClinicName", practice_letterhead(vc.practice_id) as letterhead,
          u_owner.first_name as "ownerFirstName", u_owner.last_name as "ownerLastName",
          u_owner.email as "ownerEmail",

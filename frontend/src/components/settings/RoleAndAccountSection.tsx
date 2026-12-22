@@ -36,6 +36,9 @@ interface RoleAndAccountSectionProps {
   emailEnabled: boolean
   setEmailEnabled: (v: boolean) => void
   setDigestEnabled: (v: boolean) => void
+  whatsappEnabled: boolean
+  setWhatsappEnabled: (v: boolean) => void
+  hasMobile: boolean
   prefSaving: boolean
   prefSaved: boolean
   prefLoadError: string
@@ -97,6 +100,9 @@ const RoleAndAccountSection: React.FC<RoleAndAccountSectionProps> = (props) => {
         emailEnabled={props.emailEnabled}
         setEmailEnabled={props.setEmailEnabled}
         setDigestEnabled={props.setDigestEnabled}
+        whatsappEnabled={props.whatsappEnabled}
+        setWhatsappEnabled={props.setWhatsappEnabled}
+        hasMobile={props.hasMobile}
         prefSaving={props.prefSaving}
         prefSaved={props.prefSaved}
         prefLoadError={props.prefLoadError}

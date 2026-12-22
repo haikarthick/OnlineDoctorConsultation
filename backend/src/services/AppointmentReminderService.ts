@@ -17,7 +17,8 @@ const notSent = (key: string, id: string) =>
 
 const APPOINTMENTS = (when: string) => `
   SELECT b.id, ${BOOKING_REF} AS ref, b.pet_owner_id AS "userId", COALESCE(a.name, g.name, '') AS name, b.time_slot_start AS time,
-         to_char(b.scheduled_date, 'DD-MM-YYYY') AS date, concat_ws(' ', v.first_name, v.last_name) AS vet
+         to_char(b.scheduled_date, 'DD-MM-YYYY') AS date, concat_ws(' ', v.first_name, v.last_name) AS vet,
+         COALESCE(b.hospital_id, vet_practice_id(b.veterinarian_id, NULL)) AS clinic
     FROM bookings b
     JOIN users v ON v.id = b.veterinarian_id
     LEFT JOIN animals a ON a.id = b.animal_id
@@ -28,7 +29,8 @@ const APPOINTMENTS = (when: string) => `
 
 // The next-visit date is written on the visit (prescription writer) or on a medical record; either one counts, once.
 const RECHECKS = `
-  SELECT d.ref, a.owner_id AS "userId", a.name, to_char(d.due, 'DD-MM-YYYY') AS date, concat_ws(' ', v.first_name, v.last_name) AS vet, d.id
+  SELECT d.ref, a.owner_id AS "userId", a.name, to_char(d.due, 'DD-MM-YYYY') AS date, concat_ws(' ', v.first_name, v.last_name) AS vet, d.id,
+         vet_practice_id(d.vet_id, NULL) AS clinic
     FROM (
       SELECT DISTINCT ON (s.animal_id) s.animal_id, s.vet_id, s.due, s.id, concat_ws(' ', s.animal_id::text, s.due::text) AS ref
         FROM (
@@ -120,7 +122,7 @@ class AppointmentReminderService {
       const params = { name: kind === 'recheck' || kind === 'desk_tomorrow' || !r.name ? r.name : `${r.name}: `, time: r.time, date: r.date, vet: r.vet, ...(kind === 'desk_tomorrow' ? { total: r.total, waiting: r.waiting } : {}) };
       try {
         await NotificationService.createNotification(r.userId, 'booking', w.title(r), w.body(r), 'in_app', {
-          reminder: kind, ref: r.ref, ...(kind === 'recheck' ? { type: 'recheck' } : kind === 'desk_tomorrow' ? { type: 'desk_tomorrow', hospitalId: r.id } : { bookingId: r.id }),
+          reminder: kind, ref: r.ref, ...(kind === 'recheck' ? { type: 'recheck', hospitalId: r.clinic || undefined } : kind === 'desk_tomorrow' ? { type: 'desk_tomorrow', hospitalId: r.id } : { bookingId: r.id, hospitalId: r.clinic || undefined }),
           i18n: { title: { code: w.titleCode, params }, body: { code: w.bodyCode, params } },
         });
         sent++;

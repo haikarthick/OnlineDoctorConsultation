@@ -633,6 +633,9 @@
     "te": "Telugu",
     "methaneClass": "Methane group",
     "otherNames": "Other names",
-    "appliesTo": "Banned for"
+    "appliesTo": "Banned for",
+    "audience": "Who the plan is for",
+    "trial_days": "Free trial days",
+    "whatsapp_monthly": "WhatsApp reminders a month"
   }
 }

@@ -20,3 +20,20 @@ export const requireStandaloneDesk = asyncHandler(async (req: Request, _res: Res
   if (!member) throw new CodedError(403, 'HOSP_NOT_MEMBER', 'You are not a member of this hospital');
   next();
 });
+
+/** After requireStandaloneDesk: only the person who owns the clinic (its plan is theirs to choose). */
+export const requireClinicOwner = asyncHandler(async (req: Request, _res: Response, next: NextFunction) => {
+  const r = await database.query(`SELECT 1 FROM vet_hospitals WHERE id = $1 AND owner_id = $2`, [req.params.hospitalId, (req as any).userId]);
+  if (!r.rows.length) throw new CodedError(403, 'DESK_OWNER_ONLY', "Only the clinic's owner can see and change its plan. Ask the owner.");
+  next();
+});
+
+/** After requireStandaloneDesk: only the clinic's owner and its working doctors (the drug register is theirs to keep). */
+export const requireClinicDoctor = asyncHandler(async (req: Request, _res: Response, next: NextFunction) => {
+  const r = await database.query(
+    `SELECT 1 FROM vet_hospitals h WHERE h.id = $1 AND (h.owner_id = $2 OR EXISTS (
+       SELECT 1 FROM hospital_doctors d WHERE d.hospital_id = h.id AND d.doctor_id = $2 AND d.is_active = true AND (d.ends_at IS NULL OR d.ends_at > NOW())))`,
+    [req.params.hospitalId, (req as any).userId]);
+  if (!r.rows.length) throw new CodedError(403, 'DESK_DOCTOR_ONLY', "Only the clinic's doctors can open the drug register. Ask the doctor.");
+  next();
+});

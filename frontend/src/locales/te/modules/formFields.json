@@ -633,6 +633,9 @@
     "te": "తెలుగు",
     "methaneClass": "మీథేన్ సమూహం",
     "otherNames": "ఇతర పేర్లు",
-    "appliesTo": "ఎవరికి నిషేధం"
+    "appliesTo": "ఎవరికి నిషేధం",
+    "audience": "ప్లాన్ ఎవరికి",
+    "trial_days": "ఉచిత ట్రయల్ రోజులు",
+    "whatsapp_monthly": "నెలకు WhatsApp రిమైండర్లు"
   }
 }

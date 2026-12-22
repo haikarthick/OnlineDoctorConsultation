@@ -1,0 +1,76 @@
+import { Router, Request, Response } from 'express';
+import Joi from 'joi';
+import { authMiddleware, roleMiddleware, validateBody } from '../middleware/auth';
+import { requireClinicOwner, requireStandaloneDesk } from '../middleware/clinicDesk';
+import { asyncHandler } from '../utils/errorHandler';
+import database from '../utils/database';
+import ClinicPlanService from '../services/ClinicPlanService';
+import WhatsAppService from '../services/whatsapp/WhatsAppService';
+import { applyWhatsAppChanges, WA_PROVIDERS, whatsAppAdminView } from '../services/whatsapp/WhatsAppConfig';
+import { registrationText, WA_LANGUAGES, WA_TEMPLATES } from '../services/whatsapp/templates';
+import { normalizePhone } from '../services/sms/phone';
+
+/** Plans of clinics outside a hospital network (VPR-109..112) and the admin's WhatsApp settings (VPR-098, 154). */
+const router = Router();
+const uid = (req: Request) => (req as any).userId as string;
+const admin = [authMiddleware, roleMiddleware(['admin'])];
+
+router.get('/hospitals/:hospitalId/plan', authMiddleware, requireStandaloneDesk, requireClinicOwner, asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await ClinicPlanService.view(req.params.hospitalId) });
+}));
+router.post('/hospitals/:hospitalId/plan/trial', authMiddleware, requireStandaloneDesk, requireClinicOwner, asyncHandler(async (req: Request, res: Response) => {
+  res.status(201).json({ success: true, data: await ClinicPlanService.startTrial(req.params.hospitalId, req.body?.planId) });
+}));
+router.post('/hospitals/:hospitalId/plan/request', authMiddleware, requireStandaloneDesk, requireClinicOwner, asyncHandler(async (req: Request, res: Response) => {
+  res.status(201).json({ success: true, data: await ClinicPlanService.ask(req.params.hospitalId, req.body?.planId, req.body?.cycle) });
+}));
+
+const setSchema = Joi.object({
+  planId: Joi.string().uuid().allow(null), status: Joi.string().valid('free', 'trial', 'active').required(), billingCycle: Joi.string().valid('monthly', 'annually', 'none').default('none'),
+  endsAt: Joi.date().allow(null), seatLimit: Joi.number().integer().min(1).max(10000).allow(null), adminNotes: Joi.string().max(2000).allow('', null),
+});
+const paymentSchema = Joi.object({
+  planId: Joi.string().uuid().required(), cycle: Joi.string().valid('monthly', 'annually').required(), amount: Joi.number().min(0).max(9999999).required(),
+  mode: Joi.string().valid('upi', 'bank', 'card', 'cash', 'other').required(), reference: Joi.string().max(120).allow('', null),
+});
+router.get('/admin/clinic-subscriptions', ...admin, asyncHandler(async (_req: Request, res: Response) => {
+  res.json({ success: true, data: await ClinicPlanService.adminList() });
+}));
+router.put('/admin/clinic-subscriptions/:hospitalId', ...admin, validateBody(setSchema), asyncHandler(async (req: Request, res: Response) => {
+  await ClinicPlanService.adminSet(req.params.hospitalId, req.body, uid(req));
+  res.json({ success: true });
+}));
+router.post('/admin/clinic-subscriptions/:hospitalId/payments', ...admin, validateBody(paymentSchema), asyncHandler(async (req: Request, res: Response) => {
+  await ClinicPlanService.adminPayment(req.params.hospitalId, req.body, uid(req));
+  res.status(201).json({ success: true });
+}));
+
+// Admin -> SMS Settings -> WhatsApp. Secrets are accepted here and never sent back.
+const changesSchema = Joi.object({
+  changes: Joi.object().pattern(Joi.string().pattern(/^whatsapp\./).max(100), Joi.alternatives(Joi.string().allow('').max(2000), Joi.valid(null))).required(),
+});
+router.get('/admin/whatsapp-settings', ...admin, asyncHandler(async (_req: Request, res: Response) => {
+  const log = await database.query(
+    `SELECT w.to_masked AS "to", w.template, w.provider, w.status, w.error, w.created_at AS "createdAt", h.name AS clinic FROM whatsapp_log w LEFT JOIN vet_hospitals h ON h.id = w.hospital_id ORDER BY w.created_at DESC LIMIT 50`);
+  const month = await database.query(
+    `SELECT w.status, COUNT(*)::int AS count FROM whatsapp_log w WHERE date_trunc('month', app_date(w.created_at)::timestamp) = date_trunc('month', app_today()::timestamp) GROUP BY w.status`);
+  res.json({ success: true, data: {
+    settings: await whatsAppAdminView(), log: log.rows, month: Object.fromEntries(month.rows.map((r: any) => [r.status, r.count])),
+    templates: Object.entries(WA_TEMPLATES).map(([key, t]) => ({ key, about: t.about, blanks: t.params, texts: Object.fromEntries(WA_LANGUAGES.map(l => [l, registrationText(key, l)])) })),
+  } });
+}));
+router.put('/admin/whatsapp-settings', ...admin, validateBody(changesSchema), asyncHandler(async (req: Request, res: Response) => {
+  const provider = req.body.changes['whatsapp.provider'];
+  if (provider !== undefined && !(WA_PROVIDERS as readonly string[]).includes(provider)) {
+    return res.status(400).json({ success: false, message: `The provider must be one of: ${WA_PROVIDERS.join(', ')}.` });
+  }
+  await applyWhatsAppChanges(req.body.changes, uid(req));
+  res.json({ success: true });
+}));
+router.post('/admin/whatsapp-settings/test', ...admin, validateBody(Joi.object({ to: Joi.string().max(30).required(), template: Joi.string().valid(...Object.keys(WA_TEMPLATES)).required() })), asyncHandler(async (req: Request, res: Response) => {
+  if (!normalizePhone(req.body.to)) return res.status(400).json({ success: false, message: 'Enter a valid mobile number, for example 98765 43210.' });
+  const sample = { name: 'Ganga', vet: 'Sample', date: '01-01-2027', time: '10:00', vaccine: 'Rabies', due: 100, clinic: 'Sample Clinic' };
+  res.json({ success: true, data: await WhatsAppService.send(req.body.to, req.body.template, sample, 'en') });
+}));
+
+export default router;

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { userMessage } from '../../utils/userMessage'
+import { downloadCsv } from '../../utils/downloadCsv'
 import { businessToday } from '../../utils/businessDate'
 import { useSettings } from '../../context/SettingsContext'
 import { EditFieldsSheet } from '../mobile/RowActions'
@@ -16,8 +17,6 @@ interface Due { ownerId: string; ownerName?: string; phone?: string; due: number
 interface Props { hospitalId: string; registered: boolean; clinical: boolean; subject: ReceiptFor | null; onSubjectDone: () => void }
 const SHOWN = 20
 const WEEK = 7 * 86400000
-
-const csvCell = (v: unknown) => { const s = String(v ?? ''); return `"${(/^[=+\-@]/.test(s) && Number.isNaN(Number(s)) ? `'${s}` : s).replace(/"/g, '""')}"` }
 
 /** The clinic's receipts of a day, who still owes, and the file for the accountant (VPR-060, 066, 107, 108). */
 const ClinicMoneyTab: React.FC<Props> = ({ hospitalId, registered, clinical, subject, onSubjectDone }) => {
@@ -54,10 +53,7 @@ const ClinicMoneyTab: React.FC<Props> = ({ hospitalId, registered, clinical, sub
     const rows = (await apiService.exportClinicReceipts(hospitalId, from, to)).data || []
     const cols: Array<[string, string]> = [['receiptNo', t('clinicVisits.receipt')], ['visitDate', t('clinicVisits.date')], ['ownerName', t('hospitalWorkflow.owner')], ['animalName', t('clinicVisits.whichAnimal')], ['items', t('clinicVisits.item')],
       ['subtotal', t('clinicVisits.subtotal')], ['discount', t('clinicVisits.discount')], ['tax', t('clinicVisits.taxInside')], ['total', t('clinicVisits.total')], ['paid', t('clinicVisits.paid')], ['due', t('clinicVisits.due')], ['cancelledAt', t('clinicVisits.cancelled')]]
-    const csv = [cols.map(c => csvCell(c[1])).join(','), ...rows.map((r: any) => cols.map(c => csvCell(r[c[0]])).join(','))].join('\n')
-    const url = URL.createObjectURL(new Blob(['\ufeff' + csv], { type: 'text/csv' }))
-    const a = document.createElement('a'); a.href = url; a.download = `receipts-${from}-${to}.csv`; a.click()
-    URL.revokeObjectURL(url)
+    downloadCsv(`receipts-${from}-${to}.csv`, cols.map(c => c[1]), rows.map((r: any) => cols.map(c => r[c[0]])))
   }
 
   const s = day?.summary

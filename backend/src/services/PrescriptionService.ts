@@ -300,7 +300,7 @@ class PrescriptionService {
        g.name as "groupName", g.management_mode as "groupManagementMode",
        gc.name as "cycleName", gc.cycle_number as "cycleNumber",
        COALESCE(c.diagnosis, p.diagnosis) as diagnosis, c.symptom_description as "chiefComplaints",
-       vp.license_number as "vetLicense",
+       vp.license_number as "vetLicense", vp.license_council as "vetCouncil",
        vp.specializations as "vetSpecializations",
        vp.qualifications as "vetQualifications",
        vet_clinic_name(vp.user_id, vp.clinic_name) as "vetClinicName",

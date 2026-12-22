@@ -1038,6 +1038,9 @@ export class VetHospitalService {
       throw new ConflictError('This user is already a doctor at this hospital', undefined, 'HSP_ALREADY_DOCTOR');
     }
 
+    const { default: ClinicPlanService } = await import('./ClinicPlanService');
+    await ClinicPlanService.assertSeat(hospitalId);
+
     const token = uuidv4() + '-' + uuidv4(); // long unique token
     const result = await database.query(
       `INSERT INTO hospital_invites (hospital_id, email, first_name, last_name, phone, invite_token, hospital_role, department_id, invited_by, staff_position)

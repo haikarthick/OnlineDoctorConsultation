@@ -1,5 +1,7 @@
 ﻿import { useState, useEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useSearchParams } from 'react-router-dom'
+import ClinicSubscriptionsTab from '../../components/admin/ClinicSubscriptionsTab'
 import apiService from '../../services/api'
 import { useSettings } from '../../context/SettingsContext'
 import './NetworkSubscriptions.css'
@@ -19,6 +21,20 @@ interface SubscriptionPlan {
   isPublished: boolean
   sortOrder: number
   isActive: boolean
+  audience?: 'network' | 'clinic'
+  planKey?: string | null
+  whatsappMonthly?: number | null
+  trialDays?: number
+}
+
+/** The plan API speaks snake_case. Empty boxes are sent as null, so clearing a price really clears it. */
+function planToApi(p: Partial<SubscriptionPlan>): Record<string, unknown> {
+  const n = (v?: number | null) => (v === undefined || Number.isNaN(v) ? null : v)
+  return {
+    name: p.name, description: p.description || null, max_seats: n(p.maxSeats), max_hospitals: n(p.maxHospitals), price_monthly: n(p.priceMonthly), price_annually: n(p.priceAnnually),
+    is_published: !!p.isPublished, sort_order: n(p.sortOrder) ?? 0, whatsapp_monthly: n(p.whatsappMonthly), trial_days: n(p.trialDays) ?? 0,
+    ...(p.id ? {} : { audience: p.audience || 'network' }),
+  }
 }
 
 interface NetworkSub {
@@ -43,7 +59,7 @@ interface PricingSettings {
   settings: Record<string, string>
 }
 
-type TabType = 'networks' | 'plans' | 'pricing'
+type TabType = 'networks' | 'clinics' | 'plans' | 'pricing'
 
 function getSeatColor(used: number, limit: number): string {
   if (!limit) return 'seat-bar-green'
@@ -58,7 +74,8 @@ function getSeatColor(used: number, limit: number): string {
 export default function NetworkSubscriptions() {
   const { t } = useTranslation()
   const { formatCurrency } = useSettings()
-  const [tab, setTab] = useState<TabType>('networks')
+  const [params] = useSearchParams()
+  const [tab, setTab] = useState<TabType>(params.get('tab') === 'clinics' ? 'clinics' : 'networks')
   const [networks, setNetworks] = useState<NetworkSub[]>([])
   const [plans, setPlans] = useState<SubscriptionPlan[]>([])
   const [pricingSettings, setPricingSettings] = useState<PricingSettings | null>(null)
@@ -104,9 +121,9 @@ export default function NetworkSubscriptions() {
   const handleSavePlan = async () => {
     try {
       if (editingPlan?.id) {
-        await apiService.updateNetworkPlan(editingPlan.id, editingPlan)
+        await apiService.updateNetworkPlan(editingPlan.id, planToApi(editingPlan))
       } else {
-        await apiService.createNetworkPlan(editingPlan || {})
+        await apiService.createNetworkPlan(planToApi(editingPlan || {}))
       }
       showMsg('Plan saved successfully')
       setShowPlanModal(false)
@@ -205,6 +222,7 @@ export default function NetworkSubscriptions() {
         <button className={`module-tab ${tab === 'networks' ? 'active' : ''}`} onClick={() => setTab('networks')}>
           🏥 {t('adminNetworkSubscriptions.networksTab')} ({networks.length})
         </button>
+        <button className={`module-tab ${tab === 'clinics' ? 'active' : ''}`} onClick={() => setTab('clinics')}>🩺 Clinics</button>
         <button className={`module-tab ${tab === 'plans' ? 'active' : ''}`} onClick={() => setTab('plans')}>
           📋 {t('adminNetworkSubscriptions.plansTab')} ({plans.length})
         </button>
@@ -212,6 +230,8 @@ export default function NetworkSubscriptions() {
           👁️ {t('adminNetworkSubscriptions.pricingTab')}
         </button>
       </div>
+
+      {tab === 'clinics' && <ClinicSubscriptionsTab plans={plans.filter(p => p.audience === 'clinic')} />}
 
       {/* ── Tab: Networks ── */}
       {tab === 'networks' && (
@@ -307,7 +327,7 @@ export default function NetworkSubscriptions() {
               <tbody>
                 {plans.map(plan => (
                   <tr key={plan.id}>
-                    <td><strong>{plan.name}</strong>{plan.description && <div className="plan-desc">{plan.description}</div>}</td>
+                    <td><strong>{plan.name}</strong> <span className="module-badge badge-pending">{plan.audience === 'clinic' ? 'For clinics' : 'For networks'}</span>{plan.description && <div className="plan-desc">{plan.description}</div>}</td>
                     <td>{plan.maxSeats ?? '∞'}</td>
                     <td>{plan.maxHospitals ?? '∞'}</td>
                     <td>{plan.priceMonthly != null ? formatCurrency(plan.priceMonthly) : '-'}</td>
@@ -350,7 +370,7 @@ export default function NetworkSubscriptions() {
                 <label className="module-label">Subscription Plan</label>
                 <select className="module-input" value={subForm.planId} onChange={e => setSubForm(f => ({ ...f, planId: e.target.value }))}>
                   <option value="">- No plan -</option>
-                  {plans.map(p => <option key={p.id} value={p.id}>{p.name} (max {p.maxSeats ?? '∞'} seats)</option>)}
+                  {plans.filter(p => p.audience !== 'clinic').map(p => <option key={p.id} value={p.id}>{p.name} (max {p.maxSeats ?? '∞'} seats)</option>)}
                 </select>
               </div>
               <div className="module-form-row">
@@ -450,6 +470,25 @@ export default function NetworkSubscriptions() {
               </div>
               <div className="module-form-row">
                 <div className="module-form-group">
+                  <label className="module-label" htmlFor="plan-audience">Who is it for</label>
+                  <select id="plan-audience" className="module-input" value={editingPlan.audience || 'network'} disabled={!!editingPlan.id} onChange={e => setEditingPlan(p => ({ ...p, audience: e.target.value as 'network' | 'clinic' }))}>
+                    <option value="network">Hospital networks</option>
+                    <option value="clinic">Clinics on their own</option>
+                  </select>
+                </div>
+                {editingPlan.audience === 'clinic' && <>
+                  <div className="module-form-group">
+                    <label className="module-label" htmlFor="plan-wa">WhatsApp reminders a month (blank = no limit)</label>
+                    <input id="plan-wa" type="number" inputMode="numeric" className="module-input" value={editingPlan.whatsappMonthly ?? ''} onChange={e => setEditingPlan(p => ({ ...p, whatsappMonthly: e.target.value ? parseInt(e.target.value) : undefined }))} min={0} />
+                  </div>
+                  <div className="module-form-group">
+                    <label className="module-label" htmlFor="plan-trial">Free trial, days (0 = none)</label>
+                    <input id="plan-trial" type="number" inputMode="numeric" className="module-input" value={editingPlan.trialDays ?? 0} onChange={e => setEditingPlan(p => ({ ...p, trialDays: e.target.value ? parseInt(e.target.value) : 0 }))} min={0} />
+                  </div>
+                </>}
+              </div>
+              <div className="module-form-row">
+                <div className="module-form-group">
                   <label className="module-label">Monthly Price (leave blank = not set)</label>
                   <input type="number" inputMode="decimal" className="module-input" value={editingPlan.priceMonthly ?? ''} onChange={e => setEditingPlan(p => ({ ...p, priceMonthly: e.target.value ? parseFloat(e.target.value) : undefined }))} min={0} />
                 </div>
@@ -461,7 +500,7 @@ export default function NetworkSubscriptions() {
               <div className="module-form-group">
                 <label className="module-label publish-toggle-label">
                   <input type="checkbox" checked={editingPlan.isPublished || false} onChange={e => setEditingPlan(p => ({ ...p, isPublished: e.target.checked }))} />
-                  Publish this plan (visible to corporate admins when global visibility is ON)
+                  {editingPlan.audience === 'clinic' ? 'Offer this plan to clinics (with its price)' : 'Publish this plan (visible to corporate admins when global visibility is ON)'}
                 </label>
               </div>
               <button className="module-btn primary" onClick={handleSavePlan}>Save Plan</button>

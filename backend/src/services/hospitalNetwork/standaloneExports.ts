@@ -151,24 +151,25 @@ export async function updateNetworkBranding(networkId: string, data: {
 
 // ─── P6-NOTIFICATIONS: Notification Preferences ──────────────────────────────
 
-export async function getNotificationPreferences(userId: string): Promise<{ digestEmailsEnabled: boolean; emailNotificationsEnabled: boolean }> {
+export async function getNotificationPreferences(userId: string): Promise<{ digestEmailsEnabled: boolean; emailNotificationsEnabled: boolean; whatsappReminders: boolean; hasMobile: boolean }> {
   try {
     const result = await database.query(
-      `SELECT digest_emails_enabled AS "digestEmailsEnabled", email_notifications AS "emailNotificationsEnabled" FROM users WHERE id = $1`,
+      `SELECT digest_emails_enabled AS "digestEmailsEnabled", email_notifications AS "emailNotificationsEnabled", whatsapp_reminders AS "whatsappReminders", phone_e164 IS NOT NULL AS "hasMobile" FROM users WHERE id = $1`,
       [userId]
     );
     const row = result.rows[0];
-    return { digestEmailsEnabled: row?.digestEmailsEnabled ?? true, emailNotificationsEnabled: row?.emailNotificationsEnabled ?? true };
+    return { digestEmailsEnabled: row?.digestEmailsEnabled ?? true, emailNotificationsEnabled: row?.emailNotificationsEnabled ?? true, whatsappReminders: row?.whatsappReminders === true, hasMobile: row?.hasMobile === true };
   } catch (err) {
     throw new DatabaseError('Failed to get notification preferences', { originalError: err });
   }
 }
 
-export async function updateNotificationPreferences(userId: string, prefs: { digestEmailsEnabled?: boolean; emailNotificationsEnabled?: boolean }): Promise<void> {
+export async function updateNotificationPreferences(userId: string, prefs: { digestEmailsEnabled?: boolean; emailNotificationsEnabled?: boolean; whatsappReminders?: boolean }): Promise<void> {
   try {
     await database.query(
-      `UPDATE users SET digest_emails_enabled = COALESCE($2, digest_emails_enabled), email_notifications = COALESCE($3, email_notifications) WHERE id = $1`,
-      [userId, prefs.digestEmailsEnabled ?? null, typeof prefs.emailNotificationsEnabled === 'boolean' ? prefs.emailNotificationsEnabled : null]
+      `UPDATE users SET digest_emails_enabled = COALESCE($2, digest_emails_enabled), email_notifications = COALESCE($3, email_notifications),
+              whatsapp_consent_at = CASE WHEN $4::boolean AND NOT whatsapp_reminders THEN NOW() ELSE whatsapp_consent_at END, whatsapp_reminders = COALESCE($4::boolean, whatsapp_reminders) WHERE id = $1`,
+      [userId, prefs.digestEmailsEnabled ?? null, typeof prefs.emailNotificationsEnabled === 'boolean' ? prefs.emailNotificationsEnabled : null, typeof prefs.whatsappReminders === 'boolean' ? prefs.whatsappReminders : null]
     );
   } catch (err) {
     throw new DatabaseError('Failed to update notification preferences', { originalError: err });

@@ -71,7 +71,7 @@ export async function phase3NetworkSubscriptions(pool: Pool): Promise<void> {
     `).catch(() => {});
 
     // Seed 5 default subscription plans if none exist (prices NULL = private)
-    const planCount = await pool.query(`SELECT COUNT(*) FROM network_subscription_plans`).catch(() => ({ rows: [{ count: '0' }] }));
+    const planCount = await pool.query(`SELECT COUNT(*) FROM network_subscription_plans WHERE name NOT IN ('Free', 'Clinic', 'Hospital')`).catch(() => ({ rows: [{ count: '0' }] }));
     if (parseInt(planCount.rows[0].count) === 0) {
       await pool.query(`
         INSERT INTO network_subscription_plans (name, description, max_seats, max_hospitals, sort_order, is_published)

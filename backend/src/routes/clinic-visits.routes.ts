@@ -1,7 +1,8 @@
 import { Router, Request, Response } from 'express';
 import { authMiddleware } from '../middleware/auth';
-import { requireStandaloneDesk } from '../middleware/clinicDesk';
+import { requireClinicDoctor, requireStandaloneDesk } from '../middleware/clinicDesk';
 import { asyncHandler } from '../utils/errorHandler';
+import ClinicPapersService from '../services/ClinicPapersService';
 import ClinicVisitService from '../services/ClinicVisitService';
 
 /**
@@ -36,6 +37,25 @@ router.post('/hospitals/:hospitalId/visits/:visitId/payments', authMiddleware, r
 }));
 router.post('/hospitals/:hospitalId/visits/:visitId/cancel', authMiddleware, requireStandaloneDesk, asyncHandler(async (req: Request, res: Response) => {
   res.json({ success: true, data: await ClinicVisitService.cancel(req.params.hospitalId, req.params.visitId, uid(req), req.body?.reason) });
+}));
+
+// The papers a clinic keeps: the controlled-drug register (its doctors only) and signed consent
+router.get('/hospitals/:hospitalId/drug-register', authMiddleware, requireStandaloneDesk, requireClinicDoctor, asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await ClinicPapersService.register(req.params.hospitalId, String(req.query.month || '')) });
+}));
+router.post('/hospitals/:hospitalId/drug-register', authMiddleware, requireStandaloneDesk, requireClinicDoctor, asyncHandler(async (req: Request, res: Response) => {
+  await ClinicPapersService.addEntry(req.params.hospitalId, uid(req), req.body);
+  res.status(201).json({ success: true });
+}));
+router.get('/hospitals/:hospitalId/consents', authMiddleware, requireStandaloneDesk, asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await ClinicPapersService.consents(req.params.hospitalId, String(req.query.animal || '')) });
+}));
+router.post('/hospitals/:hospitalId/consents', authMiddleware, requireStandaloneDesk, asyncHandler(async (req: Request, res: Response) => {
+  await ClinicPapersService.sign(req.params.hospitalId, uid(req), req.body);
+  res.status(201).json({ success: true });
+}));
+router.get('/my/clinic-consents', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await ClinicPapersService.myConsents(uid(req), String(req.query.animal || '')) });
 }));
 
 router.get('/my/clinic-receipts', authMiddleware, asyncHandler(async (req: Request, res: Response) => {

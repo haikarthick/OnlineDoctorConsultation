@@ -12,9 +12,11 @@ interface QueueListProps {
   canTriage: boolean
   /** A clinic outside a network writes its receipt from here. */
   onReceipt?: (q: any) => void
+  /** Consent signed at the desk, clinics outside a network only. */
+  onConsent?: (q: any) => void
 }
 
-export default function QueueList({ queue, queueStatusFilter, t, speciesLabel, formatDateTime, onTriage, onStatusChange, clinical, canTriage, onReceipt }: QueueListProps) {
+export default function QueueList({ queue, queueStatusFilter, t, speciesLabel, formatDateTime, onTriage, onStatusChange, clinical, canTriage, onReceipt, onConsent }: QueueListProps) {
   let filtered = queue
   if (queueStatusFilter === 'emergency') {
     filtered = queue.filter(q => q.priority === 'emergency')
@@ -81,6 +83,9 @@ export default function QueueList({ queue, queueStatusFilter, t, speciesLabel, f
             )}
             {clinical && q.status !== 'discharged' && q.status !== 'no_show' && (
               <button onClick={() => onStatusChange(q.id, 'discharged')} className="si-cf604be4">{t('hospitalWorkflow.discharge')}</button>
+            )}
+            {onConsent && q.animal_id && !['discharged', 'no_show'].includes(q.status) && (
+              <button onClick={() => onConsent(q)} className="si-ac0a504f">✍️ {t('clinicPapers.consent')}</button>
             )}
             {onReceipt && q.animal_id && q.status !== 'no_show' && (
               <button onClick={() => onReceipt(q)} className="si-ac0a504f">🧾 {t('clinicVisits.receipt')}</button>

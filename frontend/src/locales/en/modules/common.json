@@ -282,7 +282,11 @@
     "preferenceSaved": "Notification preferences saved",
     "loadFailed": "Couldn't load your saved notification preferences, showing defaults",
     "emailAll": "Email me every notification",
-    "emailAllDesc": "Appointments, reminders and alerts also come to your email address."
+    "emailAllDesc": "Appointments, reminders and alerts also come to your email address.",
+    "whatsapp": "WhatsApp reminders",
+    "whatsappDesc": "I agree to get appointment, recheck, vaccination and payment reminders on WhatsApp at my mobile number. You can turn this off here at any time.",
+    "whatsappNoMobile": "Add your mobile number to your profile above to use this.",
+    "saveFailed": "Your choices were not saved. Check your internet and try again."
   },
   "chat": {
     "couldNotStartSession": "Could not start chat session",
