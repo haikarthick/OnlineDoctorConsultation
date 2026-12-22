@@ -122,6 +122,7 @@ export function PassportCard({
                   >
                     <div className="vp-proto-name">
                       <span className="vp-proto-title">{proto.protocolName}</span>
+                      {proto.kind === 'deworming' && <span className="module-badge badge-pending">{t('vaccinationPassport.deworming')}</span>}
                       {proto.isZoonotic && (
                         <span className="vp-zoonotic-chip">{t('vaccinationPassport.zoonotic')}</span>
                       )}

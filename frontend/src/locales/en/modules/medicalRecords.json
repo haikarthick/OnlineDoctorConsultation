@@ -900,7 +900,9 @@
       "generatedOn": "Generated on {{when}}",
       "familyNumber": "Family number",
       "familyQrHint": "Show this at the clinic: scanning it finds your animals."
-    }
+    },
+    "deworming": "Deworming",
+    "vaccines": "Vaccines"
   },
   "vaccineProtocol": {
     "title": "Vaccine Protocol Management",

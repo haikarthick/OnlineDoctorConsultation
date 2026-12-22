@@ -26,6 +26,7 @@ const VaccineProtocolCard: React.FC<VaccineProtocolCardProps> = ({ protocol: p, 
     </div>
     <div className="vpa-card-disease">
       🦠 <span>{p.disease}</span>
+      {p.kind === 'deworming' && <span className="module-badge badge-pending">{t('vaccinationPassport.deworming')}</span>}
     </div>
     <div className="vpa-species-chips">
       {p.species.slice(0, 4).map(s => (

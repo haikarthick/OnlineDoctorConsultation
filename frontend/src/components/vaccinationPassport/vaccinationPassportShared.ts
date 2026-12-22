@@ -10,6 +10,7 @@ export interface PassportDose {
 
 export interface PassportProtocol {
   protocolId: string
+  kind?: 'vaccine' | 'deworming'
   protocolName: string
   disease: string
   category: string

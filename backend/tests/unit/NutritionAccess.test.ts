@@ -57,14 +57,24 @@ describe('NutritionAccess - one gate for every nutrition endpoint', () => {
     await expect(NutritionAccess.forAnimal('a2', { userId: 'v', role: 'farmer' }, 'write')).rejects.toThrow(READ_ONLY_MESSAGE);
   });
 
-  it('a vet gets in only with an appointment for this animal', async () => {
+  it('a vet gets in only with an appointment for this animal, or a visit at their own clinic desk', async () => {
     animal(petRow);
+    (database.query as jest.Mock).mockResolvedValueOnce({ rows: [] }); // not seen at their desk either
     await expect(NutritionAccess.forAnimal('a1', { userId: 'vet', role: 'veterinarian' })).rejects.toMatchObject({ statusCode: 403, errorCode: expect.stringMatching(/^(NUT|ANIMAL)_/) });
 
     animal(petRow);
     (FarmAccessService.consultingVetMayRead as jest.Mock).mockResolvedValueOnce(true);
     expect(await NutritionAccess.forAnimal('a1', { userId: 'vet', role: 'veterinarian' }, 'review')).toMatchObject({ via: 'vet', canReview: true });
     expect(FarmAccessService.consultingVetMayRead).toHaveBeenCalledWith('vet', { animalId: 'a1' });
+  });
+
+  it('VPR-173: a vet who saw the animal at their own clinic desk opens its food plan, as the animal gate lets them open the animal', async () => {
+    animal(petRow);
+    (database.query as jest.Mock).mockResolvedValueOnce({ rows: [{ '?column?': 1 }] });
+    expect(await NutritionAccess.forAnimal('a1', { userId: 'vet', role: 'veterinarian' }, 'write')).toMatchObject({ via: 'vet', canWrite: true });
+    const deskSql = String((database.query as jest.Mock).mock.calls[1][0]);
+    expect(deskSql).toContain("hp.source = 'walk_in'");
+    expect(deskSql).toContain('hospital_network_hospitals'); // a network hospital's walk-in never opens it here
   });
 
   it('a hospital-private animal keeps its existing isolation rule', async () => {

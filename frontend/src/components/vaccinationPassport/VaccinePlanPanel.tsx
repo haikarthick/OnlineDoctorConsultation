@@ -9,7 +9,7 @@ import type { PassportAnimal, PassportDose } from './vaccinationPassportShared'
 import { useFormErrors, FormField, required, minLength, chosen, type FormSchema } from '../../forms'
 import './VaccinePlanPanel.css'
 
-interface Protocol { id: string; name: string; disease?: string }
+interface Protocol { id: string; name: string; disease?: string; kind?: 'vaccine' | 'deworming' }
 interface ScheduleRow { id: string; protocolId: string; protocolName?: string; doseNumber: number; dueDate: string; status: string }
 interface Props {
   animal: PassportAnimal
@@ -145,7 +145,14 @@ export function VaccinePlanPanel({ animal, onChanged }: Props) {
               <div className="vp-plan-row">
                 <select {...p} value={choice} onChange={e => setChoice(e.target.value)}>
                   <option value="">{t('vaccinePlan.choose')}</option>
-                  {choices.map(pr => <option key={pr.id} value={pr.id}>{pr.name}{pr.disease ? ` (${pr.disease})` : ''}</option>)}
+                  {(['vaccine', 'deworming'] as const).map(kind => {
+                    const list = choices.filter(pr => (pr.kind || 'vaccine') === kind)
+                    return list.length ? (
+                      <optgroup key={kind} label={t(kind === 'deworming' ? 'vaccinationPassport.deworming' : 'vaccinationPassport.vaccines')}>
+                        {list.map(pr => <option key={pr.id} value={pr.id}>{pr.name}{pr.disease ? ` (${pr.disease})` : ''}</option>)}
+                      </optgroup>
+                    ) : null
+                  })}
                 </select>
                 <button type="button" className="module-btn primary" disabled={busy} onClick={addPlan}>{t('vaccinePlan.add')}</button>
               </div>

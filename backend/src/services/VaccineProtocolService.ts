@@ -4,8 +4,13 @@ import { businessToday } from '../utils/businessDate';
 
 // ─── Interfaces ──────────────────────────────────────────────────────────────
 
+/** VPR-097: deworming runs on the same plan engine as vaccines (one source of due dates and reminders). */
+export type ProtocolKind = 'vaccine' | 'deworming';
+export const protocolKind = (v: unknown): ProtocolKind => (v === 'deworming' ? 'deworming' : 'vaccine');
+
 export interface VaccineProtocol {
   id: string;
+  kind: ProtocolKind;
   name: string;
   disease: string;
   species: string[];
@@ -48,6 +53,7 @@ export interface VaccineProtocolChange {
 }
 
 export interface CreateProtocolInput {
+  kind?: ProtocolKind;
   name: string;
   disease: string;
   species: string[];
@@ -87,6 +93,7 @@ export interface AddProtocolChangeInput {
 function mapRow(row: any): VaccineProtocol {
   return {
     id: row.id,
+    kind: protocolKind(row.kind),
     name: row.name,
     disease: row.disease,
     species: row.species || [],
@@ -219,8 +226,8 @@ class VaccineProtocolService {
         name, disease, species, applicable_gender, min_age_weeks, max_age_weeks,
         vaccine_category, is_zoonotic, initial_dose_age_weeks, booster_interval_days,
         series_dose_count, series_interval_days, route, dosage_ml, site,
-        regulatory_body, regulatory_standard, seasonal_window, country, notes, created_by
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)
+        regulatory_body, regulatory_standard, seasonal_window, country, notes, created_by, kind
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)
       RETURNING *`,
       [
         input.name, input.disease, input.species || [],
@@ -238,6 +245,7 @@ class VaccineProtocolService {
         input.seasonalWindow ?? null,
         input.country || 'ALL',
         input.notes ?? null, input.createdBy ?? null,
+        protocolKind(input.kind),
       ]
     );
     return mapRow(result.rows[0]);
@@ -265,8 +273,9 @@ class VaccineProtocolService {
       seriesIntervalDays: 'series_interval_days', route: 'route',
       dosageMl: 'dosage_ml', site: 'site', regulatoryBody: 'regulatory_body',
       regulatoryStandard: 'regulatory_standard', seasonalWindow: 'seasonal_window',
-      country: 'country', notes: 'notes',
+      country: 'country', notes: 'notes', kind: 'kind',
     };
+    if (input.kind !== undefined) input = { ...input, kind: protocolKind(input.kind) };
 
     for (const [key, col] of Object.entries(fieldMap)) {
       if (key in input && (input as any)[key] !== undefined) {
@@ -379,7 +388,7 @@ class VaccineProtocolService {
   async getAnimalAssignments(animalId: string): Promise<any[]> {
     const result = await database.query(
       `SELECT ava.*, vp.name AS protocol_name, vp.disease, vp.vaccine_category,
-              vp.booster_interval_days, vp.is_zoonotic, vp.species
+              vp.booster_interval_days, vp.is_zoonotic, vp.species, vp.kind
        FROM animal_vaccine_assignments ava
        JOIN vaccine_protocols vp ON vp.id = ava.protocol_id
        WHERE ava.animal_id = $1

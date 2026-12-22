@@ -8453,6 +8453,25 @@ async function http(method, url, body, token, extra) {
           const acct = rows(`SELECT email FROM ${S}.users WHERE id = '${first.json?.data?.ownerId}'`)[0]?.email || '';
           const links = Number(rows(`SELECT COUNT(*) AS n FROM ${S}.password_reset_tokens WHERE user_id = '${first.json?.data?.ownerId}'`)[0]?.n);
           check(acct.endsWith('@placeholder.local') && links === 0, `VPR-002: the desk put an email on a family's account or sent a link: ${acct}, ${links} link(s)`);
+          // VPR-173: the goat seen at this clinic's desk: its vet opens the food plan (the animal gate lets them open the goat), a vet who
+          // never saw it does not, and a diet the clinic vet prescribes is stamped with the clinic like every other record they write
+          {
+            const goat = first.json?.data?.animalId;
+            const deskRead = await http('GET', `${apiBase}/nutrition/animals/${goat}`, null, ownerVet.token);
+            const freshVet = await signUp('nutvet', 'veterinarian');
+            await http('POST', `${apiBase}/admin/users/${freshVet.id}/approve`, {}, admin.token);
+            freshVet.token = (await http('POST', `${apiBase}/auth/login`, { email: freshVet.email, password: 'Password1' })).json?.data?.token;
+            const outsider = await http('GET', `${apiBase}/nutrition/animals/${goat}`, null, freshVet.token);
+            sql(`INSERT INTO ${S}.nutrition_plans (animal_id, enterprise_id, nutrition_model, status, engine_version, created_by)
+                 SELECT id, enterprise_id, 'ruminant_dm', 'active', 'vpr173', '${ownerVet.id}' FROM ${S}.animals WHERE id = '${goat}'`);
+            const planId = rows(`SELECT id FROM ${S}.nutrition_plans WHERE animal_id = '${goat}' AND engine_version = 'vpr173'`)[0]?.id;
+            if (planId) sql(`INSERT INTO ${S}.nutrition_plan_items (plan_id, label, amount_per_day, unit) VALUES ('${planId}', 'Green fodder', 4, 'kg')`);
+            const rx = planId ? await http('POST', `${apiBase}/nutrition/plans/${planId}/prescribe`, { durationDays: 10 }, ownerVet.token) : { status: 0 };
+            const rxId = rx.json?.data?.prescriptionId;
+            const stampedAt = rxId ? rows(`SELECT practice_id FROM ${S}.prescriptions WHERE id = '${rxId}'`)[0]?.practice_id : null;
+            check(deskRead.status === 200 && outsider.status === 403 && outsider.json?.error?.code === 'NUT_NO_ACCESS' && rx.status === 201 && stampedAt === H,
+              `VPR-173: desk vet opens the food plan ${brief(deskRead)}; a vet who never saw it ${brief(outsider)}; prescribe ${brief(rx)}; diet stamped ${stampedAt === H ? 'with the clinic' : stampedAt}`);
+          }
           // VPR-048: the family opens the set-password link that reached their own phone: the desk's account becomes theirs, one history
           {
             const famId = first.json?.data?.ownerId;
@@ -9396,6 +9415,32 @@ async function http(method, url, body, token, extra) {
                     && leaks.length === 0 && same && revoked.json?.data?.state === 'revoked' && lapsed.json?.data?.state === 'expired'
                     && (ok.headers?.['cache-control'] || '').includes('no-store'),
                   `VPR-172: code ${code ? 'set' : 'missing'}; check ${brief(ok)} state ${ok.json?.data?.state}; lower-case code ${lower.status}; leaks ${JSON.stringify(leaks)}; wrong code / unknown number / bad shape / draft ${[wrongCode, noNumber, badShape, draft].map((r) => r.status).join('/')} same answer ${same}; revoked ${revoked.json?.data?.state}; lapsed ${lapsed.json?.data?.state}; cache ${ok.headers?.['cache-control']}`);
+              }
+              // VPR-097: a puppy's deworming plan runs on the vaccine plan engine: 2-weekly series, its own reminder words, and recording
+              // dose 1 never adds a second "dose 2" (the old engine did, for vaccine series too)
+              {
+                const born = rows(`SELECT (app_today() - 7)::text AS d`)[0]?.d;
+                const pup = await http('POST', `${apiBase}/animals`, { name: `WormPup${stamp}`, species: 'Dog', gender: 'female', dateOfBirth: born }, petOwner.token);
+                const pupId = pup.json?.data?.id || pup.json?.data?.animal?.id;
+                const PUPPY = 'a9000000-0000-0000-0000-0000000d0001';
+                const kind = rows(`SELECT kind, max_age_weeks AS mx FROM ${S}.vaccine_protocols WHERE id = '${PUPPY}'`)[0] || {};
+                const plan = pupId ? await http('POST', `${apiBase}/animals/${pupId}/vaccine-assignments`, { protocolId: PUPPY }, petOwner.token) : { status: 0 };
+                const doses = () => rows(`SELECT id, dose_number AS n, due_date::text AS due FROM ${S}.vaccine_schedule WHERE animal_id = '${pupId}' ORDER BY dose_number, created_at`);
+                const made = doses();
+                const gaps = made.slice(1).map((d, i) => Math.round((new Date(d.due) - new Date(made[i].due)) / 86400000));
+                await runJob('services/VaccineScheduleService', 'runDailyReminderJob');
+                const note = rows(`SELECT metadata->'i18n'->'title'->>'code' AS code FROM ${S}.notifications WHERE user_id = '${petOwner.id}' AND metadata->>'animalId' = '${pupId}' ORDER BY created_at DESC LIMIT 1`)[0]?.code;
+                const today = rows(`SELECT app_today()::text AS d`)[0]?.d;
+                const rec = await http('POST', `${apiBase}/vaccinations`, { animalId: pupId, vaccineName: 'Puppy deworming', dateAdministered: today }, petOwner.token);
+                const recId = rec.json?.data?.id;
+                const given = made[0] && recId ? await http('PATCH', `${apiBase}/vaccine-schedule/${made[0].id}/administer`, { vaccinationRecordId: recId, administeredAt: today }, petOwner.token) : { status: 0 };
+                const after = doses();
+                const unique = rows(`SELECT 1 AS x FROM pg_indexes WHERE indexname = 'uq_vaccine_schedule_dose'`).length === 1;
+                const card = await http('GET', `${apiBase}/vaccination-passport/animal/${pupId}`, null, petOwner.token);
+                const onCard = (card.json?.data?.protocols || []).find((x) => x.protocolId === PUPPY);
+                check(kind.kind === 'deworming' && plan.status === 201 && made.length === 4 && gaps.every((g) => g === 14) && note === 'NOTIF_DEWORM_DUE_TITLE'
+                    && given.status === 200 && after.length === 4 && after.filter((d) => d.n === 2).length === 1 && unique && onCard?.kind === 'deworming',
+                  `VPR-097: plan kind ${kind.kind}; assign ${brief(plan)}; doses ${made.length} gaps ${JSON.stringify(gaps)}; reminder ${note}; record dose 1 ${brief(rec)} / ${brief(given)}; doses after ${after.length} (dose 2 x${after.filter((d) => d.n === 2).length}); one-dose key ${unique}; card kind ${onCard?.kind}`);
               }
               // VPR-222 / VPR-223 / VPR-224 / VPR-225: admin view as and act as - reason + own password, one live session, read-only view, hard denials, stamped writes, append-only log
               {

@@ -59,6 +59,8 @@ export interface PassportDose {
 
 export interface PassportProtocolStatus {
   protocolId: string;
+  /** 'vaccine' or 'deworming' (VPR-097): one card, one plan engine */
+  kind: 'vaccine' | 'deworming';
   protocolName: string;
   disease: string;
   vaccineCategory: string;
@@ -126,6 +128,11 @@ class VaccineScheduleService {
       }
     }
 
+    // A young animal's deworming plan stops at its upper age (VPR-097), so a pup started late gets no doses past it.
+    const dob = animalDobOrAge ? new Date(animalDobOrAge) : null;
+    const endsAt = protocol.kind === 'deworming' && protocol.maxAgeWeeks && dob && !isNaN(dob.getTime())
+      ? dob.getTime() + protocol.maxAgeWeeks * 7 * 24 * 60 * 60 * 1000 : null;
+
     // For series (multiple initial doses), generate series rows
     const totalDosesToGenerate = Math.max(protocol.seriesDoseCount ?? 1, 1);
     for (let dose = 1; dose <= totalDosesToGenerate; dose++) {
@@ -141,6 +148,7 @@ class VaccineScheduleService {
           baseDate.getTime() + (dose - 1) * (protocol.seriesIntervalDays ?? 21) * 24 * 60 * 60 * 1000
         );
       }
+      if (endsAt !== null && dose > 1 && dueDate.getTime() > endsAt) break;
 
       const result = await database.query(
         `INSERT INTO vaccine_schedule
@@ -199,9 +207,20 @@ class VaccineScheduleService {
     if (!protocol || protocol.boosterIntervalDays <= 0) return;
 
     const nextDose = sr.dose_number + 1;
+    // Inside a series the next dose already exists (made with the series gap): never add a second one at the booster gap.
+    const made = await database.query(
+      `SELECT 1 FROM vaccine_schedule WHERE animal_id = $1 AND protocol_id = $2 AND dose_number = $3 LIMIT 1`,
+      [sr.animal_id, sr.protocol_id, nextDose]);
+    if (made.rows.length) return;
     const nextDue = new Date(
       new Date(administeredAt).getTime() + protocol.boosterIntervalDays * 24 * 60 * 60 * 1000
     );
+    // A young animal's deworming plan ends at its upper age (VPR-097): from then the adult plan, with its longer gap, applies.
+    // Vaccine plans are unchanged (their upper age only decides who may start them).
+    if (protocol.kind === 'deworming' && protocol.maxAgeWeeks) {
+      const born = (await database.query(`SELECT date_of_birth FROM animals WHERE id = $1`, [sr.animal_id])).rows[0]?.date_of_birth;
+      if (born && nextDue.getTime() > new Date(born).getTime() + protocol.maxAgeWeeks * 7 * 24 * 60 * 60 * 1000) return;
+    }
 
     await database.query(
       `INSERT INTO vaccine_schedule
@@ -239,6 +258,7 @@ class VaccineScheduleService {
       if (asgn.waived) {
         protocolStatuses.push({
           protocolId: asgn.protocol_id,
+          kind: asgn.kind === 'deworming' ? 'deworming' : 'vaccine',
           protocolName: asgn.protocol_name,
           disease: asgn.disease,
           vaccineCategory: asgn.vaccine_category,
@@ -321,6 +341,7 @@ class VaccineScheduleService {
 
       protocolStatuses.push({
         protocolId: asgn.protocol_id,
+        kind: asgn.kind === 'deworming' ? 'deworming' : 'vaccine',
         protocolName: asgn.protocol_name,
         disease: asgn.disease,
         vaccineCategory: asgn.vaccine_category,
@@ -456,7 +477,7 @@ class VaccineScheduleService {
       `SELECT vs.id AS schedule_id, vs.animal_id, vs.protocol_id, vs.due_date, vs.status,
               vs.dose_number, vs.reminder_sent,
               a.name AS animal_name, a.owner_id,
-              to_char(vs.due_date, 'DD-MM-YYYY') AS due_text, vp.name AS protocol_name, vp.disease
+              to_char(vs.due_date, 'DD-MM-YYYY') AS due_text, vp.name AS protocol_name, vp.disease, vp.kind
        FROM vaccine_schedule vs
        JOIN animals a ON a.id = vs.animal_id
        JOIN vaccine_protocols vp ON vp.id = vs.protocol_id
@@ -476,14 +497,18 @@ class VaccineScheduleService {
       try {
         const isOverdue = row.status === 'overdue';
         const notifType = isOverdue ? 'vaccination_overdue' : 'vaccination_due';
+        const deworm = row.kind === 'deworming';
+        const what = deworm ? 'Deworming' : 'Vaccination';
         const title = isOverdue
-          ? `Vaccination Overdue: ${row.animal_name}`
-          : `Vaccination Due: ${row.animal_name}`;
+          ? `${what} Overdue: ${row.animal_name}`
+          : `${what} Due: ${row.animal_name}`;
         const message = isOverdue
-          ? `${row.protocol_name} (${row.disease}) for ${row.animal_name} is overdue. Please vaccinate as soon as possible.`
+          ? `${row.protocol_name} (${row.disease}) for ${row.animal_name} is overdue. Please have it given as soon as possible.`
           : `${row.protocol_name} (${row.disease}) for ${row.animal_name} is due on ${row.due_text}.`;
         const params = { name: row.animal_name, vaccine: row.protocol_name, date: row.due_text };
-        const words = isOverdue ? ['NOTIF_VACC_OVERDUE_TITLE', 'NOTIF_VACC_OVERDUE_BODY'] : ['NOTIF_VACC_DUE_TITLE', 'NOTIF_VACC_DUE_BODY'];
+        const words = deworm
+          ? (isOverdue ? ['NOTIF_DEWORM_OVERDUE_TITLE', 'NOTIF_DEWORM_OVERDUE_BODY'] : ['NOTIF_DEWORM_DUE_TITLE', 'NOTIF_DEWORM_DUE_BODY'])
+          : (isOverdue ? ['NOTIF_VACC_OVERDUE_TITLE', 'NOTIF_VACC_OVERDUE_BODY'] : ['NOTIF_VACC_DUE_TITLE', 'NOTIF_VACC_DUE_BODY']);
 
         // Check if a notification already exists for this schedule within 3 days
         const existing = await database.query(
@@ -534,7 +559,8 @@ class VaccineScheduleService {
     const farmReminderOn = await isFarmRecordsEnabled();
     const upcoming = await database.query(
       `SELECT v.id, v.animal_id AS "animalId", v.vaccine_name AS "vaccineName", to_char(v.next_due_date, 'DD-MM-YYYY') AS "nextDueDate",
-              a.name AS "animalName", a.owner_id AS "ownerId"
+              a.name AS "animalName", a.owner_id AS "ownerId",
+              (SELECT p.kind FROM vaccine_protocols p WHERE p.id = v.protocol_id) = 'deworming' AS deworm
          FROM vaccination_records v
          JOIN animals a ON a.id = v.animal_id
         WHERE v.next_due_date = app_today() + 7 AND v.is_valid = true AND v.entered_by_mistake_at IS NULL
@@ -555,11 +581,13 @@ class VaccineScheduleService {
         );
         if (existing.rows.length > 0) continue;
         await NotificationService.createNotification(
-          row.ownerId, 'reminder', 'Vaccination Due in 7 Days',
-          `${row.animalName}'s ${row.vaccineName} vaccination is due on ${row.nextDueDate}. Please schedule an appointment.`,
+          row.ownerId, 'reminder', row.deworm ? 'Deworming Due in 7 Days' : 'Vaccination Due in 7 Days',
+          row.deworm
+            ? `${row.animalName}'s ${row.vaccineName} deworming is due on ${row.nextDueDate}.`
+            : `${row.animalName}'s ${row.vaccineName} vaccination is due on ${row.nextDueDate}. Please schedule an appointment.`,
           'all', { animalId: row.animalId, vaccinationId: row.id, i18n: {
-            title: { code: 'NOTIF_VACC_DUE_TITLE', params: { name: row.animalName } },
-            body: { code: 'NOTIF_VACC_DUE_BODY', params: { name: row.animalName, vaccine: row.vaccineName, date: row.nextDueDate } } } }
+            title: { code: row.deworm ? 'NOTIF_DEWORM_DUE_TITLE' : 'NOTIF_VACC_DUE_TITLE', params: { name: row.animalName } },
+            body: { code: row.deworm ? 'NOTIF_DEWORM_DUE_BODY' : 'NOTIF_VACC_DUE_BODY', params: { name: row.animalName, vaccine: row.vaccineName, date: row.nextDueDate } } } }
         );
       } catch (err: any) {
         logger.warn('[VaccinationReminder] One reminder failed', { vaccinationId: row.id, error: err.message });

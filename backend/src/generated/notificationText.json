@@ -153,7 +153,11 @@
     "NOTIF_CLINIC_CLOSED_TITLE": "The clinic closed",
     "NOTIF_CLINIC_CLOSED_BODY": "{{clinic}} was closed by its owner, so your access to it is paused. Your own account and records are unchanged.",
     "NOTIF_CLINIC_REOPENED_TITLE": "The clinic is open again",
-    "NOTIF_CLINIC_REOPENED_BODY": "{{clinic}} is open again, and your place on its team is back."
+    "NOTIF_CLINIC_REOPENED_BODY": "{{clinic}} is open again, and your place on its team is back.",
+    "NOTIF_DEWORM_DUE_TITLE": "Deworming due: {{name}}",
+    "NOTIF_DEWORM_DUE_BODY": "The {{vaccine}} of {{name}} is due on {{date}}. Give it by body weight, as your vet advised.",
+    "NOTIF_DEWORM_OVERDUE_TITLE": "Deworming overdue: {{name}}",
+    "NOTIF_DEWORM_OVERDUE_BODY": "The {{vaccine}} of {{name}} was due on {{date}}. Please have it given soon, by body weight, as your vet advised."
   },
   "hi": {
     "NOTIF_ACCESS_STARTED_TITLE": "सहायता टीम आपके खाते में काम कर रही है",
@@ -309,7 +313,11 @@
     "NOTIF_CLINIC_CLOSED_TITLE": "क्लिनिक बंद हो गया",
     "NOTIF_CLINIC_CLOSED_BODY": "{{clinic}} को उसके मालिक ने बंद कर दिया है, इसलिए उसमें आपकी पहुँच रुकी है। आपका अपना खाता और रिकॉर्ड पहले जैसे हैं।",
     "NOTIF_CLINIC_REOPENED_TITLE": "क्लिनिक फिर खुल गया",
-    "NOTIF_CLINIC_REOPENED_BODY": "{{clinic}} फिर खुल गया है, और उसकी टीम में आपकी जगह वापस है।"
+    "NOTIF_CLINIC_REOPENED_BODY": "{{clinic}} फिर खुल गया है, और उसकी टीम में आपकी जगह वापस है।",
+    "NOTIF_DEWORM_DUE_TITLE": "कृमिनाशक दवा देनी है: {{name}}",
+    "NOTIF_DEWORM_DUE_BODY": "{{name}} की {{vaccine}} {{date}} को देनी है। डॉक्टर की सलाह के अनुसार शरीर के वज़न से दें।",
+    "NOTIF_DEWORM_OVERDUE_TITLE": "कृमिनाशक दवा की तारीख़ निकल गई: {{name}}",
+    "NOTIF_DEWORM_OVERDUE_BODY": "{{name}} की {{vaccine}} {{date}} को देनी थी। कृपया जल्दी, डॉक्टर की सलाह के अनुसार शरीर के वज़न से दें।"
   },
   "kn": {
     "NOTIF_ACCESS_STARTED_TITLE": "ಬೆಂಬಲ ತಂಡ ನಿಮ್ಮ ಖಾತೆಯಲ್ಲಿ ಕೆಲಸ ಮಾಡುತ್ತಿದೆ",
@@ -465,7 +473,11 @@
     "NOTIF_CLINIC_CLOSED_TITLE": "ಕ್ಲಿನಿಕ್ ಮುಚ್ಚಲಾಗಿದೆ",
     "NOTIF_CLINIC_CLOSED_BODY": "{{clinic}} ಅನ್ನು ಅದರ ಮಾಲೀಕರು ಮುಚ್ಚಿದ್ದಾರೆ, ಆದ್ದರಿಂದ ನಿಮ್ಮ ಪ್ರವೇಶ ನಿಂತಿದೆ. ನಿಮ್ಮ ಸ್ವಂತ ಖಾತೆ ಮತ್ತು ದಾಖಲೆಗಳು ಹಾಗೆಯೇ ಇವೆ.",
     "NOTIF_CLINIC_REOPENED_TITLE": "ಕ್ಲಿನಿಕ್ ಮತ್ತೆ ತೆರೆದಿದೆ",
-    "NOTIF_CLINIC_REOPENED_BODY": "{{clinic}} ಮತ್ತೆ ತೆರೆದಿದೆ, ಅದರ ತಂಡದಲ್ಲಿ ನಿಮ್ಮ ಸ್ಥಾನ ಮರಳಿದೆ."
+    "NOTIF_CLINIC_REOPENED_BODY": "{{clinic}} ಮತ್ತೆ ತೆರೆದಿದೆ, ಅದರ ತಂಡದಲ್ಲಿ ನಿಮ್ಮ ಸ್ಥಾನ ಮರಳಿದೆ.",
+    "NOTIF_DEWORM_DUE_TITLE": "ಜಂತುಹುಳು ಔಷಧಿ ನೀಡಬೇಕು: {{name}}",
+    "NOTIF_DEWORM_DUE_BODY": "{{name}} ರ {{vaccine}} {{date}} ರಂದು ನೀಡಬೇಕು. ನಿಮ್ಮ ಪಶುವೈದ್ಯರ ಸಲಹೆಯಂತೆ ದೇಹದ ತೂಕಕ್ಕೆ ತಕ್ಕಂತೆ ನೀಡಿ.",
+    "NOTIF_DEWORM_OVERDUE_TITLE": "ಜಂತುಹುಳು ಔಷಧಿ ದಿನಾಂಕ ಮೀರಿದೆ: {{name}}",
+    "NOTIF_DEWORM_OVERDUE_BODY": "{{name}} ರ {{vaccine}} {{date}} ರಂದು ನೀಡಬೇಕಿತ್ತು. ದಯವಿಟ್ಟು ಬೇಗ, ಪಶುವೈದ್ಯರ ಸಲಹೆಯಂತೆ ದೇಹದ ತೂಕಕ್ಕೆ ತಕ್ಕಂತೆ ನೀಡಿ."
   },
   "ml": {
     "NOTIF_ACCESS_STARTED_TITLE": "പിന്തുണാ ടീം നിങ്ങളുടെ അക്കൗണ്ടിൽ പ്രവർത്തിക്കുന്നു",
@@ -621,7 +633,11 @@
     "NOTIF_CLINIC_CLOSED_TITLE": "ക്ലിനിക്ക് അടച്ചു",
     "NOTIF_CLINIC_CLOSED_BODY": "{{clinic}} അതിന്റെ ഉടമ അടച്ചു, അതിനാൽ നിങ്ങളുടെ പ്രവേശനം താൽക്കാലികമായി നിർത്തി. നിങ്ങളുടെ സ്വന്തം അക്കൗണ്ടും രേഖകളും മാറ്റമില്ലാതെ.",
     "NOTIF_CLINIC_REOPENED_TITLE": "ക്ലിനിക്ക് വീണ്ടും തുറന്നു",
-    "NOTIF_CLINIC_REOPENED_BODY": "{{clinic}} വീണ്ടും തുറന്നു, അതിന്റെ ടീമിലെ നിങ്ങളുടെ സ്ഥാനം തിരികെ വന്നു."
+    "NOTIF_CLINIC_REOPENED_BODY": "{{clinic}} വീണ്ടും തുറന്നു, അതിന്റെ ടീമിലെ നിങ്ങളുടെ സ്ഥാനം തിരികെ വന്നു.",
+    "NOTIF_DEWORM_DUE_TITLE": "വിരമരുന്ന് നൽകാനുണ്ട്: {{name}}",
+    "NOTIF_DEWORM_DUE_BODY": "{{name}}-ന്റെ {{vaccine}} {{date}}-ന് നൽകണം. ഡോക്ടറുടെ നിർദ്ദേശപ്രകാരം ശരീരഭാരം അനുസരിച്ച് നൽകുക.",
+    "NOTIF_DEWORM_OVERDUE_TITLE": "വിരമരുന്നിന്റെ തീയതി കഴിഞ്ഞു: {{name}}",
+    "NOTIF_DEWORM_OVERDUE_BODY": "{{name}}-ന്റെ {{vaccine}} {{date}}-ന് നൽകേണ്ടതായിരുന്നു. ഡോക്ടറുടെ നിർദ്ദേശപ്രകാരം ശരീരഭാരം അനുസരിച്ച് ഉടൻ നൽകുക."
   },
   "ta": {
     "NOTIF_ACCESS_STARTED_TITLE": "ஆதரவுக் குழு உங்கள் கணக்கில் பணியாற்றுகிறது",
@@ -777,7 +793,11 @@
     "NOTIF_CLINIC_CLOSED_TITLE": "கிளினிக் மூடப்பட்டது",
     "NOTIF_CLINIC_CLOSED_BODY": "{{clinic}} அதன் உரிமையாளரால் மூடப்பட்டது, எனவே உங்கள் அணுகல் நிறுத்தப்பட்டுள்ளது. உங்கள் சொந்தக் கணக்கும் பதிவுகளும் மாறவில்லை.",
     "NOTIF_CLINIC_REOPENED_TITLE": "கிளினிக் மீண்டும் திறக்கப்பட்டது",
-    "NOTIF_CLINIC_REOPENED_BODY": "{{clinic}} மீண்டும் திறக்கப்பட்டது, அதன் குழுவில் உங்கள் இடம் திரும்பியது."
+    "NOTIF_CLINIC_REOPENED_BODY": "{{clinic}} மீண்டும் திறக்கப்பட்டது, அதன் குழுவில் உங்கள் இடம் திரும்பியது.",
+    "NOTIF_DEWORM_DUE_TITLE": "குடற்புழு நீக்க மருந்து கொடுக்க வேண்டும்: {{name}}",
+    "NOTIF_DEWORM_DUE_BODY": "{{name}} க்கான {{vaccine}} {{date}} அன்று கொடுக்க வேண்டும். உங்கள் மருத்துவர் சொன்னபடி உடல் எடைக்கு ஏற்ப கொடுங்கள்.",
+    "NOTIF_DEWORM_OVERDUE_TITLE": "குடற்புழு நீக்க தேதி தாண்டியது: {{name}}",
+    "NOTIF_DEWORM_OVERDUE_BODY": "{{name}} க்கான {{vaccine}} {{date}} அன்று கொடுத்திருக்க வேண்டும். உங்கள் மருத்துவர் சொன்னபடி உடல் எடைக்கு ஏற்ப விரைவில் கொடுங்கள்."
   },
   "te": {
     "NOTIF_ACCESS_STARTED_TITLE": "మద్దతు బృందం మీ ఖాతాలో పని చేస్తోంది",
@@ -933,6 +953,10 @@
     "NOTIF_CLINIC_CLOSED_TITLE": "క్లినిక్ మూసివేయబడింది",
     "NOTIF_CLINIC_CLOSED_BODY": "{{clinic}} ను దాని యజమాని మూసివేశారు, కాబట్టి మీ ప్రవేశం నిలిపివేయబడింది. మీ స్వంత ఖాతా, రికార్డులు మారలేదు.",
     "NOTIF_CLINIC_REOPENED_TITLE": "క్లినిక్ మళ్లీ తెరవబడింది",
-    "NOTIF_CLINIC_REOPENED_BODY": "{{clinic}} మళ్లీ తెరవబడింది, దాని బృందంలో మీ స్థానం తిరిగి వచ్చింది."
+    "NOTIF_CLINIC_REOPENED_BODY": "{{clinic}} మళ్లీ తెరవబడింది, దాని బృందంలో మీ స్థానం తిరిగి వచ్చింది.",
+    "NOTIF_DEWORM_DUE_TITLE": "నులిపురుగుల మందు ఇవ్వాలి: {{name}}",
+    "NOTIF_DEWORM_DUE_BODY": "{{name}} కి {{vaccine}} {{date}} న ఇవ్వాలి. మీ పశువైద్యుడు చెప్పినట్లు శరీర బరువును బట్టి ఇవ్వండి.",
+    "NOTIF_DEWORM_OVERDUE_TITLE": "నులిపురుగుల మందు తేదీ దాటింది: {{name}}",
+    "NOTIF_DEWORM_OVERDUE_BODY": "{{name}} కి {{vaccine}} {{date}} న ఇవ్వాల్సింది. మీ పశువైద్యుడు చెప్పినట్లు శరీర బరువును బట్టి త్వరగా ఇవ్వండి."
   }
 }

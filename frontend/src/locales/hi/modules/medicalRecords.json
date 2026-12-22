@@ -900,7 +900,9 @@
       "generatedOn": "{{when}} को बनाया गया",
       "familyNumber": "परिवार का नंबर",
       "familyQrHint": "क्लिनिक में यह दिखाएँ: इसे स्कैन करने से आपके पशु मिल जाते हैं।"
-    }
+    },
+    "deworming": "कृमिनाशन",
+    "vaccines": "टीके"
   },
   "vaccineProtocol": {
     "title": "वैक्सीन प्रोटोकॉल प्रबंधन",

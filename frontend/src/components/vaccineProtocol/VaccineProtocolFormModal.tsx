@@ -50,6 +50,14 @@ const VaccineProtocolFormModal: React.FC<VaccineProtocolFormModalProps> = ({
             </div>
           </div>
 
+          <div className="module-form-group">
+            <label className="module-label" htmlFor="vpa-kind">Plan kind</label>
+            <select id="vpa-kind" className="module-input" value={formData.kind || 'vaccine'} onChange={e => setFormData(p => ({ ...p, kind: e.target.value as 'vaccine' | 'deworming' }))}>
+              <option value="vaccine">Vaccine</option>
+              <option value="deworming">Deworming (a young-animal plan stops at its maximum age)</option>
+            </select>
+          </div>
+
           <div className="module-form-row module-form-row-3">
             <div className="module-form-group">
               <label className="module-label">{t('vaccineProtocol.form.category')}</label>

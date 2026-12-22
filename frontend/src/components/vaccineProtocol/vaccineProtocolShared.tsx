@@ -1,5 +1,7 @@
 export interface Protocol {
   id: string
+  /** VPR-097: deworming plans run on the same engine as vaccines */
+  kind?: 'vaccine' | 'deworming'
   name: string
   disease: string
   species: string[]
@@ -79,6 +81,7 @@ export const EMPTY_FORM: Partial<Protocol> = {
   applicableGender: 'all',
   minAgeWeeks: null,
   maxAgeWeeks: null,
+  kind: 'vaccine',
   vaccineCategory: 'core',
   isZoonotic: false,
   initialDoseAgeWeeks: null,
