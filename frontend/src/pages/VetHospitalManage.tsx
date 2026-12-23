@@ -1,6 +1,8 @@
 import ClinicPublicPageSettings from '../components/publicPages/ClinicPublicPageSettings'
 import ClinicStaffNotesSetting from '../components/publicPages/ClinicStaffNotesSetting'
 import ClinicCloseSettings from '../components/practice/ClinicCloseSettings'
+import ClinicSaleSettings from '../components/practice/ClinicSaleSettings'
+import ClinicTakeOver from '../components/practice/ClinicTakeOver'
 import React, { useState, useEffect, useCallback, useRef } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
@@ -648,6 +650,8 @@ const VetHospitalManage: React.FC = () => {
           {hospital && standalone && <ClinicStaffNotesSetting key={`notes-${hospital.id}`} hospitalId={hospital.id} />}
           {hospital && showPlan && <ClinicCloseSettings key={`close-${hospital.id}`} hospitalId={hospital.id} closedAt={(hospital as any).closedAt} closedReason={(hospital as any).closedReason}
             onChanged={() => window.location.reload()} />}
+          {hospital && showPlan && <ClinicSaleSettings key={`sale-${hospital.id}`} hospitalId={hospital.id} closed={!!(hospital as any).closedAt} />}
+          {hospital && showPlan && <ClinicTakeOver />}
         </>
       )}
 

@@ -42,12 +42,15 @@ payment.
 ## VPR-118 - a clinic changes hands
 
 Default rule: the clinic and everything it wrote stay with the clinic (owner decision IV-D1: the practice keeps its history). Only
-the owner changes. The owner makes a one-time code (7 days, hashed, like an animal handover); the buyer, a veterinarian with no clinic of
-their own (one practice per vet), types it and accepts. With `adminApproval` on, the admin sees it and approves or refuses; otherwise it
-happens on acceptance. At the change: owner_id moves; the plan, credit not used, team, records, receipts and public page stay with the
-clinic; money already earned stays with whoever earned it; the seller keeps nothing at the clinic unless they choose to stay as a
-doctor; the team and (if on) families are told; an audit line is written. Refused in words while the clinic is closed, in a network
-(network clinics have their own rules), or while the seller has future appointments at it (unless they stay as a doctor).
+the owner changes. The owner makes a one-time code (7 days, hashed, like an animal handover); the buyer, a veterinarian whose
+registration the platform has checked, outside any network, with no clinic of their own that holds work (one practice per vet; an empty
+own practice is retired at the change), types it under Vet Hospitals and accepts. With `adminApproval` on, the admin sees it in Admin >
+Clinics and approves or refuses with a reason; otherwise it happens on acceptance. At the change (as built): owner_id moves; the plan,
+credit not used, team, records, receipts and public page stay with the clinic; money already earned stays with whoever earned it; the
+seller leaves the team and their upcoming appointments there go to the new owner, whose families are told (the VPR-116 hand-over); the
+new owner can invite the seller back like anyone else; the team and (if `tellFamilies` is on) the families of the last two years are
+told; an audit line is written. Refused in words while the clinic is closed or in a network (network clinics have their own rules;
+network code is not touched). Built: `backend/src/services/ClinicSaleService.ts`, migration 147.
 
 ## VPR-238 - legal erasure
 

@@ -11,6 +11,7 @@ import { useAutoRefresh } from '../hooks/useAutoRefresh'
 
 import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, chosen, email, mobile, numberBetween, type FormSchema } from '../forms'
 import { userMessage } from '../utils/userMessage'
+import ClinicTakeOver from '../components/practice/ClinicTakeOver'
 import { usePracticeTypes, practiceTypeLabel } from '../hooks/usePracticeTypes'
 
 
@@ -168,6 +169,8 @@ const VetHospitals: React.FC = () => {
           </button>
         )}
       </div>
+
+      {isVet && <ClinicTakeOver />}
 
       {/* ── Filters ── */}
       <div className="vh-filters">

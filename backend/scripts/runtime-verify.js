@@ -11368,6 +11368,72 @@ async function http(method, url, body, token, extra) {
           }
         } catch (e) { check(false, `VPR-226 section 8 cases threw: ${String(e.stack || e.message).slice(0, 600)}`); }
 
+        // VPR-118: a clinic changes hands. A clinic of its own (never H, which later checks still need), so nothing else moves.
+        journey('VPR-118 a clinic changes hands: a one-time code, refusals in words, an admin approves, the clinic keeps its records and the seller leaves');
+        {
+          const seller = await signUp('saleseller', 'veterinarian');
+          const buyer = await signUp('salebuyer', 'veterinarian');
+          const buyer2 = await signUp('salebuyertwo', 'veterinarian');
+          const unchecked = await signUp('saleunchecked', 'veterinarian');
+          const fam = await signUp('salefam', 'pet_owner');
+          const SH = uuid(); const empty = uuid(); const pet = uuid();
+          sql(`INSERT INTO vet_hospitals (id, name, owner_id, city, metadata) VALUES ('${SH}', 'Verify Sale Clinic', '${seller.id}', 'Mysuru', '{"ownPractice": "true"}'::jsonb),
+                 ('${empty}', 'Verify Buyer Empty Practice', '${buyer.id}', 'Mysuru', '{"ownPractice": "true"}'::jsonb);
+               INSERT INTO hospital_doctors (hospital_id, doctor_id, hospital_role, is_active) VALUES ('${SH}', '${seller.id}', 'owner', true), ('${empty}', '${buyer.id}', 'owner', true);
+               INSERT INTO animals (id, owner_id, name, species, gender) VALUES ('${pet}', '${fam.id}', 'SalePet', 'Dog', 'female');
+               INSERT INTO hospital_patients (hospital_id, animal_id, source) VALUES ('${SH}', '${pet}', 'walk_in');
+               UPDATE vet_profiles SET is_verified = true WHERE user_id IN ('${buyer.id}', '${buyer2.id}');
+               UPDATE vet_profiles SET is_verified = false WHERE user_id = '${unchecked.id}';`);
+          const SALE = `${apiBase}/hospitals/${SH}/sale`;
+          const st0 = await http('GET', SALE, null, seller.token);
+          const stranger = await http('POST', SALE, {}, otherVet.token);
+          const made = await http('POST', SALE, {}, seller.token);
+          const code = made.json?.data?.code || '';
+          const twice = await http('POST', SALE, {}, seller.token);
+          check(st0.status === 200 && st0.json?.data?.open === null && st0.json?.data?.adminApproval === true && stranger.status === 403
+            && made.status === 201 && /^[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(code) && codeOf(twice) === 'DESK_SALE_OPEN' && !!msgOf(twice),
+            `VPR-118 start: status ${brief(st0)}; another vet ${stranger.status}; made ${made.status} ${code ? 'a code' : 'no code'}; again ${brief(twice)}`);
+          const pv = (tok, c = code) => http('POST', `${apiBase}/clinic-sales/preview`, { code: c }, tok);
+          const self = await pv(seller.token); const notVet = await pv(fam.token); const notChecked = await pv(unchecked.token); const wrong = await pv(buyer.token, 'ZZZZ-ZZZZ');
+          const seen = await pv(buyer.token);
+          check(codeOf(self) === 'DESK_SALE_SELF' && codeOf(notVet) === 'DESK_SALE_BUYER_ROLE' && codeOf(notChecked) === 'DESK_SALE_BUYER_UNVERIFIED' && codeOf(wrong) === 'DESK_SALE_CODE_INVALID'
+            && [self, notVet, notChecked, wrong].every((r) => r.status >= 400 && r.status < 500 && !!msgOf(r))
+            && seen.status === 200 && seen.json?.data?.clinic === 'Verify Sale Clinic' && seen.json?.data?.city === 'Mysuru' && seen.json?.data?.from_user_id === undefined,
+            `VPR-118 who may take it: self ${brief(self)}; pet owner ${brief(notVet)}; unchecked vet ${brief(notChecked)}; wrong code ${brief(wrong)}; buyer sees ${brief(seen)}`);
+          const acc = await http('POST', `${apiBase}/clinic-sales/accept`, { code }, buyer.token);
+          const ownerNow = () => rowsSp(`SELECT owner_id FROM vet_hospitals WHERE id = '${SH}'`)[0]?.owner_id;
+          const waitingOwner = ownerNow();
+          const notAdmin = await http('GET', `${apiBase}/admin/clinic-sales`, null, seller.token);
+          const list = await http('GET', `${apiBase}/admin/clinic-sales`, null, admin.token);
+          const row = listOf(list).find((s) => s.hospitalId === SH);
+          const st1 = await http('GET', SALE, null, seller.token);
+          check(acc.status === 200 && acc.json?.data?.waiting === true && waitingOwner === seller.id && notAdmin.status === 403
+            && row?.status === 'waiting_admin' && row?.buyerVerified === true && row?.patients === 1 && st1.json?.data?.open?.status === 'waiting_admin',
+            `VPR-118 waits for an admin: accept ${brief(acc)}; owner still the seller ${waitingOwner === seller.id}; non-admin ${notAdmin.status}; admin row ${JSON.stringify(row || {}).slice(0, 200)}; seller sees ${brief(st1)}`);
+          const short = await http('POST', `${apiBase}/admin/clinic-sales/${row?.id}/decision`, { approve: false, note: 'no' }, admin.token);
+          const ok = await http('POST', `${apiBase}/admin/clinic-sales/${row?.id}/decision`, { approve: true, note: '' }, admin.token);
+          const doc = (hid, uid) => rowsSp(`SELECT hospital_role AS r, is_active AS a FROM hospital_doctors WHERE hospital_id = '${hid}' AND doctor_id = '${uid}'`)[0] || {};
+          const emptyNow = rowsSp(`SELECT is_active AS a, metadata->>'ownPractice' AS own FROM vet_hospitals WHERE id = '${empty}'`)[0] || {};
+          const kept = Number(rowsSp(`SELECT COUNT(*) AS n FROM hospital_patients WHERE hospital_id = '${SH}'`)[0]?.n);
+          const logged = Number(rowsSp(`SELECT COUNT(*) AS n FROM audit_logs WHERE action = 'clinic_owner_changed' AND entity_id = '${SH}'`)[0]?.n);
+          const told = (uid, code) => Number(rowsSp(`SELECT COUNT(*) AS n FROM notifications WHERE user_id = '${uid}' AND metadata->'i18n'->'title'->>'code' = '${code}'`)[0]?.n);
+          const sellerAfter = await http('GET', SALE, null, seller.token);
+          const reuse = await http('POST', `${apiBase}/clinic-sales/accept`, { code }, buyer2.token);
+          check(codeOf(short) === 'ADM_REASON_SHORT' && ok.status === 200 && ownerNow() === buyer.id
+            && doc(SH, seller.id).a === false && doc(SH, buyer.id).r === 'owner' && doc(SH, buyer.id).a === true
+            && emptyNow.a === false && emptyNow.own === null && kept === 1 && logged === 1
+            && told(seller.id, 'NOTIF_CLINIC_SALE_SOLD_TITLE') === 1 && told(buyer.id, 'NOTIF_CLINIC_SALE_BOUGHT_TITLE') === 1 && told(fam.id, 'NOTIF_CLINIC_SALE_FAMILY_TITLE') === 1
+            && sellerAfter.status === 403 && codeOf(reuse) === 'DESK_SALE_CODE_INVALID',
+            `VPR-118 approved: short reason ${brief(short)}; approve ${brief(ok)}; owner ${ownerNow() === buyer.id ? 'buyer' : ownerNow()}; seller row ${JSON.stringify(doc(SH, seller.id))}; buyer row ${JSON.stringify(doc(SH, buyer.id))}; buyer's empty practice ${JSON.stringify(emptyNow)}; patients kept ${kept}; logged ${logged}; told seller/buyer/family ${told(seller.id, 'NOTIF_CLINIC_SALE_SOLD_TITLE')}/${told(buyer.id, 'NOTIF_CLINIC_SALE_BOUGHT_TITLE')}/${told(fam.id, 'NOTIF_CLINIC_SALE_FAMILY_TITLE')}; seller now ${sellerAfter.status}; code again ${brief(reuse)}`);
+          // VPR-246: with the admin option off, accepting hands the clinic over at once; the option goes back on afterwards
+          const off = await http('PUT', `${apiBase}/admin/practice-rules`, { changes: { 'clinic.transfer.adminApproval': 'false' } }, admin.token);
+          const made2 = await http('POST', SALE, {}, buyer.token);
+          const acc2 = await http('POST', `${apiBase}/clinic-sales/accept`, { code: made2.json?.data?.code || '' }, buyer2.token);
+          const on = await http('PUT', `${apiBase}/admin/practice-rules`, { changes: { 'clinic.transfer.adminApproval': 'true' } }, admin.token);
+          check(off.status === 200 && made2.status === 201 && acc2.status === 200 && acc2.json?.data?.waiting === false && ownerNow() === buyer2.id && on.status === 200,
+            `VPR-118/246 approval off: rule ${off.status}; code ${made2.status}; accept ${brief(acc2)}; owner ${ownerNow() === buyer2.id ? 'second buyer' : ownerNow()}; rule back on ${on.status}`);
+        }
+
         // VPR-183: a 5,000-patient practice. Run last in this phase, for a family of its own, so the extra rows touch no
         // other journey and no browser screen. Each desk answer must stay quick and bounded.
         journey('VPR-183 a 5,000-patient practice: the desk day, dues, a year export, a phone lookup and a family\'s receipts stay fast and bounded');

@@ -10,3 +10,6 @@
 :where(.pl-root) .pl-note { margin: 0; padding: 8px 12px; border-radius: var(--radius); background: var(--info-light); }
 :where(.pl-root) .pl-note.is-warning { background: var(--warning-light); }
 :where(.pl-root) .pl-note.is-error { background: var(--danger-light); }
+/* VPR-118: handing a clinic to another vet */
+:where(.pl-root) .pl-list { margin: 0; padding-left: 18px; color: var(--gray-700); overflow-wrap: anywhere; }
+:where(.pl-root) .pl-code { margin: 4px 0; font-size: 1.5rem; font-weight: 700; letter-spacing: 0.12em; font-variant-numeric: tabular-nums; }

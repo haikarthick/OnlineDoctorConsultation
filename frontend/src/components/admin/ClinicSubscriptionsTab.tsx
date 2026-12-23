@@ -3,6 +3,7 @@ import apiService from '../../services/api'
 import { userMessage } from '../../utils/userMessage'
 import { useSettings } from '../../context/SettingsContext'
 import { BottomSheet } from '../mobile/BottomSheet'
+import ClinicSalesPanel from './ClinicSalesPanel'
 import { downloadCsv } from '../../utils/downloadCsv'
 import '../clinicDesk/clinicDesk.css'
 import '../clinicVisits/clinicVisits.css'
@@ -69,6 +70,7 @@ const ClinicSubscriptionsTab: React.FC<{ plans: Plan[] }> = ({ plans }) => {
   const type = (k: string, more: React.InputHTMLAttributes<HTMLInputElement> = {}) => <input id={`cs-${k}`} value={f[k] || ''} onChange={e => put(k, e.target.value)} {...more} />
   return (
     <div>
+      <ClinicSalesPanel />
       {error && <p className="cd-note is-error" role="alert">{error}</p>}
       <dl className="cv-sums">
         <div className="cv-sum"><dt>Clinics</dt><dd>{data.clinics.length}</dd></div>

@@ -23,9 +23,11 @@ const FINISHED_GROOMING = `('draft', 'payment_expired', 'declined_by_provider', 
 const INVALID = 'That code does not open a handover. Check it with the person who gave it to you: a code works once, for 7 days.';
 const hash = (code: string) => crypto.createHash('sha256').update(code).digest('hex');
 export const normaliseCode = (raw: unknown): string => String(raw ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-const show = (code: string) => `${code.slice(0, 4)}-${code.slice(4)}`;
+export const showCode = (code: string) => `${code.slice(0, 4)}-${code.slice(4)}`;
+const show = showCode;
 
-function newCode(): string {
+/** A one-time code of 8 letters and digits that are never confused (no 0/O, 1/I/L). Shared with the clinic sale (VPR-118). */
+export function newCode(): string {
   const bytes = crypto.randomBytes(8);
   let out = '';
   for (const b of bytes) out += CODE_ALPHABET[b % CODE_ALPHABET.length];
