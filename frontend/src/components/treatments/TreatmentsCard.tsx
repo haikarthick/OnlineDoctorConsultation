@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { BottomSheet } from '../mobile/BottomSheet'
@@ -120,9 +121,9 @@ export const TreatmentsCard: React.FC<Props> = ({ farmId, subjects, onQueued }) 
         <p className="wd-hint">{t('withdrawal.fixHint', { medicine: fix?.medicine || '', name: fix?.name || '' })}</p>
         <DateQuick label={t('withdrawal.lastDoseOn')} value={fixDate} onChange={setFixDate} />
         {error && <p className="wd-error" role="alert">{error}</p>}
-        <button type="button" className="btn btn-primary nutri-wide-btn" disabled={busy} onClick={() => void saveFix(fixDate)}>{t('withdrawal.save')}</button>
-        <button type="button" className="btn btn-outline nutri-wide-btn" disabled={busy} onClick={() => void saveFix(null)}>{t('withdrawal.backAsPrescribed')}</button>
-        <button type="button" className="btn btn-secondary nutri-wide-btn" disabled={busy} onClick={() => saveFixLater(fixDate)}>📤 {t('farmRecords.outbox.saveLater')}</button>
+        <button type="button" className="btn btn-primary nutri-wide-btn" disabled={busy} onClick={() => void saveFix(fixDate)} {...viewOnlyLock()}>{t('withdrawal.save')}</button>
+        <button type="button" className="btn btn-outline nutri-wide-btn" disabled={busy} onClick={() => void saveFix(null)} {...viewOnlyLock()}>{t('withdrawal.backAsPrescribed')}</button>
+        <button type="button" className="btn btn-secondary nutri-wide-btn" disabled={busy} onClick={() => saveFixLater(fixDate)} {...viewOnlyLock()}>📤 {t('farmRecords.outbox.saveLater')}</button>
       </BottomSheet>
 
       {adding && <SelfTreatmentSheet farmId={farmId} subjects={subjects} onClose={() => setAdding(false)} onSaved={() => { setAdding(false); load() }} onQueued={() => { setAdding(false); onQueued?.() }} />}
@@ -207,8 +208,8 @@ const SelfTreatmentSheet: React.FC<{ farmId: string; subjects: RecordSubject[]; 
         <label className="wd-none"><input type="checkbox" checked={none} onChange={e => setNone(e.target.checked)} /> {t('withdrawal.none')}</label>
       </fieldset>
       {error && <p className="wd-error" role="alert">{error}</p>}
-      <button type="button" className="btn btn-primary nutri-wide-btn" disabled={busy} onClick={() => void save()}>{t('withdrawal.save')}</button>
-      <button type="button" className="btn btn-secondary nutri-wide-btn" disabled={busy} onClick={saveLater}>📤 {t('farmRecords.outbox.saveLater')}</button>
+      <button type="button" className="btn btn-primary nutri-wide-btn" disabled={busy} onClick={() => void save()} {...viewOnlyLock()}>{t('withdrawal.save')}</button>
+      <button type="button" className="btn btn-secondary nutri-wide-btn" disabled={busy} onClick={saveLater} {...viewOnlyLock()}>📤 {t('farmRecords.outbox.saveLater')}</button>
     </BottomSheet>
   )
 }

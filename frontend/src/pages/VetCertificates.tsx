@@ -1,4 +1,5 @@
 import { withLetterhead } from '../utils/letterhead'
+import { viewOnlyLock } from '../hooks/useViewOnly'
 import React, { useState, useEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '../context/AuthContext'
@@ -423,7 +424,7 @@ const VetCertificates: React.FC<VetCertificatesProps> = ({ onNavigate }) => {
                             className="cert-action-btn delete"
                             onClick={() => handleDelete(cert)}
                             title={t('common.delete')}
-                          >
+                           {...viewOnlyLock()}>
                             <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8">
                               <path d="M3 6h14M8 6V4h4v2M5 6l1 11h8l1-11"/>
                             </svg>
@@ -546,7 +547,7 @@ const VetCertificates: React.FC<VetCertificatesProps> = ({ onNavigate }) => {
                 onClick={() => { if (revokeForm.validate()) handleRevoke() }}
                 disabled={revoking}
                
-              >
+               {...viewOnlyLock()}>
                 {revoking ? t('common.saving') : `🚫 ${t('vetCertificates.revoke')}`}
               </button>
             </div>

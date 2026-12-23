@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { useFormErrors, FormField, required, type FormSchema } from '../../forms'
@@ -109,7 +110,7 @@ const GroomingProvider: React.FC<Props> = () => {
               onChange={e => setForm({ ...form, offersMobile: e.target.checked })} />
             <span>🚐 {t('grooming.offersMobile')}</span>
           </label>
-          <button className="module-btn primary spaced-top" disabled={saving} onClick={handleCreate}>
+          <button className="module-btn primary spaced-top" disabled={saving} onClick={handleCreate} {...viewOnlyLock()}>
             {saving ? t('grooming.creating') : t('grooming.createBusinessBtn')}
           </button>
         </div>
@@ -208,7 +209,7 @@ const OverviewTab: React.FC<any> = ({ provider, canManage, onSaved, flash, fail,
       </div>
       <div className="module-form-group"><label className="module-label">IFSC</label>
         <input className="module-input" value={f.payoutIfsc || ''} disabled={!canManage} onChange={e => set('payoutIfsc', e.target.value)} /></div>
-      {canManage && <button className="module-btn primary" disabled={saving} onClick={save}>{saving ? t('grooming.saving') : t('grooming.saveChanges')}</button>}
+      {canManage && <button className="module-btn primary" disabled={saving} onClick={save} {...viewOnlyLock()}>{saving ? t('grooming.saving') : t('grooming.saveChanges')}</button>}
     </div>
   )
 }
@@ -268,7 +269,7 @@ const ServicesTab: React.FC<any> = ({ provider, canManage, formatCurrency, flash
                   <td>{t(s.paymentRule === 'deposit' ? 'grooming.payDeposit' : 'grooming.payFull')}</td>
                   {canManage && <td>
                     <button className="btn btn-sm btn-outline" onClick={() => setEditing(s)}>{t('groomingConsole.edit')}</button>{' '}
-                    <button className="btn btn-sm btn-outline" onClick={() => remove(s.id)}>{t('grooming.remove')}</button>
+                    <button className="btn btn-sm btn-outline" onClick={() => remove(s.id)} {...viewOnlyLock()}>{t('grooming.remove')}</button>
                   </td>}
                 </tr>
               ))}
@@ -310,7 +311,7 @@ const LocationsTab: React.FC<any> = ({ provider, canManage, flash, fail, t }) =>
           {items.map(l => (
             <li key={l.id}>
               <span>📍 <strong>{l.name}</strong> · {t(l.locationType === 'mobile_zone' ? 'grooming.mobileZone' : 'grooming.premises')}{l.city ? ` · ${l.city}` : ''}</span>
-              {canManage && <button className="btn btn-sm btn-outline" onClick={() => remove(l.id)}>{t('grooming.remove')}</button>}
+              {canManage && <button className="btn btn-sm btn-outline" onClick={() => remove(l.id)} {...viewOnlyLock()}>{t('grooming.remove')}</button>}
             </li>
           ))}
         </ul>
@@ -347,7 +348,7 @@ const ResourcesTab: React.FC<any> = ({ provider, canManage, flash, fail, t }) =>
           {items.map(r => (
             <li key={r.id}>
               <span>🛁 <strong>{r.name}</strong> · {t(`grooming.resType.${r.resourceType}`)}</span>
-              {canManage && <button className="btn btn-sm btn-outline" onClick={() => remove(r.id)}>{t('grooming.remove')}</button>}
+              {canManage && <button className="btn btn-sm btn-outline" onClick={() => remove(r.id)} {...viewOnlyLock()}>{t('grooming.remove')}</button>}
             </li>
           ))}
         </ul>
@@ -384,7 +385,7 @@ const StaffTab: React.FC<any> = ({ provider, canManage, flash, fail, t }) => {
         {items.map(s => (
           <li key={s.id}>
             <span>👤 <strong>{s.firstName} {s.lastName}</strong> · {s.email} · {t(`grooming.role${s.providerRole === 'manager' ? 'Manager' : s.providerRole === 'owner' ? 'Owner' : 'Staff'}`)}</span>
-            {canManage && s.providerRole !== 'owner' && <button className="btn btn-sm btn-outline" onClick={() => remove(s.userId)}>{t('grooming.remove')}</button>}
+            {canManage && s.providerRole !== 'owner' && <button className="btn btn-sm btn-outline" onClick={() => remove(s.userId)} {...viewOnlyLock()}>{t('grooming.remove')}</button>}
           </li>
         ))}
       </ul>

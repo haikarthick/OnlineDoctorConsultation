@@ -2,6 +2,14 @@ import database from '../utils/database';
 import logger from '../utils/logger';
 import { businessToday } from '../utils/businessDate';
 
+/** A date as YYYY-MM-DD, whether pg gave a Date (DATE column, local midnight) or a string. */
+function isoDay(v: unknown): string {
+  if (!v) return '';
+  if (v instanceof Date) return Number.isNaN(v.getTime()) ? '' : `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, '0')}-${String(v.getDate()).padStart(2, '0')}`;
+  const m = /^(\d{4}-\d{2}-\d{2})/.exec(String(v));
+  return m ? m[1] : '';
+}
+
 // ─── Interfaces ──────────────────────────────────────────────────────────────
 
 /** VPR-097: deworming runs on the same plan engine as vaccines (one source of due dates and reminders). */
@@ -598,6 +606,7 @@ class VaccineProtocolService {
    * same vaccine name) exists in this cycle. A herd with no batch cycle has no single age: the screen says so instead of
    * inventing dates. After-bite plans never appear here.
    */
+  // given days go through isoDay (top of file): a DATE column comes from pg as a JS Date, and String() of it is "Wed Dec 23 ...", never a day
   private async flockPlan(species: string, cycle: any, records: any[]): Promise<{ basis: 'cycle' | 'noCycle'; doses: any[] }> {
     if (!cycle?.id || !cycle.placed_at || cycle.status === 'closed') return { basis: 'noCycle', doses: [] };
     const doses = (await database.query(
@@ -615,7 +624,7 @@ class VaccineProtocolService {
       doses: doses.map((d: any) => {
         const given = mine
           .filter((r) => r.protocol_id === d.protocolId || (!r.protocol_id && String(r.vaccine_name || '').trim().toLowerCase() === String(d.name).toLowerCase()))
-          .map((r) => String(r.date_administered).slice(0, 10)).sort();
+          .map((r) => isoDay(r.date_administered)).filter(Boolean).sort();
         const givenOn = given[d.doseNumber - 1] || null;
         const soon = new Date(`${d.today}T00:00:00Z`); soon.setUTCDate(soon.getUTCDate() + 3);
         const status = givenOn ? 'done' : d.dueDate < d.today ? 'overdue' : d.dueDate <= soon.toISOString().slice(0, 10) ? 'due' : 'upcoming';

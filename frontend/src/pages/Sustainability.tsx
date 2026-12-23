@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { viewOnlyLock } from '../hooks/useViewOnly'
 import apiService from '../services/api'
 import { useFormErrors, FormField, chosen, type FormSchema } from '../forms'
 import './ModulePage.css'
@@ -254,7 +255,7 @@ const Sustainability: React.FC = () => {
                 <div><label className="module-label">{t('common.notes')}</label><textarea className="module-input" value={metricForm.notes} onChange={e => setMetricForm(f => ({ ...f, notes: e.target.value }))} /></div>
               </div>
               <div className="si-085d7dba">
-                <button className="module-btn primary" onClick={createMetric}>{t('sustainability.saveMetric')}</button>
+                <button className="module-btn primary" onClick={createMetric} {...viewOnlyLock()}>{t('sustainability.saveMetric')}</button>
                 <button className="module-btn" onClick={() => setShowMetricForm(false)}>{t('common.cancel')}</button>
               </div>
             </div>
@@ -296,7 +297,7 @@ const Sustainability: React.FC = () => {
                 </div>
               </div>
               <div className="si-085d7dba">
-                <button className="module-btn primary" onClick={createGoal}>{t('sustainability.createGoal')}</button>
+                <button className="module-btn primary" onClick={createGoal} {...viewOnlyLock()}>{t('sustainability.createGoal')}</button>
                 <button className="module-btn" onClick={() => setShowGoalForm(false)}>{t('common.cancel')}</button>
               </div>
             </div>

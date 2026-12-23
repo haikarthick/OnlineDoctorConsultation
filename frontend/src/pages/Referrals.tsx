@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react'
+import { viewOnlyLock } from '../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import apiService from '../services/api'
 import { useFormErrors, FormField, required, chosen, type FormSchema } from '../forms'
@@ -352,7 +353,7 @@ const Referrals: React.FC<{ onNavigate?: (path: string) => void }> = ({ onNaviga
               <button className="btn btn-outline si-6acd75e8" onClick={() => setAccepting(null)} disabled={busy}>
                 {t('common.cancel')}
               </button>
-              <button className="btn btn-primary si-6acd75e8" disabled={busy} onClick={confirmAccept}>
+              <button className="btn btn-primary si-6acd75e8" disabled={busy} onClick={confirmAccept} {...viewOnlyLock()}>
                 {busy ? t('common.loading') : t('referrals.confirmAccept')}
               </button>
             </div>
@@ -367,10 +368,10 @@ const Referrals: React.FC<{ onNavigate?: (path: string) => void }> = ({ onNaviga
             <h3 className="si-3c64c436">{t('referrals.refundTitle')}</h3>
             <p className="si-9a3b1c05">{t('referrals.refundHint')}</p>
             <div className="si-faca492d">
-              <button className="btn btn-primary" disabled={busy} onClick={() => confirmDecline('wallet')}>
+              <button className="btn btn-primary" disabled={busy} onClick={() => confirmDecline('wallet')} {...viewOnlyLock()}>
                 {t('referrals.refundToWallet')} ⚡
               </button>
-              <button className="btn btn-outline" disabled={busy} onClick={() => confirmDecline('gateway')}>
+              <button className="btn btn-outline" disabled={busy} onClick={() => confirmDecline('gateway')} {...viewOnlyLock()}>
                 {t('referrals.refundToSource')}
               </button>
               <button className="btn btn-outline" onClick={() => setDeclining(null)} disabled={busy}>
@@ -450,7 +451,7 @@ const Referrals: React.FC<{ onNavigate?: (path: string) => void }> = ({ onNaviga
               </button>
               <button className="btn btn-primary si-6acd75e8"
                 disabled={busy}
-                onClick={submitReferral}>
+                onClick={submitReferral} {...viewOnlyLock()}>
                 {busy ? t('common.loading') : t('referrals.submitReferral')}
               </button>
             </div>

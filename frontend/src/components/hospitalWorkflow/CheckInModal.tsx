@@ -1,4 +1,5 @@
 import DeskFindAnimal from './DeskFindAnimal'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import type { Dispatch, SetStateAction } from 'react'
 import type { TFunction } from 'i18next'
 import AnimalSearchPicker from '../AnimalSearchPicker'
@@ -118,7 +119,7 @@ export default function CheckInModal(props: CheckInModalProps) {
             <div className="si-81c39146">
               <button onClick={closeCheckInModal} className="si-db673962">{t('hospitalWorkflow.cancel')}</button>
               <button onClick={handleCheckIn} disabled={!checkInAnimal || checkInSubmitting}
-                className="hw-checkin-submit">
+                className="hw-checkin-submit" {...viewOnlyLock()}>
                 {checkInSubmitting ? `⏳ ${t('hospitalWorkflow.checkingIn')}` : `✅ ${t('hospitalWorkflow.checkIn')}`}
               </button>
             </div>

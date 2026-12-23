@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import type { TFunction } from 'i18next'
 import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, type FormSchema } from '../../forms'
 import type { HospitalDepartment, HospitalDoctor } from '../../types'
@@ -63,7 +64,7 @@ const AddEditDepartmentModal: React.FC<Props> = ({ t, show, editDept, deptForm, 
           <FormErrorSummary form={form} />
           <div className="form-actions">
             <button type="button" className="btn-secondary" onClick={onClose}>{t('common.cancel')}</button>
-            <button type="submit" className="btn-primary">{editDept ? t('vetHospitalManage.settings.saveBtn') : t('vetHospitalManage.modal.createDept')}</button>
+            <button type="submit" className="btn-primary" {...viewOnlyLock()}>{editDept ? t('vetHospitalManage.settings.saveBtn') : t('vetHospitalManage.modal.createDept')}</button>
           </div>
         </form>
       </div>

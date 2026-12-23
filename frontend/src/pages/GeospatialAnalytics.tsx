@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { viewOnlyLock } from '../hooks/useViewOnly'
 import apiService from '../services/api'
 import './ModulePage.css'
 import { GeofenceZone, GeospatialEvent } from '../types'
@@ -249,7 +250,7 @@ const GeospatialAnalytics: React.FC = () => {
                 </div>
               </div>
               <div className="si-085d7dba">
-                <button className="module-btn primary" onClick={createZone}>{t('geospatialAnalytics.createZone')}</button>
+                <button className="module-btn primary" onClick={createZone} {...viewOnlyLock()}>{t('geospatialAnalytics.createZone')}</button>
                 <button className="module-btn" onClick={() => setShowZoneForm(false)}>{t('common.cancel')}</button>
               </div>
             </div>
@@ -362,7 +363,7 @@ const GeospatialAnalytics: React.FC = () => {
                 <div><label className="module-label">{t('geospatialAnalytics.metadata')}</label><input className="module-input" value={eventForm.metadata} onChange={e => setEventForm(f => ({ ...f, metadata: e.target.value }))} placeholder='{"speed": 5.2, "heading": 270}' /></div>
               </div>
               <div className="si-085d7dba">
-                <button className="module-btn primary" onClick={createEvent}>{t('geospatialAnalytics.recordEvent')}</button>
+                <button className="module-btn primary" onClick={createEvent} {...viewOnlyLock()}>{t('geospatialAnalytics.recordEvent')}</button>
                 <button className="module-btn" onClick={() => setShowEventForm(false)}>{t('common.cancel')}</button>
               </div>
             </div>

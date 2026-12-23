@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, requiredMsg, required, positiveNumber, type FormSchema } from '../../forms'
 import client from '../../services/api/client'
@@ -380,7 +381,7 @@ export default function PharmacyInventory({ pharmacyId, networkId, onRefresh }: 
                 <FormErrorSummary form={addChecks} />
                 <div className="pharm-modal-actions">
                   <button type="button" className="module-btn" onClick={() => setShowAddStock(false)}>{t('common.cancel')}</button>
-                  <button type="submit" className="module-btn primary" disabled={addSaving}>
+                  <button type="submit" className="module-btn primary" disabled={addSaving} {...viewOnlyLock()}>
                     {addSaving ? `⏳ ${t('common.saving')}` : `📦 ${t('pharmacy.inventory.addStockBtn')}`}
                   </button>
                 </div>

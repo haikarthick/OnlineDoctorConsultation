@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, positiveNumber, type FormSchema } from '../../forms'
 import client from '../../services/api/client'
@@ -100,7 +101,7 @@ export default function StockAdjustmentModal({ pharmacyId, item, onClose, onDone
           <FormErrorSummary form={checks} />
           <div className="pharm-modal-actions">
             <button type="button" className="module-btn" onClick={onClose}>{t('common.cancel')}</button>
-            <button type="submit" className="module-btn primary" disabled={saving}>
+            <button type="submit" className="module-btn primary" disabled={saving} {...viewOnlyLock()}>
               {saving ? `⏳ ${t('common.saving')}` : t('pharmacy.stock.submit')}
             </button>
           </div>

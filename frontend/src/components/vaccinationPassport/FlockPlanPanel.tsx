@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { BottomSheet } from '../mobile/BottomSheet'
@@ -117,7 +118,7 @@ export function FlockPlanPanel({ groupId, plan, headCount, canRecord, onRecorded
             </label>
             <div className="record-sheet-actions">
               <button type="button" className="module-btn" onClick={() => setGiving(null)} disabled={busy}>{t('common.cancel')}</button>
-              <button type="button" className="module-btn primary" disabled={busy} onClick={save}>{busy ? t('vaccinePlan.saving') : t('vaccinePlan.saveDose')}</button>
+              <button type="button" className="module-btn primary" disabled={busy} onClick={save} {...viewOnlyLock()}>{busy ? t('vaccinePlan.saving') : t('vaccinePlan.saveDose')}</button>
             </div>
           </div>
         )}

@@ -169,15 +169,21 @@ class AccessSessionService {
   }
 
   /** The admin's list: who opened whose account, why, for how long, how many requests and writes. */
-  async list(filter: { personId?: string; adminId?: string; limit?: number; offset?: number }): Promise<{ items: any[]; total: number }> {
+  async list(filter: { personId?: string; adminId?: string; mode?: string; from?: string; to?: string; limit?: number; offset?: number; max?: number }): Promise<{ items: any[]; total: number }> {
     const where: string[] = []; const params: any[] = [];
+    const isDay = (v?: string) => !!v && /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(v);
     if (filter.personId) { params.push(filter.personId); where.push(`s.person_id = $${params.length}`); }
     if (filter.adminId) { params.push(filter.adminId); where.push(`s.admin_id = $${params.length}`); }
+    // design 3.6: filter by kind and by day (the India day, as every other date on the platform)
+    if (filter.mode === 'view' || filter.mode === 'act') { params.push(filter.mode); where.push(`s.mode = $${params.length}`); }
+    if (isDay(filter.from)) { params.push(filter.from); where.push(`app_date(s.started_at) >= $${params.length}::date`); }
+    if (isDay(filter.to)) { params.push(filter.to); where.push(`app_date(s.started_at) <= $${params.length}::date`); }
     const w = where.length ? `WHERE ${where.join(' AND ')}` : '';
-    const limit = Math.min(Math.max(Number(filter.limit) || 50, 1), 200); const offset = Math.max(Number(filter.offset) || 0, 0);
+    const limit = Math.min(Math.max(Number(filter.limit) || 50, 1), filter.max || 200); const offset = Math.max(Number(filter.offset) || 0, 0);
     const total = Number((await database.query(`SELECT COUNT(*) AS n FROM admin_access_sessions s ${w}`, params)).rows[0]?.n || 0);
     const items = (await database.query(
       `SELECT s.id, s.mode, s.reason_category AS "reasonCategory", s.reason, s.informed_by_phone AS "informedByPhone", s.started_at AS "startedAt", s.expires_at AS "expiresAt",
+              app_date(s.started_at)::text AS "startedDay",
               s.ended_at AS "endedAt", s.ended_reason AS "endedReason", s.person_notified_at AS "personNotifiedAt",
               a.first_name || ' ' || a.last_name AS "adminName", p.first_name || ' ' || p.last_name AS "personName", p.email AS "personEmail", p.role AS "personRole",
               (SELECT COUNT(*)::int FROM admin_access_events e WHERE e.session_id = s.id AND e.kind = 'request') AS requests,

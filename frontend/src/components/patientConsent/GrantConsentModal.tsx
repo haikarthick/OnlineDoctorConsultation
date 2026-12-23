@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import apiService from '../../services/api'
 import SearchSelect, { SearchSelectOption } from '../SearchSelect'
 import Toggle from './Toggle'
@@ -206,7 +207,7 @@ const GrantConsentModal: React.FC<GrantConsentModalProps> = ({
             <button type="button" className="module-btn" onClick={onClose} disabled={submitting}>
               {t('common.cancel')}
             </button>
-            <button type="submit" className="module-btn primary" disabled={submitting}>
+            <button type="submit" className="module-btn primary" disabled={submitting} {...viewOnlyLock()}>
               {submitting ? t('patientConsent.modal.granting') : t('patientConsent.grantConsent')}
             </button>
           </div>

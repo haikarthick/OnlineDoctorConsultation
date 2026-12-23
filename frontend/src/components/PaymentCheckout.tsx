@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
+import { viewOnlyLock } from '../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import apiService from '../services/api'
 import { useSettings } from '../context/SettingsContext'
@@ -228,7 +229,7 @@ export default function PaymentCheckout({ bookingId, amount, expiresAt, onSucces
         <button className="btn btn-outline" style={{ flex: 1 }} onClick={onCancel} disabled={processing}>
           {t('payment.payLater')}
         </button>
-        <button className="btn btn-primary" style={{ flex: 2 }} onClick={handlePay} disabled={processing || expired}>
+        <button className="btn btn-primary" style={{ flex: 2 }} onClick={handlePay} disabled={processing || expired} {...viewOnlyLock()}>
           {processing ? t('common.loading') : `${t('payment.payButton')} ${formatCurrency(payablePreview)}`}
         </button>
       </div>

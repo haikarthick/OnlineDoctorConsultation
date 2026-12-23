@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import type { TFunction } from 'i18next'
 import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, email, mobile, type FormSchema } from '../../forms'
 import apiService from '../../services/api'
@@ -128,7 +129,7 @@ const SettingsTab: React.FC<Props> = ({ t, settingsForm, setSettingsForm, onSubm
     </div>
     <FormErrorSummary form={form} />
     <div className="form-actions">
-      <button type="submit" className="btn-primary">{t('vetHospitalManage.settings.saveBtn')}</button>
+      <button type="submit" className="btn-primary" {...viewOnlyLock()}>{t('vetHospitalManage.settings.saveBtn')}</button>
     </div>
   </form>
   )

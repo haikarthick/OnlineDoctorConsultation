@@ -8353,12 +8353,17 @@ async function http(method, url, body, token, extra) {
       const stamp = Date.now();
       const signUp = async (tag, role, dbRole) => {
         const email = `verify.vpry.${tag}.${stamp}.${seq}@example.com`;
-        const body = { firstName: 'Vpry', lastName: tag, email, phone: `7${String(seq++).padStart(9, '0')}`, password: 'Password1', confirmPassword: 'Password1', role, acceptTerms: true };
+        // a name holds letters only (the register rule), so a tag's digits are spelled as letters: 'j1owner' signs up as 'Jbowner'
+        const lastName = tag.replace(/[0-9]/g, (d) => 'abcdefghij'[Number(d)]).replace(/^./, (c) => c.toUpperCase());
+        const body = { firstName: 'Vpry', lastName, email, phone: `7${String(seq++).padStart(9, '0')}`, password: 'Password1', confirmPassword: 'Password1', role, acceptTerms: true };
         if (role === 'veterinarian') body.licenseNumber = `VERIFY-VPRY-${tag}`;
-        await http('POST', `${apiBase}/auth/register`, body);
+        const reg = await http('POST', `${apiBase}/auth/register`, body);
         if (dbRole) sql(`UPDATE users SET role = '${dbRole}', account_status = 'active', is_active = true WHERE email = '${email}';`);
         const login = await http('POST', `${apiBase}/auth/login`, { email, password: 'Password1' });
-        return { email, token: login.json?.data?.token, id: login.json?.data?.user?.id || rows(`SELECT id FROM ${S}.users WHERE email = '${email}'`)[0]?.id, login };
+        const id = login.json?.data?.user?.id || rows(`SELECT id FROM ${S}.users WHERE email = '${email}'`)[0]?.id;
+        // never go on with an account that does not exist: every later check would fail on 'undefined' with no reason given
+        if (!id) throw new Error(`sign-up of ${tag} (${role}) made no account: register ${reg.status} ${JSON.stringify(reg.json || {}).slice(0, 300)}`);
+        return { email, token: login.json?.data?.token, id, login };
       };
       // One daily job, run the way the scheduler runs it, in a child process on this database (never the live server's timers).
       const runJob = (modPath, call, args = []) => new Promise((resolve) => {
@@ -10966,6 +10971,336 @@ async function http(method, url, body, token, extra) {
           }
         } catch (e) { check(false, `VPR-226 journeys threw: ${String(e.stack || e.message).slice(0, 600)}`); }
 
+        // VPR-226: the server side of the 40-item case list in docs/modules/account-archive-design.md section 8 (the items no journey
+        // above proves). Each case is a fresh person and, where an access session is opened, a fresh support admin, so a case that
+        // freezes or signs out an admin touches no other case. A check that names "APP GAP" is a behaviour the design asks for and the
+        // app does not have yet: it fails on purpose, it is never loosened to get green (H11).
+        try {
+          const said = (r) => { const m = msgOf(r); return !!m && !/status code|^\s*(Error|TypeError)\b|\bat [\w.]+ \(/i.test(m); };
+          const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+          const signIn = (u) => http('POST', `${apiBase}/auth/login`, { email: u.email, password: 'Password1' });
+          const archiveBy = (u, why) => http('POST', `${apiBase}/admin/users/${u.id}/archive`, { reason: why }, admin.token);
+          const restoreBy = (u, why) => http('POST', `${apiBase}/admin/users/${u.id}/restore`, { reason: why }, admin.token);
+          const adminRow = async (u) => {
+            const r = await http('GET', `${apiBase}/admin/users?search=${encodeURIComponent(u.email)}`, null, admin.token);
+            return (r.json?.data?.items || []).find((x) => x.id === u.id) || null;
+          };
+          const mkSupport = (tag) => signUp(tag, 'pet_owner', 'admin');
+          const startAs = (s, personId, mode, over = {}) => http('POST', `${apiBase}/admin/access/start`, { personId, mode, category: 'asked_by_phone', reason: 'The person phoned support and asked for help with the records', password: 'Password1', ...over }, s.token);
+          const sidOf = (r, personId) => r.json?.data?.session?.id || rows(`SELECT id FROM ${S}.admin_access_sessions WHERE person_id = '${personId}' AND ended_at IS NULL`)[0]?.id;
+          const endedHow = (sid) => (sid ? rows(`SELECT ended_reason AS r, ended_at IS NOT NULL AS e FROM ${S}.admin_access_sessions WHERE id = '${sid}'`)[0] || {} : {});
+          const toldEnded = (uid) => Number(rows(`SELECT COUNT(*)::int AS n FROM ${S}.notifications WHERE user_id = '${uid}' AND metadata->'i18n'->'body'->>'code' = 'NOTIF_ACCESS_ENDED_BODY'`)[0]?.n || 0);
+
+          journey('VPR-226 cases 12, 15, 39 a 3-character restore reason, closing another admin, a failed password in the log');
+          {
+            const s = await mkSupport('c39support');
+            const other = await archiveBy(s, 'verify case 15 another admin');
+            const p = await signUp('c12short', 'pet_owner');
+            await archiveBy(p, 'verify case 12 closed');
+            const short = await restoreBy(p, 'abc');
+            const still = rows(`SELECT account_status AS s FROM ${S}.users WHERE id = '${p.id}'`)[0]?.s;
+            const secret = `Wrong-Secret-${stamp}`;
+            const bad = await startAs(s, p.id, 'view', { password: secret });
+            const failRows = rows(`SELECT row_to_json(e)::text AS j FROM ${S}.admin_access_events e WHERE admin_id = '${s.id}' AND kind = 'start_failed'`).map((x) => x.j);
+            const leaked = Number(rows(`SELECT (SELECT COUNT(*) FROM ${S}.admin_access_events e WHERE row_to_json(e)::text LIKE '%${secret}%') + (SELECT COUNT(*) FROM ${S}.audit_logs a WHERE row_to_json(a)::text LIKE '%${secret}%') AS n`)[0]?.n);
+            check(other.status === 409 && codeOf(other) === 'ADM_CANNOT_ARCHIVE_ADMIN' && said(other), `case 15: closing another administrator's account ${brief(other)}`);
+            check(bad.status === 400 && codeOf(bad) === 'ADM_ACCESS_PASSWORD' && failRows.length === 1 && leaked === 0, `case 39: a wrong password ${brief(bad)}; failed-start rows ${failRows.length}; rows holding the typed password ${leaked}`);
+            check(short.status === 400 && said(short) && still === 'archived',
+              `case 12 APP GAP: restoring with the 3-character reason 'abc' ${brief(short)}, account now ${still}; the design asks for a field message (AccountStatusService.ts:71-72 and ArchiveAccountModal.tsx:20 only refuse an empty reason; the access start asks for 15 characters)`);
+          }
+
+          journey('VPR-226 case 6 an account the person closed: the admin list says it was the person, with their reason and the date');
+          {
+            const p = await signUp('c6self', 'pet_owner');
+            const closed = await http('POST', `${apiBase}/auth/account/close`, { password: 'Password1', reason: 'verify case 6 moving abroad' }, p.token);
+            const list = await http('GET', `${apiBase}/admin/users?accountStatus=archived&search=${encodeURIComponent(p.email)}`, null, admin.token);
+            const row = (list.json?.data?.items || []).find((x) => x.id === p.id);
+            const hist = rows(`SELECT changed_by IS NULL AS self FROM ${S}.account_status_history WHERE user_id = '${p.id}' AND to_status = 'archived'`)[0] || {};
+            check(closed.status === 200 && list.status === 200 && row?.accountStatus === 'archived' && row?.archiveReason === 'verify case 6 moving abroad' && !!row?.archivedAt && !row?.archivedByName && hist.self === true,
+              `case 6: the person closed the account ${brief(closed)}; the admin list ${brief(list)} row ${JSON.stringify(row || {}).slice(0, 240)}; history by the person ${hist.self}`);
+          }
+
+          journey('VPR-226 case 7 an account support closed: the admin list names the admin, the reason and the date');
+          {
+            const p = await signUp('c7byadmin', 'pet_owner');
+            const arch = await archiveBy(p, 'verify case 7 closed on request by phone');
+            const row = await adminRow(p);
+            const adminName = rows(`SELECT TRIM(first_name || ' ' || last_name) AS n FROM ${S}.users WHERE id = '${admin.id}'`)[0]?.n;
+            const hist = rows(`SELECT changed_by::text AS by FROM ${S}.account_status_history WHERE user_id = '${p.id}' AND to_status = 'archived'`)[0] || {};
+            check(arch.status === 200 && row?.accountStatus === 'archived' && row?.archiveReason === 'verify case 7 closed on request by phone' && !!row?.archivedAt && row?.archivedByName === adminName && hist.by === admin.id,
+              `case 7: archive ${brief(arch)}; the admin list row ${JSON.stringify(row || {}).slice(0, 240)} (admin ${adminName}); history by ${hist.by}`);
+          }
+
+          journey('VPR-226 case 8 a frozen account that is closed and restored comes back frozen, with its freeze reason');
+          {
+            const p = await signUp('c8frozen', 'pet_owner');
+            const fr = await http('POST', `${apiBase}/admin/users/${p.id}/freeze`, { reason: 'verify case 8 frozen first' }, admin.token);
+            const arch = await archiveBy(p, 'verify case 8 closed while frozen');
+            const prev = rows(`SELECT archived_prev_status AS p FROM ${S}.users WHERE id = '${p.id}'`)[0]?.p;
+            const res = await restoreBy(p, 'verify case 8 reopened');
+            const after = rows(`SELECT account_status AS s, is_active AS a, freeze_reason AS why FROM ${S}.users WHERE id = '${p.id}'`)[0] || {};
+            const login = await signIn(p);
+            const row = await adminRow(p);
+            const path = rows(`SELECT to_status AS st FROM ${S}.account_status_history WHERE user_id = '${p.id}' ORDER BY created_at, id`).map((x) => x.st);
+            check(fr.status === 200 && arch.status === 200 && prev === 'frozen' && res.status === 200 && res.json?.data?.accountStatus === 'frozen'
+                && after.s === 'frozen' && after.a === false && after.why === 'verify case 8 frozen first'
+                && login.status === 403 && codeOf(login) === 'AU_SIGNIN_FROZEN' && said(login) && row?.accountStatus === 'frozen' && path.join('>') === 'frozen>archived>frozen',
+              `case 8: freeze ${brief(fr)}, archive ${brief(arch)} (kept ${prev}), restore ${brief(res)}; row ${JSON.stringify(after)}; sign-in ${brief(login)}; admin list ${row?.accountStatus}; history ${path.join('>')}`);
+          }
+
+          journey('VPR-226 case 9 support closes an account with money still open: allowed, the payout cannot be approved, the admin is shown what is open');
+          {
+            const p = await signUp('c9money', 'pet_owner');
+            sql(`INSERT INTO wallets (user_id, balance) VALUES ('${p.id}', 750) ON CONFLICT (user_id) DO UPDATE SET balance = 750;`);
+            const wid = uuid();
+            sql(`INSERT INTO wallet_withdrawal_requests (id, user_id, wallet_id, amount, status, method, upi_id) SELECT '${wid}', '${p.id}', w.id, 200, 'requested', 'upi', 'verify@upi' FROM wallets w WHERE w.user_id = '${p.id}';`);
+            const before = await http('GET', `${apiBase}/auth/account/close-check`, null, p.token);
+            const kinds = (before.json?.data?.blockers || []).map((b) => b.kind).sort();
+            const arch = await archiveBy(p, 'verify case 9 support closed it');
+            const approve = await http('PUT', `${apiBase}/admin/wallet-withdrawals/${wid}/approve`, {}, admin.token);
+            const kept = rows(`SELECT (SELECT balance::float FROM ${S}.wallets WHERE user_id = '${p.id}') AS bal, (SELECT status FROM ${S}.wallet_withdrawal_requests WHERE id = '${wid}') AS st`)[0] || {};
+            check(JSON.stringify(kinds) === '["payout_pending","wallet_balance"]' && arch.status === 200 && approve.status === 403 && codeOf(approve) === 'WD_ACCOUNT_CLOSED' && said(approve) && kept.bal === 750 && kept.st === 'requested',
+              `case 9: open money ${JSON.stringify(kinds)}; support closes ${brief(arch)}; approving the payout after it ${brief(approve)}; money kept ${JSON.stringify(kept)}`);
+            // design 2.6: "Admin archive is allowed with money pending but shows the same list" - the admin's answer or list row names it
+            const row = await adminRow(p);
+            const shown = JSON.stringify({ answer: arch.json?.data || null, row });
+            check(/wallet_balance/.test(shown) && /payout_pending/.test(shown),
+              `case 9 APP GAP: closing an account with money open does not show the admin what is open (wallet balance, payout waiting); the archive answer and the admin list row carry ${shown.slice(0, 300)} (AdminController.ts:125-134 returns only the user row)`);
+          }
+
+          journey('VPR-226 case 10 support closes a vet who owns a clinic: the clinic and its staff are paused, and the admin sees the clinic and the staff count');
+          {
+            const v = await signUp('c10vet', 'veterinarian');
+            await http('POST', `${apiBase}/admin/users/${v.id}/approve`, {}, admin.token);
+            v.token = (await signIn(v)).json?.data?.token;
+            const cName = `Verify Case10 Clinic ${stamp}`;
+            const mk = await http('POST', `${apiBase}/vet-hospitals`, { name: cName, hospitalType: 'clinic', city: 'Pune' }, v.token);
+            const CH = mk.json?.data?.id;
+            if (check(mk.status === 201 && !!CH, `case 10: the vet creating a clinic: ${brief(mk)}`)) {
+              const n1 = await signUp('c10nurse', 'pet_owner');
+              const n2 = await signUp('c10desk', 'pet_owner');
+              sql(`INSERT INTO staff_positions (hospital_id, user_id, position, is_active) VALUES ('${CH}', '${n1.id}', 'nurse', true), ('${CH}', '${n2.id}', 'receptionist', true);`);
+              const arch = await archiveBy(v, 'verify case 10 clinic owner closed');
+              const clinic = rows(`SELECT is_active AS a, paused_by_archive AS p FROM ${S}.vet_hospitals WHERE id = '${CH}'`)[0] || {};
+              const seats = rows(`SELECT COUNT(*) FILTER (WHERE paused_by_archive AND NOT is_active)::int AS n FROM ${S}.staff_positions WHERE hospital_id = '${CH}' AND user_id IN ('${n1.id}', '${n2.id}')`)[0]?.n;
+              check(arch.status === 200 && clinic.a === false && clinic.p === true && seats === 2, `case 10: archive ${brief(arch)}; clinic ${JSON.stringify(clinic)}; paused staff seats ${seats}/2`);
+              const row = await adminRow(v);
+              const shown = JSON.stringify({ answer: arch.json?.data || null, row });
+              check(shown.includes(cName) && /"(staffCount|pausedStaff|staff)"\s*:\s*2\b/.test(shown),
+                `case 10 APP GAP: the admin is not shown that the clinic "${cName}" is paused with 2 staff; the archive answer and the admin list row carry ${shown.slice(0, 300)} (AdminService.ts:86-92 user columns only)`);
+            }
+          }
+
+          journey('VPR-226 case 11 support closes a farm owner with a team: the farm and the team seats are paused, and the admin sees the farm and the team count');
+          {
+            const fo = await signUp('c11farmer', 'farmer');
+            const m1 = await signUp('c11manager', 'farmer');
+            const fName = `Verify Case11 Farm ${stamp}`;
+            const farm = await http('POST', `${apiBase}/enterprises`, { name: fName, enterpriseType: 'dairy_farm', city: 'Pune' }, fo.token);
+            const F = farm.json?.data?.id || farm.json?.data?.enterprise?.id;
+            if (check(!!F, `case 11: the farm ${brief(farm)}`)) {
+              sql(`INSERT INTO enterprise_members (enterprise_id, user_id, role, is_active) VALUES ('${F}', '${m1.id}', 'manager', true) ON CONFLICT DO NOTHING;`);
+              const arch = await archiveBy(fo, 'verify case 11 farm owner closed');
+              const fr = rows(`SELECT is_active AS a, paused_by_archive AS p FROM ${S}.enterprises WHERE id = '${F}'`)[0] || {};
+              const seat = rows(`SELECT is_active AS a, paused_by_archive AS p FROM ${S}.enterprise_members WHERE enterprise_id = '${F}' AND user_id = '${m1.id}'`)[0] || {};
+              const mgrSees = await http('GET', `${apiBase}/enterprises/${F}/members`, null, m1.token);
+              check(arch.status === 200 && fr.a === false && fr.p === true && seat.a === false && seat.p === true && mgrSees.status >= 403 && said(mgrSees),
+                `case 11: archive ${brief(arch)}; farm ${JSON.stringify(fr)}; manager seat ${JSON.stringify(seat)}; the manager opening the team ${brief(mgrSees)}`);
+              const row = await adminRow(fo);
+              const shown = JSON.stringify({ answer: arch.json?.data || null, row });
+              check(shown.includes(fName) && /"(teamCount|pausedTeam|team|members)"\s*:\s*1\b/.test(shown),
+                `case 11 APP GAP: the admin is not shown that the farm "${fName}" is paused with 1 team member; the archive answer and the admin list row carry ${shown.slice(0, 300)}`);
+            }
+          }
+
+          journey('VPR-226 case 13 two admin tabs restore the same account at once: one restores it, the other is told it is already open, one history row');
+          {
+            const p = await signUp('c13twotabs', 'pet_owner');
+            const arch = await archiveBy(p, 'verify case 13 closed');
+            const [r1, r2] = await Promise.all([restoreBy(p, 'verify case 13 tab one'), restoreBy(p, 'verify case 13 tab two')]);
+            const win = [r1, r2].filter((r) => r.status === 200).length;
+            const lose = [r1, r2].find((r) => r.status !== 200) || {};
+            const restores = Number(rows(`SELECT COUNT(*)::int AS n FROM ${S}.account_status_history WHERE user_id = '${p.id}' AND from_status = 'archived'`)[0]?.n);
+            check(arch.status === 200 && win === 1 && lose.status === 409 && codeOf(lose) === 'ADM_NOT_ARCHIVED' && said(lose) && restores === 1,
+              `case 13: archive ${brief(arch)}; tab one ${brief(r1)}, tab two ${brief(r2)}; restore rows in the history ${restores}`);
+          }
+
+          journey('VPR-226 case 14 a closed account\'s email stays reserved (in any letter case), and after restore the person signs in with it, one account');
+          {
+            const p = await signUp('c14email', 'pet_owner');
+            const arch = await archiveBy(p, 'verify case 14 closed');
+            const again = await http('POST', `${apiBase}/auth/register`, { firstName: 'Other', lastName: 'Person', email: p.email.toUpperCase(), phone: `6${String(seq++).padStart(9, '0')}`, password: 'Password1', confirmPassword: 'Password1', role: 'pet_owner', acceptTerms: true });
+            const res = await restoreBy(p, 'verify case 14 reopened');
+            const login = await signIn(p);
+            const same = Number(rows(`SELECT COUNT(*)::int AS n FROM ${S}.users WHERE lower(email) = lower('${lit(p.email)}')`)[0]?.n);
+            check(arch.status === 200 && again.status === 409 && codeOf(again) === 'AU_ACCOUNT_CLOSED_REUSE' && said(again) && res.status === 200 && login.status === 200 && login.json?.data?.user?.id === p.id && same === 1,
+              `case 14: archive ${brief(arch)}; someone signing up with the same email in capitals ${brief(again)}; restore ${brief(res)}; sign-in ${brief(login)}; accounts with that email ${same}`);
+          }
+
+          journey('VPR-226 case 27 the admin closes the tab: the session ends at its time, the log shows it ended, the next opening is not blocked');
+          {
+            const s = await mkSupport('c27support');
+            const p = await signUp('c27person', 'pet_owner');
+            const v = await startAs(s, p.id, 'view');
+            const sid = sidOf(v, p.id);
+            if (sid) sql(`UPDATE admin_access_sessions SET expires_at = started_at WHERE id = '${sid}';`);
+            // no request is made with the token: the tab is closed
+            const log1 = await http('GET', `${apiBase}/admin/access/sessions?personId=${p.id}`, null, s.token);
+            const r1 = (log1.json?.data?.items || []).find((x) => x.id === sid) || {};
+            const liveByLog = !r1.endedAt && new Date(r1.expiresAt).getTime() > Date.now();
+            obs(`case 27: before any later request the log row has endedAt ${r1.endedAt || 'null'}, expiresAt ${r1.expiresAt}`);
+            const next = await startAs(s, p.id, 'view');
+            const old = endedHow(sid);
+            const oldToken = await http('GET', `${apiBase}/animals?limit=1`, null, v.json?.data?.token);
+            const log2 = await http('GET', `${apiBase}/admin/access/sessions?personId=${p.id}`, null, s.token);
+            const r2 = (log2.json?.data?.items || []).find((x) => x.id === sid) || {};
+            check(v.status === 200 && !!sid && log1.status === 200 && liveByLog === false && next.status === 200 && old.r === 'expired' && old.e === true
+                && r2.endedReason === 'expired' && !!r2.endedAt && oldToken.status === 401 && codeOf(oldToken) === 'AU_ACCESS_ENDED' && said(oldToken),
+              `case 27: start ${brief(v)}; the log reads it as live ${liveByLog}; the next opening ${brief(next)}; the old session ${JSON.stringify(old)}, its log row ${JSON.stringify({ endedAt: r2.endedAt, endedReason: r2.endedReason })}; the old token ${brief(oldToken)}`);
+            if (next.json?.data?.token) await http('POST', `${apiBase}/access/end`, {}, next.json.data.token);
+          }
+
+          journey('VPR-226 case 28 the admin signs in on a second device: the open session goes on and the new sign-in is the admin\'s own; signing out everywhere ends the session');
+          {
+            const s = await mkSupport('c28support');
+            const p = await signUp('c28person', 'farmer');
+            const a = await startAs(s, p.id, 'act');
+            const at = a.json?.data?.token; const sid = sidOf(a, p.id);
+            await sleep(1200); // a token is "issued before" a sign-out only when at least one second older (iat has second precision)
+            const second = await signIn(s);
+            const t2 = second.json?.data?.token;
+            const stillOn = await http('GET', `${apiBase}/access/session`, null, at);
+            const ownList = await http('GET', `${apiBase}/admin/users?limit=1`, null, t2);
+            const ownNotSession = await http('GET', `${apiBase}/access/session`, null, t2);
+            check(a.status === 200 && second.status === 200 && stillOn.status === 200 && stillOn.json?.data?.personId === p.id && stillOn.json?.data?.mode === 'act'
+                && ownList.status === 200 && ownNotSession.status === 400 && codeOf(ownNotSession) === 'ADM_ACCESS_NO_ACTOR',
+              `case 28: act as ${brief(a)}; second sign-in ${brief(second)}; the open session ${brief(stillOn)}; the new sign-in on the admin list ${brief(ownList)}, as a session ${brief(ownNotSession)}`);
+            const out = await http('POST', `${apiBase}/auth/logout-all`, {}, t2);
+            const after = await http('GET', `${apiBase}/animals?limit=1`, null, at);
+            const how = endedHow(sid);
+            check(out.status === 200 && after.status === 401 && codeOf(after) === 'AU_ACCESS_ENDED' && said(after) && how.r === 'signed_out',
+              `case 28: the admin signs out everywhere ${brief(out)}; the access token after it ${brief(after)}; recorded as ${how.r}`);
+          }
+
+          journey('VPR-226 case 29 the admin\'s own account is frozen mid-session: the session ends at once and stays ended after the unfreeze');
+          {
+            const s = await mkSupport('c29support');
+            const p = await signUp('c29person', 'farmer');
+            const a = await startAs(s, p.id, 'act');
+            const at = a.json?.data?.token; const sid = sidOf(a, p.id);
+            const before = await http('GET', `${apiBase}/animals?limit=1`, null, at);
+            const fr = await http('POST', `${apiBase}/admin/users/${s.id}/freeze`, { reason: 'verify case 29 admin frozen mid-session' }, admin.token);
+            const after = await http('GET', `${apiBase}/animals?limit=1`, null, at);
+            const how = endedHow(sid);
+            const ownCall = await http('GET', `${apiBase}/admin/users?limit=1`, null, s.token);
+            const unf = await http('POST', `${apiBase}/admin/users/${s.id}/unfreeze`, {}, admin.token);
+            const later = await http('GET', `${apiBase}/animals?limit=1`, null, at);
+            check(a.status === 200 && before.status === 200 && fr.status === 200 && after.status === 401 && codeOf(after) === 'AU_ACCESS_ENDED' && said(after) && how.r === 'admin_changed'
+                && ownCall.status === 403 && codeOf(ownCall) === 'AU_ACCOUNT_PAUSED' && unf.status === 200 && later.status === 401 && toldEnded(p.id) >= 1,
+              `case 29: act as ${brief(a)}, a read before ${before.status}; freeze the admin ${brief(fr)}; the access token after ${brief(after)} recorded as ${how.r}; the admin's own call ${brief(ownCall)}; unfreeze ${brief(unf)}, the access token after the unfreeze ${later.status}; the person told it ended ${toldEnded(p.id)}`);
+          }
+
+          journey('VPR-226 case 30 the person signs out everywhere while support is acting: the session ends');
+          {
+            const s = await mkSupport('c30support');
+            const p = await signUp('c30person', 'farmer');
+            const a = await startAs(s, p.id, 'act');
+            const at = a.json?.data?.token; const sid = sidOf(a, p.id);
+            const out = await http('POST', `${apiBase}/auth/logout-all`, {}, p.token);
+            const after = await http('GET', `${apiBase}/animals?limit=1`, null, at);
+            const how = endedHow(sid);
+            check(a.status === 200 && out.status === 200 && after.status === 401 && codeOf(after) === 'AU_ACCESS_ENDED' && said(after) && how.r === 'signed_out',
+              `case 30: act as ${brief(a)}; the person signs out everywhere ${brief(out)}; the access token after ${brief(after)}, recorded as ${how.r}`);
+            // view as is read-only and may open closed accounts; record what it does when the person signs out everywhere
+            const p2 = await signUp('c30viewed', 'farmer');
+            const v = await startAs(s, p2.id, 'view');
+            const vt = v.json?.data?.token;
+            await http('POST', `${apiBase}/auth/logout-all`, {}, p2.token);
+            const vAfter = await http('GET', `${apiBase}/animals?limit=1`, null, vt);
+            obs(`case 30: a VIEW session after the person signed out everywhere answers ${brief(vAfter)} (act ends; view is not ended by AccessSessionService.ts:128)`);
+            if (vt) await http('POST', `${apiBase}/access/end`, {}, vt);
+          }
+
+          journey('VPR-226 case 31 a person with no email and no mobile number: act as is refused in words until support records that the person was told by phone');
+          {
+            const s = await mkSupport('c31support');
+            const p = await signUp('c31nocontact', 'farmer');
+            sql(`UPDATE users SET email = 'walkin-vpry-${stamp}-${seq++}@placeholder.local', phone = '' WHERE id = '${p.id}';`);
+            const refused = await startAs(s, p.id, 'act');
+            const none = Number(rows(`SELECT COUNT(*)::int AS n FROM ${S}.admin_access_sessions WHERE person_id = '${p.id}'`)[0]?.n);
+            const ok = await startAs(s, p.id, 'act', { informedByPhone: true });
+            const log = await http('GET', `${apiBase}/admin/access/sessions?personId=${p.id}`, null, s.token);
+            const row = (log.json?.data?.items || [])[0] || {};
+            check(refused.status === 409 && codeOf(refused) === 'ADM_ACCESS_NO_CONTACT' && said(refused) && none === 0 && ok.status === 200 && row.informedByPhone === true && row.mode === 'act',
+              `case 31: without "informed by phone" ${brief(refused)} (sessions written ${none}); with it ${brief(ok)}; the log row ${JSON.stringify(row).slice(0, 200)}`);
+            if (ok.json?.data?.token) await http('POST', `${apiBase}/access/end`, {}, ok.json.data.token);
+          }
+
+          journey('VPR-226 case 36 support exports a person with 300 animals and 2,000 records: everything is in it, quickly, and the export is logged');
+          {
+            const p = await signUp('c36big', 'pet_owner');
+            sql(`INSERT INTO animals (owner_id, name, species, gender) SELECT '${p.id}', 'BigExport' || g, 'Dog', 'female' FROM generate_series(1, 300) g;`);
+            sql(`INSERT INTO medical_records (user_id, animal_id, veterinarian_id, record_type, title, content, status)
+                 SELECT '${p.id}', a.id, '${otherVet.id}', 'diagnosis', 'Export check ' || g, 'verify export row', 'active'
+                   FROM (SELECT id, row_number() OVER (ORDER BY id) AS n FROM animals WHERE owner_id = '${p.id}') a JOIN generate_series(1, 2000) g ON (g % 300) + 1 = a.n;`);
+            const s = await mkSupport('c36support');
+            const v = await startAs(s, p.id, 'view', { reason: 'The person asked support for a copy of all records' });
+            const vt = v.json?.data?.token; const sid = sidOf(v, p.id);
+            const t0 = Date.now();
+            const exp = await http('GET', `${apiBase}/auth/account/export`, null, vt);
+            const ms = Date.now() - t0;
+            const logged = sid ? Number(rows(`SELECT COUNT(*)::int AS n FROM ${S}.admin_access_events WHERE session_id = '${sid}' AND path LIKE '%/auth/account/export'`)[0]?.n) : 0;
+            const nA = (exp.json?.data?.animals || []).length; const nM = (exp.json?.data?.medicalRecords || []).length;
+            check(v.status === 200 && exp.status === 200 && nA === 300 && nM === 2000 && ms < 8000 && logged >= 1 && !JSON.stringify(exp.json || {}).includes('password_hash'),
+              `case 36: view as ${brief(v)}; export ${brief(exp)} in ${ms} ms with ${nA} animals and ${nM} records; logged ${logged}`);
+            obs(`case 36: export of 300 animals / 2,000 records took ${ms} ms, ${exp.headers?.['content-length'] || '?'} bytes`);
+            // design 4: "The export file is streamed, never stored" - one JSON body built in memory is not streamed
+            check(/chunked/i.test(exp.headers?.['transfer-encoding'] || ''),
+              `case 36 APP GAP: the export is one JSON body built in memory (content-length ${exp.headers?.['content-length']}), not streamed (AccountClosureService.ts:76-94, core-clinical.routes.ts:199)`);
+            if (vt) await http('POST', `${apiBase}/access/end`, {}, vt);
+          }
+
+          journey('VPR-226 case 38 the access log with 10,000 rows: filtered by admin and person, paged, capped, quick; filter by kind and date, and a CSV');
+          {
+            const s = await mkSupport('c38support');
+            const pa = await signUp('c38persona', 'farmer');
+            const pb = await signUp('c38personb', 'pet_owner');
+            sql(`INSERT INTO admin_access_sessions (admin_id, person_id, mode, reason_category, reason, started_at, expires_at, ended_at, ended_reason)
+                 SELECT '${s.id}', CASE WHEN g % 4 = 0 THEN '${pb.id}'::uuid ELSE '${pa.id}'::uuid END, CASE WHEN g % 2 = 0 THEN 'act' ELSE 'view' END, 'asked_by_phone',
+                        'verify case 38 bulk row ' || g, NOW() - (g || ' minutes')::interval, NOW() - (g || ' minutes')::interval + INTERVAL '30 minutes',
+                        NOW() - (g || ' minutes')::interval + INTERVAL '5 minutes', 'ended_by_admin'
+                   FROM generate_series(1, 10000) g;`);
+            const timed = async (q) => { const t0 = Date.now(); const r = await http('GET', `${apiBase}/admin/access/sessions?${q}`, null, s.token); return { r, ms: Date.now() - t0, items: r.json?.data?.items || [], total: r.json?.data?.total }; };
+            const p1 = await timed(`adminId=${s.id}&limit=50`);
+            const p2 = await timed(`adminId=${s.id}&limit=50&offset=50`);
+            const big = await timed(`adminId=${s.id}&limit=5000`);
+            const byPerson = await timed(`adminId=${s.id}&personId=${pb.id}&limit=50`);
+            const overlap = p1.items.filter((x) => p2.items.some((y) => y.id === x.id)).length;
+            const sorted = [...p1.items, ...p2.items].every((x, i, arr) => i === 0 || new Date(arr[i - 1].startedAt) >= new Date(x.startedAt));
+            const SLOW = 3000;
+            const pbEmail = rows(`SELECT email FROM ${S}.users WHERE id = '${pb.id}'`)[0]?.email;
+            check([p1, p2, big, byPerson].every((t) => t.r.status === 200 && t.ms < SLOW) && p1.total === 10000 && p1.items.length === 50 && p2.items.length === 50 && overlap === 0 && sorted
+                && big.items.length === 200 && byPerson.total === 2500 && byPerson.items.length === 50 && byPerson.items.every((x) => !!x.personName && x.personEmail === pbEmail),
+              `case 38: page 1 ${p1.r.status} in ${p1.ms} ms total ${p1.total} rows ${p1.items.length}; page 2 ${p2.items.length} in ${p2.ms} ms, overlap ${overlap}, newest first ${sorted}; limit 5000 gives ${big.items.length} in ${big.ms} ms; one person ${byPerson.total} in ${byPerson.ms} ms`);
+            obs(`case 38 timings with 10,000 sessions: page ${p1.ms} ms, next page ${p2.ms} ms, capped ${big.ms} ms, by person ${byPerson.ms} ms`);
+            // design 3.6: "filter by admin, person, mode, date; ... export CSV"
+            const byMode = await timed(`adminId=${s.id}&mode=act&limit=50`);
+            const day = new Date(Date.now() - 2 * 86400000).toISOString().slice(0, 10);
+            const byDate = await timed(`adminId=${s.id}&from=${day}&to=${day}&limit=200`);
+            // the filter is by the India day, as the screen shows it; each row says its own day (startedDay)
+            const inDay = byDate.items.every((x) => x.startedDay === day);
+            check(byMode.r.status === 200 && byMode.total === 5000 && byMode.items.every((x) => x.mode === 'act') && byDate.r.status === 200 && byDate.items.length > 0 && inDay && byDate.total < 10000,
+              `case 38 APP GAP: the access log cannot be filtered by kind or date: mode=act gives total ${byMode.total} (${byMode.items.filter((x) => x.mode !== 'act').length} view rows in the page); from/to ${day} gives total ${byDate.total}, all on that day ${inDay} (AccessSessionService.ts:172-176 reads personId and adminId only)`);
+            let csv = { status: 0, type: '', body: '' };
+            try {
+              const r = await fetch(`${apiBase}/admin/access/sessions?adminId=${s.id}&format=csv`, { headers: { Authorization: `Bearer ${s.token}`, Accept: 'text/csv' } });
+              csv = { status: r.status, type: r.headers.get('content-type') || '', body: (await r.text()).slice(0, 400) };
+            } catch (e) { csv.body = String(e.message); }
+            check(csv.status === 200 && /text\/csv/i.test(csv.type) && csv.body.split('\n').length > 2,
+              `case 38 APP GAP: no CSV of the access log: asking for one answers ${csv.status} ${csv.type} '${csv.body.slice(0, 120)}' (access.routes.ts:26-31 answers JSON only; AccessLogTab.tsx has no export button)`);
+          }
+        } catch (e) { check(false, `VPR-226 section 8 cases threw: ${String(e.stack || e.message).slice(0, 600)}`); }
+
         // VPR-183: a 5,000-patient practice. Run last in this phase, for a family of its own, so the extra rows touch no
         // other journey and no browser screen. Each desk answer must stay quick and bounded.
         journey('VPR-183 a 5,000-patient practice: the desk day, dues, a year export, a phone lookup and a family\'s receipts stay fast and bounded');
@@ -10991,7 +11326,7 @@ async function http(method, url, body, token, extra) {
           const n = (pr) => listOf(pr.r).length || (pr.r.json?.data?.visits || []).length || (pr.r.json?.data?.animals || []).length;
           const famReceipts = listOf(probes[4].r);
           const SLOW = 3000;
-          const longVisit = rowsSp(`SELECT v.id FROM clinic_visits v JOIN animals a ON a.id = v.animal_id WHERE a.owner_id = '${fam.id}' AND a.name = '${longName}'`)[0]?.id;
+          const longVisit = rowsSp(`SELECT v.id FROM clinic_visits v JOIN animals a ON a.id = v.animal_id WHERE a.owner_id = '${fam.id}' AND a.name NOT LIKE 'ScalePet%'`)[0]?.id; // the one long Tamil name, found without passing Tamil on a command line (Windows mangles it)
           const longReceipt = longVisit ? await http('GET', `${apiBase}/my/clinic-receipts/${longVisit}`, null, fam.token) : { status: 0 };
           check(made === 5000 && probes.every((pr) => pr.r.status === 200 && pr.ms < SLOW)
             && famReceipts.length === 200
@@ -11124,6 +11459,42 @@ async function http(method, url, body, token, extra) {
           if (!sweepPrepIssue) sweepPrepIssue = `the sweep accounts could not be prepared: ${e && e.message}`;
         }
 
+        // VPR-226 (account-archive-design.md section 8, items 1-5 and 32): frontend/e2e/access-session.spec.ts needs 500 closed accounts
+        // (one with an 80-character name with no spaces, one with a Kannada name) and an admin with a 40-character first name. Only the
+        // database can make 500 closed accounts in a second, so they are made here and handed over as ACCESS_FIXTURES. Every row is a
+        // closed (archived) account of its own, so no other journey or screen sees it as a person who can act.
+        let accessFixtures = null;
+        try {
+          const apiBase = `http://127.0.0.1:${port}/api/v1`;
+          const stamp = Date.now();
+          const longAdminFirst = 'Venkatalakshminarasimhaswamyramakrishnan'.padEnd(40, 'a').slice(0, 40);
+          const adminEmail = `access.longadmin.${stamp}@example.com`;
+          const reg = await http('POST', `${apiBase}/auth/register`, {
+            firstName: longAdminFirst, lastName: 'Support', email: adminEmail, phone: `9${String((Math.floor(stamp / 1000) % 100000000) + 7000).padStart(9, '0')}`,
+            password: 'Password1', confirmPassword: 'Password1', role: 'pet_owner', acceptTerms: true,
+          });
+          if (!reg.json?.success) throw new Error(`the long-name admin could not register: HTTP ${reg.status} ${JSON.stringify(reg.json || {}).slice(0, 160)}`);
+          const bulkTag = `Bulkclosed${stamp}`;
+          const long80 = 'Ananthapadmanabhaswamy'.repeat(4).slice(0, 80);
+          const kannada = 'ಶ್ರೀನಿವಾಸ ರಾಮಚಂದ್ರಪ್ಪ';
+          psql('verifydb', `SET search_path TO ${SCHEMA}, public;
+            UPDATE users SET role = 'admin', account_status = 'active', is_active = true WHERE email = '${adminEmail}';
+            DELETE FROM user_roles WHERE user_id = (SELECT id FROM users WHERE email = '${adminEmail}');
+            INSERT INTO user_roles (user_id, role, is_primary) SELECT id, 'admin', true FROM users WHERE email = '${adminEmail}';
+            INSERT INTO users (email, first_name, last_name, role, phone, password_hash, is_active, account_status, archived_at, archived_by, archive_reason, archived_prev_status)
+            SELECT 'bulk.closed.${stamp}.' || g || '@example.com',
+                   CASE WHEN g = 1 THEN '${long80}' WHEN g = 2 THEN '${kannada}' ELSE 'Bulk' || g END,
+                   '${bulkTag}', 'pet_owner', '', a.password_hash, false, 'archived', NOW() - (g || ' minutes')::interval, a.id,
+                   'verify bulk closed account ' || g, 'active'
+              FROM generate_series(1, 500) g CROSS JOIN (SELECT id, password_hash FROM users WHERE email = '${adminEmail}') a;`);
+          const made = Number(psqlJson('verifydb', `SELECT COUNT(*)::int AS n FROM ${SCHEMA}.users WHERE last_name = '${bulkTag}' AND account_status = 'archived'`)[0]?.n);
+          if (made !== 500) throw new Error(`500 closed accounts were asked for, ${made} were made`);
+          accessFixtures = { admin: { email: adminEmail, password: 'Password1', firstName: longAdminFirst }, bulkTag, bulkCount: 500, long80, kannada };
+        } catch (e) {
+          // never silent: the spec fails with this sentence instead of skipping the closed-account list cases
+          if (!sweepPrepIssue) sweepPrepIssue = `the closed-account list fixtures (VPR-226) could not be prepared: ${e && e.message}`;
+        }
+
         // VERIFY_E2E_GREP narrows the browser run (e.g. while developing a spec); default is @critical.
         step(`PHASE 7  Browser journeys (${FULL ? 'FULL e2e suite' : 'critical journeys'} vs the real SPA)`);
         // @critical is a handful of journeys; --full is 500+ tests on a single worker and takes well over
@@ -11140,7 +11511,7 @@ async function http(method, url, body, token, extra) {
           await runAsync(process.execPath, [cli, 'test', ...(process.env.VERIFY_E2E_GREP ? ['--grep', process.env.VERIFY_E2E_GREP] : FULL ? [] : ['--grep', '@critical']), '--reporter', 'list,json', '--retries=0', `--workers=${process.env.VERIFY_E2E_WORKERS || 1}`], {
             cwd: FRONTEND,
             timeout: e2eTimeout,
-            env: { ...process.env, PLAYWRIGHT_JSON_OUTPUT_NAME: path.join(FRONTEND, 'test-results', 'last-run.json'), E2E_BASE_URL: `http://127.0.0.1:${port}`, CI: '1', SWEEP_ACCOUNTS: JSON.stringify(sweepAccounts), NUTRI_FIXTURES: JSON.stringify(globalThis.__nutriFixtures || null) },
+            env: { ...process.env, PLAYWRIGHT_JSON_OUTPUT_NAME: path.join(FRONTEND, 'test-results', 'last-run.json'), E2E_BASE_URL: `http://127.0.0.1:${port}`, CI: '1', SWEEP_ACCOUNTS: JSON.stringify(sweepAccounts), NUTRI_FIXTURES: JSON.stringify(globalThis.__nutriFixtures || null), ACCESS_FIXTURES: JSON.stringify(accessFixtures) },
           });
           ok('registration, shell render, i18n, password toggle, whole-app sweep');
           if (sweepPrepIssue) fail('PHASE 7: ' + sweepPrepIssue);

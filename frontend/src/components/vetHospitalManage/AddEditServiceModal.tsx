@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import type { TFunction } from 'i18next'
 import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, numberBetween, type FormSchema } from '../../forms'
 import type { HospitalService } from '../../types'
@@ -69,7 +70,7 @@ const AddEditServiceModal: React.FC<Props> = ({ t, show, editService, serviceFor
           <FormErrorSummary form={form} />
           <div className="form-actions">
             <button type="button" className="btn-secondary" onClick={onClose}>{t('common.cancel')}</button>
-            <button type="submit" className="btn-primary">{editService ? t('vetHospitalManage.settings.saveBtn') : t('vetHospitalManage.modal.createService')}</button>
+            <button type="submit" className="btn-primary" {...viewOnlyLock()}>{editService ? t('vetHospitalManage.settings.saveBtn') : t('vetHospitalManage.modal.createService')}</button>
           </div>
         </form>
       </div>

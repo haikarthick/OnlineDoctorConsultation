@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { viewOnlyLock } from '../hooks/useViewOnly'
 import apiService from '../services/api'
 import './ModulePage.css'
 import { useScrollToForm } from '../hooks/useScrollToForm'
@@ -196,7 +197,7 @@ const HealthAnalytics: React.FC = () => {
               </div>
               <FormErrorSummary form={checks} />
               <div className="form-actions">
-                <button type="submit" className="btn btn-primary">{t('healthAnalytics.form.saveBtn')}</button>
+                <button type="submit" className="btn btn-primary" {...viewOnlyLock()}>{t('healthAnalytics.form.saveBtn')}</button>
                 <button type="button" className="btn btn-secondary" onClick={() => setShowForm(false)}>{t('common.cancel')}</button>
               </div>
             </form>

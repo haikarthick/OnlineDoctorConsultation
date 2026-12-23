@@ -1,4 +1,5 @@
 import { withLetterhead } from '../../utils/letterhead'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import React, { useState, useEffect, useCallback } from 'react'
 import PharmacyReviewPanel from '../../components/prescription/PharmacyReviewPanel'
 import { useTranslation } from 'react-i18next'
@@ -209,8 +210,8 @@ const Prescriptions: React.FC<PrescriptionsProps> = ({ onNavigate }) => {
       <BottomSheet open={!!askLastDose} title={t('withdrawal.cancelTitle')} onClose={() => setAskLastDose(null)}>
         <p className="wd-hint">{t('serverMessages.WD_CANCEL_ASK_LAST_DOSE')}</p>
         <DateQuick label={t('withdrawal.lastDoseOn')} value={lastDose} onChange={setLastDose} />
-        <button type="button" className="btn btn-primary nutri-wide-btn" disabled={!!deactivating} onClick={() => askLastDose && void cancelPrescription(askLastDose, { lastDoseOn: lastDose })}>{t('withdrawal.cancelWithDate')}</button>
-        <button type="button" className="btn btn-outline nutri-wide-btn" disabled={!!deactivating} onClick={() => askLastDose && void cancelPrescription(askLastDose, { noDoseGiven: true })}>{t('withdrawal.cancelNoDose')}</button>
+        <button type="button" className="btn btn-primary nutri-wide-btn" disabled={!!deactivating} onClick={() => askLastDose && void cancelPrescription(askLastDose, { lastDoseOn: lastDose })} {...viewOnlyLock()}>{t('withdrawal.cancelWithDate')}</button>
+        <button type="button" className="btn btn-outline nutri-wide-btn" disabled={!!deactivating} onClick={() => askLastDose && void cancelPrescription(askLastDose, { noDoseGiven: true })} {...viewOnlyLock()}>{t('withdrawal.cancelNoDose')}</button>
         <button type="button" className="btn btn-secondary nutri-wide-btn" onClick={() => setAskLastDose(null)}>{t('withdrawal.cancelBack')}</button>
       </BottomSheet>
 

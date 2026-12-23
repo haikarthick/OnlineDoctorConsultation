@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import { useFormErrors, FormField, FormErrorSummary, required, chosen, minLength, type FormSchema } from '../../forms'
 
@@ -99,7 +100,7 @@ const ReferralModal: React.FC<ReferralModalProps> = ({
           <FormErrorSummary form={form} />
           <div className="si-b1214800">
             <button type="button" onClick={onClose} className="si-bf48a746">{t('common.cancel')}</button>
-            <button type="submit" disabled={referralSubmitting} className="cr-referral-submit-btn">
+            <button type="submit" disabled={referralSubmitting} className="cr-referral-submit-btn" {...viewOnlyLock()}>
               {referralSubmitting ? `⏳ ${t('networkReferrals.sending')}` : `🔄 ${t('networkReferrals.send')}`}
             </button>
           </div>

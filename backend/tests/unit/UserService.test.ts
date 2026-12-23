@@ -150,7 +150,9 @@ describe('UserService - mobile number as a login identifier', () => {
     (database.query as jest.Mock).mockResolvedValue({ rows: [] });
     await UserService.getUserByIdentifier('tom@farm.com');
     const [sql, params] = (database.query as jest.Mock).mock.calls.pop();
-    expect(sql).toMatch(/FROM users WHERE email = \$1/);
+    // one account per email in any letter case (VPR-226 case 14): the oldest one wins
+    expect(sql).toMatch(/FROM users WHERE LOWER\(email\) = LOWER\(\$1\)/);
+    expect(sql).toMatch(/ORDER BY created_at, id LIMIT 1/);
     expect(params).toEqual(['tom@farm.com']);
   });
 

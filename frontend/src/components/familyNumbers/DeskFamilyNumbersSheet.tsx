@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { userMessage } from '../../utils/userMessage'
@@ -84,7 +85,7 @@ const DeskFamilyNumbersSheet: React.FC<Props> = ({ hospitalId, ownerId, ownerNam
                   <input id="fn-desk-label" className="module-input" maxLength={40} value={label} placeholder={t('familyNumbers.labelPlaceholder')} onChange={e => setLabel(e.target.value)} />
                 </div>
                 <FormErrorSummary form={addForm} />
-                <button type="submit" className="module-btn primary" disabled={busy}>{t('familyNumbers.add')}</button>
+                <button type="submit" className="module-btn primary" disabled={busy} {...viewOnlyLock()}>{t('familyNumbers.add')}</button>
               </form>
             ) : <p className="fn-help">{t('familyNumbers.full', { max: MAX_OTHER_NUMBERS })}</p>}
             <form className="fn-form fn-merge" onSubmit={changeMain} noValidate>
@@ -93,7 +94,7 @@ const DeskFamilyNumbersSheet: React.FC<Props> = ({ hospitalId, ownerId, ownerNam
                 {p => <input {...p} className="module-input" type="tel" inputMode="tel" maxLength={20} value={main} onChange={e => setMain(e.target.value)} />}
               </FormField>
               <FormErrorSummary form={mainForm} />
-              <button type="submit" className="module-btn" disabled={busy}>{t('familyNumbers.desk.setMain')}</button>
+              <button type="submit" className="module-btn" disabled={busy} {...viewOnlyLock()}>{t('familyNumbers.desk.setMain')}</button>
             </form>
           </>
         )}

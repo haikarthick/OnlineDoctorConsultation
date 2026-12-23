@@ -1,4 +1,5 @@
 import React from 'react'
+import { useViewOnly } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 
 interface ProfileSectionProps {
@@ -11,6 +12,7 @@ interface ProfileSectionProps {
 
 const ProfileSection: React.FC<ProfileSectionProps> = ({ formData, onChange, onSave, saving, saved }) => {
   const { t } = useTranslation()
+  const lock = useViewOnly()
   return (
     <div className="settings-section">
       <h2>{t('settings.profile.title')}</h2>
@@ -36,7 +38,7 @@ const ProfileSection: React.FC<ProfileSectionProps> = ({ formData, onChange, onS
           <input id="profile-village" name="village" maxLength={120} value={formData.village} onChange={onChange} />
           <p className="module-hint">{t('settings.villageHint')}</p>
         </div>
-        <button className="btn-primary" onClick={onSave} disabled={saving}>
+        <button className="btn-primary" onClick={onSave} disabled={saving} {...lock}>
           {saving ? t('settings.saving') : t('settings.profile.saveChanges')}
         </button>
         {saved && <span className="si-cff10492">{t('settings.saved')}</span>}

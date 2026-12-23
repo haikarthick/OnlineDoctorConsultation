@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react'
+import { viewOnlyLock } from '../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import ReactMarkdown from 'react-markdown'
 import apiService from '../services/api'
@@ -233,7 +234,7 @@ const FloatingChatWidget: React.FC = () => {
             </p>
             <div className="chat-widget-prompts">
               {suggestedPrompts.map(p => (
-                <button key={p} className="chat-widget-prompt-btn" onClick={() => handleSend(p)}>
+                <button key={p} className="chat-widget-prompt-btn" onClick={() => handleSend(p)} {...viewOnlyLock()}>
                   {p}
                 </button>
               ))}
@@ -296,7 +297,7 @@ const FloatingChatWidget: React.FC = () => {
           onClick={() => handleSend()}
           disabled={!input.trim() || sending || initializing}
           title="Send"
-        >
+         {...viewOnlyLock()}>
           ➤
         </button>
       </div>

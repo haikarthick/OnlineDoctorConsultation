@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { userMessage } from '../../utils/userMessage'
@@ -75,11 +76,11 @@ const ClinicPlanTab: React.FC<{ hospitalId: string }> = ({ hospitalId }) => {
                 <div className="cpl-foot">
                   {mine && <strong>{t('clinicPlan.current')}</strong>}
                   {!mine && p.key !== 'free' && view.trialAvailable && p.trialDays > 0 && (
-                    <button type="button" className="btn-primary" disabled={!!busy} onClick={() => act(p.id, () => apiService.startClinicTrial(hospitalId, p.id))}>{t('clinicPlan.startTrial', { days: p.trialDays })}</button>
+                    <button type="button" className="btn-primary" disabled={!!busy} onClick={() => act(p.id, () => apiService.startClinicTrial(hospitalId, p.id))} {...viewOnlyLock()}>{t('clinicPlan.startTrial', { days: p.trialDays })}</button>
                   )}
                   {p.key !== 'free' && !(mine && view.status === 'active') && (asked
                     ? <p className="cd-help" role="status">{t('clinicPlan.asked')}</p>
-                    : <button type="button" className="btn-secondary" disabled={!!busy} onClick={() => act(p.id, () => apiService.askForClinicPlan(hospitalId, p.id, cycle))}>{t('clinicPlan.ask')}</button>)}
+                    : <button type="button" className="btn-secondary" disabled={!!busy} onClick={() => act(p.id, () => apiService.askForClinicPlan(hospitalId, p.id, cycle))} {...viewOnlyLock()}>{t('clinicPlan.ask')}</button>)}
                 </div>
               </article>
             )

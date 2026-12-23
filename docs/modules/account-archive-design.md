@@ -326,6 +326,15 @@ changed (count per record type from `act_as_writes`). If the person has no email
   streamed, never stored; a SHA-256 of it goes in the audit row. Same export, under the person's own sign-in, is the self-service "Download my data" (one place, VPR-221).
 - Screens in view mode: same screens as the person sees (the person's role layout), banner (3.3), all buttons disabled by the shared `useAccessMode()` hook with the sentence above
   as the reason (never a dead button, H18). No separate "admin copy" of any person screen exists (rule 1).
+  Built 2026-12-23 as `frontend/src/hooks/useViewOnly.ts`: spread `{...viewOnlyLock()}` LAST on a change button (a plain function: it reads only this
+  tab's session, so no hook placement is needed); in view mode it sets `disabled`, the reason as `title`, and `aria-describedby` pointing at the banner's
+  read-only sentence (`#access-view-only-reason`). On every person screen's change buttons: 190 buttons in about 110 files (submit buttons and buttons
+  whose tap saves, deletes, books, pays, sends, checks in or marks). Left usable on purpose: tabs, filters, search, lookups, open/close/cancel, and a step
+  form's Next (only its last step's save is locked). Not on: sign-in, sign-up, invite-accept and public pages (no account session there), and the
+  network-hospital screens (change-protected: they wait for the owner's approval and meanwhile rely on the server refusal the banner explains at once).
+  A new change button carries `{...viewOnlyLock()}` the same way.
+- A session that ends on the server while the tab is open (End now elsewhere, the 30 minutes, the person archived) keeps the tab on its screen with the
+  typing in place; the banner says the session has ended and nothing more is saved, and "Back to admin" leaves (2026-12-23, case 25).
 
 ---------------------------------------------------------------------------------------------------------------------------
 ## 5. Risks and threats

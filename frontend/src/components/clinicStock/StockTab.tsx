@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { userMessage } from '../../utils/userMessage'
@@ -112,7 +113,7 @@ const StockTab: React.FC<{ hospitalId: string; onOpenPlan: () => void; /** joine
               <div className="cv-chips">
                 <button type="button" className="btn btn-primary" onClick={() => setReceiving(open)}>+ {t('clinicStock.receive')}</button>
                 <button type="button" className="cd-action" onClick={() => setEditing(open)}>{t('clinicStock.change')}</button>
-                {open.left === 0 && open.batches.length === 0 && <button type="button" className="cd-action" onClick={() => act(() => apiService.removeClinicStockItem(hospitalId, open.id), 'clinicStock.removed').then(() => setOpen(null))}>{t('clinicStock.remove')}</button>}
+                {open.left === 0 && open.batches.length === 0 && <button type="button" className="cd-action" onClick={() => act(() => apiService.removeClinicStockItem(hospitalId, open.id), 'clinicStock.removed').then(() => setOpen(null))} {...viewOnlyLock()}>{t('clinicStock.remove')}</button>}
               </div>
             )}
             {open.batches.length === 0 ? <p className="cd-note">{t('clinicStock.noBatches')}</p> : (
@@ -128,7 +129,7 @@ const StockTab: React.FC<{ hospitalId: string; onOpenPlan: () => void; /** joine
                     </div>
                     {data?.canChange && (
                       <span className="cs-actions">
-                        {open.daysAfterOpening && !b.openedOn && <button type="button" className="cd-action" onClick={() => act(() => apiService.openClinicStockBatch(hospitalId, open.id, b.id), 'clinicStock.openedDone')}>{t('clinicStock.opened')}</button>}
+                        {open.daysAfterOpening && !b.openedOn && <button type="button" className="cd-action" onClick={() => act(() => apiService.openClinicStockBatch(hospitalId, open.id, b.id), 'clinicStock.openedDone')} {...viewOnlyLock()}>{t('clinicStock.opened')}</button>}
                         <button type="button" className="cd-action" onClick={() => setTaking({ item: open, batch: b })}>{t('clinicStock.takeOut')}</button>
                       </span>
                     )}
@@ -187,7 +188,7 @@ const ReceiveSheet: React.FC<SheetProps> = ({ hospitalId, item, onClose, onSaved
         {error && <div className="record-sheet-error" role="alert">{error}</div>}
         <div className="record-sheet-buttons">
           <button type="button" className="btn-secondary" onClick={onClose} disabled={busy}>{t('recordActions.cancel')}</button>
-          <button type="submit" className="btn-primary" disabled={busy}>{busy ? t('recordActions.saving') : t('clinicStock.save')}</button>
+          <button type="submit" className="btn-primary" disabled={busy} {...viewOnlyLock()}>{busy ? t('recordActions.saving') : t('clinicStock.save')}</button>
         </div>
       </form>
     </BottomSheet>
@@ -219,7 +220,7 @@ const TakeOutSheet: React.FC<SheetProps & { batch: StockBatch }> = ({ hospitalId
         {error && <div className="record-sheet-error" role="alert">{error}</div>}
         <div className="record-sheet-buttons">
           <button type="button" className="btn-secondary" onClick={onClose} disabled={busy}>{t('recordActions.cancel')}</button>
-          <button type="submit" className="btn-primary" disabled={busy}>{busy ? t('recordActions.saving') : t('clinicStock.save')}</button>
+          <button type="submit" className="btn-primary" disabled={busy} {...viewOnlyLock()}>{busy ? t('recordActions.saving') : t('clinicStock.save')}</button>
         </div>
       </form>
     </BottomSheet>

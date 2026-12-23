@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, chosen, type FormSchema, type Rule } from '../../forms'
 import client from '../../services/api/client'
@@ -282,7 +283,7 @@ export default function MedicationTransfers({ networkId }: Props) {
             </div>
             <div className="pharm-modal-actions">
               <button type="button" className="module-btn" onClick={() => setTrackingTarget(null)}>{t('common.cancel')}</button>
-              <button type="button" className="module-btn primary" onClick={submitTracking}>{t('common.save')}</button>
+              <button type="button" className="module-btn primary" onClick={submitTracking} {...viewOnlyLock()}>{t('common.save')}</button>
             </div>
           </div>
         </div>
@@ -303,7 +304,7 @@ export default function MedicationTransfers({ networkId }: Props) {
             </div>
             <div className="pharm-modal-actions">
               <button type="button" className="module-btn" onClick={() => setDeclineTarget(null)}>{t('common.cancel')}</button>
-              <button type="button" className="module-btn primary" onClick={submitDecline}>{t('common.save')}</button>
+              <button type="button" className="module-btn primary" onClick={submitDecline} {...viewOnlyLock()}>{t('common.save')}</button>
             </div>
           </div>
         </div>
@@ -359,7 +360,7 @@ export default function MedicationTransfers({ networkId }: Props) {
                       <input value={line.unit} onChange={e => updateLine(idx, { unit: e.target.value })} placeholder="unit" />
                     </div>
                     {formLines.length > 1 && (
-                      <button type="button" className="module-btn small si-bc631a4a" onClick={() => removeLine(idx)}>✕</button>
+                      <button type="button" className="module-btn small si-bc631a4a" onClick={() => removeLine(idx)} {...viewOnlyLock()}>✕</button>
                     )}
                   </div>
                 ))}
@@ -376,7 +377,7 @@ export default function MedicationTransfers({ networkId }: Props) {
               <FormErrorSummary form={checks} />
               <div className="pharm-modal-actions">
                 <button type="button" className="module-btn" onClick={() => { setShowCreate(false); resetForm() }}>{t('common.cancel')}</button>
-                <button type="submit" className="module-btn primary" disabled={saving}>
+                <button type="submit" className="module-btn primary" disabled={saving} {...viewOnlyLock()}>
                   {saving ? `⏳ ${t('common.saving')}` : t('pharmacy.transfers.submitRequest')}
                 </button>
               </div>

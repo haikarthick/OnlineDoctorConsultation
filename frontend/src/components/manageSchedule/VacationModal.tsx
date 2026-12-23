@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, notBefore, type FormSchema } from '../../forms'
 
@@ -63,7 +64,7 @@ const VacationModal: React.FC<VacationModalProps> = ({
             <FormErrorSummary form={form} />
             <div className="si-2afd2545">
               <button type="button" className="btn btn-outline" onClick={onClose}>{t('manageSchedule.cancel')}</button>
-              <button type="submit" className="btn btn-primary" disabled={submitting}>{submitting ? t('manageSchedule.setting') : t('manageSchedule.setVacationBtn')}</button>
+              <button type="submit" className="btn btn-primary" disabled={submitting} {...viewOnlyLock()}>{submitting ? t('manageSchedule.setting') : t('manageSchedule.setVacationBtn')}</button>
             </div>
           </form>
         </div>

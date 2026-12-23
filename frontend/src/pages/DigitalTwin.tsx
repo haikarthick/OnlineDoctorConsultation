@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { viewOnlyLock } from '../hooks/useViewOnly'
 import apiService from '../services/api'
 import { useFormErrors, FormField, chosen, type FormSchema } from '../forms'
 import './ModulePage.css'
@@ -216,7 +217,7 @@ const DigitalTwinPage: React.FC = () => {
                 <div><label className="module-label">{t('common.description')}</label><textarea className="module-input" value={twinForm.description} onChange={e => setTwinForm(f => ({ ...f, description: e.target.value }))} /></div>
               </div>
               <div className="si-085d7dba">
-                <button className="module-btn primary" onClick={createTwin}>{t('digitalTwin.create')}</button>
+                <button className="module-btn primary" onClick={createTwin} {...viewOnlyLock()}>{t('digitalTwin.create')}</button>
                 <button className="module-btn" onClick={() => setShowCreateTwin(false)}>{t('common.cancel')}</button>
               </div>
             </div>

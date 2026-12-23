@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react'
+import { viewOnlyLock } from '../hooks/useViewOnly'
 import ReactMarkdown from 'react-markdown'
 import apiService from '../services/api'
 import { useFormErrors, FormField, required, type FormSchema } from '../forms'
@@ -241,7 +242,7 @@ const AICopilot: React.FC = () => {
         <div className="si-feb53fea">
           {/* Session sidebar */}
           <div className="si-7dd051b0">
-            <button className="module-btn primary si-075e78b2" onClick={() => createSession()}>+ New Chat</button>
+            <button className="module-btn primary si-075e78b2" onClick={() => createSession()} {...viewOnlyLock()}>+ New Chat</button>
             {sessions.map(s => (
               <div key={s.id} onClick={() => selectSession(s)}
                 style={{ padding: '12px 14px', borderRadius: 8, marginBottom: 8, cursor: 'pointer',
@@ -316,7 +317,7 @@ const AICopilot: React.FC = () => {
                     style={{ flex: 1, padding: '12px 18px', borderRadius: 24, border: '1px solid #ddd', fontSize: 14, outline: 'none',
                       background: sending ? '#f9f9f9' : 'white' }} />
                   <button className="module-btn primary" onClick={sendMessage} disabled={sending || !messageInput.trim()}
-                    style={{ borderRadius: 24, padding: '12px 24px', opacity: (sending || !messageInput.trim()) ? 0.6 : 1 }}>
+                    style={{ borderRadius: 24, padding: '12px 24px', opacity: (sending || !messageInput.trim()) ? 0.6 : 1 }} {...viewOnlyLock()}>
                     {sending ? t('common.loading') : t('aiCopilot.chat.send')}
                   </button>
                 </div>
@@ -327,7 +328,7 @@ const AICopilot: React.FC = () => {
                   <div className="si-86e06f73">🤖</div>
                   <h2 className="si-5f7c0d93">{t('aiCopilot.chat.emptyTitle')}</h2>
                   <p>{t('aiCopilot.chat.emptySubtitle')}</p>
-                  <button className="module-btn primary si-b0aee75b" onClick={() => createSession()}>{t('aiCopilot.chat.startNew')}</button>
+                  <button className="module-btn primary si-b0aee75b" onClick={() => createSession()} {...viewOnlyLock()}>{t('aiCopilot.chat.startNew')}</button>
                 </div>
               </div>
             )}

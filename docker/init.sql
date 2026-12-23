@@ -10137,3 +10137,9 @@ INSERT INTO vaccine_protocols (
  'Started from the day of the bite. Five doses: the bite day and days 3, 7, 14 and 28. Wash the wound with soap and running water for 15 minutes. Keep the animal apart and watched; the vet decides on isolation. If a person was bitten too, they see a doctor the same day.',
  true, ARRAY[0, 3, 7, 14, 28])
 ON CONFLICT (id) DO NOTHING;
+
+-- ===== migration 145_users_email_any_case.sql =====
+-- 145: one account per email in any letter case (VPR-226 case 14). Sign-in and sign-up look an email up with LOWER(email), so
+-- "Person@x.com" finds the account of "person@x.com" (a closed one stays reserved). Not unique: older databases may already hold
+-- two accounts differing only in case; the lookup takes the oldest, and support merges them.
+CREATE INDEX IF NOT EXISTS idx_users_email_lower ON users (LOWER(email));

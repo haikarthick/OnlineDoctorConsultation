@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react'
+import { viewOnlyLock } from '../hooks/useViewOnly'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { vetHospitalApi } from '../services/api/vetHospitalApi'
@@ -523,7 +524,7 @@ const HospitalBooking: React.FC = () => {
               className="btn-primary hb-confirm-btn"
               disabled={submitting}
               onClick={handleSubmit}
-            >
+             {...viewOnlyLock()}>
               {submitting ? t('hospitalBooking.booking') : `✓ ${t('hospitalBooking.confirmBtn')}`}
             </button>
           </div>

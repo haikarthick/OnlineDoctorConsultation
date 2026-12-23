@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, numberBetween, type FormSchema } from '../../forms'
 import client from '../../services/api/client'
@@ -421,7 +422,7 @@ export default function MedicationCatalog({ networkId }: Props) {
               <FormErrorSummary form={checks} />
               <div className="pharm-modal-actions">
                 <button type="button" className="module-btn" onClick={() => setShowModal(false)}>{t('common.cancel')}</button>
-                <button type="submit" className="module-btn primary" disabled={saving}>
+                <button type="submit" className="module-btn primary" disabled={saving} {...viewOnlyLock()}>
                   {saving ? t('common.saving') : t('common.save')}
                 </button>
               </div>

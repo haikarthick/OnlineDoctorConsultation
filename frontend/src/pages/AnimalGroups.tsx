@@ -1,4 +1,5 @@
 import { matchesAnimalId } from '../utils/animalId'
+import { viewOnlyLock } from '../hooks/useViewOnly'
 import React, { useState, useEffect, useCallback } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import apiService from '../services/api'
@@ -373,7 +374,7 @@ const AnimalGroups: React.FC = () => {
                   <button className="btn btn-sm btn-secondary" onClick={() => setShareGroup({ id: g.id, name: g.name })}>{t('groupSharing.shareButton')}</button>
                 )}
                 <button className="btn btn-sm btn-secondary" onClick={() => openEdit(g)}>{t('common.edit')}</button>
-                <button className="btn btn-sm btn-danger" onClick={() => handleDelete(g.id)}>{t('common.delete')}</button>
+                <button className="btn btn-sm btn-danger" onClick={() => handleDelete(g.id)} {...viewOnlyLock()}>{t('common.delete')}</button>
                 </>)}
               </div>
             </GroupCardShell>
@@ -428,7 +429,7 @@ const AnimalGroups: React.FC = () => {
                             {a.uniqueId && <span className="si-6a41a2a7">{a.uniqueId}</span>}
                           </div>
                           <button className="btn btn-sm btn-danger si-70a187fb" onClick={() => handleRemoveAnimal(a.id)}
-                           >{t('common.remove')}</button>
+                            {...viewOnlyLock()}>{t('common.remove')}</button>
                         </div>
                       ))}
                     </div>

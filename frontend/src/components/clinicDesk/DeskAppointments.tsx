@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { userMessage } from '../../utils/userMessage'
@@ -97,7 +98,7 @@ const DeskAppointments: React.FC<{ hospitalId: string; onCheckedIn: () => void }
                 ? <span className="cd-coming">{t('clinicDesk.checkedIn')}</span>
                 : isWaiting(a) ? <span className="cd-line">{t('clinicDesk.checkInWaiting')}</span>
                 : a.status === 'confirmed' && (
-                  <button type="button" className="cd-action" disabled={!!busy} onClick={() => checkIn(a)}>
+                  <button type="button" className="cd-action" disabled={!!busy} onClick={() => checkIn(a)} {...viewOnlyLock()}>
                     {busy === a.id ? '⏳' : t('clinicDesk.checkIn')}
                   </button>
                 ))}

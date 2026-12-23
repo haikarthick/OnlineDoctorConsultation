@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, requiredMsg, type FormSchema, type Rule } from '../../forms'
 import { useTranslation } from 'react-i18next'
 import { useSettings } from '../../context/SettingsContext'
@@ -438,7 +439,7 @@ const WriteReview: React.FC<WriteReviewProps> = ({ consultationId, vetId, onNavi
               type="submit"
               className="module-btn primary"
               disabled={submitting}
-            >
+             {...viewOnlyLock()}>
               {submitting ? t('writeReview.submitting') : t('writeReview.submitReview')}
             </button>
           </div>

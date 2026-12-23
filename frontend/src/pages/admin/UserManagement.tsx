@@ -28,6 +28,22 @@ interface UserManagementProps {
   onNavigate: (path: string) => void
 }
 
+const OPEN_WORDS: Record<string, string> = {
+  wallet_balance: 'money in the wallet', payout_pending: 'a payout waiting', earnings_unsettled: 'earnings not yet settled',
+  payments_open: 'payments in progress', bookings_upcoming: 'upcoming appointments', marketplace_orders: 'open Buy & Sell orders',
+  marketplace_bids: 'open Buy & Sell bids', grooming_orders: 'open grooming bookings', clinic_doctors: 'clinic doctors',
+  clinic_team: 'clinic staff', farm_team: 'a farm team',
+}
+/** Plain lines for the admin: what the close left open (the person's own list) and what it paused. */
+function closeSummary(u: { firstName?: string; lastName?: string; email?: string }, a?: { open?: { kind: string; count: number }[]; clinics?: { name: string; staffCount: number }[]; farms?: { name: string; teamCount: number }[] }): string[] {
+  const who = [u.firstName, u.lastName].filter(Boolean).join(' ') || u.email || 'The account'
+  const lines = [`${who}'s account is closed.`]
+  for (const o of a?.open || []) lines.push(`Still open: ${OPEN_WORDS[o.kind] || o.kind.replace(/_/g, ' ')} (${o.count}). Settle it before the money or the booking is lost.`)
+  for (const c of a?.clinics || []) lines.push(`Clinic "${c.name}" is paused with ${c.staffCount} staff; they get back in if the account is restored.`)
+  for (const f of a?.farms || []) lines.push(`Farm "${f.name}" is paused with ${f.teamCount} team member${f.teamCount === 1 ? '' : 's'}; they get back in if the account is restored.`)
+  return lines
+}
+
 const UserManagement: React.FC<UserManagementProps> = ({ onNavigate }) => {
   const { t } = useTranslation()
   const { formatDate, formatCurrency } = useSettings()
@@ -76,6 +92,10 @@ const UserManagement: React.FC<UserManagementProps> = ({ onNavigate }) => {
   const [requestProcessing, setRequestProcessing] = useState<string | null>(null)
   const [requestMsg, setRequestMsg] = useState('')
   const [actionError, setActionError] = useState('')
+  // What a close left open or paused, shown to the admin right after it (design 2.6; admin screen, English only)
+  const [closeNotice, setCloseNotice] = useState<string[]>([])
+  const [usersTotal, setUsersTotal] = useState(0)
+  const [loadingMore, setLoadingMore] = useState(false)
 
   // Secondary roles modal (P4-HIGH1)
   const [showSecondaryRolesModal, setShowSecondaryRolesModal] = useState<User | null>(null)
@@ -184,8 +204,11 @@ const UserManagement: React.FC<UserManagementProps> = ({ onNavigate }) => {
     const { user: target, mode } = archiveTarget
     try {
       setProcessing(target.id)
-      if (mode === 'archive') await apiService.adminArchiveUser(target.id, actionReason)
-      else await apiService.adminRestoreUser(target.id, actionReason)
+      setCloseNotice([])
+      if (mode === 'archive') {
+        const res = await apiService.adminArchiveUser(target.id, actionReason)
+        setCloseNotice(closeSummary(target, res?.data?.affects))
+      } else await apiService.adminRestoreUser(target.id, actionReason)
       setArchiveTarget(null)
       setActionReason('')
       loadUsers()
@@ -286,15 +309,32 @@ const UserManagement: React.FC<UserManagementProps> = ({ onNavigate }) => {
     }
   }
 
+  // One page of 50 at a time; the subtitle says how many match in all, and "Show more" reaches the rest (section 8 case 3).
+  const PAGE = 50
   const loadUsers = async () => {
     try {
       setLoading(true)
-      const result = await apiService.adminListUsers({ search, role: roleFilter || undefined, accountStatus: statusFilter || undefined })
-      setUsers(result.data?.items || (Array.isArray(result.data) ? result.data : []))
+      const result = await apiService.adminListUsers({ search, role: roleFilter || undefined, accountStatus: statusFilter || undefined, limit: PAGE, offset: 0 })
+      const items = result.data?.items || (Array.isArray(result.data) ? result.data : [])
+      setUsers(items)
+      setUsersTotal(Number(result.data?.total ?? items.length))
     } catch (err: any) {
-      console.error('Failed to load users:', err?.message)
+      setActionError(userMessage(err))
     } finally {
       setLoading(false)
+    }
+  }
+  const loadMoreUsers = async () => {
+    try {
+      setLoadingMore(true)
+      const result = await apiService.adminListUsers({ search, role: roleFilter || undefined, accountStatus: statusFilter || undefined, limit: PAGE, offset: users.length })
+      const more = result.data?.items || []
+      setUsers(prev => [...prev, ...more.filter((m: User) => !prev.some(p => p.id === m.id))])
+      setUsersTotal(Number(result.data?.total ?? usersTotal))
+    } catch (err: any) {
+      setActionError(userMessage(err))
+    } finally {
+      setLoadingMore(false)
     }
   }
   useAutoRefresh('users', loadUsers)
@@ -463,13 +503,19 @@ const UserManagement: React.FC<UserManagementProps> = ({ onNavigate }) => {
       <div className="page-header">
         <div>
           <h1>{t('userManagement.title')}</h1>
-          <p className="page-subtitle">{t('userManagement.subtitle', { count: users.length })}</p>
+          <p className="page-subtitle">{t('userManagement.subtitle', { count: Math.max(usersTotal, users.length) })}</p>
         </div>
         <div className="page-header-actions">
           <button className="btn btn-outline" onClick={() => onNavigate('/admin/dashboard')}>← {t('userManagement.dashboard')}</button>
         </div>
       </div>
 
+      {closeNotice.length > 0 && (
+        <div className="module-alert success" role="status">
+          <div>{closeNotice.map(line => <div key={line}>{line}</div>)}</div>
+          <button type="button" onClick={() => setCloseNotice([])} className="si-2188ebb7" aria-label="Dismiss">✕</button>
+        </div>
+      )}
       {actionError && (
         <div className="module-alert error si-101fd1d0">
           <span>⚠️ {actionError}</span>
@@ -568,6 +614,13 @@ const UserManagement: React.FC<UserManagementProps> = ({ onNavigate }) => {
           onOpenRestore={(u) => { setArchiveTarget({ user: u, mode: 'restore' }); setActionReason('') }}
           onOpenAccess={(u, mode) => setAccessTarget({ user: u, mode })}
         />
+        {!loading && users.length < usersTotal && (
+          <div className="chip-row">
+            <button type="button" className="btn btn-outline" disabled={loadingMore} onClick={loadMoreUsers}>
+              {loadingMore ? 'Loading...' : `Show more (${users.length} of ${usersTotal})`}
+            </button>
+          </div>
+        )}
 
         <SignOutEverywhereSheet user={signOutUser} onClose={() => setSignOutUser(null)} />
         <PolicyAcceptancesSheet user={policyUser} onClose={() => setPolicyUser(null)} />

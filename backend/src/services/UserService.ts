@@ -131,7 +131,8 @@ export class UserService {
                password_hash as "passwordHash", is_active as "isActive",
                account_status as "accountStatus",
                created_at as "createdAt", updated_at as "updatedAt"
-        FROM users WHERE email = $1
+        FROM users WHERE LOWER(email) = LOWER($1)
+        ORDER BY created_at, id LIMIT 1
       `;
 
       const result = await database.query(query, [email]);

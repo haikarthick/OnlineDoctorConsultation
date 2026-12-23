@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { viewOnlyLock } from '../hooks/useViewOnly'
 import { useSettings } from '../context/SettingsContext'
 import apiService from '../services/api'
 import { Wallet as WalletType, WalletTransaction } from '../types'
@@ -247,7 +248,7 @@ const Wallet: React.FC<WalletProps> = ({ onNavigate }) => {
                   </label>
                 </>
               )}
-              <button className="btn btn-primary" disabled={wBusy} onClick={submitWithdrawal}>
+              <button className="btn btn-primary" disabled={wBusy} onClick={submitWithdrawal} {...viewOnlyLock()}>
                 {wBusy ? t('walletWithdrawal.submitting') : t('walletWithdrawal.submit')}
               </button>
               <button className="btn btn-outline" disabled={wBusy} onClick={() => setShowForm(false)}>
@@ -269,7 +270,7 @@ const Wallet: React.FC<WalletProps> = ({ onNavigate }) => {
                   </span>
                   {w.status === 'requested' && (
                     <button className="btn btn-sm btn-outline" disabled={wBusy}
-                      onClick={() => cancelWithdrawal(w.id)}>{t('walletWithdrawal.cancelRequest')}</button>
+                      onClick={() => cancelWithdrawal(w.id)} {...viewOnlyLock()}>{t('walletWithdrawal.cancelRequest')}</button>
                   )}
                 </li>
               ))}

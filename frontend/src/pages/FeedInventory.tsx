@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { viewOnlyLock } from '../hooks/useViewOnly'
 import { useNavigate } from 'react-router-dom'
 import apiService from '../services/api'
 import { useFormErrors, FormField, required, positiveNumber, type FormSchema } from '../forms'
@@ -341,7 +342,7 @@ const FeedInventory: React.FC = () => {
               hint={t('feedInventory.restockPriceHint')} />
             {restockFeed && <NearPrice enterpriseId={selectedEnterpriseId} ingredientId={restockFeed.ingredientId} />}
             <SaveState status={restock.status} error={restock.error} offline={restock.offline} onRetry={restock.retry} />
-            <button type="button" className="btn btn-primary feed-sheet-action" disabled={restock.status === 'saving'} onClick={submitRestock}>{t('feedInventory.restock')}</button>
+            <button type="button" className="btn btn-primary feed-sheet-action" disabled={restock.status === 'saving'} onClick={submitRestock} {...viewOnlyLock()}>{t('feedInventory.restock')}</button>
           </BottomSheet>
 
           <BottomSheet open={scanOpen} title={t('barcode.scanBag')} onClose={() => setScanOpen(false)}>
@@ -360,7 +361,7 @@ const FeedInventory: React.FC = () => {
           <BottomSheet open={!!deleting} title={t('feedInventory.toasts.deleteConfirm')} onClose={() => { setDeleting(null); removeFeed.reset() }}>
             <p>{deleting?.feedName}</p>
             <SaveState status={removeFeed.status} error={removeFeed.error} offline={removeFeed.offline} onRetry={removeFeed.retry} />
-            <button type="button" className="btn btn-danger feed-sheet-action" disabled={removeFeed.status === 'saving'} onClick={submitDelete}>{t('common.delete')}</button>
+            <button type="button" className="btn btn-danger feed-sheet-action" disabled={removeFeed.status === 'saving'} onClick={submitDelete} {...viewOnlyLock()}>{t('common.delete')}</button>
           </BottomSheet>
 
           {tab === 'fodder' ? <div className="card full-width"><h3>{t('fodder.title')}</h3><FodderCalendar enterpriseId={selectedEnterpriseId} /></div>

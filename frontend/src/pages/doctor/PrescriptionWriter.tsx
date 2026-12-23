@@ -1,4 +1,5 @@
 ﻿import ReportableDiseaseNotice from '../../components/ReportableDiseaseNotice'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import React, { useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '../../context/AuthContext'
@@ -486,7 +487,7 @@ const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({ consultationId,
                       type="button"
                       className="si-74524240"
                       onClick={() => removeMedication(i)}
-                    >✕</button>
+                     {...viewOnlyLock()}>✕</button>
                     <strong>{med.name}</strong>
                     <p className="si-65fb0667">
                       {med.dosage} • {med.frequency} • {med.duration || 'As needed'}
@@ -516,7 +517,7 @@ const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({ consultationId,
         <FormErrorSummary form={checks} />
         <div className="si-94316ddc">
           <button type="button" className="btn btn-outline" onClick={() => onNavigate(conId ? `/doctor/consultation-room/${conId}` : urlGroupId ? '/animal-groups' : '/dashboard')}>{t('prescriptionWriter.cancel')}</button>
-          <button type="submit" className="btn btn-primary btn-lg" disabled={submitting}>
+          <button type="submit" className="btn btn-primary btn-lg" disabled={submitting} {...viewOnlyLock()}>
             {submitting ? t('prescriptionWriter.creating') : `💊 ${t('prescriptionWriter.createPrescription')}`}
           </button>
         </div>

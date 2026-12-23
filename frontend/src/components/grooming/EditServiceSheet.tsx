@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { BottomSheet } from '../mobile/BottomSheet'
@@ -101,7 +102,7 @@ export function EditServiceSheet({ providerId, service, onClose, onSaved }: Prop
         {error && <div className="ot-error" role="alert">{error}</div>}
         <div className="ot-actions">
           <button type="button" className="module-btn" onClick={onClose}>{t('common.cancel')}</button>
-          <button type="button" className="module-btn primary" disabled={busy} onClick={save}>{t('groomingConsole.save')}</button>
+          <button type="button" className="module-btn primary" disabled={busy} onClick={save} {...viewOnlyLock()}>{t('groomingConsole.save')}</button>
         </div>
       </div>
     </BottomSheet>

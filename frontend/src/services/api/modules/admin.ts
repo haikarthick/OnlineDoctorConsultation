@@ -82,7 +82,13 @@ export const adminApi = {
     return response.data
   },
 
-  async adminAccessSessions(params?: { personId?: string; limit?: number; offset?: number }) {
+  /** The filtered access log as a CSV file (design 3.6). */
+  async adminAccessSessionsCsv(params?: { mode?: string; from?: string; to?: string }): Promise<Blob> {
+    const response = await sharedClient.get('/admin/access/sessions', { params: { ...params, format: 'csv' }, responseType: 'blob' })
+    return response.data
+  },
+
+  async adminAccessSessions(params?: { personId?: string; mode?: string; from?: string; to?: string; limit?: number; offset?: number }) {
     const response = await sharedClient.get('/admin/access/sessions', { params })
     return response.data
   },

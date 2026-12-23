@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import type { TFunction } from 'i18next'
 import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, email, mobile, type FormSchema } from '../../forms'
 import type { HospitalDepartment } from '../../types'
@@ -105,7 +106,7 @@ const InviteDoctorModal: React.FC<Props> = ({ roles, standalone, t, show, onClos
             <FormErrorSummary form={form} />
             <div className="form-actions">
               <button type="button" className="btn-secondary" onClick={onClose}>{t('common.cancel')}</button>
-              <button type="submit" className="btn-primary">{t('vetHospitalManage.invite.createInvitation')}</button>
+              <button type="submit" className="btn-primary" {...viewOnlyLock()}>{t('vetHospitalManage.invite.createInvitation')}</button>
             </div>
           </form>
         )}

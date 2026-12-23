@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { userMessage } from '../../utils/userMessage'
@@ -106,7 +107,7 @@ const DrugRegisterTab: React.FC<{ hospitalId: string; /** joined a network: the 
           {formError && <div className="record-sheet-error" role="alert">{formError}</div>}
           <div className="record-sheet-buttons">
             <button type="button" className="btn-secondary" onClick={() => setAdding(false)} disabled={busy}>{t('recordActions.cancel')}</button>
-            <button type="submit" className="btn-primary" disabled={busy}>{busy ? t('recordActions.saving') : t('clinicPapers.saveEntry')}</button>
+            <button type="submit" className="btn-primary" disabled={busy} {...viewOnlyLock()}>{busy ? t('recordActions.saving') : t('clinicPapers.saveEntry')}</button>
           </div>
         </form>
       </BottomSheet>

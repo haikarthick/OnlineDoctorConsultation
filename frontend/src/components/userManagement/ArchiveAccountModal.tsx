@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import type { User } from './userManagementShared'
-import { useFormErrors, FormField, required, type FormSchema } from '../../forms'
+import { useFormErrors, FormField, required, minLength, type FormSchema } from '../../forms'
 import apiService from '../../services/api'
 
 interface HistoryRow { id: string; fromStatus: string | null; toStatus: string; reason: string | null; createdAt: string; changedByName: string | null }
@@ -17,7 +17,7 @@ interface ArchiveAccountModalProps {
 
 /** Admin screen (English only). Closing an account only archives it; restoring puts the person back where they were. */
 const ArchiveAccountModal: React.FC<ArchiveAccountModalProps> = ({ mode, user, onClose, actionReason, setActionReason, processing, onConfirm }) => {
-  const schema: FormSchema = { reason: { label: 'Reason', rules: [required('Reason')] } }
+  const schema: FormSchema = { reason: { label: 'Reason', rules: [required('Reason'), minLength('Reason', 5)] } }
   const form = useFormErrors(schema, { reason: actionReason })
   const [history, setHistory] = useState<HistoryRow[]>([])
   useEffect(() => {

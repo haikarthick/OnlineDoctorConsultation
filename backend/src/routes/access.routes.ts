@@ -25,10 +25,29 @@ router.post('/admin/access/start', authMiddleware, roleMiddleware(['admin']), as
 
 router.get('/admin/access/sessions', authMiddleware, roleMiddleware(['admin']), asyncHandler(async (req: Request, res: Response) => {
   const q = req.query;
-  res.json({ success: true, data: await AccessSessionService.list({
+  const filter = {
     personId: q.personId as string | undefined, adminId: q.adminId as string | undefined,
-    limit: Number(q.limit) || undefined, offset: Number(q.offset) || undefined }) });
+    mode: q.mode as string | undefined, from: q.from as string | undefined, to: q.to as string | undefined,
+  };
+  // design 3.6: the same filtered list as a CSV file (up to 10,000 rows, newest first)
+  if (q.format === 'csv') {
+    const { items } = await AccessSessionService.list({ ...filter, limit: 10000, max: 10000 });
+    const cols = ['startedAt', 'startedDay', 'mode', 'adminName', 'personName', 'personEmail', 'personRole', 'reasonCategory', 'reason', 'endedAt', 'endedReason', 'requests', 'writes'];
+    const lines = [cols.join(','), ...items.map((r: any) => cols.map((c) => csvCell(r[c])).join(','))];
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="access-log-${new Date().toISOString().slice(0, 10)}.csv"`);
+    res.send(String.fromCharCode(0xfeff) + lines.join(String.fromCharCode(13, 10)));
+    return;
+  }
+  res.json({ success: true, data: await AccessSessionService.list({ ...filter, limit: Number(q.limit) || undefined, offset: Number(q.offset) || undefined }) });
 }));
+
+/** One CSV cell: quoted when it holds a comma, quote or line break; a leading = + - @ is made plain text so a spreadsheet never runs it. */
+function csvCell(v: unknown): string {
+  let t = v === null || v === undefined ? '' : (v instanceof Date ? v.toISOString() : String(v));
+  if ('=+-@'.includes(t.charAt(0)) && t !== '') t = "'" + t;
+  return /[",\r\n]/.test(t) ? '"' + t.split('"').join('""') + '"' : t;
+}
 
 router.post('/admin/access/sessions/:id/end', authMiddleware, roleMiddleware(['admin']), asyncHandler(async (req: Request, res: Response) => {
   await AccessSessionService.end(req.params.id, 'ended_by_admin');

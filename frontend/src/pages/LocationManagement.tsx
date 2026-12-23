@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { viewOnlyLock } from '../hooks/useViewOnly'
 import apiService from '../services/api'
 import './ModulePage.css'
 import { Enterprise, FarmLocation } from '../types'
@@ -284,7 +285,7 @@ const LocationManagement: React.FC = () => {
         <p>{deleting?.name}</p>
         <p className="loc-hint">{t('locationManagement.deleteExplain')}</p>
         <SaveState status={removal.status} error={removal.error} offline={removal.offline} onRetry={removal.retry} />
-        <button type="button" className="btn btn-danger loc-sheet-action" disabled={removal.status === 'saving'} onClick={submitDelete}>{t('common.delete')}</button>
+        <button type="button" className="btn btn-danger loc-sheet-action" disabled={removal.status === 'saving'} onClick={submitDelete} {...viewOnlyLock()}>{t('common.delete')}</button>
       </BottomSheet>
 
       {!selectedEnterpriseId ? (

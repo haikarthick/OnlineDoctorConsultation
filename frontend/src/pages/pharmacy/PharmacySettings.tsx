@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, email, mobile, type FormSchema } from '../../forms'
 import client from '../../services/api/client'
@@ -136,7 +137,7 @@ export default function PharmacySettings({ pharmacy, onRefresh }: Props) {
         </div>
         <FormErrorSummary form={checks} />
         <div className="si-6ef8ed8f">
-          <button type="submit" className="module-btn primary" disabled={saving}>
+          <button type="submit" className="module-btn primary" disabled={saving} {...viewOnlyLock()}>
             {saving ? `⏳ ${t('common.saving')}` : t('common.saveChanges')}
           </button>
         </div>

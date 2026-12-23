@@ -1,4 +1,4 @@
-import { activeToken, accessToken, announceRefusal, backToAdmin, isLeaving, startLeaving } from '../../utils/accessSession'
+import { activeToken, accessToken, announceRefusal, isLeaving, markEnded } from '../../utils/accessSession'
 import axios, { AxiosInstance, AxiosError, InternalAxiosRequestConfig, AxiosResponse } from 'axios'
 import { rememberSessionEnded } from '../../utils/returnPath'
 
@@ -56,8 +56,9 @@ sharedClient.interceptors.response.use(
 
     // On 401, try to refresh the token before logging out
     if (error.response?.status === 401 && originalConfig && !originalConfig._authRetry && (accessToken() || isLeaving())) {
-      // an admin access session ended or timed out: back to the admin's own screen, never a sign-out of the admin (once, however many reads come back refused)
-      if (startLeaving()) backToAdmin()
+      // an admin access session ended or timed out: never a sign-out of the admin, and never a jump away from the screen (the typing
+      // stays); the banner says the session has ended and offers "Back to admin". While the tab is already leaving, nothing more.
+      if (!isLeaving()) markEnded()
       return Promise.reject(error)
     }
     if (error.response?.status === 401 && originalConfig && !originalConfig._authRetry) {

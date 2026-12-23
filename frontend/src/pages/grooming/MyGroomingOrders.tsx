@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { useFormErrors, FormField, required, type FormSchema } from '../../forms'
@@ -128,7 +129,7 @@ const MyGroomingOrders: React.FC<Props> = ({ onNavigate }) => {
                     {balance > 0 && (
                       <div className="module-alert warning balance-due-banner">
                         <span>{t('groomingOrders.balanceDue', { amount: formatCurrency(balance) })}</span>
-                        <button className="btn btn-sm btn-primary" disabled={busy === o.id} onClick={() => payBalance(o.id)}>
+                        <button className="btn btn-sm btn-primary" disabled={busy === o.id} onClick={() => payBalance(o.id)} {...viewOnlyLock()}>
                           {t('groomingOrders.payBalance')}
                         </button>
                       </div>
@@ -145,7 +146,7 @@ const MyGroomingOrders: React.FC<Props> = ({ onNavigate }) => {
                       <button className="btn btn-sm btn-outline" onClick={() => onNavigate(`/grooming/order/${o.id}`)}>{t('groomingOrders.details')}</button>
                       {o.animalId && <button className="btn btn-sm btn-outline" onClick={() => onNavigate(`/grooming/passport/${o.animalId}`)}>🐾 {t('groomingOrders.passport')}</button>}
                       {['completed', 'closed', 'ready_for_pickup'].includes(o.status) && <button className="btn btn-sm btn-outline" disabled={busy === o.id} onClick={() => { setDisputeFor(o); setDisputeReason('') }}>{t('groomingDispute.raise')}</button>}
-                      {o.status === 'payment_pending' && <button className="btn btn-sm btn-primary" disabled={busy === o.id} onClick={() => pay(o.id)}>{t('groomingOrders.payNow')}</button>}
+                      {o.status === 'payment_pending' && <button className="btn btn-sm btn-primary" disabled={busy === o.id} onClick={() => pay(o.id)} {...viewOnlyLock()}>{t('groomingOrders.payNow')}</button>}
                       {cancellable(o.status) && <button className="btn btn-sm btn-outline" disabled={busy === o.id} onClick={() => openCancel(o)}>{t('groomingOrders.cancel')}</button>}
                     </div>
                   </div>
@@ -167,7 +168,7 @@ const MyGroomingOrders: React.FC<Props> = ({ onNavigate }) => {
 
             <div className="modal-footer">
               <button className="btn btn-outline" onClick={() => setCancelFor(null)}>{t('groomingOrders.keepBooking')}</button>
-              <button className="btn btn-danger" disabled={busy === cancelFor.id} onClick={confirmCancel}>
+              <button className="btn btn-danger" disabled={busy === cancelFor.id} onClick={confirmCancel} {...viewOnlyLock()}>
                 {busy === cancelFor.id ? t('groomingOrders.cancelling') : t('groomingOrders.confirmCancel')}
               </button>
             </div>
@@ -185,7 +186,7 @@ const MyGroomingOrders: React.FC<Props> = ({ onNavigate }) => {
             </FormField>
             <div className="modal-footer">
               <button className="btn btn-outline" onClick={() => setDisputeFor(null)}>{t('groomingOrders.keepBooking')}</button>
-              <button className="btn btn-primary" disabled={busy === disputeFor.id} onClick={() => { if (disputeForm.validate()) confirmDispute() }}>
+              <button className="btn btn-primary" disabled={busy === disputeFor.id} onClick={() => { if (disputeForm.validate()) confirmDispute() }} {...viewOnlyLock()}>
                 {t('groomingDispute.submit')}
               </button>
             </div>

@@ -1,4 +1,5 @@
 import WithdrawalBanner from '../treatments/WithdrawalBanner'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import FeedAssist from './FeedAssist'
 import { BarcodeField } from '../places/BarcodeField'
 import { userMessage } from '../../utils/userMessage'
@@ -299,7 +300,7 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({ subject, dat
                         setBagNote(t('barcode.remembered', { feed: feed?.feedName || '' })); setUnknownBag('')
                       } catch (err) { setBagNote(userMessage(err, 'common.failedToSave')) }
                       finally { setRemembering(false) }
-                    }}>{t('barcode.remember')}</button>
+                    }} {...viewOnlyLock()}>{t('barcode.remember')}</button>
                   </div>
                 )}
               </>
@@ -415,12 +416,12 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({ subject, dat
 
         <SaveState status={save.status} error={save.error} offline={save.offline} onRetry={save.retry} />
         {save.status === 'failed' && save.offline && onQueued && (
-          <button type="button" className="btn btn-secondary" onClick={saveForLater}>📤 {t('farmRecords.outbox.saveLater')}</button>
+          <button type="button" className="btn btn-secondary" onClick={saveForLater} {...viewOnlyLock()}>📤 {t('farmRecords.outbox.saveLater')}</button>
         )}
 
         <div className="record-sheet-actions">
           <button type="button" className="btn btn-secondary" onClick={onClose}>{t('common.cancel', { defaultValue: 'Cancel' })}</button>
-          <button type="button" className="btn btn-primary" disabled={!typeCode || save.status === 'saving'} onClick={submit}>
+          <button type="button" className="btn btn-primary" disabled={!typeCode || save.status === 'saving'} onClick={submit} {...viewOnlyLock()}>
             {existing ? t('farmRecords.update') : t('farmRecords.save')}
           </button>
         </div>

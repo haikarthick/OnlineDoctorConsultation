@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { useMasterData } from '../../context/MasterDataContext'
@@ -141,7 +142,7 @@ export const PlanBuilderSheet: React.FC<Props> = ({ data, onClose, onSaved }) =>
               <div key={`${c.ingredientId || c.label}-${i}`} className="nutri-food-row">
                 <div className="nutri-food-head">
                   <strong className="nutri-food-name">{c.label}</strong>
-                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => remove(i)}>{t('nutrition.plan.remove')}</button>
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => remove(i)} {...viewOnlyLock()}>{t('nutrition.plan.remove')}</button>
                 </div>
                 <NumberStepper label={t('nutrition.plan.kcalPer100g')} value={c.kcalPer100g} onChange={v => update(i, { kcalPer100g: v })}
                   step={5} max={1000} unit="kcal" hint={t('nutrition.plan.kcalHint')} />

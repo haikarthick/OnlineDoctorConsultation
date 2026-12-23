@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { BottomSheet } from '../mobile/BottomSheet'
@@ -96,7 +97,7 @@ export function AddendaPanel({ recordId, fmtDate }: Props) {
           </FormField>
           <div className="rc-actions">
             <button type="button" className="module-btn" onClick={() => setOpen(false)}>{t('common.cancel')}</button>
-            <button type="button" className="module-btn primary" disabled={busy} onClick={save}>
+            <button type="button" className="module-btn primary" disabled={busy} onClick={save} {...viewOnlyLock()}>
               {busy ? t('recordCorrections.saving') : t('recordCorrections.saveCorrection')}
             </button>
           </div>

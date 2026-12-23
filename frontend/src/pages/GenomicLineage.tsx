@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { viewOnlyLock } from '../hooks/useViewOnly'
 import apiService from '../services/api'
 import './ModulePage.css'
 import { useScrollToForm } from '../hooks/useScrollToForm'
@@ -254,7 +255,7 @@ const GenomicLineagePage: React.FC = () => {
                     <div className="form-group full-width"><label>{t('common.notes')}</label><textarea value={formData.notes} onChange={e => setFormData({ ...formData, notes: e.target.value })} /></div>
                   </div>
                   <FormErrorSummary form={profileChecks} />
-                  <button type="submit" className="btn-primary">{t('genomicLineage.createProfile')}</button>
+                  <button type="submit" className="btn-primary" {...viewOnlyLock()}>{t('genomicLineage.createProfile')}</button>
                 </form>
                 </div>
               )}
@@ -319,7 +320,7 @@ const GenomicLineagePage: React.FC = () => {
                     <div className="form-group full-width"><label>{t('genomicLineage.reason')}</label><textarea value={pairForm.reason} onChange={e => setPairForm({ ...pairForm, reason: e.target.value })} /></div>
                   </div>
                   <FormErrorSummary form={pairChecks} />
-                  <button type="submit" className="btn-primary">{t('genomicLineage.createPair')}</button>
+                  <button type="submit" className="btn-primary" {...viewOnlyLock()}>{t('genomicLineage.createPair')}</button>
                 </form>
               )}
 

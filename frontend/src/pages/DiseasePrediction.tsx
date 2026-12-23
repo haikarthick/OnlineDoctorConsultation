@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { viewOnlyLock } from '../hooks/useViewOnly'
 import apiService from '../services/api'
 import './ModulePage.css'
 import { useScrollToForm } from '../hooks/useScrollToForm'
@@ -255,7 +256,7 @@ const DiseasePredictionPage: React.FC = () => {
                     <div className="form-group full-width"><label>{t('diseasePrediction.recommendedActions')}</label><input value={formData.recommendedActions} onChange={e => setFormData({ ...formData, recommendedActions: e.target.value })} placeholder="e.g., Isolate affected animals, Increase ventilation" /></div>
                   </div>
                   <FormErrorSummary form={predChecks} />
-                  <button type="submit" className="btn-primary">{t('diseasePrediction.submitPrediction')}</button>
+                  <button type="submit" className="btn-primary" {...viewOnlyLock()}>{t('diseasePrediction.submitPrediction')}</button>
                 </form>
                 </div>
               )}
@@ -318,7 +319,7 @@ const DiseasePredictionPage: React.FC = () => {
                     </FormField>
                   </div>
                   <FormErrorSummary form={outChecks} />
-                  <button type="submit" className="btn-primary">{t('diseasePrediction.createOutbreakZone')}</button>
+                  <button type="submit" className="btn-primary" {...viewOnlyLock()}>{t('diseasePrediction.createOutbreakZone')}</button>
                 </form>
               )}
 

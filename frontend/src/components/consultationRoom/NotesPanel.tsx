@@ -1,4 +1,5 @@
 import ReportableDiseaseNotice from '../ReportableDiseaseNotice'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import React, { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
@@ -120,7 +121,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({
             <FormField form={nameForm} name="templateName" label={t('consultationRoom.soap.templateName')} required>
               {p => <input {...p} className="form-input" maxLength={80} value={templateName} onChange={e => setTemplateName(e.target.value)} />}
             </FormField>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={saveTemplate}>{t('consultationRoom.soap.saveTemplate')}</button>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={saveTemplate} {...viewOnlyLock()}>{t('consultationRoom.soap.saveTemplate')}</button>
             <button type="button" className="btn btn-outline btn-sm" onClick={() => { setNaming(false); nameForm.reset() }}>{t('common.cancel')}</button>
           </>
         ) : (
@@ -132,7 +133,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({
             <ul>
               {templates.map(x => (
                 <li key={x.id}>{x.name}{' '}
-                  <button type="button" className="btn btn-outline btn-sm" onClick={() => removeTemplate(x)} aria-label={t('consultationRoom.soap.deleteTemplateNamed', { name: x.name })}>{t('common.delete')}</button>
+                  <button type="button" className="btn btn-outline btn-sm" onClick={() => removeTemplate(x)} aria-label={t('consultationRoom.soap.deleteTemplateNamed', { name: x.name })} {...viewOnlyLock()}>{t('common.delete')}</button>
                 </li>
               ))}
             </ul>
@@ -189,7 +190,7 @@ const NotesPanel: React.FC<NotesPanelProps> = ({
           placeholder={t('consultationRoom.notesDocumentPlaceholder')}
           value={notes} onChange={e => onChangeNotes(e.target.value)} />
       </div>
-      <button type="button" className="btn btn-primary" onClick={save} disabled={savingNotes}>
+      <button type="button" className="btn btn-primary" onClick={save} disabled={savingNotes} {...viewOnlyLock()}>
         {savingNotes ? `⏳ ${t('consultationRoom.saving')}` : notesSaved ? `✅ ${t('consultationRoom.saved')}` : `💾 ${t('consultationRoom.saveNotes')}`}
       </button>
     </div>

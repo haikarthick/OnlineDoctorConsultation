@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { RemoveScheduleSheet } from '../../components/grooming/RemoveScheduleSheet'
@@ -201,7 +202,7 @@ const GroomingSchedule: React.FC<Props> = ({ onNavigate }) => {
               ) : <span className="schedule-closed-label">{t('groomingSchedule.closed')}</span>}
 
               <button className="btn btn-sm btn-primary" disabled={savingDay === row.dayOfWeek}
-                onClick={() => saveDay(row.dayOfWeek)}>
+                onClick={() => saveDay(row.dayOfWeek)} {...viewOnlyLock()}>
                 {savingDay === row.dayOfWeek ? t('groomingSchedule.saving') : t('groomingSchedule.save')}
               </button>
               {row.id && (
@@ -264,7 +265,7 @@ const GroomingSchedule: React.FC<Props> = ({ onNavigate }) => {
                     : `${String(o.openTime).slice(0, 5)}-${String(o.closeTime).slice(0, 5)}`}
                   {o.reason ? ` · ${o.reason}` : ''}
                 </span>
-                <button className="btn btn-sm btn-outline" onClick={() => removeOverride(o.id)}>
+                <button className="btn btn-sm btn-outline" onClick={() => removeOverride(o.id)} {...viewOnlyLock()}>
                   {t('groomingSchedule.remove')}
                 </button>
               </li>
@@ -333,7 +334,7 @@ const GroomingSchedule: React.FC<Props> = ({ onNavigate }) => {
                   {' · '}{String(b.startTime).slice(0, 5)}-{String(b.endTime).slice(0, 5)}
                   {b.reason ? ` · ${b.reason}` : ''}
                 </span>
-                <button className="btn btn-sm btn-outline" onClick={() => removeBlock(b.id)}>
+                <button className="btn btn-sm btn-outline" onClick={() => removeBlock(b.id)} {...viewOnlyLock()}>
                   {t('groomingSchedule.remove')}
                 </button>
               </li>

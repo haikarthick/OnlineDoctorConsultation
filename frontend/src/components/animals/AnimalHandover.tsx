@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { useAuth } from '../../context/AuthContext'
@@ -146,7 +147,7 @@ export const ReceiveAnimalSheet: React.FC<{ open: boolean; onClose: () => void; 
           {error && <div className="record-sheet-error" role="alert">{error}</div>}
           <div className="record-sheet-buttons">
             <button type="button" className="btn-secondary" onClick={onClose} disabled={busy}>{t('animals.handover.notYet')}</button>
-            <button type="submit" className="btn-primary" disabled={busy}>{busy ? t('animals.handover.checking') : t('animals.handover.check')}</button>
+            <button type="submit" className="btn-primary" disabled={busy} {...viewOnlyLock()}>{busy ? t('animals.handover.checking') : t('animals.handover.check')}</button>
           </div>
         </form>
       ) : (
@@ -157,7 +158,7 @@ export const ReceiveAnimalSheet: React.FC<{ open: boolean; onClose: () => void; 
           {error && <div className="record-sheet-error" role="alert">{error}</div>}
           <div className="record-sheet-buttons">
             <button type="button" className="btn-secondary" onClick={() => setPreview(null)} disabled={busy}>{t('animals.handover.back')}</button>
-            <button type="button" className="btn-primary" onClick={accept} disabled={busy}>{busy ? t('animals.handover.accepting') : t('animals.handover.accept', { name: preview.name })}</button>
+            <button type="button" className="btn-primary" onClick={accept} disabled={busy} {...viewOnlyLock()}>{busy ? t('animals.handover.accepting') : t('animals.handover.accept', { name: preview.name })}</button>
           </div>
         </div>
       )}

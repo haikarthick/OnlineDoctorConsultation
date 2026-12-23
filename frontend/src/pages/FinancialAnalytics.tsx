@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { viewOnlyLock } from '../hooks/useViewOnly'
 import apiService from '../services/api'
 import './ModulePage.css'
 import { useSettings } from '../context/SettingsContext'
@@ -190,7 +191,7 @@ const FinancialAnalytics: React.FC = () => {
               </div>
               <FormErrorSummary form={checks} />
               <div className="form-actions">
-                <button type="submit" className="btn btn-primary">{editingId ? t('common.update') : t('financialAnalytics.addRecord')}</button>
+                <button type="submit" className="btn btn-primary" {...viewOnlyLock()}>{editingId ? t('common.update') : t('financialAnalytics.addRecord')}</button>
                 <button type="button" className="btn btn-secondary" onClick={() => { setShowForm(false); setEditingId(null) }}>{t('common.cancel')}</button>
               </div>
             </form>
@@ -278,7 +279,7 @@ const FinancialAnalytics: React.FC = () => {
                         <td>{r.referenceNumber || '-'}</td>
                         <td>
                           <button className="btn btn-sm" onClick={() => startEdit(r)}>{t('common.edit')}</button>
-                          <button className="btn btn-sm btn-danger" onClick={() => handleDelete(r.id)}>{t('common.delete')}</button>
+                          <button className="btn btn-sm btn-danger" onClick={() => handleDelete(r.id)} {...viewOnlyLock()}>{t('common.delete')}</button>
                         </td>
                       </tr>
                     ))}

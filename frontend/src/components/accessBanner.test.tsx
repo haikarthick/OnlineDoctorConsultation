@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 
 // VPR-200: while an admin acts as a person, every screen carries a red band naming both and the time left; at the end it says so
 const info = vi.fn()
-vi.mock('../utils/accessSession', () => ({ ACCESS_REFUSED: 'access-refused', accessInfo: () => info(), backToAdmin: vi.fn(), startLeaving: () => true }))
+vi.mock('../utils/accessSession', () => ({ ACCESS_REFUSED: 'access-refused', ACCESS_ENDED: 'access-ended', accessInfo: () => info(), backToAdmin: vi.fn(), startLeaving: () => true }))
 vi.mock('../services/api', () => ({ default: { accessSession: () => Promise.resolve({ data: {} }), accessEnd: () => Promise.resolve({}) } }))
 
 import AccessBanner from './AccessBanner'
@@ -33,5 +33,21 @@ describe('access banner', () => {
     render(<AccessBanner />)
     expect(screen.getByRole('status')).toHaveTextContent('This session has ended.')
     expect(screen.getByRole('button')).toHaveTextContent('Back to admin')
+  })
+
+  it('VPR-226 case 25: a session ended on the server is said on the screen, and the tab stays where it is', () => {
+    info.mockReturnValue({ sessionId: 's4', mode: 'act', person, adminFirstName: 'Asha', expiresAt: new Date(Date.now() + 20 * 60000).toISOString() })
+    render(<AccessBanner />)
+    act(() => { window.dispatchEvent(new CustomEvent('access-ended')) })
+    expect(screen.getByRole('status')).toHaveTextContent(/This session has ended, so nothing more is saved. What you typed stays on screen/)
+    expect(screen.getByRole('button')).toHaveTextContent('Back to admin')
+  })
+
+  it('a reload of an ended tab still says it has ended', () => {
+    info.mockReturnValue({ sessionId: 's5', mode: 'view', person, adminFirstName: 'Asha', expiresAt: new Date(Date.now() + 20 * 60000).toISOString(), endedAt: new Date().toISOString() })
+    const { container } = render(<AccessBanner />)
+    expect(screen.getByRole('status')).toHaveTextContent('This session has ended')
+    // the view-only explanation every locked button points at
+    expect(container.querySelector('#access-view-only-reason')).not.toBeNull()
   })
 })

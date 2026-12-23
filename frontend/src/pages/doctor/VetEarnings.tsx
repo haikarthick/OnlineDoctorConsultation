@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { useSettings } from '../../context/SettingsContext'
@@ -265,7 +266,7 @@ const VetEarnings: React.FC = () => {
                 <input placeholder={t('withdrawals.upi')} value={payout.upi}
                   onChange={e => setPayout(p => ({ ...p, upi: e.target.value }))}
                   className="si-9c357596" />
-                <button className="module-btn primary" disabled={actionBusy} onClick={savePayoutDetails}>
+                <button className="module-btn primary" disabled={actionBusy} onClick={savePayoutDetails} {...viewOnlyLock()}>
                   {actionBusy ? t('common.loading') : t('common.save')}
                 </button>
               </div>
@@ -285,7 +286,7 @@ const VetEarnings: React.FC = () => {
                     <span className="si-bab2d193">
                       <span className="si-b2cfcbec">{String(t(`withdrawals.statuses.${w.status}`, w.status))}</span>
                       {w.status === 'requested' && (
-                        <button className="module-btn si-0bf6d12d" disabled={actionBusy} onClick={() => cancelWithdrawal(w.id)}>
+                        <button className="module-btn si-0bf6d12d" disabled={actionBusy} onClick={() => cancelWithdrawal(w.id)} {...viewOnlyLock()}>
                           {t('common.cancel')}
                         </button>
                       )}

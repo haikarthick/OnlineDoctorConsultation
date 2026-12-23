@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react'
+import { viewOnlyLock } from '../hooks/useViewOnly'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { vetHospitalApi } from '../services/api/vetHospitalApi'
@@ -288,7 +289,7 @@ const VetHospitals: React.FC = () => {
               <FormErrorSummary form={createChecks} />
               <div className="form-actions">
                 <button type="button" className="btn-secondary" onClick={() => setShowCreateModal(false)}>{t('common.cancel')}</button>
-                <button type="submit" className="btn-primary" disabled={createLoading}>
+                <button type="submit" className="btn-primary" disabled={createLoading} {...viewOnlyLock()}>
                   {createLoading ? t('vetHospitals.createModal.creating') : t('vetHospitals.createModal.createBtn')}
                 </button>
               </div>

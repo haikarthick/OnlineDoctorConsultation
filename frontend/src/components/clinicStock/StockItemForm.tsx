@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { userMessage } from '../../utils/userMessage'
@@ -78,7 +79,7 @@ const StockItemForm: React.FC<Props> = ({ hospitalId, item, onClose, onSaved }) 
         {error && <div className="record-sheet-error" role="alert">{error}</div>}
         <div className="record-sheet-buttons">
           <button type="button" className="btn-secondary" onClick={onClose} disabled={busy}>{t('recordActions.cancel')}</button>
-          <button type="submit" className="btn-primary" disabled={busy}>{busy ? t('recordActions.saving') : t('clinicStock.save')}</button>
+          <button type="submit" className="btn-primary" disabled={busy} {...viewOnlyLock()}>{busy ? t('recordActions.saving') : t('clinicStock.save')}</button>
         </div>
       </form>
     </BottomSheet>

@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import type { TFunction } from 'i18next'
 import { MarketplaceListing } from '../../types'
 import { cldCardImageProps } from '../../utils/media'
@@ -96,7 +97,7 @@ export const MyListingsTab: React.FC<{
                 <textarea className="module-input" rows={3} value={draft.description} onChange={e => setDraft(d => ({ ...d, description: e.target.value }))} />
                 <div className="mp-mine-actions">
                   <button type="button" className="module-btn" onClick={() => setEditingId(null)}>{t('marketplace.mine.cancel')}</button>
-                  <button type="button" className="module-btn primary" disabled={saving} onClick={() => save(l.id)}>{t('marketplace.engagement.save')}</button>
+                  <button type="button" className="module-btn primary" disabled={saving} onClick={() => save(l.id)} {...viewOnlyLock()}>{t('marketplace.engagement.save')}</button>
                 </div>
               </div>
             ) : confirmDeleteId === l.id ? (

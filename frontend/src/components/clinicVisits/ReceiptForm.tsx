@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { vetHospitalApi } from '../../services/api/vetHospitalApi'
@@ -158,11 +159,11 @@ const ReceiptForm: React.FC<Props> = ({ hospitalId, registered, subject, onClose
         </details>
         {error && <div className="record-sheet-error" role="alert">{error}</div>}
         {offline && error && (
-          <button type="button" className="btn btn-secondary" onClick={saveForLater}>📤 {t('farmRecords.outbox.saveLater')}</button>
+          <button type="button" className="btn btn-secondary" onClick={saveForLater} {...viewOnlyLock()}>📤 {t('farmRecords.outbox.saveLater')}</button>
         )}
         <div className="record-sheet-buttons">
           <button type="button" className="btn-secondary" onClick={onClose} disabled={busy}>{t('recordActions.cancel')}</button>
-          <button type="submit" className="btn-primary" disabled={busy}>{busy ? t('recordActions.saving') : t('clinicVisits.save')}</button>
+          <button type="submit" className="btn-primary" disabled={busy} {...viewOnlyLock()}>{busy ? t('recordActions.saving') : t('clinicVisits.save')}</button>
         </div>
       </form>
     </BottomSheet>

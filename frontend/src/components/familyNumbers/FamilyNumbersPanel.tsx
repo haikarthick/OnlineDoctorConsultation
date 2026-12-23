@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react'
+import { useViewOnly } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { userMessage } from '../../utils/userMessage'
@@ -15,6 +16,7 @@ export const MAX_OTHER_NUMBERS = 2
 
 const FamilyNumbersPanel: React.FC<{ mainPhone?: string | null }> = ({ mainPhone }) => {
   const { t } = useTranslation()
+  const lock = useViewOnly()
   const [rows, setRows] = useState<Contact[] | null>(null)
   const [loadError, setLoadError] = useState('')
   const [phone, setPhone] = useState('')
@@ -97,7 +99,7 @@ const FamilyNumbersPanel: React.FC<{ mainPhone?: string | null }> = ({ mainPhone
               <span className="fn-phone">{r.phone}</span>
               {r.label && <span className="fn-tag">{r.label}</span>}
               <button type="button" className="module-btn" disabled={busy} onClick={() => remove(r.id)}
-                aria-label={t('familyNumbers.removeOne', { phone: r.phone })}>{t('familyNumbers.remove')}</button>
+                aria-label={t('familyNumbers.removeOne', { phone: r.phone })} {...lock}>{t('familyNumbers.remove')}</button>
             </li>
           ))}
         </ul>
@@ -112,7 +114,7 @@ const FamilyNumbersPanel: React.FC<{ mainPhone?: string | null }> = ({ mainPhone
             <input id="fn-label-input" className="module-input" maxLength={40} value={label} placeholder={t('familyNumbers.labelPlaceholder')} onChange={e => setLabel(e.target.value)} />
           </div>
           <FormErrorSummary form={addForm} />
-          <button type="submit" className="module-btn primary" disabled={busy}>{busy ? t('familyNumbers.adding') : t('familyNumbers.add')}</button>
+          <button type="submit" className="module-btn primary" disabled={busy} {...lock}>{busy ? t('familyNumbers.adding') : t('familyNumbers.add')}</button>
         </form>
       ) : rows ? <p className="fn-help">{t('familyNumbers.full', { max: MAX_OTHER_NUMBERS })}</p> : null}
       {note && <p className={`fn-note${note.kind === 'error' ? ' is-error' : ''}`} role={note.kind === 'error' ? 'alert' : 'status'}>{note.text}</p>}
@@ -131,7 +133,7 @@ const FamilyNumbersPanel: React.FC<{ mainPhone?: string | null }> = ({ mainPhone
         </FormField>
         <p className="fn-help">{t('familyNumbers.merge.forgot')}</p>
         <FormErrorSummary form={mergeForm} />
-        <button type="submit" className="module-btn primary" disabled={merging}>{merging ? t('familyNumbers.merge.working') : t('familyNumbers.merge.submit')}</button>
+        <button type="submit" className="module-btn primary" disabled={merging} {...lock}>{merging ? t('familyNumbers.merge.working') : t('familyNumbers.merge.submit')}</button>
         {mergeNote && <p className={`fn-note${mergeNote.kind === 'error' ? ' is-error' : ''}`} role={mergeNote.kind === 'error' ? 'alert' : 'status'}>{mergeNote.text}</p>}
       </form>
     </section>

@@ -1,4 +1,5 @@
 import React from 'react'
+import { useViewOnly } from '../../hooks/useViewOnly'
 import { formatEarTag, formatMicrochip } from '../../utils/animalTag'
 import type { TFunction } from 'i18next'
 import type { AnimalClassTerm } from '../../constants/speciesBreeds'
@@ -34,6 +35,7 @@ const AnimalCard: React.FC<Props> = ({
   onViewDetails, onEdit, onDelete, onDownloadPassport, passportLoading
 }) => {
   const age = calculateAge(t, animal.dateOfBirth)
+  const lock = useViewOnly()
   const insured = animal.insuranceProvider && animal.insurancePolicyNumber
   const insExpired = Boolean(animal.insuranceExpiry && new Date(animal.insuranceExpiry) < new Date())
 
@@ -121,14 +123,14 @@ const AnimalCard: React.FC<Props> = ({
         {canManageAnimals && (
           <>
             <button className="btn-small si-f8147336"
-              onClick={() => onEdit(animal)}>{t('animals.cardActions.edit')}</button>
+              onClick={() => onEdit(animal)} {...lock}>{t('animals.cardActions.edit')}</button>
             <button className="btn-small si-415f0ec0"
-              onClick={() => onDelete(animal.id)}>🗑️</button>
+              onClick={() => onDelete(animal.id)} {...lock}>🗑️</button>
           </>
         )}
         {isPetOwner && (
           <button className="btn-small si-a0f947bf"
-            onClick={() => navigate(`/book-consultation?animalId=${animal.id}`)}>{t('animals.actions.bookConsultation')}</button>
+            onClick={() => navigate(`/book-consultation?animalId=${animal.id}`)} {...lock}>{t('animals.actions.bookConsultation')}</button>
         )}
         <button
           className="btn-small si-14989fd1"

@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import client from '../../services/api/client'
 import { useSettings } from '../../context/SettingsContext'
@@ -203,21 +204,21 @@ export default function DispensingHistory({ pharmacyId }: Props) {
                           {r.dispensing_status === 'pending' && (
                             <button type="button" className="module-btn small"
                               disabled={updatingId === r.id}
-                              onClick={() => updateStatus(r.id, 'prepared')}>
+                              onClick={() => updateStatus(r.id, 'prepared')} {...viewOnlyLock()}>
                               {t('pharmacy.history.markPrepared')}
                             </button>
                           )}
                           {r.dispensing_status === 'prepared' && (
                             <button type="button" className="module-btn small primary"
                               disabled={updatingId === r.id}
-                              onClick={() => updateStatus(r.id, 'handed_over')}>
+                              onClick={() => updateStatus(r.id, 'handed_over')} {...viewOnlyLock()}>
                               {t('pharmacy.history.markHandedOver')}
                             </button>
                           )}
                           {r.dispensing_status === 'handed_over' && r.dispensing_method === 'home_delivery' && (
                             <button type="button" className="module-btn small primary"
                               disabled={updatingId === r.id}
-                              onClick={() => updateStatus(r.id, 'delivered')}>
+                              onClick={() => updateStatus(r.id, 'delivered')} {...viewOnlyLock()}>
                               {t('pharmacy.history.markDelivered')}
                             </button>
                           )}

@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import client from '../../services/api/client'
 import { useSettings } from '../../context/SettingsContext'
@@ -177,7 +178,7 @@ export default function ReordersManagement({ pharmacyId }: Props) {
                           {r.status === 'pending' && (
                             <button type="button" className="module-btn small"
                               disabled={updatingId === r.id}
-                              onClick={() => updateStatus(r.id, 'sent_to_supplier')}>
+                              onClick={() => updateStatus(r.id, 'sent_to_supplier')} {...viewOnlyLock()}>
                               {t('pharmacy.reorders.markSent')}
                             </button>
                           )}
@@ -190,21 +191,21 @@ export default function ReordersManagement({ pharmacyId }: Props) {
                           {r.status === 'shipped' && (
                             <button type="button" className="module-btn small primary"
                               disabled={updatingId === r.id}
-                              onClick={() => updateStatus(r.id, 'received')}>
+                              onClick={() => updateStatus(r.id, 'received')} {...viewOnlyLock()}>
                               ✓ {t('pharmacy.reorders.markReceived')}
                             </button>
                           )}
                           {r.status === 'sent_to_supplier' && (
                             <button type="button" className="module-btn small primary"
                               disabled={updatingId === r.id}
-                              onClick={() => updateStatus(r.id, 'received')}>
+                              onClick={() => updateStatus(r.id, 'received')} {...viewOnlyLock()}>
                               ✓ {t('pharmacy.reorders.markReceived')}
                             </button>
                           )}
                           {!['received', 'cancelled'].includes(r.status) && (
                             <button type="button" className="module-btn small si-bc631a4a"
                               disabled={updatingId === r.id}
-                              onClick={() => updateStatus(r.id, 'cancelled')}>
+                              onClick={() => updateStatus(r.id, 'cancelled')} {...viewOnlyLock()}>
                               {t('common.cancel')}
                             </button>
                           )}

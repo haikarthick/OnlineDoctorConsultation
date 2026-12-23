@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { useFormErrors, FormField, required, type FormSchema } from '../../forms'
@@ -140,7 +141,7 @@ const GroomingOrdersBoard: React.FC<Props> = ({ onNavigate }) => {
                         </FormField>
                         <div className="action-required-actions">
                           <button className="btn btn-sm btn-danger" disabled={busy === o.id}
-                            onClick={() => { if (declineForm.validate()) confirmDecline() }}>
+                            onClick={() => { if (declineForm.validate()) confirmDecline() }} {...viewOnlyLock()}>
                             {t('groomingBoard.acceptance.confirmDecline')}
                           </button>
                           <button className="btn btn-sm btn-outline" disabled={busy === o.id}
@@ -151,7 +152,7 @@ const GroomingOrdersBoard: React.FC<Props> = ({ onNavigate }) => {
                       </div>
                     ) : (
                       <div className="action-required-actions">
-                        <button className="btn btn-sm btn-success" disabled={busy === o.id} onClick={() => accept(o.id)}>
+                        <button className="btn btn-sm btn-success" disabled={busy === o.id} onClick={() => accept(o.id)} {...viewOnlyLock()}>
                           ✓ {t('groomingBoard.acceptance.accept')}
                         </button>
                         <button className="btn btn-sm btn-danger" disabled={busy === o.id}

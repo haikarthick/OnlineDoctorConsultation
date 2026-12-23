@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { useViewOnly } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import { vetHospitalApi } from '../../services/api/vetHospitalApi'
 import { useAuth } from '../../context/AuthContext'
@@ -10,6 +11,7 @@ import { userMessage } from '../../utils/userMessage'
  */
 const MyClinicsSection: React.FC = () => {
   const { t } = useTranslation()
+  const lock = useViewOnly()
   const { user } = useAuth()
   const [clinics, setClinics] = useState<any[]>([])
   const [msg, setMsg] = useState<{ text: string; error: boolean } | null>(null)
@@ -39,7 +41,7 @@ const MyClinicsSection: React.FC = () => {
       {mine.map(c => (
         <div key={c.id} className="settings-row">
           <span><strong>{c.name}</strong></span>
-          <button type="button" className="btn-secondary" onClick={() => leave(c)}>{t('vetHospitalManage.team.leave')}</button>
+          <button type="button" className="btn-secondary" onClick={() => leave(c)} {...lock}>{t('vetHospitalManage.team.leave')}</button>
         </div>
       ))}
     </section>

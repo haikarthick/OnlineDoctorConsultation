@@ -30,6 +30,8 @@ class AccountStatusService {
   async archive(userId: string, reason: string, byAdminId: string | null): Promise<any> {
     const why = String(reason || '').trim();
     if (!why) throw new ValidationError('A reason is required to close an account.', undefined, 'ADM_REASON');
+    // An admin's reason is kept in the person's history: a word or two at least, never "ok" (design section 8 case 12).
+    if (byAdminId && why.length < 5) throw new ValidationError('Write a reason of at least 5 characters. It is kept in the person\'s history.', undefined, 'ADM_REASON_SHORT');
     return database.transaction(async (client: any) => {
       const cur = await client.query(`SELECT id, role, account_status FROM users WHERE id = $1 FOR UPDATE`, [userId]);
       if (cur.rows.length === 0) throw new NotFoundError('User', userId, 'ADM_USER_NOT_FOUND');
@@ -70,6 +72,7 @@ class AccountStatusService {
   async restore(userId: string, reason: string, byAdminId: string): Promise<any> {
     const why = String(reason || '').trim();
     if (!why) throw new ValidationError('A reason is required to open an account again.', undefined, 'ADM_REASON');
+    if (why.length < 5) throw new ValidationError('Write a reason of at least 5 characters. It is kept in the person\'s history.', undefined, 'ADM_REASON_SHORT');
     return database.transaction(async (client: any) => {
       const cur = await client.query(`SELECT id, account_status, archived_prev_status FROM users WHERE id = $1 FOR UPDATE`, [userId]);
       if (cur.rows.length === 0) throw new NotFoundError('User', userId, 'ADM_USER_NOT_FOUND');

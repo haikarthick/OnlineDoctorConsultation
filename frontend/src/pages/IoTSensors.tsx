@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { viewOnlyLock } from '../hooks/useViewOnly'
 import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, chosen, isBlank, type FormSchema, type Rule } from '../forms'
 import apiService from '../services/api'
 import './ModulePage.css'
@@ -411,7 +412,7 @@ const IoTSensorPage: React.FC = () => {
                   </div>
                   {isRecordDevice(formData.sensorType) && <p className="fd-hint">{t(formData.sensorType === 'pond_thermometer' ? 'devices.pondHint' : 'devices.recordsHint')}</p>}
                   <FormErrorSummary form={sensorChecks} />
-                  <button type="submit" className="btn-primary">{t('iotSensors.registerSensor')}</button>
+                  <button type="submit" className="btn-primary" {...viewOnlyLock()}>{t('iotSensors.registerSensor')}</button>
                 </form>
                 </div>
               )}
@@ -434,7 +435,7 @@ const IoTSensorPage: React.FC = () => {
                     <div className="form-group"><label>{t('iotSensors.unit')}</label><input value={readingForm.unit} onChange={e => setReadingForm({ ...readingForm, unit: e.target.value })} /></div>
                   </div>
                   <FormErrorSummary form={readingChecks} />
-                  <button type="submit" className="btn-primary">{t('iotSensors.recordReading')}</button>
+                  <button type="submit" className="btn-primary" {...viewOnlyLock()}>{t('iotSensors.recordReading')}</button>
                 </form>
               )}
 

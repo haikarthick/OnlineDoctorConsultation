@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { userMessage } from '../../utils/userMessage'
@@ -72,7 +73,7 @@ const VetPublicPageSettings: React.FC = () => {
         <input id="pps-districts" className="module-input" value={districts} maxLength={600} onChange={e => setDistricts(e.target.value)} />
         <p className="pps-help">{t('publicPages.settings.districtsHint')}</p>
         <button type="button" className="module-btn primary" disabled={busy}
-          onClick={() => save({ districts: districts.split(',').map(d => d.trim()).filter(Boolean) })}>{t('publicPages.settings.save')}</button>
+          onClick={() => save({ districts: districts.split(',').map(d => d.trim()).filter(Boolean) })} {...viewOnlyLock()}>{t('publicPages.settings.save')}</button>
       </div>
       {note && <p className={`pps-note${note.kind === 'error' ? ' is-error' : ''}`} role={note.kind === 'error' ? 'alert' : 'status'}>{note.text}</p>}
     </section>

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import { BottomSheet } from './BottomSheet'
 import { userMessage } from '../../utils/userMessage'
@@ -88,7 +89,7 @@ export const ConfirmDeleteSheet: React.FC<ConfirmDeleteSheetProps> = ({ open, na
         {error && <div className="record-sheet-error" role="alert">{error}</div>}
         <div className="record-sheet-buttons">
           <button type="button" className="btn-secondary" onClick={onClose} disabled={busy}>{t('recordActions.keep')}</button>
-          <button type="button" className="btn-danger" onClick={confirm} disabled={busy}>
+          <button type="button" className="btn-danger" onClick={confirm} disabled={busy} {...viewOnlyLock()}>
             {busy ? t('recordActions.deleting') : t('recordActions.confirmDelete')}
           </button>
         </div>
@@ -178,7 +179,7 @@ export const EditFieldsSheet: React.FC<EditFieldsSheetProps> = ({ open, title, f
         {error && <div className="record-sheet-error" role="alert">{error}</div>}
         <div className="record-sheet-buttons">
           <button type="button" className="btn-secondary" onClick={onClose} disabled={busy}>{t('recordActions.cancel')}</button>
-          <button type="submit" className="btn-primary" disabled={busy}>{busy ? t('recordActions.saving') : t('recordActions.save')}</button>
+          <button type="submit" className="btn-primary" disabled={busy} {...viewOnlyLock()}>{busy ? t('recordActions.saving') : t('recordActions.save')}</button>
         </div>
       </form>
     </BottomSheet>

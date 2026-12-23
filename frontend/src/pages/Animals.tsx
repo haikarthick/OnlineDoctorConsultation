@@ -1,4 +1,5 @@
 ﻿import ClinicVisitNotice from '../components/animals/ClinicVisitNotice'
+import { useViewOnly } from '../hooks/useViewOnly'
 import MergeSuggestions from '../components/animals/MergeSuggestions'
 import { tagDigits } from '../utils/animalTag'
 import { escapeHtml as esc } from '../utils/escapeHtml'
@@ -30,6 +31,7 @@ import type { ImportProblem } from '../components/animals/BulkImportModal'
 import { appLocale } from '../utils/appLocale'
 const Animals: React.FC = () => {
   const { t } = useTranslation()
+  const lock = useViewOnly()
   const { breedsForSpecies, breedLabel, classTermsForSpecies, findClassTerm, speciesIcon, earTagSpecies, speciesLabel, resolveLabel } = useMasterData()
   const speciesCategories = useSpeciesCategories()
 
@@ -365,18 +367,18 @@ const Animals: React.FC = () => {
               <button className="btn-small si-0a803082" onClick={downloadTemplate}>
                 ⬇️ {t('animals.downloadTemplate')}
               </button>
-              <button className="btn-small si-0a803082" onClick={() => { setShowBulkImport(true); setImportPreview([]); setImportResults(null); setImportError(''); setImportEnterpriseId(enterpriseFilter) }}>
+              <button className="btn-small si-0a803082" onClick={() => { setShowBulkImport(true); setImportPreview([]); setImportResults(null); setImportError(''); setImportEnterpriseId(enterpriseFilter) }} {...lock}>
                 📥 {t('animals.importCSV')}
               </button>
             </>
           )}
           {(isPetOwner || isFarmer || (isVet && vetView === 'my-pets')) && (
-            <button className="btn-small si-0a803082" onClick={() => setReceiveOpen(true)}>
+            <button className="btn-small si-0a803082" onClick={() => setReceiveOpen(true)} {...lock}>
               🤝 {t('animals.handover.receiveOpen')}
             </button>
           )}
           {canManageAnimals && (
-            <button className="btn-primary" onClick={() => { resetForm(); setShowForm(!showForm) }}>
+            <button className="btn-primary" onClick={() => { resetForm(); setShowForm(!showForm) }} {...lock}>
               {showForm ? t('animals.actions.cancel') : t('animals.registerAnimal')}
             </button>
           )}
@@ -472,7 +474,7 @@ const Animals: React.FC = () => {
             <h3 className="si-e34d1325">{searchTerm || speciesFilter ? t('animals.emptySearch') : t('animals.emptyAnimals')}</h3>
             <p className="si-50edd4e9">{canManageAnimals ? t('animals.petOwnerCTA') : t('animals.adminCTA')}</p>
             {canManageAnimals && !showForm && (
-              <button className="btn-primary si-b0aee75b" onClick={() => { resetForm(); setShowForm(true) }}>{t('animals.registerAnimal')}</button>
+              <button className="btn-primary si-b0aee75b" onClick={() => { resetForm(); setShowForm(true) }} {...lock}>{t('animals.registerAnimal')}</button>
             )}
           </div>
         ) : (

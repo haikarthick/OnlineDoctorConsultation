@@ -197,7 +197,26 @@ router.post('/auth/account/close', authMiddleware, asyncHandler(async (req: Requ
   res.json({ success: true, data: { closed: true } });
 }));
 router.get('/auth/account/export', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
-  res.json({ success: true, data: await AccountClosureService.exportOwn((req as AuthRequest).userId!) });
+  // Streamed section by section (design 4): the first section is read before anything is sent, so a failure there
+  // still reaches the person as a normal plain-words error; a later failure ends the file and is logged.
+  const sections = AccountClosureService.exportSections((req as AuthRequest).userId!);
+  let next = await sections.next();
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.write('{"success":true,"data":{');
+  let first = true;
+  try {
+    while (!next.done) {
+      const [key, value] = next.value;
+      res.write(`${first ? '' : ','}${JSON.stringify(key)}:${JSON.stringify(value ?? null)}`);
+      first = false;
+      next = await sections.next();
+    }
+    res.end('}}');
+  } catch (err: any) {
+    logger.error('Account export stopped part way', { userId: (req as AuthRequest).userId, error: err?.message });
+    res.destroy(err);
+  }
 }));
 
 router.put('/auth/profile', authMiddleware, asyncHandler(async (req: Request, res: Response) => {

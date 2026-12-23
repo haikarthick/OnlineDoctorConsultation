@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { useSaveAction } from '../../hooks/useSaveAction'
@@ -149,7 +150,7 @@ export const TodayTab: React.FC<Props> = ({ data, onChanged }) => {
                   {e.amountG !== null ? `${e.amountG} g` : ''}{e.kcal !== null ? ` · ${formatKcal(e.kcal, i18n.language)} kcal` : ''}{e.recordedByName ? ` · ${e.recordedByName}` : ''}
                 </span>
                 {data.permissions.canWrite && (
-                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => { void remove(e.id) }} aria-label={t('nutrition.today.deleteEntry', { food: e.label })}>✕</button>
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => { void remove(e.id) }} aria-label={t('nutrition.today.deleteEntry', { food: e.label })} {...viewOnlyLock()}>✕</button>
                 )}
               </li>
             ))}

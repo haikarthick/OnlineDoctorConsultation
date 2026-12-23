@@ -8,6 +8,8 @@ export interface AccessInfo {
   expiresAt: string
   adminFirstName: string
   person: { id: string; firstName: string; lastName: string; role: string; language?: string | null }
+  /** Set when the server says the session is over (ended elsewhere or timed out) while this tab is still open. */
+  endedAt?: string
 }
 
 const TOKEN = 'accessToken'
@@ -72,6 +74,23 @@ export function takeHandoff(): boolean {
     sessionStorage.setItem(INFO, JSON.stringify(info))
     return true
   } catch { return false }
+}
+
+/** Sent when the server says this tab's access session is over; the banner says so and the screen stays as it is. */
+export const ACCESS_ENDED = 'access-ended'
+
+/**
+ * The session ended on the server (End now in another tab, the 30 minutes ran out, the person was archived). The tab stays on the
+ * screen it was on, with whatever was typed still there, and the banner says the session has ended; the admin leaves with
+ * "Back to admin" when ready. Remembered in this tab, so a reload still says so instead of opening the account again.
+ */
+export function markEnded(): void {
+  const info = accessInfo()
+  if (!info) return
+  if (!info.endedAt) {
+    try { sessionStorage.setItem(INFO, JSON.stringify({ ...info, endedAt: new Date().toISOString() })) } catch { /* the banner event still says it */ }
+  }
+  window.dispatchEvent(new CustomEvent(ACCESS_ENDED))
 }
 
 /** Sent when the server refuses something in an access tab; the banner says why (the admin's words, English). */

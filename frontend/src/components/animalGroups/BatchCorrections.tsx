@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { NumberStepper, parseStepperValue } from '../mobile/NumberStepper'
@@ -106,7 +107,7 @@ export function BatchCorrections({ groupId, enterpriseId, species, breed, cycleI
           {error && <div className="ot-error" role="alert">{error}</div>}
           <div className="ot-actions">
             <button type="button" className="module-btn" onClick={() => setMode('none')}>{t('common.cancel')}</button>
-            <button type="button" className="module-btn primary" disabled={busy} onClick={saveCorrection}>{t('batchCorrections.saveCorrection')}</button>
+            <button type="button" className="module-btn primary" disabled={busy} onClick={saveCorrection} {...viewOnlyLock()}>{t('batchCorrections.saveCorrection')}</button>
           </div>
         </div>
       )}

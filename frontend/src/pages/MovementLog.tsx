@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { viewOnlyLock } from '../hooks/useViewOnly'
 import apiService from '../services/api'
 import './ModulePage.css'
 import { Enterprise, MovementRecord } from '../types'
@@ -261,10 +262,10 @@ const MovementLog: React.FC = () => {
                 </dl>
                 {canApprove && status === 'pending' && (
                   <div className="movement-card-actions">
-                    <button className="btn btn-sm btn-primary" disabled={!!approvingId} onClick={() => handleApprove(mov.id, 'approve')}>
+                    <button className="btn btn-sm btn-primary" disabled={!!approvingId} onClick={() => handleApprove(mov.id, 'approve')} {...viewOnlyLock()}>
                       {approvingId === `${mov.id}-approve` ? '⏳' : '✓'} {t('movements.approve')}
                     </button>
-                    <button className="btn btn-sm btn-danger" disabled={!!approvingId} onClick={() => handleApprove(mov.id, 'reject')}>
+                    <button className="btn btn-sm btn-danger" disabled={!!approvingId} onClick={() => handleApprove(mov.id, 'reject')} {...viewOnlyLock()}>
                       {approvingId === `${mov.id}-reject` ? '⏳' : '✗'} {t('movements.reject')}
                     </button>
                   </div>

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { useSettings } from '../../context/SettingsContext'
@@ -116,7 +117,7 @@ const GroomingOrderDetail: React.FC<Props> = ({ onNavigate, id }) => {
               </div>
               {!isProvider && !['resolved', 'dismissed'].includes(e.status) && (
                 <div className="order-row-actions">
-                  <button className="btn btn-sm btn-primary" onClick={() => bookVetConsult(e.id)}>🩺 {t('groomingEsc.bookConsult')}</button>
+                  <button className="btn btn-sm btn-primary" onClick={() => bookVetConsult(e.id)} {...viewOnlyLock()}>🩺 {t('groomingEsc.bookConsult')}</button>
                   <button className="btn btn-sm btn-outline" disabled={busy} onClick={() => resolveEsc(e.id, 'resolved')}>{t('groomingEsc.markResolved')}</button>
                 </div>
               )}
@@ -221,7 +222,7 @@ const GroomingOrderDetail: React.FC<Props> = ({ onNavigate, id }) => {
             </div>
             <div className="module-form-group"><label className="module-label">{t('groomingDetail.scentNotes')}</label>
               <textarea className="module-input" rows={2} value={intake.scentNotes || ''} onChange={e => setIntake({ ...intake, scentNotes: e.target.value })} /></div>
-            <button className="module-btn primary" disabled={busy} onClick={saveIntake}>{t('groomingDetail.saveIntake')}</button>
+            <button className="module-btn primary" disabled={busy} onClick={saveIntake} {...viewOnlyLock()}>{t('groomingDetail.saveIntake')}</button>
           </>
         ) : order.intake ? (
           <div>
@@ -247,7 +248,7 @@ const GroomingOrderDetail: React.FC<Props> = ({ onNavigate, id }) => {
               <textarea className="module-input" rows={2} value={report.aftercareNotes || ''} onChange={e => setReport({ ...report, aftercareNotes: e.target.value })} /></div>
             <div className="module-form-group"><label className="module-label">{t('groomingDetail.productsUsed')}</label>
               <input className="module-input" value={report.productsUsed || ''} onChange={e => setReport({ ...report, productsUsed: e.target.value })} /></div>
-            <button className="module-btn primary" disabled={busy} onClick={submitReport}>✅ {t('groomingDetail.completeWithReport')}</button>
+            <button className="module-btn primary" disabled={busy} onClick={submitReport} {...viewOnlyLock()}>✅ {t('groomingDetail.completeWithReport')}</button>
           </>
         ) : order.reportCard ? (
           <div>

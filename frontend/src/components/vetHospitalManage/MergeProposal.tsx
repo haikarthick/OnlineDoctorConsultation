@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import type { TFunction } from 'i18next'
 import apiService from '../../services/api'
 import { userMessage } from '../../utils/userMessage'
@@ -55,7 +56,7 @@ export default function MergeProposal({ hospitalId, animalId, t }: { hospitalId:
         <input id="merge-reason" className="form-input" maxLength={300} value={reason} onChange={e => setReason(e.target.value)} />
       </div>
       {message && <p role="alert" className="module-hint">{message}</p>}
-      <button type="button" className="btn btn-primary" aria-busy={busy} onClick={send}>{t('vetHospitalManage.past.merge.send')}</button>
+      <button type="button" className="btn btn-primary" aria-busy={busy} onClick={send} {...viewOnlyLock()}>{t('vetHospitalManage.past.merge.send')}</button>
       <button type="button" className="btn btn-secondary" onClick={() => { setOpen(false); setMessage('') }}>{t('vetHospitalManage.past.merge.cancel')}</button>
     </div>
   )

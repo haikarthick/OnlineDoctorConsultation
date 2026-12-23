@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { formatEarTag } from '../../utils/animalTag'
 import apiService from '../../services/api'
 import type { TFunction } from 'i18next'
@@ -45,7 +46,7 @@ export default function DeskFindAnimal({ hospitalId, t, onCheckedIn }: { hospita
           {m.avatarUrl && <img src={m.avatarUrl} alt="" width={64} height={64} />}
           <strong>{m.name}</strong> · {[speciesLabel(m.species, t), calculateAge(t, m.dateOfBirth), m.color, m.earTagId && formatEarTag(m.earTagId), m.uniqueId].filter(Boolean).join(' · ')}
           <p className="module-hint">{[t('hospitalWorkflow.desk.owner', { name: m.ownerFirstName }), m.ownerVillage].filter(Boolean).join(' · ')}</p>
-          <button type="button" className="btn btn-primary" aria-busy={busy} onClick={() => checkIn(m.ticket)}>{t('hospitalWorkflow.desk.checkIn')}</button>
+          <button type="button" className="btn btn-primary" aria-busy={busy} onClick={() => checkIn(m.ticket)} {...viewOnlyLock()}>{t('hospitalWorkflow.desk.checkIn')}</button>
         </div>
       ))}
     </div>

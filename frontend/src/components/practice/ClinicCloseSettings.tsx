@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { userMessage } from '../../utils/userMessage'
@@ -68,7 +69,7 @@ const ClinicCloseSettings: React.FC<Props> = ({ hospitalId, closedAt, closedReas
               <FormErrorSummary form={form} />
               <div className="pl-actions">
                 <button type="button" className="module-btn" onClick={() => setOpen(false)}>{t('clinicDesk.close.cancel')}</button>
-                <button type="submit" className="module-btn danger" disabled={busy}>{busy ? t('clinicDesk.close.closing') : t('clinicDesk.close.submit')}</button>
+                <button type="submit" className="module-btn danger" disabled={busy} {...viewOnlyLock()}>{busy ? t('clinicDesk.close.closing') : t('clinicDesk.close.submit')}</button>
               </div>
             </form>
           )}

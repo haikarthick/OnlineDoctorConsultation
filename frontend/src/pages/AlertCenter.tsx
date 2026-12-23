@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { viewOnlyLock } from '../hooks/useViewOnly'
 import apiService from '../services/api'
 import './ModulePage.css'
 import { Enterprise, AlertRule, AlertEvent } from '../types'
@@ -182,7 +183,7 @@ const AlertCenter: React.FC = () => {
             </button>
             <button className={`tab-btn ${tab === 'rules' ? 'active' : ''}`} onClick={() => setTab('rules')}>{t('alertCenter.tabs.rules')} ({rules.length})</button>
             <button className="btn btn-primary" onClick={handleRunChecks}>{t('alertCenter.runChecks')}</button>
-            {tab === 'events' && events.length > 0 && <button className="btn btn-secondary" onClick={handleMarkAllRead}>{t('alertCenter.markAllRead')}</button>}
+            {tab === 'events' && events.length > 0 && <button className="btn btn-secondary" onClick={handleMarkAllRead} {...viewOnlyLock()}>{t('alertCenter.markAllRead')}</button>}
             {tab === 'rules' && <button className="btn btn-primary" onClick={() => { setShowRuleForm(!showRuleForm); setEditingRuleId(null) }}>{t('alertCenter.newRule')}</button>}
           </div>
 
@@ -214,7 +215,7 @@ const AlertCenter: React.FC = () => {
               </FormField>
               <FormErrorSummary form={ruleChecks} />
               <div className="form-actions">
-                <button type="submit" className="btn btn-primary">{editingRuleId ? t('alertCenter.ruleModal.updateBtn') : t('alertCenter.ruleModal.createBtn')}</button>
+                <button type="submit" className="btn btn-primary" {...viewOnlyLock()}>{editingRuleId ? t('alertCenter.ruleModal.updateBtn') : t('alertCenter.ruleModal.createBtn')}</button>
                 <button type="button" className="btn btn-secondary" onClick={() => { setShowRuleForm(false); setEditingRuleId(null) }}>{t('common.cancel')}</button>
               </div>
             </form>
@@ -240,7 +241,7 @@ const AlertCenter: React.FC = () => {
                         {ev.acknowledgedByName && <span>{t('alertCenter.events.acknowledgedBy')} {ev.acknowledgedByName}</span>}
                       </div>
                       <div className="alert-event-actions">
-                        {!ev.isRead && <button className="btn btn-sm" onClick={() => handleMarkRead(ev.id)}>{t('alertCenter.events.markRead')}</button>}
+                        {!ev.isRead && <button className="btn btn-sm" onClick={() => handleMarkRead(ev.id)} {...viewOnlyLock()}>{t('alertCenter.events.markRead')}</button>}
                         {!ev.acknowledgedBy && <button className="btn btn-sm btn-secondary" onClick={() => handleAcknowledge(ev.id)}>{t('alertCenter.events.acknowledge')}</button>}
                       </div>
                     </div>
@@ -267,7 +268,7 @@ const AlertCenter: React.FC = () => {
                         </td>
                         <td>
                           <button className="btn btn-sm" onClick={() => startEditRule(r)}>{t('common.edit')}</button>
-                          <button className="btn btn-sm btn-danger" onClick={() => handleDeleteRule(r.id)}>{t('alertCenter.rules.del')}</button>
+                          <button className="btn btn-sm btn-danger" onClick={() => handleDeleteRule(r.id)} {...viewOnlyLock()}>{t('alertCenter.rules.del')}</button>
                         </td>
                       </tr>
                     ))}

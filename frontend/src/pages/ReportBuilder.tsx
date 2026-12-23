@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { viewOnlyLock } from '../hooks/useViewOnly'
 import apiService from '../services/api'
 import './ModulePage.css'
 import { Enterprise, ReportTemplate, GeneratedReport } from '../types'
@@ -228,7 +229,7 @@ const ReportBuilderPage: React.FC = () => {
                   </FormField>
                 </div>
                 <FormErrorSummary form={genChecks} />
-                <button type="submit" className="btn-primary" disabled={generating}>
+                <button type="submit" className="btn-primary" disabled={generating} {...viewOnlyLock()}>
                   {generating ? `⏳ ${t('reportBuilder.generating')}` : `🚀 ${t('reportBuilder.tabs.generate')}`}
                 </button>
               </form>
@@ -249,7 +250,7 @@ const ReportBuilderPage: React.FC = () => {
                       <td>{(r.generatedAt || (r as any).generated_at) ? new Date(r.generatedAt || (r as any).generated_at).toLocaleString(appLocale()) : '-'}</td>
                       <td>
                         <button className="btn-sm" onClick={() => handleViewReport(r.id)}>{t('common.view')}</button>
-                        <button className="btn-sm btn-danger si-fd5a3e17" onClick={() => handleDeleteReport(r.id)}>{t('common.delete')}</button>
+                        <button className="btn-sm btn-danger si-fd5a3e17" onClick={() => handleDeleteReport(r.id)} {...viewOnlyLock()}>{t('common.delete')}</button>
                       </td>
                     </tr>
                   ))}
@@ -302,7 +303,7 @@ const ReportBuilderPage: React.FC = () => {
                     <div className="form-group full-width"><label>{t('common.description')}</label><textarea value={templateForm.description} onChange={e => setTemplateForm({ ...templateForm, description: e.target.value })} /></div>
                   </div>
                   <FormErrorSummary form={tplChecks} />
-                  <button type="submit" className="btn-primary">{t('reportBuilder.createTemplate')}</button>
+                  <button type="submit" className="btn-primary" {...viewOnlyLock()}>{t('reportBuilder.createTemplate')}</button>
                 </form>
               )}
 

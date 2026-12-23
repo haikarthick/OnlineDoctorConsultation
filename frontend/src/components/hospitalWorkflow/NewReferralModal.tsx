@@ -1,4 +1,5 @@
 import type { Dispatch, SetStateAction } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import type { TFunction } from 'i18next'
 import AnimalSearchPicker from '../AnimalSearchPicker'
 import VetSearchPicker from '../VetSearchPicker'
@@ -130,7 +131,7 @@ export default function NewReferralModal({
               onClick={handleCreateReferral}
               disabled={!selectedToVet || !referralForm.reason.trim() || referralSubmitting}
               className="hw-referral-submit-btn"
-            >
+             {...viewOnlyLock()}>
               {referralSubmitting ? '⏳ Creating...' : t('hospitalWorkflow.createReferral')}
             </button>
           </div>

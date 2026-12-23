@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { viewOnlyLock } from '../hooks/useViewOnly'
 import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, chosen, positiveNumber, notBefore, numberBetween, type FormSchema } from '../forms'
 import apiService from '../services/api'
 import './ModulePage.css'
@@ -291,7 +292,7 @@ const SupplyChainPage: React.FC = () => {
                   <BatchSourcePicker enterpriseId={selectedEnterpriseId} productType={formData.productType} value={source} onChange={setSource} />
                   <FormErrorSummary form={batchChecks} />
                   {error && <div className="alert alert-error" role="alert">{error}</div>}
-                  <button type="submit" className="btn-primary">{t('supplyChain.createBatch')}</button>
+                  <button type="submit" className="btn-primary" {...viewOnlyLock()}>{t('supplyChain.createBatch')}</button>
                 </form>
                 </div>
               )}
@@ -361,7 +362,7 @@ const SupplyChainPage: React.FC = () => {
                     <div className="form-group full-width"><label>{t('common.description')}</label><textarea value={eventForm.description} onChange={e => setEventForm({ ...eventForm, description: e.target.value })} /></div>
                   </div>
                   <FormErrorSummary form={eventChecks} />
-                  <button type="submit" className="btn-primary">{t('supplyChain.logEvent')}</button>
+                  <button type="submit" className="btn-primary" {...viewOnlyLock()}>{t('supplyChain.logEvent')}</button>
                 </form>
               )}
 

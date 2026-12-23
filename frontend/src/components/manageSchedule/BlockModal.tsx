@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, isBlank, type FormSchema, type Rule } from '../../forms'
 import { DAYS, DAY_LABELS } from './manageScheduleShared'
@@ -85,7 +86,7 @@ const BlockModal: React.FC<BlockModalProps> = ({
             <FormErrorSummary form={form} />
             <div className="si-2afd2545">
               <button type="button" className="btn btn-outline" onClick={onClose}>{t('manageSchedule.cancel')}</button>
-              <button type="submit" className="btn btn-primary" disabled={submitting}>{submitting ? t('manageSchedule.saving') : t('manageSchedule.createBlock')}</button>
+              <button type="submit" className="btn btn-primary" disabled={submitting} {...viewOnlyLock()}>{submitting ? t('manageSchedule.saving') : t('manageSchedule.createBlock')}</button>
             </div>
           </form>
         </div>

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { viewOnlyLock } from '../hooks/useViewOnly'
 import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, notBefore, type FormSchema } from '../forms'
 import apiService from '../services/api'
 import './ModulePage.css'
@@ -202,7 +203,7 @@ const ComplianceDocs: React.FC = () => {
               </div>
               <FormErrorSummary form={checks} />
               <div className="form-actions">
-                <button type="submit" className="btn btn-primary">{editingId ? t('complianceDocs.modal.updateBtn') : t('complianceDocs.modal.addBtn')}</button>
+                <button type="submit" className="btn btn-primary" {...viewOnlyLock()}>{editingId ? t('complianceDocs.modal.updateBtn') : t('complianceDocs.modal.addBtn')}</button>
                 <button type="button" className="btn btn-secondary" onClick={() => { setShowForm(false); setEditingId(null) }}>{t('complianceDocs.modal.cancelBtn')}</button>
               </div>
             </form>
@@ -231,7 +232,7 @@ const ComplianceDocs: React.FC = () => {
                           <td>
                             <button className="btn btn-sm" onClick={() => startEdit(d)}>{t('complianceDocs.table.edit')}</button>
                             {!d.verifiedAt && <button className="btn btn-sm btn-success" onClick={() => handleVerify(d.id)}>{t('complianceDocs.table.verify')}</button>}
-                            <button className="btn btn-sm btn-danger" onClick={() => handleDelete(d.id)}>{t('complianceDocs.table.del')}</button>
+                            <button className="btn btn-sm btn-danger" onClick={() => handleDelete(d.id)} {...viewOnlyLock()}>{t('complianceDocs.table.del')}</button>
                           </td>
                         </tr>
                       )

@@ -72,25 +72,33 @@ class AccountClosureService {
     }
   }
 
-  /** "Download my data": the person's own records as one JSON document. Never the password hash, tokens or other people's messages. */
-  async exportOwn(userId: string): Promise<Record<string, unknown>> {
+  /**
+   * "Download my data": the person's own records, one section at a time, so the route can stream the file and never
+   * holds the whole of a big account in memory (design 4: streamed, never stored). Never the password hash, tokens or
+   * other people's messages.
+   */
+  async *exportSections(userId: string): AsyncGenerator<[string, unknown]> {
     const one = async (sql: string, params: unknown[] = [userId]) => (await database.query(sql, params)).rows;
-    const profile = (await one(`SELECT id, email, first_name, last_name, phone, role, village, language, created_at FROM users WHERE id = $1`))[0];
+    yield ['exportedAt', new Date().toISOString()];
+    yield ['profile', (await one(`SELECT id, email, first_name, last_name, phone, role, village, language, created_at FROM users WHERE id = $1`))[0]];
     const animals = await one(`SELECT * FROM animals WHERE owner_id = $1`);
     const ids = animals.map((a: any) => a.id);
+    yield ['animals', animals];
     const byAnimal = async (table: string) => (ids.length ? one(`SELECT * FROM ${table} WHERE animal_id = ANY($1::uuid[])`, [ids]) : []);
-    return {
-      exportedAt: new Date().toISOString(),
-      profile,
-      animals,
-      medicalRecords: await byAnimal('medical_records'),
-      vaccinations: await byAnimal('vaccination_records'),
-      prescriptions: await one(`SELECT * FROM prescriptions WHERE pet_owner_id = $1`),
-      bookings: await one(`SELECT * FROM bookings WHERE pet_owner_id = $1`),
-      consultations: await one(`SELECT * FROM consultations WHERE user_id = $1`),
-      payments: await one(`SELECT * FROM payments WHERE user_id = $1 OR payer_id = $1 OR payee_id = $1`),
-      notifications: await one(`SELECT title, message, created_at FROM notifications WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1000`),
-    };
+    yield ['medicalRecords', await byAnimal('medical_records')];
+    yield ['vaccinations', await byAnimal('vaccination_records')];
+    yield ['prescriptions', await one(`SELECT * FROM prescriptions WHERE pet_owner_id = $1`)];
+    yield ['bookings', await one(`SELECT * FROM bookings WHERE pet_owner_id = $1`)];
+    yield ['consultations', await one(`SELECT * FROM consultations WHERE user_id = $1`)];
+    yield ['payments', await one(`SELECT * FROM payments WHERE user_id = $1 OR payer_id = $1 OR payee_id = $1`)];
+    yield ['notifications', await one(`SELECT title, message, created_at FROM notifications WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1000`)];
+  }
+
+  /** The same export gathered into one object (tests and small callers). */
+  async exportOwn(userId: string): Promise<Record<string, unknown>> {
+    const out: Record<string, unknown> = {};
+    for await (const [k, v] of this.exportSections(userId)) out[k] = v;
+    return out;
   }
 }
 

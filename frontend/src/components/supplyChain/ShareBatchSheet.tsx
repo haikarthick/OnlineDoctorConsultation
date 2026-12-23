@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
@@ -86,7 +87,7 @@ export const ShareBatchSheet: React.FC<{ batchId: string | null; onClose: () => 
                 <div className="record-sheet-actions">
                   {qr && <a className="btn btn-secondary" href={qr} download={`${share.preview.batchNumber}.png`}>{t('supplyChain.share.saveQr')}</a>}
                   {qr && <button type="button" className="btn btn-secondary" onClick={() => window.print()}>🖨️ {t('supplyChain.share.printQr')}</button>}
-                  <button type="button" className="btn btn-primary" onClick={() => { void send() }}>{t('supplyChain.share.sendLink')}</button>
+                  <button type="button" className="btn btn-primary" onClick={() => { void send() }} {...viewOnlyLock()}>{t('supplyChain.share.sendLink')}</button>
                 </div>
                 {/* Only this label is printed (batchShare.css). */}
                 {qr && createPortal(
@@ -116,10 +117,10 @@ export const ShareBatchSheet: React.FC<{ batchId: string | null; onClose: () => 
             <div className="record-sheet-actions">
               <button type="button" className="btn btn-secondary" onClick={onClose}>{t('common.close')}</button>
               {share.mayPublish && share.published && (
-                <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => { void act(() => apiService.stopBatchShare(batchId!)) }}>{t('supplyChain.share.stop')}</button>
+                <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => { void act(() => apiService.stopBatchShare(batchId!)) }} {...viewOnlyLock()}>{t('supplyChain.share.stop')}</button>
               )}
               {share.mayPublish && !share.published && !share.blocked && (
-                <button type="button" className="btn btn-primary" disabled={busy} onClick={() => { if (!placeForm.validate()) return; void act(() => apiService.publishBatchShare(batchId!, share.needsDistrict ? place : undefined)) }}>{t('supplyChain.share.publish')}</button>
+                <button type="button" className="btn btn-primary" disabled={busy} onClick={() => { if (!placeForm.validate()) return; void act(() => apiService.publishBatchShare(batchId!, share.needsDistrict ? place : undefined)) }} {...viewOnlyLock()}>{t('supplyChain.share.publish')}</button>
               )}
             </div>
           </>

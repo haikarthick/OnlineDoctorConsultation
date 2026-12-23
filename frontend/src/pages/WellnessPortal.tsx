@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { viewOnlyLock } from '../hooks/useViewOnly'
 import { useNavigate } from 'react-router-dom'
 import apiService from '../services/api'
 import './ModulePage.css'
@@ -243,7 +244,7 @@ const WellnessPortal: React.FC = () => {
                 <div><label className="module-label">{t('wellnessPortal.labelRiskFlags')}</label><input className="module-input" value={scorecardForm.riskFlags} onChange={e => setScorecardForm(f => ({ ...f, riskFlags: e.target.value }))} placeholder="e.g. Overdue vaccinations, Dental plaque" /></div>
               </div>
               <div className="si-085d7dba">
-                <button className="module-btn primary" onClick={createScorecard}>{t('wellnessPortal.createScorecardBtn')}</button>
+                <button className="module-btn primary" onClick={createScorecard} {...viewOnlyLock()}>{t('wellnessPortal.createScorecardBtn')}</button>
                 <button className="module-btn" onClick={() => setShowScorecardForm(false)}>{t('common.cancel')}</button>
               </div>
             </div>
@@ -319,7 +320,7 @@ const WellnessPortal: React.FC = () => {
                 </div>
               </div>
               <div className="si-085d7dba">
-                <button className="module-btn primary" onClick={createReminder}>{t('wellnessPortal.createReminderBtn')}</button>
+                <button className="module-btn primary" onClick={createReminder} {...viewOnlyLock()}>{t('wellnessPortal.createReminderBtn')}</button>
                 <button className="module-btn" onClick={() => setShowReminderForm(false)}>{t('common.cancel')}</button>
               </div>
             </div>

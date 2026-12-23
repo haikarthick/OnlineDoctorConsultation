@@ -4,6 +4,7 @@ import AdminService from '../services/AdminService';
 import AuditService from '../services/AuditService';
 import { ForbiddenError, ValidationError } from '../utils/errors';
 import database from '../utils/database';
+import AccountClosureService from '../services/AccountClosureService';
 import RefreshTokenService from '../services/RefreshTokenService';
 import AccountStatusService from '../services/AccountStatusService';
 import logger from '../utils/logger';
@@ -125,12 +126,21 @@ class AdminController {
   async archiveUser(req: Request, res: Response) {
     const authReq = this.assertAdmin(req);
     if (req.params.id === authReq.userId) throw new ValidationError('You cannot close your own administrator account.', undefined, 'ADM_CANNOT_ARCHIVE_ADMIN');
+    // Design 2.6 / section 8 cases 9-11: an admin may close an account with things still open, but is shown what they are -
+    // the same list the person sees, read before the close, and what the close paused (clinics and farms with their people).
+    const open = await AccountClosureService.blockers(req.params.id);
     const user = await AccountStatusService.archive(req.params.id, req.body?.reason, authReq.userId!);
+    const clinics = (await database.query(
+      `SELECT h.name, (SELECT COUNT(*)::int FROM staff_positions s WHERE s.hospital_id = h.id AND s.paused_by_archive = true) AS "staffCount"
+         FROM vet_hospitals h WHERE h.owner_id = $1 AND h.paused_by_archive = true ORDER BY h.name`, [req.params.id])).rows;
+    const farms = (await database.query(
+      `SELECT e.name, (SELECT COUNT(*)::int FROM enterprise_members m WHERE m.enterprise_id = e.id AND m.paused_by_archive = true) AS "teamCount"
+         FROM enterprises e WHERE e.owner_id = $1 AND e.paused_by_archive = true ORDER BY e.name`, [req.params.id])).rows;
     await AdminService.createAuditLog({
       userId: authReq.userId!, action: 'ARCHIVE_USER', resource: 'users',
       resourceId: req.params.id, details: { reason: req.body?.reason }, ipAddress: req.ip,
     });
-    res.json({ success: true, data: user });
+    res.json({ success: true, data: { ...user, affects: { open, clinics, farms } } });
   }
 
   async restoreUser(req: Request, res: Response) {
