@@ -88,7 +88,8 @@ export const practiceRule = {
            ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = NOW()`, [key, v, r.label, adminId]);
       }
       await c.query(`INSERT INTO audit_logs (user_id, action, resource, entity_type, entity_id, details) VALUES ($1, 'practice_rules_changed', 'system_settings', 'user', $1, $2)`,
-        [adminId, JSON.stringify(Object.fromEntries(rows))]);
+        // in words, not option keys: the admin audit log shows these to a person (and a dotted key reads as an untranslated label)
+        [adminId, JSON.stringify({ changed: rows.map(([key, v]) => ({ setting: byKey.get(key)!.label, value: v })) })]);
     });
     cache = null;
     return this.adminView();

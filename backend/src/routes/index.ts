@@ -30,6 +30,7 @@ import animalMergeRoutes from './animal-merge.routes';
 import publicPagesRoutes from './public-pages.routes';
 import familyNumbersRoutes from './family-numbers.routes';
 import practiceLifecycleRoutes from './practice-lifecycle.routes';
+import privacyErasureRoutes from './privacy-erasure.routes';
 
 const router = Router();
 
@@ -64,5 +65,6 @@ router.use(animalMergeRoutes);
 router.use(publicPagesRoutes);
 router.use(familyNumbersRoutes);
 router.use(practiceLifecycleRoutes);
+router.use(privacyErasureRoutes);
 
 export default router;

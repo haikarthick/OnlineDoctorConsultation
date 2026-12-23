@@ -1030,6 +1030,18 @@
     "NOTIF_CLINIC_SALE_NEW_OWNER_TITLE": "{{clinic}} has a new owner",
     "NOTIF_CLINIC_SALE_NEW_OWNER_BODY": "{{clinic}} now belongs to Dr {{owner}}. Your place on the team and everything you wrote stay as they are.",
     "NOTIF_CLINIC_SALE_FAMILY_TITLE": "{{clinic}} has a new owner",
-    "NOTIF_CLINIC_SALE_FAMILY_BODY": "{{clinic}} now belongs to Dr {{owner}}. Your animals' records at the clinic stay with the clinic, and your own records do not change."
+    "NOTIF_CLINIC_SALE_FAMILY_BODY": "{{clinic}} now belongs to Dr {{owner}}. Your animals' records at the clinic stay with the clinic, and your own records do not change.",
+    "ADM_ERASE_CHECK": "Write who checked this request legally and a reference (a letter, ticket or file number). Both are kept in the record.",
+    "ADM_ERASE_TOO_EARLY": "This request waits until {{date}}, so the person can still withdraw it. Erase it on or after that day.",
+    "ADM_ERASE_BLOCKED": "Something involving another person or money is still open for this account. Settle it first; nothing was changed.",
+    "NOTIF_ERASURE_REQUESTED_TITLE": "Your erasure request is recorded",
+    "NOTIF_ERASURE_REQUESTED_BODY": "Your personal details will be erased on or after {{date}}. Until then you can sign in, download your data and withdraw the request from Settings, Close my account.",
+    "NOTIF_ERASURE_REFUSED_TITLE": "Your erasure request was not carried out",
+    "NOTIF_ERASURE_REFUSED_BODY": "The platform team did not erase your details: {{reason}} Your account is unchanged. Write to support if you have questions.",
+    "AU_ERASE_SELF_OFF": "Erasure is not asked for here at the moment. Write to support from the Help page and say which email you use; they handle it.",
+    "AU_ERASE_ROLE": "Erasure here is for pet owner and farmer accounts. A vet's or a clinic's records must keep who wrote them; write to support to talk it through.",
+    "AU_ERASE_OPEN": "You already asked for erasure. It is shown on this page, with the day it can happen; you can withdraw it there.",
+    "AU_ERASE_NONE": "No erasure request is waiting, so nothing was changed. Reload the page to see where it stands.",
+    "AU_ERASE_BLOCKED": "Something involving another person or money is still open. Close it first (the list above shows each one and where to clear it); nothing was changed."
   }
 }

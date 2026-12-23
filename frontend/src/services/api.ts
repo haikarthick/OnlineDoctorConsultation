@@ -33,6 +33,7 @@ import { clinicStockApi } from './api/modules/clinicStock'
 import { publicPagesApi } from './api/modules/publicPages'
 import { familyNumbersApi } from './api/modules/familyNumbers'
 import { practiceLifecycleApi } from './api/modules/practiceLifecycle'
+import { privacyApi } from './api/modules/privacy'
 import { farmInvitationsApi } from './api/modules/farmInvitations'
 import { groupSharingApi } from './api/modules/groupSharing'
 import { nutritionApi } from './api/modules/nutrition'
@@ -71,5 +72,6 @@ export const apiService = {
   ...publicPagesApi,
   ...familyNumbersApi,
   ...practiceLifecycleApi,
+  ...privacyApi,
 }
 export default apiService

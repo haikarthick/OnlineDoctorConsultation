@@ -9143,7 +9143,7 @@ async function http(method, url, body, token, extra) {
               const pup = (await http('POST', `${apiBase}/animals`, { name: `VpryEarn${stamp}`, species: 'Dog', gender: 'male' }, petOwner.token)).json?.data?.id;
               const bk = uuid(); const cp = uuid();
               sql(`INSERT INTO bookings (id, pet_owner_id, veterinarian_id, animal_id, hospital_id, scheduled_date, time_slot_start, time_slot_end, booking_type, status, created_at, updated_at)
-                   VALUES ('${bk}', '${petOwner.id}', '${ownerVet.id}', '${pup}', '${H}', CURRENT_DATE - 1, '10:00', '10:30', 'video_call', 'completed', NOW() - INTERVAL '1 day', NOW())`);
+                   VALUES ('${bk}', '${petOwner.id}', '${ownerVet.id}', '${pup}', '${H}', CURRENT_DATE - 3, '06:00', '06:30', 'video_call', 'completed', NOW() - INTERVAL '1 day', NOW())`);
               sql(`INSERT INTO payments (id, booking_id, user_id, payer_id, payee_id, amount, status, payment_source, commission_amount, paid_at)
                    VALUES ('${cp}', '${bk}', '${petOwner.id}', '${petOwner.id}', '${ownerVet.id}', 600, 'completed', 'consultation', 150, NOW())`);
               const rate = Number(rows(`SELECT rate_percent FROM ${S}.tax_codes WHERE sac_code = '998599'`)[0]?.rate_percent ?? 0);
@@ -11432,6 +11432,57 @@ async function http(method, url, body, token, extra) {
           const on = await http('PUT', `${apiBase}/admin/practice-rules`, { changes: { 'clinic.transfer.adminApproval': 'true' } }, admin.token);
           check(off.status === 200 && made2.status === 201 && acc2.status === 200 && acc2.json?.data?.waiting === false && ownerNow() === buyer2.id && on.status === 200,
             `VPR-118/246 approval off: rule ${off.status}; code ${made2.status}; accept ${brief(acc2)}; owner ${ownerNow() === buyer2.id ? 'second buyer' : ownerNow()}; rule back on ${on.status}`);
+        }
+
+        // VPR-238: legal erasure, for families of their own. Closing archives; erasing replaces the person's details and deletes no record.
+        journey('VPR-238 legal erasure: asked with a password, waits and can be withdrawn, the admin records the legal check, details replaced and records kept');
+        {
+          const fam = await signUp('erasefam', 'pet_owner');
+          const fam2 = await signUp('erasefamtwo', 'farmer');
+          const pet = uuid();
+          sql(`INSERT INTO animals (id, owner_id, name, species, gender) VALUES ('${pet}', '${fam.id}', 'ErasePet', 'Dog', 'male');
+               INSERT INTO hospital_patients (hospital_id, animal_id, source) VALUES ('${H}', '${pet}', 'walk_in');
+               INSERT INTO patient_data_consent (animal_id, owner_id, granted_to_user_id, consent_scope, is_active) VALUES ('${pet}', '${fam.id}', '${otherVet.id}', 'full_history', true);`);
+          const E = `${apiBase}/auth/account/erasure`;
+          const st = await http('GET', E, null, fam.token);
+          const vetSt = await http('GET', E, null, ownerVet.token);
+          const vetAsk = await http('POST', E, { password: 'Password1' }, ownerVet.token);
+          const badPw = await http('POST', E, { password: 'wrong-one' }, fam.token);
+          const ask = await http('POST', E, { password: 'Password1', reason: 'moving away' }, fam.token);
+          const days = (new Date(ask.json?.data?.dueAt).getTime() - Date.now()) / 86400000;
+          const again = await http('POST', E, { password: 'Password1' }, fam.token);
+          const back = await http('DELETE', E, null, fam.token);
+          const ask2 = await http('POST', E, { password: 'Password1' }, fam.token);
+          check(st.status === 200 && st.json?.data?.allowed === true && st.json?.data?.waitDays === 30 && st.json?.data?.request === null
+            && vetSt.json?.data?.allowed === false && codeOf(vetAsk) === 'AU_ERASE_ROLE' && codeOf(badPw) === 'AU_CLOSE_WRONG_PASSWORD'
+            && ask.status === 201 && days > 29 && days < 31 && codeOf(again) === 'AU_ERASE_OPEN' && back.status === 200 && ask2.status === 201
+            && [vetAsk, badPw, again].every((r) => !!msgOf(r)),
+            `VPR-238 asking: status ${brief(st)}; vet ${brief(vetSt)} / ${brief(vetAsk)}; wrong password ${brief(badPw)}; ask ${ask.status} in ${days.toFixed(1)} days; again ${brief(again)}; withdraw ${back.status}; ask again ${ask2.status}`);
+          const notAdmin = await http('GET', `${apiBase}/admin/erasure-requests`, null, fam.token);
+          const list = await http('GET', `${apiBase}/admin/erasure-requests`, null, admin.token);
+          const req = (list.json?.data?.requests || []).find((r) => r.userId === fam.id && r.status === 'waiting');
+          const early = await http('POST', `${apiBase}/admin/erasure-requests/${req?.id}/erase`, { checkedBy: 'Legal team', reference: 'REF-238' }, admin.token);
+          sql(`UPDATE erasure_requests SET due_at = NOW() - INTERVAL '1 minute' WHERE user_id = '${fam.id}' AND status = 'waiting';`);
+          const noCheck = await http('POST', `${apiBase}/admin/erasure-requests/${req?.id}/erase`, { checkedBy: '', reference: '' }, admin.token);
+          const done = await http('POST', `${apiBase}/admin/erasure-requests/${req?.id}/erase`, { checkedBy: 'Legal team', reference: 'REF-238', note: 'verify' }, admin.token);
+          const u = rowsSp(`SELECT first_name AS f, email, phone, account_status AS s, is_active AS a, erased_at IS NOT NULL AS erased FROM users WHERE id = '${fam.id}'`)[0] || {};
+          const login = await http('POST', `${apiBase}/auth/login`, { email: fam.email, password: 'Password1' });
+          const kept = rowsSp(`SELECT (SELECT COUNT(*) FROM animals WHERE id = '${pet}' AND owner_id = '${fam.id}') AS animal, (SELECT COUNT(*) FROM hospital_patients WHERE animal_id = '${pet}') AS patient,
+                                      (SELECT COUNT(*) FROM patient_data_consent WHERE animal_id = '${pet}' AND is_active) AS sharing,
+                                      (SELECT COUNT(*) FROM audit_logs WHERE action = 'account_erased' AND entity_id = '${fam.id}') AS logged,
+                                      (SELECT check_reference FROM erasure_requests WHERE id = '${req?.id}') AS ref`)[0] || {};
+          check(notAdmin.status === 403 && !!req && codeOf(early) === 'ADM_ERASE_TOO_EARLY' && codeOf(noCheck) === 'ADM_ERASE_CHECK' && done.status === 200
+            && u.f === 'Erased' && /@erased\.invalid$/.test(u.email || '') && u.phone === null && u.s === 'archived' && u.a === false && u.erased === true
+            && login.status !== 200 && kept.animal === 1 && kept.patient === 1 && kept.sharing === 0 && kept.logged === 1 && kept.ref === 'REF-238',
+            `VPR-238 erasing: non-admin ${notAdmin.status}; listed ${!!req}; early ${brief(early)}; no check ${brief(noCheck)}; erase ${brief(done)}; account ${JSON.stringify({ ...u, email: u.email ? 'set' : null })}; old login ${login.status}; kept ${JSON.stringify(kept)}`);
+          // VPR-246: with asking turned off, the person is told to write to support; an admin records a written request instead
+          const off = await http('PUT', `${apiBase}/admin/practice-rules`, { changes: { 'privacy.erasure.selfRequest': 'false' } }, admin.token);
+          const refused = await http('POST', E, { password: 'Password1' }, fam2.token);
+          const written = await http('POST', `${apiBase}/admin/erasure-requests`, { who: fam2.email, note: 'Letter of 2026-12-20' }, admin.token);
+          const st2 = await http('GET', E, null, fam2.token);
+          const on = await http('PUT', `${apiBase}/admin/practice-rules`, { changes: { 'privacy.erasure.selfRequest': 'true' } }, admin.token);
+          check(off.status === 200 && codeOf(refused) === 'AU_ERASE_SELF_OFF' && written.status === 201 && st2.json?.data?.request?.source === 'admin' && on.status === 200,
+            `VPR-238/246 asking off: rule ${off.status}; ask ${brief(refused)}; written request ${brief(written)}; person sees ${brief(st2)}; rule back on ${on.status}`);
         }
 
         // VPR-183: a 5,000-patient practice. Run last in this phase, for a family of its own, so the extra rows touch no

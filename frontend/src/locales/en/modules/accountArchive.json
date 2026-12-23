@@ -37,6 +37,23 @@
       "marketplace_orders": "Marketplace orders still open: {{count}}. Complete or cancel them first.",
       "marketplace_bids": "Active bids: {{count}}. Withdraw them or wait until the auction ends.",
       "grooming_orders": "Grooming orders still open: {{count}}. Finish or cancel them first."
+    },
+    "erase": {
+      "title": "Erase my personal details",
+      "what": "Closing keeps your account so it can be opened again. Erasing is for good: your name, email, phone and photo are replaced, you can no longer sign in, and anything you share stops.",
+      "keeps": "Health records that clinics and vets must keep for your animals stay, without your name. Download your data above first if you want a copy.",
+      "wait": "The request waits {{count}} day(s) before it is carried out, so you can change your mind and withdraw it here.",
+      "off": "To ask for erasure, write to support from the Help page and say which email or phone you use.",
+      "start": "Ask to erase my details…",
+      "reason": "Why (optional)",
+      "submit": "Ask to erase my details",
+      "asking": "Sending…",
+      "asked": "Your request is recorded. Your details will be erased on or after {{date}}; until then you can withdraw it here.",
+      "waiting": "You asked for erasure. It can happen on or after {{date}}. Until then you can sign in, download your data, or withdraw the request.",
+      "withdraw": "Withdraw the request",
+      "withdrawing": "Withdrawing…",
+      "withdrawn": "The erasure request was withdrawn. Your account is unchanged.",
+      "failed": "That did not work. Nothing was changed. Try again."
     }
   }
 }

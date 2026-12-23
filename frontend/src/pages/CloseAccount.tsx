@@ -5,6 +5,7 @@ import apiService from '../services/api'
 import { useAuth } from '../context/AuthContext'
 import { userMessage } from '../utils/userMessage'
 import { useFormErrors, FormField, required, type FormSchema } from '../forms'
+import ErasureRequestSection from '../components/account/ErasureRequestSection'
 import './ModulePage.css'
 
 interface Blocker { kind: string; count: number; link: string }
@@ -123,6 +124,8 @@ const CloseAccount: React.FC = () => {
             </div>
           </div>
         )}
+
+        <ErasureRequestSection />
       </div>
     </div>
   )

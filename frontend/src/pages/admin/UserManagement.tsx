@@ -19,6 +19,7 @@ import ArchiveAccountModal from '../../components/userManagement/ArchiveAccountM
 import AccessStartModal from '../../components/userManagement/AccessStartModal'
 import AccessLogTab from '../../components/userManagement/AccessLogTab'
 import MergeAccountsTab from '../../components/userManagement/MergeAccountsTab'
+import ErasureRequestsTab from '../../components/userManagement/ErasureRequestsTab'
 import ResetPasswordModal from '../../components/userManagement/ResetPasswordModal'
 import { SignOutEverywhereSheet } from '../../components/userManagement/SignOutEverywhereSheet'
 import { PolicyAcceptancesSheet } from '../../components/userManagement/PolicyAcceptancesSheet'
@@ -83,7 +84,7 @@ const UserManagement: React.FC<UserManagementProps> = ({ onNavigate }) => {
   const [rejectRegistrationReason, setRejectRegistrationReason] = useState('')
 
   // Role Change Requests tab
-  const [activeTab, setActiveTab] = useState<'users' | 'pending' | 'requests' | 'access' | 'merge'>('users')
+  const [activeTab, setActiveTab] = useState<'users' | 'pending' | 'requests' | 'access' | 'merge' | 'erasure'>('users')
   const [roleRequests, setRoleRequests] = useState<any[]>([])
   const [requestsFilter, setRequestsFilter] = useState<'pending' | 'approved' | 'rejected'>('pending')
   const [requestsLoading, setRequestsLoading] = useState(false)
@@ -540,6 +541,9 @@ const UserManagement: React.FC<UserManagementProps> = ({ onNavigate }) => {
         <button className={`module-tab${activeTab === 'merge' ? ' active' : ''}`} onClick={() => setActiveTab('merge')}>
           🔗 Join accounts
         </button>
+        <button className={`module-tab${activeTab === 'erasure' ? ' active' : ''}`} onClick={() => setActiveTab('erasure')}>
+          🧹 Erasure requests
+        </button>
       </div>
 
       {/* ── Pending Approvals Tab ── */}
@@ -584,6 +588,7 @@ const UserManagement: React.FC<UserManagementProps> = ({ onNavigate }) => {
 
       {activeTab === 'access' && <AccessLogTab />}
       {activeTab === 'merge' && <MergeAccountsTab />}
+      {activeTab === 'erasure' && <ErasureRequestsTab />}
 
       {/* ── Users Tab ── */}
       {activeTab === 'users' && (<>

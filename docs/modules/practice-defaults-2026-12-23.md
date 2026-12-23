@@ -60,6 +60,14 @@ erases. Erasing never deletes a row (43 cascade rules would remove other people'
 phone, address and photo with neutral text, removes their sign-in, ends their sessions and sharing, and leaves animal health records
 that clinics must keep, without the person's identity. Their own export stays available until erasure. Every step is in the audit log.
 
+As built: the request needs the person's password and nothing open with another person or money (the same list as closing); only pet
+owner and farmer accounts (a vet's signed prescriptions and a clinic's records must keep who wrote them; those go to support). Erasing
+archives the account first (its farm and clinic seats pause), then replaces name, email, phone, village and photo, drops sign-in and
+sessions, ends sharing (consents, group share codes, published batches), takes the person's listings down and clears their contact
+phone, clears their farm's phone, email, address and map point, empties their AI chats and notifications, and mails the old address one
+last time. Clinic consent forms a person signed stay as the clinic's legal record. Admin queue: Admin > Users > Erasure requests; a
+written request is recorded there and waits the same days.
+
 ## VPR-135 - a vet's check of the vaccine values
 
 The values are a vet's call, not the platform's. The admin vaccine plans screen records, per plan, which vet checked it (name,
