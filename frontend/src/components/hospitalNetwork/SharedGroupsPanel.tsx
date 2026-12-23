@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { BottomSheet } from '../mobile/BottomSheet'
@@ -60,7 +61,7 @@ export const SharedGroupsPanel: React.FC<{ networkId: string }> = ({ networkId }
           )}
         </FormField>
         <SaveState status={redeem.status} error={redeem.error} offline={redeem.offline} onRetry={redeem.retry} />
-        <button type="button" className="btn btn-primary share-action" disabled={redeem.status === 'saving'} onClick={onRedeem}>{t('groupSharing.network.add')}</button>
+        <button type="button" className="btn btn-primary share-action" disabled={redeem.status === 'saving'} onClick={onRedeem} {...viewOnlyLock()}>{t('groupSharing.network.add')}</button>
         {message && <p className="alert alert-success" role="status">{message}</p>}
       </div>
 

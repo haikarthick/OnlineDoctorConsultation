@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next';
 import apiService from '../../services/api';
 import { useFormErrors, FormField, required, type FormSchema } from '../../forms';
@@ -451,7 +452,7 @@ const NetworkRoleMatrix: React.FC<NetworkRoleMatrixProps> = ({ networkId, networ
               </div>
               <div className="si-6e89f197">
                 <button className="module-btn si-e9ff9765" onClick={() => setShowCreateRole(false)}>Cancel</button>
-                <button className="module-btn primary" onClick={handleCreateRole} disabled={creatingRole}>
+                <button className="module-btn primary" onClick={handleCreateRole} disabled={creatingRole} {...viewOnlyLock()}>
                   {creatingRole ? '⏳ Creating...' : '✓ Create Role'}
                 </button>
               </div>
@@ -494,7 +495,7 @@ const NetworkRoleMatrix: React.FC<NetworkRoleMatrixProps> = ({ networkId, networ
                       </div>
                       <div className="si-f0412db6">
                         <button onClick={() => setEditingRole(null)} className="si-d2765f70">Cancel</button>
-                        <button onClick={() => handleUpdateRole(role.roleKey)} className="si-289b3577">Save</button>
+                        <button onClick={() => handleUpdateRole(role.roleKey)} className="si-289b3577" {...viewOnlyLock()}>Save</button>
                       </div>
                     </div>
                   ) : (
@@ -518,7 +519,7 @@ const NetworkRoleMatrix: React.FC<NetworkRoleMatrixProps> = ({ networkId, networ
                         <button
                           onClick={() => handleDeleteRole(role.roleKey, role.displayName)}
                           className="si-ccc82195"
-                        >🗑 Deactivate</button>
+                         {...viewOnlyLock()}>🗑 Deactivate</button>
                       </div>
                     </div>
                   )}

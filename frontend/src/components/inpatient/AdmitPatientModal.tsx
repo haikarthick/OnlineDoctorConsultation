@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import type { TFunction } from 'i18next'
 import AnimalSearchPicker from '../AnimalSearchPicker'
 import { ADMISSION_TYPES } from './inpatientShared'
@@ -123,7 +124,7 @@ export const AdmitPatientModal: React.FC<{
               disabled={!admitAnimal || admitSubmitting}
               title={!admitAnimal ? 'Select a patient from the search above to enable this button' : ''}
               className="btn-admit-submit"
-            >
+             {...viewOnlyLock()}>
               {admitSubmitting ? '⏳ Admitting...' : `🛏️ ${t('inpatientManagement.admitPatient')}`}
             </button>
           </div>

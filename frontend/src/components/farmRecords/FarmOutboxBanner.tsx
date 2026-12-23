@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import type { OutboxItem } from '../../utils/farmOutbox'
 
@@ -21,7 +22,7 @@ export const FarmOutboxBanner: React.FC<{
       {waiting > 0 && (
         <div className="farm-outbox-head" role="status">
           <span>📤 {t('farmRecords.outbox.waiting', { count: waiting })}</span>
-          <button type="button" className="btn btn-sm btn-secondary" onClick={onSendNow}>{t('farmRecords.outbox.sendNow')}</button>
+          <button type="button" className="btn btn-sm btn-secondary" onClick={onSendNow} {...viewOnlyLock()}>{t('farmRecords.outbox.sendNow')}</button>
         </div>
       )}
       {waiting > 0 && <p className="farm-outbox-hint">{t('farmRecords.outbox.hint')}</p>}

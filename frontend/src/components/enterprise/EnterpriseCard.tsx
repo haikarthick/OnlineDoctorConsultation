@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import { Enterprise } from '../../types'
 import { typeIcon } from './enterpriseShared'
@@ -35,7 +36,7 @@ export const EnterpriseCard: React.FC<{
       <div className="si-3429dc13">
         <button className="btn btn-sm btn-secondary" onClick={e => { e.stopPropagation(); onEdit(ent) }}>{editLabel}</button>
         {canManage && (
-          <button className="btn btn-sm btn-danger" onClick={e => { e.stopPropagation(); onDelete(ent.id) }}>{deleteLabel}</button>
+          <button className="btn btn-sm btn-danger" onClick={e => { e.stopPropagation(); onDelete(ent.id) }} {...viewOnlyLock()}>{deleteLabel}</button>
         )}
       </div>
     </div>

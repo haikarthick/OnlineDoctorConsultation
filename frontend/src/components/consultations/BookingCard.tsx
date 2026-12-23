@@ -1,4 +1,5 @@
 import type { TFunction } from 'i18next'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import '../clinicDesk/clinicDesk.css'
 import { BookingRow, StatusBadge, MissedBadge, isExpiredPending, hasSlotEnded, canReschedule } from './consultationsShared'
 
@@ -193,7 +194,7 @@ const BookingCard = ({
         <button className="btn-small si-0e51a69a" disabled={actionLoading === b.id} onClick={() => onComing(b.id)}>{actionLoading === b.id ? '⏳' : t('clinicDesk.iAmComing')}</button>
       )}
       {isVet && b.status === 'pending' && !isExpiredPending(b) && (
-        <button className="btn-small si-0e51a69a" disabled={actionLoading === b.id} onClick={() => onConfirm(b.id)}>{actionLoading === b.id ? '⏳' : t('consultations.actions.confirm')}</button>
+        <button className="btn-small si-0e51a69a" disabled={actionLoading === b.id} onClick={() => onConfirm(b.id)} {...viewOnlyLock()}>{actionLoading === b.id ? '⏳' : t('consultations.actions.confirm')}</button>
       )}
       {(isVet || isAdmin) && b.status === 'confirmed' && b.bookingType === 'video_call' && (
         isJoinable(b.scheduledDate, b.timeSlotStart, b.timeSlotEnd)
@@ -215,7 +216,7 @@ const BookingCard = ({
         <button className="btn-small si-b2f36fe7" onClick={() => onCancel(b.id)}>{t('consultations.actions.cancelBooking')}</button>
       )}
       {isAdmin && b.status === 'pending' && !isExpiredPending(b) && (
-        <button className="btn-small si-0e51a69a" disabled={actionLoading === b.id} onClick={() => onConfirm(b.id)}>{actionLoading === b.id ? '⏳' : t('consultations.actions.confirm')}</button>
+        <button className="btn-small si-0e51a69a" disabled={actionLoading === b.id} onClick={() => onConfirm(b.id)} {...viewOnlyLock()}>{actionLoading === b.id ? '⏳' : t('consultations.actions.confirm')}</button>
       )}
       {/* Patient no-show. Vet/admin only, and only once the slot has
           ended - the backend allows it earlier, so this is the guard
@@ -226,7 +227,7 @@ const BookingCard = ({
           className="btn-small btn-warning"
           onClick={() => onMarkNoShow(b)}
           title={t('consultations.noShow.tooltip')}
-        >
+         {...viewOnlyLock()}>
           🙋 {t('consultations.actions.markNoShow')}
         </button>
       )}

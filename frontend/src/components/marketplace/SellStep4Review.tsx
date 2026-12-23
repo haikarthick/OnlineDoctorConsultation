@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import type { TFunction } from 'i18next'
 import { ReviewItem } from './ReviewItem'
 import { useFormErrors, FormField, ticked, type FormSchema } from '../../forms'
@@ -67,7 +68,7 @@ export const SellStep4Review: React.FC<{
     </div>
     <div className="mp-step-actions">
       <button className="module-btn" onClick={onBack}>{t('marketplace.sell.back')}</button>
-      <button className="module-btn primary" onClick={() => { if (form.validate()) onPublish() }}>{t('marketplace.sell.publish')}</button>
+      <button className="module-btn primary" onClick={() => { if (form.validate()) onPublish() }} {...viewOnlyLock()}>{t('marketplace.sell.publish')}</button>
     </div>
   </div>
   )

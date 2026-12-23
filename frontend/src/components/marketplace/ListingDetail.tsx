@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import type { TFunction } from 'i18next'
 import { MarketplaceListing, MarketplaceBid } from '../../types'
 import { ListingGallery } from './ListingGallery'
@@ -270,7 +271,7 @@ export const ListingDetail: React.FC<{
             <div className="mp-vetcheck-panel">
               <div className="mp-vetcheck-title">🩺 {t('marketplace.services.vetCheckTitle')}</div>
               <p className="mp-vetcheck-desc">{t('marketplace.services.vetCheckDesc')}</p>
-              <button className="module-btn primary" onClick={onBookVetCheck}>{t('marketplace.services.bookVetCheck')}</button>
+              <button className="module-btn primary" onClick={onBookVetCheck} {...viewOnlyLock()}>{t('marketplace.services.bookVetCheck')}</button>
             </div>
           )}
 

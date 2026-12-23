@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import type { TFunction } from 'i18next'
 import { appLocale } from '../../utils/appLocale'
 
@@ -27,7 +28,7 @@ const PendingInvites: React.FC<Props> = ({ t, invites, linkCopied, onCopyInviteL
           <span className="si-908660d1">{t('vetHospitalManage.team.expires', { date: new Date(inv.expires_at).toLocaleDateString(appLocale()) })}</span>
           {inv.inviteUrl && <button type="button" className="btn-secondary si-a792b2c1" onClick={() => onCopyInviteLink(inv.inviteUrl, inv.id)}>{linkCopied === inv.id ? `✓ ${t('vetHospitalManage.team.copied')}` : `📋 ${t('vetHospitalManage.team.copyLink')}`}</button>}
           <button type="button" className="btn-secondary si-a792b2c1" onClick={() => onResendInvite(inv.id)}>{t('vetHospitalManage.team.resend')}</button>
-          <button className="btn-danger si-fb053872" onClick={() => onRevokeInvite(inv.id)}>{t('vetHospitalManage.invite.revoke')}</button>
+          <button className="btn-danger si-fb053872" onClick={() => onRevokeInvite(inv.id)} {...viewOnlyLock()}>{t('vetHospitalManage.invite.revoke')}</button>
         </div>
       ))}
     </div>

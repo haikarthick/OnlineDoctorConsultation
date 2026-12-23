@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 
 export type ApprovalActionKind = 'info_requested' | 'approved' | 'rejected' | 'suspended' | 'reactivated'
 
@@ -37,7 +38,7 @@ const ApprovalActionModal: React.FC<ApprovalActionModalProps> = ({
           </div>
           <div className="hn-modal-actions">
             <button type="button" className="module-btn" onClick={onClose}>{t('common.cancel')}</button>
-            <button type="button" className="module-btn primary" disabled={approvalSaving} onClick={onConfirm}>
+            <button type="button" className="module-btn primary" disabled={approvalSaving} onClick={onConfirm} {...viewOnlyLock()}>
               {approvalSaving ? ('⏳ ' + t('common.saving')) : t('common.confirm')}
             </button>
           </div>

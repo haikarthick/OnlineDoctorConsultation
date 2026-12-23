@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import type { TFunction } from 'i18next'
 import type { HospitalDepartment, HospitalDoctor } from '../../types'
 import PendingInvites from './PendingInvites'
@@ -25,7 +26,7 @@ const DoctorsTab: React.FC<Props> = ({ t, doctors, departments, invites, linkCop
       <div className="si-3a656330">
         <h3 className="si-44087c4b">{t('vetHospitalManage.doctors.staff')} ({doctors.length})</h3>
         <div className="si-52c0cb1e">
-          <button className="btn-secondary" onClick={onInviteNew}>✉ {t('vetHospitalManage.doctors.inviteNew')}</button>
+          <button className="btn-secondary" onClick={onInviteNew} {...viewOnlyLock()}>✉ {t('vetHospitalManage.doctors.inviteNew')}</button>
           <button className="btn-primary" onClick={onAddExisting}>+ {t('vetHospitalManage.doctors.addExisting')}</button>
         </div>
       </div>
@@ -47,7 +48,7 @@ const DoctorsTab: React.FC<Props> = ({ t, doctors, departments, invites, linkCop
                 </div>
                 <div className="vh-doctor-actions">
                   <button className="btn-secondary si-aa7179fc" onClick={() => onEditDoctor(doc)}>{t('common.edit')}</button>
-                  <button className="btn-danger si-aa7179fc" onClick={() => onRemoveDoctor(doc)}>{t('common.remove')}</button>
+                  <button className="btn-danger si-aa7179fc" onClick={() => onRemoveDoctor(doc)} {...viewOnlyLock()}>{t('common.remove')}</button>
                 </div>
               </div>
             ))}

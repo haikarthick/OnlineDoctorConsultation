@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { HospitalNetwork } from './hospitalNetworksShared'
 
 export interface OnboardingChecklistModalProps {
@@ -33,7 +34,7 @@ const OnboardingChecklistModal: React.FC<OnboardingChecklistModalProps> = ({ onb
             </div>
           ))}
           <div className="si-b32ecabd">
-            <button className="module-btn primary" onClick={() => onDismiss(onboardingNetwork)}>
+            <button className="module-btn primary" onClick={() => onDismiss(onboardingNetwork)} {...viewOnlyLock()}>
               🏗️ {t('hospitalNetworks.onboarding.dismiss')}
             </button>
           </div>

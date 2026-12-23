@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 
 interface NotificationPreferencesPanelProps {
@@ -61,7 +62,7 @@ const NotificationPreferencesPanel: React.FC<NotificationPreferencesPanelProps> 
         className="module-btn primary si-b0aee75b"
         disabled={prefSaving}
         onClick={onSave}
-      >
+       {...viewOnlyLock()}>
         {prefSaving ? `⏳ ${t('common.saving')}` : t('common.save')}
       </button>
     </div>

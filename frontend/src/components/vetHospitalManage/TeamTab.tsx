@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import type { TFunction } from 'i18next'
 import type { HospitalDepartment, HospitalDoctor } from '../../types'
 import { appLocale } from '../../utils/appLocale'
@@ -45,7 +46,7 @@ const TeamTab: React.FC<Props> = ({ t, ownerId, doctors, departments, staff, inv
     <div>
       <div className="si-3a656330">
         <h3 className="si-44087c4b">{t('vetHospitalManage.tabs.team')} ({people.length})</h3>
-        <button type="button" className="btn-primary" onClick={onInviteNew}>✉ {t('vetHospitalManage.doctors.inviteNew')}</button>
+        <button type="button" className="btn-primary" onClick={onInviteNew} {...viewOnlyLock()}>✉ {t('vetHospitalManage.doctors.inviteNew')}</button>
       </div>
       <p className="si-908660d1">{t('vetHospitalManage.team.staffNote')}</p>
       <PendingInvites t={t} invites={invites} linkCopied={linkCopied} onCopyInviteLink={onCopyInviteLink} onResendInvite={onResendInvite} onRevokeInvite={onRevokeInvite} />
@@ -79,13 +80,13 @@ const TeamTab: React.FC<Props> = ({ t, ownerId, doctors, departments, staff, inv
               </div>
               <div className="vh-team-actions">
                 {doctor && <button type="button" className="btn-secondary" onClick={() => onEditDoctor(doctor)}>{t('common.edit')}</button>}
-                {doctor && !isOwner && <button type="button" className="btn-danger" onClick={() => onRemoveDoctor(doctor)}>{t('common.remove')}</button>}
+                {doctor && !isOwner && <button type="button" className="btn-danger" onClick={() => onRemoveDoctor(doctor)} {...viewOnlyLock()}>{t('common.remove')}</button>}
                 {member && (
                   <>
                     <select aria-label={`${t('vetHospitalManage.team.changePosition')}: ${name}`} className="form-input" value={member.position} onChange={e => onChangeStaffPosition(member, e.target.value)}>
                       {(member.role === 'veterinarian' ? ['veterinarian', 'surgeon', ...DESK_POSITIONS] : DESK_POSITIONS).map(p => <option key={p} value={p}>{position(p)}</option>)}
                     </select>
-                    <button type="button" className="btn-danger" onClick={() => onRemoveStaff(member)}>{t('common.remove')}</button>
+                    <button type="button" className="btn-danger" onClick={() => onRemoveStaff(member)} {...viewOnlyLock()}>{t('common.remove')}</button>
                   </>
                 )}
               </div>

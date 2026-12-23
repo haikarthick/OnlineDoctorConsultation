@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import { useSettings } from '../../context/SettingsContext'
 import { useMasterData } from '../../context/MasterDataContext'
@@ -174,14 +175,14 @@ const NetworkMemberships: React.FC = () => {
                         className="nm-btn-accept"
                         disabled={acting === e.id}
                         onClick={() => handleAccept(e.id, e.networkName, e.animalName)}
-                      >
+                       {...viewOnlyLock()}>
                         {acting === e.id ? '⏳' : t('networkMemberships.accept')}
                       </button>
                       <button
                         className="nm-btn-decline"
                         disabled={acting === e.id}
                         onClick={() => handleDecline(e.id)}
-                      >
+                       {...viewOnlyLock()}>
                         {t('networkMemberships.decline')}
                       </button>
                     </div>

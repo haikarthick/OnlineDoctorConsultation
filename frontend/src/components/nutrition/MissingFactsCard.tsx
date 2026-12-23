@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { useSaveAction } from '../../hooks/useSaveAction'
@@ -99,7 +100,7 @@ export const MissingFactsCard: React.FC<Props> = ({ animalId, model, missing, on
       </FormField>
       <SaveState status={save.status} error={save.error} offline={save.offline} onRetry={save.retry} savedMessage={t('nutrition.facts.saved')} />
       <button type="button" className="btn btn-primary nutri-wide-btn" disabled={save.status === 'saving'}
-        onClick={async () => { if (!factsForm.validate({ any: 'x', answered: String(answered) })) return; if (await save.run()) { setValues({}); onSaved() } }}>
+        onClick={async () => { if (!factsForm.validate({ any: 'x', answered: String(answered) })) return; if (await save.run()) { setValues({}); onSaved() } }} {...viewOnlyLock()}>
         {t('nutrition.facts.save')}
       </button>
     </section>

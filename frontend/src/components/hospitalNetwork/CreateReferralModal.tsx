@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import type { TFunction } from 'i18next'
 import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, chosen, minLength, requiredMsg, type FormSchema } from '../../forms'
 import NetworkPatientPicker, { type NetworkPatient } from './NetworkPatientPicker'
@@ -126,7 +127,7 @@ const CreateReferralModal: React.FC<CreateReferralModalProps> = ({
             <button type="button" className="module-btn" onClick={onClose}>
               {t('common.cancel')}
             </button>
-            <button type="submit" className="module-btn primary" disabled={referralSubmitting}>
+            <button type="submit" className="module-btn primary" disabled={referralSubmitting} {...viewOnlyLock()}>
               {referralSubmitting ? `⏳ ${t('networkReferrals.sending')}` : `🔄 ${t('networkReferrals.send')}`}
             </button>
           </div>

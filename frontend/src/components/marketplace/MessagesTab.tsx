@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import type { TFunction } from 'i18next'
 import { MarketplaceThread, MarketplaceMessage } from '../../types'
 import { appLocale } from '../../utils/appLocale'
@@ -50,7 +51,7 @@ export const MessagesTab: React.FC<{
             <textarea className="module-input" value={messageDraft} onChange={e => onMessageDraftChange(e.target.value)}
               placeholder={t('marketplace.engagement.typeMessage')} rows={2}
               onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); onSendMessage() } }} />
-            <button className="module-btn primary" onClick={onSendMessage} disabled={!messageDraft.trim()}>{t('marketplace.engagement.send')}</button>
+            <button className="module-btn primary" onClick={onSendMessage} disabled={!messageDraft.trim()} {...viewOnlyLock()}>{t('marketplace.engagement.send')}</button>
           </div>
         </>
       ) : (

@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import AutocompleteInput from '../AutocompleteInput'
@@ -81,7 +82,7 @@ const RecordsTab: React.FC<RecordsTabProps> = ({
                     <td>{r.veterinarianName || '-'}</td>
                     <td className="si-ba472c26">
                       <button className="btn btn-secondary si-74c81f79" onClick={() => onViewRecord(r.id)}>{t('common.view')}</button>
-                      {canManage && <button className="btn btn-secondary si-3941d76e" onClick={() => onDeleteRecord(r.id)}>{t('herdMedical.records.archive')}</button>}
+                      {canManage && <button className="btn btn-secondary si-3941d76e" onClick={() => onDeleteRecord(r.id)} {...viewOnlyLock()}>{t('herdMedical.records.archive')}</button>}
                     </td>
                   </tr>
                 ))}

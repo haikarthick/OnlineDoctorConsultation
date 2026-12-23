@@ -1,4 +1,5 @@
 import ReportableDiseaseNotice from '../ReportableDiseaseNotice'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import React from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChatMessage } from '../../types'
@@ -75,10 +76,10 @@ const EndedSessionView: React.FC<EndedSessionViewProps> = ({
           <div className="si-d223efb3">
             {!isCompleted && (
               <>
-                <button className="btn btn-outline" onClick={onSaveNotes} disabled={savingNotes}>
+                <button className="btn btn-outline" onClick={onSaveNotes} disabled={savingNotes} {...viewOnlyLock()}>
                   {savingNotes ? `⏳ ${t('consultationRoom.saving')}` : notesSaved ? `✅ ${t('consultationRoom.saved')}` : `💾 ${t('consultationRoom.saveNotes')}`}
                 </button>
-                <button className="btn btn-primary" onClick={onCompleteConsultation}>
+                <button className="btn btn-primary" onClick={onCompleteConsultation} {...viewOnlyLock()}>
                   ✅ {t('consultationRoom.completeConsultation')}
                 </button>
                 <button className="btn btn-outline" onClick={() => onNavigate(`/doctor/prescriptions/new?consultationId=${conId}`)}>

@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import type { TFunction } from 'i18next'
 import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, requiredMsg, required, chosen, type FormSchema } from '../../forms'
 import apiService from '../../services/api'
@@ -93,7 +94,7 @@ const StartTransferModal: React.FC<StartTransferModalProps> = ({ networkId, hosp
           {error && <div className="module-alert error" role="alert">{error}</div>}
           <div className="hn-modal-actions">
             <button type="button" className="module-btn" onClick={onClose}>{t('common.cancel')}</button>
-            <button type="submit" className="module-btn primary" disabled={busy}>{busy ? t('common.saving') : t('hospitalNetworks.transfers.submit')}</button>
+            <button type="submit" className="module-btn primary" disabled={busy} {...viewOnlyLock()}>{busy ? t('common.saving') : t('hospitalNetworks.transfers.submit')}</button>
           </div>
         </form>
       </div>

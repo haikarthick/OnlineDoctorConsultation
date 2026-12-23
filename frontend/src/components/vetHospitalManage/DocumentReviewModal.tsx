@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import type { TFunction } from 'i18next'
 import { useFormErrors, FormField, required, type FormSchema } from '../../forms'
 
@@ -49,7 +50,7 @@ const DocumentReviewModal: React.FC<Props> = ({ t, reviewForm, setReviewForm, mo
             type="button"
             className={reviewForm.status === 'approved' ? 'btn-primary' : 'btn-danger'}
             onClick={() => { if (form.validate()) onSubmit() }}
-          >
+           {...viewOnlyLock()}>
             {reviewForm.status === 'approved' ? 'Approve' : 'Reject'}
           </button>
         </div>

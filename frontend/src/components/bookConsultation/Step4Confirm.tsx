@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import { VetProfile, TimeSlot, Animal } from '../../types'
 
@@ -133,7 +134,7 @@ const Step4Confirm: React.FC<Step4ConfirmProps> = ({
           className="btn btn-success btn-lg"
           disabled={loading}
           onClick={onSubmit}
-        >
+         {...viewOnlyLock()}>
           {loading ? t('bookConsultation.booking') : t('bookConsultation.confirmBooking')}
         </button>
       </div>

@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import type { PatientConsent, ScopeType } from './patientConsentShared'
 
 interface ConsentCardProps {
@@ -91,7 +92,7 @@ const ConsentCard: React.FC<ConsentCardProps> = ({
             className="pc-revoke-btn"
             onClick={() => onRevoke(consent.id)}
             disabled={revoking === consent.id}
-          >
+           {...viewOnlyLock()}>
             {revoking === consent.id ? t('patientConsent.actions.revoking') : t('patientConsent.actions.revoke')}
           </button>
         )}

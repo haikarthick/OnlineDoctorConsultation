@@ -201,7 +201,7 @@ const WellnessPortal: React.FC = () => {
                     <div className="si-a3f3564c">{r.animal_name} · {t('wellnessPortal.due')} {r.due_date ? formatDate(r.due_date) : ''} · {r.reminder_type}</div>
                   </div>
                   <div className="si-9f48dfc6">
-                    <button className="module-btn small si-095461d2" onClick={() => completeReminder(r.id)}>{t('wellnessPortal.completeBtn')}</button>
+                    <button className="module-btn small si-095461d2" onClick={() => completeReminder(r.id)} {...viewOnlyLock()}>{t('wellnessPortal.completeBtn')}</button>
                     <button className="module-btn small si-fae2d7f8" onClick={() => snoozeReminder(r.id)}>{t('wellnessPortal.snoozeBtn')}</button>
                   </div>
                 </div>
@@ -341,7 +341,7 @@ const WellnessPortal: React.FC = () => {
               </div>
               {r.status === 'pending' && (
                 <div className="si-9f48dfc6">
-                  <button className="module-btn small si-095461d2" onClick={() => completeReminder(r.id)}>{t('wellnessPortal.doneBtn')}</button>
+                  <button className="module-btn small si-095461d2" onClick={() => completeReminder(r.id)} {...viewOnlyLock()}>{t('wellnessPortal.doneBtn')}</button>
                   <button className="module-btn small si-fae2d7f8" onClick={() => snoozeReminder(r.id)}>{t('wellnessPortal.snooze3d')}</button>
                 </div>
               )}

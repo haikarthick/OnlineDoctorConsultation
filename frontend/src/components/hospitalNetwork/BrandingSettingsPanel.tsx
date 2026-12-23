@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import type { TFunction } from 'i18next'
 
 export interface BrandingFormState {
@@ -124,7 +125,7 @@ const BrandingSettingsPanel: React.FC<BrandingSettingsPanelProps> = ({
             })}
           </div>
           <div className="hn-modal-actions si-b0aee75b">
-            <button className="module-btn primary" disabled={brandingSaving} onClick={onSave}>
+            <button className="module-btn primary" disabled={brandingSaving} onClick={onSave} {...viewOnlyLock()}>
               {brandingSaving ? `⏳ ${t('common.saving')}` : t('networkSettings.saveSettings')}
             </button>
           </div>

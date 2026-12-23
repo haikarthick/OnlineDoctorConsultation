@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import { CERTIFICATE_TYPES } from './settingsShared'
 
@@ -34,7 +35,7 @@ const CertificateServicesPanel: React.FC<CertificateServicesPanelProps> = ({
           ))}
         </div>
         <div className="si-265c889f">
-          <button className="btn-primary" onClick={onSave} disabled={saving}>
+          <button className="btn-primary" onClick={onSave} disabled={saving} {...viewOnlyLock()}>
             {saving ? t('settings.saving') : t('settings.saveCertificateTypes')}
           </button>
           {saved && <span className="si-628b19bf">✓ {t('settings.certificateTypesSaved')}</span>}

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useSettings, getCurrencySymbol } from '../../context/SettingsContext'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
@@ -233,7 +234,7 @@ export const RationBuilderSheet: React.FC<Props> = ({ target, onClose, onSaved }
         <div className="record-sheet-actions">
           <button type="button" className="btn btn-secondary" onClick={onClose}>{t('common.cancel')}</button>
           <button type="button" className="btn btn-primary" disabled={result?.status !== 'ok' || save.status === 'saving'}
-            onClick={async () => { if (await save.run()) onSaved() }}>
+            onClick={async () => { if (await save.run()) onSaved() }} {...viewOnlyLock()}>
             {t('nutrition.ration.save')}
           </button>
         </div>

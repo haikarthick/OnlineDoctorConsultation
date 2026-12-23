@@ -210,7 +210,7 @@ const LogFoodSheet: React.FC<{ animalId: string; animalName: string; log: Return
         <div className="record-sheet-actions">
           <button type="button" className="btn btn-secondary" onClick={onClose}>{t('common.cancel')}</button>
           <button type="button" className="btn btn-primary" disabled={save.status === 'saving'}
-            onClick={async () => { if (!foodForm.validate()) return; if (await save.run()) { if (waits.current) onQueued(); else onSaved(result.current) } }}>{t('nutrition.today.save')}</button>
+            onClick={async () => { if (!foodForm.validate()) return; if (await save.run()) { if (waits.current) onQueued(); else onSaved(result.current) } }} {...viewOnlyLock()}>{t('nutrition.today.save')}</button>
         </div>
       </div>
     </BottomSheet>

@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import { useSettings } from '../../context/SettingsContext'
 import { Booking } from '../../types'
@@ -47,7 +48,7 @@ const PendingApprovalsPanel: React.FC<Props> = ({ pendingBookings, onConfirm, on
                 </span>
               </div>
               <div className="alert-item-actions">
-                <button className="btn-confirm" onClick={() => onConfirm(booking.id)}>{t('dashboard.pending.confirm')}</button>
+                <button className="btn-confirm" onClick={() => onConfirm(booking.id)} {...viewOnlyLock()}>{t('dashboard.pending.confirm')}</button>
                 <button className="btn-decline" onClick={() => onCancel(booking.id)}>{t('dashboard.pending.decline')}</button>
               </div>
             </div>

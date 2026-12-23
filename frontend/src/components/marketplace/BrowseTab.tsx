@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import type { TFunction } from 'i18next'
 import { MarketplaceListing, MarketplaceBid } from '../../types'
 import { ListingCard } from './ListingCard'
@@ -149,7 +150,7 @@ export const BrowseTab: React.FC<{
           <div className="mp-save-search-form">
             <input className="module-input" value={saveSearchName} onChange={e => onSaveSearchNameChange(e.target.value)}
               placeholder={t('marketplace.engagement.searchNamePlaceholder')} maxLength={120} />
-            <button className="module-btn primary small" onClick={onSaveCurrentSearch}>{t('marketplace.engagement.save')}</button>
+            <button className="module-btn primary small" onClick={onSaveCurrentSearch} {...viewOnlyLock()}>{t('marketplace.engagement.save')}</button>
             <button className="module-btn small" onClick={() => onShowSaveSearchChange(false)}>{t('marketplace.sell.back')}</button>
           </div>
         ) : (

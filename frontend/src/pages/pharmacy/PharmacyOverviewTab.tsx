@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useSettings } from '../../context/SettingsContext'
 import { useMasterData } from '../../context/MasterDataContext'
 import type { DashboardSummary, PendingPrescription, ReadyDispensing } from './pharmacyDashboardShared'
@@ -152,7 +153,7 @@ export default function PharmacyOverviewTab({
                     <td>{rx.owner_name || '-'}</td>
                     <td className="si-4a370a4e">{rx.medication_names || '-'}</td>
                     <td>
-                      <button type="button" className="module-btn small primary" onClick={() => onDispense(rx)}>
+                      <button type="button" className="module-btn small primary" onClick={() => onDispense(rx)} {...viewOnlyLock()}>
                         {t('pharmacy.actions.dispense')}
                       </button>
                     </td>

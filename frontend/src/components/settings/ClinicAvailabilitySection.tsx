@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import React from 'react'
 import { useTranslation } from 'react-i18next'
 import { VetFormState } from './settingsShared'
@@ -41,7 +42,7 @@ const ClinicAvailabilitySection: React.FC<ClinicAvailabilitySectionProps> = ({
             <span>{t('settings.clinic.acceptEmergency')}</span>
           </label>
         </div>
-        <button className="btn-primary" onClick={onSave} disabled={saving}>
+        <button className="btn-primary" onClick={onSave} disabled={saving} {...viewOnlyLock()}>
           {saving ? t('settings.saving') : t('settings.professional.saveProfile')}
         </button>
         {saved && <span className="si-cff10492">{t('settings.professional.profileSaved')}</span>}

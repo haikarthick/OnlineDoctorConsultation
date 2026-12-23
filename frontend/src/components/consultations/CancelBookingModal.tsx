@@ -1,4 +1,5 @@
 import type { TFunction } from 'i18next'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { RefundPreview, type RefundPreviewData } from '../shared/RefundPreview'
 import { useFormErrors, FormField, required, type FormSchema } from '../../forms'
 
@@ -78,7 +79,7 @@ const CancelBookingModal = ({
           <button
             onClick={() => { if (form.validate()) onConfirm() }}
             className="consult-cancel-confirm-btn"
-          >{t('consultations.cancelModal.confirmCancel')}</button>
+           {...viewOnlyLock()}>{t('consultations.cancelModal.confirmCancel')}</button>
         </div>
       </div>
     </div>

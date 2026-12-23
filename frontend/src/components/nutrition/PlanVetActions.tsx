@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { useSaveAction } from '../../hooks/useSaveAction'
@@ -149,7 +150,7 @@ const ReviewSheet: React.FC<{ planId: string; kcal: number | null; name: string;
         <SaveState status={save.status} error={save.error} offline={save.offline} onRetry={save.retry} />
         <div className="record-sheet-actions">
           <button type="button" className="btn btn-secondary" onClick={onClose}>{t('common.cancel')}</button>
-          <button type="button" className="btn btn-primary" disabled={save.status === 'saving'} onClick={async () => { if (await save.run()) onSaved() }}>{t('nutrition.plan.confirmReview')}</button>
+          <button type="button" className="btn btn-primary" disabled={save.status === 'saving'} onClick={async () => { if (await save.run()) onSaved() }} {...viewOnlyLock()}>{t('nutrition.plan.confirmReview')}</button>
         </div>
       </div>
     </BottomSheet>
@@ -174,7 +175,7 @@ const DeclineSheet: React.FC<{ planId: string; name: string; inUse: boolean; onC
         <SaveState status={save.status} error={save.error} offline={save.offline} onRetry={save.retry} />
         <div className="record-sheet-actions">
           <button type="button" className="btn btn-secondary" onClick={onClose}>{t('common.cancel')}</button>
-          <button type="button" className="btn btn-primary" disabled={save.status === 'saving'} onClick={async () => { if (!reasonForm.validate()) return; if (await save.run()) onSaved() }}>{t('nutrition.decline.confirm')}</button>
+          <button type="button" className="btn btn-primary" disabled={save.status === 'saving'} onClick={async () => { if (!reasonForm.validate()) return; if (await save.run()) onSaved() }} {...viewOnlyLock()}>{t('nutrition.decline.confirm')}</button>
         </div>
       </div>
     </BottomSheet>
@@ -201,7 +202,7 @@ const PrescribeSheet: React.FC<{ planId: string; name: string; onClose: () => vo
         <SaveState status={save.status} error={save.error} offline={save.offline} onRetry={save.retry} />
         <div className="record-sheet-actions">
           <button type="button" className="btn btn-secondary" onClick={onClose}>{t('common.cancel')}</button>
-          <button type="button" className="btn btn-primary" disabled={save.status === 'saving'} onClick={async () => { if (await save.run()) onSaved() }}>{t('nutrition.vet.confirmPrescribe')}</button>
+          <button type="button" className="btn btn-primary" disabled={save.status === 'saving'} onClick={async () => { if (await save.run()) onSaved() }} {...viewOnlyLock()}>{t('nutrition.vet.confirmPrescribe')}</button>
         </div>
       </div>
     </BottomSheet>

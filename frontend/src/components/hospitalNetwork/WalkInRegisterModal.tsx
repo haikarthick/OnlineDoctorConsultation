@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import type { TFunction } from 'i18next'
 import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, chosen, email, mobile, type FormSchema } from '../../forms'
 import { NetworkHospital } from './hospitalNetworksShared'
@@ -123,7 +124,7 @@ const WalkInRegisterModal: React.FC<WalkInRegisterModalProps> = ({
               <FormErrorSummary form={form} />
               <div className="hn-modal-actions">
                 <button type="button" className="module-btn" onClick={onClose}>{t('common.cancel', 'Cancel')}</button>
-                <button type="submit" className="module-btn primary" disabled={walkInLoading}>
+                <button type="submit" className="module-btn primary" disabled={walkInLoading} {...viewOnlyLock()}>
                   {walkInLoading ? '⏳ ' + t('common.saving', 'Saving...') : t('hospitalNetworks.patients.registerNow', 'Register & Start Treatment')}
                 </button>
               </div>

@@ -34,7 +34,7 @@ export const RowActions: React.FC<RowActionsProps> = ({ name, onEdit, onDelete }
         </button>
       )}
       {onDelete && (
-        <button type="button" className="row-action-btn is-danger" onClick={onDelete} aria-label={t('recordActions.deleteItem', { name })}>
+        <button type="button" className="row-action-btn is-danger" onClick={onDelete} aria-label={t('recordActions.deleteItem', { name })} {...viewOnlyLock()}>
           {t('recordActions.delete')}
         </button>
       )}

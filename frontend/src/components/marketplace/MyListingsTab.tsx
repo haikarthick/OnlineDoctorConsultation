@@ -104,14 +104,14 @@ export const MyListingsTab: React.FC<{
               <div className="mp-mine-actions" role="alertdialog" aria-label={t('marketplace.mine.deleteConfirm')}>
                 <span className="mp-mine-confirm">{t('marketplace.mine.deleteConfirm')}</span>
                 <button type="button" className="module-btn" onClick={() => setConfirmDeleteId(null)}>{t('marketplace.mine.keep')}</button>
-                <button type="button" className="module-btn danger" onClick={() => { setConfirmDeleteId(null); onDelete(l.id) }}>{t('marketplace.mine.delete')}</button>
+                <button type="button" className="module-btn danger" onClick={() => { setConfirmDeleteId(null); onDelete(l.id) }} {...viewOnlyLock()}>{t('marketplace.mine.delete')}</button>
               </div>
             ) : (
               <div className="mp-mine-actions">
                 <button type="button" className="module-btn small" onClick={() => onView(l)}>{t('marketplace.mine.view')}</button>
                 <button type="button" className="module-btn small" onClick={() => toggleViews(l.id)}>👀 {t('marketplace.mine.whoViewed')}</button>
                 {isOpen && <button type="button" className="module-btn small" onClick={() => startEdit(l)}>{t('marketplace.mine.edit')}</button>}
-                {statusKey === 'active' && <button type="button" className="module-btn small primary" onClick={() => onMarkSold(l.id)}>{t('marketplace.mine.markSold')}</button>}
+                {statusKey === 'active' && <button type="button" className="module-btn small primary" onClick={() => onMarkSold(l.id)} {...viewOnlyLock()}>{t('marketplace.mine.markSold')}</button>}
                 {statusKey !== 'reserved' && <button type="button" className="module-btn small" onClick={() => { setConfirmDeleteId(l.id); setEditingId(null) }}>{t('marketplace.mine.delete')}</button>}
               </div>
             )}

@@ -55,7 +55,7 @@ const InviteDoctorModal: React.FC<Props> = ({ roles, standalone, t, show, onClos
             </p>
             <div className="form-actions si-216c99b7">
               <button type="button" className="btn-secondary" onClick={onClose}>{t('common.close')}</button>
-              <button type="button" className="btn-primary" onClick={onInviteAnother}>{t('vetHospitalManage.invite.inviteAnother')}</button>
+              <button type="button" className="btn-primary" onClick={onInviteAnother} {...viewOnlyLock()}>{t('vetHospitalManage.invite.inviteAnother')}</button>
             </div>
           </div>
         ) : (

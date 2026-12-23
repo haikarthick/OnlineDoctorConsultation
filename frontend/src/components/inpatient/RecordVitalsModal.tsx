@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import type { TFunction } from 'i18next'
 
 export interface VitalsForm {
@@ -80,7 +81,7 @@ export const RecordVitalsModal: React.FC<{
           </div>
           <div className="si-f0412db6">
             <button onClick={onClose} className="si-978a1643">{t('inpatientManagement.cancel')}</button>
-            <button onClick={onSubmit} disabled={vitalsSubmitting} className="btn-save-vitals">
+            <button onClick={onSubmit} disabled={vitalsSubmitting} className="btn-save-vitals" {...viewOnlyLock()}>
               {vitalsSubmitting ? '⏳ Saving...' : t('inpatientManagement.saveVitals')}
             </button>
           </div>

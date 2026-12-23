@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import { useFormDataErrors, FormField, FormErrorSummary, RequiredLegend, required, chosen, notBefore, type FormSchema } from '../../forms'
 
@@ -50,7 +51,7 @@ const LeaveRequestModal: React.FC<LeaveRequestModalProps> = ({ onClose, onSubmit
           <FormErrorSummary form={form} />
           <div className="hn-modal-actions">
             <button type="button" className="module-btn" onClick={onClose}>{t('common.cancel')}</button>
-            <button type="submit" className="module-btn primary">{t('hospitalNetworks.leave.requestLeave')}</button>
+            <button type="submit" className="module-btn primary" {...viewOnlyLock()}>{t('hospitalNetworks.leave.requestLeave')}</button>
           </div>
         </form>
       </div>

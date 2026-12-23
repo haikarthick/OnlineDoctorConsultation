@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 
 export type Tab = 'overview' | 'consultations' | 'prescriptions' | 'vaccinations' | 'lab_results' | 'allergies' | 'weight' | 'timeline' | 'hospital_visits' | 'records' | 'certificates'
@@ -63,7 +64,7 @@ export const ModalActions: React.FC<{ onCancel: () => void; onSave: () => void; 
   return (
   <div className="si-f74c20c9">
     <button type="button" onClick={onCancel} className="si-3bb1104a">{t('medicalRecords.modals.cancel')}</button>
-    <button onClick={onSave} disabled={disabled || saving} className="btn-primary mr-modal-save">
+    <button onClick={onSave} disabled={disabled || saving} className="btn-primary mr-modal-save" {...viewOnlyLock()}>
       {saving ? t('medicalRecords.modals.saving') : t('medicalRecords.modals.save')}
     </button>
   </div>

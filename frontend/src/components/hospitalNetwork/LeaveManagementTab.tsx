@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import type { TFunction } from 'i18next'
 import LeaveRequestModal from './LeaveRequestModal'
 import { appLocale } from '../../utils/appLocale'
@@ -59,8 +60,8 @@ const LeaveManagementTab: React.FC<LeaveManagementTabProps> = ({
                   <td>
                     {lr.status === 'pending' && (
                       <div className="hn-leave-actions">
-                        <button className="module-btn small" onClick={() => onApproveLeave(lr)}>✅</button>
-                        <button className="module-btn small" onClick={() => onRejectLeave(lr)}>❌</button>
+                        <button className="module-btn small" onClick={() => onApproveLeave(lr)} {...viewOnlyLock()}>✅</button>
+                        <button className="module-btn small" onClick={() => onRejectLeave(lr)} {...viewOnlyLock()}>❌</button>
                       </div>
                     )}
                   </td>

@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import { appLocale } from '../../utils/appLocale'
 import { useFormErrors, FormField, required, chosen, minLength, type FormSchema } from '../../forms'
@@ -145,7 +146,7 @@ const RoleChangeRequestPanel: React.FC<RoleChangeRequestPanelProps> = ({
             className="module-btn primary"
             disabled={rcSubmitting}
             onClick={() => { if (form.validate()) onSubmit() }}
-          >
+           {...viewOnlyLock()}>
             {rcSubmitting ? t('settings.roleChange.submitting') : t('settings.roleChange.submitBtn')}
           </button>
         </div>

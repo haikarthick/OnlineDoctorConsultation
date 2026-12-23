@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import type { TFunction } from 'i18next'
 import { useFormErrors, FormField, chosen } from '../../forms'
 
@@ -33,7 +34,7 @@ export const ReportModal: React.FC<{
       </div>
       <div className="mp-modal-actions">
         <button className="module-btn" onClick={onClose}>{t('marketplace.monetization.cancel')}</button>
-        <button className="module-btn primary" onClick={() => { if (form.validate()) onSubmit() }}>{t('marketplace.report.submit')}</button>
+        <button className="module-btn primary" onClick={() => { if (form.validate()) onSubmit() }} {...viewOnlyLock()}>{t('marketplace.report.submit')}</button>
       </div>
     </div>
   </div>

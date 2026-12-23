@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { NetworkHospital } from './hospitalNetworksShared'
 
 export interface DeleteBranchConfirmModalProps {
@@ -26,7 +27,7 @@ const DeleteBranchConfirmModal: React.FC<DeleteBranchConfirmModalProps> = ({ del
             type="button"
             className="module-btn primary si-ada871e1"
             onClick={onConfirm}
-          >
+           {...viewOnlyLock()}>
             🗑️ {t('common.remove')}
           </button>
         </div>

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import apiService from '../../services/api'
 import { MEMBER_ROLES, NetworkHospital } from './hospitalNetworksShared'
 
@@ -118,7 +119,7 @@ const AddMemberModal: React.FC<AddMemberModalProps> = ({ networkId, networkHospi
                   type="button"
                   onClick={onInviteInstead}
                   className="si-20f10f40"
-                >
+                 {...viewOnlyLock()}>
                   ✉️ {t('hospitalNetworks.mf.inviteInstead')} →
                 </button>
               </div>

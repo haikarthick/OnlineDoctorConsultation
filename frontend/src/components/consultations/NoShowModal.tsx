@@ -1,4 +1,5 @@
 import type { TFunction } from 'i18next'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { BookingRow } from './consultationsShared'
 
 interface Props {
@@ -45,7 +46,7 @@ const NoShowModal = ({ t, noShowModal, noShowError, noShowSaving, formatDate, fo
           className="btn btn-danger"
           disabled={noShowSaving}
           onClick={onConfirm}
-        >{noShowSaving ? '⏳' : t('consultations.noShow.confirm')}</button>
+         {...viewOnlyLock()}>{noShowSaving ? '⏳' : t('consultations.noShow.confirm')}</button>
       </div>
     </div>
   </div>

@@ -224,7 +224,7 @@ export const PlanBuilderSheet: React.FC<Props> = ({ data, onClose, onSaved }) =>
         <div className="record-sheet-actions">
           <button type="button" className="btn btn-secondary" onClick={onClose}>{t('common.cancel')}</button>
           <button type="button" className="btn btn-primary" disabled={save.status === 'saving'}
-            onClick={async () => { if (!planForm.validate({ foods: 'x', count: String(payload.foods.length) })) return; if (await save.run()) onSaved() }}>
+            onClick={async () => { if (!planForm.validate({ foods: 'x', count: String(payload.foods.length) })) return; if (await save.run()) onSaved() }} {...viewOnlyLock()}>
             {t('nutrition.plan.save')}
           </button>
         </div>

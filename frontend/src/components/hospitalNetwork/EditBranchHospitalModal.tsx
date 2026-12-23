@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, email, mobile, type FormSchema } from '../../forms'
 import apiService from '../../services/api'
 import { BranchHospitalFormData, NetworkHospital } from './hospitalNetworksShared'
@@ -99,7 +100,7 @@ const EditBranchHospitalModal: React.FC<{
           </div>
           <div className="si-de5a14e5">
             <button type="button" className="module-btn" onClick={onClose}>{t('common.cancel')}</button>
-            <button type="submit" className="module-btn primary" disabled={saving}>
+            <button type="submit" className="module-btn primary" disabled={saving} {...viewOnlyLock()}>
               {saving ? `⏳ ${t('common.saving')}` : `✏️ ${t('hospitalNetworks.mf.saveChanges')}`}
             </button>
           </div>

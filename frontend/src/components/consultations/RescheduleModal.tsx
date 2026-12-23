@@ -1,4 +1,5 @@
 import type { TFunction } from 'i18next'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { BookingRow, TimeSlot, filterFutureSlots, isExpiredPending } from './consultationsShared'
 import { useFormErrors, FormField, required, type FormSchema } from '../../forms'
 
@@ -183,7 +184,7 @@ const RescheduleModal = ({
           onClick={() => { if (form.validate()) onSubmit() }}
           disabled={rescheduleSubmitting}
           className="consult-confirm-btn"
-        >
+         {...viewOnlyLock()}>
           {rescheduleSubmitting ? t('consultations.reschedule.confirming') : t('consultations.reschedule.confirmBtn')}
         </button>
       </div>

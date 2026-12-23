@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import type { TFunction } from 'i18next'
 import { MarketplaceSavedSearch } from '../../types'
 
@@ -30,7 +31,7 @@ export const SavedSearchesTab: React.FC<{
                   title={s.alertsEnabled ? t('marketplace.engagement.alertsOn') : t('marketplace.engagement.alertsOff')}>
                   {s.alertsEnabled ? '🔔' : '🔕'}
                 </button>
-                <button className="module-btn small" onClick={() => onDeleteSearch(s.id)}>🗑️</button>
+                <button className="module-btn small" onClick={() => onDeleteSearch(s.id)} {...viewOnlyLock()}>🗑️</button>
               </div>
             </div>
           )

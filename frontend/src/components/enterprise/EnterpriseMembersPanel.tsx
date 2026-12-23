@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import { EnterpriseMember } from '../../types'
 import { FarmRole, canChangeRoles, canInvite, canRemoveMember, rolesIMayAssign } from '../../utils/farmRoles'
@@ -24,7 +25,7 @@ export const EnterpriseMembersPanel: React.FC<{
       <div className="si-c66b816b">
         <h3 className="si-1b87764a">👥 {membersLabel}</h3>
         {canInvite(actorRole) && (
-          <button className="btn btn-sm btn-primary" onClick={onInviteClick}>{t('farmTeam.invite')}</button>
+          <button className="btn btn-sm btn-primary" onClick={onInviteClick} {...viewOnlyLock()}>{t('farmTeam.invite')}</button>
         )}
       </div>
       {membersLoading ? (
@@ -52,10 +53,10 @@ export const EnterpriseMembersPanel: React.FC<{
                 <span className="badge si-a517fcb0">{roleLabel(m.role)}</span>
               )}
               {actorRole === 'owner' && m.role === 'manager' && onTransfer && (
-                <button className="btn btn-sm btn-secondary si-a517fcb0" onClick={() => onTransfer(m.userId)}>{t('farmTeam.makeOwner')}</button>
+                <button className="btn btn-sm btn-secondary si-a517fcb0" onClick={() => onTransfer(m.userId)} {...viewOnlyLock()}>{t('farmTeam.makeOwner')}</button>
               )}
               {canRemoveMember(actorRole, m.role) && (
-                <button className="btn btn-sm btn-danger si-a517fcb0" onClick={() => onRemoveMember(m.userId)} aria-label={t('farmTeam.remove')}>✗</button>
+                <button className="btn btn-sm btn-danger si-a517fcb0" onClick={() => onRemoveMember(m.userId)} aria-label={t('farmTeam.remove')} {...viewOnlyLock()}>✗</button>
               )}
             </div>
           ))}

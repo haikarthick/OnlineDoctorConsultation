@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, email, mobile, type FormSchema } from '../../forms'
 import apiService from '../../services/api'
 import { HospitalNetwork, EMPTY_NETWORK_FORM, NETWORK_TYPES } from './hospitalNetworksShared'
@@ -156,7 +157,7 @@ const NetworkModal: React.FC<NetworkModalProps> = ({ editing, onClose, onSaved, 
             <FormErrorSummary form={checks} />
             <div className="hn-modal-actions">
               <button type="button" className="module-btn" onClick={onClose}>{t('common.cancel')}</button>
-              <button type="submit" className="module-btn primary" disabled={saving}>
+              <button type="submit" className="module-btn primary" disabled={saving} {...viewOnlyLock()}>
                 {saving ? t('common.saving') : (editing ? t('common.update') : t('common.create'))}
               </button>
             </div>

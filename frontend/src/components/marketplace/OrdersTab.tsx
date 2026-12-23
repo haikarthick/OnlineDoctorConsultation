@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import type { TFunction } from 'i18next'
 import { MarketplaceOrder } from '../../types'
 import { g } from './publicListingShared'
@@ -96,13 +97,13 @@ export const OrdersTab: React.FC<{
                               <option value="other">{t('marketplace.deal.pm.other')}</option>
                             </select>
                           )}
-                          <button className="module-btn small primary" onClick={() => onConfirmDeal(o.id)}>
+                          <button className="module-btn small primary" onClick={() => onConfirmDeal(o.id)} {...viewOnlyLock()}>
                             ✅ {orderRole === 'buyer' ? t('marketplace.deal.confirmReceipt') : t('marketplace.deal.confirmPayment')}
                           </button>
                         </>
                       )}
                       {otherConfirm && !myConfirm && <span className="mp-deal-other-done">👍 {t('marketplace.deal.otherConfirmed')}</span>}
-                      <button className="module-btn small" onClick={() => onCancelDeal(o.id)}>✖ {t('marketplace.deal.cancelDeal')}</button>
+                      <button className="module-btn small" onClick={() => onCancelDeal(o.id)} {...viewOnlyLock()}>✖ {t('marketplace.deal.cancelDeal')}</button>
                     </div>
                   ) : o.status === 'completed' ? (
                     <span className="mp-deal-done">🎉 {t('marketplace.deal.dealDone')}</span>
