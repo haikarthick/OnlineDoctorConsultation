@@ -1,5 +1,6 @@
 import React from 'react'
 import { Protocol, getStatusBadge, getCategoryDisplay, getIntervalLabel, routeLabel } from './vaccineProtocolShared'
+import type { PlanCheck } from './VaccinePlanCheckSheet'
 
 interface VaccineProtocolCardProps {
   protocol: Protocol
@@ -8,9 +9,13 @@ interface VaccineProtocolCardProps {
   onToggleArchive: (p: Protocol) => void
   t: any
   speciesLabel: (s: string, t: any) => string
+  /** VPR-135: the plan's latest vet check (admin screen, English) */
+  check?: PlanCheck
+  onCheck?: (p: Protocol) => void
+  formatDate?: (d: string) => string
 }
 
-const VaccineProtocolCard: React.FC<VaccineProtocolCardProps> = ({ protocol: p, onEdit, onHistory, onToggleArchive, t, speciesLabel }) => (
+const VaccineProtocolCard: React.FC<VaccineProtocolCardProps> = ({ protocol: p, onEdit, onHistory, onToggleArchive, t, speciesLabel, check, onCheck, formatDate }) => (
   <div className={`vpa-protocol-card ${!p.isActive ? 'vpa-card-archived' : ''}`}>
     <div className="vpa-card-header">
       <div className="vpa-card-title-row">
@@ -42,7 +47,14 @@ const VaccineProtocolCard: React.FC<VaccineProtocolCardProps> = ({ protocol: p, 
       {p.country && <span className="vpa-meta-item">🌍 {p.country}</span>}
       {p.regulatoryBody && <span className="vpa-meta-item">📋 {p.regulatoryBody}</span>}
     </div>
+    {onCheck && (
+      <p className={`vpa-check${!check ? ' is-none' : check.changedSince ? ' is-stale' : ''}`}>
+        {!check ? 'Not yet checked by a vet'
+          : `${check.changedSince ? 'Changed since the check: ' : 'Checked: '}${check.vetName} (${check.registration}), ${formatDate ? formatDate(check.checkedOn) : check.checkedOn}${check.checks > 1 ? ` · ${check.checks} checks` : ''}`}
+      </p>
+    )}
     <div className="vpa-card-actions">
+      {onCheck && <button className="module-btn module-btn-small" onClick={() => onCheck(p)}>🩺 Record a vet&apos;s check</button>}
       <button className="module-btn module-btn-small" onClick={() => onEdit(p)}>
         ✏️ {t('common.edit')}
       </button>

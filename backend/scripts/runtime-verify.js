@@ -11485,6 +11485,27 @@ async function http(method, url, body, token, extra) {
             `VPR-238/246 asking off: rule ${off.status}; ask ${brief(refused)}; written request ${brief(written)}; person sees ${brief(st2)}; rule back on ${on.status}`);
         }
 
+        // VPR-135: a vet's check of a vaccine plan's values - recorded by an admin, kept as history, flagged once the plan changes after it
+        journey('VPR-135 check: an admin records which vet checked a vaccine plan; an edit after it reads "changed since the check"');
+        {
+          const plan = rowsSp(`SELECT id FROM vaccine_protocols WHERE is_active ORDER BY name LIMIT 1`)[0]?.id;
+          const C = `${apiBase}/admin/vaccine-plan-checks`;
+          const notAdmin = await http('GET', C, null, ownerVet.token);
+          const noWho = await http('POST', `${C}/${plan}`, { vetName: 'Dr', registration: '', checkedOn: '2026-12-20' }, admin.token);
+          const future = await http('POST', `${C}/${plan}`, { vetName: 'Dr Verify Asha', registration: 'KVC-VERIFY-1', checkedOn: '2099-01-01' }, admin.token);
+          const ok = await http('POST', `${C}/${plan}`, { vetName: 'Dr Verify Asha', registration: 'KVC-VERIFY-1', checkedOn: '2026-12-20', note: 'verify' }, admin.token);
+          const fresh = listOf(await http('GET', C, null, admin.token)).find((c) => c.protocolId === plan);
+          await new Promise((r) => setTimeout(r, 1100));
+          sql(`UPDATE vaccine_protocols SET notes = COALESCE(notes, '') || ' ' WHERE id = '${plan}';`);
+          const stale = listOf(await http('GET', C, null, admin.token)).find((c) => c.protocolId === plan);
+          const ok2 = await http('POST', `${C}/${plan}`, { vetName: 'Dr Verify Ravi', registration: 'KVC-VERIFY-2', checkedOn: '2026-12-21' }, admin.token);
+          const again = listOf(await http('GET', C, null, admin.token)).find((c) => c.protocolId === plan);
+          check(!!plan && notAdmin.status === 403 && codeOf(noWho) === 'ADM_PLAN_CHECK_WHO' && codeOf(future) === 'ADM_PLAN_CHECK_DATE' && ok.status === 201
+            && fresh?.vetName === 'Dr Verify Asha' && fresh?.changedSince === false && stale?.changedSince === true
+            && ok2.status === 201 && again?.vetName === 'Dr Verify Ravi' && again?.changedSince === false && again?.checks >= 2,
+            `VPR-135 check: non-admin ${notAdmin.status}; no vet ${brief(noWho)}; future ${brief(future)}; saved ${ok.status}; first ${JSON.stringify(fresh || {})}; after an edit ${JSON.stringify(stale || {})}; re-checked ${JSON.stringify(again || {})}`);
+        }
+
         // VPR-183: a 5,000-patient practice. Run last in this phase, for a family of its own, so the extra rows touch no
         // other journey and no browser screen. Each desk answer must stay quick and bounded.
         journey('VPR-183 a 5,000-patient practice: the desk day, dues, a year export, a phone lookup and a family\'s receipts stay fast and bounded');

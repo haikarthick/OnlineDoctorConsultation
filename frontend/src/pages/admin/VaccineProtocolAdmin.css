@@ -540,3 +540,9 @@
     padding: 14px;
   }
 }
+
+/* VPR-135: a vet's check of each plan */
+:where(.vpa-page) .vpa-check-summary { margin: 0 0 12px; color: var(--gray-700); font-size: 0.92rem; }
+:where(.vpa-page) .vpa-check { margin: 6px 0; padding: 6px 10px; border-radius: 8px; background: var(--success-light, #dcfce7); font-size: 0.85rem; overflow-wrap: anywhere; }
+:where(.vpa-page) .vpa-check.is-none { background: var(--gray-100, #f3f4f6); color: var(--gray-700); }
+:where(.vpa-page) .vpa-check.is-stale { background: var(--warning-light, #fef3c7); }

@@ -1,6 +1,7 @@
 import { Router, Request, Response } from 'express';
 import ReportableDiseaseService from '../services/ReportableDiseaseService';
 import MedicineRuleService from '../services/MedicineRuleService';
+import VaccinePlanCheckService from '../services/VaccinePlanCheckService';
 import AntimicrobialService from '../services/AntimicrobialService';
 import PracticeRecordsService from '../services/PracticeRecordsService';
 import logger from '../utils/logger';
@@ -155,6 +156,14 @@ router.post('/admin/vaccine-protocols/:id/changes', authMiddleware, roleMiddlewa
     changedBy: authReq.userId,
   });
   res.status(201).json({ success: true, data: change });
+}));
+
+// VPR-135: a vet's check of each plan's values (its own path: '/admin/vaccine-protocols/:id' above would catch '/checks')
+router.get('/admin/vaccine-plan-checks', authMiddleware, roleMiddleware(['admin']), asyncHandler(async (_req: Request, res: Response) => {
+  res.json({ success: true, data: await VaccinePlanCheckService.list() });
+}));
+router.post('/admin/vaccine-plan-checks/:protocolId', authMiddleware, roleMiddleware(['admin']), asyncHandler(async (req: Request, res: Response) => {
+  res.status(201).json({ success: true, data: await VaccinePlanCheckService.record(req.params.protocolId, (req as AuthRequest).userId!, req.body || {}) });
 }));
 
 // ─── Vaccine protocols - public read (authenticated) ─────────

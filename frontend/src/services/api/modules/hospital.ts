@@ -6,6 +6,13 @@ export const hospitalApi = {
     const response = await sharedClient.get('/admin/vaccine-protocols', { params: filters })
     return response.data
   },
+  /** VPR-135: which vet checked each plan's values, and whether it changed since. */
+  async adminVaccinePlanChecks() {
+    return (await sharedClient.get('/admin/vaccine-plan-checks')).data
+  },
+  async adminRecordVaccinePlanCheck(protocolId: string, body: { vetName: string; registration: string; checkedOn: string; note?: string }) {
+    return (await sharedClient.post(`/admin/vaccine-plan-checks/${protocolId}`, body)).data
+  },
 
   async adminCreateVaccineProtocol(data: any) {
     const response = await sharedClient.post('/admin/vaccine-protocols', data)
