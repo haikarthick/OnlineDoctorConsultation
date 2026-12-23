@@ -11,6 +11,20 @@ const codeOf = async (p: Promise<unknown>) => { try { await p; return 'none'; } 
 describe('animal handover', () => {
   beforeEach(() => query.mockReset());
 
+  it('a second handover while one waits is refused in words, never as a database error (two taps racing included)', async () => {
+    query.mockImplementation(async (sql: string) => {
+      if (/SELECT owner_id FROM animals/.test(sql)) return { rows: [{ owner_id: 'u1' }] };
+      if (/SELECT status, is_active, enterprise_id/.test(sql)) return { rows: [{ status: 'active', is_active: true, enterprise_id: null, group_id: null }] };
+      if (/AS booked/.test(sql)) return { rows: [{ booked: false, admitted: false, listed: false, grooming: false, network: false }] };
+      if (/INSERT INTO animal_handovers/.test(sql)) {
+        expect(sql).toMatch(/ON CONFLICT DO NOTHING/);
+        return { rows: [] };
+      }
+      return { rows: [] };
+    });
+    expect(await codeOf(AnimalHandoverService.start('a1', 'u1'))).toBe('AN_TRANSFER_OPEN');
+  });
+
   it('reads a code however it was typed', () => {
     expect(normaliseCode(' abcd-2345 ')).toBe('ABCD2345');
     expect(normaliseCode(null)).toBe('');

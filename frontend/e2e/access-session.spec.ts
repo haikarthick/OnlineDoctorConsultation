@@ -68,13 +68,17 @@ test.describe('support opens an account @critical @access', () => {
         await expect(banner).toContainText(mode === 'view' ? /is viewing Meenakshi Accessperson/ : /is acting as Meenakshi Accessperson/)
         expect(await fits(tab), 'the page with the banner scrolls sideways').toBe(true)
 
-        // a change that is not allowed is explained in the banner: any write in view mode, a password or money act in act mode
+        // a change that is not allowed is explained before the tap: in view mode the change button is disabled and says why
+        // (design section 4, viewOnlyLock), and points at the banner's read-only sentence; a write that still reaches the server is refused in the banner
         await tab.goto('/settings')
         await expect(banner).toBeVisible()
         if (mode === 'view') {
-          await tab.getByRole('button', { name: 'Save Changes' }).first().click()
-          await expect(tab.locator('.access-banner__refused')).toContainText(/Not saved: you are only viewing/)
-          expect(await fits(tab), 'the refusal makes the page scroll sideways').toBe(true)
+          const save = tab.getByRole('button', { name: 'Save Changes' }).first()
+          await expect(save).toBeDisabled()
+          await expect(save).toHaveAttribute('title', /only viewing this account/)
+          await expect(save).toHaveAttribute('aria-describedby', 'access-view-only-reason')
+          await expect(tab.locator('#access-view-only-reason')).toContainText(/read only/)
+          expect(await fits(tab), 'the page scrolls sideways in view mode').toBe(true)
         }
 
         await banner.getByRole('button', { name: 'End now' }).click()

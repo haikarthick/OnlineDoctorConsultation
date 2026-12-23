@@ -102,15 +102,14 @@ class AnimalHandoverService {
     // An expired code is closed so the animal can get a new one.
     await database.query(`UPDATE animal_handovers SET status = 'cancelled', cancelled_at = NOW() WHERE animal_id = $1 AND status = 'open' AND expires_at <= NOW()`, [animalId]);
     const code = newCode();
-    try {
-      const r = await database.query(
-        `INSERT INTO animal_handovers (animal_id, from_user_id, code_hash, expires_at) VALUES ($1, $2, $3, NOW() + ($4::int * INTERVAL '1 day'))
-         RETURNING id, expires_at AS "expiresAt"`, [animalId, ownerId, hash(code), CODE_DAYS]);
-      return { ...r.rows[0], code: show(code) };
-    } catch (e: any) {
-      if (e?.code === '23505') throw new CodedError(409, 'AN_TRANSFER_OPEN', 'A handover for this animal is already waiting. Share that code, or cancel it and make a new one.');
-      throw e;
-    }
+    // One open handover per animal (uq_animal_handovers_open). A second one is refused in words, never as a database error,
+    // also when two taps race: the unique index decides and DO NOTHING returns no row.
+    const r = await database.query(
+      `INSERT INTO animal_handovers (animal_id, from_user_id, code_hash, expires_at) VALUES ($1, $2, $3, NOW() + ($4::int * INTERVAL '1 day'))
+       ON CONFLICT DO NOTHING
+       RETURNING id, expires_at AS "expiresAt"`, [animalId, ownerId, hash(code), CODE_DAYS]);
+    if (!r.rows.length) throw new CodedError(409, 'AN_TRANSFER_OPEN', 'A handover for this animal is already waiting. Share that code, or cancel it and make a new one.');
+    return { ...r.rows[0], code: show(code) };
   }
 
   async cancel(animalId: string, ownerId: string) {
