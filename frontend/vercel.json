@@ -1,5 +1,6 @@
-/*
+
 {
+  /*
   "rewrites": [
     {
       "source": "/api/:path*",
@@ -18,5 +19,6 @@
       "destination": "/index.html"
     }
   ]
+  */
 }
-*/
+
