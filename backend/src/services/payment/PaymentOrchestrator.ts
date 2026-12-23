@@ -350,6 +350,10 @@ class PaymentOrchestrator {
         if (p.payment_source === 'grooming') {
           const GroomingPaymentService = (await import('../grooming/GroomingPaymentService')).default;
           await GroomingPaymentService.completeFromGateway(p.id, gatewayPaymentId || 'unknown');
+        } else if (p.payment_source === 'subscription') {
+          // a clinic's plan (VPR-112): starts the plan and issues the platform invoice, never the consultation path
+          const ClinicPlanService = (await import('../ClinicPlanService')).default;
+          await ClinicPlanService.completeFromGateway(p.id, gatewayPaymentId || 'unknown');
         } else {
           await this.completeCapturedPayment(p.id, {
             gatewayPaymentId: gatewayPaymentId || 'unknown',
@@ -430,6 +434,9 @@ class PaymentOrchestrator {
           if (p.payment_source === 'grooming') {
             const GroomingPaymentService = (await import('../grooming/GroomingPaymentService')).default;
             await GroomingPaymentService.completeFromGateway(p.id, captured.gatewayPaymentId);
+          } else if (p.payment_source === 'subscription') {
+            const ClinicPlanService = (await import('../ClinicPlanService')).default;
+            await ClinicPlanService.completeFromGateway(p.id, captured.gatewayPaymentId);
           } else {
             await this.completeCapturedPayment(p.id, {
               gatewayPaymentId: captured.gatewayPaymentId,

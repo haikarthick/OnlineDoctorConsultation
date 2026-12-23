@@ -25,7 +25,7 @@ export const SYSTEM_ROLES_SQL = SYSTEM_ROLES.map(r => `'${r}'`).join(', ');
  * groomer registration was. Caught by scripts/runtime-verify.js.
  * MUST stay in sync with docker/init.sql and migrations/031_grooming_payments.sql.
  */
-export const INVOICE_TYPES = ['consultation', 'commission', 'pharmacy', 'grooming', 'grooming_credit_note'] as const;
+export const INVOICE_TYPES = ['consultation', 'commission', 'pharmacy', 'grooming', 'grooming_credit_note', 'subscription'] as const;
 export const INVOICE_TYPES_SQL = INVOICE_TYPES.map(t => `'${t}'`).join(', ');
 
 /**

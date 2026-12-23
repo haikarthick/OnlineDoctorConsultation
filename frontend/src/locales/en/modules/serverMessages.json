@@ -1002,6 +1002,10 @@
     "NOTIF_GR_PAYOUT_BODY": "We paid you {{amount}} for {{count}} completed booking(s) ({{period}}), by {{method}}, reference {{ref}}. Open Earnings & Payouts for the full statement.",
     "NOTIF_GR_PAYOUT_TDS_BODY": "We paid you {{amount}} for {{count}} completed booking(s) ({{period}}) after {{tds}} TDS withheld, by {{method}}, reference {{ref}}. Open Earnings & Payouts for the full statement.",
     "HSP_CLINIC_PAUSED": "{{name}} is paused because the owner's account is closed, so its desk and records cannot be opened now. Your place on the team comes back by itself if the owner's account is restored.",
-    "ADM_REASON_SHORT": "Write a reason of at least 5 characters. It is kept in the person's history."
+    "ADM_REASON_SHORT": "Write a reason of at least 5 characters. It is kept in the person's history.",
+    "DESK_PLAN_ONLINE_OFF": "Paying in the app is switched off just now. Tap \"Ask for this plan\" and the platform team will take the payment with you. Nothing was charged.",
+    "DESK_PLAN_CHECKOUT_GONE": "That payment was not found for this clinic. Open the Plan tab again: if money left your account, it shows there within an hour. Nothing was charged twice.",
+    "DESK_PLAN_INVOICE_GONE": "That invoice was not found for this clinic. Open the Plan tab again and choose it from the list of plan payments.",
+    "ADM_RULE_INVALID": "Some options were not saved because a value is not allowed. Check the values and save again; nothing was changed."
   }
 }

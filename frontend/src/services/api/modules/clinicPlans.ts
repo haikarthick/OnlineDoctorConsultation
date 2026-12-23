@@ -17,6 +17,26 @@ export const clinicPlansApi = {
   async askForClinicPlan(hospitalId: string, planId: string, cycle: string) {
     return (await sharedClient.post(`/hospitals/${hospitalId}/plan/request`, { planId, cycle })).data
   },
+  /** VPR-112: pay for a plan in the app. The server works out the amount (credit and GST included). */
+  async getClinicPlanQuote(hospitalId: string, planId: string, cycle: string) {
+    return (await sharedClient.get(`/hospitals/${hospitalId}/plan/quote`, { params: { planId, cycle } })).data
+  },
+  async startClinicPlanCheckout(hospitalId: string, planId: string, cycle: string) {
+    return (await sharedClient.post(`/hospitals/${hospitalId}/plan/checkout`, { planId, cycle })).data
+  },
+  async confirmClinicPlanCheckout(hospitalId: string, checkoutId: string, body: Record<string, unknown>) {
+    return (await sharedClient.post(`/hospitals/${hospitalId}/plan/checkout/${checkoutId}/confirm`, body)).data
+  },
+  async getClinicPlanInvoice(hospitalId: string, invoiceId: string) {
+    return (await sharedClient.get(`/hospitals/${hospitalId}/plan/invoices/${invoiceId}`)).data
+  },
+  /** Admin > Settings > Clinics and privacy. */
+  async getPracticeRules() {
+    return (await sharedClient.get('/admin/practice-rules')).data
+  },
+  async savePracticeRules(changes: Record<string, string>) {
+    return (await sharedClient.put('/admin/practice-rules', { changes })).data
+  },
   async adminListClinicPlans() {
     return (await sharedClient.get('/admin/clinic-subscriptions')).data
   },

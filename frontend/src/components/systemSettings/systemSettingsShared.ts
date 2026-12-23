@@ -11,5 +11,6 @@ export const NAV_SECTIONS: NavSection[] = [
   { id: 'booking', label: '📅 Booking', icon: '📅' },
   { id: 'payment', label: '💳 Payment', icon: '💳' },
   { id: 'cancellation', label: '🔄 Cancellation', icon: '🔄' },
+  { id: 'practice', label: '🩺 Clinics and privacy', icon: '🩺' },
   { id: 'other', label: '⚙️ Other', icon: '⚙️' },
 ]

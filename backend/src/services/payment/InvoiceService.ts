@@ -277,7 +277,7 @@ class InvoiceService {
     const res = await database.query(
       `SELECT i.*, p.user_id as payer_id, p.payee_id, NULL as doctor_id
        FROM invoices i JOIN payments p ON p.id = i.payment_id
-       WHERE i.payment_id = $1 AND i.invoice_type IN ('consultation', 'pharmacy') LIMIT 1`,
+       WHERE i.payment_id = $1 AND i.invoice_type IN ('consultation', 'pharmacy', 'subscription') LIMIT 1`,
       [paymentId]
     );
     if (res.rows.length === 0) return null;

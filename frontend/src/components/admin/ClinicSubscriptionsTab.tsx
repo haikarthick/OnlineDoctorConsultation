@@ -11,7 +11,7 @@ interface Plan { id: string; name: string; planKey?: string | null; priceMonthly
 interface Clinic {
   id: string; name: string; city?: string; type?: string; owner: string; registration?: string; council?: string; verification?: string; verified?: boolean; documents: number
   planId?: string; plan?: string; status: string; cycle?: string; endsAt?: string; seatLimit?: number; notes?: string
-  requestedPlan?: string; requestedPlanId?: string; requestedCycle?: string; requestedAt?: string; seatsUsed: number; whatsappUsed: number; paid: number
+  requestedPlan?: string; requestedPlanId?: string; requestedCycle?: string; requestedAt?: string; seatsUsed: number; whatsappUsed: number; paid: number; credit?: number
 }
 const SHOWN = 30
 const FILTERS = [['all', 'All'], ['asked', 'Asked for a plan'], ['trial', 'On trial'], ['active', 'Paying'], ['ending', 'Ending in 14 days'], ['ended', 'Ended'], ['free', 'Free']] as const
@@ -41,7 +41,7 @@ const ClinicSubscriptionsTab: React.FC<{ plans: Plan[] }> = ({ plans }) => {
   const priceOf = (planId: string, cycle: string) => { const p = plans.find(x => x.id === planId); const v = cycle === 'annually' ? p?.priceAnnually : p?.priceMonthly; return v === undefined || v === null ? '' : String(v) }
   const openPay = (c: Clinic) => {
     const planId = c.requestedPlanId || c.planId || paid[0]?.id || ''; const cycle = c.requestedCycle || (c.cycle === 'annually' ? 'annually' : 'monthly')
-    setF({ planId, cycle, amount: priceOf(planId, cycle), mode: 'upi', reference: '' }); setFormError(''); setOpen({ kind: 'pay', clinic: c })
+    setF({ planId, cycle, amount: priceOf(planId, cycle), mode: 'upi', reference: '', useCredit: '' }); setFormError(''); setOpen({ kind: 'pay', clinic: c })
   }
   const openSet = (c: Clinic) => {
     setF({ planId: c.planId || paid[0]?.id || '', status: c.status === 'trial' || c.status === 'active' ? c.status : 'free', billingCycle: c.cycle || 'none', endsAt: c.endsAt ? String(c.endsAt).slice(0, 10) : '', seatLimit: c.seatLimit ? String(c.seatLimit) : '', adminNotes: c.notes || '' })
@@ -54,7 +54,7 @@ const ClinicSubscriptionsTab: React.FC<{ plans: Plan[] }> = ({ plans }) => {
     if (open.kind === 'pay' && (!f.planId || f.amount === '' || Number(f.amount) < 0)) { setFormError('Choose the plan and type the amount received.'); return }
     setBusy(true); setFormError('')
     try {
-      if (open.kind === 'pay') await apiService.adminAddClinicPlanPayment(open.clinic.id, { planId: f.planId, cycle: f.cycle, amount: Number(f.amount), mode: f.mode, reference: f.reference || null })
+      if (open.kind === 'pay') await apiService.adminAddClinicPlanPayment(open.clinic.id, { planId: f.planId, cycle: f.cycle, amount: Number(f.amount), mode: f.mode, reference: f.reference || null, useCredit: f.useCredit === 'yes' })
       else await apiService.adminSetClinicPlan(open.clinic.id, { planId: f.status === 'free' ? null : f.planId || null, status: f.status, billingCycle: f.billingCycle, endsAt: f.endsAt || null, seatLimit: f.seatLimit ? Number(f.seatLimit) : null, adminNotes: f.adminNotes || null })
       setOpen(null); await load()
     } catch (err) { setFormError(userMessage(err)) } finally { setBusy(false) }
@@ -94,7 +94,7 @@ const ClinicSubscriptionsTab: React.FC<{ plans: Plan[] }> = ({ plans }) => {
                 <div className="cd-who">
                   <strong>{c.name}</strong> · {STATUS[c.status] || c.status}{c.plan && c.status !== 'free' ? `, ${c.plan}` : ''}{c.endsAt && c.status !== 'free' ? ` until ${formatDate(c.endsAt)}` : ''}
                   <span className="cd-line">{[c.owner, c.city, c.registration && `Reg. ${c.registration}`, c.council, c.verified ? 'Verified' : 'Not verified', `${c.documents} document(s)`].filter(Boolean).join(' · ')}</span>
-                  <span className="cd-line">{c.seatsUsed} people · {c.whatsappUsed} WhatsApp this month · paid {formatCurrency(c.paid)}</span>
+                  <span className="cd-line">{c.seatsUsed} people · {c.whatsappUsed} WhatsApp this month · paid {formatCurrency(c.paid)}{c.credit ? ` · credit ${formatCurrency(c.credit)}` : ''}</span>
                   {c.requestedPlan && <span className="cd-line"><strong>Asked for {c.requestedPlan}, {c.requestedCycle === 'annually' ? 'yearly' : 'monthly'}{c.requestedAt ? `, on ${formatDate(c.requestedAt)}` : ''}</strong></span>}
                   {c.notes && <span className="cd-line">Note: {c.notes}</span>}
                 </div>
@@ -114,6 +114,7 @@ const ClinicSubscriptionsTab: React.FC<{ plans: Plan[] }> = ({ plans }) => {
             {field('amount', 'Amount received', type('amount', { type: 'number', inputMode: 'decimal', min: 0, step: 'any' }))}
             {field('mode', 'How it was paid', pick('mode', [['upi', 'UPI'], ['bank', 'Bank transfer'], ['card', 'Card'], ['cash', 'Cash'], ['other', 'Other']]))}
             {field('reference', 'Reference (optional)', type('reference', { maxLength: 120 }))}
+            {!!open?.clinic.credit && field('useCredit', `Use the clinic's credit (${formatCurrency(open.clinic.credit)}, up to the plan price)`, pick('useCredit', [['', 'No'], ['yes', 'Yes, take it off the price']]))}
             <p className="cd-help">The plan starts now. If the same plan is still running, the new period is added to its end date. The clinic is told.</p>
           </> : <>
             {field('status', 'Status', pick('status', [['free', 'Free plan'], ['trial', 'Trial'], ['active', 'Paying']]))}

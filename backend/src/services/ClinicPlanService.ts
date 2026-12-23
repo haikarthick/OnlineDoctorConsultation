@@ -9,6 +9,29 @@ import database from '../utils/database';
 import logger from '../utils/logger';
 import NotificationService from './NotificationService';
 import { CodedError } from '../utils/errors';
+import { getActiveGateway, getGatewayForMode } from './payment/gateways';
+import PaymentModuleConfig from './payment/PaymentModuleConfig';
+import { practiceRule } from './PracticeRules';
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+/** A checkout reserves its credit this long; after that a new tap may use it again. */
+const HOLD_MINUTES = 30;
+const PLATFORM_SAC = '998599';
+function financialYear(d: Date): string {
+  const y = d.getFullYear(); const start = d.getMonth() >= 3 ? y : y - 1;
+  return `${start}-${String((start + 1) % 100).padStart(2, '0')}`;
+}
+/**
+ * VPR-114: the commission the platform kept on a clinic's paid online consults. Bookings made at the clinic count, and the owner-vet's
+ * own bookings that name no hospital (one practice per vet). Only completed payments: a refunded one takes its credit back by itself.
+ */
+const EARNED = `(SELECT COALESCE(SUM(p.commission_amount), 0)::float8 FROM payments p JOIN bookings b ON b.id = p.booking_id JOIN vet_hospitals eh ON eh.id = $1
+   WHERE COALESCE(p.payment_source, 'consultation') = 'consultation' AND p.status = 'completed' AND p.commission_amount > 0
+     AND app_date(COALESCE(p.paid_at, p.updated_at)) >= $2::date
+     AND (b.hospital_id = eh.id OR (b.hospital_id IS NULL AND b.veterinarian_id = eh.owner_id)))`;
+const USED = `(SELECT COALESCE(SUM(y.credit_used), 0)::float8 FROM clinic_subscription_payments y WHERE y.hospital_id = $1)
+  + (SELECT COALESCE(SUM(k.credit_used), 0)::float8 FROM clinic_plan_checkouts k WHERE k.hospital_id = $1 AND k.status = 'pending' AND k.created_at > NOW() - INTERVAL '${HOLD_MINUTES} minutes')`;
+const OPEN_ONLINE = `(SELECT COUNT(*)::int FROM clinic_plan_checkouts k WHERE k.hospital_id = $1 AND k.status = 'pending' AND k.created_at > NOW() - INTERVAL '${HOLD_MINUTES} minutes')`;
 
 const PLAN = `p.id, p.plan_key AS key, p.name, p.description, p.max_seats AS seats, p.price_monthly::float8 AS monthly, p.price_annually::float8 AS annually,
   p.whatsapp_monthly AS whatsapp, p.trial_days AS "trialDays", p.is_published AS published`;
@@ -46,13 +69,200 @@ class ClinicPlanService {
     const { sub, plan, running, seats } = await this.today(hospitalId);
     const used = (await database.query(`SELECT ${SEATS('$1::uuid')} AS seats, ${WAITING('$1::uuid')} AS waiting, ${WHATSAPP_USED('$1::uuid')} AS whatsapp`, [hospitalId])).rows[0];
     const plans = (await database.query(`SELECT ${PLAN} FROM network_subscription_plans p WHERE p.audience = 'clinic' AND p.is_active = true AND p.is_published = true ORDER BY p.sort_order, p.name`)).rows;
+    const payments = (await database.query(
+      `SELECT y.id, y.recorded_at AS "paidAt", y.billing_cycle AS cycle, y.amount::float8 AS amount, y.credit_used::float8 AS "creditUsed", y.mode,
+              y.period_ends_at AS "until", COALESCE(p.name, '') AS plan, i.id AS "invoiceId", i.invoice_number AS "invoiceNumber"
+         FROM clinic_subscription_payments y LEFT JOIN network_subscription_plans p ON p.id = y.plan_id LEFT JOIN invoices i ON i.id = y.invoice_id
+        WHERE y.hospital_id = $1 ORDER BY y.recorded_at DESC LIMIT 24`, [hospitalId])).rows;
     return {
       plan, seats, seatsUsed: used.seats, invitesWaiting: used.waiting, whatsappUsed: used.whatsapp,
       status: running ? sub.status : sub?.ends_at ? 'ended' : 'free', endsAt: sub?.ends_at || null, cycle: running ? sub.billing_cycle : 'none',
       trialAvailable: !sub?.trial_used_at && !(running && sub.status === 'active'),
       requested: sub?.requested_plan_id ? { planId: sub.requested_plan_id, cycle: sub.requested_cycle, at: sub.requested_at } : null,
-      plans,
+      plans, payments, payOnline: await this.canPayOnline(), credit: await this.credit(hospitalId), taxPercent: await this.taxPercent(),
     };
+  }
+
+  // ── VPR-114: credit ──
+  /** What the clinic has earned and may still use. Worked out when read; never below zero on screen. */
+  async credit(hospitalId: string, db: any = database): Promise<{ on: boolean; percent: number; earned: number; used: number; available: number }> {
+    const on = await practiceRule.bool('clinicPlan.earnDown');
+    const percent = await practiceRule.num('clinicPlan.earnDownPercent');
+    const since = await practiceRule.text('clinicPlan.earnDownSince');
+    const r = (await db.query(`SELECT ${EARNED} AS commission, ${USED} AS used`, [hospitalId, since])).rows[0] || { commission: 0, used: 0 };
+    const earned = on ? round2(Number(r.commission) * percent / 100) : 0;
+    const used = round2(Number(r.used));
+    return { on, percent, earned, used, available: on ? Math.max(0, round2(earned - used)) : 0 };
+  }
+
+  // ── VPR-112: paying in the app ──
+  async canPayOnline(): Promise<boolean> {
+    return (await practiceRule.bool('clinicPlan.payOnline')) && (await PaymentModuleConfig.isEnabled());
+  }
+
+  private async taxPercent(db: any = database): Promise<number> {
+    const r = await db.query(`SELECT rate_percent::float8 AS rate FROM tax_codes WHERE sac_code = $1 AND is_active = true`, [PLATFORM_SAC]);
+    return Number(r.rows[0]?.rate ?? 0);
+  }
+
+  /** Price minus credit, plus GST (plan prices are shown without GST). One reader for the screen and the charge. */
+  async quote(hospitalId: string, planId: unknown, cycle: unknown, db: any = database) {
+    const plan = isId(planId) ? await this.plan('p.is_published = true AND p.id = $1', planId) : null;
+    const price = plan ? (cycle === 'annually' ? plan.annually : cycle === 'monthly' ? plan.monthly : null) : null;
+    if (!plan || plan.key === 'free' || !CYCLES.includes(String(cycle)) || price === null || price === undefined) {
+      throw new CodedError(404, 'DESK_PLAN_NONE', 'That plan cannot be chosen now. Reload the page to see the plans on offer. Nothing was changed.');
+    }
+    const credit = await this.credit(hospitalId, db);
+    const creditUsed = round2(Math.min(credit.available, Number(price)));
+    const base = round2(Number(price) - creditUsed);
+    const taxPercent = await this.taxPercent(db);
+    const taxAmount = round2(base * taxPercent / 100);
+    return { plan, cycle: String(cycle), price: Number(price), creditUsed, taxPercent, taxAmount, amount: round2(base + taxAmount) };
+  }
+
+  /** The owner taps Pay now. Credit that covers it all starts the plan at once; otherwise the gateway takes the rest. */
+  async checkout(hospitalId: string, ownerId: string, planId: unknown, cycle: unknown): Promise<any> {
+    if (!(await this.canPayOnline())) {
+      throw new CodedError(409, 'DESK_PLAN_ONLINE_OFF', 'Paying in the app is switched off just now. Tap "Ask for this plan" and the platform team will take the payment with you. Nothing was charged.');
+    }
+    // a new tap replaces a checkout that was left open; a capture that still lands for it is honoured (completeFromGateway)
+    await database.query(`UPDATE clinic_plan_checkouts SET status = 'expired' WHERE hospital_id = $1 AND status = 'pending'`, [hospitalId]);
+    const q = await this.quote(hospitalId, planId, cycle);
+    const currency = await PaymentModuleConfig.getCurrency();
+    if (q.amount <= 0) {
+      const until = await database.transaction(async (c: any) => {
+        const k = (await c.query(
+          `INSERT INTO clinic_plan_checkouts (hospital_id, plan_id, billing_cycle, price, credit_used, tax_amount, amount, status, created_by, paid_at)
+           VALUES ($1, $2, $3, $4, $5, 0, 0, 'paid', $6, NOW()) RETURNING id`, [hospitalId, q.plan.id, q.cycle, q.price, q.creditUsed, ownerId])).rows[0];
+        return this.applyPaid(c, hospitalId, { planId: q.plan.id, cycle: q.cycle, amount: 0, taxAmount: 0, creditUsed: q.creditUsed, mode: 'credit', reference: `checkout ${k.id}`, actorId: ownerId });
+      });
+      await this.tellOwner(hospitalId, 'STARTED', { plan: q.plan.name, date: until });
+      return { paid: true, view: await this.view(hospitalId) };
+    }
+    const gateway = await getActiveGateway();
+    const made = await database.transaction(async (c: any) => {
+      const pay = (await c.query(
+        `INSERT INTO payments (user_id, payer_id, payee_id, amount, currency, status, gateway, tax_amount, payment_source)
+         VALUES ($1, $1, NULL, $2, $3, 'pending', $4, $5, 'subscription') RETURNING id`, [ownerId, q.amount, currency, gateway.mode, q.taxAmount])).rows[0];
+      const k = (await c.query(
+        `INSERT INTO clinic_plan_checkouts (hospital_id, plan_id, billing_cycle, price, credit_used, tax_amount, amount, payment_id, created_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`, [hospitalId, q.plan.id, q.cycle, q.price, q.creditUsed, q.taxAmount, q.amount, pay.id, ownerId])).rows[0];
+      return { paymentId: pay.id, checkoutId: k.id };
+    });
+    const order = await gateway.createOrder(q.amount, currency, made.paymentId, { kind: 'clinic_plan', hospitalId });
+    await database.query(`UPDATE payments SET gateway_order_id = $2, updated_at = NOW() WHERE id = $1`, [made.paymentId, order.gatewayOrderId]);
+    return { paid: false, checkoutId: made.checkoutId, mode: gateway.mode, gatewayOrderId: order.gatewayOrderId, checkoutPayload: order.checkoutPayload,
+      amount: q.amount, price: q.price, creditUsed: q.creditUsed, taxAmount: q.taxAmount, currency };
+  }
+
+  /** The browser comes back from the gateway. A signature alone is never enough outside demo: the capture is read again. */
+  async confirm(hospitalId: string, checkoutId: unknown, body: any): Promise<any> {
+    const k = isId(checkoutId) ? (await database.query(
+      `SELECT k.*, p.gateway, p.gateway_order_id, p.amount::float8 AS paid_amount FROM clinic_plan_checkouts k JOIN payments p ON p.id = k.payment_id WHERE k.id = $1 AND k.hospital_id = $2`,
+      [checkoutId, hospitalId])).rows[0] : null;
+    if (!k) throw new CodedError(404, 'DESK_PLAN_CHECKOUT_GONE', 'That payment was not found for this clinic. Open the Plan tab again: if money left your account, it shows there within an hour. Nothing was charged twice.');
+    if (k.status === 'paid') return { paid: true, view: await this.view(hospitalId) };
+    const mode = k.gateway || 'demo';
+    const gateway = await getGatewayForMode(mode);
+    const gwOrderId = body?.gatewayOrderId || k.gateway_order_id;
+    const gwPaymentId = body?.gatewayPaymentId || `demo_pay_${String(k.gateway_order_id || '').replace('demo_order_', '')}`;
+    const signature = body?.gatewaySignature || 'demo';
+    if (gwOrderId !== k.gateway_order_id || !gateway.verifyCheckoutSignature(gwOrderId, gwPaymentId, signature)) {
+      throw new CodedError(400, 'PY_VERIFY_FAILED', 'The payment could not be confirmed, so the plan was not started. If money left your account, it is checked again within an hour and the plan starts by itself.');
+    }
+    if (mode !== 'demo') {
+      const got = await gateway.fetchPayment(gwPaymentId);
+      if (got.status !== 'captured' && got.status !== 'authorized') throw new CodedError(400, 'PY_NOT_RECEIVED', 'The payment has not reached us yet, so the plan was not started. If money left your account, the plan starts by itself within an hour.');
+      if (Math.abs(got.amount - Number(k.paid_amount)) > 0.01) {
+        logger.error('Clinic plan payment amount mismatch', { checkoutId: k.id, expected: k.paid_amount, got: got.amount });
+        throw new CodedError(400, 'PY_AMOUNT_MISMATCH', 'The amount paid does not match the plan, so the plan was not started. Our team checks it and writes to you.');
+      }
+    }
+    await this.finalize(k.id, gwPaymentId, k.created_by);
+    return { paid: true, view: await this.view(hospitalId) };
+  }
+
+  /** Webhook and the reconciliation sweep: authenticity is already established there. */
+  async completeFromGateway(paymentId: string, gatewayPaymentId: string): Promise<void> {
+    const k = (await database.query(`SELECT id FROM clinic_plan_checkouts WHERE payment_id = $1`, [paymentId])).rows[0];
+    if (!k) { logger.warn('A plan payment came back with no checkout', { paymentId }); return; }
+    await this.finalize(k.id, gatewayPaymentId, null);
+  }
+
+  /** Exactly once per checkout, whoever gets here first (callback, webhook, sweep). An expired checkout that was paid is honoured. */
+  private async finalize(checkoutId: string, gatewayPaymentId: string, actorId: string | null): Promise<void> {
+    const done = await database.transaction(async (c: any) => {
+      const k = (await c.query(`SELECT * FROM clinic_plan_checkouts WHERE id = $1 FOR UPDATE`, [checkoutId])).rows[0];
+      if (!k || k.status === 'paid') return null;
+      await c.query(`UPDATE payments SET status = 'completed', gateway_payment_id = $2, transaction_id = $2, paid_at = NOW(), updated_at = NOW() WHERE id = $1`, [k.payment_id, gatewayPaymentId]);
+      await c.query(`UPDATE clinic_plan_checkouts SET status = 'paid', paid_at = NOW() WHERE id = $1`, [k.id]);
+      const until = await this.applyPaid(c, k.hospital_id, { planId: k.plan_id, cycle: k.billing_cycle, amount: Number(k.amount), taxAmount: Number(k.tax_amount), creditUsed: Number(k.credit_used),
+        mode: 'online', reference: gatewayPaymentId, paymentId: k.payment_id, actorId: actorId || k.created_by, exclusiveTax: true });
+      const plan = (await c.query(`SELECT name FROM network_subscription_plans WHERE id = $1`, [k.plan_id])).rows[0];
+      return { hospitalId: k.hospital_id, plan: plan?.name || '', until };
+    });
+    if (done) await this.tellOwner(done.hospitalId, 'STARTED', { plan: done.plan, date: done.until });
+  }
+
+  /**
+   * ONE way a paid period starts, for the admin's record and the app's payment alike: it starts the plan, or carries on from the end date
+   * when the same plan is still running, writes the payment and issues the platform invoice. Runs inside the caller's transaction.
+   */
+  private async applyPaid(c: any, hospitalId: string, p: { planId: string; cycle: string; amount: number; taxAmount?: number; creditUsed: number; mode: string; reference?: string | null; paymentId?: string | null; actorId: string | null; exclusiveTax?: boolean }): Promise<string> {
+    await c.query(`INSERT INTO clinic_subscriptions (hospital_id) VALUES ($1) ON CONFLICT (hospital_id) DO NOTHING`, [hospitalId]);
+    const s = (await c.query(`SELECT * FROM clinic_subscriptions WHERE hospital_id = $1 FOR UPDATE`, [hospitalId])).rows[0];
+    const carryOn = s.status === 'active' && s.plan_id === p.planId && s.ends_at && new Date(s.ends_at).getTime() > Date.now();
+    const done = await c.query(
+      `UPDATE clinic_subscriptions SET plan_id = $2, status = 'active', billing_cycle = $3, ends_at = (CASE WHEN $4::boolean THEN ends_at ELSE NOW() END) + $5::interval,
+              requested_plan_id = NULL, requested_cycle = NULL, requested_at = NULL, updated_by = $6, updated_at = NOW()
+        WHERE hospital_id = $1 RETURNING ends_at, to_char(ends_at, 'DD-MM-YYYY') AS until`,
+      [hospitalId, p.planId, p.cycle, !!carryOn, p.cycle === 'annually' ? '1 year' : '1 month', p.actorId]);
+    // admin-recorded amounts are what was received, GST included; an app payment knows its GST already
+    const rate = await this.taxPercent(c);
+    const taxAmount = p.exclusiveTax ? round2(p.taxAmount || 0) : round2(p.amount * rate / (100 + rate));
+    const invoiceId = await this.issueInvoice(c, hospitalId, { ...p, taxAmount, rate });
+    await c.query(
+      `INSERT INTO clinic_subscription_payments (hospital_id, plan_id, billing_cycle, amount, mode, reference, period_ends_at, recorded_by, payment_id, invoice_id, credit_used, tax_amount)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+      [hospitalId, p.planId, p.cycle, p.amount, p.mode, p.reference || null, done.rows[0].ends_at, p.actorId, p.paymentId || null, invoiceId, p.creditUsed, taxAmount]);
+    return done.rows[0].until;
+  }
+
+  /** A platform invoice in its own series (never COUNT+1: the highest number under an advisory lock). */
+  private async issueInvoice(c: any, hospitalId: string, p: { planId: string; cycle: string; amount: number; taxAmount: number; rate: number; creditUsed: number; paymentId?: string | null }): Promise<string> {
+    const prefix = await practiceRule.text('clinicPlan.invoicePrefix');
+    const fy = financialYear(new Date());
+    await c.query(`SELECT pg_advisory_xact_lock(hashtext('clinic_plan_invoice_seq'))`);
+    const last = (await c.query(
+      `SELECT COALESCE(MAX(substring(invoice_number from '([0-9]+)$')::bigint), 0) AS last FROM invoices WHERE invoice_number LIKE $1 AND invoice_number ~ '/[0-9]+$'`,
+      [`${prefix}/${fy}/%`])).rows[0].last;
+    const number = `${prefix}/${fy}/${String(Number(last) + 1).padStart(5, '0')}`;
+    const who = (await c.query(
+      `SELECT h.name, h.city, h.address, h.gstin, concat_ws(' ', u.first_name, u.last_name) AS owner, u.email FROM vet_hospitals h JOIN users u ON u.id = h.owner_id WHERE h.id = $1`, [hospitalId])).rows[0] || {};
+    const plan = (await c.query(`SELECT name FROM network_subscription_plans WHERE id = $1`, [p.planId])).rows[0];
+    const platformName = await PaymentModuleConfig.getString('tax.platformLegalName', 'waytovet Platform');
+    const platformGstin = await PaymentModuleConfig.getString('tax.platformGstin', '');
+    const sacLabel = (await c.query(`SELECT label FROM tax_codes WHERE sac_code = $1`, [PLATFORM_SAC])).rows[0]?.label || PLATFORM_SAC;
+    // `kind` lets each screen word the line in the reader's language; `description` is the English kept on the legal record
+    const lines: any[] = [{ kind: 'plan', plan: plan?.name || '', cycle: p.cycle, description: `${plan?.name || 'Clinic'} plan, ${p.cycle === 'annually' ? 'one year' : 'one month'}`, sacCode: PLATFORM_SAC, sacLabel, quantity: 1, amount: round2(p.amount - p.taxAmount + p.creditUsed) }];
+    if (p.creditUsed > 0) lines.push({ kind: 'credit', description: 'Credit earned from online consults', sacCode: PLATFORM_SAC, sacLabel, quantity: 1, amount: -p.creditUsed });
+    const r = await c.query(
+      `INSERT INTO invoices (invoice_number, invoice_type, payment_id, issuer_details, recipient_details, line_items, subtotal, tax_amount, total, sac_code, tax_rate, currency)
+       VALUES ($1, 'subscription', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
+      [number, p.paymentId || null, JSON.stringify({ name: platformName, gstin: platformGstin || null }),
+        JSON.stringify({ name: who.name || '', owner: who.owner || '', email: who.email || null, city: who.city || null, address: who.address || null, gstin: who.gstin || null }),
+        JSON.stringify(lines), round2(p.amount - p.taxAmount), p.taxAmount, p.amount, PLATFORM_SAC, p.rate, await PaymentModuleConfig.getCurrency()]);
+    return r.rows[0].id;
+  }
+
+  /** The owner opens one of the clinic's plan invoices to print it. */
+  async invoice(hospitalId: string, invoiceId: unknown): Promise<any> {
+    const r = isId(invoiceId) ? (await database.query(
+      `SELECT i.id, i.invoice_number AS "invoiceNumber", i.issuer_details AS issuer, i.recipient_details AS recipient, i.line_items AS lines, i.subtotal::float8 AS subtotal,
+              i.tax_amount::float8 AS "taxAmount", i.total::float8 AS total, i.tax_rate::float8 AS "taxRate", i.sac_code AS "sacCode", i.currency, i.issued_at AS "issuedAt"
+         FROM invoices i JOIN clinic_subscription_payments y ON y.invoice_id = i.id WHERE i.id = $1 AND y.hospital_id = $2`, [invoiceId, hospitalId])).rows[0] : null;
+    if (!r) throw new CodedError(404, 'DESK_PLAN_INVOICE_GONE', 'That invoice was not found for this clinic. Open the Plan tab again and choose it from the list of plan payments.');
+    return r;
   }
 
   async startTrial(hospitalId: string, planId: unknown): Promise<any> {
@@ -183,7 +393,25 @@ class ClinicPlanService {
         ORDER BY s.requested_at DESC NULLS LAST, s.ends_at NULLS LAST, h.name LIMIT 5000`);
     const totals = (await database.query(
       `SELECT COALESCE(SUM(amount), 0)::float8 AS "allTime", COALESCE(SUM(amount) FILTER (WHERE date_trunc('month', app_date(recorded_at)::timestamp) = date_trunc('month', app_today()::timestamp)), 0)::float8 AS month FROM clinic_subscription_payments`)).rows[0];
-    return { clinics: clinics.rows, revenue: totals };
+    // credit of every clinic in one read (the same rule as credit())
+    const on = await practiceRule.bool('clinicPlan.earnDown');
+    const percent = await practiceRule.num('clinicPlan.earnDownPercent');
+    const credits = new Map<string, number>();
+    if (on) {
+      const r = await database.query(
+        `SELECT h.id, COALESCE(e.commission, 0)::float8 AS commission, COALESCE(u.used, 0)::float8 + COALESCE(k.held, 0)::float8 AS used
+           FROM vet_hospitals h
+           LEFT JOIN (SELECT eh.id, SUM(p.commission_amount) AS commission FROM payments p JOIN bookings b ON b.id = p.booking_id
+                        JOIN vet_hospitals eh ON (b.hospital_id = eh.id OR (b.hospital_id IS NULL AND b.veterinarian_id = eh.owner_id))
+                       WHERE COALESCE(p.payment_source, 'consultation') = 'consultation' AND p.status = 'completed' AND p.commission_amount > 0
+                         AND app_date(COALESCE(p.paid_at, p.updated_at)) >= $1::date GROUP BY eh.id) e ON e.id = h.id
+           LEFT JOIN (SELECT hospital_id, SUM(credit_used) AS used FROM clinic_subscription_payments GROUP BY hospital_id) u ON u.hospital_id = h.id
+           LEFT JOIN (SELECT hospital_id, SUM(credit_used) AS held FROM clinic_plan_checkouts WHERE status = 'pending' AND created_at > NOW() - INTERVAL '${HOLD_MINUTES} minutes' GROUP BY hospital_id) k ON k.hospital_id = h.id
+          WHERE h.id = ANY($2::uuid[])`, [await practiceRule.text('clinicPlan.earnDownSince'), clinics.rows.map((c: any) => c.id)]);
+      for (const x of r.rows) credits.set(x.id, Math.max(0, round2(Number(x.commission) * percent / 100 - Number(x.used))));
+    }
+    for (const row of clinics.rows) row.credit = credits.get(row.id) || 0;
+    return { clinics: clinics.rows, revenue: totals, creditOn: on };
   }
 
   private async mustBeClinic(hospitalId: string): Promise<void> {
@@ -210,18 +438,11 @@ class ClinicPlanService {
     const plan = await this.plan('p.id = $1', b.planId);
     if (!plan || plan.key === 'free' || !CYCLES.includes(b.cycle) || !PAID_BY.includes(b.mode)) throw new CodedError(400, 'DESK_PLAN_NONE', 'That plan cannot be chosen now. Reload the page to see the plans on offer. Nothing was changed.');
     const until: string = await database.transaction(async (c: any) => {
-      await c.query(`INSERT INTO clinic_subscriptions (hospital_id) VALUES ($1) ON CONFLICT (hospital_id) DO NOTHING`, [hospitalId]);
-      const s = (await c.query(`SELECT * FROM clinic_subscriptions WHERE hospital_id = $1 FOR UPDATE`, [hospitalId])).rows[0];
-      const carryOn = s.status === 'active' && s.plan_id === plan.id && s.ends_at && new Date(s.ends_at).getTime() > Date.now();
-      const done = await c.query(
-        `UPDATE clinic_subscriptions SET plan_id = $2, status = 'active', billing_cycle = $3, ends_at = (CASE WHEN $4::boolean THEN ends_at ELSE NOW() END) + $5::interval,
-                requested_plan_id = NULL, requested_cycle = NULL, requested_at = NULL, updated_by = $6, updated_at = NOW()
-          WHERE hospital_id = $1 RETURNING ends_at, to_char(ends_at, 'DD-MM-YYYY') AS until`,
-        [hospitalId, plan.id, b.cycle, !!carryOn, b.cycle === 'annually' ? '1 year' : '1 month', adminId]);
-      await c.query(
-        `INSERT INTO clinic_subscription_payments (hospital_id, plan_id, billing_cycle, amount, mode, reference, period_ends_at, recorded_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-        [hospitalId, plan.id, b.cycle, b.amount, b.mode, b.reference || null, done.rows[0].ends_at, adminId]);
-      return done.rows[0].until;
+      // the clinic's credit counts towards the price when the admin says so (VPR-114), never more than the price
+      await c.query(`SELECT 1 FROM vet_hospitals WHERE id = $1 FOR UPDATE`, [hospitalId]);
+      const price = Number((b.cycle === 'annually' ? plan.annually : plan.monthly) ?? 0);
+      const creditUsed = b.useCredit ? round2(Math.min((await this.credit(hospitalId, c)).available, price)) : 0;
+      return this.applyPaid(c, hospitalId, { planId: plan.id, cycle: b.cycle, amount: Number(b.amount), creditUsed, mode: b.mode, reference: b.reference || null, actorId: adminId });
     });
     await this.tellOwner(hospitalId, 'STARTED', { plan: plan.name, date: until });
   }

@@ -1,0 +1,13 @@
+/* Admin > Settings > Clinics and privacy (PracticeRulesCard). Every selector is prefixed prc- because CSS here is global. */
+.prc-card { margin-top: 16px; }
+.prc-group { display: flex; flex-direction: column; gap: 10px; padding: 12px 0; border-top: 1px solid #e5e7eb; }
+.prc-group h3 { margin: 0; font-size: 1rem; color: #111827; }
+.prc-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.prc-text { display: flex; flex-direction: column; gap: 2px; flex: 1 1 280px; min-width: 0; overflow-wrap: anywhere; }
+.prc-label { font-weight: 600; color: #111827; }
+.prc-help { color: #4b5563; font-size: 0.875rem; }
+.prc-choice { display: flex; gap: 6px; }
+.prc-choice button { min-height: 44px; min-width: 64px; }
+.prc-input { width: 160px; min-height: 44px; }
+.prc-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding-top: 12px; }
+.prc-foot button { min-height: 44px; }

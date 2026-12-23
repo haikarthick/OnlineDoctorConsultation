@@ -5,6 +5,7 @@ import { requireClinicOwner, requireStandaloneOnly } from '../middleware/clinicD
 import { asyncHandler } from '../utils/errorHandler';
 import database from '../utils/database';
 import ClinicPlanService from '../services/ClinicPlanService';
+import { practiceRule } from '../services/PracticeRules';
 import WhatsAppService from '../services/whatsapp/WhatsAppService';
 import { applyWhatsAppChanges, WA_PROVIDERS, whatsAppAdminView } from '../services/whatsapp/WhatsAppConfig';
 import { registrationText, WA_LANGUAGES, WA_TEMPLATES } from '../services/whatsapp/templates';
@@ -37,6 +38,31 @@ router.post('/hospitals/:hospitalId/plan/trial', authMiddleware, requireStandalo
 router.post('/hospitals/:hospitalId/plan/request', authMiddleware, requireStandaloneOnly, requireClinicOwner, asyncHandler(async (req: Request, res: Response) => {
   res.status(201).json({ success: true, data: await ClinicPlanService.ask(req.params.hospitalId, req.body?.planId, req.body?.cycle) });
 }));
+// VPR-112: the owner pays in the app (the amount is worked out on the server, never taken from here)
+router.get('/hospitals/:hospitalId/plan/quote', authMiddleware, requireStandaloneOnly, requireClinicOwner, asyncHandler(async (req: Request, res: Response) => {
+  const q = await ClinicPlanService.quote(req.params.hospitalId, req.query.planId, req.query.cycle);
+  res.json({ success: true, data: { planId: q.plan.id, cycle: q.cycle, price: q.price, creditUsed: q.creditUsed, taxPercent: q.taxPercent, taxAmount: q.taxAmount, amount: q.amount } });
+}));
+const checkoutSchema = Joi.object({ planId: Joi.string().uuid().required(), cycle: Joi.string().valid('monthly', 'annually').required() });
+router.post('/hospitals/:hospitalId/plan/checkout', authMiddleware, requireStandaloneOnly, requireClinicOwner, validateBody(checkoutSchema), asyncHandler(async (req: Request, res: Response) => {
+  res.status(201).json({ success: true, data: await ClinicPlanService.checkout(req.params.hospitalId, uid(req), req.body.planId, req.body.cycle) });
+}));
+const confirmSchema = Joi.object({ gatewayOrderId: Joi.string().max(255).allow('', null), gatewayPaymentId: Joi.string().max(255).allow('', null), gatewaySignature: Joi.string().max(512).allow('', null) });
+router.post('/hospitals/:hospitalId/plan/checkout/:checkoutId/confirm', authMiddleware, requireStandaloneOnly, requireClinicOwner, validateBody(confirmSchema), asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await ClinicPlanService.confirm(req.params.hospitalId, req.params.checkoutId, req.body) });
+}));
+router.get('/hospitals/:hospitalId/plan/invoices/:invoiceId', authMiddleware, requireStandaloneOnly, requireClinicOwner, asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await ClinicPlanService.invoice(req.params.hospitalId, req.params.invoiceId) });
+}));
+
+// Admin > Settings > Clinics and privacy: the practice options the owner asked to change later (docs/modules/practice-defaults-2026-12-23.md)
+router.get('/admin/practice-rules', ...admin, asyncHandler(async (_req: Request, res: Response) => {
+  res.json({ success: true, data: await practiceRule.adminView() });
+}));
+router.put('/admin/practice-rules', ...admin, validateBody(Joi.object({ changes: Joi.object().pattern(Joi.string().max(100), Joi.alternatives(Joi.string().allow('').max(40), Joi.boolean(), Joi.number())).min(1).required() })),
+  asyncHandler(async (req: Request, res: Response) => {
+    res.json({ success: true, data: await practiceRule.adminSave(req.body.changes, uid(req)) });
+  }));
 
 const setSchema = Joi.object({
   planId: Joi.string().uuid().allow(null), status: Joi.string().valid('free', 'trial', 'active').required(), billingCycle: Joi.string().valid('monthly', 'annually', 'none').default('none'),
@@ -44,7 +70,7 @@ const setSchema = Joi.object({
 });
 const paymentSchema = Joi.object({
   planId: Joi.string().uuid().required(), cycle: Joi.string().valid('monthly', 'annually').required(), amount: Joi.number().min(0).max(9999999).required(),
-  mode: Joi.string().valid('upi', 'bank', 'card', 'cash', 'other').required(), reference: Joi.string().max(120).allow('', null),
+  mode: Joi.string().valid('upi', 'bank', 'card', 'cash', 'other').required(), reference: Joi.string().max(120).allow('', null), useCredit: Joi.boolean().default(false),
 });
 router.get('/admin/clinic-subscriptions', ...admin, asyncHandler(async (_req: Request, res: Response) => {
   res.json({ success: true, data: await ClinicPlanService.adminList() });

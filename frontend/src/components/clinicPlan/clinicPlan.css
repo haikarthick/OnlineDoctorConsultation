@@ -6,3 +6,11 @@
 .cpl-points { margin: 0; padding-left: 18px; color: #374151; }
 .cpl-foot { margin-top: auto; display: flex; flex-direction: column; gap: 8px; }
 .cpl-foot button { min-height: 44px; }
+/* VPR-112: what is charged (price, credit, GST, total) and a plan invoice */
+.cpl-bill { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.cpl-bill > div { display: flex; justify-content: space-between; gap: 12px; overflow-wrap: anywhere; }
+.cpl-bill dt { color: #374151; }
+.cpl-bill dd { margin: 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cpl-bill > .is-total { border-top: 1px solid #e5e7eb; padding-top: 6px; font-weight: 700; color: #111827; }
+.cpl-parties { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.cpl-parties > div { display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }

@@ -9137,6 +9137,52 @@ async function http(method, url, body, token, extra) {
             const rp = await reprice(1234); const seen = (await http('GET', P, null, ownerVet.token)).json?.data?.plans?.find(p => p.id === clinicPlan)?.monthly; await reprice(999);
             const after = rows(`SELECT is_published, sort_order FROM ${S}.network_subscription_plans WHERE id = '${clinicPlan}'`)[0];
             check(rp.status === 200 && seen === 1234 && JSON.stringify(before) === JSON.stringify(after), `VPR-191: new price ${brief(rp)}, the clinic sees ${seen}, order and visibility ${JSON.stringify(before)} -> ${JSON.stringify(after)}`);
+            // VPR-112/114/246: a consult paid online at the clinic earns credit; the owner pays the rest in the app (demo gateway), gets a
+            // platform invoice in its own series, paying twice books once, and the admin's switch turns paying in the app off in words.
+            {
+              const pup = (await http('POST', `${apiBase}/animals`, { name: `VpryEarn${stamp}`, species: 'Dog', gender: 'male' }, petOwner.token)).json?.data?.id;
+              const bk = uuid(); const cp = uuid();
+              sql(`INSERT INTO bookings (id, pet_owner_id, veterinarian_id, animal_id, hospital_id, scheduled_date, time_slot_start, time_slot_end, booking_type, status, created_at, updated_at)
+                   VALUES ('${bk}', '${petOwner.id}', '${ownerVet.id}', '${pup}', '${H}', CURRENT_DATE - 1, '10:00', '10:30', 'video_call', 'completed', NOW() - INTERVAL '1 day', NOW())`);
+              sql(`INSERT INTO payments (id, booking_id, user_id, payer_id, payee_id, amount, status, payment_source, commission_amount, paid_at)
+                   VALUES ('${cp}', '${bk}', '${petOwner.id}', '${petOwner.id}', '${ownerVet.id}', 600, 'completed', 'consultation', 150, NOW())`);
+              const rate = Number(rows(`SELECT rate_percent FROM ${S}.tax_codes WHERE sac_code = '998599'`)[0]?.rate_percent ?? 0);
+              const v0 = (await http('GET', P, null, ownerVet.token)).json?.data;
+              const quote = await http('GET', `${P}/quote?planId=${clinicPlan}&cycle=monthly`, null, ownerVet.token);
+              const qd = quote.json?.data || {};
+              const want = Math.round((999 - qd.creditUsed) * (100 + rate)) / 100;
+              const start = await http('POST', `${P}/checkout`, { planId: clinicPlan, cycle: 'monthly' }, ownerVet.token);
+              const k = start.json?.data || {};
+              const ok = await http('POST', `${P}/checkout/${k.checkoutId}/confirm`, { gatewayOrderId: k.gatewayOrderId }, ownerVet.token);
+              const again = await http('POST', `${P}/checkout/${k.checkoutId}/confirm`, { gatewayOrderId: k.gatewayOrderId }, ownerVet.token);
+              const paidRow = rows(`SELECT p.status, p.payment_source AS src, p.amount::float8 AS amount, (SELECT COUNT(*) FROM ${S}.clinic_subscription_payments y WHERE y.payment_id = p.id)::int AS booked,
+                                           (SELECT i.invoice_number FROM ${S}.invoices i WHERE i.payment_id = p.id AND i.invoice_type = 'subscription') AS inv
+                                      FROM ${S}.payments p JOIN ${S}.clinic_plan_checkouts k ON k.payment_id = p.id WHERE k.id = '${k.checkoutId}'`)[0] || {};
+              const v1 = ok.json?.data?.view || {};
+              const last = (v1.payments || [])[0] || {};
+              const invOwner = last.invoiceId ? await http('GET', `${P}/invoices/${last.invoiceId}`, null, ownerVet.token) : { status: 0 };
+              const invOther = last.invoiceId ? await http('GET', `${apiBase}/hospitals/${H}/plan/invoices/${last.invoiceId}`, null, otherVet.token) : { status: 0 };
+              check(v0?.payOnline === true && v0?.credit?.on === true && v0.credit.available >= 150 && quote.status === 200 && qd.creditUsed >= 150 && Math.abs(qd.amount - want) < 0.02
+                && start.status === 201 && start.json?.data?.paid === false && k.mode === 'demo' && Math.abs(k.amount - qd.amount) < 0.01
+                && ok.status === 200 && ok.json?.data?.paid === true && again.status === 200 && paidRow.status === 'completed' && paidRow.src === 'subscription' && paidRow.booked === 1
+                && /^SUB\/\d{4}-\d{2}\/\d{5}$/.test(paidRow.inv || '') && last.mode === 'online' && Math.abs(last.creditUsed - qd.creditUsed) < 0.01 && last.invoiceNumber === paidRow.inv
+                && invOwner.status === 200 && (invOwner.json?.data?.lines || []).some(l => l.kind === 'credit') && Math.abs(invOwner.json?.data?.total - qd.amount) < 0.01
+                && invOther.status === 403 && v1.credit?.available === Math.max(0, Math.round((v0.credit.available - qd.creditUsed) * 100) / 100),
+                `VPR-112/114: plan ${JSON.stringify({ payOnline: v0?.payOnline, credit: v0?.credit })}; quote ${brief(quote)} want ${want}; checkout ${brief(start)}; confirm ${brief(ok)} again ${brief(again)}; row ${JSON.stringify(paidRow)}; last ${JSON.stringify(last)}; invoice ${brief(invOwner)} other vet ${invOther.status}; credit after ${JSON.stringify(v1.credit)}`);
+              // VPR-246: the admin options - one place, checked values, refused for anyone else, and paying in the app off is said in words
+              const view = await http('GET', `${apiBase}/admin/practice-rules`, null, admin.token);
+              const notAdmin = await http('PUT', `${apiBase}/admin/practice-rules`, { changes: { 'clinicPlan.payOnline': 'false' } }, ownerVet.token);
+              const bad = await http('PUT', `${apiBase}/admin/practice-rules`, { changes: { 'clinicPlan.earnDownPercent': '150' } }, admin.token);
+              const off = await http('PUT', `${apiBase}/admin/practice-rules`, { changes: { 'clinicPlan.payOnline': 'false' } }, admin.token);
+              const vOff = (await http('GET', P, null, ownerVet.token)).json?.data;
+              const refused = await http('POST', `${P}/checkout`, { planId: clinicPlan, cycle: 'monthly' }, ownerVet.token);
+              const on = await http('PUT', `${apiBase}/admin/practice-rules`, { changes: { 'clinicPlan.payOnline': 'true' } }, admin.token);
+              const listed = (await http('GET', `${apiBase}/admin/clinic-subscriptions`, null, admin.token)).json?.data;
+              check(view.status === 200 && (view.json?.data || []).length >= 9 && notAdmin.status === 403 && bad.status === 400 && codeOf(bad) === 'ADM_RULE_INVALID'
+                && off.status === 200 && vOff?.payOnline === false && refused.status === 409 && codeOf(refused) === 'DESK_PLAN_ONLINE_OFF' && /Ask for this plan/.test(msgOf(refused))
+                && on.status === 200 && typeof listed?.clinics?.find(c => c.id === H)?.credit === 'number' && listed?.creditOn === true,
+                `VPR-246: rules ${brief(view)}; owner ${notAdmin.status}; bad ${brief(bad)}; off ${off.status} plan ${vOff?.payOnline}; checkout ${brief(refused)}; on ${on.status}; list ${JSON.stringify(listed?.clinics?.find(c => c.id === H) || {}).slice(0, 200)}`);
+            }
             // the plan ends: nothing is lost, only new invitations wait
             sql(`UPDATE clinic_subscriptions SET ends_at = NOW() - INTERVAL '1 day' WHERE hospital_id = '${H}';`);
             const pl3 = (await http('GET', P, null, ownerVet.token)).json?.data; const still = await http('GET', `${apiBase}/hospitals/${H}/visits`, null, ownerVet.token);

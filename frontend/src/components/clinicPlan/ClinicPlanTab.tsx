@@ -7,12 +7,15 @@ import { useSettings } from '../../context/SettingsContext'
 import '../clinicDesk/clinicDesk.css'
 import '../clinicVisits/clinicVisits.css'
 import './clinicPlan.css'
+import ClinicPlanPay from './ClinicPlanPay'
+import ClinicPlanPayments, { PlanPayment } from './ClinicPlanPayments'
 
 interface Plan { id: string; key?: string; name: string; seats: number | null; monthly: number | null; annually: number | null; whatsapp: number | null; trialDays: number }
 interface View {
   plan: Plan; seats: number | null; seatsUsed: number; invitesWaiting: number; whatsappUsed: number
   status: 'free' | 'trial' | 'active' | 'ended'; endsAt: string | null; trialAvailable: boolean
   requested: { planId: string; cycle: 'monthly' | 'annually' } | null; plans: Plan[]
+  payments: PlanPayment[]; payOnline: boolean; credit: { on: boolean; percent: number; available: number; earned: number }
 }
 type Cycle = 'monthly' | 'annually'
 
@@ -24,6 +27,8 @@ const ClinicPlanTab: React.FC<{ hospitalId: string }> = ({ hospitalId }) => {
   const [cycle, setCycle] = useState<Cycle>('monthly')
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
+  const [paying, setPaying] = useState<Plan | null>(null)
+  const [done, setDone] = useState('')
 
   const load = useCallback(async () => {
     try { const d: View = (await apiService.getClinicPlan(hospitalId)).data; setView(d); if (d.requested) setCycle(d.requested.cycle); setError('') }
@@ -46,6 +51,7 @@ const ClinicPlanTab: React.FC<{ hospitalId: string }> = ({ hospitalId }) => {
   return (
     <div>
       {error && <p className="cd-note is-error" role="alert">{error}</p>}
+      {done && <p className="cd-note" role="status">{done}</p>}
       <section className="cd-panel">
         <h3>{t('clinicPlan.yourPlan')}: {nameOf(view.plan)}</h3>
         <p className="cd-help">{t(`clinicPlan.status.${view.status}`, { date: view.endsAt ? formatDate(view.endsAt) : '' })}</p>
@@ -54,6 +60,7 @@ const ClinicPlanTab: React.FC<{ hospitalId: string }> = ({ hospitalId }) => {
           <div className="cv-sum"><dt>{t('clinicPlan.whatsapp')}</dt><dd>{amount(view.whatsappUsed, view.plan.whatsapp)}</dd></div>
         </dl>
         {view.invitesWaiting > 0 && <p className="cd-help">{t('clinicPlan.waiting', { count: view.invitesWaiting })}</p>}
+        {view.credit?.on && <p className="cd-help">{t('clinicPlan.creditHelp', { amount: formatCurrency(view.credit.available) })}</p>}
       </section>
       <section>
         <h3>{t('clinicPlan.choose')}</h3>
@@ -78,6 +85,9 @@ const ClinicPlanTab: React.FC<{ hospitalId: string }> = ({ hospitalId }) => {
                   {!mine && p.key !== 'free' && view.trialAvailable && p.trialDays > 0 && (
                     <button type="button" className="btn-primary" disabled={!!busy} onClick={() => act(p.id, () => apiService.startClinicTrial(hospitalId, p.id))} {...viewOnlyLock()}>{t('clinicPlan.startTrial', { days: p.trialDays })}</button>
                   )}
+                  {p.key !== 'free' && view.payOnline && (cycle === 'monthly' ? p.monthly : p.annually) !== null && (
+                    <button type="button" className="btn-primary" disabled={!!busy} onClick={() => { setDone(''); setPaying(p) }} {...viewOnlyLock()}>{t(mine && view.status === 'active' ? 'clinicPlan.payRenew' : 'clinicPlan.payNow')}</button>
+                  )}
                   {p.key !== 'free' && !(mine && view.status === 'active') && (asked
                     ? <p className="cd-help" role="status">{t('clinicPlan.asked')}</p>
                     : <button type="button" className="btn-secondary" disabled={!!busy} onClick={() => act(p.id, () => apiService.askForClinicPlan(hospitalId, p.id, cycle))} {...viewOnlyLock()}>{t('clinicPlan.ask')}</button>)}
@@ -88,6 +98,9 @@ const ClinicPlanTab: React.FC<{ hospitalId: string }> = ({ hospitalId }) => {
         </div>
         <p className="cd-help">{t('clinicPlan.gst')} {t('clinicPlan.note')}</p>
       </section>
+      <ClinicPlanPayments hospitalId={hospitalId} payments={view.payments || []} />
+      <ClinicPlanPay hospitalId={hospitalId} plan={paying ? { id: paying.id, name: nameOf(paying) } : null} cycle={cycle} onClose={() => setPaying(null)}
+        onPaid={(v, message) => { setPaying(null); if (v) setView(v); setDone(message) }} />
     </div>
   )
 }

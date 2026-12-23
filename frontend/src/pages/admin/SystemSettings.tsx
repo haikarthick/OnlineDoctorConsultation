@@ -15,6 +15,7 @@ import CurrencyCard from '../../components/systemSettings/CurrencyCard'
 import PaymentGatewayCard from '../../components/systemSettings/PaymentGatewayCard'
 import RazorpayCredentialsCard from '../../components/systemSettings/RazorpayCredentialsCard'
 import CancellationPolicyCard from '../../components/systemSettings/CancellationPolicyCard'
+import PracticeRulesCard from '../../components/systemSettings/PracticeRulesCard'
 import EmailConfigCard from '../../components/systemSettings/EmailConfigCard'
 import OtherSettingsSection from '../../components/systemSettings/OtherSettingsSection'
 import EmailTemplatesCard, { EmailTemplate } from '../../components/systemSettings/EmailTemplatesCard'
@@ -496,6 +497,7 @@ const SystemSettings: React.FC<SystemSettingsProps> = ({ onNavigate }) => {
   const showCurrencyCard = matchesSearch('payment currency INR USD EUR GBP AUD CAD JPY')
   const showPaymentCard = matchesSearch('payment gateway mode provider url api key stripe demo test live')
   const showCancellationCard = matchesSearch('cancellation refund policy goodwill bonus patient doctor')
+  const showPracticeCard = matchesSearch('clinics privacy clinic plan pay online credit commission earn invoice sale handover erasure delete')
 
   const scrollToSection = (id: string) => {
     setActiveSection(id)
@@ -648,6 +650,8 @@ const SystemSettings: React.FC<SystemSettingsProps> = ({ onNavigate }) => {
         onSave={handleSaveCancellation}
         formatCurrency={formatCurrency}
       />
+
+      <PracticeRulesCard show={showPracticeCard} />
 
       <EmailConfigCard
         emailDevRedirect={emailDevRedirect}
