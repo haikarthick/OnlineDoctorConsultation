@@ -76,6 +76,12 @@ export async function changeOwner(client: Db, p: { animalId: string; fromId: str
     `UPDATE animals SET owner_id = $2, owner_since = NOW(), insurance_provider = NULL, insurance_policy_number = NULL, insurance_expiry = NULL, updated_at = NOW() WHERE id = $1`,
     [p.animalId, p.toId]);
   await client.query(endClinicRegistrationsSql, [p.animalId]);
+  // VPR-245: what the previous owner shared with a vet, hospital or network was their choice, not the new owner's. It ends
+  // at the change; the new owner shares again if they want to. (An active network enrolment refuses the change itself.)
+  await client.query(
+    `UPDATE patient_data_consent SET is_active = false, revoked_at = NOW(), revoked_reason = 'animal changed owner', updated_at = NOW()
+      WHERE animal_id = $1 AND owner_id = $2 AND is_active = true`,
+    [p.animalId, p.fromId]);
   await client.query(`UPDATE animal_merge_proposals SET status = 'withdrawn' WHERE status = 'open' AND (first_id = $1 OR second_id = $1)`, [p.animalId]);
   await client.query(
     `INSERT INTO audit_logs (user_id, action, resource, entity_type, entity_id, details, old_values, new_values)

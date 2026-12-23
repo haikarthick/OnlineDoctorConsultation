@@ -31,6 +31,7 @@ export const hospitalPatientSql = (hospital: string, animal: string, ignoreWalkI
        AND (acc.hospital_id = ${hospital} OR acc.network_id = ${hospitalNetworkSql(hospital)}))
   OR EXISTS (SELECT 1 FROM patient_data_consent pc WHERE pc.animal_id = ${animal} AND pc.is_active = true AND pc.revoked_at IS NULL
        AND pc.allow_view = true AND (pc.valid_until IS NULL OR pc.valid_until > NOW())
+       AND pc.owner_id = (SELECT po.owner_id FROM animals po WHERE po.id = pc.animal_id)
        AND (pc.granted_to_hospital_id = ${hospital} OR pc.granted_to_network_id = ${hospitalNetworkSql(hospital)}))
 )`;
 

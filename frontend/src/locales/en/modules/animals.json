@@ -257,7 +257,7 @@
       "giveTitle": "Give {{name}} to a new owner",
       "moves": "The new owner gets the animal's health history: records, vaccinations, weights and food plan.",
       "stays": "Your clinic receipts and payments stay with you. What a clinic wrote stays with that clinic. Insurance is not passed on.",
-      "lose": "After the new owner accepts, {{name}} leaves your animals and you no longer see its records.",
+      "lose": "After the new owner accepts, {{name}} leaves your animals and you no longer see its records. Anything you shared with a vet or hospital ends too; the new owner can share it again.",
       "notYet": "Not now",
       "making": "Making the code…",
       "makeCode": "Make a handover code",

@@ -196,11 +196,13 @@ describe('MarketplaceService', () => {
         .mockResolvedValueOnce({ rows: [{ insurance_provider: null }] }) // the one owner change: the seller's animal, not on a farm
         .mockResolvedValueOnce({ rows: [] })           // UPDATE animals owner, owner_since, insurance cleared
         .mockResolvedValueOnce({ rows: [] })           // the previous family's clinic registration stops counting
+        .mockResolvedValueOnce({ rows: [] })           // what the previous family shared ends (VPR-245)
         .mockResolvedValueOnce({ rows: [] })           // open merge proposals withdrawn
         .mockResolvedValueOnce({ rows: [] })           // audit line
         .mockResolvedValueOnce({ rows: [{ id: 'o1', status: 'completed' }] }); // final SELECT
       const result = await marketplaceService.confirmDeal('o1', 'u1');
       expect(result.status).toBe('completed');
+      expect((pool.query as jest.Mock).mock.calls.some(c => /UPDATE patient_data_consent SET is_active = false/.test(c[0]))).toBe(true);
       const animalUpdate = (pool.query as jest.Mock).mock.calls.find(c => /UPDATE animals SET owner_id/.test(c[0]));
       expect((pool.query as jest.Mock).mock.calls.some(c => /former_owner/.test(c[0]))).toBe(true);
       expect(animalUpdate).toBeDefined();

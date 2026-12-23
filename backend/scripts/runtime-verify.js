@@ -10607,6 +10607,27 @@ async function http(method, url, body, token, extra) {
             const cancelNone = await http('DELETE', `${apiBase}/animals/${cat}/handover`, null, petOwner.token);
             check(st2.json?.data?.blocked?.code === 'AN_TRANSFER_OPEN_BOOKING' && go2.status === 409 && codeOf(go2) === 'AN_TRANSFER_OPEN_BOOKING' && cancelNone.status === 404 && codeOf(cancelNone) === 'AN_HANDOVER_NOT_FOUND',
               `VPR-056: an open appointment: status ${brief(st2)}; start ${brief(go2)}; cancel with none ${brief(cancelNone)}`);
+
+            // VPR-245: what the previous family shared ends at the change (the stranger they shared with loses the dog the
+            // moment it moves), and a dog enrolled with a hospital network cannot be handed over until the enrolment ends.
+            {
+              const pup = (await http('POST', `${apiBase}/animals`, { name: `VpryShare${stamp}`, species: 'Dog', gender: 'male' }, petOwner.token)).json?.data?.id;
+              const pdc = uuid(); const net = uuid(); const acc = uuid();
+              sql(`INSERT INTO patient_data_consent (id, animal_id, owner_id, granted_to_user_id, allow_view) VALUES ('${pdc}', '${pup}', '${petOwner.id}', '${stranger.id}', true)`);
+              const sharedSees = await http('GET', `${apiBase}/animals/${pup}`, null, stranger.token);
+              const code3 = (await http('POST', `${apiBase}/animals/${pup}/handover`, {}, petOwner.token)).json?.data?.code;
+              const took3 = await http('POST', `${apiBase}/animal-handovers/accept`, { code: code3 }, buyer.token);
+              const consentRow = rows(`SELECT is_active AS a, (revoked_at IS NOT NULL) AS r, revoked_reason AS why FROM ${S}.patient_data_consent WHERE id = '${pdc}'`)[0] || {};
+              const sharedAfter = await http('GET', `${apiBase}/animals/${pup}`, null, stranger.token);
+              sql(`INSERT INTO hospital_networks (id, name) VALUES ('${net}', 'Vpry Net ${stamp}')`);
+              sql(`INSERT INTO animal_care_contexts (id, animal_id, network_id, enrollment_status, is_active) VALUES ('${acc}', '${pup}', '${net}', 'active', true)`);
+              const st4 = await http('GET', `${apiBase}/animals/${pup}/handover`, null, buyer.token);
+              const go4 = await http('POST', `${apiBase}/animals/${pup}/handover`, {}, buyer.token);
+              check(sharedSees.status === 200 && took3.status === 200 && consentRow.a === false && consentRow.r === true && consentRow.why === 'animal changed owner'
+                && [403, 404].includes(sharedAfter.status)
+                && st4.json?.data?.blocked?.code === 'AN_TRANSFER_NETWORK' && go4.status === 409 && codeOf(go4) === 'AN_TRANSFER_NETWORK' && !!go4.json?.error?.message,
+                `VPR-245: shared before ${sharedSees.status}; accept ${brief(took3)}; consent after ${JSON.stringify(consentRow)}; shared after ${sharedAfter.status}; enrolled status ${brief(st4)}; start ${brief(go4)}`);
+            }
           }
         }
 

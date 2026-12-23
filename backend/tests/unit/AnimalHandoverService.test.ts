@@ -70,4 +70,17 @@ describe('animal handover', () => {
     expect(sqls.some((q: string) => /former_owner/.test(q))).toBe(true);
     expect(sqls.some((q: string) => /animal_owner_changed/.test(q))).toBe(true);
   });
+
+  it('VPR-245: the previous owner\'s sharing ends at the change, and an active network enrolment refuses it', async () => {
+    const c = { query: jest.fn().mockResolvedValue({ rows: [{}] }) };
+    await changeOwner(c, { animalId: 'a1', fromId: 'u1', toId: 'u2', via: 'handover', actorId: 'u2' });
+    const consent = c.query.mock.calls.find((x: any[]) => /UPDATE patient_data_consent/.test(x[0]));
+    expect(consent?.[0]).toMatch(/is_active = false, revoked_at = NOW\(\)/);
+    expect(consent?.[0]).toMatch(/owner_id = \$2/);
+    expect(consent?.[1]).toEqual(['a1', 'u1']);
+    const db = { query: jest.fn()
+      .mockResolvedValueOnce({ rows: [{ status: 'active', is_active: true, enterprise_id: null, group_id: null }] })
+      .mockResolvedValueOnce({ rows: [{ booked: false, admitted: false, listed: false, grooming: false, network: true }] }) };
+    expect((await handoverBlocker(db, 'a1', { forDeal: true }))?.errorCode).toBe('AN_TRANSFER_NETWORK');
+  });
 });
