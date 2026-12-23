@@ -11375,6 +11375,12 @@ async function http(method, url, body, token, extra) {
           const buyer = await signUp('salebuyer', 'veterinarian');
           const buyer2 = await signUp('salebuyertwo', 'veterinarian');
           const unchecked = await signUp('saleunchecked', 'veterinarian');
+          // a new vet waits for approval and cannot sign in until then (as ownerVet above)
+          for (const v of [seller, buyer, buyer2, unchecked]) {
+            await http('POST', `${apiBase}/admin/users/${v.id}/approve`, {}, admin.token);
+            v.token = (await http('POST', `${apiBase}/auth/login`, { email: v.email, password: 'Password1' })).json?.data?.token;
+          }
+          check([seller, buyer, buyer2, unchecked].every((v) => !!v.token), 'VPR-118: one of the new vets could not sign in after approval');
           const fam = await signUp('salefam', 'pet_owner');
           const SH = uuid(); const empty = uuid(); const pet = uuid();
           sql(`INSERT INTO vet_hospitals (id, name, owner_id, city, metadata) VALUES ('${SH}', 'Verify Sale Clinic', '${seller.id}', 'Mysuru', '{"ownPractice": "true"}'::jsonb),
