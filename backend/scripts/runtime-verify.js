@@ -11382,10 +11382,19 @@ async function http(method, url, body, token, extra) {
           }
           check([seller, buyer, buyer2, unchecked].every((v) => !!v.token), 'VPR-118: one of the new vets could not sign in after approval');
           const fam = await signUp('salefam', 'pet_owner');
-          const SH = uuid(); const empty = uuid(); const pet = uuid();
-          sql(`INSERT INTO vet_hospitals (id, name, owner_id, city, metadata) VALUES ('${SH}', 'Verify Sale Clinic', '${seller.id}', 'Mysuru', '{"ownPractice": "true"}'::jsonb),
-                 ('${empty}', 'Verify Buyer Empty Practice', '${buyer.id}', 'Mysuru', '{"ownPractice": "true"}'::jsonb);
-               INSERT INTO hospital_doctors (hospital_id, doctor_id, hospital_role, is_active) VALUES ('${SH}', '${seller.id}', 'owner', true), ('${empty}', '${buyer.id}', 'owner', true);
+          // signing in gave each approved vet their own (empty) practice (PracticeService.ensureOwn): the seller's becomes the clinic for sale,
+          // the buyer's is the empty one the sale retires. Made here if the switch is off, so the journey never depends on it.
+          const ownOf = (v, name) => {
+            const have = rowsSp(`SELECT id FROM vet_hospitals WHERE owner_id = '${v.id}' AND metadata->>'ownPractice' = 'true' LIMIT 1`)[0]?.id;
+            if (have) return have;
+            const id = uuid();
+            sql(`INSERT INTO vet_hospitals (id, name, owner_id, metadata) VALUES ('${id}', '${name}', '${v.id}', '{"ownPractice": "true"}'::jsonb);
+                 INSERT INTO hospital_doctors (hospital_id, doctor_id, hospital_role, is_active) VALUES ('${id}', '${v.id}', 'owner', true) ON CONFLICT (hospital_id, doctor_id) DO NOTHING;`);
+            return id;
+          };
+          const SH = ownOf(seller, 'Verify Sale Clinic'); const empty = ownOf(buyer, 'Verify Buyer Empty Practice'); const pet = uuid();
+          sql(`UPDATE vet_hospitals SET name = 'Verify Sale Clinic', city = 'Mysuru' WHERE id = '${SH}';
+               INSERT INTO hospital_doctors (hospital_id, doctor_id, hospital_role, is_active) VALUES ('${SH}', '${seller.id}', 'owner', true), ('${empty}', '${buyer.id}', 'owner', true) ON CONFLICT (hospital_id, doctor_id) DO NOTHING;
                INSERT INTO animals (id, owner_id, name, species, gender) VALUES ('${pet}', '${fam.id}', 'SalePet', 'Dog', 'female');
                INSERT INTO hospital_patients (hospital_id, animal_id, source) VALUES ('${SH}', '${pet}', 'walk_in');
                UPDATE vet_profiles SET is_verified = true WHERE user_id IN ('${buyer.id}', '${buyer2.id}');
