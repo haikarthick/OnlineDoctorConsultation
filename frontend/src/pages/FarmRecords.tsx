@@ -19,7 +19,7 @@ import '../components/places/farmData.css'
 import { DeleteRecordSheet } from '../components/farmRecords/DeleteRecordSheet'
 import { useFarmOutbox } from '../hooks/useFarmOutbox'
 import {
-  recordableTypesFor, formatQuantity, totalsByType, dueTiming, farmWideTypes, isRecordOf, type DueItem, type FarmRecord, type RecordSubject,
+  recordableTypesFor, formatQuantity, totalsByType, dueTiming, farmWideTypes, isRecordOf, sectionSummary, type DueItem, type FarmRecord, type RecordSubject,
 } from '../components/farmRecords/recordShared'
 
 import { userMessage } from '../utils/userMessage'
@@ -162,13 +162,18 @@ const FarmRecords: React.FC = () => {
     onClick: () => setDeleting(r),
     onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setDeleting(r) } },
   })
+  /** The milk test results written on an entry (folded fields of the record type), short: "Fat 4.1 % · Cells 350". */
+  const testLine = (r: FarmRecord): string => sectionSummary(recordTypeEntry(r.recordType)?.fields || [], r.detail,
+    key => t(`farmRecords.short.${key}`, { defaultValue: t(`farmRecords.fields.${key}`, { defaultValue: key }) }))
   /** Marks on an entry: sent by the farm's own meter or scale, and milk saved while the animal is under a withdrawal. */
+  /* and the test results written on it. */
   const recordMarks = (r: FarmRecord) => {
     const d = (r.detail || {}) as { source?: string; device?: unknown; withdrawalHeld?: boolean }
     return (
       <>
         {d.source === 'device' && <span className="fd-tag fd-tag--device">{t('devices.fromDevice')}</span>}
         {d.withdrawalHeld && <span className="fd-tag fd-tag--held">{t('devices.withdrawalHeld')}</span>}
+        {testLine(r) && <span className="fd-tag fd-tag--test">🧪 {testLine(r)}</span>}
       </>
     )
   }

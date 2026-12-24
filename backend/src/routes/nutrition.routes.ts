@@ -2,7 +2,7 @@ import { Router, Request, Response, NextFunction } from 'express';
 import { authMiddleware, roleMiddleware, validateBody } from '../middleware/auth';
 import {
   nutritionFactsSchema, nutritionMeasurementSchema, nutritionPlanSchema, nutritionPlanReviewSchema, nutritionPlanDeclineSchema, nutritionPhotoBcsSchema, nutritionFeedDraftSchema,
-  nutritionFeedingSchema, nutritionFoodSchema, nutritionFlagStatusSchema, nutritionSpeciesModelSchema,
+  nutritionFeedingSchema, nutritionFoodSchema, nutritionFlagStatusSchema, nutritionSpeciesModelSchema, nutritionBreedMilkLimitSchema,
   nutritionEnergyFactorSchema, nutritionAdminFoodSchema, nutritionUnsafeFoodSchema, nutritionRequirementSetSchema,
   nutritionRationSchema, nutritionCurveSchema, nutritionPrescribeSchema, nutritionExplainSchema, nutritionRecallSchema,
 } from '../middleware/validation';
@@ -208,6 +208,19 @@ router.get('/nutrition/admin/species', ...admin, asyncHandler(async (_req: Reque
 router.put('/nutrition/admin/species/:code', ...admin, validateBody(nutritionSpeciesModelSchema), asyncHandler(async (req: Request, res: Response) => {
   if (req.body.nutritionModel) await NutritionAdminService.setSpeciesModel(req.params.code, req.body.nutritionModel);
   if (req.body.methaneClass !== undefined) await NutritionAdminService.setSpeciesMethaneClass(req.params.code, req.body.methaneClass);
+  if (req.body.milkSccLimitK !== undefined || req.body.milkFprLimit !== undefined) {
+    await NutritionAdminService.setSpeciesMilkLimits(req.params.code, { milkSccLimitK: req.body.milkSccLimitK, milkFprLimit: req.body.milkFprLimit });
+  }
+  res.json({ success: true });
+}));
+
+// NUT-253: per-breed fat-to-protein limit (zebu milk is richer than a Holstein's); null = the species' limit applies.
+router.get('/nutrition/admin/species/:code/breeds', ...admin, asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: { items: await NutritionAdminService.listBreedMilkLimits(req.params.code) } });
+}));
+
+router.put('/nutrition/admin/breeds/:id', ...admin, validateBody(nutritionBreedMilkLimitSchema), asyncHandler(async (req: Request, res: Response) => {
+  await NutritionAdminService.setBreedMilkLimit(req.params.id, req.body.milkFprLimit ?? null);
   res.json({ success: true });
 }));
 

@@ -143,6 +143,57 @@ export function firstMissingField(fields: RecordFieldDef[], values: FieldValues)
   return null
 }
 
+/** The first number outside its field's bounds, with the bounds - said before saving, the server refuses it too. */
+export function firstOutOfRange(fields: RecordFieldDef[], values: FieldValues): { key: string; min: number; max: number } | null {
+  for (const f of visibleFields(fields)) {
+    if (f.type !== 'number' || (typeof f.min !== 'number' && typeof f.max !== 'number')) continue
+    const n = numberOf(values[f.key])
+    if (n === null) continue
+    if ((typeof f.min === 'number' && n < f.min) || (typeof f.max === 'number' && n > f.max)) return { key: f.key, min: f.min ?? 0, max: f.max ?? n }
+  }
+  return null
+}
+
+/** Main fields first; fields with a `section` (optional extras, e.g. milk test results) are folded away under their section. */
+export function splitSections(fields: RecordFieldDef[]): { main: RecordFieldDef[]; sections: Array<{ name: string; fields: RecordFieldDef[] }> } {
+  const main: RecordFieldDef[] = []
+  const sections: Array<{ name: string; fields: RecordFieldDef[] }> = []
+  for (const f of fields) {
+    if (!f.section) { main.push(f); continue }
+    const s = sections.find(x => x.name === f.section)
+    if (s) s.fields.push(f)
+    else sections.push({ name: f.section, fields: [f] })
+  }
+  return { main, sections }
+}
+
+/**
+ * The folded-section values already saved on this entry, for the fields still empty on the form: correcting the litres later must
+ * not wipe the test results written earlier (the server keeps only what is sent).
+ */
+export function savedSectionValues(fields: RecordFieldDef[], existing: FarmRecord | undefined, values: FieldValues): FieldValues {
+  const out: FieldValues = {}
+  if (!existing) return out
+  for (const f of fields) {
+    if (!f.section) continue
+    const v = (existing.detail || {})[f.key]
+    if ((values[f.key] === undefined || values[f.key] === '') && (typeof v === 'number' || (typeof v === 'string' && v !== ''))) out[f.key] = String(v)
+  }
+  return out
+}
+
+/** "Fat 4.1 % · Cells 350": the folded-section values of a saved entry, for lists; empty when none were written. */
+export function sectionSummary(fields: RecordFieldDef[], detail: Record<string, unknown> | undefined, labelOf: (key: string) => string): string {
+  const parts: string[] = []
+  for (const f of fields) {
+    if (!f.section) continue
+    const v = (detail || {})[f.key]
+    if (typeof v !== 'number') continue
+    parts.push(`${labelOf(f.key)} ${formatQuantity(v)}${f.unit ? ` ${f.unit}` : ''}`)
+  }
+  return parts.join(' · ')
+}
+
 /** The body for POST /farm-records. Only fields the record type asks for are sent. */
 export function buildRecordPayload(
   subject: RecordSubject, recordType: string, fields: RecordFieldDef[], values: FieldValues, date: string,

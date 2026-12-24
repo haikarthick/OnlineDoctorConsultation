@@ -72,7 +72,14 @@ interface Subject {
   breedingStatus: string | null;
   /** Where the milk figure came from. */
   milkSource: 'recorded' | 'profile' | null;
+  /** Average milk fat % from the milk tests written in Daily records (last 30 days, NUT-078); null = none. */
+  recordedFatPct?: number | null;
 }
+
+/** Milk fat % from tests on milk entries in the last 30 days, for one animal or a herd (its members' and the herd's own entries). */
+const RECORDED_FAT_SQL = `SELECT AVG((detail->>'fatPct')::numeric) AS fat FROM farm_daily_records
+  WHERE record_type = 'milk' AND record_date >= app_today() - 30 AND detail ? 'fatPct'
+    AND jsonb_typeof(detail->'fatPct') = 'number' AND (detail->>'fatPct')::numeric > 0`;
 
 /** A feed on the species' caution list: allowed, but shown with the ration. */
 interface Caution { feed: string; code: string; label: string; labelKey: string | null }
@@ -175,6 +182,7 @@ class FarmRationService {
             GROUP BY record_date) d`, [animalId]),
       database.query(`SELECT dry_off_date::text AS dry_off FROM animals WHERE id = $1`, [animalId]),
     ]);
+    const fatRow = await database.query(`${RECORDED_FAT_SQL} AND animal_id = $1`, [animalId]);
     const recorded = num(milk.rows[0]?.litres);
     const driedOff = !!prof.rows[0]?.dry_off && prof.rows[0].dry_off <= businessToday();
     const dueMonths = facts.expectedDueDate ? (new Date(facts.expectedDueDate).getTime() - Date.now()) / (30.4 * 86400000) : null;
@@ -187,6 +195,7 @@ class FarmRationService {
       activityLevel: facts.activityLevel, expectedDueDate: facts.expectedDueDate,
       headCount: 1, ageMonths: ageInMonths(facts.dateOfBirth), driedOff,
       pregnancyShare: dueMonths !== null && dueMonths >= -0.5 && dueMonths <= 2 ? 1 : 0, breedingStatus: facts.breedingStatus,
+      recordedFatPct: num(fatRow.rows[0]?.fat) === null ? null : round(Number(fatRow.rows[0].fat), 1),
     };
   }
 
@@ -240,6 +249,8 @@ class FarmRationService {
     const members = Number(g.members) || 0;
     const recordedMilk = num(g.recorded_milk);
     const profileMilk = num(g.avg_milk);
+    const fatRow = await database.query(
+      `${RECORDED_FAT_SQL} AND (group_id = $1 OR animal_id IN (SELECT id FROM animals WHERE group_id = $1 AND is_active = true))`, [groupId]);
     return {
       kind: 'group', id: g.id, name: g.name, model: isNutritionModel(g.model) ? g.model : 'guidance_only', speciesCode: g.species,
       ownerId: g.owner_id || null, enterpriseId: g.enterprise_id || null,
@@ -250,6 +261,7 @@ class FarmRationService {
       ageMonths: num(g.avg_age_months) === null ? null : Math.round(Number(g.avg_age_months)), driedOff: members > 0 && Number(g.dried) === members,
       // The herd's due dates are kept as a SHARE: the late-pregnancy allowance applies to that share of the animals.
       pregnancyShare: members > 0 ? round(Number(g.near_calving) / members, 2) : null, breedingStatus: null,
+      recordedFatPct: num(fatRow.rows[0]?.fat) === null ? null : round(Number(fatRow.rows[0].fat), 1),
       canWrite, canReview: isVet,
     };
   }
@@ -367,13 +379,16 @@ class FarmRationService {
       const reproState = subject.breedingStatus === 'lactating' ? 'lactating' as const : (dueMonths !== null && dueMonths >= 0 && dueMonths <= 3 ? 'pregnant' as const : null);
       const { feeds, cautions } = await this.equineFeeds(subject, input.feeds);
       const result = balanceEquineRation({ bodyWeightKg: weightKg, work, reproState, requirements: reqs.req, feeds });
-      return { model: 'equine_dm' as const, weightKg, weightSource, milk: 0, fat: null, state: reproState === 'lactating' ? 'lactating' : 'maintenance', work, monthsToCalving: null, reqs, result, cautions, unpriced: feeds.filter(f => !(f.pricePerKgAsFed > 0)).map(f => f.label), stage: { ageMonths: subject.ageMonths, growing: false, firstLactation: false }, milkSource: null as 'recorded' | 'profile' | null };
+      return { model: 'equine_dm' as const, weightKg, weightSource, milk: 0, fat: null, state: reproState === 'lactating' ? 'lactating' : 'maintenance', work, monthsToCalving: null, reqs, result, cautions, unpriced: feeds.filter(f => !(f.pricePerKgAsFed > 0)).map(f => f.label), stage: { ageMonths: subject.ageMonths, growing: false, firstLactation: false }, milkSource: null as 'recorded' | 'profile' | null, fatSource: null as 'typed' | 'recorded' | null };
     }
 
     const milk = num(input.milkLitresPerDay) ?? subject.avgDailyMilkLitres ?? 0;
     if (milk < 0 || milk > 200) throw new CodedError(400, 'NUT_MILK_PER_DAY_MUST_BE', 'Milk per day must be between 0 and 200 litres.');
-    const fat = num(input.milkFatPct);
-    if (fat !== null && (fat <= 0 || fat > 15)) throw new CodedError(400, 'NUT_MILK_FAT_MUST_BE_BETWEEN', 'Milk fat must be between 0 and 15%.');
+    const typedFat = num(input.milkFatPct);
+    if (typedFat !== null && (typedFat <= 0 || typedFat > 15)) throw new CodedError(400, 'NUT_MILK_FAT_MUST_BE_BETWEEN', 'Milk fat must be between 0 and 15%.');
+    // Blank fat: the milk tests written on Daily records (last 30 days) count before the requirement set's default.
+    const fatSource: 'typed' | 'recorded' | null = typedFat !== null ? 'typed' : subject.recordedFatPct ? 'recorded' : null;
+    const fat = typedFat ?? subject.recordedFatPct ?? null;
     // Life stage (data per species, migration 064): a calf, kid or lamb is not fed as a dry adult. Below weaning age the
     // young are on milk and starter feed - no fodder ration; until adult age they are GROWING (maintenance + gain).
     const limits = await this.growingLimits(subject.speciesCode);
@@ -403,7 +418,7 @@ class FarmRationService {
       model: 'ruminant_dm' as const, weightKg, weightSource, milk, fat, state, work: null, monthsToCalving, reqs, result, cautions,
       // A feed with no price still solves (it counts as free); the screen says which, so the cost shown is not mistaken for a full one.
       unpriced: feeds.filter(f => !(f.pricePerKgAsFed > 0)).map(f => f.label),
-      stage: { ageMonths: age, growing: state === 'growing', firstLactation }, milkSource: subject.milkSource,
+      stage: { ageMonths: age, growing: state === 'growing', firstLactation }, milkSource: subject.milkSource, fatSource,
     };
   }
 
@@ -448,6 +463,7 @@ class FarmRationService {
       medicatedFeed,
       model: c.model, state: c.state, work: c.work, milkLitresPerDay: c.milk, monthsToCalving: c.monthsToCalving,
       weightKg: c.weightKg, weightSource: c.weightSource, stage: c.stage, milkSource: c.milkSource,
+      milkFatPct: c.fat, fatSource: c.fatSource,
       // Feeds on the species' caution list (e.g. groundnut cake: check it is dry and not mouldy).
       cautions: c.cautions,
       unpriced: c.unpriced,

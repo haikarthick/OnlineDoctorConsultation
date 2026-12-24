@@ -46,7 +46,11 @@
       "seedSource": "Seed from (optional)",
       "reason": "Reason (optional)",
       "feedId": "Which feed?",
-      "ageAtPlacementDays": "Age when they arrived (days)"
+      "ageAtPlacementDays": "Age when they arrived (days)",
+      "fatPct": "Milk fat",
+      "proteinPct": "Milk protein",
+      "cellCount": "Cell count (SCC), thousands per mL",
+      "snfPct": "SNF (solids-not-fat)"
     },
     "eventSaved_one": "Saved. The group now has {{count}} animal.",
     "eventSaved_other": "Saved. The group now has {{count}} animals.",
@@ -92,7 +96,8 @@
       "title": "Recorded on the farm - last 7 days",
       "total": "{{total}} in {{days}} days",
       "latest": "latest: {{value}} on {{date}}",
-      "hint": "What the farm team wrote down. Shown to you because you are booked for this animal."
+      "hint": "What the farm team wrote down. Shown to you because you are booked for this animal.",
+      "test": "Milk test {{date}}: {{value}}"
     },
     "newborn": {
       "add_one": "Add the newborn to the farm as an animal",
@@ -159,6 +164,26 @@
       "dueOn": "Due {{date}}",
       "by": "by {{name}}",
       "hint": "What you record here goes into the farm's breeding records, where the farm team sees it."
+    },
+    "short": {
+      "fatPct": "Fat",
+      "proteinPct": "Protein",
+      "cellCount": "Cells",
+      "snfPct": "SNF"
+    },
+    "fieldHints": {
+      "cellCount": "As on the test slip, in thousands: 2 lakh (200,000) = 200",
+      "proteinPct": "Protein is not SNF. A dairy society slip shows fat and SNF - put SNF in its own box below."
+    },
+    "sections": {
+      "test": {
+        "title": "Milk test results (optional)",
+        "hint": "Only if the milk was tested (dairy society, lab or milk recording). Otherwise leave this empty. Warnings are given only for animals with a limit set (cows and buffalo now) - for others, show the results to your vet."
+      }
+    },
+    "outOfRange": "{{field}} must be between {{min}} and {{max}}. Check the number.",
+    "outOfRangeByField": {
+      "cellCount": "Cell count is written in thousands: 3,50,000 cells is 350. Enter a number from {{min}} to {{max}}."
     }
   }
 }

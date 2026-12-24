@@ -132,7 +132,15 @@ export const nutritionSpeciesModelSchema = Joi.object({
   nutritionModel: model.optional(),
   /** Which IPCC methane row the species uses (migration 092); null clears it. */
   methaneClass: Joi.string().valid('cattle_buffalo', 'sheep', 'goat', 'other_ruminant').allow(null).optional(),
-}).or('nutritionModel', 'methaneClass');
+  /** Milk test warning limits (migration 150); null switches the warning off for the species. */
+  milkSccLimitK: Joi.number().integer().min(10).max(5000).allow(null).optional(),
+  milkFprLimit: Joi.number().min(1).max(3).allow(null).optional(),
+}).or('nutritionModel', 'methaneClass', 'milkSccLimitK', 'milkFprLimit');
+
+/** NUT-253: a breed's own fat-to-protein limit; null = the species' limit applies. */
+export const nutritionBreedMilkLimitSchema = Joi.object({
+  milkFprLimit: Joi.number().min(1).max(3).allow(null).required(),
+});
 
 export const nutritionEnergyFactorSchema = Joi.object({
   speciesCode: Joi.string().max(50).optional(),

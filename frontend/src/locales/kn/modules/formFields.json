@@ -648,6 +648,8 @@
     "temperatureC": "ತಾಪಮಾನ (°C)",
     "mucousMembranes": "ಲೋಳೆಪೊರೆ",
     "weightKg": "ತೂಕ (ಕೆಜಿ)",
-    "assessment": "ಮೌಲ್ಯಮಾಪನ"
+    "assessment": "ಮೌಲ್ಯಮಾಪನ",
+    "milkSccLimitK": "ಸೆಲ್ ಕೌಂಟ್ ಎಚ್ಚರಿಕೆ ಮಿತಿ",
+    "milkFprLimit": "ಕೊಬ್ಬು-ಪ್ರೋಟೀನ್ ಅನುಪಾತ ಎಚ್ಚರಿಕೆ ಮಿತಿ"
   }
 }

@@ -95,7 +95,12 @@ export interface RecordTypeEntry extends LocaleLabels {
 }
 
 /** One field of a record type's entry form. */
-export interface RecordFieldDef { key: string; type: string; required?: boolean; options?: string[]; /** The unit this field is entered in (e.g. g for a sample weight). */ unit?: string }
+export interface RecordFieldDef {
+  key: string; type: string; required?: boolean; options?: string[]
+  /** The unit this field is entered in (e.g. g for a sample weight). */ unit?: string
+  /** Bounds of a number (the server refuses outside them too). */ min?: number; max?: number
+  /** Optional fields kept folded together on the form, e.g. 'test' = milk test results (NUT-078). */ section?: string
+}
 
 const EMPTY_FARM_MASTER: FarmMaster = { species: [], classes: [], groupTypes: [], recordTypes: [] }
 

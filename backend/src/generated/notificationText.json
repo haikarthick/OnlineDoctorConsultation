@@ -220,7 +220,9 @@
     "NOTIF_ERASURE_REQUESTED_TITLE": "Your erasure request is recorded",
     "NOTIF_ERASURE_REQUESTED_BODY": "Your personal details will be erased on or after {{date}}. Until then you can sign in, download your data and withdraw the request from Settings, Close my account.",
     "NOTIF_ERASURE_REFUSED_TITLE": "Your erasure request was not carried out",
-    "NOTIF_ERASURE_REFUSED_BODY": "The platform team did not erase your details: {{reason}} Your account is unchanged. Write to support if you have questions."
+    "NOTIF_ERASURE_REFUSED_BODY": "The platform team did not erase your details: {{reason}} Your account is unchanged. Write to support if you have questions.",
+    "NOTIF_NUT_FLAG_MILK_CELLS": "{{name}} has a high cell count in its milk test. Open Nutrition to see what to do.",
+    "NOTIF_NUT_FLAG_MILK_FPR": "{{name}} may be short of energy after giving birth (milk test). Open Nutrition to see what to do."
   },
   "hi": {
     "NOTIF_ACCESS_STARTED_TITLE": "सहायता टीम आपके खाते में काम कर रही है",
@@ -443,7 +445,9 @@
     "NOTIF_ERASURE_REQUESTED_TITLE": "मिटाने का आपका अनुरोध दर्ज हो गया",
     "NOTIF_ERASURE_REQUESTED_BODY": "आपकी निजी जानकारी {{date}} को या उसके बाद मिटाई जाएगी। तब तक आप साइन इन कर सकते हैं, अपना डेटा डाउनलोड कर सकते हैं और सेटिंग्स, खाता बंद करें से अनुरोध वापस ले सकते हैं।",
     "NOTIF_ERASURE_REFUSED_TITLE": "मिटाने का आपका अनुरोध पूरा नहीं किया गया",
-    "NOTIF_ERASURE_REFUSED_BODY": "प्लेटफ़ॉर्म टीम ने आपकी जानकारी नहीं मिटाई: {{reason}} आपका खाता वैसा ही है। सवाल हों तो सहायता टीम को लिखें।"
+    "NOTIF_ERASURE_REFUSED_BODY": "प्लेटफ़ॉर्म टीम ने आपकी जानकारी नहीं मिटाई: {{reason}} आपका खाता वैसा ही है। सवाल हों तो सहायता टीम को लिखें।",
+    "NOTIF_NUT_FLAG_MILK_CELLS": "{{name}} की दूध जाँच में सेल काउंट ज़्यादा है। क्या करें, यह देखने के लिए पोषण खोलें।",
+    "NOTIF_NUT_FLAG_MILK_FPR": "{{name}} को ब्याने के बाद ऊर्जा की कमी हो सकती है (दूध जाँच)। क्या करें, यह देखने के लिए पोषण खोलें।"
   },
   "kn": {
     "NOTIF_ACCESS_STARTED_TITLE": "ಬೆಂಬಲ ತಂಡ ನಿಮ್ಮ ಖಾತೆಯಲ್ಲಿ ಕೆಲಸ ಮಾಡುತ್ತಿದೆ",
@@ -666,7 +670,9 @@
     "NOTIF_ERASURE_REQUESTED_TITLE": "ನಿಮ್ಮ ಅಳಿಸುವ ಕೋರಿಕೆ ದಾಖಲಾಗಿದೆ",
     "NOTIF_ERASURE_REQUESTED_BODY": "ನಿಮ್ಮ ವೈಯಕ್ತಿಕ ವಿವರಗಳು {{date}} ರಂದು ಅಥವಾ ನಂತರ ಅಳಿಸಲ್ಪಡುತ್ತವೆ. ಅಲ್ಲಿಯವರೆಗೆ ಸೈನ್ ಇನ್ ಮಾಡಬಹುದು, ಡೇಟಾ ಡೌನ್‌ಲೋಡ್ ಮಾಡಬಹುದು ಮತ್ತು ಸೆಟ್ಟಿಂಗ್ಸ್, ಖಾತೆ ಮುಚ್ಚಿ ಇಲ್ಲಿಂದ ಕೋರಿಕೆ ಹಿಂಪಡೆಯಬಹುದು.",
     "NOTIF_ERASURE_REFUSED_TITLE": "ನಿಮ್ಮ ಅಳಿಸುವ ಕೋರಿಕೆ ಜಾರಿಯಾಗಲಿಲ್ಲ",
-    "NOTIF_ERASURE_REFUSED_BODY": "ಪ್ಲಾಟ್‌ಫಾರ್ಮ್ ತಂಡ ನಿಮ್ಮ ವಿವರಗಳನ್ನು ಅಳಿಸಲಿಲ್ಲ: {{reason}} ನಿಮ್ಮ ಖಾತೆ ಬದಲಾಗಿಲ್ಲ. ಪ್ರಶ್ನೆಗಳಿದ್ದರೆ ಬೆಂಬಲ ತಂಡಕ್ಕೆ ಬರೆಯಿರಿ."
+    "NOTIF_ERASURE_REFUSED_BODY": "ಪ್ಲಾಟ್‌ಫಾರ್ಮ್ ತಂಡ ನಿಮ್ಮ ವಿವರಗಳನ್ನು ಅಳಿಸಲಿಲ್ಲ: {{reason}} ನಿಮ್ಮ ಖಾತೆ ಬದಲಾಗಿಲ್ಲ. ಪ್ರಶ್ನೆಗಳಿದ್ದರೆ ಬೆಂಬಲ ತಂಡಕ್ಕೆ ಬರೆಯಿರಿ.",
+    "NOTIF_NUT_FLAG_MILK_CELLS": "{{name}} ರ ಹಾಲು ಪರೀಕ್ಷೆಯಲ್ಲಿ ಸೆಲ್ ಕೌಂಟ್ ಹೆಚ್ಚಿದೆ. ಏನು ಮಾಡಬೇಕೆಂದು ನೋಡಲು ಪೋಷಣೆ ತೆರೆಯಿರಿ.",
+    "NOTIF_NUT_FLAG_MILK_FPR": "{{name}} ಗೆ ಮರಿ ಹಾಕಿದ ನಂತರ ಶಕ್ತಿ ಕೊರತೆ ಇರಬಹುದು (ಹಾಲು ಪರೀಕ್ಷೆ). ಏನು ಮಾಡಬೇಕೆಂದು ನೋಡಲು ಪೋಷಣೆ ತೆರೆಯಿರಿ."
   },
   "ml": {
     "NOTIF_ACCESS_STARTED_TITLE": "പിന്തുണാ ടീം നിങ്ങളുടെ അക്കൗണ്ടിൽ പ്രവർത്തിക്കുന്നു",
@@ -889,7 +895,9 @@
     "NOTIF_ERASURE_REQUESTED_TITLE": "നിങ്ങളുടെ മായ്ക്കൽ അഭ്യർത്ഥന രേഖപ്പെടുത്തി",
     "NOTIF_ERASURE_REQUESTED_BODY": "നിങ്ങളുടെ വ്യക്തിഗത വിവരങ്ങൾ {{date}} നോ ശേഷമോ മായ്ക്കും. അതുവരെ സൈൻ ഇൻ ചെയ്യാം, ഡാറ്റ ഡൗൺലോഡ് ചെയ്യാം, സെറ്റിംഗ്സ്, അക്കൗണ്ട് അടയ്ക്കുക എന്നതിൽ നിന്ന് അഭ്യർത്ഥന പിൻവലിക്കാം.",
     "NOTIF_ERASURE_REFUSED_TITLE": "നിങ്ങളുടെ മായ്ക്കൽ അഭ്യർത്ഥന നടപ്പാക്കിയില്ല",
-    "NOTIF_ERASURE_REFUSED_BODY": "പ്ലാറ്റ്ഫോം ടീം നിങ്ങളുടെ വിവരങ്ങൾ മായ്ച്ചില്ല: {{reason}} നിങ്ങളുടെ അക്കൗണ്ട് മാറിയിട്ടില്ല. ചോദ്യങ്ങളുണ്ടെങ്കിൽ സപ്പോർട്ടിന് എഴുതുക."
+    "NOTIF_ERASURE_REFUSED_BODY": "പ്ലാറ്റ്ഫോം ടീം നിങ്ങളുടെ വിവരങ്ങൾ മായ്ച്ചില്ല: {{reason}} നിങ്ങളുടെ അക്കൗണ്ട് മാറിയിട്ടില്ല. ചോദ്യങ്ങളുണ്ടെങ്കിൽ സപ്പോർട്ടിന് എഴുതുക.",
+    "NOTIF_NUT_FLAG_MILK_CELLS": "{{name}} ന്റെ പാൽ പരിശോധനയിൽ സെൽ കൗണ്ട് കൂടുതലാണ്. എന്ത് ചെയ്യണമെന്ന് കാണാൻ പോഷണം തുറക്കുക.",
+    "NOTIF_NUT_FLAG_MILK_FPR": "{{name}} ന് പ്രസവശേഷം ഊർജക്കുറവ് ഉണ്ടാകാം (പാൽ പരിശോധന). എന്ത് ചെയ്യണമെന്ന് കാണാൻ പോഷണം തുറക്കുക."
   },
   "ta": {
     "NOTIF_ACCESS_STARTED_TITLE": "ஆதரவுக் குழு உங்கள் கணக்கில் பணியாற்றுகிறது",
@@ -1112,7 +1120,9 @@
     "NOTIF_ERASURE_REQUESTED_TITLE": "உங்கள் அழிக்கும் கோரிக்கை பதிவாகியுள்ளது",
     "NOTIF_ERASURE_REQUESTED_BODY": "உங்கள் தனிப்பட்ட விவரங்கள் {{date}} அன்று அல்லது அதன் பிறகு அழிக்கப்படும். அதுவரை உள்நுழையலாம், தரவைப் பதிவிறக்கலாம், அமைப்புகள், கணக்கை மூடு என்பதிலிருந்து கோரிக்கையைத் திரும்பப் பெறலாம்.",
     "NOTIF_ERASURE_REFUSED_TITLE": "உங்கள் அழிக்கும் கோரிக்கை நிறைவேற்றப்படவில்லை",
-    "NOTIF_ERASURE_REFUSED_BODY": "தளக் குழு உங்கள் விவரங்களை அழிக்கவில்லை: {{reason}} உங்கள் கணக்கு மாறவில்லை. கேள்விகள் இருந்தால் ஆதரவுக் குழுவுக்கு எழுதுங்கள்."
+    "NOTIF_ERASURE_REFUSED_BODY": "தளக் குழு உங்கள் விவரங்களை அழிக்கவில்லை: {{reason}} உங்கள் கணக்கு மாறவில்லை. கேள்விகள் இருந்தால் ஆதரவுக் குழுவுக்கு எழுதுங்கள்.",
+    "NOTIF_NUT_FLAG_MILK_CELLS": "{{name}} இன் பால் சோதனையில் செல் எண்ணிக்கை அதிகமாக உள்ளது. என்ன செய்வது என்று பார்க்க ஊட்டச்சத்தைத் திறங்கள்.",
+    "NOTIF_NUT_FLAG_MILK_FPR": "{{name}} க்கு ஈன்ற பிறகு ஆற்றல் குறைவு இருக்கலாம் (பால் சோதனை). என்ன செய்வது என்று பார்க்க ஊட்டச்சத்தைத் திறங்கள்."
   },
   "te": {
     "NOTIF_ACCESS_STARTED_TITLE": "మద్దతు బృందం మీ ఖాతాలో పని చేస్తోంది",
@@ -1335,6 +1345,8 @@
     "NOTIF_ERASURE_REQUESTED_TITLE": "మీ తొలగింపు అభ్యర్థన నమోదైంది",
     "NOTIF_ERASURE_REQUESTED_BODY": "మీ వ్యక్తిగత వివరాలు {{date}} న లేదా తర్వాత తొలగించబడతాయి. అప్పటివరకు సైన్ ఇన్ చేయవచ్చు, డేటా డౌన్‌లోడ్ చేయవచ్చు, సెట్టింగ్‌లు, ఖాతా మూసివేయండి నుండి అభ్యర్థనను వెనక్కి తీసుకోవచ్చు.",
     "NOTIF_ERASURE_REFUSED_TITLE": "మీ తొలగింపు అభ్యర్థన అమలు కాలేదు",
-    "NOTIF_ERASURE_REFUSED_BODY": "ప్లాట్‌ఫారమ్ బృందం మీ వివరాలను తొలగించలేదు: {{reason}} మీ ఖాతా మారలేదు. ప్రశ్నలుంటే సపోర్ట్‌కు రాయండి."
+    "NOTIF_ERASURE_REFUSED_BODY": "ప్లాట్‌ఫారమ్ బృందం మీ వివరాలను తొలగించలేదు: {{reason}} మీ ఖాతా మారలేదు. ప్రశ్నలుంటే సపోర్ట్‌కు రాయండి.",
+    "NOTIF_NUT_FLAG_MILK_CELLS": "{{name}} పాల పరీక్షలో సెల్ కౌంట్ ఎక్కువగా ఉంది. ఏమి చేయాలో చూడటానికి పోషణ తెరవండి.",
+    "NOTIF_NUT_FLAG_MILK_FPR": "{{name}} కు ఈనిన తర్వాత శక్తి లోపం ఉండవచ్చు (పాల పరీక్ష). ఏమి చేయాలో చూడటానికి పోషణ తెరవండి."
   }
 }

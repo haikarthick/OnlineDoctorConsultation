@@ -37,11 +37,13 @@ class NutritionAdminService {
 
   async listSpecies(): Promise<any[]> {
     const r = await database.query(
-      `SELECT code, label, label_key, label_hi, label_kn, label_ml, label_ta, label_te, icon, category, nutrition_model, methane_class, is_active
+      `SELECT code, label, label_key, label_hi, label_kn, label_ml, label_ta, label_te, icon, category, nutrition_model, methane_class, milk_scc_limit_k, milk_fpr_limit, is_active
          FROM master_species ORDER BY sort_order, label`);
     return r.rows.map((x: any) => ({
       code: x.code, label: x.label, labelKey: x.label_key, labelHi: x.label_hi, labelKn: x.label_kn, labelMl: x.label_ml,
-      labelTa: x.label_ta, labelTe: x.label_te, icon: x.icon, category: x.category, nutritionModel: x.nutrition_model, methaneClass: x.methane_class || null, isActive: x.is_active,
+      labelTa: x.label_ta, labelTe: x.label_te, icon: x.icon, category: x.category, nutritionModel: x.nutrition_model, methaneClass: x.methane_class || null,
+      milkSccLimitK: x.milk_scc_limit_k === null ? null : Number(x.milk_scc_limit_k), milkFprLimit: x.milk_fpr_limit === null ? null : Number(x.milk_fpr_limit),
+      isActive: x.is_active,
     }));
   }
 
@@ -55,6 +57,30 @@ class NutritionAdminService {
   async setSpeciesMethaneClass(code: string, methaneClass: string | null): Promise<void> {
     const r = await database.query(`UPDATE master_species SET methane_class = $2, updated_at = NOW() WHERE code = $1`, [code, methaneClass]);
     if (r.rowCount === 0) throw new NotFoundError('Species', undefined, 'ADM_ITEM_NOT_FOUND');
+  }
+
+  /**
+   * NUT-078: the species' milk test warning limits (migration 150). Cell count in thousand cells per mL; the fat-to-protein ratio is read
+   * in the first 60 days after giving birth. Null switches that warning off for the species. Open alerts are re-checked at the next milk entry.
+   */
+  async setSpeciesMilkLimits(code: string, input: { milkSccLimitK?: number | null; milkFprLimit?: number | null }): Promise<void> {
+    const [sets, values] = buildSets(input as Record<string, unknown>, { milkSccLimitK: 'milk_scc_limit_k', milkFprLimit: 'milk_fpr_limit' });
+    if (sets.length === 0) return;
+    const r = await database.query(`UPDATE master_species SET ${sets.join(', ')}, updated_at = NOW() WHERE code = $1`, [code, ...values]);
+    if (r.rowCount === 0) throw new NotFoundError('Species', undefined, 'ADM_ITEM_NOT_FOUND');
+  }
+
+  /** A species' breeds with their own fat-to-protein limit (null = the species' limit applies). */
+  async listBreedMilkLimits(code: string): Promise<Array<{ id: string; name: string; milkFprLimit: number | null }>> {
+    const r = await database.query(
+      `SELECT b.id, b.name, b.milk_fpr_limit FROM master_breeds b JOIN master_species s ON s.id = b.species_id
+        WHERE s.code = $1 AND b.is_active = true ORDER BY b.sort_order, b.name`, [code]);
+    return r.rows.map((x: any) => ({ id: x.id, name: x.name, milkFprLimit: x.milk_fpr_limit === null ? null : Number(x.milk_fpr_limit) }));
+  }
+
+  async setBreedMilkLimit(id: string, milkFprLimit: number | null): Promise<void> {
+    const r = await database.query(`UPDATE master_breeds SET milk_fpr_limit = $2, updated_at = NOW() WHERE id = $1`, [id, milkFprLimit]);
+    if (r.rowCount === 0) throw new NotFoundError('Breed', undefined, 'ADM_ITEM_NOT_FOUND');
   }
 
   // ─── Energy factors ──────────────────────────────────────────────────────

@@ -648,6 +648,8 @@
     "temperatureC": "வெப்பநிலை (°C)",
     "mucousMembranes": "சளிச்சவ்வு",
     "weightKg": "எடை (கிலோ)",
-    "assessment": "மதிப்பீடு"
+    "assessment": "மதிப்பீடு",
+    "milkSccLimitK": "செல் எண்ணிக்கை எச்சரிக்கை வரம்பு",
+    "milkFprLimit": "கொழுப்பு-புரத விகித எச்சரிக்கை வரம்பு"
   }
 }

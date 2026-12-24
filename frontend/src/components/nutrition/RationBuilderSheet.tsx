@@ -129,7 +129,10 @@ export const RationBuilderSheet: React.FC<Props> = ({ target, onClose, onSaved }
                 ? t('nutrition.ration.milkFromRecords', { litres: preview.milkLitresPerDay })
                 : t(herd ? 'nutrition.ration.milkHerdHint' : 'nutrition.ration.milkHint')} />
             {((parseStepperValue(milk) ?? preview?.milkLitresPerDay ?? target.milk ?? 0)) > 0 && (
-              <NumberStepper label={t('nutrition.ration.fat')} value={fat} onChange={setFat} step={0.1} max={15} unit="%" hint={t('nutrition.ration.fatHint')} />
+              <NumberStepper label={t('nutrition.ration.fat')} value={fat} onChange={setFat} step={0.1} max={15} unit="%"
+                hint={preview?.fatSource === 'recorded' && fat === '' && preview?.milkFatPct
+                  ? t('nutrition.ration.fatFromRecords', { fat: preview.milkFatPct })
+                  : t('nutrition.ration.fatHint')} />
             )}
           </>
         )}

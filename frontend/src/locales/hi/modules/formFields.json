@@ -648,6 +648,8 @@
     "temperatureC": "तापमान (°C)",
     "mucousMembranes": "श्लेष्मा झिल्ली",
     "weightKg": "वज़न (किलो)",
-    "assessment": "आकलन"
+    "assessment": "आकलन",
+    "milkSccLimitK": "सेल काउंट चेतावनी सीमा",
+    "milkFprLimit": "फैट-प्रोटीन अनुपात चेतावनी सीमा"
   }
 }

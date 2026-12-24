@@ -6,7 +6,7 @@ import { useAuth } from '../../context/AuthContext'
 import { useMasterData } from '../../context/MasterDataContext'
 import { useFarmRecordsEnabled } from '../../hooks/useFarmRecordsEnabled'
 import { localIsoDate } from '../mobile/DateQuick'
-import { formatQuantity, type FarmRecord } from './recordShared'
+import { formatQuantity, sectionSummary, type FarmRecord } from './recordShared'
 
 /**
  * What the farm team has written down about an animal in the last 7 days - milk, eggs, feed - for the vet
@@ -50,6 +50,10 @@ export const RecentFarmRecords: React.FC<{ animalId?: string | null; groupId?: s
           const total = withQty.reduce((sum, r) => sum + (r.quantity || 0), 0)
           const days = new Set(list.map(r => r.recordDate)).size
           const latest = [...list].sort((a, b) => b.recordDate.localeCompare(a.recordDate))[0]
+          // The latest milk test written on an entry (the record type's folded fields), so the vet sees fat, protein and cell count.
+          const short = (key: string) => t(`farmRecords.short.${key}`, { defaultValue: t(`farmRecords.fields.${key}`, { defaultValue: key }) })
+          const tested = [...list].sort((a, b) => b.recordDate.localeCompare(a.recordDate))
+            .map(r => ({ r, line: sectionSummary(entry?.fields || [], r.detail, short) })).find(x => x.line)
           return (
             <li key={code} className="recent-farm-record">
               <span aria-hidden="true">{entry?.icon}</span>{' '}
@@ -58,6 +62,7 @@ export const RecentFarmRecords: React.FC<{ animalId?: string | null; groupId?: s
               {latest.quantity !== null && (
                 <span className="recent-farm-record-latest"> · {t('farmRecords.recent.latest', { value: `${formatQuantity(latest.quantity)}${unit}`, date: latest.recordDate })}</span>
               )}
+              {tested && <span className="recent-farm-record-test">{t('farmRecords.recent.test', { value: tested.line, date: tested.r.recordDate })}</span>}
               <AuthorLine row={latest as any} />
             </li>
           )

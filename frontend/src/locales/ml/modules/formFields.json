@@ -648,6 +648,8 @@
     "temperatureC": "താപനില (°C)",
     "mucousMembranes": "ശ്ലേഷ്മസ്തരം",
     "weightKg": "തൂക്കം (കിലോ)",
-    "assessment": "വിലയിരുത്തൽ"
+    "assessment": "വിലയിരുത്തൽ",
+    "milkSccLimitK": "സെൽ കൗണ്ട് മുന്നറിയിപ്പ് പരിധി",
+    "milkFprLimit": "കൊഴുപ്പ്-പ്രോട്ടീൻ അനുപാത മുന്നറിയിപ്പ് പരിധി"
   }
 }

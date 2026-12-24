@@ -648,6 +648,8 @@
     "temperatureC": "Temperature (°C)",
     "mucousMembranes": "Mucous membranes",
     "weightKg": "Weight (kg)",
-    "assessment": "Assessment"
+    "assessment": "Assessment",
+    "milkSccLimitK": "Cell count warning limit",
+    "milkFprLimit": "Fat-to-protein warning limit"
   }
 }

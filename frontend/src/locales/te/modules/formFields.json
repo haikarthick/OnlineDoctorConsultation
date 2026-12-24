@@ -648,6 +648,8 @@
     "temperatureC": "ఉష్ణోగ్రత (°C)",
     "mucousMembranes": "శ్లేష్మ పొరలు",
     "weightKg": "బరువు (కిలో)",
-    "assessment": "అంచనా"
+    "assessment": "అంచనా",
+    "milkSccLimitK": "సెల్ కౌంట్ హెచ్చరిక పరిమితి",
+    "milkFprLimit": "కొవ్వు-ప్రోటీన్ నిష్పత్తి హెచ్చరిక పరిమితి"
   }
 }

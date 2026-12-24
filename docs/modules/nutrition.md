@@ -117,6 +117,33 @@ room (`MedicalHistoryPanel`), and the `/nutrition` page. Compact mode = one-line
   it = resolved. Admin -> Usage -> Alert quality shows each rule's hit rate. These labels are what any later
   prediction model must be trained and judged on; no model is built until enough exist.
 
+## Milk test alerts (NUT-251..254, migration 150, owner 2026-12-24)
+
+- The milk entry has four optional fields, folded under "Milk test results (optional)": `fatPct`, `proteinPct` (at most 6.5%,
+  so an SNF figure typed there is refused), `snfPct` (what a dairy society slip prints) and `cellCount` (thousand cells per mL,
+  as test slips give it; a full count such as 3,50,000 is told to write 350). They are record-type fields in master data (`master_record_types.fields`,
+  with `min` / `max` / `section`), stored in `farm_daily_records.detail`. A milk entry without them saves exactly as before;
+  correcting an entry keeps the results already written. Out of range is refused in words (`FM_FIELD_RANGE`) on the phone and
+  on the server.
+- Rules (`RULE_VERSION` 1.2.0, `engine/rules.ts evaluateMilkTests`), per animal, from the last 90 days of entries:
+  `milk_cell_count_high` when the latest cell count (last 30 days, not the first 5 days after giving birth - colostrum) is
+  above the species' limit ('act' when an earlier test 14-60 days before it was high too; one slip copied onto both milkings
+  is one test); `milk_fat_protein_high` when fat / protein on the latest test is above the limit and the test was taken 7-60
+  days after the last birth (the first week's milk is rich by nature). Refreshed when a milk entry is saved or deleted
+  (`NutritionService.syncMilkTests`) and in every full re-check.
+- Limits are data per species (`master_species.milk_scc_limit_k`, `milk_fpr_limit`), set in Admin > Nutrition > Species; empty
+  = no alert for that species. A breed's own ratio limit (`master_breeds.milk_fpr_limit`, same admin tab, "Fat:protein limit per
+  breed") wins over the species': healthy zebu milk runs at about 1.45-1.65, so the 17 indigenous cattle breeds start at 1.7
+  (domain review 2026-12-24). Defaults: cattle 200 and 1.5 (exotic and cross breeds), buffalo 200 and none. Sources: National Mastitis Council 200,000
+  cells/mL cut-point; Castiglioni 2006 and the IDF criterion for buffalo; test-day fat:protein above 1.5 (Heuer et al. 1999, 75%
+  sensitivity / 78% specificity against blood BHB). Goats and sheep have naturally higher counts, so no default. All four
+  values await the owner's vet.
+- A ration with the fat box left blank uses the average tested fat of the last 30 days (`FarmRationService`, `fatSource`).
+- The farmer's next steps never diagnose or treat: mastitis - CMT test, milk last, ask the vet, no antibiotics on their own;
+  energy - raise concentrate slowly over a week, ask the vet before any drench.
+- The vet's "Recorded on the farm" card shows the latest test; the farmer's entry list shows it as a tag. A herd's own milk
+  entry can carry test results too (stored and shown) but raises no herd alert yet (NUT-255).
+
 ## Explain in simple words (AI, migration 062)
 
 - `POST /nutrition/plans/:planId/explain` -> `NutritionExplainService`. Sends ANIMAL FACTS ONLY (species, age, weight,

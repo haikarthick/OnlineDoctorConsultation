@@ -24,7 +24,10 @@ import {
 import { missingFacts, canCalculate, type AnimalFacts } from './engine/facts';
 import { companionEnergy, EnergyInputError, type EnergyFactorRow, type CompanionEnergyResult } from './engine/companionEnergy';
 import { portions, type PortionFood, type PortionResult } from './engine/portions';
-import { evaluateRisks, evaluateRationFeed, matchesUnsafe, type RiskFlag } from './engine/rules';
+import { evaluateRisks, evaluateRationFeed, evaluateMilkTests, matchesUnsafe, type RiskFlag } from './engine/rules';
+
+/** The alerts that come from milk test results (closed only by a milk test re-check, or the full one). */
+const MILK_TEST_FLAGS = ['milk_cell_count_high', 'milk_fat_protein_high'];
 import { businessToday, businessDaysFromToday } from '../../utils/businessDate';
 
 /**
@@ -963,6 +966,50 @@ class NutritionService {
     for (const row of closed.rows) await recordOutcome(row, 'resolved', null);
   }
 
+  /**
+   * NUT-078: milk test results the farm wrote on the milk entry (Daily records, last 90 days) against the species' limits
+   * (master_species, set by the admin). A species with no limit, or an animal with no test, raises nothing.
+   */
+  async milkTestFlags(animalId: string, lastBirthDate?: string | null): Promise<RiskFlag[]> {
+    const [lim, rec] = await Promise.all([
+      database.query(
+        // The breed's own ratio limit wins (zebu milk is richer than a Holstein's); a breed name not in the list uses the species'.
+        `SELECT ms.milk_scc_limit_k, COALESCE(mb.milk_fpr_limit, ms.milk_fpr_limit) AS milk_fpr_limit, a.last_birth_date::text AS last_birth
+           FROM animals a LEFT JOIN master_species ms ON ms.code = a.species
+           LEFT JOIN master_breeds mb ON mb.species_id = ms.id AND lower(mb.name) = lower(a.breed) AND mb.is_active = true
+          WHERE a.id = $1`, [animalId]),
+      database.query(
+        `SELECT record_date::text AS date, detail->>'fatPct' AS fat, detail->>'proteinPct' AS protein, detail->>'cellCount' AS cells
+           FROM farm_daily_records
+          WHERE animal_id = $1 AND record_type = 'milk' AND record_date >= app_today() - 90
+            AND (detail ? 'fatPct' OR detail ? 'proteinPct' OR detail ? 'cellCount')
+          ORDER BY record_date DESC, session DESC LIMIT 20`, [animalId]),
+    ]);
+    const l = lim.rows[0];
+    if (!l || (l.milk_scc_limit_k === null && l.milk_fpr_limit === null) || rec.rows.length === 0) return [];
+    return evaluateMilkTests({
+      tests: rec.rows.map((r: any) => ({ date: String(r.date), fatPct: num(r.fat), proteinPct: num(r.protein), cellCountK: num(r.cells) })),
+      limits: { sccLimitK: num(l.milk_scc_limit_k), fprLimit: num(l.milk_fpr_limit) },
+      lastBirthDate: lastBirthDate !== undefined ? lastBirthDate : (l.last_birth || null),
+    });
+  }
+
+  /** Refreshes only the milk test alerts of one animal (a milk entry was saved, corrected or deleted). */
+  async syncMilkTests(animalId: string): Promise<void> {
+    const state = await database.query(`SELECT status, is_active FROM animals WHERE id = $1`, [animalId]);
+    const s = state.rows[0];
+    const active = !!s && s.is_active !== false && (!s.status || s.status === 'active' || s.status === 'quarantined');
+    const flags = active ? await this.milkTestFlags(animalId) : [];
+    for (const f of flags) await this.upsertFlag(animalId, f);
+    const closed = await database.query(
+      `UPDATE nutrition_risk_flags SET status = 'resolved', updated_at = NOW()
+        WHERE animal_id = $1 AND status = 'open' AND flag_type = ANY($3::text[]) AND NOT (flag_type = ANY($2::text[]))
+        RETURNING id, animal_id, group_id, flag_type, severity, rule_version, params`,
+      [animalId, flags.map(f => f.type), MILK_TEST_FLAGS]
+    );
+    for (const row of closed.rows) await recordOutcome(row, 'resolved', null);
+  }
+
   /** Re-runs the rules for one animal: refreshes what still applies, closes what no longer does. */
   async evaluateFlags(animalId: string): Promise<RiskFlag[]> {
     // An animal that is sold, has died, was transferred, lost or retired has no food plan to follow and raises no alerts.
@@ -985,6 +1032,7 @@ class NutritionService {
       conditions: measurements.filter(m => m.bcs9 !== null).map(m => ({ bcs9: m.bcs9 as number, at: m.recordedAt })),
     });
     flags.push(...await this.rationFeedFlags(animalId));
+    flags.push(...await this.milkTestFlags(animalId, facts.lastBirthDate));
     for (const f of flags) await this.upsertFlag(animalId, f);
     const keep = flags.map(f => f.type);
     const closed = await database.query(

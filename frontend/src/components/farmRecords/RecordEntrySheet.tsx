@@ -8,7 +8,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import '../../forms/forms.css'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
-import { useMasterData } from '../../context/MasterDataContext'
+import { useMasterData, type RecordFieldDef } from '../../context/MasterDataContext'
 import { useFarmProfile } from '../../hooks/useFarmProfile'
 import { useSaveAction } from '../../hooks/useSaveAction'
 import { useFarmOutbox } from '../../hooks/useFarmOutbox'
@@ -21,7 +21,7 @@ import { useAuth } from '../../context/AuthContext'
 import { useSettings } from '../../context/SettingsContext'
 import {
   buildEventPayload, buildRecordPayload, recordableTypesFor, defaultSession, findExisting, firstMissingField, formatQuantity, formatRange,
-  initialValues, isWholeNumberField, stepFor, visibleFields, farmWideTypes, usesStock,
+  initialValues, isWholeNumberField, stepFor, visibleFields, farmWideTypes, usesStock, firstOutOfRange, splitSections, savedSectionValues,
   type FarmRecord, type FieldValues, type RecordSubject,
 } from './recordShared'
 
@@ -79,6 +79,9 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({ subject, dat
   const [typeCode, setTypeCode] = useState<string>(initialType && types.some(x => x.code === initialType) ? initialType : (types[0]?.code || ''))
   const entry = typeCode ? recordTypeEntry(typeCode) : undefined
   const fields = useMemo(() => visibleFields(entry?.fields || []), [entry])
+  const { main, sections } = useMemo(() => splitSections(fields), [fields])
+  /** Folded sections the person opened or closed themselves; otherwise a section is open when it already holds values. */
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>({})
   const unit = entry?.unit || null
   // A head-count event (place flock, cull, sale, harvest) is written through the population ledger.
   const isEvent = entry?.kind === 'event'
@@ -112,6 +115,11 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({ subject, dat
   const session = values.session
   const stockField = usesStock(fields)
   const existing = typeCode && !isEvent ? findExisting(records, subject, typeCode, date, session, stockField ? (values.feedId || null) : undefined) : undefined
+  // Correcting an entry keeps the test results written on it earlier (the server keeps only what is sent).
+  useEffect(() => {
+    const saved = savedSectionValues(fields, existing, values)
+    if (Object.keys(saved).length) setValues(v => ({ ...v, ...saved }))
+  }, [existing?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Feed: which stock item. The list is the farm's own stock (cached for no-signal days); empty = home-grown fodder.
   const [stock, setStock] = useState<StockFeed[]>(() => readStockCache(subject.enterpriseId))
@@ -200,6 +208,7 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({ subject, dat
   )
 
   const missing = firstMissingField(fields, values)
+  const outOfRange = missing ? null : firstOutOfRange(fields, values)
   // A feed taken from stock cannot use more than is in the store - said before saving, not after.
   const overStock = !!chosenFeed && chosenFeed.stockKg !== null && Number((values.quantity || '0').replace(',', '.')) > chosenFeed.stockKg + (existing?.feedId === chosenFeed.id ? (existing.quantity || 0) : 0)
   const labelOf = (key: string): string => {
@@ -209,13 +218,13 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({ subject, dat
 
   const [tried, setTried] = useState(false)
   const missingNote = useRef<HTMLParagraphElement>(null)
-  useEffect(() => { if (!missing) setTried(false) }, [missing])
+  useEffect(() => { if (!missing && !outOfRange) setTried(false) }, [missing, outOfRange?.key]) // eslint-disable-line react-hooks/exhaustive-deps
   const submit = async () => {
     if (!typeCode) return
-    if (missing) {
-      // Say which entry is missing, in the same red sentence every form uses, and bring it into view above the keyboard.
+    if (missing || outOfRange) {
+      // Say which entry is missing or wrong, in the same red sentence every form uses, and bring it into view above the keyboard.
       setTried(true)
-      window.setTimeout(() => missingNote.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 0)
+      window.setTimeout(() => missingNote.current?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }), 0)
       return
     }
     const payload = (isEvent ? buildEventPayload : buildRecordPayload)(subject, typeCode, fields, values, date)
@@ -239,6 +248,74 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({ subject, dat
     const e = recordTypeEntry(r.code)
     return { value: r.code, label: e ? (resolveLabel(e, t) || r.code) : r.code, icon: e?.icon || undefined }
   })
+
+  const renderField = (f: RecordFieldDef) => {
+    if (f.type === 'stock') {
+      const HOME = 'home'
+      return (
+        <div key={f.key} className="record-stock-field">
+          <ChipSelect
+            label={t('farmRecords.fields.feedId')}
+            value={values.feedId ? values.feedId : HOME}
+            options={[
+              ...stock.map(s => ({ value: s.id, label: `${s.feedName} (${formatQuantity(s.currentStock)} ${s.unit})` })),
+              { value: HOME, label: t('farmRecords.homeGrown') },
+            ]}
+            onChange={v => set('feedId', v === HOME ? '' : v)}
+          />
+          {markNote('feedId')}
+          {stock.length === 0 && <p className="record-note">{t('farmRecords.noStockYet')}</p>}
+        </div>
+      )
+    }
+    if (f.type === 'choice') {
+      return (
+        <ChipSelect
+          key={f.key}
+          label={t(`farmRecords.fields.${f.key}`, { defaultValue: labelOf(f.key) })}
+          variant="segmented"
+          value={values[f.key] || ''}
+          options={(f.options || []).map(o => ({ value: o, label: t(`farmRecords.options.${o}`, { defaultValue: o }) }))}
+          onChange={v => set(f.key, v)}
+        />
+      )
+    }
+    if (f.type === 'number') {
+      const range = f.key === 'quantity' ? null : formatRange(profile.waterQualityRanges?.[f.key])
+      const qty = Number((values.quantity || '').replace(',', '.'))
+      const hint = f.key === 'quantity'
+        ? [
+          suggested !== null ? t('farmRecords.suggestedToday', { value: `${formatQuantity(suggested)}${unit ? ` ${unit}` : ''}` }) : '',
+          last ? t('farmRecords.lastTime', { value: `${formatQuantity(last.quantity)}${unit ? ` ${unit}` : ''}` }) : '',
+          chosenFeed?.costPerKg && qty > 0 ? t('farmRecords.feedCost', { cost: formatCurrency(Math.round(qty * chosenFeed.costPerKg)) }) : '',
+        ].filter(Boolean).join(' · ') || undefined
+        : range ? t('farmRecords.usualRange', { range }) : (t(`farmRecords.fieldHints.${f.key}`, { defaultValue: '' }) || undefined)
+      const quick = f.key === 'quantity' ? [suggested, last?.quantity ?? null].filter((v, i, a): v is number => v !== null && a.indexOf(v) === i) : []
+      return (
+        <React.Fragment key={f.key}>
+        <NumberStepper
+          label={labelOf(f.key)}
+          value={values[f.key] || ''}
+          onChange={v => set(f.key, v)}
+          step={stepFor(f, unit)}
+          min={0}
+          max={typeof f.max === 'number' ? f.max : undefined}
+          unit={f.unit || (f.key === 'quantity' ? (unit || undefined) : undefined)}
+          integer={isWholeNumberField(f, unit)}
+          quickValues={quick.length ? quick : undefined}
+          hint={hint}
+        />
+        {markNote(f.key)}
+        </React.Fragment>
+      )
+    }
+    return (
+      <label key={f.key} className="record-text-field">
+        <span>{labelOf(f.key)}</span>
+        <input className="form-input" type="text" maxLength={500} value={values[f.key] || ''} onChange={e => set(f.key, e.target.value)} />
+      </label>
+    )
+  }
 
   return (
     <BottomSheet open title={t('farmRecords.sheetTitle', { name: subject.kind === 'farm' ? t('farmRecords.allAnimals') : subject.name })} onClose={onClose}>
@@ -306,72 +383,15 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({ subject, dat
               </>
             )}
 
-            {fields.map(f => {
-              if (f.type === 'stock') {
-                const HOME = 'home'
-                return (
-                  <div key={f.key} className="record-stock-field">
-                    <ChipSelect
-                      label={t('farmRecords.fields.feedId')}
-                      value={values.feedId ? values.feedId : HOME}
-                      options={[
-                        ...stock.map(s => ({ value: s.id, label: `${s.feedName} (${formatQuantity(s.currentStock)} ${s.unit})` })),
-                        { value: HOME, label: t('farmRecords.homeGrown') },
-                      ]}
-                      onChange={v => set('feedId', v === HOME ? '' : v)}
-                    />
-                    {markNote('feedId')}
-                    {stock.length === 0 && <p className="record-note">{t('farmRecords.noStockYet')}</p>}
-                  </div>
-                )
-              }
-              if (f.type === 'choice') {
-                return (
-                  <ChipSelect
-                    key={f.key}
-                    label={t(`farmRecords.fields.${f.key}`, { defaultValue: labelOf(f.key) })}
-                    variant="segmented"
-                    value={values[f.key] || ''}
-                    options={(f.options || []).map(o => ({ value: o, label: t(`farmRecords.options.${o}`, { defaultValue: o }) }))}
-                    onChange={v => set(f.key, v)}
-                  />
-                )
-              }
-              if (f.type === 'number') {
-                const range = f.key === 'quantity' ? null : formatRange(profile.waterQualityRanges?.[f.key])
-                const qty = Number((values.quantity || '').replace(',', '.'))
-                const hint = f.key === 'quantity'
-                  ? [
-                    suggested !== null ? t('farmRecords.suggestedToday', { value: `${formatQuantity(suggested)}${unit ? ` ${unit}` : ''}` }) : '',
-                    last ? t('farmRecords.lastTime', { value: `${formatQuantity(last.quantity)}${unit ? ` ${unit}` : ''}` }) : '',
-                    chosenFeed?.costPerKg && qty > 0 ? t('farmRecords.feedCost', { cost: formatCurrency(Math.round(qty * chosenFeed.costPerKg)) }) : '',
-                  ].filter(Boolean).join(' · ') || undefined
-                  : range ? t('farmRecords.usualRange', { range }) : undefined
-                const quick = f.key === 'quantity' ? [suggested, last?.quantity ?? null].filter((v, i, a): v is number => v !== null && a.indexOf(v) === i) : []
-                return (
-                  <React.Fragment key={f.key}>
-                  <NumberStepper
-                    label={labelOf(f.key)}
-                    value={values[f.key] || ''}
-                    onChange={v => set(f.key, v)}
-                    step={stepFor(f, unit)}
-                    min={0}
-                    unit={f.unit || (f.key === 'quantity' ? (unit || undefined) : undefined)}
-                    integer={isWholeNumberField(f, unit)}
-                    quickValues={quick.length ? quick : undefined}
-                    hint={hint}
-                  />
-                  {markNote(f.key)}
-                  </React.Fragment>
-                )
-              }
-              return (
-                <label key={f.key} className="record-text-field">
-                  <span>{labelOf(f.key)}</span>
-                  <input className="form-input" type="text" maxLength={500} value={values[f.key] || ''} onChange={e => set(f.key, e.target.value)} />
-                </label>
-              )
-            })}
+            {main.map(renderField)}
+            {sections.map(sec => (
+              <details key={sec.name} className="record-section" open={openSections[sec.name] ?? sec.fields.some(f => (values[f.key] || '') !== '')}
+                onToggle={e => { const open = (e.currentTarget as HTMLDetailsElement).open; setOpenSections(prev => ({ ...prev, [sec.name]: open })) }}>
+                <summary className="record-section-title">{t(`farmRecords.sections.${sec.name}.title`, { defaultValue: sec.name })}</summary>
+                <p className="record-note">{t(`farmRecords.sections.${sec.name}.hint`, { defaultValue: '' })}</p>
+                {sec.fields.map(renderField)}
+              </details>
+            ))}
 
             {typeCode === 'birth' && liveBirths > 0 && (
               <div className="newborn-section">
@@ -410,7 +430,12 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({ subject, dat
             {missing && (tried
               ? <p ref={missingNote} className="ff-error" role="alert">{t('farmRecords.needsField', { field: labelOf(missing) })}</p>
               : <p className="record-note" role="status">{t('farmRecords.needsField', { field: labelOf(missing) })}</p>)}
-            {overStock && chosenFeed && <p className="record-note is-update" role="status">{t('farmRecords.moreThanStock', { kg: formatQuantity(chosenFeed.stockKg as number), feed: chosenFeed.feedName })}</p>}
+            {outOfRange && (
+              <p ref={tried ? missingNote : undefined} className={tried ? 'ff-error' : 'record-note'} role={tried ? 'alert' : 'status'}>
+                {t(`farmRecords.outOfRangeByField.${outOfRange.key}`, { min: outOfRange.min, max: outOfRange.max, defaultValue: t('farmRecords.outOfRange', { field: labelOf(outOfRange.key), min: outOfRange.min, max: outOfRange.max }) })}
+              </p>
+            )}
+                        {overStock && chosenFeed && <p className="record-note is-update" role="status">{t('farmRecords.moreThanStock', { kg: formatQuantity(chosenFeed.stockKg as number), feed: chosenFeed.feedName })}</p>}
           </>
         )}
 

@@ -289,6 +289,16 @@
         "short": "Fed above the table",
         "title": "Fed {{pct}}% of the table amount this week ({{days}} days recorded)",
         "next": "Check for spilt or wasted feed - it raises FCR and cost."
+      },
+      "milk_cell_count_high": {
+        "short": "High cell count in milk",
+        "title": "Milk test {{date}}: cell count {{cellCount}} thousand per mL (warning above {{limit}})",
+        "next": "This can mean a hidden udder infection (mastitis) before the milk looks wrong. Check each teat with a CMT test, milk this animal last, and ask your vet. Do not start antibiotics yourself."
+      },
+      "milk_fat_protein_high": {
+        "short": "Short of energy after giving birth",
+        "title": "Milk fat is high for its protein: ratio {{ratio}} on {{date}}, {{days}} days after giving birth (warning above {{limit}})",
+        "next": "She may not be getting enough energy from her feed (a risk of ketosis). Raise the concentrate slowly, over about a week - a sudden increase upsets the stomach. Ask your vet before giving any drench or medicine."
       }
     },
     "safe": {
@@ -664,7 +674,8 @@
       "findVet": "Find a vet",
       "herdNotCounted": "These totals are for the {{count}} animals in milk. The other {{other}} (dry cows, heifers, calves) are not included - keep them in their own group to feed them right.",
       "priceUp": "Feed prices have gone up: this ration would now cost {{now}} a day instead of {{was}} ({{pct}}% more). Tap \"Change ration\" to work it out again at today's prices.",
-      "priceDown": "Feed prices have come down: this ration would now cost {{now}} a day instead of {{was}} ({{pct}}% less). Tap \"Change ration\" to work it out again at today's prices."
+      "priceDown": "Feed prices have come down: this ration would now cost {{now}} a day instead of {{was}} ({{pct}}% less). Tap \"Change ration\" to work it out again at today's prices.",
+      "fatFromRecords": "Using the milk tests of the last 30 days: {{fat}}% fat. Type a number to change it."
     },
     "group": {
       "title": "Today's feed",

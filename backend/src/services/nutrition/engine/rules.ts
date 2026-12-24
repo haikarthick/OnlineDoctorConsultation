@@ -32,12 +32,77 @@ export const RULE_LIMITS = {
   groupFeedLowPct: 80,
   groupFeedHighPct: 125,
   groupFeedMinDays: 4,
+  /** Milk tests (NUT-078): only a test this recent speaks for the animal now. */
+  milkTestFreshDays: 30,
+  /** Two high cell counts this close together = a lasting infection (the second test of a pair, monthly recording). */
+  milkTestPairDays: 60,
+  /** ...but at least this far apart: one slip copied onto the morning and evening entries is one test, not two. */
+  milkTestPairMinDays: 14,
+  /** Milk of the first days after giving birth (colostrum) has a high cell count by nature: not judged. */
+  milkSccSkipDaysAfterBirth: 5,
+  /** The fat-to-protein ratio is read only in early lactation (days 7-60), when an energy shortfall shows in the milk; the first
+   *  week's transition milk is rich by nature. */
+  milkFprFirstDay: 7,
+  milkFprDaysAfterBirth: 60,
 } as const;
 
 export type FlagType =
   | 'bcs_high' | 'bcs_low' | 'muscle_loss' | 'rapid_weight_loss' | 'weight_drift'
   | 'no_recent_weight' | 'treats_over_limit' | 'unsafe_food_logged'
-  | 'transition_condition_loss' | 'feed_below_need' | 'feed_above_need' | 'growth_stalled';
+  | 'transition_condition_loss' | 'feed_below_need' | 'feed_above_need' | 'growth_stalled'
+  | 'milk_cell_count_high' | 'milk_fat_protein_high';
+
+/** One milk test result from Daily records (any of the three may be missing). Cell count in thousand cells per mL. */
+export interface MilkTest { date: string; fatPct: number | null; proteinPct: number | null; cellCountK: number | null }
+
+/** The limits (master_species, or the breed's ratio limit when set; admin-set). Null = this check does not apply. */
+export interface MilkTestLimits { sccLimitK: number | null; fprLimit: number | null }
+
+/**
+ * Milk test warnings (NUT-078). A flag is "something to look at", never a diagnosis.
+ *  - Cell count above the species' limit on the latest test (last 30 days, not the first 5 days after giving birth): possible
+ *    hidden udder infection (subclinical mastitis; the National Mastitis Council uses 200,000 cells/mL for a cow). 'act' when
+ *    an earlier test 14-60 days before it was high too - a lasting infection.
+ *  - Fat-to-protein ratio above the limit (the breed's when set, else the species') on the latest test with both values, taken
+ *    7-60 days after giving birth: the animal may be short of energy (subclinical ketosis risk; test-day ratio above 1.5 in dairy cows).
+ * The limits are data per species, so a goat's naturally higher cell count or a buffalo's rich milk raises nothing by default.
+ */
+export function evaluateMilkTests(input: { tests: MilkTest[]; limits: MilkTestLimits; lastBirthDate: string | null; now?: Date }): RiskFlag[] {
+  const now = input.now ?? new Date();
+  const out: RiskFlag[] = [];
+  const dated = input.tests
+    .map(x => ({ ...x, t: new Date(x.date).getTime() }))
+    .filter(x => !Number.isNaN(x.t) && x.t <= now.getTime())
+    .sort((a, b) => b.t - a.t);
+  const fresh = (t: number) => now.getTime() - t <= RULE_LIMITS.milkTestFreshDays * DAY;
+
+  const scc = input.limits.sccLimitK;
+  const birth = input.lastBirthDate ? new Date(input.lastBirthDate).getTime() : NaN;
+  const colostrum = (t: number) => !Number.isNaN(birth) && t >= birth && t - birth < (RULE_LIMITS.milkSccSkipDaysAfterBirth + 1) * DAY;
+  if (scc !== null && scc > 0) {
+    const withCount = dated.filter(x => x.cellCountK !== null && x.cellCountK > 0 && !colostrum(x.t));
+    const latest = withCount[0];
+    if (latest && fresh(latest.t) && (latest.cellCountK as number) > scc) {
+      const before = withCount.find(x => latest.t - x.t >= RULE_LIMITS.milkTestPairMinDays * DAY);
+      const lasting = !!before && latest.t - before.t <= RULE_LIMITS.milkTestPairDays * DAY && (before.cellCountK as number) > scc;
+      out.push({ type: 'milk_cell_count_high', severity: lasting ? 'act' : 'watch',
+        params: { cellCount: Math.round(latest.cellCountK as number), limit: scc, date: latest.date.slice(0, 10), times: lasting ? 2 : 1 } });
+    }
+  }
+
+  const fpr = input.limits.fprLimit;
+  if (fpr !== null && fpr > 0 && !Number.isNaN(birth)) {
+    const latest = dated.find(x => x.fatPct !== null && x.proteinPct !== null && (x.proteinPct as number) > 0);
+    if (latest && fresh(latest.t)) {
+      const daysAfter = Math.floor((latest.t - birth) / DAY);
+      const ratio = Math.round(((latest.fatPct as number) / (latest.proteinPct as number)) * 100) / 100;
+      if (daysAfter >= RULE_LIMITS.milkFprFirstDay && daysAfter <= RULE_LIMITS.milkFprDaysAfterBirth && ratio > fpr) {
+        out.push({ type: 'milk_fat_protein_high', severity: 'watch', params: { ratio, limit: fpr, days: daysAfter, date: latest.date.slice(0, 10) } });
+      }
+    }
+  }
+  return out;
+}
 
 export type FlagSeverity = 'info' | 'watch' | 'act';
 

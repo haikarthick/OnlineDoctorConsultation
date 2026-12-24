@@ -117,10 +117,27 @@ const SpeciesModels: React.FC = () => {
   const changeMethane = async (code: string, value: string) => {
     try { await apiService.nutritionAdminSetSpeciesMethaneClass(code, value || null); setRowError(''); list.reload() } catch (err) { setRowError(userMessage(err, 'nutrition.errors.adminSave')) }
   }
+  /** NUT-078: the species' milk test warning limits. Empty = that warning is off for the species. */
+  const changeMilkLimit = async (code: string, key: 'milkSccLimitK' | 'milkFprLimit', raw: string, current: number | null) => {
+    const value = raw.trim() === '' ? null : Number(raw.replace(',', '.'))
+    if (value === current) return
+    if (value !== null && (!Number.isFinite(value) || (key === 'milkSccLimitK' ? value < 10 || value > 5000 || !Number.isInteger(value) : value < 1 || value > 3))) {
+      setRowError(key === 'milkSccLimitK'
+        ? 'Cell count limit must be a whole number from 10 to 5000 (thousand cells per mL), or empty to switch the warning off.'
+        : 'Fat-to-protein limit must be from 1 to 3, or empty to switch the warning off.')
+      return
+    }
+    try { await apiService.nutritionAdminSetSpeciesMilkLimits(code, { [key]: value }); setRowError(''); list.reload() } catch (err) { setRowError(userMessage(err, 'nutrition.errors.adminSave')) }
+  }
   return (
     <section className="nutri-card">
       <p className="nutri-hint">{t('nutrition.admin.speciesHelp')}</p>
       <p className="nutri-hint">{t('nutrition.admin.methaneHelp')}</p>
+      <p className="nutri-hint">Milk test warnings (cattle, buffalo, goats, sheep ...): a milk test on the milk entry raises a high cell count alert when the
+        cell count is above the limit for its species (thousand cells per mL; 200 is the National Mastitis Council cut-point for cows), and a short of energy
+        after giving birth alert when fat divided by protein is above its limit in the first 60 days after giving birth (1.5 for cows). Empty = no warning for
+        that species. Defaults: cattle 200 and 1.5, buffalo 200 (buffalo milk is rich by nature, so no ratio). Goat and sheep counts are naturally higher - set
+        a limit only with your vet.</p>
       <input className="search-input" type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder={t('nutrition.admin.searchSpecies')} aria-label={t('nutrition.admin.searchSpecies')} />
       {(list.error || rowError) && <div className="alert alert-error" role="alert">{list.error || rowError}</div>}
       {list.loading && <div className="loading-spinner">{t('nutrition.loading')}</div>}
@@ -138,10 +155,60 @@ const SpeciesModels: React.FC = () => {
                 {METHANE_CLASSES.map(m => <option key={m} value={m}>{t(`nutrition.admin.methaneClasses.${m}`)}</option>)}
               </select>
             )}
+            {s.nutritionModel === 'ruminant_dm' && (
+              <span className="nutri-milk-limits">
+                <label className="nutri-field"><span className="nutri-field-label">Cell count warning above (thousand/mL)</span>
+                  <input key={`scc-${s.milkSccLimitK ?? ''}`} className="form-input" type="text" inputMode="numeric" defaultValue={s.milkSccLimitK ?? ''}
+                    aria-label={`Cell count warning limit for ${s.label}`} onBlur={e => { void changeMilkLimit(s.code, 'milkSccLimitK', e.target.value, s.milkSccLimitK ?? null) }} />
+                </label>
+                <label className="nutri-field"><span className="nutri-field-label">Fat:protein warning above</span>
+                  <input key={`fpr-${s.milkFprLimit ?? ''}`} className="form-input" type="text" inputMode="decimal" defaultValue={s.milkFprLimit ?? ''}
+                    aria-label={`Fat-to-protein warning limit for ${s.label}`} onBlur={e => { void changeMilkLimit(s.code, 'milkFprLimit', e.target.value, s.milkFprLimit ?? null) }} />
+                </label>
+                <BreedMilkLimits code={s.code} label={s.label} />
+              </span>
+            )}
           </li>
         ))}
       </ul>
     </section>
+  )
+}
+
+/**
+ * NUT-253: a breed's own fat-to-protein limit. Healthy zebu milk (Sahiwal, Gir ...) is richer than a Holstein's, so those breeds start
+ * at 1.7; a breed left empty uses the species' limit. Loaded only when opened.
+ */
+const BreedMilkLimits: React.FC<{ code: string; label: string }> = ({ code, label }) => {
+  const [open, setOpen] = useState(false)
+  const [items, setItems] = useState<Array<{ id: string; name: string; milkFprLimit: number | null }> | null>(null)
+  const [error, setError] = useState('')
+  const load = useCallback(() => {
+    apiService.nutritionAdminBreedMilkLimits(code)
+      .then((res: any) => { setItems(res?.data?.items || []); setError('') })
+      .catch(err => setError(userMessage(err, 'nutrition.errors.adminLoad')))
+  }, [code])
+  useEffect(() => { if (open && items === null) load() }, [open, items, load])
+  const save = async (id: string, raw: string, current: number | null) => {
+    const value = raw.trim() === '' ? null : Number(raw.replace(',', '.'))
+    if (value === current) return
+    if (value !== null && (!Number.isFinite(value) || value < 1 || value > 3)) { setError('A breed limit must be from 1 to 3, or empty to use the species limit.'); return }
+    try { await apiService.nutritionAdminSetBreedMilkLimit(id, value); load() } catch (err) { setError(userMessage(err, 'nutrition.errors.adminSave')) }
+  }
+  return (
+    <details className="nutri-breed-limits" onToggle={e => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
+      <summary>Fat:protein limit per breed</summary>
+      <p className="nutri-hint">Empty = the {label} limit above. Zebu breeds start at 1.7: their healthy milk runs at about 1.45-1.65.</p>
+      {error && <div className="alert alert-error" role="alert">{error}</div>}
+      {items === null && !error && <div className="loading-spinner">Loading breeds...</div>}
+      {items?.length === 0 && <p className="nutri-hint">No breeds are listed for this species.</p>}
+      {items?.map(b => (
+        <label key={b.id} className="nutri-field"><span className="nutri-field-label">{b.name}</span>
+          <input key={`b-${b.id}-${b.milkFprLimit ?? ''}`} className="form-input" type="text" inputMode="decimal" defaultValue={b.milkFprLimit ?? ''}
+            aria-label={`Fat-to-protein warning limit for ${b.name}`} onBlur={e => { void save(b.id, e.target.value, b.milkFprLimit) }} />
+        </label>
+      ))}
+    </details>
   )
 }
 

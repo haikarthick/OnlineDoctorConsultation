@@ -24,7 +24,7 @@ export const CALCULATOR_MODELS: ReadonlySet<NutritionModel> = new Set<NutritionM
 /** Stored on every plan so an old plan can always be explained with the rules that made it. */
 export const ENGINE_VERSION = '1.1.0';
 /** Stored on every risk flag. Bump when a threshold in rules.ts changes. */
-export const RULE_VERSION = '1.1.0';
+export const RULE_VERSION = '1.2.0'; // 1.2.0: milk test warnings (cell count, fat-to-protein ratio) - NUT-078
 
 export const PLAN_GOALS = ['maintain', 'lose', 'gain', 'growth', 'gestation', 'lactation', 'production'] as const;
 export type PlanGoal = typeof PLAN_GOALS[number];

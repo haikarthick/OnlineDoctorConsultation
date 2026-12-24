@@ -65,7 +65,11 @@ interface Subject {
   cycleId: string | null;
 }
 
-interface FieldDef { key: string; type: string; required?: boolean; options?: string[] }
+/** One field of a record type (master data). `min` / `max` bound a number; `section` folds optional fields together on the form. */
+interface FieldDef { key: string; type: string; required?: boolean; options?: string[]; min?: number; max?: number; section?: string }
+
+/** Record types whose saved values feed an animal's early warnings (milk test results -> NutritionService.syncMilkTests). */
+const MILK_TEST_TYPE = 'milk';
 
 const todayIso = (): string => businessToday();
 
@@ -169,6 +173,10 @@ class FarmRecordService {
         const n = typeof v === 'number' ? v : Number(String(v).trim());
         if (!Number.isFinite(n) || n < 0) throw new ValidationError(`${this.labelOf(f.key)} must be a number, zero or more.`, undefined, 'FM_FIELD_NUMBER', { field: this.labelOf(f.key), fieldKey: f.key });
         if (n > 1e9) throw new ValidationError(`${this.labelOf(f.key)} is too large. Check the number.`, undefined, 'FM_FIELD_TOO_LARGE', { field: this.labelOf(f.key), fieldKey: f.key });
+        if ((typeof f.min === 'number' && n < f.min) || (typeof f.max === 'number' && n > f.max)) {
+          throw new ValidationError(`${this.labelOf(f.key)} must be between ${f.min ?? 0} and ${f.max ?? '-'}. Check the number.`, undefined, 'FM_FIELD_RANGE',
+            { field: this.labelOf(f.key), fieldKey: f.key, min: String(f.min ?? 0), max: String(f.max ?? '') });
+        }
         value = n;
       } else if (f.type === 'stock') {
         continue; // the stock item travels as input.feedId and is checked against the farm's stock in save()
@@ -317,7 +325,23 @@ class FarmRecordService {
     });
 
     logger.info('Farm daily record saved', { recordType: rt.code, subject: subject.id, recordDate, replaced: row.replaced });
+    if (rt.code === MILK_TEST_TYPE && animalId) await this.refreshMilkWarnings(animalId);
     return { ...this.mapRow(row.row), replaced: row.replaced };
+  }
+
+  /**
+   * A milk entry (with or without test results) may raise or close the animal's milk test warnings. Only when nutrition is
+   * switched on; a failure is logged and never undoes the saved entry. Loaded lazily: the nutrition service reads farm records.
+   */
+  private async refreshMilkWarnings(animalId: string): Promise<void> {
+    try {
+      const { isNutritionEnabled } = await import('./nutrition/NutritionConfig');
+      if (!(await isNutritionEnabled())) return;
+      const { default: NutritionService } = await import('./nutrition/NutritionService');
+      await NutritionService.syncMilkTests(animalId);
+    } catch (err: any) {
+      logger.warn('Milk test warning check failed', { animalId, error: err?.message });
+    }
   }
 
   /**
@@ -499,6 +523,7 @@ class FarmRecordService {
       if (rec.feed_id && Number(rec.stock_deducted) > 0) await FeedInventoryService.returnToStock(client, rec.feed_id, Number(rec.stock_deducted));
       await client.query(`DELETE FROM farm_daily_records WHERE id = $1`, [rec.id]);
     });
+    if (rec.record_type === MILK_TEST_TYPE && rec.animal_id) await this.refreshMilkWarnings(rec.animal_id);
   }
 
   private mapRow(r: any) {

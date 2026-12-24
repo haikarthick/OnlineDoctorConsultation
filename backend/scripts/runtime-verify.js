@@ -4056,6 +4056,84 @@ async function http(method, url, body, token, extra) {
             if (again.status >= 300 || activeNow !== 1 || plans.length < 2 || plans[plans.length - 1].status !== 'active' || !plans.slice(0, -1).every(x => x.status === 'superseded' && x.created_by)) problems.push(`[9 two savers] the newest ration must be the only active one and older ones kept as superseded with their author: HTTP ${again.status}, plans ${JSON.stringify(plans.map(x => x.status))}`);
           }
         }
+
+        // ═══ 10. MILK TEST RESULTS ON THE MILK ENTRY (NUT-078, owner 2026-12-24) ═══
+        // Optional fat / protein / cell count on the milk entry; a cow's high cell count and a high fat-to-protein ratio soon after
+        // calving raise alerts (limits per species, admin-set); a correction closes them; the ration uses the tested fat.
+        {
+          const tc = await mk(tom.token, { name: 'Verify M10 Test Cow', species: 'Cattle', gender: 'female', dateOfBirth: iso(-365 * 5), enterpriseId: ent, avgDailyMilkLitres: 8 }, 430);
+          if (tc) {
+            psql('verifydb', `UPDATE ${S}.animals SET last_birth_date = (now() AT TIME ZONE $tz$Asia/Kolkata$tz$)::date - 20 WHERE id = '${tc}'`);
+            const milk = (day, detail, extra = {}) => http('POST', `${apiBase}/farm-records`, { enterpriseId: ent, animalId: tc, recordType: 'milk', session: 'am', quantity: 8, recordDate: iso(day), ...(detail ? { detail } : {}), ...extra }, tom.token);
+            const flagsOf = async () => ((await http('GET', `${apiBase}/nutrition/animals/${tc}`, null, tom.token)).json?.data?.flags || []);
+            const mt = (fs) => fs.filter(f => f.type === 'milk_cell_count_high' || f.type === 'milk_fat_protein_high').map(f => `${f.type}:${f.severity}`).sort();
+            const plainOnly = await milk(-2, null);
+            if (plainOnly.status >= 300) problems.push(`[10 milk test] a milk entry with no test results must save as before: HTTP ${plainOnly.status} ${msgOf(plainOnly).slice(0, 90)}`);
+            const bad = await milk(-1, { fatPct: 41 });
+            if (bad.status !== 400 || codeOf(bad) !== 'FM_FIELD_RANGE' || !plain(bad)) problems.push(`[10 milk test] a fat of 41% must be refused in words (FM_FIELD_RANGE), got HTTP ${bad.status} ${codeOf(bad)} '${msgOf(bad).slice(0, 90)}'`);
+            const ok = await milk(-1, { fatPct: 5.4, proteinPct: 3.0, cellCount: 450 });
+            const saved = rows(`SELECT detail FROM ${S}.farm_daily_records WHERE animal_id = '${tc}' AND record_type = 'milk' AND record_date = '${iso(-1)}'`)[0]?.detail || {};
+            if (ok.status >= 300 || saved.fatPct !== 5.4 || saved.cellCount !== 450) problems.push(`[10 milk test] the test results must be kept with the entry: HTTP ${ok.status}, detail ${JSON.stringify(saved)}`);
+            const f1 = mt(await flagsOf());
+            if (f1.join(',') !== 'milk_cell_count_high:watch,milk_fat_protein_high:watch') problems.push(`[10 milk test] cell count 450 (cow limit 200) and fat/protein 1.8, 19 days after calving, must raise both alerts as watch; got ${JSON.stringify(f1)}`);
+            const told = rows(`SELECT metadata->'i18n'->'body'->>'code' AS code FROM ${S}.notifications WHERE user_id = '${tom.id}' AND metadata->>'type' = 'nutrition_flag' AND metadata->>'animalId' = '${tc}'`).map(x => x.code).sort();
+            if (!told.includes('NOTIF_NUT_FLAG_MILK_CELLS') || !told.includes('NOTIF_NUT_FLAG_MILK_FPR')) problems.push(`[10 milk test] the farm owner must be told about both new alerts in their language; codes sent: ${JSON.stringify(told)}`);
+            // an earlier high test within 60 days: a lasting infection, act now
+            await milk(-25, { cellCount: 300 });
+            const f2 = mt(await flagsOf());
+            if (!f2.includes('milk_cell_count_high:act')) problems.push(`[10 milk test] two high cell counts 24 days apart must be act; got ${JSON.stringify(f2)}`);
+            // the ration uses the tested fat when the fat box is left blank
+            const fm = await foodMap(`animalId=${tc}`, tom.token);
+            const pv = (await http('POST', `${apiBase}/nutrition/animals/${tc}/ration/preview`, { feeds: COW_FEEDS.map((c, i) => ({ ingredientId: fm[c], pricePerKg: COW_PRICE[i] })) }, tom.token)).json?.data;
+            if (pv?.fatSource !== 'recorded' || Math.abs(Number(pv?.milkFatPct) - 5.4) > 0.05) problems.push(`[10 milk test] a ration with the fat box blank must use the tested 5.4% fat: fatSource ${pv?.fatSource}, milkFatPct ${pv?.milkFatPct}`);
+            // the vet who is not booked and a stranger cannot read the alerts
+            refusal('[10 milk test] a stranger reading the cow\'s nutrition', await http('GET', `${apiBase}/nutrition/animals/${tc}`, null, stranger.token));
+            refusal('[10 milk test] an unbooked vet reading the cow\'s nutrition', await http('GET', `${apiBase}/nutrition/animals/${tc}`, null, vetU.token));
+            refusal('[10 milk test] a stranger reading the cow\'s milk entries', await http('GET', `${apiBase}/farm-records?animalId=${tc}`, null, stranger.token));
+            // a correction with normal results closes both alerts, and the answer is kept as an outcome
+            await milk(-1, { fatPct: 4.0, proteinPct: 3.3, cellCount: 120 });
+            const f3 = mt(await flagsOf());
+            if (f3.length) problems.push(`[10 milk test] correcting the test to normal values (cells 120, fat/protein 1.2) must close the alerts; still open: ${JSON.stringify(f3)}`);
+            const outc = rows(`SELECT flag_type FROM ${S}.nutrition_outcomes WHERE animal_id = '${tc}' AND outcome = 'resolved' AND flag_type LIKE 'milk_%'`).length;
+            if (outc < 2) problems.push(`[10 milk test] the two closed milk alerts must be kept as resolved outcomes, found ${outc}`);
+            // deleting the latest entry: the earlier high test (25 days ago) speaks again
+            const latestId = rows(`SELECT id FROM ${S}.farm_daily_records WHERE animal_id = '${tc}' AND record_type = 'milk' AND record_date = '${iso(-1)}'`)[0]?.id;
+            const del = await http('DELETE', `${apiBase}/farm-records/${latestId}`, null, tom.token);
+            const f4 = mt(await flagsOf());
+            if (del.status >= 300 || f4.join(',') !== 'milk_cell_count_high:watch') problems.push(`[10 milk test] after deleting the latest entry, the 25-day-old count of 300 must raise the cell-count alert again (watch): HTTP ${del.status}, open ${JSON.stringify(f4)}`);
+            // admin limits: the species' limit is data; out of range is refused; empty switches it off
+            const adminSpecies = (body, tok = admin.token) => http('PUT', `${apiBase}/nutrition/admin/species/Cattle`, body, tok);
+            refusal('[10 milk test] a farmer changing the cow cell-count limit', await adminSpecies({ milkSccLimitK: 900 }, tom.token));
+            const tooBig = await adminSpecies({ milkSccLimitK: 99999 });
+            if (tooBig.status !== 400 || !plain(tooBig)) problems.push(`[10 milk test] a cell-count limit of 99999 must be refused in words, got HTTP ${tooBig.status} '${msgOf(tooBig).slice(0, 90)}'`);
+            const off = await adminSpecies({ milkSccLimitK: null });
+            const listed = ((await http('GET', `${apiBase}/nutrition/admin/species`, null, admin.token)).json?.data?.items || []).find(s => s.code === 'Cattle');
+            await milk(-3, { cellCount: 800 });
+            const f5 = mt(await flagsOf());
+            if (off.status >= 300 || listed?.milkSccLimitK !== null || f5.length) problems.push(`[10 milk test] with the cow cell-count limit emptied by the admin no cell-count alert may stay or be raised: HTTP ${off.status}, listed ${listed?.milkSccLimitK}, open ${JSON.stringify(f5)}`);
+            const back = await adminSpecies({ milkSccLimitK: 200 });
+            if (back.status >= 300) problems.push(`[10 milk test] restoring the cow limit to 200 failed: HTTP ${back.status} ${msgOf(back).slice(0, 80)}`);
+            // SNF has its own box; SNF typed as protein (8.5) is refused, not silently taken
+            const snfAsProtein = await milk(-4, { proteinPct: 8.5 });
+            if (snfAsProtein.status !== 400 || codeOf(snfAsProtein) !== 'FM_FIELD_RANGE') problems.push(`[10 milk test] a protein of 8.5% (an SNF figure) must be refused, got HTTP ${snfAsProtein.status} ${codeOf(snfAsProtein)}`);
+            const snf = await milk(-4, { snfPct: 8.5 });
+            if (snf.status >= 300) problems.push(`[10 milk test] SNF 8.5% must save in its own box: HTTP ${snf.status} ${msgOf(snf).slice(0, 80)}`);
+          }
+          // a healthy zebu cow (Sahiwal: fat 5.2, protein 3.3 = 1.58) is judged by its breed's 1.7, not the Holstein-derived 1.5
+          const zc = await mk(tom.token, { name: 'Verify M10 Sahiwal', species: 'Cattle', breed: 'Sahiwal', gender: 'female', dateOfBirth: iso(-365 * 5), enterpriseId: ent, avgDailyMilkLitres: 6 }, 350);
+          if (zc) {
+            psql('verifydb', `UPDATE ${S}.animals SET last_birth_date = (now() AT TIME ZONE $tz$Asia/Kolkata$tz$)::date - 20 WHERE id = '${zc}'`);
+            const zs = await http('POST', `${apiBase}/farm-records`, { enterpriseId: ent, animalId: zc, recordType: 'milk', session: 'am', quantity: 6, recordDate: iso(-1), detail: { fatPct: 5.2, proteinPct: 3.3 } }, tom.token);
+            const zf = ((await http('GET', `${apiBase}/nutrition/animals/${zc}`, null, tom.token)).json?.data?.flags || []).map(f => f.type);
+            if (zs.status >= 300 || zf.includes('milk_fat_protein_high')) problems.push(`[10 milk test] a Sahiwal at fat:protein 1.58 must not raise the energy alert (breed limit 1.7): HTTP ${zs.status}, flags ${JSON.stringify(zf)}`);
+            const breeds = (await http('GET', `${apiBase}/nutrition/admin/species/Cattle/breeds`, null, admin.token)).json?.data?.items || [];
+            const sw = breeds.find(b => b.name === 'Sahiwal'); const hf = breeds.find(b => /Holstein/.test(b.name));
+            if (sw?.milkFprLimit !== 1.7 || (hf && hf.milkFprLimit !== null)) problems.push(`[10 milk test] breed limits must read Sahiwal 1.7 and Holstein empty: ${JSON.stringify({ sw: sw?.milkFprLimit, hf: hf?.milkFprLimit })}`);
+            refusal('[10 milk test] a farmer changing a breed limit', await http('PUT', `${apiBase}/nutrition/admin/breeds/${sw?.id}`, { milkFprLimit: 3 }, tom.token));
+            const badBreed = await http('PUT', `${apiBase}/nutrition/admin/breeds/${sw?.id}`, { milkFprLimit: 9 }, admin.token);
+            if (badBreed.status !== 400 || !plain(badBreed)) problems.push(`[10 milk test] a breed limit of 9 must be refused in words, got HTTP ${badBreed.status} '${msgOf(badBreed).slice(0, 80)}'`);
+          }
+        }
       }
       const sqlErrs = serverLog.slice(mark).split('\n')
         .filter(l => /syntax error|does not exist|violates|invalid input syntax|there is no unique|could not determine|DATABASE_ERROR|statusCode":5\d\d/i.test(l))

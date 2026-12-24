@@ -184,6 +184,20 @@ export const nutritionApi = {
     const response = await sharedClient.put(`/nutrition/admin/species/${encodeURIComponent(code)}`, { methaneClass })
     return response.data
   },
+  /** NUT-078: the species' milk test warning limits (null = the warning is off for the species). */
+  async nutritionAdminSetSpeciesMilkLimits(code: string, limits: { milkSccLimitK?: number | null; milkFprLimit?: number | null }) {
+    const response = await sharedClient.put(`/nutrition/admin/species/${encodeURIComponent(code)}`, limits)
+    return response.data
+  },
+  /** NUT-253: a species' breeds with their own fat-to-protein limit (null = the species' limit). */
+  async nutritionAdminBreedMilkLimits(code: string) {
+    const response = await sharedClient.get(`/nutrition/admin/species/${encodeURIComponent(code)}/breeds`)
+    return response.data
+  },
+  async nutritionAdminSetBreedMilkLimit(id: string, milkFprLimit: number | null) {
+    const response = await sharedClient.put(`/nutrition/admin/breeds/${encodeURIComponent(id)}`, { milkFprLimit })
+    return response.data
+  },
   async nutritionAdminSave(kind: 'energy-factors' | 'foods' | 'unsafe-foods' | 'requirement-sets', id: string | null, data: Record<string, unknown>) {
     const response = id
       ? await sharedClient.put(`/nutrition/admin/${kind}/${id}`, data)

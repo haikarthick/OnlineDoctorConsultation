@@ -3656,6 +3656,8 @@ button.record-due-row { cursor: pointer; }
 .recent-farm-records-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .recent-farm-record { overflow-wrap: anywhere; font-size: 14px; }
 .recent-farm-record-latest { color: var(--gray-600); }
+/* NUT-078: the latest milk test on the vet's card, on its own line */
+:where(.recent-farm-record-test) { display: block; color: var(--gray-700); }
 .recent-farm-records-hint { margin: 6px 0 0; color: var(--gray-600); font-size: 12px; }
 .vet-breeding-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 /* VPR-130: the consultation notes (S, O with vitals, A, P) */
@@ -3976,6 +3978,11 @@ button.record-due-row { cursor: pointer; }
 .nutri-details { border: 1px solid var(--gray-200); border-radius: var(--radius); padding: 8px 12px; }
 .nutri-details summary { cursor: pointer; min-height: var(--tap-min); display: flex; align-items: center; font-weight: 600; }
 .nutri-select { width: auto; max-width: 100%; }
+/* NUT-078: a species' milk test warning limits (Admin > Nutrition > Species) */
+:where(.nutri-milk-limits) { display: flex; flex-wrap: wrap; gap: 8px; }
+:where(.nutri-milk-limits) :where(.form-input) { width: 7rem; }
+:where(.nutri-breed-limits) { flex-basis: 100%; display: flex; flex-direction: column; gap: 6px; }
+:where(.nutri-breed-limits) > summary { cursor: pointer; min-height: var(--tap-min); display: flex; align-items: center; font-weight: 600; }
 .nutri-req-row { display: grid; grid-template-columns: 2fr 2fr 1fr 1fr 1fr auto; gap: 6px; align-items: center; }
 @media (max-width: 768px) { .nutri-req-row { grid-template-columns: 1fr 1fr; } }
 
@@ -4056,6 +4063,10 @@ button.record-due-row { cursor: pointer; }
 :where(.record-sheet-text) { margin: 0; font-size: 16px; line-height: 1.45; color: var(--gray-800); }
 :where(.record-sheet-warn) { font-weight: 600; }
 :where(.record-sheet-field) { display: flex; flex-direction: column; gap: 6px; }
+/* Optional fields folded under one heading on a record entry (milk test results, NUT-078) */
+:where(.record-section) { display: flex; flex-direction: column; gap: 12px; padding: 10px 12px; border: 1px solid var(--gray-200); border-radius: var(--radius-lg); }
+:where(.record-section) > :where(.record-section-title) { min-height: var(--tap-min); display: flex; align-items: center; cursor: pointer; font-weight: 600; font-size: 16px; color: var(--gray-800); }
+:where(.record-section:not([open])) { gap: 0; }
 :where(.record-sheet-field) label { font-size: 14px; font-weight: 600; color: #374151; }
 :where(.record-sheet-field) :where(input, select, textarea) {
   width: 100%; box-sizing: border-box; min-height: var(--tap-min); padding: 10px 12px; font-size: var(--mobile-font);
