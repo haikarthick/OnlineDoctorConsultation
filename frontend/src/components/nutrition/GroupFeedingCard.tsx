@@ -44,7 +44,15 @@ export const GroupFeedingCard: React.FC<{ groupId: string }> = ({ groupId }) => 
   const money = (n: number | null | undefined) => (n === null || n === undefined ? '-' : n.toLocaleString(i18n.language, { maximumFractionDigits: 2 }))
 
   // Cattle, buffalo, goats, sheep, horses: a herd's feeding is a balanced ration, not a per-head table.
-  if (data.status === 'herd_ration') return <HerdRationCard groupId={groupId} />
+  // Its open alerts (feed against the ration, the herd's pooled milk test - NUT-255) sit under the ration, as on a flock's card.
+  if (data.status === 'herd_ration') {
+    return (
+      <>
+        <HerdRationCard groupId={groupId} />
+        <FlagList flags={data.flags || []} canAct={!!data.canAct} onChanged={() => setReload(n => n + 1)} />
+      </>
+    )
+  }
 
   if (data.status === 'no_curve') {
     return (

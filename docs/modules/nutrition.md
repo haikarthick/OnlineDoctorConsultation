@@ -139,6 +139,18 @@ room (`MedicalHistoryPanel`), and the `/nutrition` page. Compact mode = one-line
   sensitivity / 78% specificity against blood BHB). Goats and sheep have naturally higher counts, so no default. All four
   values await the owner's vet.
 - A ration with the fat box left blank uses the average tested fat of the last 30 days (`FarmRationService`, `fatSource`).
+- Herd milk (NUT-255, migration 151, owner 2026-12-24: "build the herd milk alert with 400,000"): a cell count written on a
+  herd's OWN milk entry is the herd's pooled milk - a test of this farm's own milk, not the whole society cooler (the entry hint says so). `herd_milk_cells_high`
+  (`RULE_VERSION` 1.3.0, `engine/rules.ts evaluateHerdMilkTests`) when the latest pooled count of the last 90 days (pooled milk is often tested quarterly) is above the
+  species' bulk limit (`master_species.milk_bulk_scc_limit_k`, Admin > Nutrition > Species, "Herd milk cell count warning
+  above"); 'act' when an earlier pooled test 14-60 days before it was high too, or one test is 2.5 times the limit or more; no colostrum window (first milk is kept out of
+  pooled milk). Defaults: cattle and buffalo 400 (EU Regulation (EC) No 853/2004 raw cows' milk limit, applied to buffalo as a
+  lenient platform default - healthy buffalo counts run lower; vet to confirm, about 250-300 suggested in domain review), goats and sheep empty (the EU sets none). Refreshed when a herd's milk entry is saved, corrected or
+  deleted (`GroupFeedingService.syncHerdMilkTests`) and each time the herd's feed card is opened. The herd's open alerts -
+  this one and the feed-against-ration ones (NUT-179), which before reached people only as a notification - now show under
+  the herd ration on the herd's feed card (`GroupFeedingCard`), with Seen / Not right for those who may record.
+  The EU limit is a rolling three-month geometric mean; the alert reads single tests, so it is a warning to look, not a
+  compliance verdict.
 - The farmer's next steps never diagnose or treat: mastitis - CMT test, milk last, ask the vet, no antibiotics on their own;
   energy - raise concentrate slowly over a week, ask the vet before any drench.
 - The vet's "Recorded on the farm" card shows the latest test; the farmer's entry list shows it as a tag. A herd's own milk

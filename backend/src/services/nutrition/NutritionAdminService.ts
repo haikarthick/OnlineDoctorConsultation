@@ -37,12 +37,13 @@ class NutritionAdminService {
 
   async listSpecies(): Promise<any[]> {
     const r = await database.query(
-      `SELECT code, label, label_key, label_hi, label_kn, label_ml, label_ta, label_te, icon, category, nutrition_model, methane_class, milk_scc_limit_k, milk_fpr_limit, is_active
+      `SELECT code, label, label_key, label_hi, label_kn, label_ml, label_ta, label_te, icon, category, nutrition_model, methane_class, milk_scc_limit_k, milk_fpr_limit, milk_bulk_scc_limit_k, is_active
          FROM master_species ORDER BY sort_order, label`);
     return r.rows.map((x: any) => ({
       code: x.code, label: x.label, labelKey: x.label_key, labelHi: x.label_hi, labelKn: x.label_kn, labelMl: x.label_ml,
       labelTa: x.label_ta, labelTe: x.label_te, icon: x.icon, category: x.category, nutritionModel: x.nutrition_model, methaneClass: x.methane_class || null,
       milkSccLimitK: x.milk_scc_limit_k === null ? null : Number(x.milk_scc_limit_k), milkFprLimit: x.milk_fpr_limit === null ? null : Number(x.milk_fpr_limit),
+      milkBulkSccLimitK: x.milk_bulk_scc_limit_k === null ? null : Number(x.milk_bulk_scc_limit_k),
       isActive: x.is_active,
     }));
   }
@@ -61,10 +62,11 @@ class NutritionAdminService {
 
   /**
    * NUT-078: the species' milk test warning limits (migration 150). Cell count in thousand cells per mL; the fat-to-protein ratio is read
-   * in the first 60 days after giving birth. Null switches that warning off for the species. Open alerts are re-checked at the next milk entry.
+   * in the first 60 days after giving birth; the bulk limit (migration 151, NUT-255) judges a herd's pooled milk. Null switches that warning off
+   * for the species. Open alerts are re-checked at the next milk entry (a herd's also when its feed card is opened).
    */
-  async setSpeciesMilkLimits(code: string, input: { milkSccLimitK?: number | null; milkFprLimit?: number | null }): Promise<void> {
-    const [sets, values] = buildSets(input as Record<string, unknown>, { milkSccLimitK: 'milk_scc_limit_k', milkFprLimit: 'milk_fpr_limit' });
+  async setSpeciesMilkLimits(code: string, input: { milkSccLimitK?: number | null; milkFprLimit?: number | null; milkBulkSccLimitK?: number | null }): Promise<void> {
+    const [sets, values] = buildSets(input as Record<string, unknown>, { milkSccLimitK: 'milk_scc_limit_k', milkFprLimit: 'milk_fpr_limit', milkBulkSccLimitK: 'milk_bulk_scc_limit_k' });
     if (sets.length === 0) return;
     const r = await database.query(`UPDATE master_species SET ${sets.join(', ')}, updated_at = NOW() WHERE code = $1`, [code, ...values]);
     if (r.rowCount === 0) throw new NotFoundError('Species', undefined, 'ADM_ITEM_NOT_FOUND');

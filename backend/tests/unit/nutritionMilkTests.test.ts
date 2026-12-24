@@ -1,6 +1,6 @@
 jest.mock('../../src/utils/database', () => ({ __esModule: true, default: { query: jest.fn(), transaction: jest.fn() } }));
 
-import { evaluateMilkTests, type MilkTest } from '../../src/services/nutrition/engine/rules';
+import { evaluateMilkTests, evaluateHerdMilkTests, type MilkTest } from '../../src/services/nutrition/engine/rules';
 import FarmRecordService from '../../src/services/FarmRecordService';
 
 /** NUT-078: milk test results on the milk entry -> cell count and fat-to-protein warnings, limits per species (data). */
@@ -100,5 +100,40 @@ describe('milk entry fields - the test results are optional and bounded', () => 
       .toThrow(/between 0.5 and 15/);
     try { FarmRecordService.shape(fields, { recordType: 'milk', session: 'am', quantity: 6, detail: { proteinPct: 0.2 } }); }
     catch (e: any) { expect(e.errorCode).toBe('FM_FIELD_RANGE'); expect(e.params).toMatchObject({ fieldKey: 'proteinPct', min: '1', max: '10' }); }
+  });
+});
+
+/** NUT-255: a herd's own (pooled) milk entry against the species' bulk-milk limit - 400 thousand per mL for cattle and buffalo. */
+describe('herd milk test warning - pooled cell count', () => {
+  const herd = (date: string, cellCountK: number | null) => ({ date, cellCountK });
+
+  it('one pooled test above 400 raises a watch alert with the count, the limit and the date', () => {
+    expect(evaluateHerdMilkTests({ tests: [herd('2026-12-20', 520)], bulkLimitK: 400, now: NOW }))
+      .toEqual([{ type: 'herd_milk_cells_high', severity: 'watch', params: { cellCount: 520, limit: 400, date: '2026-12-20' } }]);
+  });
+
+  it('a pooled count of 350 is above a single cow\'s 200 but not the herd limit: nothing', () => {
+    expect(evaluateHerdMilkTests({ tests: [herd('2026-12-20', 350)], bulkLimitK: 400, now: NOW })).toEqual([]);
+    expect(evaluateHerdMilkTests({ tests: [herd('2026-12-20', 400)], bulkLimitK: 400, now: NOW })).toEqual([]);
+  });
+
+  it('two high pooled tests 14-60 days apart are act now; the same slip twice in a day is still one', () => {
+    expect(evaluateHerdMilkTests({ tests: [herd('2026-11-20', 450), herd('2026-12-20', 520)], bulkLimitK: 400, now: NOW })[0].severity).toBe('act');
+    expect(evaluateHerdMilkTests({ tests: [herd('2026-12-20', 520), herd('2026-12-20', 520)], bulkLimitK: 400, now: NOW })[0].severity).toBe('watch');
+    expect(evaluateHerdMilkTests({ tests: [herd('2026-09-01', 900), herd('2026-12-20', 520)], bulkLimitK: 400, now: NOW })[0].severity).toBe('watch');
+  });
+
+  it('a pooled test speaks for 90 days (tests are often quarterly); one test at 2.5 times the limit is act at once', () => {
+    expect(evaluateHerdMilkTests({ tests: [herd('2026-10-10', 520)], bulkLimitK: 400, now: NOW })[0].severity).toBe('watch');
+    expect(evaluateHerdMilkTests({ tests: [herd('2026-12-20', 1000)], bulkLimitK: 400, now: NOW })[0].severity).toBe('act');
+    expect(evaluateHerdMilkTests({ tests: [herd('2026-12-20', 999)], bulkLimitK: 400, now: NOW })[0].severity).toBe('watch');
+  });
+
+  it('an old test, a lower latest test, a future date, no count or no limit (goats, sheep) raise nothing', () => {
+    expect(evaluateHerdMilkTests({ tests: [herd('2026-09-01', 900)], bulkLimitK: 400, now: NOW })).toEqual([]);
+    expect(evaluateHerdMilkTests({ tests: [herd('2026-12-01', 900), herd('2026-12-20', 300)], bulkLimitK: 400, now: NOW })).toEqual([]);
+    expect(evaluateHerdMilkTests({ tests: [herd('2026-12-30', 900)], bulkLimitK: 400, now: NOW })).toEqual([]);
+    expect(evaluateHerdMilkTests({ tests: [herd('2026-12-20', null)], bulkLimitK: 400, now: NOW })).toEqual([]);
+    expect(evaluateHerdMilkTests({ tests: [herd('2026-12-20', 1500)], bulkLimitK: null, now: NOW })).toEqual([]);
   });
 });

@@ -26,6 +26,7 @@ const FLAG_WORDS: Record<string, string> = {
   growth_stalled: 'is still growing but is not gaining weight',
   milk_cell_count_high: 'has a high cell count in its milk test',
   milk_fat_protein_high: 'may be short of energy after giving birth (milk test)',
+  herd_milk_cells_high: 'has a high cell count in its pooled milk test',
 };
 
 /** The code each alert type is told with (the app says it in the person's language; `what` is the English fallback). */
@@ -35,6 +36,7 @@ const FLAG_CODES: Record<string, string> = {
   treats_over_limit: 'NOTIF_NUT_FLAG_TREATS_OVER_LIMIT', unsafe_food_logged: 'NOTIF_NUT_FLAG_UNSAFE_FOOD', transition_condition_loss: 'NOTIF_NUT_FLAG_TRANSITION_LOSS',
   feed_below_need: 'NOTIF_NUT_FLAG_FEED_BELOW', feed_above_need: 'NOTIF_NUT_FLAG_FEED_ABOVE', growth_stalled: 'NOTIF_NUT_FLAG_GROWTH_STALLED',
   milk_cell_count_high: 'NOTIF_NUT_FLAG_MILK_CELLS', milk_fat_protein_high: 'NOTIF_NUT_FLAG_MILK_FPR',
+  herd_milk_cells_high: 'NOTIF_NUT_FLAG_HERD_MILK_CELLS',
 };
 
 export interface Subject { animalId?: string | null; groupId?: string | null }

@@ -4134,6 +4134,59 @@ async function http(method, url, body, token, extra) {
             if (badBreed.status !== 400 || !plain(badBreed)) problems.push(`[10 milk test] a breed limit of 9 must be refused in words, got HTTP ${badBreed.status} '${msgOf(badBreed).slice(0, 80)}'`);
           }
         }
+
+        // ═══ 11. HERD MILK TEST (NUT-255, owner 2026-12-24: "build the herd milk alert with 400,000") ═══
+        // A cell count on the herd's OWN milk entry (pooled milk) is judged against the bulk limit (400 for cattle), not a cow's 200;
+        // the alert shows on the herd's feed card, the farm is told, a correction closes it; the herd ration uses the herd's tested fat.
+        {
+          const hg = uuid();
+          sql(`INSERT INTO animal_groups (id, enterprise_id, name, species, group_type, management_mode, current_count) VALUES ('${hg}', '${ent}', 'Verify M11 Herd', 'Cattle', 'herd', 'batch', 1);`);
+          await mk(tom.token, { name: 'Verify M11 Herd Cow', species: 'Cattle', gender: 'female', dateOfBirth: iso(-365 * 5), enterpriseId: ent, groupId: hg }, 400);
+          const hmilk = (day, detail) => http('POST', `${apiBase}/farm-records`, { enterpriseId: ent, groupId: hg, recordType: 'milk', session: 'am', quantity: 40, recordDate: iso(day), detail }, tom.token);
+          const card = async (tok = tom.token) => http('GET', `${apiBase}/nutrition/groups/${hg}/feeding`, null, tok);
+          const herdFlags = async () => ((await card()).json?.data?.flags || []).filter(f => f.type === 'herd_milk_cells_high').map(f => `${f.severity}:${f.params?.cellCount}/${f.params?.limit}`);
+          const below = await hmilk(-3, { cellCount: 350 });
+          const h0 = await herdFlags();
+          if (below.status >= 300 || h0.length) problems.push(`[11 herd milk] a pooled count of 350 (above a cow's 200, under the herd's 400) must save and raise nothing: HTTP ${below.status} ${msgOf(below).slice(0, 80)}, open ${JSON.stringify(h0)}`);
+          const high = await hmilk(-1, { cellCount: 520, fatPct: 5.0, proteinPct: 3.4 });
+          const c1 = await card();
+          const h1 = (c1.json?.data?.flags || []).filter(f => f.type === 'herd_milk_cells_high');
+          if (high.status >= 300 || c1.json?.data?.status !== 'herd_ration' || h1.length !== 1 || h1[0].severity !== 'watch' || h1[0].params?.limit !== 400 || c1.json?.data?.canAct !== true)
+            problems.push(`[11 herd milk] a pooled count of 520 must raise one herd alert (watch, limit 400) shown on the herd's feed card with Seen / Not right: HTTP ${high.status}, card ${c1.json?.data?.status}, flags ${JSON.stringify(h1)}, canAct ${c1.json?.data?.canAct}`);
+          const toldH = rows(`SELECT metadata->'i18n'->'body'->>'code' AS code FROM ${S}.notifications WHERE user_id = '${tom.id}' AND metadata->>'type' = 'nutrition_flag' AND metadata->>'groupId' = '${hg}'`).map(x => x.code);
+          if (!toldH.includes('NOTIF_NUT_FLAG_HERD_MILK_CELLS')) problems.push(`[11 herd milk] the farm owner must be told about the herd milk alert in their language; codes sent: ${JSON.stringify(toldH)}`);
+          // the herd ration with the fat box blank uses the herd's tested fat
+          const gfH = await foodMap(`groupId=${hg}`, tom.token);
+          const hp = (await http('POST', `${apiBase}/nutrition/groups/${hg}/ration/preview`, { milkLitresPerDay: 8, avgWeightKg: 400, feeds: COW_FEEDS.map((c, i) => ({ ingredientId: gfH[c], pricePerKg: COW_PRICE[i] })) }, tom.token)).json?.data;
+          if (hp?.fatSource !== 'recorded' || Math.abs(Number(hp?.milkFatPct) - 5.0) > 0.05) problems.push(`[11 herd milk] a herd ration with the fat box blank must use the herd's tested 5.0% fat: fatSource ${hp?.fatSource}, milkFatPct ${hp?.milkFatPct}`);
+          // a stranger and an unbooked vet cannot open the herd's card
+          refusal('[11 herd milk] a stranger reading the herd feed card', await card(stranger.token));
+          refusal('[11 herd milk] an unbooked vet reading the herd feed card', await card(vetU.token));
+          // an earlier high pooled test 14-60 days before: act now
+          await hmilk(-20, { cellCount: 450 });
+          const h2 = await herdFlags();
+          if (h2.length !== 1 || !h2[0].startsWith('act:')) problems.push(`[11 herd milk] two high pooled tests 19 days apart must be act; got ${JSON.stringify(h2)}`);
+          // the herd entry corrected to a normal count closes the alert, kept as a resolved outcome
+          await hmilk(-1, { cellCount: 180, fatPct: 5.0, proteinPct: 3.4 });
+          await hmilk(-20, { cellCount: 200 });
+          const h3 = await herdFlags();
+          const hout = rows(`SELECT 1 FROM ${S}.nutrition_outcomes WHERE group_id = '${hg}' AND flag_type = 'herd_milk_cells_high' AND outcome = 'resolved'`).length;
+          if (h3.length || hout < 1) problems.push(`[11 herd milk] correcting the pooled test to 180 must close the herd alert and keep it as a resolved outcome: open ${JSON.stringify(h3)}, outcomes ${hout}`);
+          // the admin's herd limit is data: out of range refused, a farmer refused, a lower limit raises the alert at the next entry
+          const herdLimit = (v, tok = admin.token) => http('PUT', `${apiBase}/nutrition/admin/species/Cattle`, { milkBulkSccLimitK: v }, tok);
+          refusal('[11 herd milk] a farmer changing the herd milk limit', await herdLimit(900, tom.token));
+          const bigH = await herdLimit(99999);
+          if (bigH.status !== 400 || !plain(bigH)) problems.push(`[11 herd milk] a herd limit of 99999 must be refused in words, got HTTP ${bigH.status} '${msgOf(bigH).slice(0, 90)}'`);
+          const lowH = await herdLimit(150);
+          const listedH = ((await http('GET', `${apiBase}/nutrition/admin/species`, null, admin.token)).json?.data?.items || []).find(x => x.code === 'Cattle');
+          await hmilk(-1, { cellCount: 180, fatPct: 5.0, proteinPct: 3.4 });
+          const h4 = await herdFlags();
+          if (lowH.status >= 300 || listedH?.milkBulkSccLimitK !== 150 || h4.length !== 1) problems.push(`[11 herd milk] with the herd limit set to 150 the pooled 180 must raise the alert: HTTP ${lowH.status}, listed ${listedH?.milkBulkSccLimitK}, open ${JSON.stringify(h4)}`);
+          const backH = await herdLimit(400);
+          if (backH.status >= 300) problems.push(`[11 herd milk] restoring the herd limit to 400 failed: HTTP ${backH.status} ${msgOf(backH).slice(0, 80)}`);
+          const goatsLimit = rows(`SELECT milk_bulk_scc_limit_k AS v FROM ${S}.master_species WHERE code IN ('Goat', 'Sheep')`).filter(x => x.v !== null);
+          if (goatsLimit.length) problems.push(`[11 herd milk] goats and sheep must have no herd limit by default, found ${JSON.stringify(goatsLimit)}`);
+        }
       }
       const sqlErrs = serverLog.slice(mark).split('\n')
         .filter(l => /syntax error|does not exist|violates|invalid input syntax|there is no unique|could not determine|DATABASE_ERROR|statusCode":5\d\d/i.test(l))

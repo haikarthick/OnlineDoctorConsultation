@@ -208,8 +208,8 @@ router.get('/nutrition/admin/species', ...admin, asyncHandler(async (_req: Reque
 router.put('/nutrition/admin/species/:code', ...admin, validateBody(nutritionSpeciesModelSchema), asyncHandler(async (req: Request, res: Response) => {
   if (req.body.nutritionModel) await NutritionAdminService.setSpeciesModel(req.params.code, req.body.nutritionModel);
   if (req.body.methaneClass !== undefined) await NutritionAdminService.setSpeciesMethaneClass(req.params.code, req.body.methaneClass);
-  if (req.body.milkSccLimitK !== undefined || req.body.milkFprLimit !== undefined) {
-    await NutritionAdminService.setSpeciesMilkLimits(req.params.code, { milkSccLimitK: req.body.milkSccLimitK, milkFprLimit: req.body.milkFprLimit });
+  if (req.body.milkSccLimitK !== undefined || req.body.milkFprLimit !== undefined || req.body.milkBulkSccLimitK !== undefined) {
+    await NutritionAdminService.setSpeciesMilkLimits(req.params.code, { milkSccLimitK: req.body.milkSccLimitK, milkFprLimit: req.body.milkFprLimit, milkBulkSccLimitK: req.body.milkBulkSccLimitK });
   }
   res.json({ success: true });
 }));

@@ -1048,6 +1048,7 @@
     "ADM_PLAN_GONE": "This vaccine plan is no longer there. Reload the list.",
     "FM_FIELD_RANGE": "{{field}} must be between {{min}} and {{max}}. Check the number.",
     "NOTIF_NUT_FLAG_MILK_CELLS": "{{name}} has a high cell count in its milk test. Open Nutrition to see what to do.",
-    "NOTIF_NUT_FLAG_MILK_FPR": "{{name}} may be short of energy after giving birth (milk test). Open Nutrition to see what to do."
+    "NOTIF_NUT_FLAG_MILK_FPR": "{{name}} may be short of energy after giving birth (milk test). Open Nutrition to see what to do.",
+    "NOTIF_NUT_FLAG_HERD_MILK_CELLS": "{{name}} has a high cell count in its pooled milk test. Open Nutrition to see what to do."
   }
 }

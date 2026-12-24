@@ -118,11 +118,11 @@ const SpeciesModels: React.FC = () => {
     try { await apiService.nutritionAdminSetSpeciesMethaneClass(code, value || null); setRowError(''); list.reload() } catch (err) { setRowError(userMessage(err, 'nutrition.errors.adminSave')) }
   }
   /** NUT-078: the species' milk test warning limits. Empty = that warning is off for the species. */
-  const changeMilkLimit = async (code: string, key: 'milkSccLimitK' | 'milkFprLimit', raw: string, current: number | null) => {
+  const changeMilkLimit = async (code: string, key: 'milkSccLimitK' | 'milkFprLimit' | 'milkBulkSccLimitK', raw: string, current: number | null) => {
     const value = raw.trim() === '' ? null : Number(raw.replace(',', '.'))
     if (value === current) return
-    if (value !== null && (!Number.isFinite(value) || (key === 'milkSccLimitK' ? value < 10 || value > 5000 || !Number.isInteger(value) : value < 1 || value > 3))) {
-      setRowError(key === 'milkSccLimitK'
+    if (value !== null && (!Number.isFinite(value) || (key !== 'milkFprLimit' ? value < 10 || value > 5000 || !Number.isInteger(value) : value < 1 || value > 3))) {
+      setRowError(key !== 'milkFprLimit'
         ? 'Cell count limit must be a whole number from 10 to 5000 (thousand cells per mL), or empty to switch the warning off.'
         : 'Fat-to-protein limit must be from 1 to 3, or empty to switch the warning off.')
       return
@@ -137,7 +137,8 @@ const SpeciesModels: React.FC = () => {
         cell count is above the limit for its species (thousand cells per mL; 200 is the National Mastitis Council cut-point for cows), and a short of energy
         after giving birth alert when fat divided by protein is above its limit in the first 60 days after giving birth (1.5 for cows). Empty = no warning for
         that species. Defaults: cattle 200 and 1.5, buffalo 200 (buffalo milk is rich by nature, so no ratio). Goat and sheep counts are naturally higher - set
-        a limit only with your vet.</p>
+        a limit only with your vet. Herd milk: a cell count written on a herd&apos;s own milk entry (a test of the farm&apos;s own pooled milk, not the
+        whole society cooler) raises a herd alert above the herd limit - 400 by default for cattle and buffalo, the EU limit for raw cows&apos; milk.</p>
       <input className="search-input" type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder={t('nutrition.admin.searchSpecies')} aria-label={t('nutrition.admin.searchSpecies')} />
       {(list.error || rowError) && <div className="alert alert-error" role="alert">{list.error || rowError}</div>}
       {list.loading && <div className="loading-spinner">{t('nutrition.loading')}</div>}
@@ -164,6 +165,10 @@ const SpeciesModels: React.FC = () => {
                 <label className="nutri-field"><span className="nutri-field-label">Fat:protein warning above</span>
                   <input key={`fpr-${s.milkFprLimit ?? ''}`} className="form-input" type="text" inputMode="decimal" defaultValue={s.milkFprLimit ?? ''}
                     aria-label={`Fat-to-protein warning limit for ${s.label}`} onBlur={e => { void changeMilkLimit(s.code, 'milkFprLimit', e.target.value, s.milkFprLimit ?? null) }} />
+                </label>
+                <label className="nutri-field"><span className="nutri-field-label">Herd milk cell count warning above (thousand/mL)</span>
+                  <input key={`bulk-${s.milkBulkSccLimitK ?? ''}`} className="form-input" type="text" inputMode="numeric" defaultValue={s.milkBulkSccLimitK ?? ''}
+                    aria-label={`Herd milk cell count warning limit for ${s.label}`} onBlur={e => { void changeMilkLimit(s.code, 'milkBulkSccLimitK', e.target.value, s.milkBulkSccLimitK ?? null) }} />
                 </label>
                 <BreedMilkLimits code={s.code} label={s.label} />
               </span>

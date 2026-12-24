@@ -44,13 +44,17 @@ export const RULE_LIMITS = {
    *  week's transition milk is rich by nature. */
   milkFprFirstDay: 7,
   milkFprDaysAfterBirth: 60,
+  /** A herd's pooled milk is often tested only every few months (society / private dairy): its test speaks for 90 days. */
+  herdMilkTestFreshDays: 90,
+  /** One pooled test this many times the herd limit (1,000 thousand at the default 400) is act now, without waiting for a second. */
+  herdMilkActTimesLimit: 2.5,
 } as const;
 
 export type FlagType =
   | 'bcs_high' | 'bcs_low' | 'muscle_loss' | 'rapid_weight_loss' | 'weight_drift'
   | 'no_recent_weight' | 'treats_over_limit' | 'unsafe_food_logged'
   | 'transition_condition_loss' | 'feed_below_need' | 'feed_above_need' | 'growth_stalled'
-  | 'milk_cell_count_high' | 'milk_fat_protein_high';
+  | 'milk_cell_count_high' | 'milk_fat_protein_high' | 'herd_milk_cells_high';
 
 /** One milk test result from Daily records (any of the three may be missing). Cell count in thousand cells per mL. */
 export interface MilkTest { date: string; fatPct: number | null; proteinPct: number | null; cellCountK: number | null }
@@ -102,6 +106,30 @@ export function evaluateMilkTests(input: { tests: MilkTest[]; limits: MilkTestLi
     }
   }
   return out;
+}
+
+/**
+ * Herd / bulk-milk cell count (NUT-255). A cell count written on a herd's own milk entry is the herd's pooled milk: above the
+ * species' bulk-milk limit (default 400 thousand per mL, the EU raw cows' milk limit) on the latest test of the last 90 days
+ * (pooled milk is tested less often), some animals in the herd may have a hidden udder infection. 'act' when an earlier test
+ * 14-60 days before it was high too, or when the one test is 2.5 times the limit or more.
+ * No colostrum window: milk of the first days after giving birth is kept out of the pooled milk.
+ */
+export function evaluateHerdMilkTests(input: { tests: Array<{ date: string; cellCountK: number | null }>; bulkLimitK: number | null; now?: Date }): RiskFlag[] {
+  const limit = input.bulkLimitK;
+  if (limit === null || !(limit > 0)) return [];
+  const now = input.now ?? new Date();
+  const counted = input.tests
+    .map(x => ({ ...x, t: new Date(x.date).getTime() }))
+    .filter(x => !Number.isNaN(x.t) && x.t <= now.getTime() && x.cellCountK !== null && x.cellCountK > 0)
+    .sort((a, b) => b.t - a.t);
+  const latest = counted[0];
+  if (!latest || now.getTime() - latest.t > RULE_LIMITS.herdMilkTestFreshDays * DAY || (latest.cellCountK as number) <= limit) return [];
+  const before = counted.find(x => latest.t - x.t >= RULE_LIMITS.milkTestPairMinDays * DAY);
+  const lasting = !!before && latest.t - before.t <= RULE_LIMITS.milkTestPairDays * DAY && (before.cellCountK as number) > limit;
+  const veryHigh = (latest.cellCountK as number) >= limit * RULE_LIMITS.herdMilkActTimesLimit;
+  return [{ type: 'herd_milk_cells_high', severity: lasting || veryHigh ? 'act' : 'watch',
+    params: { cellCount: Math.round(latest.cellCountK as number), limit, date: latest.date.slice(0, 10) } }];
 }
 
 export type FlagSeverity = 'info' | 'watch' | 'act';

@@ -185,7 +185,7 @@ export const nutritionApi = {
     return response.data
   },
   /** NUT-078: the species' milk test warning limits (null = the warning is off for the species). */
-  async nutritionAdminSetSpeciesMilkLimits(code: string, limits: { milkSccLimitK?: number | null; milkFprLimit?: number | null }) {
+  async nutritionAdminSetSpeciesMilkLimits(code: string, limits: { milkSccLimitK?: number | null; milkFprLimit?: number | null; milkBulkSccLimitK?: number | null }) {
     const response = await sharedClient.put(`/nutrition/admin/species/${encodeURIComponent(code)}`, limits)
     return response.data
   },

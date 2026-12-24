@@ -135,7 +135,9 @@ export const nutritionSpeciesModelSchema = Joi.object({
   /** Milk test warning limits (migration 150); null switches the warning off for the species. */
   milkSccLimitK: Joi.number().integer().min(10).max(5000).allow(null).optional(),
   milkFprLimit: Joi.number().min(1).max(3).allow(null).optional(),
-}).or('nutritionModel', 'methaneClass', 'milkSccLimitK', 'milkFprLimit');
+  /** A herd's pooled milk cell count limit (migration 151, NUT-255), thousand cells per mL. */
+  milkBulkSccLimitK: Joi.number().integer().min(10).max(5000).allow(null).optional(),
+}).or('nutritionModel', 'methaneClass', 'milkSccLimitK', 'milkFprLimit', 'milkBulkSccLimitK');
 
 /** NUT-253: a breed's own fat-to-protein limit; null = the species' limit applies. */
 export const nutritionBreedMilkLimitSchema = Joi.object({

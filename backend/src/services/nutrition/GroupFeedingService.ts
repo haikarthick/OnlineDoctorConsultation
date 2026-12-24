@@ -4,7 +4,7 @@ import { ForbiddenError, NotFoundError, ValidationError, CodedError } from '../.
 import AnimalAccessService from '../AnimalAccessService';
 import { ANIMAL_NO_ACCESS_MESSAGE } from '../AnimalAccessService';
 import { groupDailyFeed, fcr, type FeedingCurveRow, type TemperatureFactor } from './engine/groupFeeding';
-import { evaluateGroupFeed, evaluateRationFeed, type RiskFlag } from './engine/rules';
+import { evaluateGroupFeed, evaluateRationFeed, evaluateHerdMilkTests, type RiskFlag } from './engine/rules';
 import { RULE_VERSION } from './engine/models';
 import { recordOutcome } from './NutritionService';
 import { businessDaysFromToday } from '../../utils/businessDate';
@@ -17,6 +17,10 @@ import { businessDaysFromToday } from '../../utils/businessDate';
  */
 
 interface Caller { userId: string; role?: string; roles?: string[] }
+
+/** The alerts each herd check owns: a check closes only its own alerts, never another check's. */
+const FEED_FLAGS = ['feed_below_need', 'feed_above_need'];
+const HERD_MILK_FLAGS = ['herd_milk_cells_high'];
 
 const num = (v: unknown): number | null => (v === null || v === undefined || v === '' ? null : Number.isFinite(Number(v)) ? Number(v) : null);
 
@@ -43,7 +47,10 @@ class GroupFeedingService {
     const m = await database.query(`SELECT nutrition_model FROM master_species WHERE code = $1`, [grp.species]);
     if (['ruminant_dm', 'equine_dm'].includes(m.rows[0]?.nutrition_model)) {
       await this.syncHerdRationFeed(groupId).catch(() => { /* an alert failure must not hide the card */ });
-      return { status: 'herd_ration' as const, group: this.groupInfo(grp), model: m.rows[0].nutrition_model as string };
+      await this.syncHerdMilkTests(groupId).catch(() => { /* an alert failure must not hide the card */ });
+      // The herd's open alerts (feed against the ration, pooled milk test) are shown on the same card as a flock's.
+      return { status: 'herd_ration' as const, group: this.groupInfo(grp), model: m.rows[0].nutrition_model as string,
+        flags: await this.openFlags(groupId), canAct: access.via === 'admin' || (await AnimalAccessService.checkGroup(caller, groupId, 'write')).allowed };
     }
 
     const curves = await database.query(
@@ -143,11 +150,9 @@ class GroupFeedingService {
           if (dayResult.status === 'ok') suggestedByDay.set(d as string, dayResult.kgPerDay);
         }
         const flagged = today.status === 'ok' ? evaluateGroupFeed({ suggestedByDay, recorded: recordedFeed }) : [];
-        await this.syncFeedFlags(groupId, flagged).catch(() => { /* an alert failure must not hide the feed card */ });
+        await this.syncFlags(groupId, flagged, FEED_FLAGS).catch(() => { /* an alert failure must not hide the feed card */ });
       }
     }
-    const flags = await database.query(
-      `SELECT id, flag_type, severity, params FROM nutrition_risk_flags WHERE group_id = $1 AND status = 'open' ORDER BY updated_at DESC`, [groupId]);
 
     return {
       status: 'ok' as const,
@@ -156,7 +161,7 @@ class GroupFeedingService {
       inputs: { headCount, ageDays, avgWeightG, waterTempC, avgWeightDate: lastSample?.record_date ?? null, waterDate: lastWater?.record_date ?? null, pricePerKg: stockPricePerKg },
       today,
       cycle: { since, feedKg: Math.round(feedKg * 10) / 10, productKg: productKg === null ? null : Math.round(productKg * 10) / 10, fcr: fcr(feedKg, productKg), feedCost: feedCost === null ? null : Math.round(feedCost * 100) / 100, costPerKg: perUnit(productKg), costPerEgg: perUnit(eggCount) },
-      flags: flags.rows.map((x: any) => ({ id: x.id, type: x.flag_type, severity: x.severity, params: x.params || {} })),
+      flags: await this.openFlags(groupId),
       canAct: access.via === 'admin' || (await AnimalAccessService.checkGroup(caller, groupId, 'write')).allowed,
     };
   }
@@ -177,11 +182,38 @@ class GroupFeedingService {
           WHERE group_id = $1 AND record_type = 'feed' AND record_date >= app_today() - 7 AND quantity IS NOT NULL GROUP BY record_date`, [groupId]);
       flagged = evaluateRationFeed({ plannedKgPerDay: planned, recorded: rec.rows.map((r: any) => ({ date: String(r.date), kg: num(r.kg) || 0 })) });
     }
-    await this.syncFeedFlags(groupId, flagged);
+    await this.syncFlags(groupId, flagged, FEED_FLAGS);
   }
 
-  /** Raise / refresh the herd feed alerts that apply now and close the ones that no longer do (with an outcome label). */
-  private async syncFeedFlags(groupId: string, flagged: RiskFlag[]): Promise<void> {
+  /**
+   * NUT-255: a cell count written on the herd's OWN milk entry (its pooled milk - a dairy society or bulk-tank test) against the
+   * species' bulk-milk limit (master_species.milk_bulk_scc_limit_k, admin-set; empty = no herd alert). Called when a herd's milk
+   * entry is saved, corrected or deleted, and each time the herd's feed card is opened. A herd no longer in use raises nothing.
+   */
+  async syncHerdMilkTests(groupId: string): Promise<void> {
+    const [g, rec] = await Promise.all([
+      database.query(
+        `SELECT g.is_active, ms.milk_bulk_scc_limit_k FROM animal_groups g LEFT JOIN master_species ms ON ms.code = g.species WHERE g.id = $1`, [groupId]),
+      database.query(
+        `SELECT record_date::text AS date, detail->>'cellCount' AS cells FROM farm_daily_records
+          WHERE group_id = $1 AND animal_id IS NULL AND record_type = 'milk' AND record_date >= app_today() - 90 AND detail ? 'cellCount'
+          ORDER BY record_date DESC, session DESC LIMIT 20`, [groupId]),
+    ]);
+    const row = g.rows[0];
+    const flagged = row && row.is_active !== false
+      ? evaluateHerdMilkTests({ tests: rec.rows.map((r: any) => ({ date: String(r.date), cellCountK: num(r.cells) })), bulkLimitK: num(row.milk_bulk_scc_limit_k) })
+      : [];
+    await this.syncFlags(groupId, flagged, HERD_MILK_FLAGS);
+  }
+
+  private async openFlags(groupId: string) {
+    const r = await database.query(
+      `SELECT id, flag_type, severity, params FROM nutrition_risk_flags WHERE group_id = $1 AND status = 'open' ORDER BY updated_at DESC`, [groupId]);
+    return r.rows.map((x: any) => ({ id: x.id, type: x.flag_type, severity: x.severity, params: x.params || {} }));
+  }
+
+  /** Raise / refresh the herd alerts that apply now and close those of `owned` that no longer do (with an outcome label). */
+  private async syncFlags(groupId: string, flagged: RiskFlag[], owned: string[]): Promise<void> {
     for (const f of flagged) {
       const r = await database.query(
         `INSERT INTO nutrition_risk_flags (group_id, flag_type, severity, params, rule_version)
@@ -195,9 +227,9 @@ class GroupFeedingService {
     }
     const closed = await database.query(
       `UPDATE nutrition_risk_flags SET status = 'resolved', updated_at = NOW()
-        WHERE group_id = $1 AND status = 'open' AND flag_type IN ('feed_below_need', 'feed_above_need') AND NOT (flag_type = ANY($2::text[]))
+        WHERE group_id = $1 AND status = 'open' AND flag_type = ANY($3::text[]) AND NOT (flag_type = ANY($2::text[]))
         RETURNING id, animal_id, group_id, flag_type, severity, rule_version, params`,
-      [groupId, flagged.map(f => f.type)]
+      [groupId, flagged.map(f => f.type), owned]
     );
     for (const row of closed.rows) await recordOutcome(row, 'resolved', null);
   }

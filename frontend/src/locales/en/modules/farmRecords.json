@@ -172,7 +172,7 @@
       "snfPct": "SNF"
     },
     "fieldHints": {
-      "cellCount": "As on the test slip, in thousands: 2 lakh (200,000) = 200",
+      "cellCount": "As on the test slip, in thousands: 2 lakh (200,000) = 200 · For a herd: only a test of your own farm's milk, not the whole society cooler",
       "proteinPct": "Protein is not SNF. A dairy society slip shows fat and SNF - put SNF in its own box below."
     },
     "sections": {

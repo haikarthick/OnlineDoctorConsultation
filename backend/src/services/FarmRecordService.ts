@@ -325,22 +325,28 @@ class FarmRecordService {
     });
 
     logger.info('Farm daily record saved', { recordType: rt.code, subject: subject.id, recordDate, replaced: row.replaced });
-    if (rt.code === MILK_TEST_TYPE && animalId) await this.refreshMilkWarnings(animalId);
+    if (rt.code === MILK_TEST_TYPE && (animalId || groupId)) await this.refreshMilkWarnings(animalId ? { animalId } : { groupId: groupId as string });
     return { ...this.mapRow(row.row), replaced: row.replaced };
   }
 
   /**
-   * A milk entry (with or without test results) may raise or close the animal's milk test warnings. Only when nutrition is
-   * switched on; a failure is logged and never undoes the saved entry. Loaded lazily: the nutrition service reads farm records.
+   * A milk entry (with or without test results) may raise or close the milk test warnings of the animal, or of the herd for a
+   * herd's own (pooled) milk entry - NUT-255. Only when nutrition is switched on; a failure is logged and never undoes the saved
+   * entry. Loaded lazily: the nutrition services read farm records.
    */
-  private async refreshMilkWarnings(animalId: string): Promise<void> {
+  private async refreshMilkWarnings(subject: { animalId: string } | { groupId: string }): Promise<void> {
     try {
       const { isNutritionEnabled } = await import('./nutrition/NutritionConfig');
       if (!(await isNutritionEnabled())) return;
-      const { default: NutritionService } = await import('./nutrition/NutritionService');
-      await NutritionService.syncMilkTests(animalId);
+      if ('animalId' in subject) {
+        const { default: NutritionService } = await import('./nutrition/NutritionService');
+        await NutritionService.syncMilkTests(subject.animalId);
+      } else {
+        const { default: GroupFeedingService } = await import('./nutrition/GroupFeedingService');
+        await GroupFeedingService.syncHerdMilkTests(subject.groupId);
+      }
     } catch (err: any) {
-      logger.warn('Milk test warning check failed', { animalId, error: err?.message });
+      logger.warn('Milk test warning check failed', { ...subject, error: err?.message });
     }
   }
 
@@ -523,7 +529,7 @@ class FarmRecordService {
       if (rec.feed_id && Number(rec.stock_deducted) > 0) await FeedInventoryService.returnToStock(client, rec.feed_id, Number(rec.stock_deducted));
       await client.query(`DELETE FROM farm_daily_records WHERE id = $1`, [rec.id]);
     });
-    if (rec.record_type === MILK_TEST_TYPE && rec.animal_id) await this.refreshMilkWarnings(rec.animal_id);
+    if (rec.record_type === MILK_TEST_TYPE && (rec.animal_id || rec.group_id)) await this.refreshMilkWarnings(rec.animal_id ? { animalId: rec.animal_id } : { groupId: rec.group_id });
   }
 
   private mapRow(r: any) {
