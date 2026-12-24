@@ -11,5 +11,5 @@
 ALTER TABLE master_species ADD COLUMN IF NOT EXISTS milk_bulk_scc_limit_k INT;
 ALTER TABLE master_species DROP CONSTRAINT IF EXISTS master_species_milk_bulk_scc_limit_check;
 ALTER TABLE master_species ADD CONSTRAINT master_species_milk_bulk_scc_limit_check
-  CHECK (milk_bulk_scc_limit_k IS NULL OR (milk_bulk_scc_limit_k >= 10 AND milk_bulk_scc_limit_k <= 5000));
+  CHECK (milk_bulk_scc_limit_k IS NULL OR milk_bulk_scc_limit_k = 0 OR (milk_bulk_scc_limit_k >= 10 AND milk_bulk_scc_limit_k <= 5000));
 UPDATE master_species SET milk_bulk_scc_limit_k = 400 WHERE milk_bulk_scc_limit_k IS NULL AND code IN ('Cattle', 'Buffalo');

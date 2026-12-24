@@ -651,6 +651,7 @@
     "assessment": "आकलन",
     "milkSccLimitK": "सेल काउंट चेतावनी सीमा",
     "milkFprLimit": "फैट-प्रोटीन अनुपात चेतावनी सीमा",
-    "milkBulkSccLimitK": "झुंड के दूध की सेल काउंट चेतावनी सीमा"
+    "milkBulkSccLimitK": "झुंड के दूध की सेल काउंट चेतावनी सीमा",
+    "aflatoxinRisk": "एफ़्लाटॉक्सिन का ख़तरा"
   }
 }

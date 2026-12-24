@@ -334,7 +334,7 @@ const Foods: React.FC = () => {
           onSave={() => apiService.nutritionAdminSave('foods', editing.id || null, {
             label: editing.label, labelHi: editing.labelHi, labelKn: editing.labelKn, labelMl: editing.labelMl, labelTa: editing.labelTa, labelTe: editing.labelTe,
             kind: editing.kind, models: editing.models, kcalPer100g: editing.kcalPer100g === '' ? null : Number(editing.kcalPer100g),
-            source: editing.source, licence: editing.licence, status: editing.status, ...(editing.id ? { isActive: editing.isActive } : {}),
+            source: editing.source, licence: editing.licence, status: editing.status, aflatoxinRisk: !!editing.aflatoxinRisk, ...(editing.id ? { isActive: editing.isActive } : {}),
           })}
           onSaved={() => { setEditing(null); load() }}>
           <Field label={t('nutrition.admin.name')}><input className="form-input" maxLength={200} value={editing.label} onChange={e => setEditing({ ...editing, label: e.target.value })} /></Field>
@@ -354,6 +354,10 @@ const Foods: React.FC = () => {
               </label>
             ))}
           </fieldset>
+          {['concentrate', 'compound_feed', 'forage', 'supplement'].includes(editing.kind) && (
+            <label className="nutri-check"><input type="checkbox" checked={!!editing.aflatoxinRisk} onChange={e => setEditing({ ...editing, aflatoxinRisk: e.target.checked })} />
+              <span>Can carry aflatoxin - a farm&apos;s stock of it held over 30 days (14 in June to December) shows a mould caution</span></label>
+          )}
           <Field label={t('nutrition.plan.kcalPer100g')}><input className="form-input" type="number" inputMode="decimal" min="0" max="1000" value={editing.kcalPer100g} onChange={e => setEditing({ ...editing, kcalPer100g: e.target.value })} /></Field>
           <Field label={t('nutrition.admin.source')}><input className="form-input" value={editing.source || ''} onChange={e => setEditing({ ...editing, source: e.target.value })} /></Field>
           <Field label={t('nutrition.admin.licence')}><input className="form-input" value={editing.licence || ''} onChange={e => setEditing({ ...editing, licence: e.target.value })} /></Field>

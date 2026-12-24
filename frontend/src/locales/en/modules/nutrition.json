@@ -304,6 +304,10 @@
         "short": "High cell count in herd milk",
         "title": "Herd milk test {{date}}: cell count {{cellCount}} thousand per mL (warning above {{limit}})",
         "next": "Some animals in this herd may have a hidden udder infection (mastitis). Check every milking animal with a CMT test (a mastitis test kit from your vet or dairy) or her own cell count, milk the high ones last, and ask your vet. Keep milk that looks wrong (clots, watery, blood) out of the can, and milk of a treated animal out until its withdrawal days are over. Do not start antibiotics yourself."
+      },
+      "herdMilkNoLimit": {
+        "title": "Herd milk test",
+        "body": "Herd milk test {{date}}: cell count {{cellCount}} thousand per mL is saved. There is no herd warning limit for this kind of animal (or a herd of mixed animals), so the app cannot say if it is high - show the result to your vet."
       }
     },
     "safe": {

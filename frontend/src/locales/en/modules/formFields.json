@@ -651,6 +651,7 @@
     "assessment": "Assessment",
     "milkSccLimitK": "Cell count warning limit",
     "milkFprLimit": "Fat-to-protein warning limit",
-    "milkBulkSccLimitK": "Herd milk cell count warning limit"
+    "milkBulkSccLimitK": "Herd milk cell count warning limit",
+    "aflatoxinRisk": "Can carry aflatoxin"
   }
 }

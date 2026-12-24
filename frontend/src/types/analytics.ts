@@ -92,6 +92,8 @@ export interface FeedItem {
   isLow: boolean
   isActive: boolean
   lastRestockedAt?: string | null
+  /** NUT-078: a feed that moulds easily, held long since it came in (sooner in the humid months); null = no caution. */
+  storageCaution?: { daysHeld: number; humid: boolean } | null
 }
 
 /** Feed given, read from Daily records. */

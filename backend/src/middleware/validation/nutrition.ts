@@ -166,6 +166,8 @@ export const nutritionAdminFoodSchema = Joi.object({
   licence: Joi.string().max(80).allow('', null).optional(),
   status: status.optional(),
   isActive: Joi.boolean().optional(),
+  /** A feed that moulds easily in storage (migration 152, NUT-078): its stock gets a storage caution. */
+  aflatoxinRisk: Joi.boolean().optional(),
 }).min(1);
 
 export const nutritionRecallSchema = Joi.object({

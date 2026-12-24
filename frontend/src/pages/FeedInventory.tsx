@@ -389,6 +389,15 @@ const FeedInventory: React.FC = () => {
                         <div><dt>{t('feedInventory.headers.location')}</dt><dd>{f.storageLocation || '-'}</dd></div>
                       </dl>
                       {f.kgPerUnit === null && <p className="feed-hint is-warning">{t('feedInventory.needsKgPerUnit', { unit: unitLabel(f.unit) })}</p>}
+                      {!f.ingredientId && ['concentrate', 'grain', 'pellet'].includes(f.feedType) && (
+                        <p className="feed-hint">{t('feedInventory.aflatoxin.pickKind')}</p>
+                      )}
+                      {f.storageCaution && (
+                        <p className="feed-hint is-warning" role="note">
+                          <strong>{t(f.storageCaution.humid ? 'feedInventory.aflatoxin.titleHumid' : 'feedInventory.aflatoxin.title', { days: f.storageCaution.daysHeld })}</strong>{' '}
+                          {t('feedInventory.aflatoxin.steps')}
+                        </p>
+                      )}
                       <div className="feed-card-actions">
                         <button className="btn btn-sm btn-primary" onClick={() => openRestock(f)}>{t('feedInventory.restock')}</button>
                         <button className="btn btn-sm btn-secondary" onClick={() => openEdit(f)}>{t('common.edit')}</button>

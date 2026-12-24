@@ -4187,6 +4187,58 @@ async function http(method, url, body, token, extra) {
           const goatsLimit = rows(`SELECT milk_bulk_scc_limit_k AS v FROM ${S}.master_species WHERE code IN ('Goat', 'Sheep')`).filter(x => x.v !== null);
           if (goatsLimit.length) problems.push(`[11 herd milk] goats and sheep must have no herd limit by default, found ${JSON.stringify(goatsLimit)}`);
         }
+
+        // ═══ 12. AN ADMIN'S "OFF" SURVIVES A RESTART; A HERD WITH NO LIMIT IS TOLD; STORED FEED MOULD CAUTION (migrations 152/153, NUT-078) ═══
+        {
+          // the admin empties the cow cell-count limit; the boot-time default fill (init.sql re-runs migration 150's UPDATE) must not undo it
+          const offS = await http('PUT', `${apiBase}/nutrition/admin/species/Cattle`, { milkSccLimitK: null, milkBulkSccLimitK: null }, admin.token);
+          psql('verifydb', `UPDATE ${S}.master_species SET milk_scc_limit_k = 200 WHERE milk_scc_limit_k IS NULL AND code IN ('Cattle', 'Buffalo'); UPDATE ${S}.master_species SET milk_bulk_scc_limit_k = 400 WHERE milk_bulk_scc_limit_k IS NULL AND code IN ('Cattle', 'Buffalo');`);
+          const afterBoot = ((await http('GET', `${apiBase}/nutrition/admin/species`, null, admin.token)).json?.data?.items || []).find(x => x.code === 'Cattle');
+          if (offS.status >= 300 || afterBoot?.milkSccLimitK !== null || afterBoot?.milkBulkSccLimitK !== null) problems.push(`[12 restart] an emptied milk limit must stay off when the boot-time defaults run again: HTTP ${offS.status}, after ${JSON.stringify({ scc: afterBoot?.milkSccLimitK, bulk: afterBoot?.milkBulkSccLimitK })}`);
+          const sah = rows(`SELECT id FROM ${S}.master_breeds WHERE name = 'Sahiwal' LIMIT 1`)[0]?.id;
+          const offB = await http('PUT', `${apiBase}/nutrition/admin/breeds/${sah}`, { milkFprLimit: null }, admin.token);
+          psql('verifydb', `UPDATE ${S}.master_breeds SET milk_fpr_limit = 1.7 WHERE milk_fpr_limit IS NULL AND name = 'Sahiwal';`);
+          const sahNow = ((await http('GET', `${apiBase}/nutrition/admin/species/Cattle/breeds`, null, admin.token)).json?.data?.items || []).find(b => b.name === 'Sahiwal');
+          if (offB.status >= 300 || sahNow?.milkFprLimit !== null) problems.push(`[12 restart] a breed set back to the species' limit must stay so after the boot-time defaults: HTTP ${offB.status}, Sahiwal ${sahNow?.milkFprLimit}`);
+          await http('PUT', `${apiBase}/nutrition/admin/species/Cattle`, { milkSccLimitK: 200, milkBulkSccLimitK: 400 }, admin.token);
+          await http('PUT', `${apiBase}/nutrition/admin/breeds/${sah}`, { milkFprLimit: 1.7 }, admin.token);
+
+          // a goat herd's pooled cell count: no herd limit for goats, so the card says so instead of silence
+          const gg = uuid();
+          sql(`INSERT INTO animal_groups (id, enterprise_id, name, species, group_type, management_mode, current_count) VALUES ('${gg}', '${ent}', 'Verify M12 Goat Herd', 'Goat', 'herd', 'batch', 1);`);
+          await mk(tom.token, { name: 'Verify M12 Goat', species: 'Goat', gender: 'female', dateOfBirth: iso(-365 * 3), enterpriseId: ent, groupId: gg }, 40);
+          const gm = await http('POST', `${apiBase}/farm-records`, { enterpriseId: ent, groupId: gg, recordType: 'milk', session: 'am', quantity: 6, recordDate: iso(-1), detail: { cellCount: 900 } }, tom.token);
+          const gcard = (await http('GET', `${apiBase}/nutrition/groups/${gg}/feeding`, null, tom.token)).json?.data;
+          if (gm.status >= 300 || gcard?.status !== 'herd_ration' || gcard?.milkTestNoLimit?.cellCount !== 900 || (gcard?.flags || []).some(f => f.type === 'herd_milk_cells_high'))
+            problems.push(`[12 no limit] a goat herd's pooled count of 900 must raise no alert and say there is no limit (milkTestNoLimit): HTTP ${gm.status}, card ${gcard?.status}, note ${JSON.stringify(gcard?.milkTestNoLimit)}, flags ${JSON.stringify((gcard?.flags || []).map(f => f.type))}`);
+
+          // stored feed that moulds easily: groundnut cake held 40 days gets the caution; the admin switch turns it off
+          const feedPath = `${apiBase}/enterprises/${ent}/feed`;
+          const lib = (await http('GET', `${feedPath}/library`, null, tom.token)).json?.data?.items || [];
+          const gnut = lib.find(x => x.code === 'feed_groundnut_cake'); const hay = lib.find(x => x.code === 'feed_wheat_straw');
+          const mkFeed = async (name, ing) => (await http('POST', feedPath, { feedName: name, unit: 'kg', currentStock: 200, costPerUnit: 40, ingredientId: ing?.id }, tom.token)).json?.data?.id;
+          const gId = await mkFeed('Verify M12 groundnut cake', gnut); const sId = await mkFeed('Verify M12 straw', hay);
+          if (!gnut || !gId || !sId) problems.push(`[12 mould] could not set up feed stock (groundnut cake in library: ${!!gnut}, items ${gId} / ${sId})`);
+          else {
+            psql('verifydb', `UPDATE ${S}.feed_inventory SET created_at = NOW() - INTERVAL '40 days', last_restocked_at = NULL WHERE id IN ('${gId}', '${sId}');`);
+            const stockNow = async () => (await http('GET', feedPath, null, tom.token)).json?.data?.items || [];
+            const items = await stockNow();
+            const g1 = items.find(f => f.id === gId); const s1 = items.find(f => f.id === sId);
+            if (!(g1?.storageCaution?.daysHeld >= 40) || s1?.storageCaution) problems.push(`[12 mould] groundnut cake held 40 days must carry the caution and straw must not: ${JSON.stringify({ g: g1?.storageCaution, s: s1?.storageCaution })}`);
+            // a top-up must not hide the old bags: the clock is the oldest feed's, not the last delivery's
+            const top = await http('POST', `${apiBase}/feed/${gId}/restock`, { quantity: 50 }, tom.token);
+            const gTop = (await stockNow()).find(f => f.id === gId);
+            if (top.status >= 300 || !(gTop?.storageCaution?.daysHeld >= 40)) problems.push(`[12 mould] a top-up on 40-day-old groundnut cake must keep the caution (oldest feed): HTTP ${top.status}, after ${JSON.stringify(gTop?.storageCaution)}`);
+            const off = await http('PUT', `${apiBase}/nutrition/admin/foods/${gnut.id}`, { aflatoxinRisk: false }, admin.token);
+            const g2 = (await stockNow()).find(f => f.id === gId);
+            psql('verifydb', `UPDATE ${S}.nutrition_ingredients SET aflatoxin_risk = true WHERE aflatoxin_risk IS NULL AND code = 'feed_groundnut_cake';`);
+            const g3 = (await stockNow()).find(f => f.id === gId);
+            if (off.status >= 300 || g2?.storageCaution || g3?.storageCaution) problems.push(`[12 mould] the admin's "no aflatoxin risk" must remove the caution and survive the boot-time default: HTTP ${off.status}, after ${JSON.stringify(g2?.storageCaution)}, after boot ${JSON.stringify(g3?.storageCaution)}`);
+            refusal('[12 mould] a farmer changing the feed library', await http('PUT', `${apiBase}/nutrition/admin/foods/${gnut.id}`, { aflatoxinRisk: true }, tom.token));
+            await http('PUT', `${apiBase}/nutrition/admin/foods/${gnut.id}`, { aflatoxinRisk: true }, admin.token);
+            refusal('[12 mould] a stranger reading the farm\'s feed stock', await http('GET', feedPath, null, stranger.token));
+          }
+        }
       }
       const sqlErrs = serverLog.slice(mark).split('\n')
         .filter(l => /syntax error|does not exist|violates|invalid input syntax|there is no unique|could not determine|DATABASE_ERROR|statusCode":5\d\d/i.test(l))

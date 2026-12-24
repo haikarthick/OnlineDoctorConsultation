@@ -19,16 +19,16 @@ ALTER TABLE master_species ADD COLUMN IF NOT EXISTS milk_scc_limit_k INT;
 ALTER TABLE master_species ADD COLUMN IF NOT EXISTS milk_fpr_limit NUMERIC(4,2);
 ALTER TABLE master_species DROP CONSTRAINT IF EXISTS master_species_milk_scc_limit_check;
 ALTER TABLE master_species ADD CONSTRAINT master_species_milk_scc_limit_check
-  CHECK (milk_scc_limit_k IS NULL OR (milk_scc_limit_k >= 10 AND milk_scc_limit_k <= 5000));
+  CHECK (milk_scc_limit_k IS NULL OR milk_scc_limit_k = 0 OR (milk_scc_limit_k >= 10 AND milk_scc_limit_k <= 5000));
 ALTER TABLE master_species DROP CONSTRAINT IF EXISTS master_species_milk_fpr_limit_check;
 ALTER TABLE master_species ADD CONSTRAINT master_species_milk_fpr_limit_check
-  CHECK (milk_fpr_limit IS NULL OR (milk_fpr_limit >= 1 AND milk_fpr_limit <= 3));
+  CHECK (milk_fpr_limit IS NULL OR milk_fpr_limit = 0 OR (milk_fpr_limit >= 1 AND milk_fpr_limit <= 3));
 UPDATE master_species SET milk_scc_limit_k = 200 WHERE milk_scc_limit_k IS NULL AND code IN ('Cattle', 'Buffalo');
 UPDATE master_species SET milk_fpr_limit = 1.5 WHERE milk_fpr_limit IS NULL AND code = 'Cattle';
 ALTER TABLE master_breeds ADD COLUMN IF NOT EXISTS milk_fpr_limit NUMERIC(4,2);
 ALTER TABLE master_breeds DROP CONSTRAINT IF EXISTS master_breeds_milk_fpr_limit_check;
 ALTER TABLE master_breeds ADD CONSTRAINT master_breeds_milk_fpr_limit_check
-  CHECK (milk_fpr_limit IS NULL OR (milk_fpr_limit >= 1 AND milk_fpr_limit <= 3));
+  CHECK (milk_fpr_limit IS NULL OR milk_fpr_limit = 0 OR (milk_fpr_limit >= 1 AND milk_fpr_limit <= 3));
 UPDATE master_breeds SET milk_fpr_limit = 1.7
  WHERE milk_fpr_limit IS NULL
    AND species_id = (SELECT id FROM master_species WHERE code = 'Cattle')

@@ -27,6 +27,9 @@ function buildSets(input: Record<string, unknown>, map: Record<string, string>, 
   return [sets, values];
 }
 
+/** A milk test limit as the admin sees it: 0 (switched off / the species' limit, migration 153) and never-set both read as empty. */
+const limitOrEmpty = (v: unknown): number | null => (v === null || v === undefined || Number(v) === 0 ? null : Number(v));
+
 const LABEL_MAP: Record<string, string> = {
   label: 'label', labelHi: 'label_hi', labelKn: 'label_kn', labelMl: 'label_ml', labelTa: 'label_ta', labelTe: 'label_te',
 };
@@ -42,8 +45,7 @@ class NutritionAdminService {
     return r.rows.map((x: any) => ({
       code: x.code, label: x.label, labelKey: x.label_key, labelHi: x.label_hi, labelKn: x.label_kn, labelMl: x.label_ml,
       labelTa: x.label_ta, labelTe: x.label_te, icon: x.icon, category: x.category, nutritionModel: x.nutrition_model, methaneClass: x.methane_class || null,
-      milkSccLimitK: x.milk_scc_limit_k === null ? null : Number(x.milk_scc_limit_k), milkFprLimit: x.milk_fpr_limit === null ? null : Number(x.milk_fpr_limit),
-      milkBulkSccLimitK: x.milk_bulk_scc_limit_k === null ? null : Number(x.milk_bulk_scc_limit_k),
+      milkSccLimitK: limitOrEmpty(x.milk_scc_limit_k), milkFprLimit: limitOrEmpty(x.milk_fpr_limit), milkBulkSccLimitK: limitOrEmpty(x.milk_bulk_scc_limit_k),
       isActive: x.is_active,
     }));
   }
@@ -66,7 +68,9 @@ class NutritionAdminService {
    * for the species. Open alerts are re-checked at the next milk entry (a herd's also when its feed card is opened).
    */
   async setSpeciesMilkLimits(code: string, input: { milkSccLimitK?: number | null; milkFprLimit?: number | null; milkBulkSccLimitK?: number | null }): Promise<void> {
-    const [sets, values] = buildSets(input as Record<string, unknown>, { milkSccLimitK: 'milk_scc_limit_k', milkFprLimit: 'milk_fpr_limit', milkBulkSccLimitK: 'milk_bulk_scc_limit_k' });
+    // The admin's empty is stored as 0 (migration 153): NULL is "never decided", which init.sql fills with the default at every boot.
+    const off = Object.fromEntries(Object.entries(input).map(([k, v]) => [k, v === null ? 0 : v]));
+    const [sets, values] = buildSets(off, { milkSccLimitK: 'milk_scc_limit_k', milkFprLimit: 'milk_fpr_limit', milkBulkSccLimitK: 'milk_bulk_scc_limit_k' });
     if (sets.length === 0) return;
     const r = await database.query(`UPDATE master_species SET ${sets.join(', ')}, updated_at = NOW() WHERE code = $1`, [code, ...values]);
     if (r.rowCount === 0) throw new NotFoundError('Species', undefined, 'ADM_ITEM_NOT_FOUND');
@@ -77,11 +81,12 @@ class NutritionAdminService {
     const r = await database.query(
       `SELECT b.id, b.name, b.milk_fpr_limit FROM master_breeds b JOIN master_species s ON s.id = b.species_id
         WHERE s.code = $1 AND b.is_active = true ORDER BY b.sort_order, b.name`, [code]);
-    return r.rows.map((x: any) => ({ id: x.id, name: x.name, milkFprLimit: x.milk_fpr_limit === null ? null : Number(x.milk_fpr_limit) }));
+    return r.rows.map((x: any) => ({ id: x.id, name: x.name, milkFprLimit: limitOrEmpty(x.milk_fpr_limit) }));
   }
 
   async setBreedMilkLimit(id: string, milkFprLimit: number | null): Promise<void> {
-    const r = await database.query(`UPDATE master_breeds SET milk_fpr_limit = $2, updated_at = NOW() WHERE id = $1`, [id, milkFprLimit]);
+    // Empty (= the species' limit) is stored as 0, so the zebu default is not put back at the next boot (migration 153).
+    const r = await database.query(`UPDATE master_breeds SET milk_fpr_limit = $2, updated_at = NOW() WHERE id = $1`, [id, milkFprLimit ?? 0]);
     if (r.rowCount === 0) throw new NotFoundError('Breed', undefined, 'ADM_ITEM_NOT_FOUND');
   }
 
@@ -146,11 +151,11 @@ class NutritionAdminService {
     try {
       const r = await database.query(
         `INSERT INTO nutrition_ingredients (code, label, label_hi, label_kn, label_ml, label_ta, label_te, kind, models,
-                                            energy_kcal_per_100g, dry_matter_pct, composition, source, licence, status, created_by)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13,$14,$15,$16) RETURNING *`,
+                                            energy_kcal_per_100g, dry_matter_pct, composition, source, licence, status, created_by, aflatoxin_risk)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::jsonb,$13,$14,$15,$16,$17) RETURNING *`,
         [input.code || null, input.label, input.labelHi || null, input.labelKn || null, input.labelMl || null, input.labelTa || null,
          input.labelTe || null, input.kind, input.models || [], numOrNull(input.kcalPer100g), numOrNull(input.dryMatterPct),
-         JSON.stringify(input.composition || {}), input.source || null, input.licence || null, input.status || 'unvalidated', adminId]
+         JSON.stringify(input.composition || {}), input.source || null, input.licence || null, input.status || 'unvalidated', adminId, input.aflatoxinRisk === true]
       );
       return NutritionService.mapFood(r.rows[0]);
     } catch (e: any) {
@@ -169,7 +174,7 @@ class NutritionAdminService {
     if (input.composition !== undefined) prepared.composition = JSON.stringify(input.composition);
     const [sets, values] = buildSets(prepared, {
       ...LABEL_MAP, code: 'code', kind: 'kind', models: 'models', kcalPer100g: 'energy_kcal_per_100g', dryMatterPct: 'dry_matter_pct',
-      composition: 'composition', source: 'source', licence: 'licence', status: 'status', isActive: 'is_active',
+      composition: 'composition', source: 'source', licence: 'licence', status: 'status', isActive: 'is_active', aflatoxinRisk: 'aflatoxin_risk',
     });
     if (sets.length === 0) throw new ValidationError('Nothing to change.', undefined, 'ADM_NOTHING_TO_CHANGE');
     await database.query(`UPDATE nutrition_ingredients SET ${sets.join(', ')}, updated_at = NOW() WHERE id = $1`, [id, ...values]);

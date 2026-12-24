@@ -418,7 +418,14 @@
     "goDailyRecords": "Open Daily records",
     "aboutKg": "about {{kg}} kg",
     "needsKgPerUnit": "Say how many kg one {{unit}} weighs (Edit), so feed recorded in kg can be taken out of stock.",
-    "noFeedGiven": "No feed recorded from stock in the last 30 days."
+    "noFeedGiven": "No feed recorded from stock in the last 30 days.",
+    "aflatoxin": {
+      "title": "Check this feed for mould: the oldest is {{days}} days in store",
+      "titleHumid": "Check this feed for mould: the oldest is {{days}} days in store in the damp months",
+      "short": "Do not feed anything mouldy, lumpy or musty - see Feed stock for what to do.",
+      "steps": "Feeds like groundnut cake, cottonseed cake, maize and compound feed can grow a mould poison (aflatoxin) when kept long or damp. It has no colour or smell, so clean-looking feed can still carry it. Keep bags dry, off the floor and away from walls, and use the oldest first. Throw away anything mouldy, lumpy or musty - never mix it into good feed, and washing or sun-drying does not make it safe. The poison harms the animals (young ones and ducks most) and passes into milk, eggs and meat. A toxin binder from your vet or feed seller helps with good feed but does not make mouldy feed safe. If an animal that ate it stops eating, has yellow eyes or bloody dung, or milk drops, call your vet.",
+      "pickKind": "Choose what this feed is (Is what) so the app can warn you when it may grow mould in store."
+    }
   },
   "supplyChain": {
     "source": {

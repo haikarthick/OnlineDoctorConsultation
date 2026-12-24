@@ -1,5 +1,6 @@
 import database from '../utils/database';
 import { CodedError, NotFoundError, ValidationError } from '../utils/errors';
+import { aflatoxinStorageRisk } from './nutrition/engine/rules';
 
 /**
  * Feed Inventory = what feed the farm has in store and what it costs (migration 063). It is NOT where feed given is
@@ -104,7 +105,7 @@ class FeedInventoryService {
     const barcode = cleanBarcode(code);
     if (!barcode) return null;
     const r = await database.query(
-      `SELECT fi.*, l.name AS location_name, ni.label AS ingredient_label
+      `SELECT fi.*, l.name AS location_name, ni.label AS ingredient_label, ni.aflatoxin_risk
          FROM feed_inventory fi
          LEFT JOIN locations l ON l.id = fi.location_id
          LEFT JOIN nutrition_ingredients ni ON ni.id = fi.ingredient_id
@@ -130,7 +131,7 @@ class FeedInventoryService {
 
   async getFeed(id: string): Promise<any> {
     const r = await database.query(
-      `SELECT fi.*, l.name AS location_name, ni.label AS ingredient_label
+      `SELECT fi.*, l.name AS location_name, ni.label AS ingredient_label, ni.aflatoxin_risk
          FROM feed_inventory fi
          LEFT JOIN locations l ON l.id = fi.location_id
          LEFT JOIN nutrition_ingredients ni ON ni.id = fi.ingredient_id
@@ -141,7 +142,7 @@ class FeedInventoryService {
 
   async listFeeds(enterpriseId: string): Promise<any> {
     const result = await database.query(
-      `SELECT fi.*, l.name AS location_name, ni.label AS ingredient_label
+      `SELECT fi.*, l.name AS location_name, ni.label AS ingredient_label, ni.aflatoxin_risk
          FROM feed_inventory fi
          LEFT JOIN locations l ON l.id = fi.location_id
          LEFT JOIN nutrition_ingredients ni ON ni.id = fi.ingredient_id
@@ -178,7 +179,9 @@ class FeedInventoryService {
     await database.transaction(async (client: any) => {
       const r = await client.query(
         `UPDATE feed_inventory SET current_stock = current_stock + $2, cost_per_unit = COALESCE($3, cost_per_unit),
-                supplier = COALESCE($4, supplier), last_restocked_at = NOW(), updated_at = NOW()
+                supplier = COALESCE($4, supplier), last_restocked_at = NOW(), updated_at = NOW(),
+                -- the store's oldest feed: a delivery into an empty store starts the clock, a top-up keeps it (NUT-256)
+                held_since = CASE WHEN current_stock <= 0 THEN NOW() ELSE COALESCE(held_since, created_at) END
           WHERE id = $1 AND is_active = true RETURNING enterprise_id, feed_name, unit, kg_per_unit, ingredient_id`,
         [id, qty, price, input.supplier || null]
       );
@@ -242,7 +245,7 @@ class FeedInventoryService {
   async getFeedAnalytics(enterpriseId: string): Promise<any> {
     const [lowStock, byType, byDay, value, otherUnits] = await Promise.all([
       database.query(
-        `SELECT fi.*, ni.label AS ingredient_label FROM feed_inventory fi LEFT JOIN nutrition_ingredients ni ON ni.id = fi.ingredient_id
+        `SELECT fi.*, ni.label AS ingredient_label, ni.aflatoxin_risk FROM feed_inventory fi LEFT JOIN nutrition_ingredients ni ON ni.id = fi.ingredient_id
           WHERE fi.enterprise_id = $1 AND fi.is_active = true AND fi.current_stock <= fi.minimum_stock`, [enterpriseId]),
       database.query(
         `SELECT COALESCE(fi.feed_type, 'home_grown') AS feed_type, SUM(CASE WHEN r.unit = 'kg' THEN r.quantity ELSE 0 END) AS total_kg, SUM(COALESCE(r.cost, 0)) AS total_cost
@@ -285,6 +288,8 @@ class FeedInventoryService {
       storageLocation: row.storage_location, ingredientId: row.ingredient_id || null, ingredientLabel: row.ingredient_label || null,
       barcode: row.barcode || null,
       isActive: row.is_active, lastRestockedAt: row.last_restocked_at, isLow: stock <= (num(row.minimum_stock) || 0),
+      // NUT-078: a feed that moulds easily, held long (sooner in the humid months) - shown on the stock card and the feed entry.
+      storageCaution: aflatoxinStorageRisk({ risky: row.aflatoxin_risk === true, inStock: stock > 0, heldSince: row.held_since || row.created_at }),
       createdAt: row.created_at, updatedAt: row.updated_at, locationName: row.location_name,
     };
   }

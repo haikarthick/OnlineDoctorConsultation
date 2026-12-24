@@ -178,3 +178,17 @@ room (`MedicalHistoryPanel`), and the `/nutrition` page. Compact mode = one-line
 - Pet feeding dates use the browser's local day; server-side "today" totals use the database day.
 - Found while building, NOT fixed here (pre-existing): `/weight-history` (and other medical-record routes guarded only by
   `requireAnimalAccess`) let any signed-in user read or add data for a non-hospital animal they do not own.
+
+## Stored feed mould caution and milk limits that stay off (NUT-256..258, migrations 152 / 153, 2026-12-24)
+
+- A library feed can carry aflatoxin (`nutrition_ingredients.aflatoxin_risk`, Admin > Nutrition > Foods, "Can carry aflatoxin";
+  NULL = never decided, only NULL is filled at boot). Defaults: groundnut cake, cottonseed cake, maize grain, compound cattle
+  feed. A farm's stock of one, still in stock and held over 30 days (14 days in June to December, the south-west monsoon and the
+  north-east monsoon in the south; month read in India time; per-state months are a follow-up) shows a caution on the Feed stock card and when it is picked on a feed entry
+  (`engine/rules.ts aflatoxinStorageRisk`, `FeedInventoryService.storageCaution`). Held time is the OLDEST feed's (`feed_inventory.held_since`: set when stock comes into an
+  empty store, kept across top-ups). Stock not linked to a library feed is asked to pick what it is. A toxin binder is not recorded anywhere, so it is asked about, not
+  checked. No alert or notification: it is shown where the feed is handled. Values pending the owner's vet (register L19).
+- Milk test limits (migrations 150 / 151): an admin's empty is stored as 0 (migration 153) - 0 = off for a species, the
+  species' limit for a breed - so init.sql's boot-time default fill (only NULL) never switches it back on. Reads show 0 as empty.
+- A herd's pooled milk test with no herd limit for its species (goats, sheep, a herd left without one) is not silent: the herd
+  card says the result is saved and should be shown to the vet (`milkTestNoLimit`).

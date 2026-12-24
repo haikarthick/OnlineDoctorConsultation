@@ -26,7 +26,7 @@ import {
 } from './recordShared'
 
 /** A feed in the farm's stock, as the feed picker shows it (backend FeedInventoryService.mapFeed). */
-interface StockFeed { id: string; feedName: string; unit: string; currentStock: number; stockKg: number | null; costPerKg: number | null; ingredientId: string | null; barcode?: string | null }
+interface StockFeed { id: string; feedName: string; unit: string; currentStock: number; stockKg: number | null; costPerKg: number | null; ingredientId: string | null; barcode?: string | null; storageCaution?: { daysHeld: number; humid: boolean } | null }
 
 /** The farm's stock list, kept on the phone so feed can be recorded with no signal (the outbox sends it later). */
 const stockCacheKey = (farmId: string) => `farmFeedStock:${farmId}`
@@ -130,6 +130,7 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({ subject, dat
       .then((res: any) => {
         const items: StockFeed[] = (res?.data?.items || []).map((f: any) => ({
           id: f.id, feedName: f.feedName, unit: f.unit, currentStock: f.currentStock, stockKg: f.stockKg, costPerKg: f.costPerKg, ingredientId: f.ingredientId,
+          storageCaution: f.storageCaution || null,
         }))
         if (active) { setStock(items); writeStockCache(subject.enterpriseId, items) }
       })
@@ -264,6 +265,13 @@ export const RecordEntrySheet: React.FC<RecordEntrySheetProps> = ({ subject, dat
             onChange={v => set('feedId', v === HOME ? '' : v)}
           />
           {markNote('feedId')}
+          {chosenFeed?.storageCaution && (
+            <p className="record-note is-warning" role="note">
+              {/* one line here (the quantity stays in reach on a small phone); the full steps are on the Feed stock card */}
+              <strong>{t(chosenFeed.storageCaution.humid ? 'feedInventory.aflatoxin.titleHumid' : 'feedInventory.aflatoxin.title', { days: chosenFeed.storageCaution.daysHeld })}</strong>{' '}
+              {t('feedInventory.aflatoxin.short')}
+            </p>
+          )}
           {stock.length === 0 && <p className="record-note">{t('farmRecords.noStockYet')}</p>}
         </div>
       )

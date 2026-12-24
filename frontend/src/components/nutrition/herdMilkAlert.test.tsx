@@ -43,4 +43,10 @@ describe('herd milk test alert on the herd feed card', () => {
     await waitFor(() => expect(screen.getByText('herd ration card')).toBeTruthy(), { timeout: 2000 })
     expect(screen.queryByText('nutrition.flags.title')).toBeNull()
   })
+
+  it('a pooled test with no herd limit for the species (goats, a mixed herd) says so and sends the farmer to the vet - never silence', async () => {
+    groupFeeding.mockResolvedValue({ data: { status: 'herd_ration', group: { id: 'g1' }, model: 'ruminant_dm', flags: [], canAct: true, milkTestNoLimit: { cellCount: 900, date: '2026-12-20' } } })
+    render(<GroupFeedingCard groupId="g1" />)
+    await waitFor(() => expect(screen.getByText('nutrition.flags.herdMilkNoLimit.body:900/undefined')).toBeTruthy(), { timeout: 2000 })
+  })
 })

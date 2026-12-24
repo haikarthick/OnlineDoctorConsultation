@@ -132,6 +132,27 @@ export function evaluateHerdMilkTests(input: { tests: Array<{ date: string; cell
     params: { cellCount: Math.round(latest.cellCountK as number), limit, date: latest.date.slice(0, 10) } }];
 }
 
+/**
+ * Aflatoxin risk of stored feed (NUT-078, migration 152). A feed that moulds easily (the library's `aflatoxin_risk`: groundnut cake,
+ * cottonseed cake, maize, compound feed by default) still in stock and held longer than 30 days - 14 days in the damp months
+ * (June to December: the south-west monsoon, and the north-east monsoon in Tamil Nadu, Puducherry and south coastal Andhra) - gets a
+ * storage caution. Held time is the OLDEST feed's: from when stock came into an empty store, kept across top-ups (feed_inventory.held_since).
+ * One window for all of India for now; per-state months are a follow-up. Defaults pending the owner's vet.
+ */
+export const AFLATOXIN_LIMITS = { heldDays: 30, humidHeldDays: 14, humidMonths: [6, 7, 8, 9, 10, 11, 12] as readonly number[] } as const;
+
+export function aflatoxinStorageRisk(input: { risky: boolean; inStock: boolean; heldSince: string | Date | null; now?: Date }): { daysHeld: number; humid: boolean } | null {
+  if (!input.risky || !input.inStock || !input.heldSince) return null;
+  const now = input.now ?? new Date();
+  const since = new Date(input.heldSince).getTime();
+  if (Number.isNaN(since) || since > now.getTime()) return null;
+  const daysHeld = Math.floor((now.getTime() - since) / DAY);
+  // Month in India time (the farm's business day), not the server's UTC.
+  const month = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', month: 'numeric' }).format(now));
+  const humid = AFLATOXIN_LIMITS.humidMonths.includes(month);
+  return daysHeld > (humid ? AFLATOXIN_LIMITS.humidHeldDays : AFLATOXIN_LIMITS.heldDays) ? { daysHeld, humid } : null;
+}
+
 export type FlagSeverity = 'info' | 'watch' | 'act';
 
 export interface RiskFlag {

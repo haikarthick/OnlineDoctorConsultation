@@ -83,4 +83,17 @@ describe('FeedInventory', () => {
     expect(screen.getByText('Compound cattle feed')).toBeTruthy()
     expect(screen.getByText(/feedInventory.aboutKg/)).toBeTruthy()
   })
+
+  it('NUT-078: a feed that moulds easily, held long, shows the mould caution with the days and what to do; others show none', async () => {
+    api.listFeeds.mockResolvedValue({ data: { items: [
+      { ...feeds[1], id: 'g1', feedName: 'Groundnut cake', storageCaution: { daysHeld: 21, humid: true } },
+      { ...feeds[0], storageCaution: null },
+    ] } })
+    const { container } = render(<FeedInventory />)
+    await screen.findByText('Groundnut cake')
+    const notes = container.querySelectorAll('.feed-card .feed-hint[role="note"]')
+    expect(notes).toHaveLength(1)
+    expect(notes[0].textContent).toContain('feedInventory.aflatoxin.titleHumid')
+    expect(notes[0].textContent).toContain('feedInventory.aflatoxin.steps')
+  })
 })

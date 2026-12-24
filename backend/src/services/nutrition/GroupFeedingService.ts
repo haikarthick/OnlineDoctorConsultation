@@ -47,9 +47,11 @@ class GroupFeedingService {
     const m = await database.query(`SELECT nutrition_model FROM master_species WHERE code = $1`, [grp.species]);
     if (['ruminant_dm', 'equine_dm'].includes(m.rows[0]?.nutrition_model)) {
       await this.syncHerdRationFeed(groupId).catch(() => { /* an alert failure must not hide the card */ });
-      await this.syncHerdMilkTests(groupId).catch(() => { /* an alert failure must not hide the card */ });
-      // The herd's open alerts (feed against the ration, pooled milk test) are shown on the same card as a flock's.
+      const milk = await this.syncHerdMilkTests(groupId).catch(() => null /* an alert failure must not hide the card */);
+      // The herd's open alerts (feed against the ration, pooled milk test) are shown on the same card as a flock's. A pooled test with no
+      // herd limit for this species (goats, sheep, a herd left without one) is said so, never silence (domain review NUT-255).
       return { status: 'herd_ration' as const, group: this.groupInfo(grp), model: m.rows[0].nutrition_model as string,
+        milkTestNoLimit: milk && milk.latest && !(milk.limit && milk.limit > 0) ? milk.latest : null,
         flags: await this.openFlags(groupId), canAct: access.via === 'admin' || (await AnimalAccessService.checkGroup(caller, groupId, 'write')).allowed };
     }
 
@@ -190,7 +192,7 @@ class GroupFeedingService {
    * species' bulk-milk limit (master_species.milk_bulk_scc_limit_k, admin-set; empty = no herd alert). Called when a herd's milk
    * entry is saved, corrected or deleted, and each time the herd's feed card is opened. A herd no longer in use raises nothing.
    */
-  async syncHerdMilkTests(groupId: string): Promise<void> {
+  async syncHerdMilkTests(groupId: string): Promise<{ latest: { cellCount: number; date: string } | null; limit: number | null }> {
     const [g, rec] = await Promise.all([
       database.query(
         `SELECT g.is_active, ms.milk_bulk_scc_limit_k FROM animal_groups g LEFT JOIN master_species ms ON ms.code = g.species WHERE g.id = $1`, [groupId]),
@@ -200,10 +202,12 @@ class GroupFeedingService {
           ORDER BY record_date DESC, session DESC LIMIT 20`, [groupId]),
     ]);
     const row = g.rows[0];
-    const flagged = row && row.is_active !== false
-      ? evaluateHerdMilkTests({ tests: rec.rows.map((r: any) => ({ date: String(r.date), cellCountK: num(r.cells) })), bulkLimitK: num(row.milk_bulk_scc_limit_k) })
-      : [];
+    const tests: Array<{ date: string; cellCountK: number | null }> = rec.rows.map((r: any) => ({ date: String(r.date), cellCountK: num(r.cells) }));
+    const limit = num(row?.milk_bulk_scc_limit_k);
+    const flagged = row && row.is_active !== false ? evaluateHerdMilkTests({ tests, bulkLimitK: limit }) : [];
     await this.syncFlags(groupId, flagged, HERD_MILK_FLAGS);
+    const first = tests.find(x => x.cellCountK !== null && x.cellCountK > 0);
+    return { latest: first ? { cellCount: Math.round(first.cellCountK as number), date: first.date.slice(0, 10) } : null, limit };
   }
 
   private async openFlags(groupId: string) {

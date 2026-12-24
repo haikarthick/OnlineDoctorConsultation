@@ -3587,6 +3587,7 @@ button.record-due-row { cursor: pointer; }
 .record-sheet-actions .btn { flex: 1; min-height: var(--tap-min); }
 .record-note { margin: 0; padding: 10px 12px; border-radius: var(--radius-lg); background: var(--gray-100); color: var(--gray-700); font-size: 15px; }
 .record-note.is-update { background: var(--warning-light); color: #92400e; }
+.record-note.is-warning { background: var(--warning-light); color: #92400e; }
 .record-text-field { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
 
 /* ── Route guards: loader and plain-words access screens (components/routing/RouteGuards.tsx) ── */

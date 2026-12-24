@@ -893,7 +893,7 @@ class NutritionService {
       id: x.id, code: x.code, label: x.label, labelKey: x.label_key,
       labelHi: x.label_hi, labelKn: x.label_kn, labelMl: x.label_ml, labelTa: x.label_ta, labelTe: x.label_te,
       kind: x.kind, models: x.models || [], kcalPer100g: num(x.energy_kcal_per_100g), dryMatterPct: num(x.dry_matter_pct),
-      composition: x.composition || {}, source: x.source, licence: x.licence, status: x.status,
+      composition: x.composition || {}, source: x.source, licence: x.licence, status: x.status, aflatoxinRisk: x.aflatoxin_risk === true,
       isOwn: !!(x.owner_id || x.enterprise_id),
       stockPricePerKg: num(x.stock_price_per_kg) === null ? null : Math.round(Number(x.stock_price_per_kg) * 100) / 100,
     };
@@ -974,7 +974,7 @@ class NutritionService {
     const [lim, rec] = await Promise.all([
       database.query(
         // The breed's own ratio limit wins (zebu milk is richer than a Holstein's); a breed name not in the list uses the species'.
-        `SELECT ms.milk_scc_limit_k, COALESCE(mb.milk_fpr_limit, ms.milk_fpr_limit) AS milk_fpr_limit, a.last_birth_date::text AS last_birth
+        `SELECT ms.milk_scc_limit_k, COALESCE(NULLIF(mb.milk_fpr_limit, 0), ms.milk_fpr_limit) AS milk_fpr_limit, a.last_birth_date::text AS last_birth
            FROM animals a LEFT JOIN master_species ms ON ms.code = a.species
            LEFT JOIN master_breeds mb ON mb.species_id = ms.id AND lower(mb.name) = lower(a.breed) AND mb.is_active = true
           WHERE a.id = $1`, [animalId]),

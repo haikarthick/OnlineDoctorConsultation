@@ -49,6 +49,11 @@ export const GroupFeedingCard: React.FC<{ groupId: string }> = ({ groupId }) => 
     return (
       <>
         <HerdRationCard groupId={groupId} />
+        {data.milkTestNoLimit && (
+          <section className="nutri-card" aria-label={t('nutrition.flags.herdMilkNoLimit.title')}>
+            <p className="nutri-note" role="note">{t('nutrition.flags.herdMilkNoLimit.body', { cellCount: data.milkTestNoLimit.cellCount, date: data.milkTestNoLimit.date })}</p>
+          </section>
+        )}
         <FlagList flags={data.flags || []} canAct={!!data.canAct} onChanged={() => setReload(n => n + 1)} />
       </>
     )
