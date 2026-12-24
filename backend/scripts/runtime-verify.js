@@ -947,6 +947,19 @@ async function http(method, url, body, token, extra) {
           INSERT INTO system_settings (key, value, description) VALUES ('nutrition.enabled', 'true', 'enabled by runtime-verify PHASE 6e')
           ON CONFLICT (key) DO UPDATE SET value = 'true';`);
       } catch { problems.push('could not switch nutrition.enabled on in the verification database'); }
+      // NUT-140: every source the nutrition reference data names is in the licence register (docs/modules/nutrition-licence-register.md)
+      try {
+        const reg = fs.readFileSync(path.join(__dirname, '..', '..', 'docs', 'modules', 'nutrition-licence-register.md'), 'utf8');
+        const block = ((reg.split('<!-- register-prefixes:start -->')[1] || '').split('<!-- register-prefixes:end -->')[0]) || '';
+        const prefixes = block.split(/\r?\n/).map((l) => l.replace(/^-\s*/, '').trim()).filter(Boolean);
+        const srcs = psqlJson('verifydb', `SELECT DISTINCT source FROM (
+            SELECT source FROM ${SCHEMA}.nutrition_energy_factors UNION ALL SELECT source FROM ${SCHEMA}.nutrition_requirement_sets
+            UNION ALL SELECT source FROM ${SCHEMA}.nutrition_ingredients UNION ALL SELECT source FROM ${SCHEMA}.nutrition_unsafe_foods
+            UNION ALL SELECT source FROM ${SCHEMA}.nutrition_temperature_factors) x WHERE source IS NOT NULL AND source <> ''`).map((r) => r.source);
+        const missing = srcs.filter((s) => !prefixes.some((p) => s.startsWith(p)));
+        if (prefixes.length < 5 || srcs.length < 5) problems.push(`NUT-140: the licence register lists ${prefixes.length} source prefixes and the database ${srcs.length} sources; both should be filled`);
+        if (missing.length) problems.push(`NUT-140: these nutrition data sources are not in the licence register (add a register row and its prefix): ${missing.join(' | ')}`);
+      } catch (e) { problems.push(`NUT-140: could not compare the nutrition sources with the licence register: ${String(e && e.message || e).slice(0, 160)}`); }
       let seq = (Math.floor(Date.now() / 1000) % 100000000) + 7000;
       const signUp = async (role) => {
         const email = `verify.nutri.${role}.${Date.now()}.${seq}@example.com`;

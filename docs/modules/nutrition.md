@@ -47,7 +47,9 @@ room (`MedicalHistoryPanel`), and the `/nutrition` page. Compact mode = one-line
    `master_animal_classes.nutrition_model`). Unknown / admin-added species are `guidance_only`.
 5. **Reference data carries source, licence and status.** Everything starts `unvalidated`; the owner's vet flips
    rows to `vet_validated` in the admin screen. Plans stay "Suggested" until a vet reviews them. Load a licensed
-   table (FEDIAF/AAFCO/NRC/NASEM/Feedipedia/ICAR) only when the right to use it exists.
+   table (FEDIAF/AAFCO/NRC/NASEM/Feedipedia/ICAR) only when the right to use it exists. Which source allows what, and
+   what is loaded: `docs/modules/nutrition-licence-register.md` (NUT-140); a new seeded source needs a row there or
+   runtime-verify fails.
 6. **Network hospitals untouched.** Hospital-private animals go through the existing `checkAnimalAccess`
    unchanged. Vets get in only with an appointment (`FarmAccessService.consultingVetMayRead`) and every such read
    is logged to `clinical_data_access_log`.
