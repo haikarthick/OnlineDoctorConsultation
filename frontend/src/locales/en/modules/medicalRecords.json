@@ -682,7 +682,8 @@
       "notesLabel": "Notes",
       "nextStep": "You can write a corrected prescription, or call the pharmacy to talk it through.",
       "reviewLoadFailed": "We could not open the pharmacist's note just now. Check the signal and try again."
-    }
+    },
+    "single": "Prescription"
   },
   "prescriptionWriter": {
     "title": "Prescription Writer",

@@ -2864,6 +2864,40 @@ async function http(method, url, body, token, extra) {
                 problems.push(`an animal prescription sent with networkId must reach the pharmacy queue, but the row is ${JSON.stringify(row)}`);
               }
             }
+            // ── WDR-055: a network vet prescribes on the same service with the same fields, and the hospital's case and inpatient
+            // screens read it with the same days and dates every other prescription view shows ──
+            {
+              const ncow = await newCow('Verify Hd Net Cow');
+              book(bookedVet.id, 'animal_id', ncow);
+              coded('WDR-055: a network vet leaving out the label days on a cow', await rx({ animalId: ncow, networkId: net1, medications: [{ name: 'Verify Hd Net Drug', dosage: '10 ml', frequency: 'Twice daily', treatmentDays: 3 }] }, bookedVet.token), 400, 'RX_LABEL_DAYS_REQUIRED');
+              const netRx = await rx({ animalId: ncow, networkId: net1, medications: [line({ name: 'Verify Hd Net Drug', treatmentDays: 3, withdrawalMilkDays: 4, withdrawalMeatDays: 12 }), line({ name: 'Verify Hd Net Mineral', kind: 'supplement', treatmentDays: undefined, withdrawalMilkDays: undefined, withdrawalMeatDays: undefined })] }, bookedVet.token);
+              const netRxId = netRx.json?.data?.id;
+              if (!netRxId) problems.push(`WDR-055: the network vet's cow prescription: HTTP ${netRx.status} ${msgOf(netRx).slice(0, 140)}`);
+              else {
+                const nrow = rows(`SELECT network_id, review_status FROM ${S}.prescriptions WHERE id = '${netRxId}'`)[0] || {};
+                if (nrow.network_id !== net1 || nrow.review_status !== 'pending_review') problems.push(`WDR-055: the network vet's prescription must go to the network pharmacy, row ${JSON.stringify(nrow)}`);
+                const sum = await http('GET', `${apiBase}/workflow/animals/${ncow}/medical-summary`, null, bookedVet.token);
+                const p = (sum.json?.data?.recentPrescriptions || []).find(x => x.id === netRxId);
+                const w = p?.withdrawalLines || [];
+                const today = rows(`SELECT (now() AT TIME ZONE 'Asia/Kolkata')::date::text AS d`)[0]?.d;
+                const plus = (n) => rows(`SELECT ((now() AT TIME ZONE 'Asia/Kolkata')::date + ${n})::text AS d`)[0]?.d;
+                // started today, 3 days -> last dose today + 2; milk held through last dose + 4, meat through last dose + 12
+                const want = { lastDose: plus(2), milkUntil: plus(6), meatUntil: plus(14) };
+                if (sum.status !== 200 || !p) problems.push(`WDR-055: the hospital's case summary must list the network prescription: HTTP ${sum.status} ${msgOf(sum).slice(0, 120)}`);
+                else if (!(w[0]?.applies === true && w[0].treatmentDays === 3 && w[0].milkDays === 4 && w[0].meatDays === 12 && w[0].lastDose === want.lastDose && w[0].milkUntil === want.milkUntil && w[0].meatUntil === want.meatUntil)) {
+                  problems.push(`WDR-055: the case summary's medicine line must carry the same days and dates as every other view (today ${today}): expected ${JSON.stringify(want)}, got ${JSON.stringify(w[0])}`);
+                } else if (w[1]?.applies !== false) problems.push(`WDR-055: a supplement line must hold nothing back, got ${JSON.stringify(w[1])}`);
+                else if (!Array.isArray(p.medications) || p.medications.length !== 2) problems.push(`WDR-055: the summary must send the medicine lines as a list, got ${JSON.stringify(p.medications).slice(0, 120)}`);
+                // the hold banner on the same screen reads the same service
+                const wd = await http('GET', `${apiBase}/animals/${ncow}/withdrawal`, null, bookedVet.token);
+                if (wd.status !== 200 || wd.json?.data?.milkUntil !== want.milkUntil || wd.json?.data?.meatUntil !== want.meatUntil) problems.push(`WDR-055: the hold banner must say milk through ${want.milkUntil} and meat through ${want.meatUntil}: HTTP ${wd.status} ${JSON.stringify(wd.json?.data || {}).slice(0, 160)}`);
+                // nobody else reads it: an unbooked vet and a stranger are refused in words
+                for (const [who, tok] of [['unbooked vet', unbookedVet.token], ['stranger', stranger.token]]) {
+                  const r = await http('GET', `${apiBase}/workflow/animals/${ncow}/medical-summary`, null, tok);
+                  if (r.status < 400 || !plain(r) || JSON.stringify(r.json || {}).includes('Verify Hd Net Drug')) problems.push(`WDR-055: ${who} reading the network cow's case summary must be refused in words (HTTP ${r.status}: ${msgOf(r).slice(0, 100)})`);
+                }
+              }
+            }
             const queueOf = async (pharmacy, tok, path = 'pending-prescriptions') => http('GET', `${apiBase}/pharmacies/${pharmacy}/${path}`, null, tok);
             const find = (r, id) => (Array.isArray(r.json) ? r.json : []).find(x => x.id === id);
             const herdRow = (r) => {

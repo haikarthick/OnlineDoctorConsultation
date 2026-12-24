@@ -4073,6 +4073,13 @@ button.record-due-row { cursor: pointer; }
 :where(.trace-meta) { font-size: 14px; color: var(--gray-600, #4b5563); }
 
 .wd-rxline { color: var(--text-secondary, #6b7280); font-size: 0.85rem; margin-top: 2px; }
+/* WDR-055: recent prescriptions on a hospital's case and inpatient screens (RxSummaryList) */
+:where(.rx-summary) { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+:where(.rx-summary) .rx-summary-item { padding: 8px 10px; border: 1px solid var(--gray-200, #e5e7eb); border-radius: 8px; background: #fff; }
+:where(.rx-summary) .rx-summary-title { font-weight: 600; }
+:where(.rx-summary) .rx-summary-line { font-size: 0.9rem; margin-top: 2px; }
+:where(.rx-summary) .rx-summary-meta { color: var(--text-secondary, #6b7280); font-size: 0.8rem; margin-top: 4px; }
+:where(.rx-summary) .rx-summary-title, :where(.rx-summary) .rx-summary-line, :where(.rx-summary) .rx-summary-meta { overflow-wrap: anywhere; min-width: 0; }
 /* WDR-081: long medicine, farm and herd names (and long Tamil / Malayalam / Kannada words) wrap instead of overflowing a 360px phone */
 .wd-banner, .wd-banner p, .wd-hint, .wd-next, .wd-rxline, .wd-list li, .wd-row strong, .wd-admin p { overflow-wrap: anywhere; min-width: 0; }
 

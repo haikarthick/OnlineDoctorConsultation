@@ -4,6 +4,7 @@ import database from '../utils/database';
 import logger from '../utils/logger';
 import { CodedError } from '../utils/errors';
 import { visibleUserSql } from './accountVisibility';
+import { lineWithdrawal } from './withdrawal/withdrawalMath';
 import { hospitalPatientSql, hospitalIdsOfPerson, assertHospitalSubject, notifyOwnerOfClinicVisit } from './hospitalPatients';
 
 const WORKFLOW_STAGES = ['triage', 'examination', 'treatment', 'observation', 'discharge'] as const;
@@ -101,7 +102,9 @@ class StaffWorkflowService {
         WHERE mr.animal_id = $1 ORDER BY mr.created_at DESC LIMIT 10
       `, [animalId]),
       database.query(`
-        SELECT p.id, p.instructions, p.medications, p.created_at, p.valid_until,
+        SELECT p.id, p.instructions, p.medications, p.created_at, p.valid_until, p.is_active, p.diagnosis, p.network_id,
+          COALESCE(p.course_start_on, ((p.created_at AT TIME ZONE 'UTC') AT TIME ZONE app_timezone())::date)::text AS course_start,
+          p.last_dose_on::text AS last_dose_on,
           u.first_name AS vet_first_name, u.last_name AS vet_last_name
         FROM prescriptions p
         LEFT JOIN users u ON u.id = p.veterinarian_id
@@ -119,7 +122,13 @@ class StaffWorkflowService {
     return {
       animal: animal.rows[0] || null,
       recentRecords: records.rows,
-      recentPrescriptions: prescriptions.rows,
+      // WDR-055: a network hospital reads a prescription the way every other screen does - each line with the days and the
+      // dates it holds milk / eggs and meat back, worked out once by the withdrawal service's own sum (withdrawalMath)
+      recentPrescriptions: prescriptions.rows.map((p: any) => {
+        const meds = typeof p.medications === 'string' ? (() => { try { return JSON.parse(p.medications); } catch { return []; } })() : p.medications;
+        const lines = Array.isArray(meds) ? meds : [];
+        return { ...p, medications: lines, withdrawalLines: lines.map((l: any) => lineWithdrawal(l, String(p.course_start).slice(0, 10), p.last_dose_on ? String(p.last_dose_on).slice(0, 10) : null)) };
+      }),
       recentVaccinations: vaccinations.rows,
       allergies: allergies.rows,
     };

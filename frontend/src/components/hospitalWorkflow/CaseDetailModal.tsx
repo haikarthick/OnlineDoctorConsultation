@@ -2,6 +2,8 @@ import type { Dispatch, SetStateAction } from 'react'
 import type { TFunction } from 'i18next'
 import { STAGES, STAGE_ICONS } from './hospitalWorkflowShared'
 import { RowActions } from '../mobile/RowActions'
+import RxSummaryList from '../prescription/RxSummaryList'
+import WithdrawalBanner from '../treatments/WithdrawalBanner'
 
 interface CaseDetailModalProps {
   selectedCase: any
@@ -71,6 +73,8 @@ export default function CaseDetailModal({ selectedCase, setSelectedCase, caseMed
           <div className="si-3d341eca">
             <div className="si-db20e0d4">📋 {t('hospitalWorkflow.medicalHistory')} - {caseMedicalSummary.animal?.name}</div>
             <div className="si-933bc6a9">
+              {/* WDR-055: milk / eggs or meat held back right now - the same banner the farm and the vet see */}
+              {caseMedicalSummary.animal?.id && <WithdrawalBanner animalId={caseMedicalSummary.animal.id} />}
               {/* Allergies */}
               {caseMedicalSummary.allergies?.length > 0 && (
                 <div className="si-170de209">
@@ -99,11 +103,7 @@ export default function CaseDetailModal({ selectedCase, setSelectedCase, caseMed
               {caseMedicalSummary.recentPrescriptions?.length > 0 && (
                 <div className="si-170de209">
                   <div className="si-47ae2048">💊 {t('hospitalWorkflow.recentPrescriptions')}</div>
-                  {caseMedicalSummary.recentPrescriptions.slice(0, 3).map((p: any) => (
-                    <div key={p.id} className="si-05aae049">
-                      {p.diagnosis || 'Prescription'} - Dr. {p.vet_first_name} {p.vet_last_name} <span className="si-385f4f50">{formatDateTime(p.created_at)}</span>
-                    </div>
-                  ))}
+                  <RxSummaryList items={caseMedicalSummary.recentPrescriptions} limit={3} formatDateTime={formatDateTime} />
                 </div>
               )}
               {/* Vaccinations */}
