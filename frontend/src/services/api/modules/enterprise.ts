@@ -240,6 +240,12 @@ export const enterpriseApi = {
     return response.data
   },
 
+  /** NUT-260: "I checked the oldest bags: dry, no mould" - rests the stored-feed mould caution for a while. */
+  async markFeedMouldChecked(id: string) {
+    const response = await sharedClient.post(`/feed/${id}/mould-checked`, {})
+    return response.data
+  },
+
   /** The shared feed library a stock item can say it is (rations then use its price and composition). */
   async feedLibrary(enterpriseId: string) {
     const response = await sharedClient.get(`/enterprises/${enterpriseId}/feed/library`)

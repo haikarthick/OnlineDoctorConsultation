@@ -62,6 +62,9 @@ const MANAGED_KEYS = new Set([
   'farm.device.intake.enabled',
   'farm.device.quiet_days',
   'farm.device.max_per_minute',
+  'farm.feed.mould_days',
+  'farm.feed.mould_damp_days',
+  'farm.feed.mould_check_pause_days',
 ])
 
 const SystemSettings: React.FC<SystemSettingsProps> = ({ onNavigate }) => {

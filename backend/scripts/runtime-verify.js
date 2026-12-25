@@ -4237,6 +4237,59 @@ async function http(method, url, body, token, extra) {
             refusal('[12 mould] a farmer changing the feed library', await http('PUT', `${apiBase}/nutrition/admin/foods/${gnut.id}`, { aflatoxinRisk: true }, tom.token));
             await http('PUT', `${apiBase}/nutrition/admin/foods/${gnut.id}`, { aflatoxinRisk: true }, admin.token);
             refusal('[12 mould] a stranger reading the farm\'s feed stock', await http('GET', feedPath, null, stranger.token));
+
+            // NUT-260: "I checked the oldest bags: dry, no mould" rests the caution, then it asks again
+            const chk = await http('POST', `${apiBase}/feed/${gId}/mould-checked`, {}, tom.token);
+            const gChk = (await stockNow()).find(f => f.id === gId);
+            if (chk.status >= 300 || !gChk?.storageCaution?.checkedAt || !gChk?.storageCaution?.checkAgainOn)
+              problems.push(`[12 mould check] the farmer's "dry, no mould" must save and rest the caution with the date to ask again: HTTP ${chk.status}, after ${JSON.stringify(gChk?.storageCaution)}`);
+            const noNeed = await http('POST', `${apiBase}/feed/${sId}/mould-checked`, {}, tom.token);
+            if (noNeed.status !== 400 || !plain(noNeed) || (noNeed.json?.error?.code || noNeed.json?.code) !== 'FM_FEED_NO_MOULD_CHECK')
+              problems.push(`[12 mould check] checking straw (no caution) must be refused in words with FM_FEED_NO_MOULD_CHECK: HTTP ${noNeed.status} ${msgOf(noNeed).slice(0, 100)}`);
+            refusal('[12 mould check] a stranger checking the farm\'s feed', await http('POST', `${apiBase}/feed/${gId}/mould-checked`, {}, stranger.token));
+            psql('verifydb', `UPDATE ${S}.feed_inventory SET mould_checked_at = NOW() - INTERVAL '10 days' WHERE id = '${gId}';`);
+            const gOld = (await stockNow()).find(f => f.id === gId);
+            if (!gOld?.storageCaution || gOld.storageCaution.checkedAt) problems.push(`[12 mould check] a check 10 days ago (rest 7) must no longer rest the caution: ${JSON.stringify(gOld?.storageCaution)}`);
+            // the admin's rest: 14 days rests that 10-day-old check again (damp days 14 here); out of range is refused in words
+            const rest = await http('PUT', `${apiBase}/admin/settings`, { key: 'farm.feed.mould_check_pause_days', value: '14' }, admin.token);
+            const gRest = (await stockNow()).find(f => f.id === gId);
+            if (rest.status >= 300 || !gRest?.storageCaution?.checkedAt) problems.push(`[12 mould rules] the admin's 14-day rest must rest a 10-day-old check: HTTP ${rest.status}, after ${JSON.stringify(gRest?.storageCaution)}`);
+            const restBad = await http('PUT', `${apiBase}/admin/settings`, { key: 'farm.feed.mould_check_pause_days', value: '30' }, admin.token);
+            if (restBad.status !== 400 || !plain(restBad)) problems.push(`[12 mould rules] a rest of 30 days (over 14) must be refused in words: HTTP ${restBad.status} ${msgOf(restBad).slice(0, 100)}`);
+            await http('PUT', `${apiBase}/admin/settings`, { key: 'farm.feed.mould_check_pause_days', value: '7' }, admin.token);
+            // the admin's dry-month days: 50 days lifts the caution on 40-day-old feed (outside the damp months)
+            psql('verifydb', `UPDATE ${S}.feed_inventory SET mould_checked_at = NULL WHERE id = '${gId}';`);
+            const istMonth = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', month: 'numeric' }).format(new Date()));
+            const farmState = rows(`SELECT e.state_code AS sc FROM ${S}.enterprises e WHERE e.id = '${ent}'`)[0]?.sc;
+            psql('verifydb', `UPDATE ${S}.enterprises SET state_code = 32 WHERE id = '${ent}';`);
+            const keralaWas = rows(`SELECT damp_months AS m FROM ${S}.master_states WHERE code = 32`)[0]?.m;
+            const kAll = rows(`SELECT damp_months AS m FROM ${S}.master_states WHERE code IN (32, 33, 19) ORDER BY code`).map(r => (r.m || []).length);
+            if (JSON.stringify(kAll) !== JSON.stringify([9, 12, 8])) problems.push(`[12 damp months] defaults must be West Bengal Apr-Dec (9), Kerala all year (12), Tamil Nadu Jun-Jan (8): got ${JSON.stringify(kAll)}`);
+            // NUT-259: damp months by state - Kerala damp this month makes 20-day-old stock a damp-month caution; not damp, none
+            psql('verifydb', `UPDATE ${S}.feed_inventory SET held_since = NOW() - INTERVAL '20 days', created_at = NOW() - INTERVAL '20 days' WHERE id = '${gId}';`);
+            const setK = await http('PUT', `${apiBase}/admin/master-data/places/states/32`, { dampMonths: [istMonth] }, admin.token);
+            const gK = (await stockNow()).find(f => f.id === gId);
+            if (setK.status >= 300 || !gK?.storageCaution?.humid) problems.push(`[12 damp months] Kerala damp this month must make 20-day-old groundnut cake a damp-month caution: HTTP ${setK.status}, after ${JSON.stringify(gK?.storageCaution)}`);
+            await http('PUT', `${apiBase}/admin/master-data/places/states/32`, { dampMonths: [(istMonth % 12) + 1] }, admin.token);
+            const gK2 = (await stockNow()).find(f => f.id === gId);
+            if (gK2?.storageCaution) problems.push(`[12 damp months] Kerala not damp this month: 20-day-old stock is under the dry-month 30 days and must show no caution: ${JSON.stringify(gK2?.storageCaution)}`);
+            const kStates = (await http('GET', `${apiBase}/admin/master-data/places/states`, null, admin.token)).json?.data || [];
+            if (!kStates.some(x => x.code === 32 && Array.isArray(x.dampMonths) && x.dampMonths.length === 1)) problems.push('[12 damp months] the admin state list must carry each state\'s damp months');
+            const badMonth = await http('PUT', `${apiBase}/admin/master-data/places/states/32`, { dampMonths: [13] }, admin.token);
+            if (badMonth.status !== 400 || !plain(badMonth)) problems.push(`[12 damp months] month 13 must be refused in words: HTTP ${badMonth.status} ${msgOf(badMonth).slice(0, 100)}`);
+            const aDistrict = rows(`SELECT code FROM ${S}.master_districts WHERE state_code = 32 LIMIT 1`)[0]?.code;
+            if (aDistrict) {
+              const dRes = await http('PUT', `${apiBase}/admin/master-data/places/districts/${aDistrict}`, { dampMonths: [4] }, admin.token);
+              if (dRes.status !== 400 || !plain(dRes)) problems.push(`[12 damp months] a district damp month must be refused in words (set per state): HTTP ${dRes.status} ${msgOf(dRes).slice(0, 100)}`);
+            }
+            refusal('[12 damp months] a farmer changing a state\'s damp months', await http('PUT', `${apiBase}/admin/master-data/places/states/32`, { dampMonths: [1] }, tom.token));
+            // an admin's month survives the boot-time default (only NULL is filled)
+            await http('PUT', `${apiBase}/admin/master-data/places/states/32`, { dampMonths: [] }, admin.token);
+            psql('verifydb', `UPDATE ${S}.master_states SET damp_months = ARRAY[1,2,3,4,5,6,7,8,9,10,11,12]::smallint[] WHERE damp_months IS NULL AND code IN (32, 31, 35, 30, 12, 18, 14, 17, 15, 13, 11, 16);`);
+            const kBoot = rows(`SELECT damp_months AS m FROM ${S}.master_states WHERE code = 32`)[0]?.m;
+            if (!Array.isArray(kBoot) || kBoot.length !== 0) problems.push(`[12 damp months] the admin's "no damp months" for Kerala must survive the boot-time default: ${JSON.stringify(kBoot)}`);
+            psql('verifydb', `UPDATE ${S}.master_states SET damp_months = ${Array.isArray(keralaWas) ? `ARRAY[${keralaWas.map(Number).join(',')}]::smallint[]` : 'NULL'} WHERE code = 32;`);
+            psql('verifydb', `UPDATE ${S}.enterprises SET state_code = ${farmState === null || farmState === undefined ? 'NULL' : Number(farmState)} WHERE id = '${ent}';`);
           }
         }
       }

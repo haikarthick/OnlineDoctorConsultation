@@ -13,6 +13,11 @@ export const FARM_RULES = {
   'farm.device.quiet_days': { fallback: 1, min: 1, max: 30 },
   'farm.device.max_per_minute': { fallback: 30, min: 1, max: 600 },
   'farm.device.alert_repeat_hours': { fallback: 24, min: 1, max: 168 },
+  // Stored-feed mould caution (migration 154): never longer than the published worst case, never so short it nags daily.
+  // (the rule itself also keeps the damp days within the dry days, and a rest within the damp days in the damp months)
+  'farm.feed.mould_days': { fallback: 30, min: 7, max: 60 },
+  'farm.feed.mould_damp_days': { fallback: 14, min: 3, max: 60 },
+  'farm.feed.mould_check_pause_days': { fallback: 7, min: 1, max: 14 },
 } as const;
 export type FarmRuleKey = keyof typeof FARM_RULES;
 export const FARM_SWITCHES = ['farm.device.intake.enabled'] as const;
@@ -24,9 +29,9 @@ export function invalidateFarmRules(): void { cache = null; }
 
 async function load(): Promise<Record<string, string>> {
   if (cache && Date.now() - cache.at < CACHE_MS) return cache.values;
-  const r = await database.query(`SELECT key, value FROM system_settings WHERE key LIKE 'farm.price.%' OR key LIKE 'farm.device.%'`, []);
+  const r = await database.query(`SELECT key, value FROM system_settings WHERE key LIKE 'farm.price.%' OR key LIKE 'farm.device.%' OR key LIKE 'farm.feed.%'`, []);
   const values: Record<string, string> = {};
-  for (const row of r.rows) values[row.key] = String(row.value ?? '');
+  for (const row of r?.rows || []) values[row.key] = String(row.value ?? '');
   cache = { at: Date.now(), values };
   return values;
 }

@@ -149,6 +149,8 @@ router.get('/enterprises/:enterpriseId/feed', authMiddleware, asyncHandler((req:
 router.post('/enterprises/:enterpriseId/feed', authMiddleware, requireFarm(), validateBody(createFeedSchema), asyncHandler((req: Request, res: Response) => Tier2Controller.createFeed(req, res)));
 router.put('/feed/:id', authMiddleware, validateBody(updateFeedSchema), asyncHandler((req: Request, res: Response) => Tier2Controller.updateFeed(req, res)));
 router.post('/feed/:id/restock', authMiddleware, validateBody(restockFeedSchema), asyncHandler((req: Request, res: Response) => Tier2Controller.restockFeed(req, res)));
+// NUT-260: "Checked - looks dry" on a stored-feed mould caution (the item's own farm decides access, never the body).
+router.post('/feed/:id/mould-checked', authMiddleware, asyncHandler((req: Request, res: Response) => Tier2Controller.markFeedMouldChecked(req, res)));
 router.delete('/feed/:id', authMiddleware, asyncHandler((req: Request, res: Response) => Tier2Controller.deleteFeed(req, res)));
 // Feed given is recorded only in Daily records (migration 063, owner rule: one place). Kept so an old screen gets words, not an error code.
 router.get('/enterprises/:enterpriseId/feed/library', authMiddleware, asyncHandler((req: Request, res: Response) => Tier2Controller.feedLibrary(req, res)));

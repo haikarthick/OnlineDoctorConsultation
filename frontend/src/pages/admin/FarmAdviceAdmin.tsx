@@ -19,13 +19,20 @@ const LANGS: Lang[] = ['en', 'hi', 'kn', 'ml', 'ta', 'te']
 const LANG_NAME: Record<Lang, string> = { en: 'English', hi: 'हिन्दी', kn: 'ಕನ್ನಡ', ml: 'മലയാളം', ta: 'தமிழ்', te: 'తెలుగు' }
 
 /** The farm-data rules (migration 090): what each means, and its allowed range (the server checks the same range). */
-const RULES: Array<{ key: string; kind: 'number' | 'onoff'; min?: number; max?: number }> = [
+// Rules added after 2026-12-10 carry their own English words (admin screens are English-only, docs/modules/admin-language.md).
+const RULES: Array<{ key: string; kind: 'number' | 'onoff'; min?: number; max?: number; title?: string; what?: string }> = [
   { key: 'farm.price.min_owners', kind: 'number', min: 3, max: 50 },
   { key: 'farm.price.days', kind: 'number', min: 7, max: 365 },
   { key: 'farm.device.intake.enabled', kind: 'onoff' },
   { key: 'farm.device.quiet_days', kind: 'number', min: 1, max: 30 },
   { key: 'farm.device.max_per_minute', kind: 'number', min: 1, max: 600 },
   { key: 'farm.device.alert_repeat_hours', kind: 'number', min: 1, max: 168 },
+  { key: 'farm.feed.mould_days', kind: 'number', min: 7, max: 60, title: 'Stored feed mould caution: days in store (dry months)',
+    what: 'A feed that grows aflatoxin mould easily (groundnut cake, cottonseed cake, maize, compound feed - the "Can carry aflatoxin" tick on each food) shows a caution on Feed stock and on the feed entry once its oldest stock has been in store longer than this.' },
+  { key: 'farm.feed.mould_damp_days', kind: 'number', min: 3, max: 60, title: 'Stored feed mould caution: days in store (damp months)',
+    what: 'The same, in the damp months of the farm\'s state (set below). Never more than the dry-month days: a larger number is read as the dry-month days.' },
+  { key: 'farm.feed.mould_check_pause_days', kind: 'number', min: 1, max: 14, title: 'Stored feed mould caution: rest after "dry, no mould"',
+    what: 'After the farmer taps "I checked the oldest bags: dry, no mould", the caution rests for this many days and then asks again (in the damp months never longer than the damp-month days). A look cannot clear the poison, so the feed entry keeps its one-line reminder meanwhile.' },
 ]
 const ruleId = (key: string) => key.replace(/^farm\./, '').replace(/\./g, '_')
 
@@ -53,6 +60,83 @@ const LangBoxes: React.FC<{ value: Texts; onChange: (v: Texts) => void; label: s
       </div>
       <p className="fd-hint">{t('farmAdvice.langHint')}</p>
     </fieldset>
+  )
+}
+
+// ══════════ Damp months per state (stored-feed mould caution, migration 154) - English only ══════════
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+const DEFAULT_DAMP = [6, 7, 8, 9, 10, 11, 12]
+const sameMonths = (a: number[], b: number[]) => a.length === b.length && a.every((m, i) => m === b[i])
+const monthsText = (ms: number[]) => ms.length === 12 ? 'all year' : ms.length === 0 ? 'no damp months' : ms.map(m => MONTHS[m - 1].slice(0, 3)).join(', ')
+
+const DampMonths: React.FC = () => {
+  const [states, setStates] = useState<StatePlace[]>([])
+  const [loadError, setLoadError] = useState('')
+  const [stateCode, setStateCode] = useState('')
+  const [months, setMonths] = useState<number[]>([])
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null)
+  const load = useCallback(() => {
+    apiService.adminListStates().then(list => { setStates(list); setLoadError('') })
+      .catch(err => setLoadError(userMessage(err, 'farmAdvice.loadFailed')))
+  }, [])
+  useEffect(() => { load() }, [load])
+  const monthsOf = (s: StatePlace) => (Array.isArray(s.dampMonths) ? [...s.dampMonths].sort((a, b) => a - b) : DEFAULT_DAMP)
+  const different = useMemo(() => states.filter(s => !sameMonths(monthsOf(s), DEFAULT_DAMP)), [states])
+  const pick = (code: string) => {
+    setStateCode(code); setMsg(null)
+    const st = states.find(s => String(s.code) === code)
+    setMonths(st ? monthsOf(st) : [])
+  }
+  const toggle = (m: number) => setMonths(ms => (ms.includes(m) ? ms.filter(x => x !== m) : [...ms, m].sort((a, b) => a - b)))
+  const save = async () => {
+    if (!stateCode) { setMsg({ text: 'Choose a state first.', ok: false }); return }
+    setBusy(true); setMsg(null)
+    try {
+      await apiService.adminUpdatePlace('states', Number(stateCode), { dampMonths: months })
+      setMsg({ text: `Saved. Farms in this state now count ${monthsText(months)} as damp for stored feed.`, ok: true })
+      load()
+    } catch (err) {
+      setMsg({ text: userMessage(err, 'common.failedToSave'), ok: false })
+    } finally { setBusy(false) }
+  }
+  return (
+    <div className="fd-note fd-note--quiet">
+      <h4>Stored feed mould caution: damp months, by state</h4>
+      <p>In the damp months a mould-prone feed is cautioned sooner. A state not listed below uses June to December. Defaults (for the
+        vet to confirm): all year for Kerala, Goa, the islands and the north-east; June to January for Tamil Nadu and Puducherry;
+        April to December for West Bengal and Odisha.</p>
+      {loadError ? <p className="alert alert-error" role="alert">{loadError}</p> : (
+        <>
+          <ul className="fd-hint">
+            {different.length === 0 ? <li>Every state uses June to December.</li>
+              : different.map(s => <li key={s.code}>{s.name}: {monthsText(monthsOf(s))}</li>)}
+          </ul>
+          <div className="fd-row">
+            <label htmlFor="damp-state">State</label>
+            <select id="damp-state" value={stateCode} onChange={e => pick(e.target.value)}>
+              <option value="">Choose a state</option>
+              {states.map(s => <option key={s.code} value={String(s.code)}>{s.name}</option>)}
+            </select>
+          </div>
+          {stateCode && (
+            <fieldset className="form-group">
+              <legend>Damp months</legend>
+              <div className="fd-row">
+                {MONTHS.map((m, i) => (
+                  <label key={m}><input type="checkbox" checked={months.includes(i + 1)} onChange={() => toggle(i + 1)} /> {m.slice(0, 3)}</label>
+                ))}
+              </div>
+              <div className="fd-row">
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setMonths(DEFAULT_DAMP)}>June to December</button>
+                <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={save}>{busy ? 'Saving...' : 'Save'}</button>
+              </div>
+            </fieldset>
+          )}
+        </>
+      )}
+      {msg && <p className={msg.ok ? 'fd-hint' : 'alert alert-error'} role="status">{msg.text}</p>}
+    </div>
   )
 }
 
@@ -97,8 +181,8 @@ const RulesTab: React.FC = () => {
         const current = values[r.key] ?? ''
         return (
           <div key={r.key} className="fd-note fd-note--quiet">
-            <h4>{t(`farmAdvice.rules.${id}.title`)}</h4>
-            <p>{t(`farmAdvice.rules.${id}.what`)}</p>
+            <h4>{r.title ?? t(`farmAdvice.rules.${id}.title`)}</h4>
+            <p>{r.what ?? t(`farmAdvice.rules.${id}.what`)}</p>
             {r.kind === 'onoff' ? (
               <div className="fd-row">
                 <span>{t(current === 'true' ? 'farmAdvice.rules.isOn' : 'farmAdvice.rules.isOff')}</span>
@@ -119,6 +203,7 @@ const RulesTab: React.FC = () => {
           </div>
         )
       })}
+      <DampMonths />
       <div className="fd-note">
         <h4>{t('farmAdvice.rules.placesTitle')}</h4>
         <p>{t('farmAdvice.rules.placesWhat')}</p>

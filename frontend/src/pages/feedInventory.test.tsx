@@ -15,7 +15,7 @@ const del = vi.fn()
 const api = {
   listEnterprises: vi.fn(), listFeeds: vi.fn(), getFeedAnalytics: vi.fn(),
   restockFeed: (...a: unknown[]) => restock(...a), deleteFeed: (...a: unknown[]) => del(...a),
-  createFeed: vi.fn(), updateFeed: vi.fn(), feedLibrary: vi.fn(),
+  createFeed: vi.fn(), updateFeed: vi.fn(), feedLibrary: vi.fn(), markFeedMouldChecked: vi.fn(),
 }
 vi.mock('../services/api', () => ({ default: new Proxy({}, { get: (_t, k: string) => (api as any)[k] }) }))
 
@@ -95,5 +95,31 @@ describe('FeedInventory', () => {
     expect(notes).toHaveLength(1)
     expect(notes[0].textContent).toContain('feedInventory.aflatoxin.titleHumid')
     expect(notes[0].textContent).toContain('feedInventory.aflatoxin.steps')
+  })
+
+  it('NUT-260: "dry, no mould" saves the check, and a checked feed shows when the app will ask again, not the warning', async () => {
+    api.listFeeds.mockResolvedValueOnce({ data: { items: [{ ...feeds[1], id: 'g1', feedName: 'Groundnut cake', storageCaution: { daysHeld: 40, humid: false } }] } })
+      .mockResolvedValue({ data: { items: [{ ...feeds[1], id: 'g1', feedName: 'Groundnut cake',
+        storageCaution: { daysHeld: 40, humid: false, checkedAt: '2026-12-20T05:00:00Z', checkAgainOn: '2027-01-03T05:00:00Z' } }] } })
+    api.markFeedMouldChecked.mockResolvedValue({ data: {} })
+    const { container } = render(<FeedInventory />)
+    await screen.findByText('Groundnut cake')
+    fireEvent.click(screen.getByRole('button', { name: 'feedInventory.aflatoxin.looksDry' }))
+    await waitFor(() => expect(api.markFeedMouldChecked).toHaveBeenCalledWith('g1'))
+    await screen.findByText('feedInventory.aflatoxin.checkedSaved')
+    await waitFor(() => expect(container.querySelector('.feed-hint.is-warning[role="note"]')).toBeNull())
+    expect(container.querySelector('.feed-card .feed-hint[role="note"]')?.textContent).toContain('feedInventory.aflatoxin.checked')
+    expect(screen.queryByRole('button', { name: 'feedInventory.aflatoxin.looksDry' })).toBeNull()
+  })
+
+  it('NUT-260: a check that fails says so in words on that card and keeps the warning', async () => {
+    api.listFeeds.mockResolvedValue({ data: { items: [{ ...feeds[1], id: 'g1', feedName: 'Groundnut cake', storageCaution: { daysHeld: 40, humid: false } }] } })
+    api.markFeedMouldChecked.mockRejectedValue(new Error('Request failed with status code 500'))
+    const { container } = render(<FeedInventory />)
+    await screen.findByText('Groundnut cake')
+    fireEvent.click(screen.getByRole('button', { name: 'feedInventory.aflatoxin.looksDry' }))
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).not.toContain('500')
+    expect(container.querySelector('.feed-hint.is-warning[role="note"]')).not.toBeNull()
   })
 })

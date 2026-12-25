@@ -11,7 +11,7 @@ export interface Place {
   code: number; name: string; labelHi: string | null; labelKn: string | null; labelMl: string | null
   labelTa: string | null; labelTe: string | null; isActive: boolean
 }
-export interface StatePlace extends Place { isUnionTerritory: boolean }
+export interface StatePlace extends Place { isUnionTerritory: boolean; dampMonths?: number[] | null }
 export interface DistrictPlace extends Place { stateCode: number }
 
 export interface NearPrice { ingredientId: string; pricePerKg: number; owners: number; fromMonth: string; toMonth: string }
@@ -89,7 +89,7 @@ export const farmDataApi = {
   async adminAddDistrict(data: { code: number; stateCode: number; name: string } & Record<string, string | number | null>) {
     return (await sharedClient.post('/admin/master-data/places/districts', data)).data
   },
-  async adminUpdatePlace(kind: 'states' | 'districts', code: number, data: Record<string, string | null>) {
+  async adminUpdatePlace(kind: 'states' | 'districts', code: number, data: Record<string, string | number[] | null>) {
     return (await sharedClient.put(`/admin/master-data/places/${kind}/${code}`, data)).data
   },
   async adminSetPlaceActive(kind: 'states' | 'districts', code: number, active: boolean) {

@@ -139,9 +139,19 @@ export function evaluateHerdMilkTests(input: { tests: Array<{ date: string; cell
  * storage caution. Held time is the OLDEST feed's: from when stock came into an empty store, kept across top-ups (feed_inventory.held_since).
  * One window for all of India for now; per-state months are a follow-up. Defaults pending the owner's vet.
  */
-export const AFLATOXIN_LIMITS = { heldDays: 30, humidHeldDays: 14, humidMonths: [6, 7, 8, 9, 10, 11, 12] as readonly number[] } as const;
+/** Defaults; the admin edits them in Admin > Farm advice & rules (farm.feed.* in FarmRules.ts) and per state (damp month). */
+export const AFLATOXIN_LIMITS = { heldDays: 30, humidHeldDays: 14, humidMonths: [6, 7, 8, 9, 10, 11, 12] as readonly number[], checkPauseDays: 7 } as const;
 
-export function aflatoxinStorageRisk(input: { risky: boolean; inStock: boolean; heldSince: string | Date | null; now?: Date }): { daysHeld: number; humid: boolean } | null {
+export interface AflatoxinStorageInput {
+  risky: boolean; inStock: boolean; heldSince: string | Date | null; now?: Date;
+  heldDays?: number; humidHeldDays?: number;
+  /** The damp months in the farm's state (master_states.damp_months, any of 1-12); missing = June to December. */
+  humidMonths?: readonly number[] | null;
+  /** The farmer's last "dry, no mould", which rests the caution for checkPauseDays (never more than the damp days when damp). */
+  checkedAt?: string | Date | null; checkPauseDays?: number;
+}
+
+export function aflatoxinStorageRisk(input: AflatoxinStorageInput): { daysHeld: number; humid: boolean; checkedAt?: string; checkAgainOn?: string } | null {
   if (!input.risky || !input.inStock || !input.heldSince) return null;
   const now = input.now ?? new Date();
   const since = new Date(input.heldSince).getTime();
@@ -149,8 +159,22 @@ export function aflatoxinStorageRisk(input: { risky: boolean; inStock: boolean; 
   const daysHeld = Math.floor((now.getTime() - since) / DAY);
   // Month in India time (the farm's business day), not the server's UTC.
   const month = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', month: 'numeric' }).format(now));
-  const humid = AFLATOXIN_LIMITS.humidMonths.includes(month);
-  return daysHeld > (humid ? AFLATOXIN_LIMITS.humidHeldDays : AFLATOXIN_LIMITS.heldDays) ? { daysHeld, humid } : null;
+  const months = Array.isArray(input.humidMonths) ? input.humidMonths.map(Number) : AFLATOXIN_LIMITS.humidMonths;
+  const humid = months.includes(month);
+  const heldDays = input.heldDays ?? AFLATOXIN_LIMITS.heldDays;
+  const humidDays = Math.min(input.humidHeldDays ?? AFLATOXIN_LIMITS.humidHeldDays, heldDays);
+  const limit = humid ? humidDays : heldDays;
+  if (daysHeld <= limit) return null;
+  // A "looks dry" check of these bags (made after they came in) rests the caution, then it asks again.
+  if (input.checkedAt) {
+    const checked = new Date(input.checkedAt).getTime();
+    const pauseDays = input.checkPauseDays ?? AFLATOXIN_LIMITS.checkPauseDays;
+    const pause = (humid ? Math.min(pauseDays, humidDays) : pauseDays) * DAY;
+    if (!Number.isNaN(checked) && checked >= since && checked <= now.getTime() && now.getTime() - checked < pause) {
+      return { daysHeld, humid, checkedAt: new Date(checked).toISOString(), checkAgainOn: new Date(checked + pause).toISOString() };
+    }
+  }
+  return { daysHeld, humid };
 }
 
 export type FlagSeverity = 'info' | 'watch' | 'act';

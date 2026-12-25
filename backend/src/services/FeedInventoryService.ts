@@ -1,6 +1,21 @@
 import database from '../utils/database';
 import { CodedError, NotFoundError, ValidationError } from '../utils/errors';
 import { aflatoxinStorageRisk } from './nutrition/engine/rules';
+import { farmRule } from './farm/FarmRules';
+
+/** The admin's mould-caution rules (farm.feed.*), read once per request. */
+export interface MouldRules { heldDays: number; humidHeldDays: number; checkPauseDays: number }
+async function mouldRules(): Promise<MouldRules | undefined> {
+  try {
+    const [heldDays, humidHeldDays, checkPauseDays] = await Promise.all([
+      farmRule('farm.feed.mould_days'), farmRule('farm.feed.mould_damp_days'), farmRule('farm.feed.mould_check_pause_days')]);
+    return { heldDays, humidHeldDays, checkPauseDays };
+  } catch {
+    return undefined; // the rule's own defaults: a settings hiccup must never hide the farm's stock
+  }
+}
+// The farm's state decides its damp months (master_states.damp_months, migration 154).
+const FARM_STATE_JOIN = `LEFT JOIN enterprises fe ON fe.id = fi.enterprise_id LEFT JOIN master_states fst ON fst.code = fe.state_code`;
 
 /**
  * Feed Inventory = what feed the farm has in store and what it costs (migration 063). It is NOT where feed given is
@@ -105,12 +120,13 @@ class FeedInventoryService {
     const barcode = cleanBarcode(code);
     if (!barcode) return null;
     const r = await database.query(
-      `SELECT fi.*, l.name AS location_name, ni.label AS ingredient_label, ni.aflatoxin_risk
+      `SELECT fi.*, l.name AS location_name, ni.label AS ingredient_label, ni.aflatoxin_risk, fst.damp_months
          FROM feed_inventory fi
          LEFT JOIN locations l ON l.id = fi.location_id
          LEFT JOIN nutrition_ingredients ni ON ni.id = fi.ingredient_id
+         ${FARM_STATE_JOIN}
         WHERE fi.enterprise_id = $1 AND fi.barcode = $2 AND fi.is_active = true`, [enterpriseId, barcode]);
-    return r.rows[0] ? this.mapFeed(r.rows[0]) : null;
+    return r.rows[0] ? this.mapFeed(r.rows[0], await mouldRules()) : null;
   }
 
   /** A shared library feed (or none). A farm can only link the shared library, not another farm's own feed. */
@@ -131,24 +147,40 @@ class FeedInventoryService {
 
   async getFeed(id: string): Promise<any> {
     const r = await database.query(
-      `SELECT fi.*, l.name AS location_name, ni.label AS ingredient_label, ni.aflatoxin_risk
+      `SELECT fi.*, l.name AS location_name, ni.label AS ingredient_label, ni.aflatoxin_risk, fst.damp_months
          FROM feed_inventory fi
          LEFT JOIN locations l ON l.id = fi.location_id
          LEFT JOIN nutrition_ingredients ni ON ni.id = fi.ingredient_id
+         ${FARM_STATE_JOIN}
         WHERE fi.id = $1`, [id]);
     if (!r.rows[0]) throw new NotFoundError('Feed', undefined, 'FM_FEED_GONE');
-    return this.mapFeed(r.rows[0]);
+    return this.mapFeed(r.rows[0], await mouldRules());
   }
 
   async listFeeds(enterpriseId: string): Promise<any> {
     const result = await database.query(
-      `SELECT fi.*, l.name AS location_name, ni.label AS ingredient_label, ni.aflatoxin_risk
+      `SELECT fi.*, l.name AS location_name, ni.label AS ingredient_label, ni.aflatoxin_risk, fst.damp_months
          FROM feed_inventory fi
          LEFT JOIN locations l ON l.id = fi.location_id
          LEFT JOIN nutrition_ingredients ni ON ni.id = fi.ingredient_id
+         ${FARM_STATE_JOIN}
         WHERE fi.enterprise_id = $1 AND fi.is_active = true ORDER BY fi.feed_name`, [enterpriseId]
     );
-    return { items: result.rows.map((r: any) => this.mapFeed(r)) };
+    const rules = await mouldRules();
+    return { items: result.rows.map((r: any) => this.mapFeed(r, rules)) };
+  }
+
+  /**
+   * NUT-260: the farmer looked at the oldest bags of a mould-prone feed and they were dry with no mould. The caution
+   * rests for farm.feed.mould_check_pause_days, then asks again. Only an item that shows the caution can be checked.
+   */
+  async markMouldChecked(id: string): Promise<any> {
+    const feed = await this.getFeed(id);
+    if (!feed.storageCaution) {
+      throw new CodedError(400, 'FM_FEED_NO_MOULD_CHECK', 'This feed has not been in store long enough to need a mould check. Nothing was saved.');
+    }
+    await database.query(`UPDATE feed_inventory SET mould_checked_at = NOW(), updated_at = NOW() WHERE id = $1 AND is_active = true`, [id]);
+    return this.getFeed(id);
   }
 
   /** The shared feed library a stock item can say it is (feeds, not pet foods). */
@@ -243,9 +275,10 @@ class FeedInventoryService {
   // ── Feed given (read from Daily records - the one place it is recorded) ──
   /** Stock value, low stock, and feed given over the last 30 days by type and by day - all from the one record. */
   async getFeedAnalytics(enterpriseId: string): Promise<any> {
+    const rules = await mouldRules();
     const [lowStock, byType, byDay, value, otherUnits] = await Promise.all([
       database.query(
-        `SELECT fi.*, ni.label AS ingredient_label, ni.aflatoxin_risk FROM feed_inventory fi LEFT JOIN nutrition_ingredients ni ON ni.id = fi.ingredient_id
+        `SELECT fi.*, ni.label AS ingredient_label, ni.aflatoxin_risk, fst.damp_months FROM feed_inventory fi LEFT JOIN nutrition_ingredients ni ON ni.id = fi.ingredient_id ${FARM_STATE_JOIN}
           WHERE fi.enterprise_id = $1 AND fi.is_active = true AND fi.current_stock <= fi.minimum_stock`, [enterpriseId]),
       database.query(
         `SELECT COALESCE(fi.feed_type, 'home_grown') AS feed_type, SUM(CASE WHEN r.unit = 'kg' THEN r.quantity ELSE 0 END) AS total_kg, SUM(COALESCE(r.cost, 0)) AS total_cost
@@ -267,14 +300,14 @@ class FeedInventoryService {
     ]);
     return {
       totalInventoryValue: num(value.rows[0]?.total_value) || 0,
-      lowStockAlerts: lowStock.rows.map((r: any) => this.mapFeed(r)),
+      lowStockAlerts: lowStock.rows.map((r: any) => this.mapFeed(r, rules)),
       consumptionByType: byType.rows.map((r: any) => ({ feedType: r.feed_type, totalKg: num(r.total_kg) || 0, totalCost: num(r.total_cost) || 0 })),
       otherUnits: (otherUnits?.rows || []).map((r: any) => ({ unit: r.unit, quantity: num(r.quantity) || 0 })),
       dailyConsumptionTrend: byDay.rows.map((r: any) => ({ day: r.day, totalKg: num(r.total_kg) || 0, totalCost: num(r.total_cost) || 0 })),
     };
   }
 
-  mapFeed(row: any): any {
+  mapFeed(row: any, rules?: MouldRules): any {
     if (!row) return null;
     const stock = num(row.current_stock) || 0;
     const per = kgPerUnit(row);
@@ -289,7 +322,11 @@ class FeedInventoryService {
       barcode: row.barcode || null,
       isActive: row.is_active, lastRestockedAt: row.last_restocked_at, isLow: stock <= (num(row.minimum_stock) || 0),
       // NUT-078: a feed that moulds easily, held long (sooner in the humid months) - shown on the stock card and the feed entry.
-      storageCaution: aflatoxinStorageRisk({ risky: row.aflatoxin_risk === true, inStock: stock > 0, heldSince: row.held_since || row.created_at }),
+      storageCaution: aflatoxinStorageRisk({
+        risky: row.aflatoxin_risk === true, inStock: stock > 0, heldSince: row.held_since || row.created_at,
+        humidMonths: Array.isArray(row.damp_months) ? row.damp_months.map(Number) : null,
+        checkedAt: row.mould_checked_at || null, ...(rules || {}),
+      }),
       createdAt: row.created_at, updatedAt: row.updated_at, locationName: row.location_name,
     };
   }

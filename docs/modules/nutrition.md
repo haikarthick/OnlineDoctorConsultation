@@ -184,7 +184,7 @@ room (`MedicalHistoryPanel`), and the `/nutrition` page. Compact mode = one-line
 - A library feed can carry aflatoxin (`nutrition_ingredients.aflatoxin_risk`, Admin > Nutrition > Foods, "Can carry aflatoxin";
   NULL = never decided, only NULL is filled at boot). Defaults: groundnut cake, cottonseed cake, maize grain, compound cattle
   feed. A farm's stock of one, still in stock and held over 30 days (14 days in June to December, the south-west monsoon and the
-  north-east monsoon in the south; month read in India time; per-state months are a follow-up) shows a caution on the Feed stock card and when it is picked on a feed entry
+  north-east monsoon in the south; month read in India time; per state since NUT-259, set in Admin > Farm advice & rules) shows a caution on the Feed stock card and when it is picked on a feed entry
   (`engine/rules.ts aflatoxinStorageRisk`, `FeedInventoryService.storageCaution`). Held time is the OLDEST feed's (`feed_inventory.held_since`: set when stock comes into an
   empty store, kept across top-ups). Stock not linked to a library feed is asked to pick what it is. A toxin binder is not recorded anywhere, so it is asked about, not
   checked. No alert or notification: it is shown where the feed is handled. Values pending the owner's vet (register L19).
@@ -192,3 +192,18 @@ room (`MedicalHistoryPanel`), and the `/nutrition` page. Compact mode = one-line
   species' limit for a breed - so init.sql's boot-time default fill (only NULL) never switches it back on. Reads show 0 as empty.
 - A herd's pooled milk test with no herd limit for its species (goats, sheep, a herd left without one) is not silent: the herd
   card says the result is saved and should be shown to the vet (`milkTestNoLimit`).
+
+### Mould caution: state months, "dry, no mould" and admin options (NUT-259..261, migration 154)
+- Each state has its own set of damp months for stored feed (`master_states.damp_months`; NULL = June to December).
+  Defaults, pending the owner's vet: all year for Kerala, Goa, Lakshadweep, Andaman and Nicobar and the eight north-eastern
+  states; June to January for Tamil Nadu and Puducherry (north-east monsoon); April to December for West Bengal and Odisha.
+  Only NULL is filled at boot, so an admin's months (even none) are kept. Months are set per state, never per district
+  (coastal Karnataka and Konkan are damp longer than their state - a district-level follow-up).
+- The farmer taps "I checked the oldest bags: dry, no mould" on the Feed stock card (`POST /feed/:id/mould-checked`, the
+  item's own farm decides access). The caution rests for `farm.feed.mould_check_pause_days` (7; in the damp months never
+  longer than the damp days), shows when it will ask again and says the poison cannot be seen; the feed entry keeps its
+  one-line reminder without the warning colour. A check made before the current bags came in does not count.
+- Days in store before the caution: `farm.feed.mould_days` (30, 7-60) and `farm.feed.mould_damp_days` (14, 3-60; read as no
+  more than the dry days), edited in Admin > Farm advice & rules; `FarmRules.ts` refuses values outside the limits in words.
+- Not built, by choice: new library feeds (rice bran, DDGS, whole cottonseed, jowar, bajra) - adding them changes
+  existing farms' suggested rations and needs a vet's numbers; a herd pooling cattle and buffalo milk - herds are one species.

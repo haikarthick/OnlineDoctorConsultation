@@ -176,6 +176,8 @@ export const createMasterDistrictSchema = Joi.object({
 });
 export const updateMasterPlaceSchema = Joi.object({
   name: Joi.string().trim().min(1).max(150).optional(),
+  // Stored-feed mould caution: the state's damp months (any of 1-12; empty = none), migration 154.
+  dampMonths: Joi.array().items(Joi.number().integer().min(1).max(12)).unique().max(12).optional(),
   ...localeLabelFields,
 }).min(1);
 

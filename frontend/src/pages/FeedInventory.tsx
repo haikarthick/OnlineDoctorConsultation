@@ -176,6 +176,21 @@ const FeedInventory: React.FC = () => {
     }
   }
 
+  // ── NUT-260: "I checked the oldest bags: dry, no mould" ──
+  const [mouldBusy, setMouldBusy] = useState<string | null>(null)
+  const [mouldErr, setMouldErr] = useState<{ id: string; text: string } | null>(null)
+  const markLooksDry = async (f: FeedItem) => {
+    if (mouldBusy) return
+    setMouldBusy(f.id); setMouldErr(null)
+    try {
+      await apiService.markFeedMouldChecked(f.id)
+      setSuccessMsg(t('feedInventory.aflatoxin.checkedSaved'))
+      void fetchData()
+    } catch (err) {
+      setMouldErr({ id: f.id, text: userMessage(err, 'feedInventory.aflatoxin.checkFailed') })
+    } finally { setMouldBusy(null) }
+  }
+
   // ── Scan a bag ──
   const lookUpCode = async (code: string) => {
     if (!code.trim() || scanBusy) return
@@ -392,12 +407,22 @@ const FeedInventory: React.FC = () => {
                       {!f.ingredientId && ['concentrate', 'grain', 'pellet'].includes(f.feedType) && (
                         <p className="feed-hint">{t('feedInventory.aflatoxin.pickKind')}</p>
                       )}
-                      {f.storageCaution && (
-                        <p className="feed-hint is-warning" role="note">
-                          <strong>{t(f.storageCaution.humid ? 'feedInventory.aflatoxin.titleHumid' : 'feedInventory.aflatoxin.title', { days: f.storageCaution.daysHeld })}</strong>{' '}
-                          {t('feedInventory.aflatoxin.steps')}
+                      {f.storageCaution && (f.storageCaution.checkedAt ? (
+                        <p className="feed-hint" role="note">
+                          {t('feedInventory.aflatoxin.checked', { date: formatDate(f.storageCaution.checkedAt), again: formatDate(f.storageCaution.checkAgainOn || f.storageCaution.checkedAt) })}
                         </p>
-                      )}
+                      ) : (
+                        <div className="feed-mould">
+                          <p className="feed-hint is-warning" role="note">
+                            <strong>{t(f.storageCaution.humid ? 'feedInventory.aflatoxin.titleHumid' : 'feedInventory.aflatoxin.title', { days: f.storageCaution.daysHeld })}</strong>{' '}
+                            {t('feedInventory.aflatoxin.steps')}
+                          </p>
+                          <button type="button" className="btn btn-sm btn-secondary" disabled={mouldBusy === f.id} onClick={() => markLooksDry(f)} {...viewOnlyLock()}>
+                            {mouldBusy === f.id ? t('common.saving') : t('feedInventory.aflatoxin.looksDry')}
+                          </button>
+                          {mouldErr?.id === f.id && <p className="alert alert-error" role="alert">{mouldErr.text}</p>}
+                        </div>
+                      ))}
                       <div className="feed-card-actions">
                         <button className="btn btn-sm btn-primary" onClick={() => openRestock(f)}>{t('feedInventory.restock')}</button>
                         <button className="btn btn-sm btn-secondary" onClick={() => openEdit(f)}>{t('common.edit')}</button>

@@ -199,6 +199,20 @@ describe('RecordEntrySheet', () => {
     })
   })
 
+  it('NUT-256/260: a feed with the mould caution shows one warning line when picked; once checked "dry, no mould" the reminder stays without the warning', async () => {
+    applicable = [{ code: 'feed', kind: 'daily', unit: 'kg', subjects: ['animal', 'group'] }]
+    listFeeds.mockResolvedValue({ data: { items: [
+      { id: 'f1', feedName: 'Groundnut cake', unit: 'bag', currentStock: 4, stockKg: 200, costPerKg: 25, ingredientId: 'i1', storageCaution: { daysHeld: 40, humid: false } },
+      { id: 'f2', feedName: 'Maize', unit: 'bag', currentStock: 4, stockKg: 200, costPerKg: 25, ingredientId: 'i2', storageCaution: { daysHeld: 40, humid: false, checkedAt: '2026-11-08T00:00:00Z', checkAgainOn: '2026-11-22T00:00:00Z' } },
+    ] } })
+    const { container } = render(<RecordEntrySheet subject={cow} date="2026-11-10" records={[]} onClose={() => {}} onSaved={() => {}} />)
+    fireEvent.click(await screen.findByText('Groundnut cake (4 bag)'))
+    expect(container.querySelector('.record-note.is-warning')?.textContent).toContain('feedInventory.aflatoxin.short')
+    fireEvent.click(screen.getByText('Maize (4 bag)'))
+    expect(container.querySelector('.record-note.is-warning')).toBeNull()
+    expect(container.querySelector('.record-note[role="note"]')?.textContent).toContain('feedInventory.aflatoxin.short')
+  })
+
   it('feed: more than is in stock is said before saving', async () => {
     applicable = [{ code: 'feed', kind: 'daily', unit: 'kg', subjects: ['animal', 'group'] }]
     render(<RecordEntrySheet subject={cow} date="2026-11-10" records={[]} onClose={() => {}} onSaved={() => {}} />)
