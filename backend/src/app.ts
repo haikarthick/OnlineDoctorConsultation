@@ -187,7 +187,8 @@ app.get(`/api/${config.app.apiVersion}/csrf-token`, csrfTokenRoute);
 // there is no authenticated session to hijack before login, and
 // they already use rate-limiting + password validation for protection.
 app.use(`/api/${config.app.apiVersion}`, (req, res, next) => {
-  const authExemptPaths = ['/auth/login', '/auth/register', '/auth/refresh', '/auth/logout', '/vet-hospitals/invites/accept', '/vet-hospitals/invites/decline', '/farm-invitations/register', '/device-readings'];
+  // FRM-026: the anonymous Register-page counts are exempt for the same reason (no session; stores no personal data).
+  const authExemptPaths = ['/auth/login', '/auth/register', '/auth/registration-events', '/auth/refresh', '/auth/logout', '/vet-hospitals/invites/accept', '/vet-hospitals/invites/decline', '/farm-invitations/register', '/device-readings'];
   if (authExemptPaths.some(p => req.path === p || req.path.endsWith(p))) {
     return next();
   }
