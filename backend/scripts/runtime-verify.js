@@ -8148,6 +8148,29 @@ async function http(method, url, body, token, extra) {
           refusedInWords('desk staff open the queue of a hospital they do not work for', await call('GET', `/hospitals/${H2}/queue`, desk.token));
           refusedInWords('a pet owner reads an admin-only list', await call('GET', '/admin/users', ownerP.token));
         }
+        journey('FRM-024 registration measuring: anonymous events, starts against finishes, the field that fails most');
+        {
+          const vk = `vfy${Date.now().toString(36)}a`; const vk2 = `vfy${Date.now().toString(36)}b`;
+          const ev = (b) => http('POST', `${apiBase}/auth/registration-events`, b);
+          const s1 = await ev({ visitKey: vk, event: 'start', role: 'farmer' });
+          check(s1.status === 204, `a start event from the Register page (no sign-in) is taken: ${brief(s1)}`);
+          await ev({ visitKey: vk, event: 'start', role: 'farmer' });
+          await ev({ visitKey: vk, event: 'refused', role: 'farmer', fields: ['phone', 'terms', 'jane@example.com'] });
+          await ev({ visitKey: vk, event: 'finished', role: 'farmer' });
+          await ev({ visitKey: vk2, event: 'start', role: 'pet_owner' });
+          await ev({ visitKey: vk2, event: 'refused', role: 'pet_owner', fields: ['phone'], source: 'server' });
+          const stored = rows(`SELECT event, fields FROM ${S}.registration_events WHERE visit_key IN ('${vk}', '${vk2}') ORDER BY created_at`);
+          check(stored.filter(r => r.event === 'start').length === 2, `one start per visit, a repeat is not counted twice: ${JSON.stringify(stored)}`);
+          check(!JSON.stringify(stored).includes('jane@'), `only known field names are kept, never what was typed: ${JSON.stringify(stored)}`);
+          const badKey = await ev({ visitKey: 'x', event: 'start' });
+          check(badKey.status === 400, `a malformed visit key is refused: ${brief(badKey)}`);
+          const sum = await call('GET', '/admin/registration-funnel?days=30', admin.token);
+          const d = sum.json?.data || {};
+          check(sum.status === 200 && d.started >= 2 && d.finished >= 1 && (d.topFields || [])[0]?.field === 'phone' && (d.topFields || [])[0]?.serverVisits >= 1,
+            `the admin sees starts, finishes and phone as the field that fails most: ${brief(sum)}`);
+          const notAdmin = await call('GET', '/admin/registration-funnel', ownerP.token);
+          check([403, 404].includes(notAdmin.status), `a pet owner cannot read the registration numbers: ${brief(notAdmin)}`);
+        }
       } catch (e) { problems.push(`[${current}] PHASE 6r threw: ${String(e.stack || e.message).slice(0, 600)}`); }
       const summary = [...journeys.entries()].map(([name, j]) => `${j.failed ? 'FAIL' : 'pass'}  ${name}  (${j.checks - j.failed}/${j.checks})`);
       if (problems.length) fail(`PHASE 6r: ${problems.length} check(s) failed.`, problems);

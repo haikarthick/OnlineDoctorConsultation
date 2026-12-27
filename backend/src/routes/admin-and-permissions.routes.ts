@@ -1,4 +1,5 @@
 import ClinicVisitService from '../services/ClinicVisitService';
+import RegistrationFunnelService from '../services/RegistrationFunnelService';
 import { Router, Request, Response } from 'express';
 import DeskLookupService from '../services/DeskLookupService';
 import { authMiddleware, roleMiddleware, validateBody, AuthRequest } from '../middleware/auth';
@@ -31,6 +32,10 @@ router.get('/dashboard/hospital-staff', authMiddleware, asyncHandler(async (req:
 router.get('/dashboard/corporate', authMiddleware, roleMiddleware(['corporate_admin', 'admin']), asyncHandler((req: Request, res: Response) => HospitalNetworkController.getCorporateDashboard(req, res)));
 router.get('/admin/withdrawal/summary', authMiddleware, roleMiddleware(['admin']), asyncHandler(async (_req: Request, res: Response) => { res.json({ success: true, data: await WithdrawalService.adminCounts() }); }));
 router.get('/admin/dashboard', authMiddleware, roleMiddleware(['admin']), asyncHandler((req: Request, res: Response) => AdminController.getDashboardStats(req, res)));
+// FRM-024: registration starts against finishes and the field that fails most (admin dashboard card).
+router.get('/admin/registration-funnel', authMiddleware, roleMiddleware(['admin']), asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await RegistrationFunnelService.summary(Number(req.query.days) || 30) });
+}));
 router.get('/admin/users', authMiddleware, roleMiddleware(['admin']), asyncHandler((req: Request, res: Response) => AdminController.listUsers(req, res)));
 // VPR-161: clinic visit records of every practice, for the admin's Medical records screen (read-only)
 router.get('/admin/clinic-visits', authMiddleware, roleMiddleware(['admin']), asyncHandler(async (req: Request, res: Response) => {

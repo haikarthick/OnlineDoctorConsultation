@@ -1,6 +1,14 @@
 import { sharedClient } from '../core'
 
 export const authApi = {
+  /**
+   * FRM-024: an anonymous measuring event from the Register page (field names only, never what was typed).
+   * Never throws: measuring must not get in the way of someone signing up.
+   */
+  async registrationEvent(data: { visitKey: string; event: 'start' | 'refused' | 'finished'; role?: string; fields?: string[]; source?: 'form' | 'server' }) {
+    try { await sharedClient.post('/auth/registration-events', data) } catch { /* measuring is best-effort */ }
+  },
+
   /** Signs this person out on every phone and browser, this one included. */
   async logoutAll() {
     return (await sharedClient.post('/auth/logout-all', {})).data

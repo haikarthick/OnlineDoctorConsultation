@@ -2,6 +2,12 @@ import { sharedClient } from '../core'
 
 export const adminApi = {
   // ─── Admin ────────────────────────────────────────────────
+  /** FRM-024: registration starts against finishes and the field that fails most. */
+  async adminRegistrationFunnel(days = 30) {
+    const response = await sharedClient.get('/admin/registration-funnel', { params: { days } })
+    return response.data?.data
+  },
+
   async getAdminDashboard() {
     const response = await sharedClient.get('/admin/dashboard')
     return response.data

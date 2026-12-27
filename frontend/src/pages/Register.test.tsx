@@ -28,6 +28,10 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }))
 
+// FRM-024: the anonymous measuring events (field names only)
+const mockEvent = vi.fn()
+vi.mock('../services/api', () => ({ default: { registrationEvent: (...a: unknown[]) => mockEvent(...a) } }))
+
 describe('Register form validation', () => {
   const onSwitchToLogin = vi.fn()
 
@@ -35,6 +39,7 @@ describe('Register form validation', () => {
     mockRegister.mockReset()
     mockRegister.mockResolvedValue(undefined)
     mockGroomingEnabled.mockReturnValue({ enabled: false, loading: false })
+    mockEvent.mockReset()
   })
 
   // A label now carries its "*" mark, so fields are found by the start of their label.
@@ -260,5 +265,50 @@ describe('Register form validation', () => {
       const petOwnerRadio = document.querySelector('input[name="role"][value="pet_owner"]') as HTMLInputElement
       expect(petOwnerRadio.checked).toBe(true)
     })
+  })
+
+})
+
+describe('Register measuring (FRM-024)', () => {
+  beforeEach(() => { mockRegister.mockReset(); mockEvent.mockReset(); mockGroomingEnabled.mockReturnValue({ enabled: false, loading: false }) })
+  const field = (key: string) => screen.getByLabelText(new RegExp(`^${key.replace('.', '\\.')}`)) as HTMLInputElement
+  const submit = () => fireEvent.click(screen.getByRole('button', { name: /register.createAccountBtn/ }))
+
+  it('counts one start, the refused field names (never what was typed) and the finish of the same visit', async () => {
+    mockRegister.mockResolvedValue(undefined)
+    render(<Register onSwitchToLogin={() => {}} />)
+    fireEvent.change(field('register.firstName'), { target: { value: 'Jane' } })
+    fireEvent.change(field('register.lastName'), { target: { value: 'Doe' } })
+    expect(mockEvent.mock.calls.filter(c => (c[0] as any).event === 'start')).toHaveLength(1)
+    submit()
+    const refused = mockEvent.mock.calls.map(c => c[0] as any).find(e => e.event === 'refused')
+    expect(refused.fields).toEqual(expect.arrayContaining(['email', 'phone', 'password', 'terms']))
+    expect(refused.fields).not.toContain('firstName')
+    expect(JSON.stringify(mockEvent.mock.calls)).not.toContain('Jane')
+    fireEvent.change(field('register.email'), { target: { value: 'jane@example.com' } })
+    fireEvent.change(field('register.phone'), { target: { value: '9876543210' } })
+    fireEvent.change(field('register.password'), { target: { value: 'Password1' } })
+    fireEvent.change(field('register.confirmPassword'), { target: { value: 'Password1' } })
+    fireEvent.click(document.querySelector('input[type="checkbox"]') as HTMLInputElement)
+    submit()
+    await waitFor(() => expect(mockEvent.mock.calls.some(c => (c[0] as any).event === 'finished')).toBe(true))
+    const keys = new Set(mockEvent.mock.calls.map(c => (c[0] as any).visitKey))
+    expect(keys.size).toBe(1)
+    expect(JSON.stringify(mockEvent.mock.calls)).not.toMatch(/jane@example|9876543210|Password1/)
+  })
+
+  it('a server refusal counts against its field, marked as from the server', async () => {
+    mockRegister.mockRejectedValue({ response: { status: 400, data: { success: false, message: 'That email is already registered.', error: { code: 'AU_EMAIL_TAKEN', message: 'x' } } } })
+    render(<Register onSwitchToLogin={() => {}} />)
+    fireEvent.change(field('register.firstName'), { target: { value: 'Jane' } })
+    fireEvent.change(field('register.email'), { target: { value: 'jane@example.com' } })
+    fireEvent.change(field('register.phone'), { target: { value: '9876543210' } })
+    fireEvent.change(field('register.password'), { target: { value: 'Password1' } })
+    fireEvent.change(field('register.confirmPassword'), { target: { value: 'Password1' } })
+    fireEvent.click(document.querySelector('input[type="checkbox"]') as HTMLInputElement)
+    submit()
+    await waitFor(() => expect(mockEvent.mock.calls.some(c => (c[0] as any).source === 'server')).toBe(true))
+    const ev = mockEvent.mock.calls.map(c => c[0] as any).find(e => e.source === 'server')
+    expect(ev).toMatchObject({ event: 'refused', fields: ['email'] })
   })
 })

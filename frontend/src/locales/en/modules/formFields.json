@@ -653,6 +653,9 @@
     "milkFprLimit": "Fat-to-protein warning limit",
     "milkBulkSccLimitK": "Herd milk cell count warning limit",
     "aflatoxinRisk": "Can carry aflatoxin",
-    "dampMonths": "Damp months"
+    "dampMonths": "Damp months",
+    "visitKey": "Visit",
+    "event": "Event",
+    "fields": "Fields"
   }
 }

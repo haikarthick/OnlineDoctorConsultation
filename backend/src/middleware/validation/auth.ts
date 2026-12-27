@@ -119,3 +119,11 @@ export const resetPasswordSchema = Joi.object({
     }),
 });
 
+// FRM-024: the Register page's anonymous measuring events (RegistrationFunnelService). Field NAMES only, never values.
+export const registrationEventSchema = Joi.object({
+  visitKey: Joi.string().pattern(/^[A-Za-z0-9-]{8,40}$/).required(),
+  event: Joi.string().valid('start', 'refused', 'finished').required(),
+  role: Joi.string().max(32).allow(null, '').optional(),
+  fields: Joi.array().items(Joi.string().max(32)).max(12).default([]),
+  source: Joi.string().valid('form', 'server').default('form'),
+});

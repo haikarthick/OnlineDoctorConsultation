@@ -35,14 +35,20 @@ import {
   createPrescriptionSchema,
   createAnimalSchema, updateAnimalSchema,
   updateVetProfileSchema,
-  forgotPasswordSchema, resetPasswordSchema, noteTemplateSchema,
+  forgotPasswordSchema, resetPasswordSchema, noteTemplateSchema, registrationEventSchema,
 } from '../middleware/validation';
+import RegistrationFunnelService from '../services/RegistrationFunnelService';
 import VetNoteTemplateService from '../services/VetNoteTemplateService';
 
 const router = Router();
 
 // ─── Auth routes ─────────────────────────────────────────────
 router.post('/auth/register', validateBody(registerSchema), asyncHandler((req: Request, res: Response) => AuthController.register(req, res)));
+// FRM-024: anonymous measuring of the Register page (no personal data; own rate limit in app.ts). Never blocks the person.
+router.post('/auth/registration-events', validateBody(registrationEventSchema), asyncHandler(async (req: Request, res: Response) => {
+  await RegistrationFunnelService.record(req.body);
+  res.status(204).end();
+}));
 router.post('/auth/login', validateBody(loginSchema), asyncHandler((req: Request, res: Response) => AuthController.login(req, res)));
 router.post('/auth/refresh', validateBody(refreshTokenSchema), asyncHandler((req: Request, res: Response) => AuthController.refreshToken(req, res)));
 router.post('/auth/logout', validateBody(logoutSchema), asyncHandler((req: Request, res: Response) => AuthController.logout(req, res)));

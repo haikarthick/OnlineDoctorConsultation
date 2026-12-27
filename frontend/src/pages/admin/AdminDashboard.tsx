@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import ClinicPlansSummary from '../../components/admin/ClinicPlansSummary'
+import RegistrationFunnelCard from '../../components/admin/RegistrationFunnelCard'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '../../context/AuthContext'
 import apiService from '../../services/api'
@@ -373,6 +374,9 @@ setError(userMessage(err))
           </div>
         </div>
       )}
+
+      {/* FRM-024: registration starts against finishes */}
+      <RegistrationFunnelCard />
     </div>
   )
 }

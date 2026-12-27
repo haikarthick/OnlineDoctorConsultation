@@ -131,9 +131,21 @@ const uploadLimiter = rateLimit({
   keyGenerator,
 })
 
+// FRM-024 measuring events from the Register page: their own budget, so they never use up a person's sign-up attempts.
+const funnelLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  // the verification run raises API_RATE_LIMIT_MAX for its one-address sweep; this follows it, never below 60
+  max: Math.max(60, Number(process.env.API_RATE_LIMIT_MAX) || 0),
+  message: 'Too many requests from this IP, please try again later.',
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => req.ip || req.socket.remoteAddress || 'unknown',
+})
+
 // Apply limiters in order (most specific first)
 app.use(`/api/${config.app.apiVersion}/auth/login`, authLimiter)
 app.use(`/api/${config.app.apiVersion}/auth/register`, authLimiter)
+app.use(`/api/${config.app.apiVersion}/auth/registration-events`, funnelLimiter)
 app.use(`/api/${config.app.apiVersion}/auth/refresh`, authLimiter)
 app.use(`/api/${config.app.apiVersion}/admin`, sensitiveLimiter)
 app.use(`/api/${config.app.apiVersion}/payments`, sensitiveLimiter)
