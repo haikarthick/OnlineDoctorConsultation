@@ -1880,7 +1880,8 @@ async function http(method, url, body, token, extra) {
           }
           // Owner 2026-12-08 and 2026-12-27: every feature is on unless an admin switches it off (migrations 089, 116, 156; ADM-OPT-01).
           const featureKeys = ['payment.enabled', 'sms.enabled', 'whatsapp.enabled', 'grooming.enabled', 'practice.enabled', 'public_pages.enabled', 'farm.records.enabled', 'farm.device.intake.enabled',
-            'nutrition.enabled', 'nutrition.ai_assist.enabled', 'nutrition.photo_bcs.enabled', 'nutrition.vet_summary.enabled', 'farm.feed_draft.enabled', 'sustainability.methane.enabled'];
+            // nutrition.ai_assist.enabled is left out: this script switches it off itself (no outside AI calls); its default is on in init.sql (062)
+            'nutrition.enabled', 'nutrition.photo_bcs.enabled', 'nutrition.vet_summary.enabled', 'farm.feed_draft.enabled', 'sustainability.methane.enabled'];
           const featureRows = psqlJson('verifydb', `SELECT key, value FROM ${SCHEMA}.system_settings WHERE key IN (${featureKeys.map(k => `'${k}'`).join(', ')})`);
           const featuresOff = featureKeys.filter(k => featureRows.find(r => r.key === k)?.value !== 'true');
           if (featuresOff.length) problems.push(`features must be on by default, off: ${featuresOff.join(', ')}`);
