@@ -29,6 +29,7 @@ import { networkReferralsAdminApi } from './api/modules/networkReferralsAdmin'
 import { farmRecordsApi } from './api/modules/farmRecords'
 import { smsSettingsApi } from './api/modules/smsSettings'
 import { clinicPlansApi } from './api/modules/clinicPlans'
+import { adminOptionsApi } from './api/modules/adminOptions'
 import { clinicStockApi } from './api/modules/clinicStock'
 import { publicPagesApi } from './api/modules/publicPages'
 import { familyNumbersApi } from './api/modules/familyNumbers'
@@ -63,6 +64,7 @@ export const apiService = {
   ...farmRecordsApi,
   ...smsSettingsApi,
   ...clinicPlansApi,
+  ...adminOptionsApi,
   ...clinicStockApi,
   ...farmInvitationsApi,
   ...groupSharingApi,

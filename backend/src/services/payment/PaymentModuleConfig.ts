@@ -62,7 +62,7 @@ class PaymentModuleConfig {
 
   /** Master flag - when false the platform behaves exactly as before the module. */
   async isEnabled(): Promise<boolean> {
-    return this.getBoolean('payment.enabled', false);
+    return this.getBoolean('payment.enabled', true);
   }
 
   async getGatewayMode(): Promise<PaymentGatewayMode> {

@@ -1878,8 +1878,9 @@ async function http(method, url, body, token, extra) {
               if (Math.abs(seen(me2) - seen(me) - 7.5) > 0.11) problems.push(`whole-farm feed must be counted or shown as left out (before ${JSON.stringify(me)}, after ${JSON.stringify(me2)})`);
             }
           }
-          // Owner 2026-12-08: every feature is on unless an admin switches it off (migration 089).
-          const featureKeys = ['payment.enabled', 'sms.enabled', 'grooming.enabled', 'farm.records.enabled', 'nutrition.enabled', 'nutrition.photo_bcs.enabled', 'nutrition.vet_summary.enabled', 'farm.feed_draft.enabled', 'sustainability.methane.enabled'];
+          // Owner 2026-12-08 and 2026-12-27: every feature is on unless an admin switches it off (migrations 089, 116, 156; ADM-OPT-01).
+          const featureKeys = ['payment.enabled', 'sms.enabled', 'whatsapp.enabled', 'grooming.enabled', 'practice.enabled', 'public_pages.enabled', 'farm.records.enabled', 'farm.device.intake.enabled',
+            'nutrition.enabled', 'nutrition.ai_assist.enabled', 'nutrition.photo_bcs.enabled', 'nutrition.vet_summary.enabled', 'farm.feed_draft.enabled', 'sustainability.methane.enabled'];
           const featureRows = psqlJson('verifydb', `SELECT key, value FROM ${SCHEMA}.system_settings WHERE key IN (${featureKeys.map(k => `'${k}'`).join(', ')})`);
           const featuresOff = featureKeys.filter(k => featureRows.find(r => r.key === k)?.value !== 'true');
           if (featuresOff.length) problems.push(`features must be on by default, off: ${featuresOff.join(', ')}`);
@@ -11869,6 +11870,48 @@ async function http(method, url, body, token, extra) {
           const on = await http('PUT', `${apiBase}/admin/practice-rules`, { changes: { 'privacy.erasure.selfRequest': 'true' } }, admin.token);
           check(off.status === 200 && codeOf(refused) === 'AU_ERASE_SELF_OFF' && written.status === 201 && st2.json?.data?.request?.source === 'admin' && on.status === 200,
             `VPR-238/246 asking off: rule ${off.status}; ask ${brief(refused)}; written request ${brief(written)}; person sees ${brief(st2)}; rule back on ${on.status}`);
+        }
+
+        // ADM-OPT-01..03 (owner 2026-12-27): every feature on by default, each one switchable by an admin, the grooming rules changeable, never by a typo
+        journey('ADM-OPT features and grooming rules: all on by default, an admin switches one off and on, a typo and a not-built feature are refused in words');
+        {
+          const F = `${apiBase}/admin/feature-switches`;
+          const G = `${apiBase}/admin/grooming-rules`;
+          const notAdmin = await http('GET', F, null, ownerVet.token);
+          const view = await http('GET', F, null, admin.token);
+          const list = view.json?.data || [];
+          const builtOff = list.filter((r) => !r.notBuilt && r.default !== 'true').map((r) => r.key);
+          const typo = await http('PUT', F, { changes: { 'grooming.enabled': 'yes' } }, admin.token);
+          const notBuilt = await http('PUT', F, { changes: { 'nutrition.risk_ml.enabled': 'true' } }, admin.token);
+          const generic = await http('PUT', `${apiBase}/admin/settings`, { key: 'maintenance.enabled', value: 'on' }, admin.token);
+          const off = await http('PUT', F, { changes: { 'grooming.enabled': 'false' } }, admin.token);
+          const statusOff = await http('GET', `${apiBase}/grooming/status`, null, admin.token);
+          const who = rowsSp(`SELECT updated_by AS by FROM system_settings WHERE key = 'grooming.enabled'`)[0]?.by;
+          const logged = Number(rowsSp(`SELECT COUNT(*) AS n FROM audit_logs WHERE action = 'feature_switches_changed' AND user_id = '${admin.id}'`)[0]?.n);
+          const on = await http('PUT', F, { changes: { 'grooming.enabled': 'true' } }, admin.token);
+          const statusOn = await http('GET', `${apiBase}/grooming/status`, null, admin.token);
+          const maint = rowsSp(`SELECT value FROM system_settings WHERE key = 'maintenance.enabled'`)[0]?.value;
+          check(notAdmin.status === 403 && view.status === 200 && list.length >= 15 && builtOff.length === 0
+            && codeOf(typo) === 'ADM_RULE_INVALID' && /Grooming and spa/.test(msgOf(typo)) && codeOf(notBuilt) === 'ADM_RULE_INVALID' && /not built yet/.test(msgOf(notBuilt))
+            && codeOf(generic) === 'ADM_SWITCH_VALUE' && !!msgOf(generic) && maint !== 'on'
+            && off.status === 200 && statusOff.json?.data?.enabled === false && who === admin.id && logged >= 1
+            && on.status === 200 && statusOn.json?.data?.enabled === true,
+            `ADM-OPT features: non-admin ${notAdmin.status}; view ${view.status} with ${list.length}; built but default off ${JSON.stringify(builtOff)}; typo ${brief(typo)}; not built ${brief(notBuilt)}; general table "on" ${brief(generic)} (maintenance ${maint}); off ${off.status} -> grooming ${JSON.stringify(statusOff.json?.data)}; by admin ${who === admin.id}; logged ${logged}; on ${on.status} -> ${JSON.stringify(statusOn.json?.data)}`);
+
+          const gv = await http('GET', G, null, admin.token);
+          const hold = (gv.json?.data || []).find((r) => r.key === 'grooming.holdMinutes');
+          const gNotAdmin = await http('PUT', G, { changes: { 'grooming.holdMinutes': '30' } }, ownerVet.token);
+          const gBad = await http('PUT', G, { changes: { 'grooming.holdMinutes': '2' } }, admin.token);
+          const gWindows = await http('PUT', G, { changes: { 'grooming.cancellation.partialRefundWindowHours': '30' } }, admin.token);
+          const gOk = await http('PUT', G, { changes: { 'grooming.holdMinutes': '30', 'grooming.invoicePrefix': 'grm' } }, admin.token);
+          const stored = rowsSp(`SELECT key, value FROM system_settings WHERE key IN ('grooming.holdMinutes', 'grooming.invoicePrefix') ORDER BY key`);
+          const gBack = await http('PUT', G, { changes: { 'grooming.holdMinutes': '15' } }, admin.token);
+          check(gv.status === 200 && hold?.value === '15' && hold?.default === '15' && gNotAdmin.status === 403
+            && codeOf(gBad) === 'ADM_RULE_INVALID' && /Minutes a slot is held/.test(msgOf(gBad))
+            && codeOf(gWindows) === 'ADM_RULE_INVALID' && /full-refund hours/.test(msgOf(gWindows))
+            && gOk.status === 200 && JSON.stringify(stored) === JSON.stringify([{ key: 'grooming.holdMinutes', value: '30' }, { key: 'grooming.invoicePrefix', value: 'GRM' }])
+            && gBack.status === 200,
+            `ADM-OPT grooming rules: view ${gv.status} hold ${JSON.stringify(hold && { v: hold.value, d: hold.default })}; non-admin ${gNotAdmin.status}; 2 minutes ${brief(gBad)}; part > full ${brief(gWindows)}; save ${gOk.status} stored ${JSON.stringify(stored)}; back to 15 ${gBack.status}`);
         }
 
         // VPR-135: a vet's check of a vaccine plan's values - recorded by an admin, kept as history, flagged once the plan changes after it

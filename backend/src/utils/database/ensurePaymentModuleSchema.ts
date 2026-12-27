@@ -187,7 +187,7 @@ export async function ensurePaymentModuleSchema(pool: Pool): Promise<void> {
 
     await pool.query(`
       INSERT INTO system_settings (id, key, value, category, description) VALUES
-        (gen_random_uuid(), 'payment.enabled', 'false', 'payment', 'Master feature flag for the payment module. false = platform behaves exactly as before'),
+        (gen_random_uuid(), 'payment.enabled', 'true', 'payment', 'Master switch for online payments. On by default (owner 2026-12-27); no real money moves while Payment gateway is in demo mode.'),
         (gen_random_uuid(), 'payment.holdMinutes', '15', 'payment', 'Minutes a payment_pending booking holds its slot before auto-expiry'),
         (gen_random_uuid(), 'payment.emergencyHoldMinutes', '5', 'payment', 'Slot-hold minutes for emergency booking checkout'),
         (gen_random_uuid(), 'commission.defaultPercent', '15', 'commission', 'Global platform commission percentage of consultation fee'),

@@ -1007,6 +1007,7 @@
     "DESK_PLAN_CHECKOUT_GONE": "That payment was not found for this clinic. Open the Plan tab again: if money left your account, it shows there within an hour. Nothing was charged twice.",
     "DESK_PLAN_INVOICE_GONE": "That invoice was not found for this clinic. Open the Plan tab again and choose it from the list of plan payments.",
     "ADM_RULE_INVALID": "Some options were not saved because a value is not allowed. Check the values and save again; nothing was changed.",
+    "ADM_SWITCH_VALUE": "A switch is either on or off. Choose true for on or false for off, then save again; nothing was changed.",
     "DESK_SALE_BUYER_HAS_CLINIC": "You already run a clinic with patients, and a vet runs one practice here. Close that clinic first (Settings), or ask the platform team.",
     "DESK_SALE_BUYER_NETWORK": "You work inside a hospital network, so you cannot take over a separate clinic here. Ask the platform team.",
     "DESK_SALE_BUYER_ROLE": "Only a veterinarian can take over a clinic. Sign in with your vet account, or ask the platform team to add vet access to your account.",

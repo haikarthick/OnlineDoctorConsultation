@@ -5,6 +5,7 @@ export interface NavSection {
 }
 
 export const NAV_SECTIONS: NavSection[] = [
+  { id: 'features', label: '🧩 Features', icon: '🧩' },
   { id: 'maintenance', label: '🚧 Maintenance', icon: '🚧' },
   { id: 'display', label: '🕐 Display', icon: '🕐' },
   { id: 'consultation', label: '🩺 Consultation', icon: '🩺' },
@@ -12,5 +13,6 @@ export const NAV_SECTIONS: NavSection[] = [
   { id: 'payment', label: '💳 Payment', icon: '💳' },
   { id: 'cancellation', label: '🔄 Cancellation', icon: '🔄' },
   { id: 'practice', label: '🩺 Clinics and privacy', icon: '🩺' },
+  { id: 'grooming', label: '✂️ Grooming rules', icon: '✂️' },
   { id: 'other', label: '⚙️ Other', icon: '⚙️' },
 ]
