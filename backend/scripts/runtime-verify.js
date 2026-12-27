@@ -10793,7 +10793,8 @@ async function http(method, url, body, token, extra) {
           check([200, 201].includes(dryRec.status) && !d3.some(i => i.animalId === cow && i.kind === 'dry_off_due'), `TEC-07: once dried off the reminder goes: ${brief(dryRec)}; ${JSON.stringify(d3.filter(i => i.animalId === cow))}`);
           // an admin clears the pregnancy-check days on Cattle: 0 is stored, survives the boot defaults, and no reminder shows
           const cow2 = await mk(`VeriOff${stamp}`, true);
-          await http('POST', `${apiBase}/farm-records/events`, { animalId: cow2, eventType: 'insemination', eventDate: day(-60) }, farmer.token);
+          const ai2 = await http('POST', `${apiBase}/farm-records/events`, { animalId: cow2, eventType: 'insemination', eventDate: day(-60), detail: { method: 'artificial_insemination' } }, farmer.token);
+          check([200, 201].includes(ai2.status), `TEC-07: recording the third cow's mating: ${brief(ai2)}`);
           const off = await http('PUT', `${apiBase}/admin/master-data/species/${cattle.id}`, { pregnancyCheckDays: '' }, admin.token);
           const notAdmin = await http('PUT', `${apiBase}/admin/master-data/species/${cattle.id}`, { pregnancyCheckDays: 30 }, farmer.token);
           const tooMany = await http('PUT', `${apiBase}/admin/master-data/species/${cattle.id}`, { dryOffDays: 500 }, admin.token);
@@ -10805,9 +10806,9 @@ async function http(method, url, body, token, extra) {
             && String(tooMany.json?.message || '').length > 10 && !/\b[45]\d\d\b/.test(String(tooMany.json?.message || ''))
             && !d4.some(i => i.animalId === cow2 && i.kind === 'pregnancy_check_due'),
             `TEC-07: admin off ${brief(off)} stored ${stored} kept ${kept}; farmer ${notAdmin.status}; 500 days ${brief(tooMany)}; list ${JSON.stringify(d4.filter(i => i.animalId === cow2))}`);
-          await http('PUT', `${apiBase}/admin/master-data/species/${cattle.id}`, { pregnancyCheckDays: 60 }, admin.token);
+          const restore = await http('PUT', `${apiBase}/admin/master-data/species/${cattle.id}`, { pregnancyCheckDays: 60 }, admin.token);
           const back = await dueNow();
-          check(back.some(i => i.animalId === cow2 && i.kind === 'pregnancy_check_due' && i.inDays === 0), `TEC-07: restored to 60 the check is due today: ${JSON.stringify(back.filter(i => i.animalId === cow2))}`);
+          check(restore.status === 200 && back.some(i => i.animalId === cow2 && i.kind === 'pregnancy_check_due' && i.inDays === 0), `TEC-07: restored to 60 (${brief(restore)}) the check is due today: ${JSON.stringify(back.filter(i => i.animalId === cow2))}`);
         }
 
         // ── VPR-015: vaccine protocols on a fresh install ──
