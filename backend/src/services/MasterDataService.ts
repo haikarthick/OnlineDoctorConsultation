@@ -34,6 +34,10 @@ export interface MasterSpecies {
   litterExpected: boolean;
   gestationDays: number | null;
   incubationDays: number | null;
+  /** Days after a mating when the pregnancy check is due; 0 = no reminder, null = not set (migration 157). */
+  pregnancyCheckDays: number | null;
+  /** Days before the expected birth to dry off an animal in milk; 0 = no reminder, null = not set. */
+  dryOffDays: number | null;
   birthEventTerm: string;
   scientificName: string | null;
   waterType: string | null;
@@ -185,6 +189,7 @@ function mapSpecies(row: any): MasterSpecies {
     producesMilk: !!row.produces_milk, producesEggs: !!row.produces_eggs, producesWool: !!row.produces_wool,
     isAquatic: !!row.is_aquatic, litterExpected: !!row.litter_expected,
     gestationDays: row.gestation_days ?? null, incubationDays: row.incubation_days ?? null,
+    pregnancyCheckDays: row.pregnancy_check_days ?? null, dryOffDays: row.dry_off_days ?? null,
     birthEventTerm: row.birth_event_term || 'birth',
     scientificName: row.scientific_name ?? null, waterType: row.water_type ?? null,
     waterQualityRanges: row.water_quality_ranges ?? null,
@@ -229,6 +234,7 @@ const SPECIES_FARM_COLUMNS: Record<string, string> = {
   producesMilk: 'produces_milk', producesEggs: 'produces_eggs', producesWool: 'produces_wool',
   isAquatic: 'is_aquatic', litterExpected: 'litter_expected',
   gestationDays: 'gestation_days', incubationDays: 'incubation_days', birthEventTerm: 'birth_event_term',
+  pregnancyCheckDays: 'pregnancy_check_days', dryOffDays: 'dry_off_days',
   scientificName: 'scientific_name', waterType: 'water_type', waterQualityRanges: 'water_quality_ranges',
 };
 
@@ -236,7 +242,11 @@ const SPECIES_FARM_COLUMNS: Record<string, string> = {
 const BLANK_IS_NULL = new Set(['gestation_days', 'incubation_days', 'scientific_name', 'water_type', 'water_quality_ranges', 'management_mode', 'suggested_class', 'unit', 'icon']);
 
 /** Value as it should be bound for `col` - blank to NULL where the column is nullable, JSONB serialised. */
+/** Reminder days: an admin who clears the field switches the reminder off (0). NULL would be refilled by the boot defaults. */
+const BLANK_IS_ZERO = new Set(['pregnancy_check_days', 'dry_off_days']);
+
 function bindValue(col: string, value: any): any {
+  if (BLANK_IS_ZERO.has(col)) return value === undefined ? null : (value === '' || value === null ? 0 : value);
   if (BLANK_IS_NULL.has(col) && (value === '' || value === undefined)) return null;
   if (col === 'water_quality_ranges' && value !== null) return JSON.stringify(value);
   return value;
@@ -246,6 +256,7 @@ type SpeciesFarmInput = {
   defaultManagementMode?: 'individual' | 'batch'; farmSegment?: string; isFoodProducing?: boolean;
   producesMilk?: boolean; producesEggs?: boolean; producesWool?: boolean; isAquatic?: boolean; litterExpected?: boolean;
   gestationDays?: number | null; incubationDays?: number | null; birthEventTerm?: string;
+  pregnancyCheckDays?: number | string | null; dryOffDays?: number | string | null;
   scientificName?: string | null; waterType?: string | null; waterQualityRanges?: Record<string, any> | null;
 };
 
@@ -315,14 +326,16 @@ class MasterDataService {
     const result = await database.query(
       `INSERT INTO master_species (code, label, label_key, label_hi, label_kn, label_ml, label_ta, label_te, icon, category, has_ear_tag, sort_order, is_marketplace_eligible,
          default_management_mode, farm_segment, produces_milk, produces_eggs, produces_wool, is_aquatic, litter_expected,
-         gestation_days, incubation_days, birth_event_term, scientific_name, water_type, water_quality_ranges, is_food_producing)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27) RETURNING *`,
+         gestation_days, incubation_days, birth_event_term, scientific_name, water_type, water_quality_ranges, is_food_producing,
+         pregnancy_check_days, dry_off_days)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29) RETURNING *`,
       [input.code, input.label, input.labelKey ?? null, input.labelHi ?? null, input.labelKn ?? null, input.labelMl ?? null, input.labelTa ?? null, input.labelTe ?? null, input.icon ?? null, input.category ?? null, input.hasEarTag ?? false, input.sortOrder ?? 0, input.isMarketplaceEligible ?? false,
        input.defaultManagementMode ?? 'individual', input.farmSegment ?? 'pet',
        input.producesMilk ?? false, input.producesEggs ?? false, input.producesWool ?? false, input.isAquatic ?? false, input.litterExpected ?? false,
        bindValue('gestation_days', input.gestationDays), bindValue('incubation_days', input.incubationDays),
        input.birthEventTerm ?? 'birth', bindValue('scientific_name', input.scientificName), bindValue('water_type', input.waterType),
-       bindValue('water_quality_ranges', input.waterQualityRanges ?? null), input.isFoodProducing === true]
+       bindValue('water_quality_ranges', input.waterQualityRanges ?? null), input.isFoodProducing === true,
+       bindValue('pregnancy_check_days', input.pregnancyCheckDays), bindValue('dry_off_days', input.dryOffDays)]
     );
     return mapSpecies(result.rows[0]);
   }

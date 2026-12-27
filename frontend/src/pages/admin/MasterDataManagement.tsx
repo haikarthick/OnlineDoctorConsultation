@@ -26,6 +26,7 @@ interface SpeciesRow {
   farmSegment: string; isFoodProducing: boolean; defaultManagementMode: 'individual' | 'batch'
   producesMilk: boolean; producesEggs: boolean; producesWool: boolean; isAquatic: boolean; litterExpected: boolean
   gestationDays: number | null; incubationDays: number | null; birthEventTerm: string
+  pregnancyCheckDays?: number | null; dryOffDays?: number | null
   scientificName: string | null; waterType: string | null
 }
 
@@ -504,6 +505,20 @@ const MasterDataManagement: React.FC = () => {
                     onChange={e => setFormData((f: any) => ({ ...f, incubationDays: e.target.value === '' ? '' : parseInt(e.target.value, 10) }))} />
                   <p className="module-hint md-hint">{t('farmProfile.admin.daysBlankHint')}</p>
                 </div>
+                {/* Migration 157 (admin-only screen: English). The farm's "coming up" list counts from these; 0 or empty = no reminder. */}
+                <div className="module-form-group">
+                  <label className="module-label" htmlFor="md-preg-check-days">Pregnancy check after mating (days)</label>
+                  <input id="md-preg-check-days" type="number" inputMode="numeric" min={0} max={200} className="module-input" value={formData.pregnancyCheckDays ?? ''}
+                    onChange={e => setFormData((f: any) => ({ ...f, pregnancyCheckDays: e.target.value === '' ? '' : parseInt(e.target.value, 10) }))} />
+                </div>
+                {formData.producesMilk && (
+                  <div className="module-form-group">
+                    <label className="module-label" htmlFor="md-dry-off-days">Dry off before the expected birth (days)</label>
+                    <input id="md-dry-off-days" type="number" inputMode="numeric" min={0} max={120} className="module-input" value={formData.dryOffDays ?? ''}
+                      onChange={e => setFormData((f: any) => ({ ...f, dryOffDays: e.target.value === '' ? '' : parseInt(e.target.value, 10) }))} />
+                  </div>
+                )}
+                <p className="module-hint md-hint">Farms are reminded on their Daily records screen and in the daily note. Empty or 0 means no reminder for this species.</p>
                 {formData.isAquatic && (
                   <>
                     <div className="module-form-group">

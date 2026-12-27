@@ -19,6 +19,8 @@ const RECIPIENT_ROLES = ['owner', 'manager', 'supervisor'];
 
 const WORD: Record<DueItem['kind'], (i: DueItem) => string> = {
   birth_expected: i => `${i.name}: birth expected`,
+  pregnancy_check_due: i => `${i.name}: pregnancy check due`,
+  dry_off_due: i => `${i.name}: time to dry off before the birth`,
   vaccination_due: i => `${i.name}: ${i.detail || 'vaccination'} due`,
   withdrawal_ending: i => `${i.name}: ${i.detail || ''} withdrawal ends`.replace('  ', ' '),
 };

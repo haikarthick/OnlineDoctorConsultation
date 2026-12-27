@@ -69,6 +69,8 @@
     "due": {
       "title": "आने वाला",
       "birth_expected": "{{name}}: ब्याने की उम्मीद",
+      "pregnancy_check_due": "{{name}}: गर्भ जाँच का समय",
+      "dry_off_due": "{{name}}: ब्याने से पहले दूध सुखाने का समय",
       "vaccination_due": "{{name}}: {{detail}} देय",
       "withdrawal_ending": "{{name}}: {{detail}} की रोक खत्म",
       "overdue_one": "{{count}} दिन देर",

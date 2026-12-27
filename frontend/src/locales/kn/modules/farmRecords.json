@@ -69,6 +69,8 @@
     "due": {
       "title": "ಮುಂದಿನವು",
       "birth_expected": "{{name}}: ಈಯುವ ನಿರೀಕ್ಷೆ",
+      "pregnancy_check_due": "{{name}}: ಗರ್ಭ ಪರೀಕ್ಷೆಯ ಸಮಯ",
+      "dry_off_due": "{{name}}: ಈಯುವ ಮೊದಲು ಹಾಲು ಬತ್ತಿಸುವ ಸಮಯ",
       "vaccination_due": "{{name}}: {{detail}} ಹಾಕಬೇಕು",
       "withdrawal_ending": "{{name}}: {{detail}} ನಿರ್ಬಂಧ ಮುಗಿಯುತ್ತದೆ",
       "overdue_one": "{{count}} ದಿನ ತಡ",

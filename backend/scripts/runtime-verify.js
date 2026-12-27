@@ -10746,6 +10746,70 @@ async function http(method, url, body, token, extra) {
           obs(`farm due list as a stranger -> ${brief(sDue)}; as an unbooked vet -> ${brief(vDue)}`);
         }
 
+        // ── TEC-07: pregnancy check and dry-off reminders (migration 157, owner 2026-12-27: use the defaults) ──
+        journey('TEC-07 a cow mated 58 days ago is due a pregnancy check; once pregnant and in milk she is due to dry off; an admin 0 switches it off');
+        {
+          const ec = await http('POST', `${apiBase}/enterprises`, { name: `Verify Dry Farm ${stamp}`, enterpriseType: 'dairy', city: 'Pune' }, farmer.token);
+          let ent = ec.json?.data?.id;
+          if (!ent) { ent = uuid(); sql(`INSERT INTO enterprises (id, name, enterprise_type, owner_id) VALUES ('${ent}', 'Verify Dry Farm', 'dairy', '${farmer.id}');`); }
+          const mk = async (nm, calvedBefore) => {
+            const r = await http('POST', `${apiBase}/animals`, { name: nm, species: 'Cattle', gender: 'female', dateOfBirth: '2020-03-01', enterpriseId: ent }, farmer.token);
+            const id = r.json?.data?.id;
+            if (id && calvedBefore) sql(`UPDATE animals SET last_birth_date = app_today() - 200, parity = 2 WHERE id = '${id}';`);
+            return id;
+          };
+          const cattle = rows(`SELECT id, pregnancy_check_days AS pc, dry_off_days AS dry FROM ${S}.master_species WHERE code = 'Cattle'`)[0];
+          check(Number(cattle?.pc) === 60 && Number(cattle?.dry) === 60, `TEC-07: the Cattle defaults must be 60 / 60 days, got ${JSON.stringify(cattle)}`);
+          const cowName = `VeriDry${stamp}`;
+          const cow = await mk(cowName, true);
+          const heifer = await mk(`VeriHeifer${stamp}`, false);
+          const day = (n) => rowsSp(`SELECT (app_today() + ${n})::text AS d`)[0].d;
+          for (const id of [cow, heifer]) {
+            const ai = await http('POST', `${apiBase}/farm-records/events`, { animalId: id, eventType: 'insemination', eventDate: day(-58), detail: { method: 'artificial_insemination' } }, farmer.token);
+            check([200, 201].includes(ai.status), `TEC-07: recording the mating: ${brief(ai)}`);
+          }
+          const dueNow = async () => (await http('GET', `${apiBase}/farm-records/due?enterpriseId=${ent}`, null, farmer.token)).json?.data?.items || [];
+          const d1 = await dueNow();
+          const pc = d1.find(i => i.animalId === cow && i.kind === 'pregnancy_check_due');
+          check(pc && pc.inDays === 2 && pc.date === day(2) && d1.some(i => i.animalId === heifer && i.kind === 'pregnancy_check_due'),
+            `TEC-07: a mating 58 days ago must put a pregnancy check on the list in 2 days, got ${JSON.stringify(d1.filter(i => [cow, heifer].includes(i.animalId)))}`);
+          const job = await runJob('services/FarmDueNotifier', 'run');
+          const note = rows(`SELECT message FROM ${S}.notifications WHERE user_id = '${farmer.id}' AND metadata->>'enterpriseId' = '${ent}' AND metadata->>'type' = 'farm_due'`)[0];
+          check(job.code === 0 && String(note?.message || '').includes(`${cowName}: pregnancy check due (in 2 days)`), `TEC-07: the daily note must name the pregnancy check, got ${JSON.stringify(note)} (${job.err || ''})`);
+          // the check is recorded: pregnant. Her birth is moved to 63 days ahead, so drying off falls due in 3 days.
+          for (const id of [cow, heifer]) {
+            const pd = await http('POST', `${apiBase}/farm-records/events`, { animalId: id, eventType: 'pregnancy_check', detail: { result: 'pregnant' } }, farmer.token);
+            check([200, 201].includes(pd.status), `TEC-07: recording the pregnancy check: ${brief(pd)}`);
+          }
+          sql(`UPDATE animals SET expected_due_date = app_today() + 63 WHERE id IN ('${cow}', '${heifer}');`);
+          const d2 = await dueNow();
+          const dry = d2.find(i => i.animalId === cow && i.kind === 'dry_off_due');
+          check(!d2.some(i => i.kind === 'pregnancy_check_due' && [cow, heifer].includes(i.animalId))
+            && dry && dry.inDays === 3 && dry.date === day(3)
+            && !d2.some(i => i.animalId === heifer && i.kind === 'dry_off_due'),
+            `TEC-07: after the check, the cow in milk is due to dry off in 3 days and the heifer (never calved) is not; got ${JSON.stringify(d2.filter(i => [cow, heifer].includes(i.animalId)))}`);
+          const dryRec = await http('POST', `${apiBase}/farm-records/events`, { animalId: cow, eventType: 'dry_off' }, farmer.token);
+          const d3 = await dueNow();
+          check([200, 201].includes(dryRec.status) && !d3.some(i => i.animalId === cow && i.kind === 'dry_off_due'), `TEC-07: once dried off the reminder goes: ${brief(dryRec)}; ${JSON.stringify(d3.filter(i => i.animalId === cow))}`);
+          // an admin clears the pregnancy-check days on Cattle: 0 is stored, survives the boot defaults, and no reminder shows
+          const cow2 = await mk(`VeriOff${stamp}`, true);
+          await http('POST', `${apiBase}/farm-records/events`, { animalId: cow2, eventType: 'insemination', eventDate: day(-60) }, farmer.token);
+          const off = await http('PUT', `${apiBase}/admin/master-data/species/${cattle.id}`, { pregnancyCheckDays: '' }, admin.token);
+          const notAdmin = await http('PUT', `${apiBase}/admin/master-data/species/${cattle.id}`, { pregnancyCheckDays: 30 }, farmer.token);
+          const tooMany = await http('PUT', `${apiBase}/admin/master-data/species/${cattle.id}`, { dryOffDays: 500 }, admin.token);
+          const stored = rows(`SELECT pregnancy_check_days AS pc FROM ${S}.master_species WHERE id = '${cattle.id}'`)[0]?.pc;
+          sql(`UPDATE master_species SET pregnancy_check_days = v.days FROM (VALUES ('Cattle', 60)) AS v(code, days) WHERE master_species.code = v.code AND master_species.pregnancy_check_days IS NULL;`); // the boot fill
+          const kept = rows(`SELECT pregnancy_check_days AS pc FROM ${S}.master_species WHERE id = '${cattle.id}'`)[0]?.pc;
+          const d4 = await dueNow();
+          check(off.status === 200 && Number(stored) === 0 && Number(kept) === 0 && notAdmin.status === 403 && tooMany.status === 400
+            && String(tooMany.json?.message || '').length > 10 && !/\b[45]\d\d\b/.test(String(tooMany.json?.message || ''))
+            && !d4.some(i => i.animalId === cow2 && i.kind === 'pregnancy_check_due'),
+            `TEC-07: admin off ${brief(off)} stored ${stored} kept ${kept}; farmer ${notAdmin.status}; 500 days ${brief(tooMany)}; list ${JSON.stringify(d4.filter(i => i.animalId === cow2))}`);
+          await http('PUT', `${apiBase}/admin/master-data/species/${cattle.id}`, { pregnancyCheckDays: 60 }, admin.token);
+          const back = await dueNow();
+          check(back.some(i => i.animalId === cow2 && i.kind === 'pregnancy_check_due' && i.inDays === 0), `TEC-07: restored to 60 the check is due today: ${JSON.stringify(back.filter(i => i.animalId === cow2))}`);
+        }
+
         // ── VPR-015: vaccine protocols on a fresh install ──
         journey('VPR-015 vaccine plans on a fresh install (init.sql + migrations) and after the demo seed');
         {

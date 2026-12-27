@@ -656,6 +656,8 @@
     "dampMonths": "नमी के महीने",
     "visitKey": "विज़िट",
     "event": "घटना",
-    "fields": "फ़ील्ड"
+    "fields": "फ़ील्ड",
+    "pregnancyCheckDays": "मिलन के बाद गर्भ जाँच (दिन)",
+    "dryOffDays": "ब्याने से पहले दूध सुखाना (दिन)"
   }
 }

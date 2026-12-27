@@ -69,6 +69,8 @@
     "due": {
       "title": "Coming up",
       "birth_expected": "{{name}}: birth expected",
+      "pregnancy_check_due": "{{name}}: pregnancy check due",
+      "dry_off_due": "{{name}}: time to dry off before the birth",
       "vaccination_due": "{{name}}: {{detail}} due",
       "withdrawal_ending": "{{name}}: {{detail}} withdrawal ends",
       "overdue_one": "{{count}} day overdue",

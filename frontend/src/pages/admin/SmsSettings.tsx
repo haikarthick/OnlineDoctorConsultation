@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import WhatsAppSettingsTab from '../../components/admin/WhatsAppSettingsTab'
+import { missingChannelDetails, notSendingYet } from '../../components/admin/channelReady'
 import '../ModulePage.css'
 import { userMessage } from '../../utils/userMessage'
 import { appLocale } from '../../utils/appLocale'
@@ -56,6 +57,8 @@ const SmsSettings: React.FC = () => {
   const enabled = valueOf('sms.enabled') === 'true'
   const provider = valueOf('sms.provider') || 'msg91'
   const dirty = Object.keys(edits).length > 0
+  const savedOn = byKey['sms.enabled']?.value === 'true'
+  const missing = missingChannelDetails('sms', byKey['sms.provider']?.value || 'msg91', rows)
 
   const save = async () => {
     setSaving(true); setError(''); setMessage('')
@@ -129,8 +132,8 @@ const SmsSettings: React.FC = () => {
       {error && <div className="alert alert-error" role="alert">{error}</div>}
       {message && <div className="alert alert-success" role="status">{message}</div>}
 
-      <div className={`sms-status ${enabled ? 'is-on' : 'is-off'}`} role="status">
-        {enabled ? t('smsSettings.statusOn') : t('smsSettings.statusOff')}
+      <div className={`sms-status ${savedOn && missing.length === 0 ? 'is-on' : 'is-off'}`} role="status">
+        {!savedOn ? t('smsSettings.statusOff') : missing.length ? notSendingYet(missing) : t('smsSettings.statusOn')}
       </div>
       <p className="field-hint">{t('smsSettings.dltNote')}</p>
 

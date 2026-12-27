@@ -69,6 +69,8 @@
     "due": {
       "title": "വരാനിരിക്കുന്നവ",
       "birth_expected": "{{name}}: പ്രസവം പ്രതീക്ഷിക്കുന്നു",
+      "pregnancy_check_due": "{{name}}: ഗർഭ പരിശോധനയ്ക്ക് സമയമായി",
+      "dry_off_due": "{{name}}: പ്രസവത്തിനു മുമ്പ് കറവ വറ്റിക്കാൻ സമയമായി",
       "vaccination_due": "{{name}}: {{detail}} നൽകേണ്ടതുണ്ട്",
       "withdrawal_ending": "{{name}}: {{detail}} വിലക്ക് അവസാനിക്കുന്നു",
       "overdue_one": "{{count}} ദിവസം വൈകി",

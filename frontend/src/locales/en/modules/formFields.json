@@ -656,6 +656,8 @@
     "dampMonths": "Damp months",
     "visitKey": "Visit",
     "event": "Event",
-    "fields": "Fields"
+    "fields": "Fields",
+    "pregnancyCheckDays": "Pregnancy check after mating (days)",
+    "dryOffDays": "Dry off before birth (days)"
   }
 }

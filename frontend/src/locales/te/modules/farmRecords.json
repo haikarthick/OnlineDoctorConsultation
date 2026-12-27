@@ -69,6 +69,8 @@
     "due": {
       "title": "రాబోయేవి",
       "birth_expected": "{{name}}: ఈనే అవకాశం",
+      "pregnancy_check_due": "{{name}}: చూడి పరీక్ష సమయం",
+      "dry_off_due": "{{name}}: ఈనే ముందు పాలు ఆపే సమయం",
       "vaccination_due": "{{name}}: {{detail}} వేయాలి",
       "withdrawal_ending": "{{name}}: {{detail}} నిషేధ కాలం ముగుస్తుంది",
       "overdue_one": "{{count}} రోజులు ఆలస్యం",

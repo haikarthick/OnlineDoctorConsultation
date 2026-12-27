@@ -28,6 +28,11 @@ describe('summarise', () => {
     expect(s.message).toContain('Bessie: FMD due (2 days overdue)');
     expect(s.message).toContain('Herd: milk withdrawal ends (today)');
   });
+  it('names a pregnancy check and a dry-off in plain words (TEC-07)', () => {
+    const s = summarise([item({ kind: 'pregnancy_check_due', inDays: 0, name: 'Kaveri' }), item({ kind: 'dry_off_due', inDays: 1, name: 'Ganga' })] as any);
+    expect(s.message).toContain('Kaveri: pregnancy check due (today)');
+    expect(s.message).toContain('Ganga: time to dry off before the birth (tomorrow)');
+  });
   it('one item has a singular title; a long list is cut with a count', () => {
     expect(summarise([item({})] as any).title).toBe('Coming up on your farm');
     expect(summarise(Array.from({ length: 10 }, () => item({})) as any).message).toContain('and 2 more');

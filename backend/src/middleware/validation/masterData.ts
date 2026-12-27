@@ -23,6 +23,8 @@ const speciesFarmFields = {
   litterExpected: Joi.boolean().optional(),
   gestationDays: Joi.number().integer().min(1).max(1000).allow(null, '').optional(),
   incubationDays: Joi.number().integer().min(1).max(1000).allow(null, '').optional(),
+  pregnancyCheckDays: Joi.number().integer().min(0).max(200).allow(null, '').optional(),
+  dryOffDays: Joi.number().integer().min(0).max(120).allow(null, '').optional(),
   birthEventTerm: Joi.string().valid('birth', 'calving', 'kidding', 'lambing', 'farrowing', 'foaling', 'hatching', 'spawning').optional(),
   scientificName: Joi.string().max(150).allow('', null).optional(),
   waterType: Joi.string().valid('fresh', 'brackish', 'marine').allow('', null).optional(),

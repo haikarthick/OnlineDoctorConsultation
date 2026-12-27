@@ -270,7 +270,7 @@ export function totalsByType(records: FarmRecord[]): Array<{ recordType: string;
 
 /** One thing coming up on the farm (GET /farm-records/due). */
 export interface DueItem {
-  kind: 'birth_expected' | 'vaccination_due' | 'withdrawal_ending'
+  kind: 'birth_expected' | 'pregnancy_check_due' | 'dry_off_due' | 'vaccination_due' | 'withdrawal_ending'
   date: string
   inDays: number
   animalId: string | null

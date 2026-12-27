@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react'
 import apiService from '../../services/api'
 import { userMessage } from '../../utils/userMessage'
 import { appLocale } from '../../utils/appLocale'
+import { missingChannelDetails, notSendingYet } from './channelReady'
 
 interface Row { key: string; value: string | null; isSecret: boolean; isSet: boolean }
 interface Template { key: string; about: string; blanks: string[]; texts: Record<string, string> }
@@ -40,6 +41,8 @@ const WhatsAppSettingsTab: React.FC = () => {
   const provider = value('whatsapp.provider') || 'meta'
   const languages = value('whatsapp.languages').split(',').map(x => x.trim()).filter(Boolean)
   const dirty = Object.keys(edits).length > 0
+  const savedOn = row('whatsapp.enabled')?.value === 'true'
+  const missing = missingChannelDetails('whatsapp', row('whatsapp.provider')?.value || 'meta', data.settings)
   const run = async (work: () => Promise<string>) => {
     setBusy(true); setError(''); setMessage('')
     try { const said = await work(); await load(); setMessage(said) } catch (err) { setError(userMessage(err)) } finally { setBusy(false) }
@@ -60,8 +63,9 @@ const WhatsAppSettingsTab: React.FC = () => {
     <div>
       {error && <div className="alert alert-error" role="alert">{error}</div>}
       {message && <div className="alert alert-success" role="status">{message}</div>}
-      <div className={`sms-status ${row('whatsapp.enabled')?.value === 'true' ? 'is-on' : 'is-off'}`} role="status">
-        {row('whatsapp.enabled')?.value === 'true' ? 'WhatsApp reminders are on.' : 'WhatsApp reminders are off. Reminders still go out in the app and by email.'}
+      <div className={`sms-status ${savedOn && missing.length === 0 ? 'is-on' : 'is-off'}`} role="status">
+        {!savedOn ? 'WhatsApp reminders are off. Reminders still go out in the app and by email.'
+          : missing.length ? notSendingYet(missing) : 'WhatsApp reminders are on.'}
       </div>
       <p className="field-hint">A reminder goes out on WhatsApp only to a person who switched it on in their own Settings, and only within the monthly number of the clinic&apos;s plan. This month: {data.month.sent || 0} sent, {data.month.failed || 0} failed, {data.month.skipped || 0} not sent.</p>
       <section className="card sms-card">
