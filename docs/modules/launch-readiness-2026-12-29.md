@@ -110,7 +110,7 @@ No automated check can prove "defect free"; this list is what a full read of the
 | ID | Finding | Status |
 |---|---|---|
 | I1 | Maintenance screen always English | Fixed |
-| I2-I40 | ~517 hard-coded English strings on non-admin screens in ~80 files (list: reviewer scan) | Open |
+| I2-I40 | ~517 hard-coded English strings on non-admin screens in ~80 files (list: reviewer scan) | Fixed 2026-12-29: every non-admin screen outside the network zone now reads from the six locale files (certificate writer, maps, disease forecast, hospital visits, vet search/cards/profile, certificates, booking steps, reports, referral/triage/check-in/admit dialogs, sustainability, genomics, timeline, chat, IoT, wallet, wellness, sign-in fallback). Left by rule: admin-only screens (English, owner decision 2026-12-10), brand name, example IDs. Waiting for the owner: strings inside the network-hospital, clinic-management and pharmacy screens (protected zone). |
 | I19 | Cancel reason presets English in kn and ml | Fixed |
 | I-TEST | Public home page shows invented testimonials with Western names | Owner |
 | V1-V7 | Login/register contrast, form below the fold on phones, role picker cramped, card slide-in, focus ring removed | Fixed |
