@@ -20,9 +20,10 @@ contacttreasuremount@gmail.com, https://waytovet.com (owner, 2026-12-29; stored 
    and the page fills in only after JavaScript runs. WhatsApp, Facebook, Instagram, LinkedIn and X link previews, and most AI
    crawlers, do not run JavaScript. There is no `robots.txt`, no `sitemap.xml`, no structured data, no per-language addresses and no
    analytics. **Fix this first (Phase 0, about 2-3 weeks of build).** Nothing else works until it is done.
-2. **Hosting must be awake and current before any promotion.** Every Render service in `render.yaml` is on the free plan, which
-   sleeps after 15 minutes. `staging`, which `vercel.json` serves, is 180 commits behind `develop`. A sleeping or old site loses
-   Google, link previews and first visitors.
+2. **Hosting must be awake and current before any promotion.** The website (UI) is on **Vercel** and the API on **Render**
+   (owner, 2026-12-29). Vercel's free Hobby plan is for non-commercial use only, so a commercial site needs **Vercel Pro**. Every
+   Render service in `render.yaml` is on the free plan, which sleeps after 15 minutes. `staging`, the branch Vercel builds, is 180
+   commits behind `develop`. A sleeping or old site loses Google, link previews and first visitors.
 3. **One name, everywhere.** Claim `waytovet` on every platform this month (§6), with the same logo, description, address and
    link. Search engines and AI assistants recognise a business that looks the same in many trusted places.
 4. **Win with what we already have.** Public vet and clinic pages, the vet directory and the certificate check are already built.
@@ -112,7 +113,7 @@ way to stop them. Trust is our main asset in a health product.
 | G8 | **No analytics.** | no gtag, Plausible, Umami, PostHog or Clarity in `frontend/src` or `index.html` | We cannot tell which channel, page or step works. |
 | G9 | No structured data (JSON-LD), no Open Graph or X card tags, no `hreflang`, no canonical tags. | none in `backend/src`, `frontend/index.html` | No rich results, no preview cards, and search engines can't tell which language version is which. |
 | G10 | ~~`index.html` printed raw script errors with file and line to every user.~~ **Fixed 2026-12-29** (bar removed; errors go to the console and the app's error screen). | `frontend/index.html` | Rule breach closed. |
-| G12 | Vercel Hobby is for **non-commercial use only**. | `frontend/vercel.json` (Vercel serves waytovet.com, D1); Vercel fair-use guidelines | A SaaS with payments on Hobby breaks Vercel's terms. |
+| G12 | waytovet.com's UI is on **Vercel** (owner, 2026-12-29), and Vercel Hobby is for **non-commercial use only**. `/api`, `/uploads` and `/ws` are passed to Render. | `frontend/vercel.json`; Vercel fair-use guidelines | A SaaS with payments on Hobby breaks Vercel's terms: move to **Vercel Pro** before launch. |
 | G13 | Every Render service in `render.yaml` is `plan: free`; a free service **sleeps after 15 minutes** and the first visit then waits about a minute. Scheduled jobs stop while it sleeps. | `render.yaml:20`, `:70`; Render free-tier docs | Google, previews and first visitors wait or time out; reminders are late. (Plan of `onlinedoctorconsultation` is not in the repo; owner to check.) |
 | G14 | `staging` (served by `vercel.json`) is **180 commits behind `develop`** (last commit 2026-12-23); `demo` is 600 behind. | `git rev-list --count origin/staging..origin/develop` | The public site runs old code without the launch fixes. |
 | G15 | Backend can run as **only one copy**: scheduled jobs on `setInterval` in every copy, no Socket.IO Redis adapter. | `backend/src/utils/scheduler.ts`; no `createAdapter` in `backend/src` | With two copies, reminders repeat and live chat or video breaks. |
@@ -169,18 +170,45 @@ Five engines: **be readable** (Phase 0), **be one recognisable brand** (Phase 0b
 WhatsApp and Facebook shows its own title, picture and description; a Tamil page is found by a Tamil search; Google's Rich Results
 test passes for the home, vet, clinic and guide pages; analytics shows visits by channel.
 
-## 4a. Hosting before promotion (Render now, Azure when the numbers say so)
+## 4a. Hosting before promotion (Vercel UI + Render API now, Azure when the numbers say so)
 
 Google, link previews and first-time visitors all judge the site in its **first second**. Being **awake, current and close to India**
 matters now; scaling comes later.
 
-Owner decision 2026-12-10: initial production on Render paid plans (web service + Postgres); the backend serves the website, so
-Vercel can be dropped. Azure later, only on the Stage C triggers.
+**Hosting as it is (owner correction 2026-12-29):** the website (React UI) is served by **Vercel** at waytovet.com, built from the
+branch set in the Vercel project; `frontend/vercel.json` passes `/api`, `/uploads` and `/ws` to the Render backend. The API and
+Postgres stay on **Render** (paid plans, decision 2026-12-10). This supersedes the earlier note that the backend would serve the
+website and Vercel would be dropped. Azure later, only on the Stage C triggers.
+
+**Host-neutral rule (owner, 2026-12-29: "I don't want to redo everything once it's moved"):** nothing we build may depend on
+which company hosts the site.
+- Every public address, link, sitemap entry, canonical tag and social profile uses **waytovet.com**, never a host name. Moving host
+  is then a DNS change: Google rankings, shared WhatsApp links and profile links keep working with no redirects, as long as page
+  paths stay the same.
+- The frontend already calls the API through the relative `/api/v1` (`frontend/src/services/api/core.ts:5`); keep it that way.
+- Logic (page HTML, sitemap, structured data) lives in the **backend as plain code**. A host-specific piece (a Vercel Function,
+  an Azure Function) is only a thin forwarder that can be replaced in an hour.
+- Host names live in **settings, not code**. Today they are in `frontend/vercel.json` (3 rewrites to `onlinedoctorconsultation.onrender.com`),
+  `RENDER_EXTERNAL_URL` in `backend/src/config/index.ts`, `backend/src/index.ts`, `EmailService.ts` and `FarmInvitationService.ts`
+  (HS-07: one `APP_PUBLIC_URL`), and the GitHub workflows' deploy hooks and uptime addresses (HS-09). Do HS-07 and HS-09 before the
+  first move.
+- Files stay on Cloudinary and the database is standard Postgres (`pg_dump`/`pg_restore`), so neither is tied to Render.
+
+How the Phase 0 work fits Vercel:
+- GR-04 public pages as full HTML: a **Vercel Function** (or Edge Middleware) answers the public paths (`/vet/*`, `/clinic/*`,
+  `/listing/*`, `/verify/*`, `/breeds/*`, guides, tools, each language prefix). It reads the page data from a small public Render
+  endpoint, fills the head tags, JSON-LD and main text into the built `index.html`, and is cached at Vercel's edge, so Render's
+  speed does not reach Google. Static public pages are pre-rendered at build time.
+- `robots.txt` is a static file in `frontend/public`; `sitemap.xml` is a rewrite in `vercel.json` to a cached sitemap endpoint.
+- GR-05 real 404/410: the same function returns the status for public paths; the catch-all rewrite stays for signed-in screens.
+- GR-01: `www` redirect and `noindex` on `*.vercel.app` preview addresses and on `*.onrender.com` are set in Vercel and in the backend.
 
 **Stage A: before any promotion (small monthly cost)**
-1. Render backend on a **paid always-on instance** (no sleep, G13), region Singapore (closest to India), database in the same region.
-2. Point waytovet.com at it (or move Vercel to Pro if Vercel keeps serving the site, G12).
-3. Decide which branch is production (G14) and promote through the existing GitHub Actions workflow, never by hand.
+1. **Vercel Pro** for the waytovet.com project (G12).
+2. Render backend on a **paid always-on instance** (no sleep, G13), region Singapore (closest to India), database in the same region;
+   point `vercel.json`'s rewrites at that service.
+3. Decide which branch Vercel and Render build for production (G14) and promote through the existing GitHub Actions workflow,
+   never by hand.
 4. Uptime check (free monitor) with an alert to the owner's phone; daily database backup kept off Render.
 5. HS-07: one `APP_PUBLIC_URL` setting instead of `RENDER_EXTERNAL_URL`, so e-mail and invite links say waytovet.com.
 
@@ -409,7 +437,7 @@ Never buy links, swap links, or pay for reviews (§12).
 
 | When | Work | Who |
 |---|---|---|
-| **Week 1** | Stage A hosting (paid always-on, production branch decided, waytovet.com on current code); claim all handles (GR-80); Google Business Profile, Bing Places (GR-81/82); Search Console + Bing verified (GR-02); registered office address + phone entered in Admin | Owner (accounts, payments), Claude (config) |
+| **Week 1** | Stage A hosting (Vercel Pro, paid always-on Render API, production branch decided, waytovet.com on current code); claim all handles (GR-80); Google Business Profile, Bing Places (GR-81/82); Search Console + Bing verified (GR-02); registered office address + phone entered in Admin | Owner (accounts, payments), Claude (config) |
 | **Weeks 1-3** | Phase 0 build: GR-01, 03, 04, 05, 06, 07, 70, 71, 72, 73, 53 | Claude, via `feature-delivery` |
 | **Weeks 3-4** | Sharing: GR-30, 31, 35; Play Store TWA (GR-83); legal texts reviewed (GR-101..106) | Claude; owner + lawyer |
 | **Month 2** | Listing pages (GR-10), district directories (GR-13), breed pages (GR-15), first 3 free tools (GR-20) | Claude |
@@ -418,7 +446,7 @@ Never buy links, swap links, or pay for reviews (§12).
 | **Monthly from month 1** | Search Console review, AI-answer check (GR-74), KPI table, content calendar | Owner + Claude |
 | **When numbers say so** | Stage B/C hosting (HS-01..09, Azure) | Claude |
 
-Budget, besides people's time: Render paid instance and database (or Vercel Pro), domain e-mail (a `@waytovet.com` address
+Budget, besides people's time: Vercel Pro, Render paid instance and database, domain e-mail (a `@waytovet.com` address
 looks more trustworthy than Gmail on the site and in stores), Google Play developer account (one-time fee), trademark filing
 fees, a lawyer's review of the legal texts. Every tool in this plan otherwise has a free tier.
 
@@ -426,7 +454,7 @@ fees, a lawyer's review of the legal texts. Every tool in this plan otherwise ha
 
 | ID | Question | Recommendation |
 |---|---|---|
-| D1 | ~~Domain~~ **waytovet.com (2026-12-10).** Still open: production branch and Stage A paid plans | Paid always-on Render in Singapore; production = the branch CI promotes after `develop` passes. |
+| D1 | ~~Domain~~ **waytovet.com on Vercel (UI) + Render (API)** (2026-12-10, corrected 2026-12-29). Still open: production branch and Stage A paid plans | Vercel Pro + paid always-on Render in Singapore; production = the branch CI promotes after `develop` passes. |
 | D2 | ~~Vet profiles public?~~ **Public by default, factual, off switch (2026-12-10).** | VCI clause read before promotion. |
 | D3 | Analytics tool | Umami self-hosted (no cookies, no banner) + Search Console + Bing. |
 | D4 | What a signed-out visitor sees on a listing | As on browse today; phone masked. |
