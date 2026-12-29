@@ -1068,6 +1068,12 @@
     "GEN_FEATURE_OFF": "This part of waytovet is switched off right now. Everything else still works; try again later.",
     "GR_NO_SHOW_EARLY": "The appointment has not started yet, so the family cannot be marked as not coming. Try again after the start time.",
     "GR_ORDER_CHANGED": "This booking was changed a moment ago, so nothing was done. Refresh to see where it stands, then try again.",
-    "PY_LATE_REFUNDED": "Your payment arrived after this booking was closed, so it was not kept. The full amount is on its way back to you. Please book again."
+    "PY_LATE_REFUNDED": "Your payment arrived after this booking was closed, so it was not kept. The full amount is on its way back to you. Please book again.",
+    "GEN_FILE_TYPE_IMAGE": "This kind of file cannot be added here. Choose a photo (JPG, PNG or WebP).",
+    "GEN_FILE_TYPE_DOC": "This kind of file cannot be added here. Choose a PDF, a Word document, a photo or a text file.",
+    "GEN_FILE_TYPE_VIDEO": "This kind of file cannot be added here. Choose a video (MP4, WebM or MOV).",
+    "GEN_FILE_TYPE_ANY": "This kind of file cannot be added here. Choose a photo, a PDF or a Word document.",
+    "GEN_FILE_TOO_LARGE": "This file is too big to add. Choose a smaller one: photos up to 5 MB, documents up to 20 MB, videos up to 50 MB.",
+    "GEN_FILE_REJECTED": "This file could not be added. Add one file at a time, using the button on the screen."
   }
 }

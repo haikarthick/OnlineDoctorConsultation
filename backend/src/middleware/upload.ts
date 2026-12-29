@@ -8,6 +8,7 @@
 import multer, { FileFilterCallback } from 'multer';
 import { Request } from 'express';
 import path from 'path';
+import { CodedError } from '../utils/errors';
 
 // ── Allowed MIME types ────────────────────────────────────────
 
@@ -40,12 +41,21 @@ const ALL_ALLOWED = [...IMAGE_MIMES, ...DOCUMENT_MIMES];
 
 // ── File filter factory ───────────────────────────────────────
 
-function createFileFilter(allowedMimes: string[]) {
+// E17: a refused file is a plain-words refusal with a code per kind of upload, never a server fault.
+const KIND_REFUSAL: Record<string, [string, string]> = {
+  image: ['GEN_FILE_TYPE_IMAGE', 'This kind of file cannot be added here. Choose a photo (JPG, PNG or WebP).'],
+  document: ['GEN_FILE_TYPE_DOC', 'This kind of file cannot be added here. Choose a PDF, a Word document, a photo or a text file.'],
+  video: ['GEN_FILE_TYPE_VIDEO', 'This kind of file cannot be added here. Choose a video (MP4, WebM or MOV).'],
+  any: ['GEN_FILE_TYPE_ANY', 'This kind of file cannot be added here. Choose a photo, a PDF or a Word document.'],
+};
+
+function createFileFilter(allowedMimes: string[], kind: keyof typeof KIND_REFUSAL) {
   return (_req: Request, file: Express.Multer.File, cb: FileFilterCallback) => {
     if (allowedMimes.includes(file.mimetype)) {
       cb(null, true);
     } else {
-      cb(new Error(`File type not allowed: ${file.mimetype}. Allowed: ${allowedMimes.join(', ')}`));
+      const [code, sentence] = KIND_REFUSAL[kind];
+      cb(new CodedError(415, code, sentence) as any);
     }
   };
 }
@@ -58,21 +68,21 @@ const memoryStorage = multer.memoryStorage();
 export const uploadAny = multer({
   storage: memoryStorage,
   limits: { fileSize: 10 * 1024 * 1024 }, // 10 MB
-  fileFilter: createFileFilter(ALL_ALLOWED),
+  fileFilter: createFileFilter(ALL_ALLOWED, 'any'),
 });
 
 /** Image-only upload, max 5 MB */
 export const uploadImage = multer({
   storage: memoryStorage,
   limits: { fileSize: 5 * 1024 * 1024 }, // 5 MB
-  fileFilter: createFileFilter(IMAGE_MIMES),
+  fileFilter: createFileFilter(IMAGE_MIMES, 'image'),
 });
 
 /** Document-only upload, max 20 MB */
 export const uploadDocument = multer({
   storage: memoryStorage,
   limits: { fileSize: 20 * 1024 * 1024 }, // 20 MB
-  fileFilter: createFileFilter(DOCUMENT_MIMES),
+  fileFilter: createFileFilter(DOCUMENT_MIMES, 'document'),
 });
 
 /**
@@ -84,7 +94,7 @@ export const uploadDocument = multer({
 export const uploadVideo = multer({
   storage: memoryStorage,
   limits: { fileSize: 50 * 1024 * 1024 }, // 50 MB (only the marketplace listing video uses this route)
-  fileFilter: createFileFilter(VIDEO_MIMES),
+  fileFilter: createFileFilter(VIDEO_MIMES, 'video'),
 });
 
 export { IMAGE_MIMES, DOCUMENT_MIMES, VIDEO_MIMES, ALL_ALLOWED };

@@ -743,7 +743,8 @@
     "noUpcomingHolidays": "You have no holidays coming up.",
     "myDaysOff": "My days off",
     "removeHoliday": "Remove this holiday",
-    "doctorDayOff": "This doctor is not available on this day. Choose another day or another doctor."
+    "doctorDayOff": "This doctor is not available on this day. Choose another day or another doctor.",
+    "loadFailed": "Your schedule could not be loaded, so it is not shown. Nothing has changed - families can still book your saved hours. Check your connection and tap Retry."
   },
   "practiceTypes": {
     "solo_clinic": "Solo clinic",

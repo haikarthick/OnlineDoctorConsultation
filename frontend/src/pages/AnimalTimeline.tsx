@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext'
 import { useSettings } from '../context/SettingsContext'
 import { useMasterData } from '../context/MasterDataContext'
 import apiService from '../services/api'
+import { userMessage } from '../utils/userMessage'
 import { useTranslation } from 'react-i18next'
 import './AnimalTimeline.css'
 import {
@@ -35,6 +36,7 @@ const AnimalTimeline: React.FC = () => {
   const [selectedAnimalId, setSelectedAnimalId] = useState('')
   const [events, setEvents]                 = useState<TimelineEvent[]>([])
   const [loading, setLoading]               = useState(false)
+  const [loadError, setLoadError]           = useState('')
 
   // Batch group history rolled up from getAnimalLifetimeHistory - the group events (treatments/
   // vaccinations) that applied to this animal while it was a member of a batch herd/flock.
@@ -78,7 +80,7 @@ const AnimalTimeline: React.FC = () => {
         }))
         setAnimals(list)
         if (list.length > 0) setSelectedAnimalId(list[0].id)
-      } catch { setAnimals([]) }
+      } catch (err) { setAnimals([]); setLoadError(userMessage(err, 'timeline.loadFailed')) }
       finally { setAnimalsLoading(false) }
     }
     load()
@@ -94,7 +96,12 @@ const AnimalTimeline: React.FC = () => {
       if (dateTo)   params.dateTo   = dateTo
       const res = await apiService.getAnimalTimeline(selectedAnimalId, params as any)
       setEvents(res.data || [])
-    } catch { setEvents([]) }
+      setLoadError('')
+    } catch (err) {
+      // E23: a failed load is never shown as "no history yet" - a vet could miss a real treatment
+      setEvents([])
+      setLoadError(userMessage(err, 'timeline.loadFailed'))
+    }
     finally { setLoading(false) }
   }, [selectedAnimalId, dateFrom, dateTo])
 
@@ -501,6 +508,11 @@ const AnimalTimeline: React.FC = () => {
         <div className="tl-canvas-wrap">
           {loading ? (
             <div className="tl-loading"><div className="tl-spinner" /><p>{t('timeline.loadingTimeline')}</p></div>
+          ) : loadError ? (
+            <div className="module-alert error" role="alert">
+              {loadError}{' '}
+              <button type="button" className="module-btn small" onClick={() => { if (selectedAnimalId) void loadTimeline(); else window.location.reload() }}>{t('common.retry')}</button>
+            </div>
           ) : filteredEvents.length === 0 ? (
             <div className="tl-empty">
               <div className="tl-empty-icon">📅</div>

@@ -396,7 +396,8 @@
     },
     "noAnimalsTitle": "No Animals Found",
     "noAnimalsHint": "Add an animal to view its health timeline",
-    "addAnimal": "Add Animal"
+    "addAnimal": "Add Animal",
+    "loadFailed": "This history could not be loaded, so nothing is shown - that does not mean there is no history. Check your connection and tap Retry."
   },
   "certificateWriter": {
     "title": "New Veterinary Certificate",

@@ -320,7 +320,9 @@
       "vaccinations": "vaccinations",
       "allergies": "allergies",
       "labResults": "lab results"
-    }
+    },
+    "connectionFailed": "The video could not connect. The chat below still works. Check your internet, then tap Reconnect.",
+    "reconnect": "Reconnect"
   },
   "consultationManagement": {
     "title": "Consultation Management",
@@ -402,7 +404,9 @@
     "shareScreen": "Share screen",
     "startRecording": "Start recording",
     "stopRecording": "Stop recording",
-    "endCallTitle": "End call"
+    "endCallTitle": "End call",
+    "connectionFailed": "The video could not connect. The chat below still works. Check your internet, then tap Reconnect.",
+    "reconnect": "Reconnect"
   },
   "bookConsultation": {
     "title": "Book a Consultation",

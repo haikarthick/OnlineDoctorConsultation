@@ -119,7 +119,8 @@
       "locked": "In withdrawal",
       "withdrawn": "Withdrawn",
       "reversed": "Reversed"
-    }
+    },
+    "loadFailed": "Your balance and payouts could not be loaded, so they are not shown. Your money is safe. Check your connection and tap Retry."
   },
   "withdrawals": {
     "title": "Withdrawals",
@@ -143,7 +144,9 @@
       "rejected": "Rejected",
       "cancelled": "Cancelled"
     },
-    "alreadyPending": "You already have a withdrawal waiting. You can ask again once it is settled."
+    "alreadyPending": "You already have a withdrawal waiting. You can ask again once it is settled.",
+    "payoutLoadFailed": "Your saved payout details could not be loaded, so they are not shown and cannot be changed right now. Check your connection and tap Payout details to try again.",
+    "cancelFailed": "The withdrawal request could not be cancelled. It may already be approved or paid. Refresh to see where it stands."
   },
   "walletWithdrawal": {
     "title": "Withdraw to your bank",

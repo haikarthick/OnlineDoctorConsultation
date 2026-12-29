@@ -46,7 +46,8 @@ const VideoStage: React.FC<VideoStageProps> = ({
           {!remoteStream && (
             <div className="video-placeholder">
               <div className="video-avatar">{userRole === 'veterinarian' ? '🧑' : '👨‍⚕️'}</div>
-              <p>{connectionState === 'connecting' ? t('videoConsultation.connectingDoctor') : t('videoConsultation.waitingDoctorVideo')}</p>
+              <p>{connectionState === 'failed' ? t('videoConsultation.connectionFailed') : connectionState === 'connecting' ? t('videoConsultation.connectingDoctor') : t('videoConsultation.waitingDoctorVideo')}</p>
+              {connectionState === 'failed' && <button type="button" className="btn btn-sm btn-primary" onClick={() => window.location.reload()}>{t('videoConsultation.reconnect')}</button>}
               {mediaMode === 'audio-only' && (
                 <p className="si-8e438b3b">🎤 {t('videoConsultation.audioOnlyMode')}</p>
               )}
