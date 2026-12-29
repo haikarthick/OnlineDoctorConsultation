@@ -1,4 +1,5 @@
 import PaymentOrchestrator from '../../src/services/payment/PaymentOrchestrator';
+import { businessDate, businessTimeZone } from '../../src/utils/businessDate';
 import PaymentModuleConfig from '../../src/services/payment/PaymentModuleConfig';
 import { DemoGateway } from '../../src/services/payment/gateways/DemoGateway';
 import database from '../../src/utils/database';
@@ -77,8 +78,9 @@ describe('Payment module money math (docs/PAYMENT_MODULE_PLAN.md)', () => {
   describe('computeRefundPreview (§4.3 matrix, D12 processing charge)', () => {
     const paymentRow = (scheduledInHours: number) => {
       const appt = new Date(Date.now() + scheduledInHours * 3600 * 1000);
-      const datePart = `${appt.getFullYear()}-${String(appt.getMonth() + 1).padStart(2, '0')}-${String(appt.getDate()).padStart(2, '0')}`;
-      const timePart = `${String(appt.getHours()).padStart(2, '0')}:${String(appt.getMinutes()).padStart(2, '0')}`;
+      // A slot is the clinic's wall-clock time (business time zone, India by default), whatever zone the server runs in.
+      const datePart = businessDate(appt);
+      const timePart = new Intl.DateTimeFormat('en-GB', { timeZone: businessTimeZone(), hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(appt);
       return {
         id: 'pay-1', amount: '500', gateway_fee_amount: '10',
         scheduled_date: datePart, time_slot_start: timePart,

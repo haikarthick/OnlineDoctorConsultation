@@ -92,7 +92,7 @@ export default function QueueList({ queue, queueStatusFilter, t, speciesLabel, f
               <button onClick={() => onStatusChange(q.id, 'in_treatment')} className="si-d903510c">{t('hospitalWorkflow.treat')}</button>
             )}
             {clinical && q.status !== 'discharged' && q.status !== 'no_show' && (
-              <button onClick={() => onStatusChange(q.id, 'discharged')} className="si-cf604be4">{t('hospitalWorkflow.discharge')}</button>
+              <button onClick={() => { if (window.confirm(t('hospitalWorkflow.confirmDischarge', { name: q.animal_name || t('hospitalWorkflow.unknownPatient') }))) onStatusChange(q.id, 'discharged') }} className="si-cf604be4">{t('hospitalWorkflow.discharge')}</button>
             )}
             {onConsent && q.animal_id && !['discharged', 'no_show'].includes(q.status) && (
               <button onClick={() => onConsent(q)} className="si-ac0a504f">✍️ {t('clinicPapers.consent')}</button>

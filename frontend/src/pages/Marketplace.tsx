@@ -556,15 +556,14 @@ const Marketplace: React.FC = () => {
     const ageStr = updates.animalAgeMonths ? `${updates.animalAgeMonths}m` : ''
     const classTerm = animalClassVal ? findClassTerm(animal.species, animalClassVal) : undefined
     const genderStr = classTerm ? ` ${resolveLabel(classTerm, t)}` : (animal.gender ? ` ${animal.gender}` : '')
-    updates.title = `${animal.name} - ${animal.species || ''}${animal.breed ? ' ' + animal.breed : ''}${genderStr}${ageStr ? ', ' + ageStr : ''}`.trim()
-    // Auto-generate description from medical notes and profile
+    updates.title = `${animal.name} - ${animal.species ? speciesLabel(animal.species, t) : ''}${animal.breed ? ' ' + animal.breed : ''}${genderStr}${ageStr ? ', ' + ageStr : ''}`.trim()
+    // Auto-generate the description from the profile, in the seller's language. U18: the animal's medical notes are
+    // private (vet and owner only) and are never copied into a public ad; the seller writes what buyers should know.
     const descParts: string[] = []
-    if (animal.name) descParts.push(`Name: ${animal.name}`)
-    if (animal.breed) descParts.push(`Breed: ${animal.breed}`)
-    if (animal.color) descParts.push(`Color: ${animal.color}`)
-    if (animal.isNeutered || animal.is_neutered) descParts.push('Neutered/Spayed: Yes')
-    const medNotes = animal.medicalNotes || animal.medical_notes
-    if (medNotes) descParts.push(`Health Notes: ${medNotes}`)
+    if (animal.name) descParts.push(t('marketplace.sell.autoName', { value: animal.name }))
+    if (animal.breed) descParts.push(t('marketplace.sell.autoBreed', { value: animal.breed }))
+    if (animal.color) descParts.push(t('marketplace.sell.autoColor', { value: animal.color }))
+    if (animal.isNeutered || animal.is_neutered) descParts.push(t('marketplace.sell.autoNeutered'))
     if (descParts.length > 0) updates.description = descParts.join('\n')
     setSellForm((prev: Record<string, any>) => ({ ...prev, ...updates }))
     setSuccessMsg(t('marketplace.sell.autoPopulated'))

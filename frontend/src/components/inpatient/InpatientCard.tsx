@@ -74,7 +74,7 @@ export const InpatientCard: React.FC<{
         {p.status === 'admitted' && <button onClick={() => onStatusChange(p.id, 'in_treatment')} className="si-816667d0">{t('inpatientManagement.startTreatment')}</button>}
         {p.status === 'in_treatment' && <button onClick={() => onStatusChange(p.id, 'recovering')} className="si-9b0031b9">{t('inpatientManagement.recovering')}</button>}
         {p.status === 'recovering' && <button onClick={() => onStatusChange(p.id, 'ready_to_discharge')} className="si-255a19db">{t('inpatientManagement.readyToDischarge')}</button>}
-        {(p.status === 'ready_to_discharge' || p.status === 'recovering') && <button onClick={() => onStatusChange(p.id, 'discharged')} className="si-4f5ef47c">{t('inpatientManagement.discharge')}</button>}
+        {(p.status === 'ready_to_discharge' || p.status === 'recovering') && <button onClick={() => { if (window.confirm(t('inpatientManagement.confirmDischarge', { name: p.animal_name }))) onStatusChange(p.id, 'discharged') }} className="si-4f5ef47c">{t('inpatientManagement.discharge')}</button>}
       </div>
     </div>
   )

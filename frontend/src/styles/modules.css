@@ -266,8 +266,10 @@
 .badge-no_show { background: var(--danger-light); color: var(--danger); }
 .badge-missed { background: #fde8e8; color: #c53030; }
 
-/* Data Table */
-.data-table-container {
+/* Data Table. .table-container is the same wrapper under its older name (herd medical, U24 / V3): a wide table scrolls
+   sideways inside its card on a phone instead of pushing the whole page wider. */
+.data-table-container,
+.table-container {
   overflow-x: auto;
   -webkit-overflow-scrolling: touch; /* smooth momentum scrolling on iOS */
   width: 100%;

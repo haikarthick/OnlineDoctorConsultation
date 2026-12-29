@@ -96,16 +96,16 @@
       "quickReasons": "പെട്ടെന്നുള്ള കാരണങ്ങൾ:",
       "refundPolicy": "റീഫണ്ട് നയം:",
       "reasonPresetsVet": [
-        "Schedule conflict",
-        "Emergency",
-        "Patient request",
-        "Unable to attend"
+        "സമയം ഒത്തുവരുന്നില്ല",
+        "അടിയന്തരാവസ്ഥ",
+        "ഉടമയുടെ അഭ്യർത്ഥന",
+        "ഹാജരാകാൻ കഴിയില്ല"
       ],
       "reasonPresetsPatient": [
-        "Found another doctor",
-        "Schedule conflict",
-        "No longer needed",
-        "Financial reasons"
+        "മറ്റൊരു ഡോക്ടറെ കിട്ടി",
+        "സമയം ഒത്തുവരുന്നില്ല",
+        "ഇനി ആവശ്യമില്ല",
+        "സാമ്പത്തിക കാരണങ്ങൾ"
       ]
     },
     "loading": "കൺസൾട്ടേഷനുകൾ ലോഡ് ചെയ്യുന്നു...",

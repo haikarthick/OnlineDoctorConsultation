@@ -750,7 +750,9 @@
       "notNumber": "Type the mg per kg as a number, for example 2.5.",
       "check": "Only arithmetic: check the dose against the label before you add the line."
     },
-    "antibioticCheckFailed": "This animal's antibiotics from the last year could not be loaded. Check its medical records before adding another antibiotic, or tap Retry."
+    "antibioticCheckFailed": "This animal's antibiotics from the last year could not be loaded. Check its medical records before adding another antibiotic, or tap Retry.",
+    "searchPatient": "Type the owner's name to find them",
+    "patientsLoadFailed": "Your clients could not be loaded, so none can be chosen. Check your connection and open this page again."
   },
   "prescriptionPrint": {
     "previewTitle": "Prescription Preview",

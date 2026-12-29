@@ -159,6 +159,7 @@ const ManageSchedule: React.FC<ManageScheduleProps> = (_props) => {
   }
 
   const handleDeleteOverride = async (id: string) => {
+    if (!confirm(t('manageSchedule.confirmRemoveOverride'))) return
     try { await apiService.deleteDateOverride(id); loadAll(); loadCalendar(); msg(t('manageSchedule.overrideRemoved')) } catch { msg(t('manageSchedule.failedToRemove'), true) }
   }
 
@@ -177,6 +178,7 @@ const ManageSchedule: React.FC<ManageScheduleProps> = (_props) => {
   }
 
   const handleDeleteBlock = async (id: string) => {
+    if (!confirm(t('manageSchedule.confirmRemoveBlock'))) return
     try { await apiService.deleteBlockedSlot(id); loadAll(); msg(t('manageSchedule.blockRemoved')) } catch { msg(t('manageSchedule.failedToRemove'), true) }
   }
 

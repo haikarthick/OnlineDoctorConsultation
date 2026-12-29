@@ -130,10 +130,12 @@ const GroomingSchedule: React.FC<Props> = ({ onNavigate }) => {
   }
 
   const removeOverride = async (id: string) => {
+    if (!window.confirm(t('grooming.confirmRemoveOverride'))) return
     try { await apiService.deleteGroomingDateOverride(providerId, id); await load() }
     catch (e: any) { setErr(userMessage(e)) }
   }
   const removeBlock = async (id: string) => {
+    if (!window.confirm(t('grooming.confirmRemoveBlock'))) return
     try { await apiService.deleteGroomingBlockedSlot(providerId, id); await load() }
     catch (e: any) { setErr(userMessage(e)) }
   }

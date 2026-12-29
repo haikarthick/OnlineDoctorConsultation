@@ -94,7 +94,16 @@
       "declined": "Invitation declined. The groomer is not told your name.",
       "accept": "Accept",
       "decline": "Decline"
-    }
+    },
+    "confirmRemoveOverride": "Remove this date change? Your usual hours apply on that day again.",
+    "confirmRemoveBlock": "Remove this blocked time? Customers can book it again.",
+    "confirmRemoveService": "Remove this service? Customers can no longer book it. Bookings already made stay.",
+    "confirmRemoveLocation": "Remove this location? Customers can no longer choose it.",
+    "confirmRemoveResource": "Remove this room or table? Bookings can no longer use it.",
+    "confirmRemoveStaff": "Remove this person from your team? They lose access to your bookings at once.",
+    "servicePriceRange": "Enter a price above 0 and up to 10,00,000.",
+    "serviceDurationRange": "Enter the time in whole minutes, from 5 to 1440 (one day).",
+    "serviceTaxRange": "Enter the tax as a percent from 0 to 100, for example 18."
   },
   "groomingAdmin": {
     "title": "Grooming Providers",

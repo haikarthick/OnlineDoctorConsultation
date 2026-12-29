@@ -46,7 +46,8 @@ const GroomingProvider: React.FC<Props> = () => {
   useEffect(() => { load() }, [load])
 
   const flash = (m: string) => { setMsg(m); setErr(''); setTimeout(() => setMsg(''), 3000) }
-  const fail = (e: any) => setErr(userMessage(e, 'grooming.genericError'))
+  // A sentence of our own is said as it is; a caught error goes through userMessage (a plain object would read as a developer error).
+  const fail = (e: any) => setErr(typeof e === 'string' ? e : userMessage(e, 'grooming.genericError'))
 
   const nameLabel = t('grooming.businessName')
   const createSchema: FormSchema = { businessName: { label: nameLabel, rules: [required(nameLabel)] } }
@@ -223,10 +224,15 @@ const ServicesTab: React.FC<any> = ({ provider, canManage, formatCurrency, flash
   const reload = useCallback(async () => { try { setItems((await apiService.listGroomingServices(provider.id)).data || []) } catch (e) { fail(e) } }, [provider.id])
   useEffect(() => { reload() }, [reload])
   const add = async () => {
-    if (!n.name.trim() || !n.basePrice) { fail({ message: t('grooming.serviceNamePriceRequired') }); return }
+    if (!n.name.trim() || !n.basePrice) { fail(t('grooming.serviceNamePriceRequired')); return }
+    // U27: say what to fix before sending, in the same limits the server keeps.
+    const price = Number(n.basePrice), mins = Number(n.durationMinutes), tax = Number(n.taxPercent)
+    if (!(price > 0) || price > 1000000) { fail(t('grooming.servicePriceRange')); return }
+    if (!Number.isInteger(mins) || mins < 5 || mins > 1440) { fail(t('grooming.serviceDurationRange')); return }
+    if (!(tax >= 0) || tax > 100) { fail(t('grooming.serviceTaxRange')); return }
     try { await apiService.addGroomingService(provider.id, { ...n, basePrice: Number(n.basePrice) }); setShowAdd(false); setN({ name: '', basePrice: '', durationMinutes: 60, taxPercent: 18, paymentRule: 'full' }); flash(t('grooming.serviceAdded')); reload() } catch (e) { fail(e) }
   }
-  const remove = async (id: string) => { try { await apiService.deleteGroomingService(provider.id, id); reload() } catch (e) { fail(e) } }
+  const remove = async (id: string) => { if (!window.confirm(t('grooming.confirmRemoveService'))) return; try { await apiService.deleteGroomingService(provider.id, id); reload() } catch (e) { fail(e) } }
   return (
     <div className="module-card">
       <div className="module-header-split">
@@ -287,8 +293,8 @@ const LocationsTab: React.FC<any> = ({ provider, canManage, flash, fail, t }) =>
   const [n, setN] = useState<any>({ name: '', locationType: 'premises', city: '' })
   const reload = useCallback(async () => { try { setItems((await apiService.listGroomingLocations(provider.id)).data || []) } catch (e) { fail(e) } }, [provider.id])
   useEffect(() => { reload() }, [reload])
-  const add = async () => { if (!n.name.trim()) { fail({ message: t('grooming.nameRequired') }); return } try { await apiService.addGroomingLocation(provider.id, n); setN({ name: '', locationType: 'premises', city: '' }); flash(t('grooming.saved')); reload() } catch (e) { fail(e) } }
-  const remove = async (id: string) => { try { await apiService.deleteGroomingLocation(provider.id, id); reload() } catch (e) { fail(e) } }
+  const add = async () => { if (!n.name.trim()) { fail(t('grooming.nameRequired')); return } try { await apiService.addGroomingLocation(provider.id, n); setN({ name: '', locationType: 'premises', city: '' }); flash(t('grooming.saved')); reload() } catch (e) { fail(e) } }
+  const remove = async (id: string) => { if (!window.confirm(t('grooming.confirmRemoveLocation'))) return; try { await apiService.deleteGroomingLocation(provider.id, id); reload() } catch (e) { fail(e) } }
   return (
     <div className="module-card">
       <h3>{t('grooming.tab.locations')}</h3>
@@ -326,8 +332,8 @@ const ResourcesTab: React.FC<any> = ({ provider, canManage, flash, fail, t }) =>
   const [n, setN] = useState<any>({ name: '', resourceType: 'grooming_table' })
   const reload = useCallback(async () => { try { setItems((await apiService.listGroomingResources(provider.id)).data || []) } catch (e) { fail(e) } }, [provider.id])
   useEffect(() => { reload() }, [reload])
-  const add = async () => { if (!n.name.trim()) { fail({ message: t('grooming.nameRequired') }); return } try { await apiService.addGroomingResource(provider.id, n); setN({ name: '', resourceType: 'grooming_table' }); flash(t('grooming.saved')); reload() } catch (e) { fail(e) } }
-  const remove = async (id: string) => { try { await apiService.deleteGroomingResource(provider.id, id); reload() } catch (e) { fail(e) } }
+  const add = async () => { if (!n.name.trim()) { fail(t('grooming.nameRequired')); return } try { await apiService.addGroomingResource(provider.id, n); setN({ name: '', resourceType: 'grooming_table' }); flash(t('grooming.saved')); reload() } catch (e) { fail(e) } }
+  const remove = async (id: string) => { if (!window.confirm(t('grooming.confirmRemoveResource'))) return; try { await apiService.deleteGroomingResource(provider.id, id); reload() } catch (e) { fail(e) } }
   const types = ['grooming_table', 'bath_station', 'drying_cage', 'spa_room', 'other']
   return (
     <div className="module-card">
@@ -363,8 +369,8 @@ const StaffTab: React.FC<any> = ({ provider, canManage, flash, fail, t }) => {
   const [email, setEmail] = useState(''); const [role, setRole] = useState('staff')
   const reload = useCallback(async () => { try { setItems((await apiService.listGroomingStaff(provider.id)).data || []) } catch (e) { fail(e) } }, [provider.id])
   useEffect(() => { reload() }, [reload])
-  const add = async () => { if (!email.trim()) { fail({ message: t('grooming.emailRequired') }); return } try { await apiService.addGroomingStaff(provider.id, email.trim(), role); setEmail(''); flash(t('grooming.inviteSent')); reload() } catch (e) { fail(e) } }
-  const remove = async (userId: string) => { try { await apiService.removeGroomingStaff(provider.id, userId); reload() } catch (e) { fail(e) } }
+  const add = async () => { if (!email.trim()) { fail(t('grooming.emailRequired')); return } try { await apiService.addGroomingStaff(provider.id, email.trim(), role); setEmail(''); flash(t('grooming.inviteSent')); reload() } catch (e) { fail(e) } }
+  const remove = async (userId: string) => { if (!window.confirm(t('grooming.confirmRemoveStaff'))) return; try { await apiService.removeGroomingStaff(provider.id, userId); reload() } catch (e) { fail(e) } }
   return (
     <div className="module-card">
       <h3>{t('grooming.tab.staff')}</h3>

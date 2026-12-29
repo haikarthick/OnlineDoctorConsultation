@@ -60,16 +60,16 @@
       "quickReasons": "ತ್ವರಿತ ಕಾರಣಗಳು:",
       "refundPolicy": "ಮರುಪಾವತಿ ನೀತಿ:",
       "reasonPresetsVet": [
-        "Schedule conflict",
-        "Emergency",
-        "Patient request",
-        "Unable to attend"
+        "ಸಮಯ ಹೊಂದಾಣಿಕೆಯಾಗುತ್ತಿಲ್ಲ",
+        "ತುರ್ತು ಪರಿಸ್ಥಿತಿ",
+        "ಮಾಲೀಕರ ಕೋರಿಕೆ",
+        "ಹಾಜರಾಗಲು ಸಾಧ್ಯವಿಲ್ಲ"
       ],
       "reasonPresetsPatient": [
-        "Found another doctor",
-        "Schedule conflict",
-        "No longer needed",
-        "Financial reasons"
+        "ಬೇರೆ ವೈದ್ಯರು ಸಿಕ್ಕಿದರು",
+        "ಸಮಯ ಹೊಂದಾಣಿಕೆಯಾಗುತ್ತಿಲ್ಲ",
+        "ಇನ್ನು ಅಗತ್ಯವಿಲ್ಲ",
+        "ಹಣಕಾಸಿನ ಕಾರಣ"
       ]
     },
     "loading": "ಸಮಾಲೋಚನೆಗಳನ್ನು ಲೋಡ್ ಮಾಡಲಾಗುತ್ತಿದೆ...",

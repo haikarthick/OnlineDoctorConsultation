@@ -46,6 +46,7 @@ const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({ consultationId,
 
   // Standalone patient/animal selection (when no consultationId)
   const [patients, setPatients] = useState<{ id: string; name: string; role: string }[]>([])
+  const [patientSearch, setPatientSearch] = useState('')
   const [animals, setAnimals] = useState<{ id: string; name: string; species: string }[]>([])
   const [selectedPetOwnerId, setSelectedPetOwnerId] = useState('')
   const [selectedAnimalId, setSelectedAnimalId] = useState(urlAnimalId)
@@ -134,7 +135,7 @@ const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({ consultationId,
         const res = await apiService.listPatients({ limit: 200 })
         const users = res.data?.users || (Array.isArray(res.data) ? res.data : [])
         setPatients(users.map((u: any) => ({ id: u.id, name: `${u.firstName || u.first_name || ''} ${u.lastName || u.last_name || ''}`.trim(), role: u.role })))
-      } catch { setPatients([]) }
+      } catch (e) { setPatients([]); setError(userMessage(e, 'prescriptionWriter.patientsLoadFailed')) }
       finally { setLoadingPatients(false) }
     }
     loadPatients()
@@ -354,6 +355,18 @@ const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({ consultationId,
                   {p => loadingPatients ? (
                     <p className="si-09dee8a9">{t('prescriptionWriter.loadingPatients')}</p>
                   ) : (
+                    <>
+                    {/* U28: a vet with many clients finds one by typing, not by scrolling a long list. */}
+                    {patients.length > 8 && (
+                      <input
+                        type="search"
+                        className="module-input"
+                        value={patientSearch}
+                        onChange={e => setPatientSearch(e.target.value)}
+                        placeholder={t('prescriptionWriter.searchPatient')}
+                        aria-label={t('prescriptionWriter.searchPatient')}
+                      />
+                    )}
                     <select
                       {...p}
                       className="module-input"
@@ -361,10 +374,11 @@ const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({ consultationId,
                       onChange={e => { setSelectedPetOwnerId(e.target.value); setSelectedAnimalId(''); setAnimals([]) }}
                     >
                       <option value="">{t('prescriptionWriter.choosePatient')}</option>
-                      {patients.map(p => (
-                        <option key={p.id} value={p.id}>{p.name}</option>
+                      {patients.filter(pt => !patientSearch.trim() || pt.id === selectedPetOwnerId || pt.name.toLowerCase().includes(patientSearch.trim().toLowerCase())).map(pt => (
+                        <option key={pt.id} value={pt.id}>{pt.name}</option>
                       ))}
                     </select>
+                    </>
                   )}
                 </FormField>}
                 <div className="module-form-group">

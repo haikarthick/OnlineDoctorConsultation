@@ -88,30 +88,30 @@ No automated check can prove "defect free"; this list is what a full read of the
 | ID | Finding | Status |
 |---|---|---|
 | U1 | Unpaid booking (payment_pending) shows in no list; cannot pay later | Fixed |
-| U3 | Animals list shows only the first 20 | Open |
-| U4 | Animals: failed load looks like "no animals" | Open |
+| U3 | Animals list shows only the first 20 | Fixed |
+| U4 | Animals: failed load looks like "no animals" | Fixed |
 | U6 | Account closure "fix" links go to pages that do not exist | Fixed |
 | U7 | Forgot password says "email sent" when the request failed | Fixed |
 | U8-U9 | Booking: failed slot or farm load looks like "no slots" | Open |
 | U10, U25, U29 | Consultations, payments, prescriptions capped with no paging | Open |
 | U11-U12 | Dashboard counts wrong past 50; staff dashboard shows zeros on failure | Open |
-| U14 | Discharge is one tap with no confirmation | Open |
+| U14 | Discharge is one tap with no confirmation | Fixed |
 | U16-U17 | Marketplace publish/reserve/deal no busy state; bid fails silently | Open |
-| U18 | Marketplace auto-fill copies private medical notes into a public ad | Open |
-| U19 | Remove/delete without confirmation (groomer, vet schedule) | Open |
-| U20 | Printed health passport all English, raw species codes | Open |
+| U18 | Marketplace auto-fill copies private medical notes into a public ad | Fixed |
+| U19 | Remove/delete without confirmation (groomer, vet schedule) | Fixed |
+| U20 | Printed health passport all English, raw species codes | Fixed |
 | U22-U23 | Health record dates accept the future; next-due before given | Open |
-| U24 | Herd medical tables on phones | Open |
-| U27 | Grooming service price/duration/tax unchecked | Open |
-| U28 | Prescription patient picker without search | Open |
+| U24 | Herd medical tables on phones | Fixed |
+| U27 | Grooming service price/duration/tax unchecked | Fixed |
+| U28 | Prescription patient picker without search | Fixed |
 | U30-U31 | Saved-search delete unlabeled; grooming schedule accepts past dates | Open |
 
 ## Translations (I) and visual (V)
 | ID | Finding | Status |
 |---|---|---|
-| I1 | Maintenance screen always English | Open |
+| I1 | Maintenance screen always English | Fixed |
 | I2-I40 | ~517 hard-coded English strings on non-admin screens in ~80 files (list: reviewer scan) | Open |
-| I19 | Cancel reason presets English in kn and ml | Open |
+| I19 | Cancel reason presets English in kn and ml | Fixed |
 | I-TEST | Public home page shows invented testimonials with Western names | Owner |
 | V1-V7 | Login/register contrast, form below the fold on phones, role picker cramped, card slide-in, focus ring removed | Open |
 | V8-V10 | Unscoped `.section-title`, `.stat-label`, `.empty-text` restyle other pages | Open |

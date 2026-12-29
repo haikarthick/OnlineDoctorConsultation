@@ -228,7 +228,7 @@ function AppRoutes() {
       }
       if (String(s['maintenance.enabled'] || '').trim().toLowerCase() === 'true') {
         setMaintenanceMode(true)
-        setMaintenanceMessage(s['maintenance.message'] || 'System maintenance in progress. Please try again later.')
+        setMaintenanceMessage(String(s['maintenance.message'] || '').trim()) // I1: empty means the translated sentence below
       } else {
         setMaintenanceMode(false)
       }
