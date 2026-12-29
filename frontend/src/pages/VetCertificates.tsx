@@ -178,7 +178,7 @@ const VetCertificates: React.FC<VetCertificatesProps> = ({ onNavigate }) => {
   }
 
   const handleDelete = async (cert: CertItem) => {
-    if (!window.confirm('Delete this draft certificate? This cannot be undone.')) return
+    if (!window.confirm(t('vetCertificates.ui.confirmDelete'))) return
     try {
       await apiService.deleteCertificate(cert.id)
       loadCertificates()
@@ -273,7 +273,7 @@ const VetCertificates: React.FC<VetCertificatesProps> = ({ onNavigate }) => {
           </div>
           {isFarmerOrAdmin && enterpriseOptions.length > 0 && (
             <div className="module-form-group">
-              <label className="module-label">🏢 Enterprise</label>
+              <label className="module-label">{t('vetCertificates.ui.enterpriseTab')}</label>
               <select
                 className="module-input"
                 value={enterpriseFilter}
@@ -292,7 +292,7 @@ const VetCertificates: React.FC<VetCertificatesProps> = ({ onNavigate }) => {
               <input
                 className="module-input"
                 type="text"
-                placeholder="Search by vet, owner, animal, cert #, Animal ID..."
+                placeholder={t('vetCertificates.ui.searchPh')}
                 value={searchTerm}
                 onChange={e => { setSearchTerm(e.target.value); setPage(0) }}
               />
@@ -322,7 +322,7 @@ const VetCertificates: React.FC<VetCertificatesProps> = ({ onNavigate }) => {
                   <th>{t('vetCertificates.certNumber')}</th>
                   <th>{t('vetCertificates.type')}</th>
                   <th>{t('vetCertificates.animal')}</th>
-                  {isFarmerOrAdmin && <th>Enterprise</th>}
+                  {isFarmerOrAdmin && <th>{t('vetCertificates.ui.enterprise')}</th>}
                   {(isAdmin || !isVet) && <th>{t('vetCertificates.vet')}</th>}
                   {(isAdmin || isVet) && <th>{t('vetCertificates.owner')}</th>}
                   <th>{t('vetCertificates.issuedDate')}</th>
@@ -462,17 +462,17 @@ const VetCertificates: React.FC<VetCertificatesProps> = ({ onNavigate }) => {
                 disabled={page === 0}
                 onClick={() => setPage(p => p - 1)}
               >
-                ← Prev
+                {t('vetCertificates.ui.prev')}
               </button>
               <span className="si-a84da03e">
-                Page {page + 1} / {totalPages}
+                {t('vetCertificates.ui.page', { n: page + 1, total: totalPages })}
               </span>
               <button
                 className="module-btn small"
                 disabled={page >= totalPages - 1}
                 onClick={() => setPage(p => p + 1)}
               >
-                Next →
+                {t('vetCertificates.ui.next')}
               </button>
             </div>
           )}
@@ -495,8 +495,8 @@ const VetCertificates: React.FC<VetCertificatesProps> = ({ onNavigate }) => {
           >
             <h3 className="si-24d15068">✅ {t('vetCertificates.issueCertificate')}</h3>
             <p className="si-cf672efd">
-              Issue <strong>{certTypeLabel(issueTarget.certificateType)}</strong> for <strong>{issueTarget.animalName || 'this animal'}</strong>?
-              A certificate number will be auto-generated.
+              {t('vetCertificates.ui.issueQ', { type: certTypeLabel(issueTarget.certificateType), animal: issueTarget.animalName || t('vetCertificates.ui.thisAnimal') })}
+              {t('vetCertificates.ui.autoNumber')}
             </p>
             <div className="si-6e89f197">
               <button className="module-btn" onClick={() => setIssueTarget(null)} disabled={issuing}>
@@ -533,7 +533,7 @@ const VetCertificates: React.FC<VetCertificatesProps> = ({ onNavigate }) => {
                   rows={3}
                   value={revokeReason}
                   onChange={e => setRevokeReason(e.target.value)}
-                  placeholder="Enter reason for revocation..."
+                  placeholder={t('vetCertificates.ui.revokePh')}
                   autoFocus
                 />
               )}

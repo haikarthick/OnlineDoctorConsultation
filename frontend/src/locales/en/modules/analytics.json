@@ -169,7 +169,24 @@
     "createOutbreakZone": "Create Outbreak Zone",
     "outbreakZoneMap": "Outbreak Zone Map",
     "started": "Started",
-    "noOutbreaks": "No outbreak zones reported"
+    "noOutbreaks": "No outbreak zones reported",
+    "ui": {
+      "riskPh": "e.g. overcrowding, poor ventilation",
+      "actionsPh": "e.g. isolate sick animals, improve ventilation",
+      "clickOutbreak": "💡 Tap the map below to set the centre of the outbreak",
+      "low": "Low",
+      "medium": "Medium",
+      "high": "High",
+      "critical": "Critical",
+      "mapOrType": "Tap the map or type",
+      "outbreakLegend": "{{count}} outbreak zones · circle size shows the spread, colour shows how serious",
+      "affected": "Affected:",
+      "atRisk": "· At risk:",
+      "radius": "Radius:",
+      "status": "Status:",
+      "newOutbreakZone": "New outbreak zone",
+      "newOutbreakCenter": "New outbreak centre"
+    }
   },
   "digitalTwin": {
     "pageTitle": "🔮 Digital Twin & Simulator",
@@ -440,7 +457,33 @@
     "points": "Points",
     "distanceKm": "Distance (km)",
     "lat": "Lat",
-    "lng": "Lng"
+    "lng": "Lng",
+    "ui": {
+      "mapLegend": "Zones are shown as circles, recent events as markers",
+      "radiusM": "{{n}} m radius",
+      "restrictedZone": "🚫 Restricted zone",
+      "events": "Events:",
+      "zone": "Zone:",
+      "clickZone": "💡 Tap the map below to set the centre of the zone",
+      "zoneNamePh": "e.g. North pasture",
+      "mapOrType": "Tap the map or type",
+      "zonesCount": "{{count}} zones · tap the map to set a new zone centre",
+      "restricted": "🚫 Restricted",
+      "entry": "· 🔔 Entry",
+      "exit": "· 🔕 Exit",
+      "newZoneCenter": "New zone centre",
+      "entryAlerts": "🔔 Entry alerts",
+      "exitAlerts": "🔕 Exit alerts",
+      "clickEvent": "💡 Tap the map below to set where the event happened",
+      "searchAnimal": "Search an animal by name...",
+      "tapEvent": "· tap the map to set the event location",
+      "newEventLocation": "New event location",
+      "heatLegend": "{{count}} data points · warmer colours mean more activity",
+      "start": "Start",
+      "latestPosition": "Latest position",
+      "trailTable": "📋 Trail points ({{count}})",
+      "radiusUnit": " m radius"
+    }
   },
   "reportBuilder": {
     "pageTitle": "📊 Report Builder & Export Center",

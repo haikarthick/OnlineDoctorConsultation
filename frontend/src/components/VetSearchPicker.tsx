@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import apiService from '../services/api'
+import { useTranslation } from 'react-i18next'
 
 export default function VetSearchPicker({ onSelect, selectedVet, label, required }: {
   onSelect: (vet: any) => void
@@ -7,6 +8,7 @@ export default function VetSearchPicker({ onSelect, selectedVet, label, required
   label?: string
   required?: boolean
 }) {
+  const { t } = useTranslation()
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<any[]>([])
   const [searching, setSearching] = useState(false)
@@ -47,12 +49,12 @@ export default function VetSearchPicker({ onSelect, selectedVet, label, required
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
           <div>
             <div style={{ fontWeight: 700, fontSize: 15, color: '#14532d' }}>
-              👨‍⚕️ Dr. {selectedVet.first_name} {selectedVet.last_name}
+              {t('vetSearchPicker.dr')} {selectedVet.first_name} {selectedVet.last_name}
               {selectedVet.is_verified && (
-                <span style={{ marginLeft: 6, fontSize: 11, background: '#dcfce7', color: '#166534', borderRadius: 4, padding: '2px 6px' }}>✓ Verified</span>
+                <span style={{ marginLeft: 6, fontSize: 11, background: '#dcfce7', color: '#166534', borderRadius: 4, padding: '2px 6px' }}>{t('vetSearchPicker.verified')}</span>
               )}
               {selectedVet.is_available === false && (
-                <span style={{ marginLeft: 6, fontSize: 11, background: '#fef3c7', color: '#92400e', borderRadius: 4, padding: '2px 6px' }}>Unavailable</span>
+                <span style={{ marginLeft: 6, fontSize: 11, background: '#fef3c7', color: '#92400e', borderRadius: 4, padding: '2px 6px' }}>{t('vetSearchPicker.unavailable')}</span>
               )}
             </div>
             {selectedVet.clinic_name && (
@@ -62,13 +64,13 @@ export default function VetSearchPicker({ onSelect, selectedVet, label, required
               <div style={{ fontSize: 12, color: '#64748b' }}>🎓 {selectedVet.specializations.join(', ')}</div>
             )}
             {selectedVet.license_number && (
-              <div style={{ fontSize: 11, color: '#94a3b8' }}>License: {selectedVet.license_number}</div>
+              <div style={{ fontSize: 11, color: '#94a3b8' }}>{t('vetSearchPicker.license')} {selectedVet.license_number}</div>
             )}
           </div>
           <button
             onClick={() => onSelect(null)}
             style={{ background: '#fee2e2', color: '#dc2626', border: 'none', borderRadius: 6, padding: '4px 10px', cursor: 'pointer', fontSize: 12, fontWeight: 600, flexShrink: 0 }}
-          >✕ Change</button>
+          >{t('vetSearchPicker.change')}</button>
         </div>
       </div>
     )
@@ -77,11 +79,11 @@ export default function VetSearchPicker({ onSelect, selectedVet, label, required
   return (
     <div ref={wrapperRef} style={{ position: 'relative' }}>
       <label style={{ fontWeight: 500, fontSize: 13, color: '#374151', marginBottom: 4, display: 'block' }}>
-        {label || '👨‍⚕️ Referring To (Veterinarian)'}
+        {label || t('vetSearchPicker.referringTo')}
         {required && <span style={{ color: '#dc2626', marginLeft: 3 }}>*</span>}
       </label>
       <input
-        placeholder="Search by name, specialization, clinic, or license number..."
+        placeholder={t('vetSearchPicker.searchPh')}
         value={query}
         onChange={e => handleInput(e.target.value)}
         onFocus={() => { setShowDropdown(true); if (results.length === 0) doSearch('') }}
@@ -94,10 +96,10 @@ export default function VetSearchPicker({ onSelect, selectedVet, label, required
           maxHeight: 300, overflowY: 'auto', zIndex: 1000, marginTop: 4,
         }}>
           {searching && (
-            <div style={{ padding: 12, textAlign: 'center', color: '#94a3b8', fontSize: 13 }}>Searching...</div>
+            <div style={{ padding: 12, textAlign: 'center', color: '#94a3b8', fontSize: 13 }}>{t('vetSearchPicker.searching')}</div>
           )}
           {!searching && results.length === 0 && (
-            <div style={{ padding: 12, textAlign: 'center', color: '#94a3b8', fontSize: 13 }}>No veterinarians found</div>
+            <div style={{ padding: 12, textAlign: 'center', color: '#94a3b8', fontSize: 13 }}>{t('vetSearchPicker.noneFound')}</div>
           )}
           {!searching && results.length > 0 && (
             <div style={{ padding: '6px 12px', fontSize: 11, color: '#94a3b8', borderBottom: '1px solid #f3f4f6' }}>
@@ -113,12 +115,12 @@ export default function VetSearchPicker({ onSelect, selectedVet, label, required
               onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
             >
               <div style={{ fontWeight: 600, fontSize: 14, display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                👨‍⚕️ Dr. {v.first_name} {v.last_name}
+                {t('vetSearchPicker.dr')} {v.first_name} {v.last_name}
                 {v.is_verified && (
-                  <span style={{ fontSize: 10, background: '#dcfce7', color: '#166534', borderRadius: 4, padding: '2px 5px' }}>✓ Verified</span>
+                  <span style={{ fontSize: 10, background: '#dcfce7', color: '#166534', borderRadius: 4, padding: '2px 5px' }}>{t('vetSearchPicker.verified')}</span>
                 )}
                 {v.is_available === false && (
-                  <span style={{ fontSize: 10, background: '#fef3c7', color: '#92400e', borderRadius: 4, padding: '2px 5px' }}>Unavailable</span>
+                  <span style={{ fontSize: 10, background: '#fef3c7', color: '#92400e', borderRadius: 4, padding: '2px 5px' }}>{t('vetSearchPicker.unavailable')}</span>
                 )}
                 {v.rating > 0 && (
                   <span style={{ fontSize: 11, color: '#f59e0b', marginLeft: 'auto' }}>⭐ {Number(v.rating).toFixed(1)}</span>
@@ -132,7 +134,7 @@ export default function VetSearchPicker({ onSelect, selectedVet, label, required
               )}
               {v.license_number && (
                 <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 1 }}>
-                  License: {v.license_number}
+                  {t('vetSearchPicker.license')} {v.license_number}
                   {v.years_of_experience > 0 ? ` • ${v.years_of_experience} yrs exp` : ''}
                 </div>
               )}

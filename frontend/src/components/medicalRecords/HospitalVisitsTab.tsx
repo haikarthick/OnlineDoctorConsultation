@@ -36,18 +36,18 @@ const HospitalVisitsTab: React.FC<Props> = ({ t, selectedAnimal, loadingHospital
                       <div>
                         <div className="si-abd5b4ee">🏥 {v.hospital_name}</div>
                         {v.reason && <div className="si-f473664f">📋 {v.reason}</div>}
-                        {v.chief_complaint && v.chief_complaint !== v.reason && <div className="si-f199afd6">Case: {v.chief_complaint}</div>}
+                        {v.chief_complaint && v.chief_complaint !== v.reason && <div className="si-f199afd6">{t('medicalRecords.hospitalVisitsTab.ui.case')} {v.chief_complaint}</div>}
                         {v.diagnosis && <div className="si-c4ec351d">🩺 {v.diagnosis}</div>}
-                        {(v.vet_first_name || v.vet_last_name) && <div className="si-aff656fd">👨‍⚕️ Dr. {v.vet_first_name} {v.vet_last_name}</div>}
+                        {(v.vet_first_name || v.vet_last_name) && <div className="si-aff656fd">{t('medicalRecords.hospitalVisitsTab.ui.dr')} {v.vet_first_name} {v.vet_last_name}</div>}
                       </div>
                       <div className="si-f4e64596">
                         <span className={`mr-visit-badge ${scClass}`}>#{v.queue_number} · {(v.status || '').replace(/_/g, ' ')}</span>
                         {v.priority !== 'normal' && <div className="si-9c8a4c03">⚡ {v.priority}</div>}
                         <div className="si-0610a7ce">{v.checked_in_at ? fmtDate(v.checked_in_at) : ''}</div>
-                        {v.case_stage && <div className="si-7de800ff">📊 Case: {v.case_stage}</div>}
+                        {v.case_stage && <div className="si-7de800ff">{t('medicalRecords.hospitalVisitsTab.ui.caseStage')} {v.case_stage}</div>}
                       </div>
                     </div>
-                    {v.triage_notes && <div className="si-995d72ed">📝 Triage: {v.triage_notes}</div>}
+                    {v.triage_notes && <div className="si-995d72ed">{t('medicalRecords.hospitalVisitsTab.ui.triage')} {v.triage_notes}</div>}
                   </div>
                 )
               })}
@@ -72,13 +72,13 @@ const HospitalVisitsTab: React.FC<Props> = ({ t, selectedAnimal, loadingHospital
                         <div className="si-f473664f">🛏️ {(a.admission_type || '').replace(/_/g, ' ')}{a.room_number ? ` · Room ${a.room_number}` : ''}</div>
                         {a.care_instructions && <div className="si-f199afd6">💊 {a.care_instructions.substring(0, 80)}{a.care_instructions.length > 80 ? '...' : ''}</div>}
                         {a.discharge_notes && <div className="si-37eb6ea2">📋 {a.discharge_notes.substring(0, 80)}</div>}
-                        {(a.vet_first_name || a.vet_last_name) && <div className="si-aff656fd">👨‍⚕️ Dr. {a.vet_first_name} {a.vet_last_name}</div>}
+                        {(a.vet_first_name || a.vet_last_name) && <div className="si-aff656fd">{t('medicalRecords.hospitalVisitsTab.ui.dr')} {a.vet_first_name} {a.vet_last_name}</div>}
                       </div>
                       <div className="si-f4e64596">
                         <span className={`mr-visit-badge ${scClass}`}>{(a.status || '').replace(/_/g, ' ')}</span>
                         <div className="si-0610a7ce">In: {fmtDate(a.admitted_at)}</div>
-                        {a.discharged_at && <div className="si-26b03e6b">Out: {fmtDate(a.discharged_at)}</div>}
-                        {vitals.length > 0 && <div className="si-7de800ff">📊 {vitals.length} vitals recorded</div>}
+                        {a.discharged_at && <div className="si-26b03e6b">{t('medicalRecords.hospitalVisitsTab.ui.out')} {fmtDate(a.discharged_at)}</div>}
+                        {vitals.length > 0 && <div className="si-7de800ff">📊 {t('medicalRecords.hospitalVisitsTab.ui.vitals', { count: vitals.length })}</div>}
                       </div>
                     </div>
                   </div>
@@ -96,13 +96,13 @@ const HospitalVisitsTab: React.FC<Props> = ({ t, selectedAnimal, loadingHospital
               <table className="module-table">
                 <thead>
                   <tr>
-                    <th>Date</th>
-                    <th>Type</th>
-                    <th>From Vet</th>
-                    <th>To Vet / Hospital</th>
-                    <th>Reason</th>
-                    <th>Priority</th>
-                    <th>Status</th>
+                    <th>{t('medicalRecords.hospitalVisitsTab.ui.date')}</th>
+                    <th>{t('medicalRecords.hospitalVisitsTab.ui.type')}</th>
+                    <th>{t('medicalRecords.hospitalVisitsTab.ui.fromVet')}</th>
+                    <th>{t('medicalRecords.hospitalVisitsTab.ui.toVet')}</th>
+                    <th>{t('medicalRecords.hospitalVisitsTab.ui.reason')}</th>
+                    <th>{t('medicalRecords.hospitalVisitsTab.ui.priority')}</th>
+                    <th>{t('medicalRecords.hospitalVisitsTab.ui.status')}</th>
                   </tr>
                 </thead>
                 <tbody>

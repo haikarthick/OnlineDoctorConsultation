@@ -165,7 +165,22 @@
       "emptyTitle": "No hospital visits",
       "emptyHint": "Hospital queue visits and inpatient admissions will appear here",
       "queueVisits": "Queue / Walk-in Visits",
-      "inpatientAdmissions": "Inpatient Admissions"
+      "inpatientAdmissions": "Inpatient Admissions",
+      "ui": {
+        "case": "Case:",
+        "dr": "👨‍⚕️ Dr.",
+        "caseStage": "📊 Case:",
+        "triage": "📝 Triage:",
+        "out": "Discharged:",
+        "vitals": "{{count}} vital signs recorded",
+        "date": "Date",
+        "type": "Type",
+        "fromVet": "From vet",
+        "toVet": "To vet / hospital",
+        "reason": "Reason",
+        "priority": "Priority",
+        "status": "Status"
+      }
     },
     "recordsTab": {
       "selectPet": "Select a pet",
@@ -676,6 +691,19 @@
       "export_health_certificate": "Export Health Certificate",
       "death_certificate": "Death certificate",
       "euthanasia_certificate": "Euthanasia certificate"
+    },
+    "ui": {
+      "confirmDelete": "Delete this draft certificate? This cannot be undone.",
+      "enterpriseTab": "🏢 Farm",
+      "searchPh": "Search by vet, owner, animal, certificate no. or animal ID...",
+      "enterprise": "Farm",
+      "prev": "← Previous",
+      "page": "Page {{n}} of {{total}}",
+      "next": "Next →",
+      "issueQ": "Issue the {{type}} for {{animal}}?",
+      "thisAnimal": "this animal",
+      "autoNumber": "A certificate number is given automatically.",
+      "revokePh": "Why is this certificate withdrawn?"
     }
   },
   "prescriptions": {

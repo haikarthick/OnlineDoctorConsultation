@@ -327,5 +327,16 @@
     "installTitle": "Install waytovet",
     "installText": "Add to your home screen for quick access.",
     "install": "Install"
+  },
+  "vetSearchPicker": {
+    "dr": "👨‍⚕️ Dr.",
+    "verified": "✓ Verified",
+    "unavailable": "Not available",
+    "license": "Licence:",
+    "change": "✕ Change",
+    "referringTo": "👨‍⚕️ Referring to (veterinarian)",
+    "searchPh": "Search by name, speciality, clinic or licence number...",
+    "searching": "Searching...",
+    "noneFound": "No vet found. Try another name or the clinic name."
   }
 }
