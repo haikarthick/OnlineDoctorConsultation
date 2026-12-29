@@ -11159,3 +11159,6 @@
 @media (min-width: 769px) {
   .si-b34d9cba { right: auto; left: 24px; }
 }
+
+/* pharmacy settings: a plain grouping box that can disable its fields at once */
+.si-fieldset-plain { border: 0; margin: 0; padding: 0; min-width: 0; }

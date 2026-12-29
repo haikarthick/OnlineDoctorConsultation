@@ -1,9 +1,9 @@
 import { useTranslation } from 'react-i18next'
-import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useSettings } from '../../context/SettingsContext'
 import { useMasterData } from '../../context/MasterDataContext'
 import type { DashboardSummary, PendingPrescription, ReadyDispensing } from './pharmacyDashboardShared'
 import { appLocale } from '../../utils/appLocale'
+import { usePharmacistLock, PHARMACIST_ONLY_ID } from './usePharmacistLock'
 
 export default function PharmacyOverviewTab({
   summary,
@@ -25,9 +25,11 @@ export default function PharmacyOverviewTab({
   const { t } = useTranslation()
   const { formatCurrency } = useSettings()
   const { speciesLabel } = useMasterData()
+  const { lock, isPharmacist, reason } = usePharmacistLock()
 
   return (
     <>
+      {!isPharmacist && <p id={PHARMACIST_ONLY_ID} className="alert alert-info">{reason}</p>}
       {/* Stats tiles */}
       <div className="pharmacy-stats">
         <div className="pharmacy-stat-card warning si-3c1f81b9" onClick={() => onTabChange('review')}>
@@ -103,7 +105,7 @@ export default function PharmacyOverviewTab({
                     <td className="si-cf8f70f1">{rx.medication_names || '-'}</td>
                     <td className="si-86931177">{rx.created_at ? new Date(rx.created_at).toLocaleDateString(appLocale()) : '-'}</td>
                     <td>
-                      <button type="button" className="module-btn small primary" onClick={() => onReview(rx)}>
+                      <button type="button" className="module-btn small primary" onClick={() => onReview(rx)} {...lock}>
                         {t('pharmacy.actions.review')}
                       </button>
                     </td>
@@ -153,7 +155,7 @@ export default function PharmacyOverviewTab({
                     <td>{rx.owner_name || '-'}</td>
                     <td className="si-4a370a4e">{rx.medication_names || '-'}</td>
                     <td>
-                      <button type="button" className="module-btn small primary" onClick={() => onDispense(rx)} {...viewOnlyLock()}>
+                      <button type="button" className="module-btn small primary" onClick={() => onDispense(rx)} {...lock}>
                         {t('pharmacy.actions.dispense')}
                       </button>
                     </td>

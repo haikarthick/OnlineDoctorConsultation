@@ -3001,6 +3001,35 @@ async function http(method, url, body, token, extra) {
                 if (r.status !== 403 || !plain(r)) problems.push(`${who} reading the farm's treatments must be refused in words (HTTP ${r.status})`);
               }
             }
+            // ── S2 / S3 / S8 (launch 2026-12-29): only a pharmacist dispenses, only an approved prescription, only this pharmacy's own stock ──
+            if (dispId) {
+              coded('dispensing the same herd prescription a second time', await http('POST', `${apiBase}/dispensing`, { prescription_id: herdRxId, pharmacy_id: phA, line_items: [] }, pharmacist.token), 409, 'PH_RX_NOT_READY');
+              coded('a signed-in person who is not a pharmacist dispensing', await http('POST', `${apiBase}/dispensing`, { prescription_id: herdRxId, pharmacy_id: phA }, stranger.token), 403, 'FORBIDDEN_ROLE');
+              coded('a signed-in person who is not a pharmacist changing a dispensing step', await http('PATCH', `${apiBase}/dispensing/${dispId}`, { dispensing_status: 'cancelled' }, stranger.token), 403, 'FORBIDDEN_ROLE');
+              coded('a dispensing step that is not one of the listed steps', await http('PATCH', `${apiBase}/dispensing/${dispId}`, { dispensing_status: 'stolen' }, pharmacist.token), 400, 'PH_STATUS_INVALID');
+              const medA = uuid(); const medC = uuid(); const invA = uuid(); const invC = uuid();
+              sql(`INSERT INTO pharmacy_medications (id, network_id, name) VALUES ('${medA}', '${net1}', 'Verify S3 Med A'), ('${medC}', '${net2}', 'Verify S3 Med C');
+                   INSERT INTO pharmacy_inventory (id, pharmacy_id, med_id, quantity) VALUES ('${invA}', '${phA}', '${medA}', 5), ('${invC}', '${phC}', '${medC}', 7);`);
+              const qtyOf = (id) => Number(rows(`SELECT quantity FROM ${S}.pharmacy_inventory WHERE id = '${id}'`)[0]?.quantity);
+              const adj = (body) => http('POST', `${apiBase}/pharmacies/${phA}/stock-adjustments`, body, pharmacist.token);
+              coded('a stock change naming another network\'s batch', await adj({ med_id: medA, inventory_id: invC, adjustment_qty: 3, adjustment_type: 'remove' }), 404, 'PH_BATCH_MISSING');
+              coded('a stock change naming another network\'s product', await adj({ med_id: medC, inventory_id: invC, adjustment_qty: 3, adjustment_type: 'remove' }), 404, 'PH_PRODUCT_MISSING');
+              if (qtyOf(invC) !== 7) problems.push(`another network's batch must stay at 7 after refused changes, got ${qtyOf(invC)}`);
+              coded('removing more than the batch holds', await adj({ med_id: medA, inventory_id: invA, adjustment_qty: 9, adjustment_type: 'remove' }), 409, 'PH_STOCK_SHORT');
+              coded('a stock change of an unknown kind', await adj({ med_id: medA, inventory_id: invA, adjustment_qty: 1, adjustment_type: 'gift' }), 400, 'PH_ADJUST_TYPE');
+              if (qtyOf(invA) !== 5) problems.push(`refused stock changes must leave the batch at 5, got ${qtyOf(invA)}`);
+              const okAdj = await adj({ med_id: medA, inventory_id: invA, adjustment_qty: 2, adjustment_type: 'remove', reason: 'Verify count' });
+              if (okAdj.status !== 201 || qtyOf(invA) !== 3) problems.push(`a valid removal of 2 from 5 must leave 3: HTTP ${okAdj.status}, quantity ${qtyOf(invA)}`);
+              // S7: the pharmacist keeps the details current; closing, licence, main pharmacy and new pharmacies are the network admin's
+              coded('the pharmacist closing the pharmacy', await http('PATCH', `${apiBase}/pharmacies/${phA}`, { is_active: false }, pharmacist.token), 403, 'PH_MANAGE_ONLY');
+              coded('the pharmacist adding a pharmacy to the network', await http('POST', `${apiBase}/networks/${net1}/pharmacies`, { pharmacy_name: 'Verify S7 Extra' }, pharmacist.token), 403, 'PH_MANAGE_ONLY');
+              if (rows(`SELECT is_active FROM ${S}.hospital_pharmacies WHERE id = '${phA}'`)[0]?.is_active !== true) problems.push('a refused close still closed the pharmacy');
+              const own = await http('PATCH', `${apiBase}/pharmacies/${phA}`, { phone: '9000012345', is_active: true, is_primary_pharmacy: true }, pharmacist.token);
+              if (own.status !== 200) problems.push(`the pharmacist updating the phone (other fields unchanged) must work: HTTP ${own.status} ${msgOf(own).slice(0, 120)}`);
+              const look = (await http('GET', `${apiBase}/pharmacies/${phA}`, null, pharmacist.token)).json || {};
+              if (look.can_manage !== false || look.can_edit !== true) problems.push(`the pharmacy must tell the screen the pharmacist may edit but not manage: ${JSON.stringify({ m: look.can_manage, e: look.can_edit })}`);
+              coded('a pharmacy placed in a hospital outside the network', await http('POST', `${apiBase}/networks/${net1}/pharmacies`, { pharmacy_name: 'Verify S7 Foreign', hospital_id: uuid() }, admin.token), 400, 'PH_HOSPITAL_OTHER_NETWORK');
+            }
             // the cow still dispenses as before
             if (cowRxId) {
               const cd = await http('POST', `${apiBase}/dispensing`, { prescription_id: cowRxId, pharmacy_id: phA, dispensing_method: 'walk_in_pickup', line_items: [] }, pharmacist.token);
@@ -9893,6 +9922,34 @@ async function http(method, url, body, token, extra) {
                     && review.status === 200 && after.vs === 'approved' && after.ok === true
                     && row?.documents?.required === 1 && row?.documents?.approved === 1 && !!row?.plan && !leaksVerified,
                   `VPR-021/150/151/158: types ${brief(types)} tele address ${tele?.needsAddress} solo docs ${(solo?.requiredDocuments || []).join()}; own practice ${own.kind}; pending shows council ${listedPending ? 'licenseCouncil' in listedPending : 'not listed'}; unknown type ${brief(badType)}; tele ${brief(goodType)}; admin edit ${brief(adminEdit)} / by a vet ${notAdmin.status} / bad document ${brief(badDoc)}; review ${brief(review)} practice ${after.vs} verified ${after.ok}; admin row docs ${JSON.stringify(row?.documents)} plan ${JSON.stringify(row?.plan)}; unverified filter shows verified ${leaksVerified}`);
+              }
+              // S6 (launch 2026-12-29): a clinic's KYC papers have no public link; they open only for the hospital's members and the admin
+              {
+                const own = rows(`SELECT h.id, h.owner_id FROM ${S}.vet_hospitals h WHERE h.metadata->>'ownPractice' = 'true' ORDER BY h.created_at DESC LIMIT 1`)[0] || {};
+                const ownerTok = own.owner_id ? rows(`SELECT email FROM ${S}.users WHERE id = '${own.owner_id}'`)[0]?.email : null;
+                const owner = ownerTok ? (await http('POST', `${apiBase}/auth/login`, { email: ownerTok, password: 'Password1' })).json?.data?.token : null;
+                journey('S6 clinic KYC papers open only for the hospital\'s members and the admin');
+                const outsider = await signUp('sixoutsider', 'pet_owner');
+                if (!own.id || !owner || !outsider.token) problems.push('S6: could not set up a practice owner and an outsider');
+                else {
+                  const png = Uint8Array.from(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64'));
+                  const form = new FormData();
+                  form.append('docType', 'pan');
+                  form.append('file', new Blob([png], { type: 'image/png' }), 'pan-card.png');
+                  const up = await fetch(`${apiBase}/vet-hospitals/${own.id}/documents`, { method: 'POST', headers: { Authorization: `Bearer ${owner}` }, body: form });
+                  const upJson = await up.json().catch(() => null);
+                  const stored = rows(`SELECT id, file_url FROM ${S}.hospital_documents WHERE hospital_id = '${own.id}' AND doc_type = 'pan'`)[0] || {};
+                  const listed = (await http('GET', `${apiBase}/vet-hospitals/${own.id}/documents`, null, owner)).json?.data || [];
+                  const pan = listed.find((d) => d.docType === 'pan');
+                  const origin = new URL(apiBase).origin;
+                  const pub = stored.file_url ? await fetch(stored.file_url.startsWith('http') ? stored.file_url : origin + stored.file_url) : { status: 0 };
+                  const mine = pan ? await fetch(`${apiBase}${pan.fileUrl}`, { headers: { Authorization: `Bearer ${owner}` } }) : { status: 0, headers: new Headers() };
+                  const theirs = pan ? await http('GET', `${apiBase}${pan.fileUrl}`, null, outsider.token) : { status: 0 };
+                  check(up.status === 201 && !!stored.id && pan && pan.fileUrl === `/vet-hospitals/${own.id}/documents/${stored.id}/file` && !JSON.stringify(listed).includes('hospital-docs')
+                      && pub.status === 404 && mine.status === 200 && String(mine.headers.get('content-type')).startsWith('image/png')
+                      && theirs.status === 403 && msgOf(theirs).length >= 12,
+                    `S6 KYC papers private: upload HTTP ${up.status} ${JSON.stringify(upJson || {}).slice(0, 100)}; listed link ${pan?.fileUrl}; public path HTTP ${pub.status}; owner opens HTTP ${mine.status} ${mine.headers?.get?.('content-type')}; outsider HTTP ${theirs.status} ${msgOf(theirs).slice(0, 80)}`);
+                }
               }
               // VPR-222 / VPR-223 / VPR-224 / VPR-225: admin view as and act as - reason + own password, one live session, read-only view, hard denials, stamped writes, append-only log
               {

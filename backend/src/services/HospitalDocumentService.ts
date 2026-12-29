@@ -520,7 +520,8 @@ export class HospitalDocumentService {
       hospitalId: row.hospital_id,
       docType: row.doc_type,
       fileName: row.file_name,
-      fileUrl: row.file_url,
+      // never the stored address itself (S6): the screen opens the file through the signed-in document route
+      fileUrl: `/vet-hospitals/${row.hospital_id}/documents/${row.id}/file`,
       expiryDate: row.expiry_date,
       status: row.status,
       rejectionReason: row.rejection_reason,

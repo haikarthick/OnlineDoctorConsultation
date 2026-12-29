@@ -93,7 +93,22 @@ const VetHospitalManage: React.FC = () => {
   const [reviewForm, setReviewForm] = useState<{ docId: string; status: 'approved'|'rejected'; reason: string } | null>(null)
   const fileInputRefs = useRef<Record<string, HTMLInputElement | null>>({})
   const [expiryDates, setExpiryDates] = useState<Record<string, string>>({})
-  const [docViewModal, setDocViewModal] = useState<{ url: string; name: string } | null>(null)
+  const [docViewModal, setDocViewModal] = useState<{ url: string; name: string; error?: string } | null>(null)
+  // a KYC paper opens through the signed-in route as a local copy; the copy is let go when the viewer closes
+  const openDoc = async (docId: string, name: string) => {
+    if (!hospital) return
+    setDocViewModal({ url: '', name })
+    try {
+      const blob = await vetHospitalApi.openDocumentFile(hospital.id, docId)
+      setDocViewModal({ url: URL.createObjectURL(blob), name })
+    } catch (err) {
+      setDocViewModal({ url: '', name, error: userMessage(err, 'vetHospitalManage.docOpenFailed') })
+    }
+  }
+  const closeDoc = () => {
+    if (docViewModal?.url) URL.revokeObjectURL(docViewModal.url)
+    setDocViewModal(null)
+  }
 
   // Appointments
   const [bookings, setBookings] = useState<any[]>([])
@@ -628,7 +643,7 @@ const VetHospitalManage: React.FC = () => {
           fileInputRefs={fileInputRefs}
           onExpiryChange={handleExpiryChange}
           onFileSelected={handleFileSelected}
-          onViewDoc={(url, name) => setDocViewModal({ url, name })}
+          onViewDoc={(docId, name) => { void openDoc(docId, name) }}
           onSetReviewForm={handleSetReviewForm}
         />
       )}
@@ -682,7 +697,7 @@ const VetHospitalManage: React.FC = () => {
         onClose={() => { setReviewForm(null); setModalMsg(null) }} onSubmit={handleAdminReview}
       />
 
-      <DocViewerModal docViewModal={docViewModal} onClose={() => setDocViewModal(null)} />
+      <DocViewerModal docViewModal={docViewModal} onClose={closeDoc} />
     </div>
   )
 }

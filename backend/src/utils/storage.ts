@@ -42,6 +42,16 @@ export interface StoredFile {
  */
 export const MODERATED_FOLDER_PREFIXES = ['marketplace'];
 
+/**
+ * Folders holding documents nobody may open by link alone (S6, launch 2026-12-29): a clinic's KYC papers (PAN, Aadhaar,
+ * bank, licences). Cloudinary stores them as 'authenticated' assets and the local driver's /uploads path refuses them;
+ * they are read back only through a signed-in route that checks who is asking (readPrivateFile below).
+ */
+export const PRIVATE_FOLDER_PREFIXES = ['hospital-docs'];
+export function isPrivateFolder(folder: string): boolean {
+  return PRIVATE_FOLDER_PREFIXES.some(p => folder === p || folder.startsWith(p + '/'));
+}
+
 export function shouldModerate(folder: string, isVideo: boolean, setting: string | undefined): boolean {
   return !!setting && !isVideo && MODERATED_FOLDER_PREFIXES.some(p => folder === p || folder.startsWith(p + '/'));
 }
@@ -160,6 +170,35 @@ class CloudinaryStorage implements StorageDriver {
     logger.info(`Cloudinary storage driver initialised - cloud=${this.cloudinary.config().cloud_name || '(from CLOUDINARY_URL)'}`);
   }
 
+  /** A private document: stored as an 'authenticated' asset, unchanged (no resize), and never given a public link. */
+  private async savePrivate(file: Express.Multer.File, folder: string): Promise<StoredFile> {
+    const result: any = await new Promise((resolve, reject) => {
+      const uploadStream = this.cloudinary.uploader.upload_stream({
+        folder, resource_type: 'image', type: 'authenticated',
+        public_id: `${Date.now()}-${crypto.randomBytes(8).toString('hex')}`,
+      }, (err: any, res: any) => { if (err) reject(err); else resolve(res); });
+      uploadStream.end(file.buffer);
+    });
+    return {
+      originalName: file.originalname,
+      fileName: `${result.public_id}.${result.format}`,
+      mimeType: file.mimetype,
+      size: file.size,
+      url: result.secure_url,
+      key: result.public_id,
+    };
+  }
+
+  /** A short-lived download link for a stored asset (private or public), made on the server for one signed-in request. */
+  signedDownloadUrl(storedUrl: string): string | null {
+    const m = storedUrl.match(/res\.cloudinary\.com\/[^/]+\/(image|video|raw)\/(upload|authenticated|private)\/(?:s--[^/]+--\/)?(?:v\d+\/)?(.+)\.([a-zA-Z0-9]+)$/);
+    if (!m) return null;
+    const [, resourceType, type, publicId, format] = m;
+    return this.cloudinary.utils.private_download_url(publicId, format, {
+      resource_type: resourceType, type, expires_at: Math.floor(Date.now() / 1000) + 300,
+    });
+  }
+
   private isVideo(folder: string, mimetype: string): boolean {
     return folder.endsWith(VIDEO_FOLDER_MARKER) || mimetype.startsWith('video/');
   }
@@ -167,6 +206,7 @@ class CloudinaryStorage implements StorageDriver {
   async save(file: Express.Multer.File, folder: string): Promise<StoredFile> {
     const isVideo = this.isVideo(folder, file.mimetype);
     const resourceType = isVideo ? 'video' : 'image';
+    if (isPrivateFolder(folder)) return this.savePrivate(file, folder);
 
     const uploadOptions: Record<string, any> = {
       folder,
@@ -276,4 +316,30 @@ function createStorageDriver(): StorageDriver {
 }
 
 const storage: StorageDriver = createStorageDriver();
+
+/**
+ * Reads back a stored file for a route that has ALREADY checked who is asking. Only this app's own storage is read: a
+ * local /uploads/ path inside the upload folder, or a res.cloudinary.com asset of this account - never any other address
+ * (no server-side fetch of a URL someone typed). Returns null when the file is not there.
+ */
+export async function readPrivateFile(storedUrl: string | null | undefined): Promise<{ body: Buffer; contentType: string } | null> {
+  if (!storedUrl) return null;
+  const local = storedUrl.match(/\/uploads\/(.+)$/);
+  if (local && !/^https:\/\/res\.cloudinary\.com\//.test(storedUrl)) {
+    const filePath = path.resolve(UPLOAD_ROOT, decodeURIComponent(local[1]));
+    if (!filePath.startsWith(UPLOAD_ROOT + path.sep) || !fs.existsSync(filePath)) return null;
+    const ext = path.extname(filePath).toLowerCase();
+    const types: Record<string, string> = { '.pdf': 'application/pdf', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif' };
+    return { body: fs.readFileSync(filePath), contentType: types[ext] || 'application/octet-stream' };
+  }
+  if (/^https:\/\/res\.cloudinary\.com\//.test(storedUrl) && storage instanceof CloudinaryStorage) {
+    const url = storage.signedDownloadUrl(storedUrl);
+    if (!url) return null;
+    const r = await fetch(url);
+    if (!r.ok) return null;
+    return { body: Buffer.from(await r.arrayBuffer()), contentType: r.headers.get('content-type') || 'application/octet-stream' };
+  }
+  return null;
+}
+
 export default storage;

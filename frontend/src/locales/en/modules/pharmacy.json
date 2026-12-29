@@ -241,7 +241,9 @@
       "acceptingRequestsNote": "When off, vets cannot route new prescriptions here",
       "primaryPharmacy": "Set as Primary Pharmacy",
       "primaryPharmacyNote": "Prescriptions from this network auto-route to the primary pharmacy",
-      "saved": "Pharmacy settings saved successfully"
+      "saved": "Pharmacy settings saved successfully",
+      "editOnly": "You can see this pharmacy's details. Only the network's admin or its pharmacist can change them.",
+      "manageOnly": "You can keep the name, contact details and hours up to date. The licence number and the main-pharmacy choice are set by the network's admin."
     },
     "catalog": {
       "title": "Medication Catalog",
@@ -403,7 +405,8 @@
       "licenseNumber": "License number",
       "phone": "Phone",
       "address": "Address"
-    }
+    },
+    "pharmacistOnly": "You can see this pharmacy's work. Reviewing prescriptions and handing over medicine is done by the pharmacist, so those buttons are off for your account."
   },
   "pharmacyReceipt": {
     "previewTitle": "Dispensing Receipt Preview",

@@ -13,7 +13,7 @@ interface Props {
   fileInputRefs: React.MutableRefObject<Record<string, HTMLInputElement | null>>
   onExpiryChange: (docType: DocType, value: string) => void
   onFileSelected: (docType: DocType, file: File) => Promise<void>
-  onViewDoc: (url: string, name: string) => void
+  onViewDoc: (docId: string, name: string) => void
   onSetReviewForm: (docId: string, status: 'approved' | 'rejected') => void
   /** the documents this kind of practice is asked for (practice_types, VPR-021); the others may still be uploaded */
   requiredDocs: DocType[]
@@ -68,7 +68,7 @@ const DocumentsTab: React.FC<Props> = ({ userRole, documents, docUploading, docE
                 <button
                   type="button"
                   className="doc-view-link si-4fac113b"
-                  onClick={() => onViewDoc(existing.fileUrl, existing.fileName)}
+                  onClick={() => onViewDoc(existing.id, existing.fileName)}
                 >View</button>
               </div>
             )}

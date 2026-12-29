@@ -155,6 +155,12 @@ export const vetHospitalApi = {
   },
 
   // ─── Documents (KYC / Compliance) ─────────────────────────
+  /** One document's file, read through the signed-in route (the papers have no public link). */
+  openDocumentFile: async (hospitalId: string, docId: string): Promise<Blob> => {
+    const res = await apiClient.get(`/vet-hospitals/${hospitalId}/documents/${docId}/file`, { responseType: 'blob' });
+    return res.data as Blob;
+  },
+
   listDocuments: async (hospitalId: string): Promise<HospitalDocument[]> => {
     const res = await apiClient.get(`/vet-hospitals/${hospitalId}/documents`);
     return res.data.data;

@@ -175,6 +175,12 @@ app.use(safeErrorResponse);
 // any HTML served from here inert (scripts can't run, resource is sandboxed).
 // We intentionally do NOT force Content-Disposition: attachment - uploaded
 // images/avatars are displayed inline in the SPA and must keep rendering.
+// A clinic's KYC papers are never served by link (S6): they open only through the signed-in document route,
+// which checks that the person is a member of that hospital or the platform admin.
+app.use('/uploads/hospital-docs', (_req, res) => {
+  const message = 'This document opens only from the hospital\'s Documents tab, after you sign in.';
+  res.status(404).json({ success: false, message, error: { message, code: 'HSP_DOC_PRIVATE' } });
+});
 app.use('/uploads', express.static(path.resolve(process.env.UPLOAD_DIR || path.join(__dirname, '..', 'uploads')), {
   setHeaders: (res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');

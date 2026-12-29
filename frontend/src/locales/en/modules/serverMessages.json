@@ -1076,6 +1076,24 @@
     "GEN_FILE_TOO_LARGE": "This file is too big to add. Choose a smaller one: photos up to 5 MB, documents up to 20 MB, videos up to 50 MB.",
     "GEN_FILE_REJECTED": "This file could not be added. Add one file at a time, using the button on the screen.",
     "MD_DATE_FUTURE": "This date is after today, so the record was not saved. Enter the day it actually happened.",
-    "MD_NEXT_DUE_BEFORE": "The next due date is before the day it was given, so the record was not saved. Choose a next due date after that day."
+    "MD_NEXT_DUE_BEFORE": "The next due date is before the day it was given, so the record was not saved. Choose a next due date after that day.",
+    "PH_ADJUST_TYPE": "Choose what kind of change this is: added, removed, expired, damaged, returned or a count correction.",
+    "PH_QTY_INVALID": "Enter the quantity as a whole number of 1 or more.",
+    "PH_BATCH_MISSING": "That stock batch is not in this pharmacy. Choose a batch from this pharmacy's stock list.",
+    "PH_STOCK_SHORT": "There is not enough stock in that batch for this change. Check the quantity in the stock list.",
+    "PH_RX_MISSING": "That prescription could not be found. Open it again from the Ready to dispense list.",
+    "PH_METHOD_INVALID": "Choose how the medicine is handed over: pickup at the counter, at the hospital, home delivery or courier.",
+    "PH_RX_NOT_READY": "This prescription is not ready to dispense: it has not been approved yet, or it was already dispensed. Check the Review and History tabs.",
+    "PH_STATUS_INVALID": "Choose one of the listed steps for this dispensing.",
+    "PH_DISPENSE_CLOSED": "This dispensing is already closed (delivered or cancelled), so its step cannot be changed.",
+    "PH_DISPENSE_MISSING": "That dispensing record could not be found. Open it again from the History tab.",
+    "PH_MANAGE_ONLY": "Only the network's admin can add a pharmacy, close it, make it the main one or change its licence. Ask your network admin to do this.",
+    "PH_HOSPITAL_OTHER_NETWORK": "That hospital is not part of this network. Choose one of the network's own hospitals, or leave it empty.",
+    "PH_EDIT_ONLY": "Only the network's admin or its pharmacist can change this pharmacy's details.",
+    "PH_NAME_REQUIRED": "Enter the pharmacy's name.",
+    "HSP_DOC_PRIVATE": "This document opens only from the hospital's Documents tab, after you sign in.",
+    "HSP_DOC_MISSING": "This document could not be found. Open the Documents tab again.",
+    "HSP_DOC_FILE_GONE": "The file for this document is no longer stored. Upload it again from the Documents tab.",
+    "HSP_DOC_FILE_REQUIRED": "Upload the document file itself from the Documents tab."
   }
 }

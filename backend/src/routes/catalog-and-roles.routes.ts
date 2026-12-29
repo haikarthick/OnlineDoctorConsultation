@@ -89,6 +89,7 @@ router.delete('/vet-hospitals/:id/invites/:inviteId', authMiddleware, asyncHandl
 // Documents (KYC / Compliance)
 router.get('/vet-hospitals/admin/pending', authMiddleware, asyncHandler((req: Request, res: Response) => HospitalDocumentController.listPendingVerification(req, res)));
 router.get('/vet-hospitals/:id/documents', authMiddleware, asyncHandler((req: Request, res: Response) => HospitalDocumentController.listDocuments(req, res)));
+router.get('/vet-hospitals/:id/documents/:docId/file', authMiddleware, asyncHandler((req: Request, res: Response) => HospitalDocumentController.downloadDocument(req, res)));
 router.post('/vet-hospitals/:id/documents', authMiddleware, uploadAny.any(), asyncHandler((req: Request, res: Response) => HospitalDocumentController.uploadDocument(req, res)));
 router.put('/vet-hospitals/:id/documents/:docId/review', authMiddleware, validateBody(reviewHospitalDocSchema), asyncHandler((req: Request, res: Response) => HospitalDocumentController.reviewDocument(req, res)));
 

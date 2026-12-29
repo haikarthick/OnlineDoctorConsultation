@@ -273,7 +273,8 @@
       "owner": "Owner",
       "search": "Search the team by name or email",
       "noMatch": "Nobody on the team matches \"{{text}}\". Check the spelling or clear the search."
-    }
+    },
+    "docOpenFailed": "This document could not be opened. Check your connection and try again."
   },
   "vetHospitalAdmin": {
     "title": "Vet Hospital Admin",

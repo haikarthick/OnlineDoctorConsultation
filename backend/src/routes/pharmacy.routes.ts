@@ -4,6 +4,7 @@ import { authMiddleware, roleMiddleware } from '../middleware/auth';
 import { asyncHandler } from '../utils/errorHandler';
 import database from '../utils/database';
 import logger from '../utils/logger';
+import { resolveNetworkAccess } from '../middleware/networkAccess';
 
 const router = Router();
 
@@ -40,6 +41,32 @@ async function guardNetworkPharmacy(req: Request, res: Response, networkId: stri
   return true;
 }
 
+// ── Who sets up a network's pharmacies (S7) ──
+// Adding a pharmacy, closing it, making it the primary one or changing its licence is the network admin's act: the network
+// role that holds 'editNetworkSettings' in the admin-configurable permission matrix (corporate admin by default).
+// The pharmacist of the network keeps the day-to-day details current (name, address, phone, email, hours, taking requests).
+async function canManagePharmacies(req: Request, networkId: string): Promise<boolean> {
+  const a = req as any;
+  const r = await resolveNetworkAccess(networkId, a.userId, a.userRole, 'editNetworkSettings');
+  return r.allowed;
+}
+function isPharmacistUser(req: Request): boolean {
+  const a = req as any;
+  const roles: string[] = Array.isArray(a.userRoles) && a.userRoles.length ? a.userRoles : [a.userRole];
+  return roles.includes('pharmacist') || roles.includes('admin');
+}
+/** A pharmacy may sit in one of the network's own hospitals only. */
+async function hospitalInNetwork(hospitalId: string, networkId: string): Promise<boolean> {
+  if (!UUID_RE.test(hospitalId)) return false;
+  const r = await database.query(
+    `SELECT 1 FROM hospital_network_hospitals WHERE network_id = $1 AND hospital_id = $2 AND is_active = true
+     UNION ALL SELECT 1 FROM vet_hospitals WHERE id = $2 AND branch_network_id = $1 LIMIT 1`, [networkId, hospitalId]);
+  return !!r.rows[0];
+}
+const MANAGE_ONLY = 'Only the network\'s admin can add a pharmacy, close it, make it the main one or change its licence. Ask your network admin to do this.';
+const HOSPITAL_OTHER = 'That hospital is not part of this network. Choose one of the network\'s own hospitals, or leave it empty.';
+const EDIT_ONLY = 'Only the network\'s admin or its pharmacist can change this pharmacy\'s details.';
+
 // ── Product kind, label withdrawal days, and the remembered "this prescription line is that stock item" link ──
 // (ledger WDR-051..053). The platform is neutral: the pharmacy types what is printed on ITS OWN product label; nothing here
 // is a medicine list, and the vet's prescription line - not the pharmacy's figure - is what the farmer is held to.
@@ -65,6 +92,15 @@ function readLabelFields(body: any): { error?: string; code?: string; kind?: str
   }
   return out;
 }
+
+/** A refusal in words, with a code the client can translate (serverMessages.json). */
+function refusePh(res: Response, status: number, code: string, message: string) {
+  return res.status(status).json({ success: false, message, error: { message, code } });
+}
+class PhRefusal extends Error { constructor(public status: number, public code: string, message: string) { super(message); } }
+const ADJUST_TYPES = ['add', 'remove', 'dispense', 'correct', 'expire', 'damage', 'return'];
+const DISPENSE_STATUSES = ['pending', 'prepared', 'handed_over', 'delivered', 'cancelled'];
+const DISPENSE_METHODS = ['walk_in_pickup', 'home_delivery', 'courier', 'hospital_pickup'];
 
 const lineKey = (name: unknown) => String(name || '').trim().toLowerCase().slice(0, 255);
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -162,8 +198,10 @@ router.post('/networks/:networkId/pharmacies', authMiddleware, asyncHandler(asyn
   const authReq = req as any;
   const { networkId } = req.params;
   if (!await guardNetworkPharmacy(req, res, networkId)) return;
+  if (!await canManagePharmacies(req, networkId)) return refusePh(res, 403, 'PH_MANAGE_ONLY', MANAGE_ONLY);
   const { pharmacy_name, hospital_id, address, phone, email, license_number, operating_hours, is_primary_pharmacy } = req.body;
-  if (!pharmacy_name) return res.status(400).json({ error: 'pharmacy_name is required' });
+  if (!pharmacy_name || !String(pharmacy_name).trim()) return refusePh(res, 400, 'PH_NAME_REQUIRED', 'Enter the pharmacy\'s name.');
+  if (hospital_id && !await hospitalInNetwork(String(hospital_id), networkId)) return refusePh(res, 400, 'PH_HOSPITAL_OTHER_NETWORK', HOSPITAL_OTHER);
   // If setting as primary, unset others
   if (is_primary_pharmacy) {
     await database.query(`UPDATE hospital_pharmacies SET is_primary_pharmacy = false WHERE network_id = $1`, [networkId]);
@@ -186,18 +224,28 @@ router.get('/pharmacies/:pharmacyId', authMiddleware, asyncHandler(async (req: R
      WHERE hp.id = $1`,
     [req.params.pharmacyId]
   );
-  if (!result.rows[0]) return res.status(404).json({ error: 'Pharmacy not found' });
-  res.json(result.rows[0]);
+  if (!result.rows[0]) return res.status(404).json({ success: false, message: 'Pharmacy not found' });
+  const row = result.rows[0];
+  // the screen locks what this person may not change, instead of refusing it after Save
+  const canManage = await canManagePharmacies(req, row.network_id);
+  res.json({ ...row, can_manage: canManage, can_edit: canManage || isPharmacistUser(req) });
 }));
 
 router.patch('/pharmacies/:pharmacyId', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   if (!await guardPharmacy(req, res, req.params.pharmacyId)) return;
-  const authReq = req as any;
-  const { pharmacy_name, address, phone, email, license_number, operating_hours, is_primary_pharmacy, is_accepting_requests, is_active } = req.body;
+  const { pharmacy_name, address, phone, email, license_number, operating_hours, is_primary_pharmacy, is_accepting_requests, is_active } = req.body || {};
   const existing = await database.query(`SELECT * FROM hospital_pharmacies WHERE id = $1`, [req.params.pharmacyId]);
-  if (!existing.rows[0]) return res.status(404).json({ error: 'Pharmacy not found' });
-  if (is_primary_pharmacy) {
-    await database.query(`UPDATE hospital_pharmacies SET is_primary_pharmacy = false WHERE network_id = $1`, [existing.rows[0].network_id]);
+  if (!existing.rows[0]) return res.status(404).json({ success: false, message: 'Pharmacy not found' });
+  const ex = existing.rows[0];
+  const canManage = await canManagePharmacies(req, ex.network_id);
+  const changes = (v: unknown, cur: unknown) => v !== undefined && v !== null && String(v) !== String(cur ?? '');
+  const adminChange = changes(is_active, ex.is_active) || changes(is_primary_pharmacy, ex.is_primary_pharmacy)
+    || (license_number !== undefined && license_number !== null && String(license_number) !== String(ex.license_number ?? ''));
+  if (adminChange && !canManage) return refusePh(res, 403, 'PH_MANAGE_ONLY', MANAGE_ONLY);
+  if (!canManage && !isPharmacistUser(req)) return refusePh(res, 403, 'PH_EDIT_ONLY', EDIT_ONLY);
+  if (pharmacy_name !== undefined && pharmacy_name !== null && !String(pharmacy_name).trim()) return refusePh(res, 400, 'PH_NAME_REQUIRED', 'Enter the pharmacy\'s name.');
+  if (is_primary_pharmacy && !ex.is_primary_pharmacy) {
+    await database.query(`UPDATE hospital_pharmacies SET is_primary_pharmacy = false WHERE network_id = $1`, [ex.network_id]);
   }
   const result = await database.query(
     `UPDATE hospital_pharmacies SET
@@ -391,20 +439,42 @@ router.get('/pharmacies/:pharmacyId/low-stock-alerts', authMiddleware, asyncHand
 router.post('/pharmacies/:pharmacyId/stock-adjustments', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   if (!await guardPharmacy(req, res, req.params.pharmacyId)) return;
   const authReq = req as any;
-  const { med_id, inventory_id, batch_number, adjustment_qty, adjustment_type, reason, evidence_url } = req.body;
-  if (!med_id || !adjustment_qty || !adjustment_type) return res.status(400).json({ error: 'med_id, adjustment_qty, adjustment_type are required' });
-  await database.query(
-    `INSERT INTO pharmacy_stock_adjustments (pharmacy_id, med_id, inventory_id, batch_number, adjustment_qty, adjustment_type, reason, evidence_url, adjusted_by)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-    [req.params.pharmacyId, med_id, inventory_id || null, batch_number || null, adjustment_qty, adjustment_type, reason || null, evidence_url || null, authReq.userId]
-  );
-  // Update inventory quantity if inventory_id provided
-  if (inventory_id) {
-    const sign = ['add','return'].includes(adjustment_type) ? '+' : '-';
-    await database.query(
-      `UPDATE pharmacy_inventory SET quantity = quantity ${sign} $1, updated_at = NOW() WHERE id = $2`,
-      [Math.abs(adjustment_qty), inventory_id]
-    );
+  const pharmacyId = req.params.pharmacyId;
+  const { med_id, inventory_id, batch_number, adjustment_qty, adjustment_type, reason, evidence_url } = req.body || {};
+  if (typeof med_id !== 'string' || !UUID_RE.test(med_id)) return refusePh(res, 400, 'PH_PRODUCT_INVALID', 'Choose one of the products in your catalogue.');
+  if (!ADJUST_TYPES.includes(adjustment_type)) return refusePh(res, 400, 'PH_ADJUST_TYPE', 'Choose what kind of change this is: added, removed, expired, damaged, returned or a count correction.');
+  const qty = Math.abs(Number(adjustment_qty));
+  if (!Number.isInteger(qty) || qty < 1 || qty > 1000000) return refusePh(res, 400, 'PH_QTY_INVALID', 'Enter the quantity as a whole number of 1 or more.');
+  if (inventory_id != null && inventory_id !== '' && (typeof inventory_id !== 'string' || !UUID_RE.test(inventory_id))) return refusePh(res, 400, 'PH_BATCH_MISSING', 'That stock batch is not in this pharmacy. Choose a batch from this pharmacy\'s stock list.');
+  // the product must be in this pharmacy's own network catalogue, and the batch must be this pharmacy's own batch of that product
+  const med = await database.query(
+    `SELECT 1 FROM pharmacy_medications pm JOIN hospital_pharmacies hp ON hp.network_id = pm.network_id
+      WHERE pm.id = $1 AND hp.id = $2`, [med_id, pharmacyId]);
+  if (!med.rows[0]) return refusePh(res, 404, 'PH_PRODUCT_MISSING', 'That product is not in your network\'s catalogue. Add it in the Catalogue tab first.');
+  const sign = ['add', 'return'].includes(adjustment_type) ? 1 : -1;
+  try {
+    await database.transaction(async (client: any) => {
+      if (inventory_id) {
+        const upd = await client.query(
+          `UPDATE pharmacy_inventory SET quantity = quantity + $1, updated_at = NOW()
+            WHERE id = $2 AND pharmacy_id = $3 AND med_id = $4 AND quantity + $1 >= 0
+            RETURNING id`,
+          [sign * qty, inventory_id, pharmacyId, med_id]);
+        if (!upd.rows[0]) {
+          const own = await client.query('SELECT quantity FROM pharmacy_inventory WHERE id = $1 AND pharmacy_id = $2 AND med_id = $3', [inventory_id, pharmacyId, med_id]);
+          if (!own.rows[0]) throw new PhRefusal(404, 'PH_BATCH_MISSING', 'That stock batch is not in this pharmacy. Choose a batch from this pharmacy\'s stock list.');
+          throw new PhRefusal(409, 'PH_STOCK_SHORT', 'There is not enough stock in that batch for this change. Check the quantity in the stock list.');
+        }
+      }
+      await client.query(
+        `INSERT INTO pharmacy_stock_adjustments (pharmacy_id, med_id, inventory_id, batch_number, adjustment_qty, adjustment_type, reason, evidence_url, adjusted_by)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+        [pharmacyId, med_id, inventory_id || null, batch_number || null, qty, adjustment_type, reason || null, evidence_url || null, authReq.userId]
+      );
+    });
+  } catch (e: any) {
+    if (e instanceof PhRefusal) return refusePh(res, e.status, e.code, e.message);
+    throw e;
   }
   res.status(201).json({ success: true });
 }));
@@ -685,38 +755,77 @@ router.get('/pharmacies/:pharmacyId/ready-for-dispensing', authMiddleware, async
 }));
 
 // Create dispensing record
-router.post('/dispensing', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
-  if (!await guardPharmacy(req, res, req.body.pharmacy_id)) return;
+// Only a pharmacist (or the platform admin) hands medicine over - the same people who review the prescription (S2).
+router.post('/dispensing', authMiddleware, roleMiddleware(['pharmacist', 'admin']), asyncHandler(async (req: Request, res: Response) => {
+  const networkId = await guardPharmacy(req, res, req.body?.pharmacy_id);
+  if (!networkId) return;
   const authReq = req as any;
-  const { prescription_id, pharmacy_id, dispensing_method, line_items, received_by, notes } = req.body;
-  if (!prescription_id || !pharmacy_id) return res.status(400).json({ success: false, message: 'prescription_id and pharmacy_id are required' });
-  // Calculate total cost
-  const total_cost = (line_items || []).reduce((sum: number, item: any) => sum + (item.line_total || 0), 0);
-  const record = await database.query(
-    `INSERT INTO dispensing_records (prescription_id, pharmacy_id, pharmacist_id, dispensing_method, total_cost, received_by, notes)
-     VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
-    [prescription_id, pharmacy_id, authReq.userId, dispensing_method || 'walk_in_pickup', total_cost, received_by || null, notes || null]
-  );
-  const recordId = record.rows[0].id;
-  // Insert line items
-  for (const item of (line_items || [])) {
-    await database.query(
-      `INSERT INTO dispensing_line_items (dispensing_record_id, med_id, inventory_id, batch_number, quantity_dispensed, unit, unit_price, line_total)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-      [recordId, item.med_id, item.inventory_id || null, item.batch_number || null, item.quantity_dispensed, item.unit || 'unit', item.unit_price || 0, item.line_total || 0]
-    );
-    // Decrement inventory
-    if (item.inventory_id) {
-      await database.query(`UPDATE pharmacy_inventory SET quantity = quantity - $1, updated_at = NOW() WHERE id = $2`, [item.quantity_dispensed, item.inventory_id]).catch(() => {});
-      await database.query(
-        `INSERT INTO pharmacy_stock_adjustments (pharmacy_id, med_id, inventory_id, batch_number, adjustment_qty, adjustment_type, reason, adjusted_by)
-         VALUES ($1,$2,$3,$4,$5,'dispense','Prescription dispensed',$6)`,
-        [pharmacy_id, item.med_id, item.inventory_id, item.batch_number || null, item.quantity_dispensed, authReq.userId]
-      ).catch(() => {});
-    }
+  const { prescription_id, pharmacy_id, received_by, notes } = req.body;
+  const dispensing_method = req.body.dispensing_method || 'walk_in_pickup';
+  const line_items: any[] = Array.isArray(req.body.line_items) ? req.body.line_items : [];
+  if (typeof prescription_id !== 'string' || !UUID_RE.test(prescription_id)) return refusePh(res, 400, 'PH_RX_MISSING', 'That prescription could not be found. Open it again from the Ready to dispense list.');
+  if (!DISPENSE_METHODS.includes(dispensing_method)) return refusePh(res, 400, 'PH_METHOD_INVALID', 'Choose how the medicine is handed over: pickup at the counter, at the hospital, home delivery or courier.');
+  // the prescription must belong to this pharmacy's own network and be approved for dispensing
+  const rx = await database.query('SELECT network_id, review_status, is_active FROM prescriptions WHERE id = $1', [prescription_id]);
+  if (!rx.rows[0] || rx.rows[0].network_id !== networkId) return refusePh(res, 404, 'PH_RX_MISSING', 'That prescription could not be found. Open it again from the Ready to dispense list.');
+  if (rx.rows[0].review_status !== 'approved_for_dispensing' || rx.rows[0].is_active === false) return refusePh(res, 409, 'PH_RX_NOT_READY', 'This prescription is not ready to dispense: it has not been approved yet, or it was already dispensed. Check the Review and History tabs.');
+  for (const item of line_items) {
+    const q = Number(item?.quantity_dispensed);
+    if (typeof item?.med_id !== 'string' || !UUID_RE.test(item.med_id)) return refusePh(res, 400, 'PH_PRODUCT_INVALID', 'Choose one of the products in your catalogue.');
+    if (!Number.isInteger(q) || q < 1) return refusePh(res, 400, 'PH_QTY_INVALID', 'Enter the quantity as a whole number of 1 or more.');
+    if (item.inventory_id != null && item.inventory_id !== '' && (typeof item.inventory_id !== 'string' || !UUID_RE.test(item.inventory_id))) return refusePh(res, 404, 'PH_BATCH_MISSING', 'That stock batch is not in this pharmacy. Choose a batch from this pharmacy\'s stock list.');
   }
-  // Update prescription to dispensed
-  await database.query(`UPDATE prescriptions SET review_status = 'dispensed', updated_at = NOW() WHERE id = $1`, [prescription_id]);
+  const total_cost = line_items.reduce((sum: number, item: any) => sum + (Number(item.line_total) || 0), 0);
+  let record: any;
+  try {
+    record = await database.transaction(async (client: any) => {
+      // claim the prescription first, so two pharmacists cannot dispense it twice
+      const claim = await client.query(
+        `UPDATE prescriptions SET review_status = 'dispensed', updated_at = NOW()
+          WHERE id = $1 AND review_status = 'approved_for_dispensing' RETURNING id`, [prescription_id]);
+      if (!claim.rows[0]) throw new PhRefusal(409, 'PH_RX_NOT_READY', 'This prescription is not ready to dispense: it has not been approved yet, or it was already dispensed. Check the Review and History tabs.');
+      const rec = await client.query(
+        `INSERT INTO dispensing_records (prescription_id, pharmacy_id, pharmacist_id, dispensing_method, total_cost, received_by, notes)
+         VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
+        [prescription_id, pharmacy_id, authReq.userId, dispensing_method, total_cost, received_by || null, notes || null]
+      );
+      const recordId = rec.rows[0].id;
+      for (const item of line_items) {
+        const med = await client.query('SELECT 1 FROM pharmacy_medications WHERE id = $1 AND network_id = $2', [item.med_id, networkId]);
+        if (!med.rows[0]) throw new PhRefusal(404, 'PH_PRODUCT_MISSING', 'That product is not in your network\'s catalogue. Add it in the Catalogue tab first.');
+        const qty = Number(item.quantity_dispensed);
+        if (item.inventory_id) {
+          // only this pharmacy's own batch of this product, and never below zero
+          const upd = await client.query(
+            `UPDATE pharmacy_inventory SET quantity = quantity - $1, updated_at = NOW()
+              WHERE id = $2 AND pharmacy_id = $3 AND med_id = $4 AND quantity >= $1 RETURNING id`,
+            [qty, item.inventory_id, pharmacy_id, item.med_id]);
+          if (!upd.rows[0]) {
+            const own = await client.query('SELECT 1 FROM pharmacy_inventory WHERE id = $1 AND pharmacy_id = $2 AND med_id = $3', [item.inventory_id, pharmacy_id, item.med_id]);
+            if (!own.rows[0]) throw new PhRefusal(404, 'PH_BATCH_MISSING', 'That stock batch is not in this pharmacy. Choose a batch from this pharmacy\'s stock list.');
+            throw new PhRefusal(409, 'PH_STOCK_SHORT', 'There is not enough stock in that batch for this change. Check the quantity in the stock list.');
+          }
+        }
+        await client.query(
+          `INSERT INTO dispensing_line_items (dispensing_record_id, med_id, inventory_id, batch_number, quantity_dispensed, unit, unit_price, line_total)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+          [recordId, item.med_id, item.inventory_id || null, item.batch_number || null, qty, item.unit || 'unit', Number(item.unit_price) || 0, Number(item.line_total) || 0]
+        );
+        if (item.inventory_id) {
+          await client.query(
+            `INSERT INTO pharmacy_stock_adjustments (pharmacy_id, med_id, inventory_id, batch_number, adjustment_qty, adjustment_type, reason, adjusted_by)
+             VALUES ($1,$2,$3,$4,$5,'dispense','Prescription dispensed',$6)`,
+            [pharmacy_id, item.med_id, item.inventory_id, item.batch_number || null, qty, authReq.userId]
+          );
+        }
+      }
+      return rec;
+    });
+  } catch (e: any) {
+    if (e instanceof PhRefusal) return refusePh(res, e.status, e.code, e.message);
+    throw e;
+  }
+  const recordId = record.rows[0].id;
   // Create pharmacy payment record (pending - patient pays at counter or later)
   if (total_cost > 0) {
     try {
@@ -759,14 +868,20 @@ router.post('/dispensing', authMiddleware, asyncHandler(async (req: Request, res
 }));
 
 // Update dispensing status - requires pharmacy membership
-router.patch('/dispensing/:dispensingId', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
+router.patch('/dispensing/:dispensingId', authMiddleware, roleMiddleware(['pharmacist', 'admin']), asyncHandler(async (req: Request, res: Response) => {
+  if (!UUID_RE.test(req.params.dispensingId)) return refusePh(res, 404, 'PH_DISPENSE_MISSING', 'That dispensing record could not be found. Open it again from the History tab.');
   const row = await database.query(
-    `SELECT pharmacy_id FROM dispensing_records WHERE id = $1`,
+    `SELECT pharmacy_id, dispensing_status FROM dispensing_records WHERE id = $1`,
     [req.params.dispensingId]
   );
-  if (!row.rows[0]) return res.status(404).json({ error: 'Dispensing record not found' });
+  if (!row.rows[0]) return refusePh(res, 404, 'PH_DISPENSE_MISSING', 'That dispensing record could not be found. Open it again from the History tab.');
   if (!await guardPharmacy(req, res, row.rows[0].pharmacy_id)) return;
-  const { dispensing_status, received_by, signature_url, notes } = req.body;
+  const { dispensing_status, received_by, signature_url, notes } = req.body || {};
+  if (dispensing_status != null && !DISPENSE_STATUSES.includes(dispensing_status)) return refusePh(res, 400, 'PH_STATUS_INVALID', 'Choose one of the listed steps for this dispensing.');
+  // a closed record (delivered or cancelled) stays as it is; the history must not be rewritten
+  if (dispensing_status != null && dispensing_status !== row.rows[0].dispensing_status && ['delivered', 'cancelled'].includes(row.rows[0].dispensing_status)) {
+    return refusePh(res, 409, 'PH_DISPENSE_CLOSED', 'This dispensing is already closed (delivered or cancelled), so its step cannot be changed.');
+  }
   const now = new Date().toISOString();
   const result = await database.query(
     `UPDATE dispensing_records SET
@@ -779,7 +894,7 @@ router.patch('/dispensing/:dispensingId', authMiddleware, asyncHandler(async (re
      WHERE id = $6 RETURNING *`,
     [dispensing_status, received_by, signature_url, notes, now, req.params.dispensingId]
   );
-  if (!result.rows[0]) return res.status(404).json({ error: 'Dispensing record not found' });
+  if (!result.rows[0]) return refusePh(res, 404, 'PH_DISPENSE_MISSING', 'That dispensing record could not be found. Open it again from the History tab.');
   res.json(result.rows[0]);
 }));
 
