@@ -6,7 +6,7 @@ import { AuthProvider, useAuth } from './AuthContext'
 
 const mockNavigate = vi.fn()
 
-import i18n from '../i18n'
+import i18n from 'i18next'
 vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual<typeof import('react-router-dom')>('react-router-dom')
   return {

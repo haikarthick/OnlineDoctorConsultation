@@ -4,7 +4,7 @@ import { returnPathFrom, takeReturnTo } from '../utils/returnPath'
 import { UserFacingError } from '../utils/userMessage'
 import { User, AuthContextType, RegisterData, UserRole } from '../types'
 import { accessToken, accessInfo, backToAdmin, startLeaving } from '../utils/accessSession'
-import i18n from '../i18n'
+import i18n from 'i18next'
 
 const API_BASE = '/api/v1'
 
