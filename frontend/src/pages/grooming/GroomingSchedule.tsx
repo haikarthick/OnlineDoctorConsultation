@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react'
+import { businessToday } from '../../utils/businessDate'
 import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
@@ -97,6 +98,8 @@ const GroomingSchedule: React.FC<Props> = ({ onNavigate }) => {
 
   const addOverride = async () => {
     if (!ovrForm.overrideDate) { setErr(t('groomingSchedule.pickDate')); return }
+    // U31: a change for a day that has passed changes nothing for customers.
+    if (ovrForm.overrideDate < businessToday()) { setErr(t('groomingSchedule.pastDate')); return }
     try {
       setErr('')
       await apiService.saveGroomingDateOverride(providerId, {
@@ -113,6 +116,7 @@ const GroomingSchedule: React.FC<Props> = ({ onNavigate }) => {
   }
 
   const addBlock = async () => {
+    if (!blockForm.isRecurring && blockForm.blockDate && blockForm.blockDate < businessToday()) { setErr(t('groomingSchedule.pastDate')); return }
     try {
       setErr('')
       await apiService.createGroomingBlockedSlot(providerId, {
@@ -222,7 +226,7 @@ const GroomingSchedule: React.FC<Props> = ({ onNavigate }) => {
         <div className="inline-form-row">
           <label>
             <span className="field-caption">{t('groomingSchedule.date')}</span>
-            <input className="module-input" type="date" value={ovrForm.overrideDate}
+            <input className="module-input" type="date" min={businessToday()} value={ovrForm.overrideDate}
               onChange={e => setOvrForm({ ...ovrForm, overrideDate: e.target.value })} />
           </label>
           <label>
@@ -300,7 +304,7 @@ const GroomingSchedule: React.FC<Props> = ({ onNavigate }) => {
           ) : (
             <label>
               <span className="field-caption">{t('groomingSchedule.date')}</span>
-              <input className="module-input" type="date" value={blockForm.blockDate}
+              <input className="module-input" type="date" min={businessToday()} value={blockForm.blockDate}
                 onChange={e => setBlockForm({ ...blockForm, blockDate: e.target.value })} />
             </label>
           )}

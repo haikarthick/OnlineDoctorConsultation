@@ -10,8 +10,8 @@ export const SellStep4Review: React.FC<{
   speciesLabel: (s: string, t: TFunction) => string; breedLabel: (species: string, breed: string) => string;
   findClassTerm: (species: string, value: string) => any; resolveLabel: (term: any, t: TFunction) => string;
   genderLabels: Record<string, string>; vaxLabels: Record<string, string>;
-  onBack: () => void; onPublish: () => void; t: TFunction;
-}> = ({ sellForm, sf, currency, speciesLabel, breedLabel, findClassTerm, resolveLabel, genderLabels, vaxLabels, onBack, onPublish, t }) => {
+  onBack: () => void; onPublish: () => void; busy?: boolean; t: TFunction;
+}> = ({ sellForm, sf, currency, speciesLabel, breedLabel, findClassTerm, resolveLabel, genderLabels, vaxLabels, onBack, onPublish, busy, t }) => {
   const schema: FormSchema = {
     welfare: { label: t('marketplace.compliance.welfareAttestation'), rules: [ticked('marketplace.compliance.welfareRequired')] },
     terms: { label: t('marketplace.compliance.termsAccept'), rules: [ticked('marketplace.compliance.termsRequired')] },
@@ -68,7 +68,7 @@ export const SellStep4Review: React.FC<{
     </div>
     <div className="mp-step-actions">
       <button className="module-btn" onClick={onBack}>{t('marketplace.sell.back')}</button>
-      <button className="module-btn primary" onClick={() => { if (form.validate()) onPublish() }} {...viewOnlyLock()}>{t('marketplace.sell.publish')}</button>
+      <button className="module-btn primary" disabled={busy} aria-busy={busy || undefined} onClick={() => { if (form.validate()) onPublish() }} {...viewOnlyLock()}>{busy ? t('marketplace.busy') : t('marketplace.sell.publish')}</button>
     </div>
   </div>
   )

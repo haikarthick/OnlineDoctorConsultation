@@ -27,6 +27,7 @@ export default function StaffSettings() {
   const [hospitalId, setHospitalId] = useState('')
   const [hospitals, setHospitals] = useState<any[]>([])
   const [staff, setStaff] = useState<any[]>([])
+  const [pageError, setPageError] = useState('')
   const [loading, setLoading] = useState(true)
   const [showAdd, setShowAdd] = useState(false)
   const [editId, setEditId] = useState<string | null>(null)
@@ -43,7 +44,7 @@ export default function StaffSettings() {
         const list = await vetHospitalApi.listMyHospitals()
         setHospitals(list || [])
         if (list.length > 0) setHospitalId(list[0].id)
-      } catch { /* empty */ }
+      } catch (e) { setPageError(userMessage(e, undefined, 'The hospitals could not be loaded, so none can be chosen. Reload the page to try again.')) }
     })()
   }, [])
 
@@ -53,7 +54,7 @@ export default function StaffSettings() {
     try {
       const res = await apiService.listStaffPositions(hospitalId)
       setStaff(res.data || [])
-    } catch { /* empty */ }
+    } catch (e) { setPageError(userMessage(e, undefined, 'The staff list could not be loaded, so it may look empty. Nobody was removed. Reload the page to try again.')) }
     setLoading(false)
   }, [hospitalId])
 
@@ -77,7 +78,7 @@ export default function StaffSettings() {
       await apiService.updateStaffPosition(editId, editForm)
       setEditId(null)
       loadStaff()
-    } catch { /* empty */ }
+    } catch (e) { setPageError(userMessage(e, undefined, 'The change was not saved. Check your connection and save again.')) }
   }
 
   async function handleRemove(id: string) {
@@ -85,7 +86,7 @@ export default function StaffSettings() {
     try {
       await apiService.removeStaffPosition(id)
       loadStaff()
-    } catch { /* empty */ }
+    } catch (e) { setPageError(userMessage(e, undefined, 'This person was not removed. Check your connection and try again.')) }
   }
 
   const filteredStaff = staff.filter(s => {
@@ -108,6 +109,7 @@ export default function StaffSettings() {
 
   return (
     <div className="module-page si-5cec5e87">
+      {pageError && (<div className="alert alert-error" role="alert">{pageError} <button type="button" className="btn btn-secondary btn-sm" onClick={() => setPageError('')}>Dismiss</button></div>)}
       <div className="si-a307e2db">
         <div>
           <h1 className="si-1bc3a9fe">👥 {t('staffSettings.title')}</h1>

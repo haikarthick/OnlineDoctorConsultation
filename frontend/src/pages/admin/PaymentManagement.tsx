@@ -4,6 +4,7 @@ import { useSettings } from '../../context/SettingsContext'
 import apiService from '../../services/api'
 import { Payment } from '../../types'
 import '../../styles/modules.css'
+import { userMessage } from '../../utils/userMessage'
 
 interface PaymentManagementProps {
   onNavigate: (path: string) => void
@@ -22,6 +23,8 @@ const PaymentManagement: React.FC<PaymentManagementProps> = ({ onNavigate }) => 
   const [activeTab, setActiveTab] = useState<'payments' | 'wallets'>('payments')
   const [walletSummary, setWalletSummary] = useState<any>(null)
   const [walletLoading, setWalletLoading] = useState(false)
+  const [pageError, setPageError] = useState('')
+  const [refundError, setRefundError] = useState('')
 
   useEffect(() => {
     loadPayments()
@@ -37,7 +40,7 @@ const PaymentManagement: React.FC<PaymentManagementProps> = ({ onNavigate }) => 
       const result = await apiService.adminGetWalletSummary()
       setWalletSummary(result.data)
     } catch (err) {
-      console.error('Failed to load wallet summary:', err)
+      setPageError(userMessage(err, undefined, 'The wallet summary could not be loaded. Reload the page to try again.'))
     } finally {
       setWalletLoading(false)
     }
@@ -47,24 +50,31 @@ const PaymentManagement: React.FC<PaymentManagementProps> = ({ onNavigate }) => 
     try {
       setLoading(true)
       const result = await apiService.adminListPayments({ status: statusFilter || undefined })
+      setPageError('')
       setPayments(result.data?.items || (Array.isArray(result.data) ? result.data : []))
     } catch (err) {
-} finally {
+      setPageError(userMessage(err, undefined, 'The payments could not be loaded, so the list may look empty. Reload the page to try again.'))
+    } finally {
       setLoading(false)
     }
   }
 
   const handleRefund = async () => {
     if (!refundingId || !refundAmount) return
+    const amount = Number(refundAmount)
+    if (!(amount > 0)) { setRefundError('Enter a refund amount above 0.'); return }
     try {
       setProcessing(true)
-      await apiService.adminProcessRefund(refundingId, parseInt(refundAmount), refundReason)
+      setRefundError('')
+      await apiService.adminProcessRefund(refundingId, amount, refundReason)
       setRefundingId(null)
       setRefundAmount('')
       setRefundReason('')
       loadPayments()
     } catch (err) {
-} finally {
+      // Said on the refund form, so the admin knows no money moved and does not refund twice.
+      setRefundError(userMessage(err, undefined, 'The refund was not made and no money moved. Check the amount and try again.'))
+    } finally {
       setProcessing(false)
     }
   }
@@ -81,6 +91,7 @@ const PaymentManagement: React.FC<PaymentManagementProps> = ({ onNavigate }) => 
 
   return (
     <div className="module-page">
+      {pageError && <div className="alert alert-error" role="alert">{pageError}</div>}
       <div className="page-header">
         <div>
           <h1>{t('paymentManagement.title')}</h1>
@@ -198,8 +209,9 @@ const PaymentManagement: React.FC<PaymentManagementProps> = ({ onNavigate }) => 
                 <label className="form-label">{t('paymentManagement.reason')}</label>
                 <textarea className="form-input" rows={3} value={refundReason} onChange={e => setRefundReason(e.target.value)} placeholder={t('paymentManagement.reasonPlaceholder')} />
               </div>
+              {refundError && <div className="alert alert-error" role="alert">{refundError}</div>}
               <div className="si-f5f9f5f6">
-                <button className="btn btn-outline" onClick={() => setRefundingId(null)}>{t('paymentManagement.cancel')}</button>
+                <button className="btn btn-outline" onClick={() => { setRefundingId(null); setRefundError('') }}>{t('paymentManagement.cancel')}</button>
                 <button className="btn btn-warning" disabled={processing || !refundAmount} onClick={handleRefund}>
                   {processing ? t('paymentManagement.processing') : t('paymentManagement.processRefund')}
                 </button>

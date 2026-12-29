@@ -218,7 +218,8 @@
       "thursday": "Thursday",
       "friday": "Friday",
       "saturday": "Saturday"
-    }
+    },
+    "pastDate": "This day has already passed. Choose today or a later day."
   },
   "groomingOrders": {
     "cancelReason": "Reason for cancellation (optional):",

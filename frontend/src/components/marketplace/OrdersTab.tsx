@@ -10,9 +10,9 @@ export const OrdersTab: React.FC<{
   inquiries: any[]; orders: MarketplaceOrder[];
   speciesLabel: (s: string, t: TFunction) => string; formatCurrency: (n: number) => string;
   dealPaymentMethod: Record<string, string>; onDealPaymentMethodChange: (orderId: string, method: string) => void;
-  onConfirmDeal: (orderId: string) => void; onCancelDeal: (orderId: string) => void; t: TFunction;
+  onConfirmDeal: (orderId: string) => void; onCancelDeal: (orderId: string) => void; busy?: boolean; t: TFunction;
   onRespondInquiry: (inquiryId: string, revealContact: boolean) => void; respondingInquiryId: string | null;
-}> = ({ orderRole, onOrderRoleChange, inquiries, orders, speciesLabel, formatCurrency, dealPaymentMethod, onDealPaymentMethodChange, onConfirmDeal, onCancelDeal, t, onRespondInquiry, respondingInquiryId }) => (
+}> = ({ orderRole, onOrderRoleChange, inquiries, orders, speciesLabel, formatCurrency, dealPaymentMethod, onDealPaymentMethodChange, onConfirmDeal, onCancelDeal, busy, t, onRespondInquiry, respondingInquiryId }) => (
 
   <div>
     <div className="mp-order-toggle">
@@ -97,13 +97,13 @@ export const OrdersTab: React.FC<{
                               <option value="other">{t('marketplace.deal.pm.other')}</option>
                             </select>
                           )}
-                          <button className="module-btn small primary" onClick={() => onConfirmDeal(o.id)} {...viewOnlyLock()}>
+                          <button className="module-btn small primary" disabled={busy} aria-busy={busy || undefined} onClick={() => onConfirmDeal(o.id)} {...viewOnlyLock()}>
                             ✅ {orderRole === 'buyer' ? t('marketplace.deal.confirmReceipt') : t('marketplace.deal.confirmPayment')}
                           </button>
                         </>
                       )}
                       {otherConfirm && !myConfirm && <span className="mp-deal-other-done">👍 {t('marketplace.deal.otherConfirmed')}</span>}
-                      <button className="module-btn small" onClick={() => onCancelDeal(o.id)} {...viewOnlyLock()}>✖ {t('marketplace.deal.cancelDeal')}</button>
+                      <button className="module-btn small" disabled={busy} onClick={() => onCancelDeal(o.id)} {...viewOnlyLock()}>✖ {t('marketplace.deal.cancelDeal')}</button>
                     </div>
                   ) : o.status === 'completed' ? (
                     <span className="mp-deal-done">🎉 {t('marketplace.deal.dealDone')}</span>

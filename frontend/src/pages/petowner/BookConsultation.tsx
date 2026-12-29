@@ -42,6 +42,7 @@ const BookConsultation: React.FC<BookConsultationProps> = ({ onNavigate }) => {
   const [notes, setNotes] = useState('')
   const [loading, setLoading] = useState(false)
   const [slotsLoading, setSlotsLoading] = useState(false)
+  const [slotsError, setSlotsError] = useState(false)
   const [dayOff, setDayOff] = useState(false)
   const [dateSearching, setDateSearching] = useState(false)
   const [autoSelectedDate, setAutoSelectedDate] = useState(false)
@@ -233,6 +234,7 @@ const BookConsultation: React.FC<BookConsultationProps> = ({ onNavigate }) => {
     if (!selectedVet) return
     try {
       setSlotsLoading(true)
+      setSlotsError(false)
       const result = await apiService.getVetAvailability(selectedVet.userId, date)
       const slots: TimeSlot[] = result.data?.slots || []
       setDayOff(!!(result.data as any)?.dayOff)
@@ -263,6 +265,7 @@ const BookConsultation: React.FC<BookConsultationProps> = ({ onNavigate }) => {
       }
     } catch (err: any) {
       setAvailableSlots([])
+      setSlotsError(true)
     } finally {
       setSlotsLoading(false)
     }
@@ -477,6 +480,8 @@ const BookConsultation: React.FC<BookConsultationProps> = ({ onNavigate }) => {
 
       {step === 2 && (
         <Step2ChooseTime
+          slotsError={slotsError}
+          onRetrySlots={() => { void loadAvailability(selectedDate) }}
           selectedDate={selectedDate}
           onDateChange={handleDateChange}
           dateSearching={dateSearching}

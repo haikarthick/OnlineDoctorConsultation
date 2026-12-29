@@ -497,7 +497,8 @@
     "noPetsRegistered": "No pets registered yet",
     "addPet": "Register a Pet",
     "noPetsHint": "Add your pet first to link it to this consultation",
-    "farmLoadFailed": "The herds and animals of this farm could not be loaded. Check your connection and choose the farm again."
+    "farmLoadFailed": "The herds and animals of this farm could not be loaded. Check your connection and choose the farm again.",
+    "slotsLoadFailed": "The free times could not be loaded, so none are shown. This does not mean the day is full. Check your connection and try again."
   },
   "myBookings": {
     "title": "My Bookings",

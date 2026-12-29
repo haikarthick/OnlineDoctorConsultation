@@ -13,6 +13,9 @@ interface Step2ChooseTimeProps {
   onBookingTypeChange: (type: string) => void
   isFarmerOrEnterprise: boolean
   slotsLoading: boolean
+  /** U8: the times could not be asked for - not the same as "no free times". */
+  slotsError?: boolean
+  onRetrySlots?: () => void
   /** The doctor is not available on the chosen day (the reason is theirs alone). */
   dayOff?: boolean
   availableSlots: TimeSlot[]
@@ -25,7 +28,7 @@ interface Step2ChooseTimeProps {
 
 const Step2ChooseTime: React.FC<Step2ChooseTimeProps> = ({
   selectedDate, onDateChange, dateSearching, autoSelectedDate, bookingType, onBookingTypeChange,
-  isFarmerOrEnterprise, slotsLoading, dayOff, availableSlots, selectedSlot, onSelectSlot, onBack, onContinue, formatSlotTime
+  isFarmerOrEnterprise, slotsLoading, slotsError, onRetrySlots, dayOff, availableSlots, selectedSlot, onSelectSlot, onBack, onContinue, formatSlotTime
 }) => {
   const { t } = useTranslation()
   const slotLabel = t('bookConsultation.availableSlots')
@@ -98,6 +101,11 @@ const Step2ChooseTime: React.FC<Step2ChooseTimeProps> = ({
             {slotsLoading ? (
               <div className="loading-container si-944918f6">
                 <div className="loading-spinner" />
+              </div>
+            ) : slotsError ? (
+              <div className="alert alert-error" role="alert">
+                {t('bookConsultation.slotsLoadFailed')}{' '}
+                {onRetrySlots && <button type="button" className="btn btn-secondary btn-sm" onClick={onRetrySlots}>{t('common.retry')}</button>}
               </div>
             ) : (() => {
               const futureSlots = filterFutureSlots(availableSlots, selectedDate)

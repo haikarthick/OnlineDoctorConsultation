@@ -268,7 +268,8 @@
       "whatsapp": "WhatsApp",
       "whatsappText": "Hi, I am interested in your listing: {{title}}",
       "phoneMaskedHint": "Tap Call or WhatsApp to see the full number. The seller is told that you looked.",
-      "noPhone": "The seller has not added a phone number. Send them a message instead."
+      "noPhone": "The seller has not added a phone number. Send them a message instead.",
+      "bidAmountRequired": "Enter your bid amount first. It must be more than 0."
     },
     "card": {
       "hotDeal": "🔥 HOT DEAL",
@@ -692,7 +693,8 @@
       "messages": "Messages",
       "me": "My Activity",
       "admin": "Admin"
-    }
+    },
+    "busy": "Working..."
   },
   "publicMarketplace": {
     "heroTitle": "Browse Animals for Sale",

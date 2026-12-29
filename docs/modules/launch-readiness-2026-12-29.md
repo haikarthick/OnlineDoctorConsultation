@@ -79,7 +79,7 @@ No automated check can prove "defect free"; this list is what a full read of the
 | E21-E22 | Settings: role-change cancel and data summary silent | Fixed |
 | E23 | Animal timeline failed load shows "no history" | Fixed |
 | E24 | Withdrawal banner / antibiotic history render nothing when the check fails | Fixed |
-| E25-E27 | Admin screens: System Settings, Payment Management, Staff Settings saves silent | Open |
+| E25-E27 | Admin screens: System Settings, Payment Management, Staff Settings saves silent | Fixed |
 | E28 | Animals: hard-coded English pop-up alert | Fixed |
 | E29 | Grooming, nutrition and farm-records answer a bare "Not found" when switched off or the groomer has no access | Fixed (GEN_FEATURE_OFF, GR_PROVIDER_NOT_FOUND) |
 | E30 | Marketplace reservation refusals were server faults in English only | Fixed (MP_* codes) |
@@ -92,19 +92,19 @@ No automated check can prove "defect free"; this list is what a full read of the
 | U4 | Animals: failed load looks like "no animals" | Fixed |
 | U6 | Account closure "fix" links go to pages that do not exist | Fixed |
 | U7 | Forgot password says "email sent" when the request failed | Fixed |
-| U8-U9 | Booking: failed slot or farm load looks like "no slots" | Open |
-| U10, U25, U29 | Consultations, payments, prescriptions capped with no paging | Open |
-| U11-U12 | Dashboard counts wrong past 50; staff dashboard shows zeros on failure | Open |
+| U8-U9 | Booking: failed slot or farm load looks like "no slots" | Fixed |
+| U10, U25, U29 | Consultations, payments, prescriptions capped with no paging | Fixed |
+| U11-U12 | Dashboard counts wrong past 50; staff dashboard shows zeros on failure | Fixed |
 | U14 | Discharge is one tap with no confirmation | Fixed |
-| U16-U17 | Marketplace publish/reserve/deal no busy state; bid fails silently | Open |
+| U16-U17 | Marketplace publish/reserve/deal no busy state; bid fails silently | Fixed |
 | U18 | Marketplace auto-fill copies private medical notes into a public ad | Fixed |
 | U19 | Remove/delete without confirmation (groomer, vet schedule) | Fixed |
 | U20 | Printed health passport all English, raw species codes | Fixed |
-| U22-U23 | Health record dates accept the future; next-due before given | Open |
+| U22-U23 | Health record dates accept the future; next-due before given | Fixed |
 | U24 | Herd medical tables on phones | Fixed |
 | U27 | Grooming service price/duration/tax unchecked | Fixed |
 | U28 | Prescription patient picker without search | Fixed |
-| U30-U31 | Saved-search delete unlabeled; grooming schedule accepts past dates | Open |
+| U30-U31 | Saved-search delete unlabeled; grooming schedule accepts past dates | Fixed |
 
 ## Translations (I) and visual (V)
 | ID | Finding | Status |

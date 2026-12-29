@@ -12,13 +12,13 @@ import { appLocale } from '../../utils/appLocale'
 export const ListingDetail: React.FC<{
   listing: MarketplaceListing; bids: MarketplaceBid[]; formatCurrency: (n: number) => string;
   bidAmount: string; bidMessage: string; onBidAmountChange: (v: string) => void; onBidMessageChange: (v: string) => void;
-  onPlaceBid: () => void; onBuyNow: () => void; onBack: () => void;
+  onPlaceBid: () => void; onBuyNow: () => void; onBack: () => void; busy?: boolean;
   isAdmin: boolean; onToggleHotDeal: (id: string, v: boolean) => void; onToggleFeatured: (id: string, v: boolean) => void;
   userId?: string; onRequestContact?: () => void; onRevealContact?: (channel: 'call' | 'whatsapp') => Promise<string | null>;
   isFavorite?: boolean; onToggleFavorite?: () => void; onMessageSeller?: () => void;
   onReport?: () => void; onBookVetCheck?: () => void; transport?: { url: string };
   t: TFunction;
-}> = ({ listing: l, bids, formatCurrency, bidAmount, bidMessage, onBidAmountChange, onBidMessageChange, onPlaceBid, onBuyNow, onBack, isAdmin, onToggleHotDeal, onToggleFeatured, userId, onRevealContact, isFavorite, onToggleFavorite, onMessageSeller, onReport, onBookVetCheck, transport, t }) => {
+}> = ({ listing: l, bids, formatCurrency, bidAmount, bidMessage, onBidAmountChange, onBidMessageChange, onPlaceBid, onBuyNow, onBack, busy, isAdmin, onToggleHotDeal, onToggleFeatured, userId, onRevealContact, isFavorite, onToggleFavorite, onMessageSeller, onReport, onBookVetCheck, transport, t }) => {
   const { findClassTerm, speciesLabel, resolveLabel, breedLabel, marketplaceCategories } = useMasterData()
   const categoryRow = marketplaceCategories.find(c => c.code === l.category)
   const categoryText = categoryRow ? resolveLabel(categoryRow, t) : t('marketplace.categories.other')
@@ -230,7 +230,7 @@ export const ListingDetail: React.FC<{
                 <div className="mp-deal-step"><span className="mp-deal-step-num">4</span>{t('marketplace.deal.howStep4')}</div>
               </div>
               <div className="mp-deal-free-note">{t('marketplace.deal.freeNote')}</div>
-              {l.status === 'active' && <button className="module-btn primary" onClick={onBuyNow}>🤝 {t('marketplace.deal.reserveNow')}</button>}
+              {l.status === 'active' && <button className="module-btn primary" disabled={busy} aria-busy={busy || undefined} onClick={onBuyNow}>🤝 {busy ? t('marketplace.busy') : t('marketplace.deal.reserveNow')}</button>}
               {l.status === 'reserved' && <div className="mp-deal-reserved-badge">⏳ {t('marketplace.deal.currentlyReserved')}</div>}
             </div>
           ) : (
@@ -249,7 +249,7 @@ export const ListingDetail: React.FC<{
               )}
               <input className="module-input" type="number" inputMode="decimal" placeholder={t('marketplace.detail.yourBidAmount')} value={bidAmount} onChange={e => onBidAmountChange(e.target.value)} />
               <textarea className="module-input" placeholder={t('marketplace.detail.messageOptional')} value={bidMessage} onChange={e => onBidMessageChange(e.target.value)} />
-              <button className="module-btn primary" onClick={onPlaceBid}>{t('marketplace.detail.placeBidTitle')}</button>
+              <button className="module-btn primary" disabled={busy} aria-busy={busy || undefined} onClick={onPlaceBid}>{busy ? t('marketplace.busy') : t('marketplace.detail.placeBidTitle')}</button>
 
               {bids.length > 0 && (
                 <div className="mp-bid-history">

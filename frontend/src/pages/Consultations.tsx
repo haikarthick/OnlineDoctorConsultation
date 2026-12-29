@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react'
+import { fetchAllPages } from '../utils/fetchAllPages'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { useSettings } from '../context/SettingsContext'
@@ -135,12 +136,14 @@ const Consultations: React.FC = () => {
   const loadData = async () => {
     try {
       setLoading(true); setError('')
-      const [bRes, cRes] = await Promise.all([
-        apiService.listBookings({ limit: 100 }),
-        apiService.listConsultations({ limit: 100 })
+      // U10: every booking and consultation, not only the first 100.
+      const items = (r: any) => (r?.data?.items || (Array.isArray(r?.data) ? r.data : []))
+      const [bList, cList] = await Promise.all([
+        fetchAllPages((limit, offset) => apiService.listBookings({ limit, offset }).then(items)),
+        fetchAllPages((limit, offset) => apiService.listConsultations({ limit, offset }).then(items)),
       ])
-      setBookings(bRes.data?.items || (Array.isArray(bRes.data) ? bRes.data : []))
-      setConsultations(cRes.data?.items || (Array.isArray(cRes.data) ? cRes.data : []))
+      setBookings(bList as any)
+      setConsultations(cList as any)
     } catch (err: any) {
       setError(userMessage(err, 'consultations.failedToLoad'))
     } finally { setLoading(false) }
@@ -251,8 +254,8 @@ const Consultations: React.FC = () => {
       if (data.dayOff) setRescheduleDateMsg(`🚫 ${t('manageSchedule.doctorDayOff')}`)
       setRescheduleSlots(data.slots || [])
     } catch (err: any) {
-      console.error('Failed to load reschedule slots:', err?.message)
       setRescheduleSlots([])
+      setRescheduleDateMsg(t('bookConsultation.slotsLoadFailed'))
     } finally {
       setRescheduleSlotsLoading(false)
     }

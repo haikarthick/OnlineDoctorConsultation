@@ -1074,6 +1074,8 @@
     "GEN_FILE_TYPE_VIDEO": "This kind of file cannot be added here. Choose a video (MP4, WebM or MOV).",
     "GEN_FILE_TYPE_ANY": "This kind of file cannot be added here. Choose a photo, a PDF or a Word document.",
     "GEN_FILE_TOO_LARGE": "This file is too big to add. Choose a smaller one: photos up to 5 MB, documents up to 20 MB, videos up to 50 MB.",
-    "GEN_FILE_REJECTED": "This file could not be added. Add one file at a time, using the button on the screen."
+    "GEN_FILE_REJECTED": "This file could not be added. Add one file at a time, using the button on the screen.",
+    "MD_DATE_FUTURE": "This date is after today, so the record was not saved. Enter the day it actually happened.",
+    "MD_NEXT_DUE_BEFORE": "The next due date is before the day it was given, so the record was not saved. Choose a next due date after that day."
   }
 }

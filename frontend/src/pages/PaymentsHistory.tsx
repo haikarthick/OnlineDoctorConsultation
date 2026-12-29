@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
+import { fetchAllPages } from '../utils/fetchAllPages'
 import { useTranslation } from 'react-i18next'
 import apiService from '../services/api'
 import { useSettings } from '../context/SettingsContext'
@@ -23,12 +24,13 @@ export default function PaymentsHistory() {
 
   useEffect(() => {
     setLoading(true); setError('')
-    apiService.listPayments({ limit: 50 })
-      .then((resp: any) => {
-        const data = resp?.data || resp
-        const list = data?.payments || data || []
-        setPayments(Array.isArray(list) ? list : [])
-      })
+    // U25: every payment, not only the first 50.
+    fetchAllPages((limit, offset) => apiService.listPayments({ limit, offset }).then((resp: any) => {
+      const data = resp?.data || resp
+      const list = data?.payments || data?.items || data || []
+      return Array.isArray(list) ? list : []
+    }), 50)
+      .then((list: any[]) => setPayments(list))
       .catch((err: unknown) => setError(userMessage(err, 'common.failedToLoad')))
       .finally(() => setLoading(false))
   }, [reload])

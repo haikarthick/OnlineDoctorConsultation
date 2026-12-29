@@ -31,7 +31,7 @@ export const SavedSearchesTab: React.FC<{
                   title={s.alertsEnabled ? t('marketplace.engagement.alertsOn') : t('marketplace.engagement.alertsOff')}>
                   {s.alertsEnabled ? '🔔' : '🔕'}
                 </button>
-                <button className="module-btn small" onClick={() => onDeleteSearch(s.id)} {...viewOnlyLock()}>🗑️</button>
+                <button className="module-btn small" onClick={() => onDeleteSearch(s.id)} aria-label={t('common.delete')} title={t('common.delete')} {...viewOnlyLock()}>🗑️</button>
               </div>
             </div>
           )

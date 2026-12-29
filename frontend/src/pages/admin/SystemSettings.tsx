@@ -81,6 +81,7 @@ const SystemSettings: React.FC<SystemSettingsProps> = ({ onNavigate }) => {
   const { t } = useTranslation()
   const { settings: appSettings, reloadSettings, formatCurrency } = useSettings()
   const [settings, setSettings] = useState<SystemSetting[]>([])
+  const [pageError, setPageError] = useState('')
   const [loading, setLoading] = useState(true)
   const [editingKey, setEditingKey] = useState<string | null>(null)
   const [editValue, setEditValue] = useState('')
@@ -181,7 +182,7 @@ const SystemSettings: React.FC<SystemSettingsProps> = ({ onNavigate }) => {
           live: { keyId: data.live?.keyId || '', keySecret: '', webhookSecret: '' },
         })
       }
-    } catch { /* ignore */ }
+    } catch (e) { setPageError(userMessage(e, undefined, 'The payment gateway keys could not be loaded, so the boxes are empty. Saved keys are unchanged. Reload the page to try again.')) }
   }
 
   const handleSaveRazorpay = async (environment: 'test' | 'live') => {
@@ -242,7 +243,7 @@ const SystemSettings: React.FC<SystemSettingsProps> = ({ onNavigate }) => {
           })
           setEmailTemplates(loaded)
         }
-      } catch { /* non-fatal */ }
+      } catch (e) { setPageError(userMessage(e, undefined, 'The email templates could not be loaded, so the defaults are shown. Saved templates are unchanged. Reload the page before editing.')) }
     } catch {
     } finally {
       setLoading(false)
@@ -258,7 +259,7 @@ const SystemSettings: React.FC<SystemSettingsProps> = ({ onNavigate }) => {
       setEditingTemplate(null)
       setTemplatesSaved(true)
       setTimeout(() => setTemplatesSaved(false), 3000)
-    } catch { /* non-fatal */ } finally {
+    } catch (e) { setPageError(userMessage(e, undefined, 'The email template was not saved. Check your connection and save again.')) } finally {
       setSavingTemplate(false)
     }
   }
@@ -348,7 +349,7 @@ const SystemSettings: React.FC<SystemSettingsProps> = ({ onNavigate }) => {
         setGatewayApiKey(gw.gatewayApiKey || '')
         setGatewayProvider(gw.gatewayProvider || 'stripe')
       }
-    } catch { /* ignore */ }
+    } catch (e) { setPageError(userMessage(e, undefined, 'The gateway settings could not be loaded, so the defaults are shown. Saved settings are unchanged. Reload the page before changing them.')) }
   }
 
   const handleSaveGateway = async () => {
@@ -546,6 +547,7 @@ const SystemSettings: React.FC<SystemSettingsProps> = ({ onNavigate }) => {
           <button className="btn btn-outline" onClick={() => onNavigate('/admin/dashboard')}>← {t('systemSettings.dashboard')}</button>
         </div>
       </div>
+      {pageError && (<div className="alert alert-error" role="alert">{pageError} <button type="button" className="btn btn-secondary btn-sm" onClick={() => setPageError('')}>Dismiss</button></div>)}
 
       <SettingsNav
         searchQuery={searchQuery}

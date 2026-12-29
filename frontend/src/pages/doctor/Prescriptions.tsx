@@ -1,5 +1,6 @@
 import { withLetterhead } from '../../utils/letterhead'
 import { viewOnlyLock } from '../../hooks/useViewOnly'
+import { fetchAllPages } from '../../utils/fetchAllPages'
 import React, { useState, useEffect, useCallback } from 'react'
 import PharmacyReviewPanel from '../../components/prescription/PharmacyReviewPanel'
 import { useTranslation } from 'react-i18next'
@@ -71,8 +72,8 @@ const Prescriptions: React.FC<PrescriptionsProps> = ({ onNavigate }) => {
     try {
       setLoading(true)
       setError('')
-      const res = await apiService.getMyPrescriptions({ limit: 100 })
-      const items: PrescriptionItem[] = res.data?.items || (Array.isArray(res.data) ? res.data : [])
+      // U29: every prescription, not only the first 100.
+      const items = await fetchAllPages<PrescriptionItem>((limit, offset) => apiService.getMyPrescriptions({ limit, offset }).then((r: any) => (r?.data?.items || (Array.isArray(r?.data) ? r.data : []))))
       setPrescriptions(items)
     } catch (err: any) {
       setError(userMessage(err, 'prescriptions.failedToLoad'))

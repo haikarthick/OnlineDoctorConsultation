@@ -608,17 +608,28 @@ const Marketplace: React.FC = () => {
     setUploadingImages(false)
   }
 
-  const placeBid = async () => {
-    if (!selectedListing || !bidAmount) return
+  // U16/U17: one action at a time - a second tap while the first is on its way does nothing, and the button says so.
+  const [actionBusy, setActionBusy] = useState(false)
+  const busyRef = useRef(false)
+  const runOnce = async (fn: () => Promise<void>) => {
+    if (busyRef.current) return
+    busyRef.current = true; setActionBusy(true); setError('')
+    try { await fn() } finally { busyRef.current = false; setActionBusy(false) }
+  }
+
+  const placeBid = () => runOnce(async () => {
+    if (!selectedListing) return
+    // U17: an empty or zero bid is said, not ignored.
+    if (!(+bidAmount > 0)) { setError(t('marketplace.detail.bidAmountRequired')); return }
     try {
       await apiService.placeMarketplaceBid(selectedListing.id, { amount: +bidAmount, message: bidMessage })
       setSuccessMsg(t('marketplace.bidPlaced')); setBidAmount(''); setBidMessage(''); viewListing(selectedListing)
-    } catch (e: any) { setError(userMessage(e)) }
-  }
+    } catch (e: any) { setError(userMessage(e, 'marketplace.errors.generic')) }
+  })
 
   // Free classifieds: reserving holds the listing while buyer and seller
   // connect and settle directly - no payment happens on the platform
-  const reserveListing = async (listing: MarketplaceListing) => {
+  const reserveListing = (listing: MarketplaceListing) => runOnce(async () => {
     if (listing.price == null) {
       // "Contact for fee" listing - send inquiry instead of reserving
       try {
@@ -635,7 +646,7 @@ const Marketplace: React.FC = () => {
       // Re-open the listing: the reservation reveals the seller's contact details
       viewListing(listing)
     } catch (e: any) { setError(userMessage(e)) }
-  }
+  })
 
   // ── My listings: the seller's own listings in every state, with edit / mark sold / delete ──
   const fetchMyListings = useCallback(async () => {
@@ -674,21 +685,21 @@ const Marketplace: React.FC = () => {
   }
 
   // ── Deal handshake actions (settlement happens off-platform) ──
-  const confirmDeal = async (orderId: string) => {
+  const confirmDeal = (orderId: string) => runOnce(async () => {
     try {
       await apiService.confirmMarketplaceDeal(orderId, dealPaymentMethod[orderId] || undefined)
       setSuccessMsg(t('marketplace.deal.confirmRecorded'))
       fetchOrders(orderRole); fetchListings(); fetchDashboard()
     } catch (e: any) { setError(userMessage(e)) }
-  }
+  })
 
-  const cancelDeal = async (orderId: string) => {
+  const cancelDeal = (orderId: string) => runOnce(async () => {
     try {
       await apiService.cancelMarketplaceDeal(orderId)
       setSuccessMsg(t('marketplace.deal.dealCancelled'))
       fetchOrders(orderRole); fetchListings(); fetchDashboard()
     } catch (e: any) { setError(userMessage(e)) }
-  }
+  })
 
   const [respondingInquiryId, setRespondingInquiryId] = useState<string | null>(null)
   // The seller answers an inquiry; sharing the phone is their choice, made per answer (the number stays masked until they do).
@@ -959,6 +970,7 @@ const Marketplace: React.FC = () => {
       {/* ════════ BROWSE ════════ */}
       {(tab === 'browse' || tab === 'auctions') && (
         <BrowseTab
+          busy={actionBusy}
           filters={filters} updateFilter={updateFilter} setFilters={setFilters}
           breedsForSpecies={breedsForSpecies} breedLabel={breedLabel}
           sortBy={sortBy} onSortByChange={setSortBy}
@@ -1018,7 +1030,7 @@ const Marketplace: React.FC = () => {
           step4Props={{
             sellForm, sf, currency: settings.currency, speciesLabel, breedLabel, findClassTerm, resolveLabel,
             genderLabels: GENDER_LABELS, vaxLabels: VAX_LABELS,
-            onBack: () => setSellStep(4), onPublish: createListing, t,
+            onBack: () => setSellStep(4), onPublish: () => { void runOnce(createListing) }, busy: actionBusy, t,
           }}
           t={t}
         />
@@ -1027,6 +1039,7 @@ const Marketplace: React.FC = () => {
       {/* ════════ ORDERS ════════ */}
       {tab === 'orders' && (
         <OrdersTab
+          busy={actionBusy}
           orderRole={orderRole} onOrderRoleChange={handleOrderRoleChange}
           inquiries={inquiries} orders={orders}
           speciesLabel={speciesLabel} formatCurrency={formatCurrency}

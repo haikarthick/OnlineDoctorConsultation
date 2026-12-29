@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react'
+import { fetchAllPages } from '../utils/fetchAllPages'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { useSettings } from '../context/SettingsContext'
@@ -135,8 +136,9 @@ const Dashboard: React.FC = () => {
         const staffRes = await apiService.getHospitalStaffDashboard();
         setStaffDashboard(staffRes.data?.data || staffRes.data || {});
       } catch (err: any) {
-        console.error('Failed to load staff dashboard:', err?.message);
-        setStaffDashboard({ enrolledPatients: 0, todayQueueCount: 0, activeInpatients: 0, pendingReferrals: 0, staffCount: 0 });
+        // U12: zeros would read as "no patients today"; say the figures could not be loaded instead.
+        setStaffDashboard(null);
+        setError(userMessage(err, 'dashboard.statsLoadFailed'));
       }
       setLoading(false);
       return;
@@ -146,9 +148,11 @@ const Dashboard: React.FC = () => {
       setLoading(true)
       setError('')
 
-      const [bRes, cRes] = await Promise.all([
-        apiService.listBookings({ limit: 50 }),
-        apiService.listConsultations({ limit: 50 })
+      // U11: the counts are of every booking, not only the first 50.
+      const pageItems = (r: any) => (r?.data?.items || (Array.isArray(r?.data) ? r.data : []))
+      const [bookingsAll, consultsAll] = await Promise.all([
+        fetchAllPages((limit, offset) => apiService.listBookings({ limit, offset }).then(pageItems)),
+        fetchAllPages((limit, offset) => apiService.listConsultations({ limit, offset }).then(pageItems), 100, 100),
       ])
       let aRes: any = { data: [] }
       try { aRes = await apiService.listAnimals({ limit: 50 }) } catch (err: any) { console.error('Dashboard data load error:', err?.message) }
@@ -181,15 +185,17 @@ const Dashboard: React.FC = () => {
         } catch (err: any) { console.error('Dashboard data load error:', err?.message) }
       }
 
-      const bookings = bRes.data?.items || (Array.isArray(bRes.data) ? bRes.data : [])
-      const consults = cRes.data?.items || (Array.isArray(cRes.data) ? cRes.data : [])
+      const bookings: any[] = bookingsAll
+      const consults: any[] = consultsAll
       const animals = aRes.data?.animals || aRes.data?.items || (Array.isArray(aRes.data) ? aRes.data : [])
+      // The server's total, not the length of the first page.
+      const animalTotal = Number(aRes.data?.total) || animals.length
       // Counts aligned to match what each destination page tab shows
       const activeStatList = ['pending', 'confirmed', 'rescheduled', 'missed']
       const activeBookingsCount = bookings.filter((b: any) => activeStatList.includes(b.status)).length
       const historyBookingsCount = bookings.filter((b: any) => ['completed', 'cancelled'].includes(b.status)).length
       const pendingCount = bookings.filter((b: any) => b.status === 'pending').length
-      setStats({ bookings: activeBookingsCount, consultations: historyBookingsCount, animals: animals.length, pending: pendingCount, enterprises: eCount })
+      setStats({ bookings: activeBookingsCount, consultations: historyBookingsCount, animals: animalTotal, pending: pendingCount, enterprises: eCount })
 
       // Vet-specific
       if (hasPermission('dashboard_pending_approvals')) {

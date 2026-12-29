@@ -35,6 +35,7 @@ const Referrals: React.FC<{ onNavigate?: (path: string) => void }> = ({ onNaviga
   const [slots, setSlots] = useState<any[]>([])
   const [slotsLoading, setSlotsLoading] = useState(false)
   const [dayOff, setDayOff] = useState(false)
+  const [slotsFailed, setSlotsFailed] = useState(false)
   const [chosenSlot, setChosenSlot] = useState<any | null>(null)
   const [declining, setDeclining] = useState<any | null>(null)
   const [checkout, setCheckout] = useState<{ bookingId: string; amount: number; expiresAt: string | null } | null>(null)
@@ -69,13 +70,14 @@ const Referrals: React.FC<{ onNavigate?: (path: string) => void }> = ({ onNaviga
     if (!vetId || !date) return
     try {
       setSlotsLoading(true)
+      setSlotsFailed(false)
       setChosenSlot(null)
       const resp: any = await apiService.getVetAvailability(vetId, date)
       const data = resp?.data || resp
       const list = data?.slots || data || []
       setDayOff(!!data?.dayOff)
       setSlots(Array.isArray(list) ? list.filter((s: any) => s.isAvailable !== false) : [])
-    } catch { setSlots([]) } finally { setSlotsLoading(false) }
+    } catch { setSlots([]); setSlotsFailed(true) } finally { setSlotsLoading(false) }
   }, [])
 
   const targetVetIdFor = (r: any) => (chooseOther ? chosenVetId : (r.toVetId || chosenVetId))
@@ -343,7 +345,7 @@ const Referrals: React.FC<{ onNavigate?: (path: string) => void }> = ({ onNaviga
                 ))}
               </div>
             ) : slotDate ? (
-              <p className="si-cf43e3ec">{dayOff ? t('manageSchedule.doctorDayOff') : t('referrals.noSlots')}</p>
+              <p className="si-cf43e3ec">{slotsFailed ? t('bookConsultation.slotsLoadFailed') : dayOff ? t('manageSchedule.doctorDayOff') : t('referrals.noSlots')}</p>
             ) : null}
             </div>
             )}

@@ -125,7 +125,7 @@ const HospitalBooking: React.FC = () => {
       const allSlots = data.slots || []
       if (data.dayOff) setDateMessage(`\uD83D\uDEAB ${t('manageSchedule.doctorDayOff')}`)
       setSlots(allSlots)
-    } catch { setSlots([]) }
+    } catch { setSlots([]); setDateMessage(t('bookConsultation.slotsLoadFailed')) }
     finally { setSlotsLoading(false) }
   }, [])
 

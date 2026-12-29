@@ -4,6 +4,22 @@ import AnimalService from './AnimalService';
 import database from '../utils/database';
 import { markEnteredByAdmin } from './actAsStamp';
 import { CodedError, DatabaseError, NotFoundError, ValidationError } from '../utils/errors';
+import { businessToday } from '../utils/businessDate';
+
+/**
+ * U22/U23: a health record says what already happened. A date after today (in the clinic's time zone) is a typing slip
+ * that would put the record at the top of the history and move reminders; a next-due date before the day given is too.
+ */
+export function assertHealthDates(given: unknown, nextDue?: unknown): void {
+  const day = (v: unknown) => (/^\d{4}-\d{2}-\d{2}/.test(String(v || '')) ? String(v).slice(0, 10) : '');
+  const g = day(given), n = day(nextDue);
+  if (g && g > businessToday()) {
+    throw new CodedError(400, 'MD_DATE_FUTURE', 'This date is after today, so the record was not saved. Enter the day it actually happened.');
+  }
+  if (g && n && n < g) {
+    throw new CodedError(400, 'MD_NEXT_DUE_BEFORE', 'The next due date is before the day it was given, so the record was not saved. Choose a next due date after that day.');
+  }
+}
 import logger from '../utils/logger';
 import VaccineProtocolService from './VaccineProtocolService';
 import BodyMeasurementService from './BodyMeasurementService';
@@ -254,6 +270,7 @@ class MedicalRecordService {
       // HIGH FIX-6: CRITICAL - never use caller-provided userId, always use authenticated userId
       // Even if controller passes it, service enforces: record belongs to authenticated user
       const targetUserId = userId; // FORCE to authenticated user, ignore data.userId
+      assertHealthDates((data as any).eventDate);
       const query = `
         INSERT INTO medical_records (
           id, user_id, animal_id, consultation_id, veterinarian_id,
@@ -293,6 +310,7 @@ class MedicalRecordService {
       logger.info('Medical record created', { id, recordNumber, userId: targetUserId });
       return this.getRecord(id);
     } catch (error) {
+      if (error instanceof CodedError) throw error;
       throw new DatabaseError('Error creating medical record', { originalError: error });
     }
   }
@@ -445,6 +463,7 @@ class MedicalRecordService {
       // animalId OR groupId - a batch group is one subject, so a flock vaccination is one row.
       const groupId = (data as any).groupId || null;
       const batchExpiry: string | null = /^\d{4}-\d{2}-\d{2}$/.test(String((data as any).batchExpiry || '')) ? (data as any).batchExpiry : null;
+      assertHealthDates(data.dateAdministered, data.nextDueDate);
       if (batchExpiry && data.dateAdministered && String(data.dateAdministered).slice(0, 10) > batchExpiry) {
         throw new CodedError(400, 'MD_VACC_BATCH_EXPIRED', 'This batch was already out of date on the day it was given, so the vaccination was not saved. Check the expiry date on the vial; if the date is right, give a dose from another batch.');
       }
@@ -653,6 +672,7 @@ class MedicalRecordService {
 
   async createLabResult(animalId: string, data: Partial<LabResult>, createdBy?: string, createdByName?: string): Promise<LabResult> {
     try {
+      assertHealthDates(data.testDate);
       const id = uuidv4();
       await database.query(`
         INSERT INTO lab_results (
@@ -672,6 +692,7 @@ class MedicalRecordService {
       await logMedicalAudit(id, 'lab_result', 'CREATE', createdBy, createdByName, null, { testName: data.testName, animalId });
       return this.getLabResult(id);
     } catch (error) {
+      if (error instanceof CodedError) throw error;
       throw new DatabaseError('Error creating lab result', { originalError: error });
     }
   }

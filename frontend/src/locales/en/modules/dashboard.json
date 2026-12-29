@@ -167,7 +167,8 @@
       "activeCampaigns": "Active Campaigns",
       "pendingApprovals": "Pending Approvals",
       "groups": "Groups"
-    }
+    },
+    "statsLoadFailed": "Today's figures could not be loaded, so they are not shown. Your patients and queue are unchanged. Check your connection and open the dashboard again."
   },
   "adminDashboard": {
     "title": "Admin Dashboard",
