@@ -1,3 +1,4 @@
+import { templateFromSettings } from '../../utils/letterhead'
 // ─── Types ────────────────────────────────────────────────────
 export interface VaccinationEntry {
   vaccine?: string
@@ -79,17 +80,8 @@ export interface CertificateTemplate {
   footerText: string
 }
 
-export const DEFAULT_TEMPLATE: CertificateTemplate = {
-  clinicName: 'waytovet Platform',
-  clinicAddress: '123 Veterinary Avenue, Chennai, Tamil Nadu 600001, India',
-  clinicPhone: '+91 44 1234 5678',
-  clinicEmail: 'care@waytovet.com',
-  clinicWebsite: 'www.waytovet.com',
-  registrationNumber: 'VET-REG-2024-001',
-  clinicLogo: '',
-  footerText:
-    'This certificate is digitally generated. Contact the issuing veterinarian for queries or verification.',
-}
+// S15: nothing made up - every line comes from the Admin template (templateFromSettings) or the clinic's letterhead
+export const DEFAULT_TEMPLATE: CertificateTemplate = templateFromSettings(null)
 
 // ── Type-specific labels ──────────────────────────────────────
 export const CERT_TYPE_LABELS: Record<string, string> = {

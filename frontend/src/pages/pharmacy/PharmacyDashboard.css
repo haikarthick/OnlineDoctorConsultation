@@ -48,7 +48,7 @@
 .pharmacy-stat-card.primary { border-color: #3949ab; }
 :where(.pharmacy-page) .stat-icon { font-size: 1.8rem; }
 :where(.pharmacy-page) .stat-value { font-size: 2rem; font-weight: 800; color: #1a237e; }
-.stat-label { font-size: 0.82rem; color: #666; font-weight: 500; }
+:where(.pharmacy-page) .stat-label { font-size: 0.82rem; color: #555; font-weight: 500; }
 
 /* ── Tabs ── */
 .pharmacy-tabs {
@@ -229,7 +229,7 @@
 }
 .pharm-error { background: #ffebee; color: #c62828; padding: 10px 14px; border-radius: 8px; font-size: 0.87rem; margin-bottom: 14px; }
 .req-star { color: #f44336; }
-.req-legend { font-size: 0.78rem; color: #888; margin-top: 12px; }
+.req-legend { font-size: 0.78rem; color: #595959; margin-top: 12px; }
 
 /* ── Validation checklist ── */
 .validation-checks { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
@@ -264,7 +264,7 @@
 .pharmacy-empty {
   text-align: center;
   padding: 40px 20px;
-  color: #aaa;
+  color: #616161;
 }
 .pharmacy-empty .empty-icon { font-size: 3rem; margin-bottom: 10px; }
 .pharmacy-empty p { font-size: 0.95rem; margin: 0; }
@@ -354,7 +354,7 @@
   color: #64748b;
 }
 
-:where(.pharmacy-page) .pharm-empty-hint { font-size: 13px; color: #94a3b8; }
+:where(.pharmacy-page) .pharm-empty-hint { font-size: 13px; color: #64748b; }
 
 :where(.pharmacy-page) .pharm-modal-overlay {
   position: fixed;

@@ -125,7 +125,7 @@ export default function PharmacySettings({ pharmacy, onRefresh }: Props) {
         </div>
         <div className="pharm-form-group">
           <label>{t('pharmacy.settings.licenseNumber')}</label>
-          <input value={form.license_number} onChange={e => setForm(f => ({ ...f, license_number: e.target.value }))} placeholder="e.g. PH/2024/001234" disabled={!canManage} aria-describedby={!canManage ? 'pharmacy-settings-lock' : undefined} />
+          <input value={form.license_number} onChange={e => setForm(f => ({ ...f, license_number: e.target.value }))} placeholder={t('pharmacy.ui.eg', { x: 'PH/2024/001234' })} disabled={!canManage} aria-describedby={!canManage ? 'pharmacy-settings-lock' : undefined} />
         </div>
         <div className="si-f7d0e944">
           <label className="si-5b02de19">

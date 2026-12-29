@@ -7442,6 +7442,46 @@ async function http(method, url, body, token, extra) {
             check(move.status === 400 && plain(move), `moving to a second unrelated hospital: ${brief(move)}`);
             const clear = await call('PUT', `/hospital-networks/${nid}/members/${target.id}`, apiBoss.token, { hospitalId: null });
             check(clear.status === 200, `clearing the hospital: ${brief(clear)}`);
+            // S12 (launch 2026-12-29): nobody moves their own role or branch; a director places people only in their own branch
+            {
+              const self = await call('PUT', `/hospital-networks/${nid}/members/${dirVet.id}`, dirVet.token, { hospitalId: h2 });
+              const selfRole = await call('PUT', `/hospital-networks/${nid}/members/${dirVet.id}`, dirVet.token, { networkRole: 'compliance_officer' });
+              const across = await call('PUT', `/hospital-networks/${nid}/members/${staffVet.id}`, dirVet.token, { hospitalId: h2 });
+              const branchOf = (u) => rows(`SELECT hospital_id FROM ${S}.hospital_network_members WHERE network_id = '${nid}' AND user_id = '${u}'`)[0]?.hospital_id;
+              check(self.status === 403 && self.json?.error?.code === 'HN_SELF_SCOPE' && msgOf(self).length >= 12 && selfRole.status === 403 && selfRole.json?.error?.code === 'HN_SELF_SCOPE'
+                  && across.status === 403 && across.json?.error?.code === 'NET_DIRECTOR_OWN_BRANCH' && branchOf(dirVet.id) === h1 && branchOf(staffVet.id) === h1,
+                `S12 director scope: own branch ${brief(self)}, own role ${brief(selfRole)}, moving a member to another branch ${brief(across)}; branches now ${branchOf(dirVet.id)} / ${branchOf(staffVet.id)}`);
+              // S14: the vet search matches names, never an email address
+              const em = rows(`SELECT email, first_name FROM ${S}.users WHERE id = '${staffVet.id}'`)[0] || {};
+              const byEmail = await call('GET', `/vets/search?q=${encodeURIComponent(em.email || 'x')}`, apiBoss.token);
+              const list = (r) => (Array.isArray(r.json?.data) ? r.json.data : []);
+              check(byEmail.status === 200 && !list(byEmail).some((v) => v.id === staffVet.id), `S14 vet search by an email address must find nobody: ${brief(byEmail)} found ${list(byEmail).length}`);
+            }
+            // E2/E3 (launch 2026-12-29): the leave form's own fields are accepted; wrong kinds, dates and decisions are refused in words
+            {
+              const day = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+              const L = `/hospital-networks/${nid}/leave-requests`;
+              const sent = await call('POST', L, staffVet.token, { leaveType: 'training', startDate: day(3), endDate: day(4), reason: 'E2 course' });
+              const badKind = await call('POST', L, staffVet.token, { leaveType: 'emergency', startDate: day(3), endDate: day(4) });
+              const backwards = await call('POST', L, staffVet.token, { leaveType: 'sick', startDate: day(6), endDate: day(4) });
+              const noDates = await call('POST', L, staffVet.token, { leaveType: 'sick' });
+              const id = sent.json?.data?.id;
+              const asStaff = await call('PATCH', `${L}/${id}`, staffVet.token, { status: 'approved' });
+              const oddStep = await call('PATCH', `${L}/${id}`, apiBoss.token, { status: 'pending' });
+              const ownReq = await call('POST', L, apiBoss.token, { leaveType: 'annual', startDate: day(9), endDate: day(10) });
+              const ownDecide = await call('PATCH', `${L}/${ownReq.json?.data?.id}`, apiBoss.token, { status: 'approved' });
+              const declined = await call('PATCH', `${L}/${id}`, apiBoss.token, { status: 'rejected', rejectionReason: 'E2 busy week' });
+              const again = await call('PATCH', `${L}/${id}`, apiBoss.token, { status: 'approved' });
+              const row = rows(`SELECT status, rejection_reason, leave_type FROM ${S}.staff_leave_requests WHERE id = '${id}'`)[0] || {};
+              const codeIs = (r, st, c) => r.status === st && r.json?.error?.code === c && msgOf(r).length >= 12;
+              check(sent.status === 201 || sent.status === 200, `E2 the leave form's fields are accepted: ${brief(sent)}`);
+              check(codeIs(badKind, 400, 'HN_LEAVE_TYPE') && codeIs(backwards, 400, 'HN_LEAVE_ORDER') && codeIs(noDates, 400, 'HN_LEAVE_DATES'),
+                `E2 leave kind/dates refused in words: ${brief(badKind)} / ${brief(backwards)} / ${brief(noDates)}`);
+              check(codeIs(asStaff, 403, 'HN_LEAVE_APPROVER') && codeIs(oddStep, 400, 'HN_LEAVE_STATUS') && codeIs(ownDecide, 403, 'HN_LEAVE_OWN') && codeIs(again, 409, 'HN_LEAVE_DECIDED'),
+                `E3 leave decisions: staff ${brief(asStaff)}, odd step ${brief(oddStep)}, own ${brief(ownDecide)}, again ${brief(again)}`);
+              check(declined.status === 200 && row.status === 'rejected' && row.rejection_reason === 'E2 busy week' && row.leave_type === 'training',
+                `E3 a decline keeps the decider's own reason: ${brief(declined)} ${JSON.stringify(row)}`);
+            }
             // and that left-over pointer gives no referral link
             sql(`UPDATE hospital_network_members SET hospital_id = '${foreign}' WHERE network_id = '${nid}' AND user_id = '${target.id}'`);
             const o = await signUp('pet_owner'); const d = idOf(await works('dog at the unrelated hospital', 'POST', '/animals', o.token, { name: 'Q8 Legacy Pointer Dog', species: 'Dog', gender: 'female' }));

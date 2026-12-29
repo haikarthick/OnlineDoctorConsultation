@@ -40,7 +40,7 @@ const router = Router();
 router.get('/admin/network-role-permissions', authMiddleware, roleMiddleware(['admin']), asyncHandler(async (req: Request, res: Response) => {
   const { networkId } = req.query;
   if (!networkId || typeof networkId !== 'string') {
-    return res.status(400).json({ success: false, error: 'networkId query parameter is required' });
+    return res.status(400).json({ success: false, message: 'Choose a network first, then try again.', error: { message: 'Choose a network first, then try again.', code: 'HN_CHOOSE_NETWORK' } });
   }
   const matrix = await NetworkRolePermissionService.getMatrix(networkId);
   const metadata = NetworkRolePermissionService.getMetadata();
@@ -87,7 +87,7 @@ router.post('/hospital-networks/:id/roles', authMiddleware, requireNetworkAccess
     const userId = (req as any).userId;
     const { roleKey, displayName, description, baseTemplate, icon } = req.body;
     if (!roleKey || !displayName || !baseTemplate) {
-      res.status(400).json({ success: false, error: 'roleKey, displayName, and baseTemplate are required' }); return;
+      res.status(400).json({ success: false, message: 'Give the role a name and choose the role it starts from.', error: { message: 'Give the role a name and choose the role it starts from.', code: 'HN_ROLE_FIELDS' } }); return;
     }
     const result = await NetworkRolePermissionService.createCustomRole(req.params.id, {
       roleKey, displayName, description, baseTemplate, icon, createdBy: userId,
@@ -462,7 +462,7 @@ async function checkInpatientNetworkAccess(req: Request, res: Response): Promise
   if (!networkId) return standaloneHospitalPeople(hospitalId, userId, res);
   const result = await resolveNetworkAccess(networkId, userId, userRole);
   if (!result.allowed) {
-    res.status(404).json({ success: false, error: 'Hospital not found' });
+    res.status(404).json({ success: false, message: 'That hospital was not found. Choose a hospital from your list.', error: { message: 'That hospital was not found. Choose a hospital from your list.', code: 'HSP_NOT_FOUND' } });
     return false;
   }
   return true;
@@ -502,7 +502,7 @@ async function checkResourceNetworkAccess(req: Request, res: Response, table: st
   }
   const result = await resolveNetworkAccess(networkId, userId, userRole);
   if (!result.allowed) {
-    res.status(404).json({ success: false, error: 'Resource not found' });
+    res.status(404).json({ success: false, message: 'That item was not found. It may have been removed. Refresh the list.', error: { message: 'That item was not found. It may have been removed. Refresh the list.', code: 'ADM_ITEM_NOT_FOUND' } });
     return false;
   }
   return true;

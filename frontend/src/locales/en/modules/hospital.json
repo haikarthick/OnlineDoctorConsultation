@@ -150,7 +150,15 @@
       "maxPrice": "Max Price ({{currency}})",
       "duration": "Duration (minutes)",
       "requiresAppointment": "Requires appointment",
-      "code": "Code"
+      "code": "Code",
+      "codeHint": "e.g. CARDIO",
+      "description": "Description",
+      "specialHint": "Cardiology, Neurology",
+      "floorHint": "Floor 2, Block A",
+      "serviceHint": "e.g. Abdominal ultrasound",
+      "vetSearchHint": "Search by name or specialisation…",
+      "vetSearchLoading": "Finding vets…",
+      "titleHint": "Dr., Prof."
     },
     "toasts": {
       "doctorUpdated": "Doctor updated ✓",
@@ -274,7 +282,36 @@
       "search": "Search the team by name or email",
       "noMatch": "Nobody on the team matches \"{{text}}\". Check the spelling or clear the search."
     },
-    "docOpenFailed": "This document could not be opened. Check your connection and try again."
+    "docOpenFailed": "This document could not be opened. Check your connection and try again.",
+    "docs": {
+      "title": "Practice papers",
+      "intro": "Upload the papers this kind of practice needs. The practice opens to families once waytovet has checked and approved them. Only your practice's people and waytovet can open them.",
+      "approvedCount": "approved",
+      "optional": "optional",
+      "expiryNeeded": "Needs its expiry date",
+      "pending": "Being checked",
+      "approved": "Approved",
+      "rejected": "Not accepted",
+      "notUploaded": "Not uploaded",
+      "expires": "Expires",
+      "view": "Open",
+      "reason": "Why it was not accepted",
+      "reviewedBy": "Checked by {{name}}",
+      "expiryDate": "Expiry date",
+      "uploading": "Uploading…",
+      "reupload": "Upload again",
+      "upload": "Upload",
+      "expiryFirst": "Choose the expiry date printed on this paper first, then upload it.",
+      "types": {
+        "pan": "PAN card",
+        "gst": "GST certificate",
+        "aadhaar": "Aadhaar card (owner)",
+        "bank_account": "Bank account proof",
+        "vet_council": "Veterinary council registration",
+        "trade_license": "Trade licence",
+        "drug_license": "Drug licence"
+      }
+    }
   },
   "vetHospitalAdmin": {
     "title": "Vet Hospital Admin",
@@ -813,5 +850,18 @@
     "research": "Research centre",
     "other": "Other",
     "noAddressHint": "A practice of this kind has no fixed address. Families see only the town."
+  },
+  "vetHospitalProfile": {
+    "ui": {
+      "back": "Vet Hospitals",
+      "about": "About",
+      "facilities": "Facilities",
+      "specializations": "Specializations",
+      "contactHours": "Contact & Hours",
+      "noDepartments": "No departments listed yet",
+      "allDepartments": "All Departments",
+      "noDoctors": "No doctors in this selection",
+      "noServices": "No services listed yet"
+    }
   }
 }

@@ -342,7 +342,7 @@ export default function PharmacyInventory({ pharmacyId, networkId, onRefresh }: 
                   <div className="pharm-form-group">
                     <label>{t('pharmacy.inventory.batchNumber')}</label>
                     <input value={addForm.batch_number} onChange={e => setAddForm(f => ({ ...f, batch_number: e.target.value }))}
-                      placeholder="e.g. BATCH2026001" />
+                      placeholder={t('pharmacy.ui.eg', { x: 'BATCH2026001' })} />
                   </div>
                   <FormField form={addChecks} name="quantity" groupClass="pharm-form-group" label={t('pharmacy.inventory.quantity')} required>
                     {p => <input {...p} type="number" inputMode="numeric" min="1" value={addForm.quantity}
@@ -357,7 +357,7 @@ export default function PharmacyInventory({ pharmacyId, networkId, onRefresh }: 
                   <div className="pharm-form-group">
                     <label>{t('pharmacy.inventory.locationCode')}</label>
                     <input value={addForm.location_code} onChange={e => setAddForm(f => ({ ...f, location_code: e.target.value }))}
-                      placeholder="e.g. SHELF-A1" />
+                      placeholder={t('pharmacy.ui.eg', { x: 'SHELF-A1' })} />
                   </div>
                 </div>
                 <div className="pharm-form-group">

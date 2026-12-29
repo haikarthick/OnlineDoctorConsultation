@@ -182,6 +182,10 @@ router.put('/hospital-networks/:id/members/:userId', authMiddleware, asyncHandle
     if (!canEditMembers) {
       return res.status(403).json({ success: false, message: 'You do not have permission to update members in this network', error: { message: 'You do not have permission to update members in this network', code: 'NET_MEMBER_UPDATE_DENIED' } });
     }
+    // S12: nobody changes their own network role or branch - that is how a director would widen what they can see
+    if (targetUserId === userId && ((networkRole && networkRole !== callerNetworkRole) || (hospitalId !== undefined && (hospitalId || null) !== (memberCheck.rows[0]?.hospital_id ?? null)))) {
+      return res.status(403).json({ success: false, message: 'You cannot change your own role or branch. Ask another admin of the network to do it.', error: { message: 'You cannot change your own role or branch. Ask another admin of the network to do it.', code: 'HN_SELF_SCOPE' } });
+    }
     // H5: hospital_director scope - can only edit members in their own branch hospital
     if (memberCheck.rows[0].network_role === 'hospital_director') {
       const directorHospitalId = memberCheck.rows[0]?.hospital_id as string | undefined;
@@ -198,6 +202,10 @@ router.put('/hospital-networks/:id/members/:userId', authMiddleware, asyncHandle
           return res.status(403).json({ success: false, message: 'Hospital directors can only edit members within their own branch hospital.', error: { message: 'Hospital directors can only edit members within their own branch hospital.', code: 'NET_DIRECTOR_OWN_BRANCH' } });
         }
       }
+      // S12: a director places people only in their own branch
+      if (hospitalIdCheck && hospitalId !== undefined && hospitalId !== hospitalIdCheck) {
+        return res.status(403).json({ success: false, message: 'Hospital directors can only edit members within their own branch hospital.', error: { message: 'Hospital directors can only edit members within their own branch hospital.', code: 'NET_DIRECTOR_OWN_BRANCH' } });
+      }
       if (networkRole === 'corporate_admin') {
         return res.status(403).json({ success: false, message: 'Hospital directors cannot assign corporate_admin role.', error: { message: 'Hospital directors cannot assign corporate_admin role.', code: 'NET_DIRECTOR_NO_CORPORATE' } });
       }
@@ -205,7 +213,7 @@ router.put('/hospital-networks/:id/members/:userId', authMiddleware, asyncHandle
   }
   const allowedRoles = ['corporate_admin', 'hospital_director', 'compliance_officer', 'auditor', 'hospital_staff'];
   if (networkRole && !allowedRoles.includes(networkRole)) {
-    return res.status(400).json({ success: false, message: `Invalid network role. Allowed: ${allowedRoles.join(', ')}` });
+    return res.status(400).json({ success: false, message: 'Choose one of the listed network roles for this person.', error: { message: 'Choose one of the listed network roles for this person.', code: 'HN_ROLE_INVALID' } });
   }
   const updates: string[] = [];
   const params: any[] = [networkId, targetUserId];
@@ -218,7 +226,7 @@ router.put('/hospital-networks/:id/members/:userId', authMiddleware, asyncHandle
   }
   if (hospitalId !== undefined) { updates.push(`hospital_id = $${idx++}`); params.push(hospitalId || null); }
   if (req.body.department !== undefined) { updates.push(`department = $${idx++}`); params.push(req.body.department || null); }
-  if (updates.length === 0) return res.status(400).json({ success: false, message: 'No fields to update' });
+  if (updates.length === 0) return res.status(400).json({ success: false, message: 'Nothing was changed. Choose a new role, branch or department, then save.', error: { message: 'Nothing was changed. Choose a new role, branch or department, then save.', code: 'HN_MEMBER_NOTHING' } });
   await database.query(`UPDATE hospital_network_members SET ${updates.join(', ')} WHERE network_id = $1 AND user_id = $2`, params);
   res.json({ success: true, message: 'Member updated successfully' });
 }));
@@ -373,14 +381,14 @@ router.get('/network-user-search', authMiddleware, roleMiddleware(['admin']), as
     res.json({ success: true, data: result.rows });
   } catch (err: any) {
     logger.error('Network user search failed', { error: err.message });
-    res.status(500).json({ success: false, message: 'Search failed' });
+    res.status(500).json({ success: false, message: 'The search could not be run just now. Try again in a moment.', error: { message: 'The search could not be run just now. Try again in a moment.', code: 'HN_SEARCH_FAILED' } });
   }
 }));
 
 // Enroll animal into a network (generates per-network patient ID)
 router.post('/hospital-networks/:id/enroll-animal', authMiddleware, requireNetworkAccess('enrollPatient'), asyncHandler(async (req: Request, res: Response) => {
   const { animalId, hospitalId, notes } = req.body;
-  if (!animalId) { res.status(400).json({ success: false, message: 'animalId is required' }); return; }
+  if (!animalId) { res.status(400).json({ success: false, message: 'Choose the animal first, then try again.', error: { message: 'Choose the animal first, then try again.', code: 'HN_CHOOSE_ANIMAL' } }); return; }
   const result = await HospitalNetworkService.enrollAnimal({
     animalId,
     networkId: req.params.id,
@@ -515,7 +523,7 @@ router.get('/consent/search-hospitals', authMiddleware, asyncHandler(async (req:
     res.json({ success: true, data: result.rows });
   } catch (err: any) {
     logger.error('Consent hospital search failed', { error: err.message });
-    res.status(500).json({ success: false, message: 'Search failed' });
+    res.status(500).json({ success: false, message: 'The search could not be run just now. Try again in a moment.', error: { message: 'The search could not be run just now. Try again in a moment.', code: 'HN_SEARCH_FAILED' } });
   }
 }));
 
@@ -534,7 +542,7 @@ router.get('/consent/search-networks', authMiddleware, asyncHandler(async (req: 
     res.json({ success: true, data: result.rows });
   } catch (err: any) {
     logger.error('Consent network search failed', { error: err.message });
-    res.status(500).json({ success: false, message: 'Search failed' });
+    res.status(500).json({ success: false, message: 'The search could not be run just now. Try again in a moment.', error: { message: 'The search could not be run just now. Try again in a moment.', code: 'HN_SEARCH_FAILED' } });
   }
 }));
 
@@ -563,7 +571,7 @@ router.get('/hospital-networks/:id/search-patients', authMiddleware, requireNetw
     res.json(results);
   } catch (err: any) {
     logger.error('Route error', { path: req.path, error: err.message });
-    res.status(500).json({ success: false, message: 'Internal server error' });
+    res.status(500).json({ success: false, message: 'Something went wrong on our side, so nothing was changed. Please try again in a moment.', error: { message: 'Something went wrong on our side, so nothing was changed. Please try again in a moment.', code: 'HN_TRY_AGAIN' } });
   }
 }));
 
@@ -577,7 +585,7 @@ router.get('/hospital-networks/:id/analytics', authMiddleware, asyncHandler(asyn
     // matrix default is actually false - now honors the configurable matrix.
     const access = await resolveNetworkAccess(networkId, userId, userRole, 'networkDashboardStats');
     if (!access.allowed) {
-      res.status(access.reason === 'not_member' ? 404 : 403).json({ success: false, message: 'Access denied' });
+      res.status(access.reason === 'not_member' ? 404 : 403).json({ success: false, message: 'Your role in this network does not allow this. Ask the network admin if you need it.', error: { message: 'Your role in this network does not allow this. Ask the network admin if you need it.', code: 'HN_NO_ACCESS' } });
       return;
     }
     const analytics = await HospitalNetworkService.getNetworkAnalytics(networkId);
@@ -597,14 +605,14 @@ router.get('/hospital-networks/:id/compliance-report', authMiddleware, asyncHand
     const userRole = (req as any).userRole;
     const { from, to } = req.query as { from?: string; to?: string };
     if (!from || !to) {
-      res.status(400).json({ success: false, message: 'from and to date params are required' });
+      res.status(400).json({ success: false, message: 'Choose the first and the last day of the period.', error: { message: 'Choose the first and the last day of the period.', code: 'HN_DATES_REQUIRED' } });
       return;
     }
     // Matches matrix defaults exactly (hospital_director=false, others=true) - converted
     // to the matrix-driven check for consistency with the rest of this route family.
     const access = await resolveNetworkAccess(networkId, userId, userRole, 'exportComplianceReport');
     if (!access.allowed) {
-      res.status(access.reason === 'not_member' ? 404 : 403).json({ success: false, message: 'Access denied' });
+      res.status(access.reason === 'not_member' ? 404 : 403).json({ success: false, message: 'Your role in this network does not allow this. Ask the network admin if you need it.', error: { message: 'Your role in this network does not allow this. Ask the network admin if you need it.', code: 'HN_NO_ACCESS' } });
       return;
     }
     const report = await HospitalNetworkService.generateComplianceReport(networkId, from, to);
@@ -623,7 +631,7 @@ router.get('/hospital-networks/:id/all-enrollments', authMiddleware, requireNetw
     res.json(results);
   } catch (err: any) {
     logger.error('Route error', { path: req.path, error: err.message });
-    res.status(500).json({ success: false, message: 'Internal server error' });
+    res.status(500).json({ success: false, message: 'Something went wrong on our side, so nothing was changed. Please try again in a moment.', error: { message: 'Something went wrong on our side, so nothing was changed. Please try again in a moment.', code: 'HN_TRY_AGAIN' } });
   }
 }));
 
@@ -632,7 +640,7 @@ router.post('/hospital-networks/:id/invite-walkin', authMiddleware, requireNetwo
   try {
     const userId = (req as any).userId;
     const { patientName, patientEmail, patientPhone, animalName, animalSpecies, hospitalId, message } = req.body;
-    if (!patientName || !patientEmail) { res.status(400).json({ success: false, message: 'Enter the patient\'s name and email so the invitation can reach them.' }); return; }
+    if (!patientName || !patientEmail) { res.status(400).json({ success: false, message: 'Enter the patient\'s name and email so the invitation can reach them.', error: { message: 'Enter the patient\'s name and email so the invitation can reach them.', code: 'HN_INVITE_PATIENT_FIELDS' } }); return; }
     const result = await HospitalNetworkService.inviteWalkInPatient({
       networkId: req.params.id, hospitalId, patientName, patientEmail,
       patientPhone, animalName, animalSpecies, message,
@@ -641,7 +649,7 @@ router.post('/hospital-networks/:id/invite-walkin', authMiddleware, requireNetwo
     res.json({ success: true, data: { ...result, inviteUrl: `${getFrontendUrl()}/accept-walkin-invite?token=${result.inviteToken}` } });
   } catch (err: any) {
     logger.error('Route error', { path: req.path, error: err.message });
-    res.status(500).json({ success: false, message: 'We could not create this invitation just now. Check the details and try again.' });
+    res.status(500).json({ success: false, message: 'We could not create this invitation just now. Check the details and try again.', error: { message: 'We could not create this invitation just now. Check the details and try again.', code: 'HN_INVITE_FAILED' } });
   }
 }));
 
@@ -650,7 +658,7 @@ router.post('/hospital-networks/:id/register-walkin', authMiddleware, requireNet
   try {
     const { hospitalId, patientName, patientPhone, patientEmail, patientAddress, animalName, animalSpecies, animalBreed, animalGender, animalClass, animalDob, animalWeight, animalColor, animalMicrochipId, animalRegistrationNumber, animalIsNeutered, animalMedicalNotes, animalAvatarUrl, animalInsuranceProvider, animalInsurancePolicyNumber, animalInsuranceExpiry, animalEarTagId, reasonForVisit, consentCollected, consentMethod } = req.body;
     if (!patientName || !animalName || !animalSpecies || !hospitalId) {
-      res.status(400).json({ success: false, message: 'patientName, animalName, animalSpecies, and hospitalId are required' }); return;
+      res.status(400).json({ success: false, message: 'Fill in the owner\'s name, the animal\'s name and species, and choose the hospital.', error: { message: 'Fill in the owner\'s name, the animal\'s name and species, and choose the hospital.', code: 'HN_WALKIN_FIELDS' } }); return;
     }
 
     // H3: Duplicate detection - microchip ID
@@ -663,9 +671,9 @@ router.post('/hospital-networks/:id/register-walkin', authMiddleware, requireNet
       if (existing.rows.length > 0) {
         return res.status(409).json({
           success: false,
-          error: 'Duplicate detected',
           existing: existing.rows[0],
-          message: `An animal with microchip ID '${animalMicrochipId}' already exists. Please search for existing patient or update their record.`,
+          message: `An animal with microchip number ${animalMicrochipId} is already registered. Search for it and open its record instead of registering it again.`,
+          error: { code: 'HN_WALKIN_DUPLICATE', message: 'An animal with this microchip number is already registered. Search for it and open its record instead of registering it again.' },
         });
       }
     }
@@ -682,9 +690,9 @@ router.post('/hospital-networks/:id/register-walkin', authMiddleware, requireNet
       if (fuzzy.rows.length > 0) {
         return res.status(409).json({
           success: false,
-          error: 'Possible duplicate detected',
           existing: fuzzy.rows[0],
-          message: `An animal with the same name, species, and owner phone number already exists. Please confirm this is a different animal or search for existing patient.`,
+          message: 'An animal with the same name and species is already registered to this mobile number. Search for it first; if this is a different animal, give it a different name.',
+          error: { code: 'HN_WALKIN_SIMILAR', message: 'An animal with the same name and species is already registered to this mobile number. Search for it first; if this is a different animal, give it a different name.' },
           isDuplicateWarning: true,
         });
       }
@@ -704,7 +712,7 @@ router.post('/hospital-networks/:id/register-walkin', authMiddleware, requireNet
   } catch (err: any) {
     if (err instanceof AppError) throw err;
     logger.error('Route error', { path: req.path, error: err.message });
-    res.status(500).json({ success: false, message: WALKIN_FAILED_MESSAGE });
+    res.status(500).json({ success: false, message: WALKIN_FAILED_MESSAGE, error: { message: WALKIN_FAILED_MESSAGE, code: 'HN_WALKIN_FAILED' } });
   }
 }));
 
@@ -712,9 +720,9 @@ router.post('/hospital-networks/:id/register-walkin', authMiddleware, requireNet
 router.post('/hospitals/:hospitalId/register-walkin', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   try {
     const hospRes = await database.query(`SELECT is_network_branch FROM vet_hospitals WHERE id = $1`, [req.params.hospitalId]);
-    if (!hospRes.rows[0]) { res.status(404).json({ success: false, message: 'Hospital not found' }); return; }
+    if (!hospRes.rows[0]) { res.status(404).json({ success: false, message: 'That hospital was not found. Choose a hospital from your list.', error: { message: 'That hospital was not found. Choose a hospital from your list.', code: 'HSP_NOT_FOUND' } }); return; }
     if (hospRes.rows[0].is_network_branch) {
-      res.status(400).json({ success: false, message: 'Network hospitals register walk-ins through their own hospital-network workflow.' }); return;
+      res.status(400).json({ success: false, message: 'This hospital is part of a network, so walk-ins are registered from the network\'s Register walk-in screen.', error: { message: 'This hospital is part of a network, so walk-ins are registered from the network\'s Register walk-in screen.', code: 'HN_WALKIN_NETWORK' } }); return;
     }
     if ((req as any).userRole !== 'admin') {
       const memberRole = await VetHospitalService.getMemberRole(req.params.hospitalId, (req as any).userId)
@@ -740,7 +748,7 @@ router.post('/hospitals/:hospitalId/register-walkin', authMiddleware, asyncHandl
   } catch (err: any) {
     if (err instanceof AppError) throw err;
     logger.error('Route error', { path: req.path, error: err.message });
-    res.status(500).json({ success: false, message: WALKIN_FAILED_MESSAGE });
+    res.status(500).json({ success: false, message: WALKIN_FAILED_MESSAGE, error: { message: WALKIN_FAILED_MESSAGE, code: 'HN_WALKIN_FAILED' } });
   }
 }));
 
@@ -753,7 +761,7 @@ router.post('/hospital-networks/enrollments/:contextId/accept', authMiddleware, 
   } catch (err: any) {
     if (err instanceof AppError) throw err;
     logger.error('Route error', { path: req.path, error: err.message });
-    res.status(500).json({ success: false, message: ENROLMENT_FAILED_MESSAGE });
+    res.status(500).json({ success: false, message: ENROLMENT_FAILED_MESSAGE, error: { message: ENROLMENT_FAILED_MESSAGE, code: 'HN_ENROL_FAILED' } });
   }
 }));
 
@@ -780,7 +788,7 @@ router.post('/hospital-networks/enrollments/:contextId/decline', authMiddleware,
   } catch (err: any) {
     if (err instanceof AppError) throw err;
     logger.error('Route error', { path: req.path, error: err.message });
-    res.status(500).json({ success: false, message: ENROLMENT_FAILED_MESSAGE });
+    res.status(500).json({ success: false, message: ENROLMENT_FAILED_MESSAGE, error: { message: ENROLMENT_FAILED_MESSAGE, code: 'HN_ENROL_FAILED' } });
   }
 }));
 
@@ -791,7 +799,7 @@ router.get('/my-network-enrollments', authMiddleware, asyncHandler(async (req: R
     res.json(results);
   } catch (err: any) {
     logger.error('Route error', { path: req.path, error: err.message });
-    res.status(500).json({ success: false, message: 'Internal server error' });
+    res.status(500).json({ success: false, message: 'Something went wrong on our side, so nothing was changed. Please try again in a moment.', error: { message: 'Something went wrong on our side, so nothing was changed. Please try again in a moment.', code: 'HN_TRY_AGAIN' } });
   }
 }));
 

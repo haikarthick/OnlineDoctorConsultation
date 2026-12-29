@@ -35,7 +35,7 @@ const InviteDoctorModal: React.FC<Props> = ({ roles, standalone, t, show, onClos
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal-content si-197ba518" onClick={e => e.stopPropagation()}>
-        <button className="modal-close" onClick={onClose}>✕</button>
+        <button type="button" className="modal-close" onClick={onClose} aria-label={t('common.close')}>✕</button>
         <h2>{t('consultations.pageTitle')}</h2>
         <p className="si-35176fa1">
           Create an invitation for a new doctor to join your hospital. Share the invite link with them to set up their account.

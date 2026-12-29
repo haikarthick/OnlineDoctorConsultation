@@ -279,7 +279,7 @@ export default function MedicationTransfers({ networkId }: Props) {
               <label>{t('pharmacy.reorders.trackingNumber')}</label>
               <input value={trackingTarget.tracking}
                 onChange={e => setTrackingTarget(tt => tt ? { ...tt, tracking: e.target.value } : tt)}
-                placeholder="e.g. INDP12345678" />
+                placeholder={t('pharmacy.ui.eg', { x: 'INDP12345678' })} />
             </div>
             <div className="pharm-modal-actions">
               <button type="button" className="module-btn" onClick={() => setTrackingTarget(null)}>{t('common.cancel')}</button>
@@ -357,7 +357,7 @@ export default function MedicationTransfers({ networkId }: Props) {
                         onChange={e => updateLine(idx, { quantity: parseInt(e.target.value) || 1 })} />
                     </div>
                     <div className="pharm-form-group si-7120288a">
-                      <input value={line.unit} onChange={e => updateLine(idx, { unit: e.target.value })} placeholder="unit" />
+                      <input value={line.unit} onChange={e => updateLine(idx, { unit: e.target.value })} placeholder={t('pharmacy.ui.unitWord')} />
                     </div>
                     {formLines.length > 1 && (
                       <button type="button" className="module-btn small si-bc631a4a" onClick={() => removeLine(idx)} {...viewOnlyLock()}>✕</button>

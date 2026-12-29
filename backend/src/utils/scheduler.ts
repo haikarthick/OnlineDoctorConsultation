@@ -21,6 +21,7 @@ import DeviceService from '../services/farm/DeviceService';
 import database from './database';
 import { runErrorDigest } from '../services/ErrorAlertService';
 import logger from './logger';
+import { businessToday } from './businessDate';
 
 const TWENTY_FOUR_HOURS = 24 * 60 * 60 * 1000;
 const FIFTEEN_MINUTES = 15 * 60 * 1000;
@@ -340,10 +341,17 @@ async function runPharmacyStockAlerts(): Promise<void> {
       if (Number(pharmacy.low_stock_count) > 0) parts.push(`${pharmacy.low_stock_count} item(s) low on stock`);
       if (Number(pharmacy.expiring_count) > 0) parts.push(`${pharmacy.expiring_count} batch(es) expiring within 30 days`);
       const message = `${pharmacy.pharmacy_name}: ${parts.join(', ')}.`;
+      // L16: the job runs at every server start as well as daily; one alert per pharmacist per pharmacy per day
+      const dedupeKey = `pharmacy-stock:${pharmacy.pharmacy_id}:${businessToday()}`;
       for (const p of pharmacistsRes.rows) {
+        const seen = await database.query(
+          `SELECT 1 FROM notifications WHERE user_id = $1 AND metadata->>'dedupeKey' = $2 LIMIT 1`, [p.user_id, dedupeKey]);
+        if (seen.rows.length) continue;
         await NotificationService.createNotification(
           p.user_id, 'pharmacy_alert', 'Pharmacy Stock Alert', message, 'all',
-          { pharmacyId: pharmacy.pharmacy_id, lowStockCount: Number(pharmacy.low_stock_count), expiringCount: Number(pharmacy.expiring_count) }
+          { pharmacyId: pharmacy.pharmacy_id, lowStockCount: Number(pharmacy.low_stock_count), expiringCount: Number(pharmacy.expiring_count), dedupeKey,
+            i18n: { title: { code: 'NOTIF_PH_STOCK_TITLE', params: { pharmacy: pharmacy.pharmacy_name } },
+                    body: { code: 'NOTIF_PH_STOCK_BODY', params: { pharmacy: pharmacy.pharmacy_name, low: Number(pharmacy.low_stock_count), expiring: Number(pharmacy.expiring_count) } } } }
         );
         sent++;
       }
@@ -376,7 +384,7 @@ async function scheduleWeeklyDigest(): Promise<void> {
           [network.id]
         );
         for (const member of membersRes.rows) {
-          await NotificationService.sendNetworkDigest(network.id, member.user_id, 'weekly');
+          await NotificationService.sendNetworkDigest(network.id, member.user_id, 'weekly', `network-digest:${network.id}:${now.toISOString().slice(0, 10)}`);
         }
       } catch (err: any) {
         logger.error('[WeeklyDigest] Failed for network', { networkId: network.id, error: err.message });

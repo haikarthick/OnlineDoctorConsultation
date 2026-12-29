@@ -1,4 +1,4 @@
-import { withLetterhead } from '../../utils/letterhead'
+import { withLetterhead, templateFromSettings } from '../../utils/letterhead'
 import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { fetchAllPages } from '../../utils/fetchAllPages'
 import React, { useState, useEffect, useCallback } from 'react'
@@ -177,17 +177,7 @@ const Prescriptions: React.FC<PrescriptionsProps> = ({ onNavigate }) => {
         pharmacyName: rx.pharmacyName,
         reviewStatus: rx.reviewStatus,
       }
-      const template: PrescriptionTemplate = {
-        clinicName: tpl.clinicName || 'waytovet Platform',
-        clinicTagline: tpl.clinicTagline || '',
-        clinicAddress: tpl.clinicAddress || '',
-        clinicPhone: tpl.clinicPhone || '',
-        clinicEmail: tpl.clinicEmail || '',
-        clinicWebsite: tpl.clinicWebsite || '',
-        registrationNumber: tpl.registrationNumber || '',
-        clinicLogo: tpl.clinicLogo || '',
-        footerText: tpl.footerText || '',
-      }
+      const template: PrescriptionTemplate = templateFromSettings(tpl)
       setPrintTemplate(withLetterhead(template, rxData?.letterhead))
       setPrintData(printPayload)
     } catch (err: any) {

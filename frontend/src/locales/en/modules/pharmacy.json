@@ -137,7 +137,17 @@
       "approvedLabel": "Approved Supplier",
       "approved": "Approved",
       "unapproved": "Unapproved",
-      "selectPaymentTerms": "Select payment terms..."
+      "selectPaymentTerms": "Select payment terms...",
+      "terms": {
+        "immediate": "Immediate / cash on delivery",
+        "net15": "Pay within 15 days",
+        "net30": "Pay within 30 days",
+        "net45": "Pay within 45 days",
+        "net60": "Pay within 60 days",
+        "net90": "Pay within 90 days",
+        "advance": "Pay in advance",
+        "consignment": "On consignment (pay when sold)"
+      }
     },
     "reorder": {
       "title": "Request Reorder",
@@ -406,7 +416,21 @@
       "phone": "Phone",
       "address": "Address"
     },
-    "pharmacistOnly": "You can see this pharmacy's work. Reviewing prescriptions and handing over medicine is done by the pharmacist, so those buttons are off for your account."
+    "pharmacistOnly": "You can see this pharmacy's work. Reviewing prescriptions and handing over medicine is done by the pharmacist, so those buttons are off for your account.",
+    "ui": {
+      "eg": "e.g. {{x}}",
+      "unit": {
+        "unit": "Unit",
+        "tablet": "Tablet",
+        "capsule": "Capsule",
+        "vial": "Vial",
+        "tube": "Tube",
+        "bottle": "Bottle",
+        "sachet": "Sachet"
+      },
+      "regNo": "Registration or licence number",
+      "unitWord": "unit"
+    }
   },
   "pharmacyReceipt": {
     "previewTitle": "Dispensing Receipt Preview",

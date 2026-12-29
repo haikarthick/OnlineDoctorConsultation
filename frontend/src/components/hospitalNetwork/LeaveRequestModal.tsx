@@ -6,10 +6,13 @@ import { useFormDataErrors, FormField, FormErrorSummary, RequiredLegend, require
 export interface LeaveRequestModalProps {
   onClose: () => void
   onSubmit: (e: React.FormEvent<HTMLFormElement>) => void
+  /** The server's refusal, in words, shown above the buttons. */
+  error?: string
+  busy?: boolean
   t: (key: string) => string
 }
 
-const LeaveRequestModal: React.FC<LeaveRequestModalProps> = ({ onClose, onSubmit, t }) => {
+const LeaveRequestModal: React.FC<LeaveRequestModalProps> = ({ onClose, onSubmit, error, busy, t }) => {
   const { t: tf } = useTranslation()
   const schema: FormSchema = {
     leave_type: { label: t('hospitalNetworks.leave.type'), rules: [chosen(t('hospitalNetworks.leave.type'))] },
@@ -22,17 +25,16 @@ const LeaveRequestModal: React.FC<LeaveRequestModalProps> = ({ onClose, onSubmit
       <div className="hn-modal-content" onClick={e => e.stopPropagation()}>
         <div className="hn-modal-header">
           <h3>🏖️ {t('hospitalNetworks.leave.requestLeave')}</h3>
-          <button type="button" className="hn-modal-close" onClick={onClose}>✕</button>
+          <button type="button" className="hn-modal-close" onClick={onClose} aria-label={tf('common.close')}>✕</button>
         </div>
         <form {...formProps} noValidate onSubmit={submit(onSubmit)}>
           <RequiredLegend />
           <FormField form={form} name="leave_type" groupClass="module-form-group" labelClassName="module-label" label={t('hospitalNetworks.leave.type')} required>
             {p => (
             <select {...p} className="module-input">
-              <option value="annual">{t('hospitalNetworks.leave.annualLeave')}</option>
-              <option value="sick">{t('hospitalNetworks.leave.sickLeave')}</option>
-              <option value="personal">{t('hospitalNetworks.leave.personalLeave')}</option>
-              <option value="emergency">{t('hospitalNetworks.leave.emergencyLeave')}</option>
+              {['annual', 'sick', 'personal', 'maternity', 'paternity', 'unpaid', 'training', 'other'].map(k => (
+                <option key={k} value={k}>{tf(`hospitalNetworks.leave.kinds.${k}`)}</option>
+              ))}
             </select>
             )}
           </FormField>
@@ -49,9 +51,10 @@ const LeaveRequestModal: React.FC<LeaveRequestModalProps> = ({ onClose, onSubmit
             <textarea name="reason" className="module-input" rows={3} />
           </div>
           <FormErrorSummary form={form} />
+          {error && <div className="alert alert-error" role="alert">{error}</div>}
           <div className="hn-modal-actions">
             <button type="button" className="module-btn" onClick={onClose}>{t('common.cancel')}</button>
-            <button type="submit" className="module-btn primary" {...viewOnlyLock()}>{t('hospitalNetworks.leave.requestLeave')}</button>
+            <button type="submit" className="module-btn primary" disabled={busy} {...viewOnlyLock()}>{busy ? tf('common.saving') : t('hospitalNetworks.leave.requestLeave')}</button>
           </div>
         </form>
       </div>

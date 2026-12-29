@@ -78,7 +78,7 @@ const VetHospitalProfile: React.FC = () => {
     <div className="module-page">
       {/* Breadcrumb */}
       <div className="si-388fca1e">
-        <Link to="/vet-hospitals" className="si-c6f6f2cf">Vet Hospitals</Link>
+        <Link to="/vet-hospitals" className="si-c6f6f2cf">{t('vetHospitalProfile.ui.back')}</Link>
         {' › '}<span>{hospital.name}</span>
       </div>
 
@@ -125,7 +125,7 @@ const VetHospitalProfile: React.FC = () => {
         <div>
           {hospital.description && (
             <div className="card si-78c26469">
-              <h3 className="si-33c1a83e">About</h3>
+              <h3 className="si-33c1a83e">{t('vetHospitalProfile.ui.about')}</h3>
               <p className="si-744cc668">{hospital.description}</p>
             </div>
           )}
@@ -145,7 +145,7 @@ const VetHospitalProfile: React.FC = () => {
           </div>
           {hospital.facilities && hospital.facilities.length > 0 && (
             <div className="card si-78c26469">
-              <h3 className="si-33c1a83e">Facilities</h3>
+              <h3 className="si-33c1a83e">{t('vetHospitalProfile.ui.facilities')}</h3>
               <div className="hcard-chips">
                 {hospital.facilities.map(f => <span key={f} className="chip">{f}</span>)}
               </div>
@@ -153,7 +153,7 @@ const VetHospitalProfile: React.FC = () => {
           )}
           {hospital.specializations && hospital.specializations.length > 0 && (
             <div className="card si-78c26469">
-              <h3 className="si-33c1a83e">Specializations</h3>
+              <h3 className="si-33c1a83e">{t('vetHospitalProfile.ui.specializations')}</h3>
               <div className="hcard-chips">
                 {hospital.specializations.map(s => <span key={s} className="chip">{s}</span>)}
               </div>
@@ -161,7 +161,7 @@ const VetHospitalProfile: React.FC = () => {
           )}
           {/* Contact Info */}
           <div className="card si-78c26469">
-            <h3 className="si-33c1a83e">Contact & Hours</h3>
+            <h3 className="si-33c1a83e">{t('vetHospitalProfile.ui.contactHours')}</h3>
             <div className="si-12a8fecb">
               {hospital.phone && <div>📞 {hospital.phone}</div>}
               {(hospital as any).emergencyPhone && <div>🚨 {(hospital as any).emergencyPhone}</div>}
@@ -214,7 +214,7 @@ const VetHospitalProfile: React.FC = () => {
         <div>
           <h3>Departments ({departments.length})</h3>
           {departments.length === 0
-            ? <div className="empty-state"><div className="empty-state-icon">🏢</div><p>No departments listed yet</p></div>
+            ? <div className="empty-state"><div className="empty-state-icon">🏢</div><p>{t('vetHospitalProfile.ui.noDepartments')}</p></div>
             : <div className="vh-dept-grid">
                 {departments.map(dept => (
                   <div key={dept.id} className="vh-dept-card">
@@ -242,13 +242,13 @@ const VetHospitalProfile: React.FC = () => {
             <h3 className="si-44087c4b">Doctors ({doctors.length})</h3>
             {departments.length > 0 && (
               <select className="vh-select" value={deptFilter} onChange={e => setDeptFilter(e.target.value)}>
-                <option value="">All Departments</option>
+                <option value="">{t('vetHospitalProfile.ui.allDepartments')}</option>
                 {departments.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
               </select>
             )}
           </div>
           {filteredDoctors.length === 0
-            ? <div className="empty-state"><div className="empty-state-icon">👨‍⚕️</div><p>No doctors in this selection</p></div>
+            ? <div className="empty-state"><div className="empty-state-icon">👨‍⚕️</div><p>{t('vetHospitalProfile.ui.noDoctors')}</p></div>
             : <div className="vh-doctor-grid">
                 {filteredDoctors.map(doc => (
                   <div key={doc.id} className="vh-doctor-card">
@@ -274,7 +274,7 @@ const VetHospitalProfile: React.FC = () => {
         <div>
           <h3>Services ({services.length})</h3>
           {services.length === 0
-            ? <div className="empty-state"><div className="empty-state-icon">💊</div><p>No services listed yet</p></div>
+            ? <div className="empty-state"><div className="empty-state-icon">💊</div><p>{t('vetHospitalProfile.ui.noServices')}</p></div>
             : Object.entries(servicesByCategory).map(([cat, svcs]) => (
                 <div key={cat} className="si-1e52b2bd">
                   <h4 className="si-abefaece">{cat}</h4>

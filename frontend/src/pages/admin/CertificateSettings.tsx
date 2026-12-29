@@ -361,7 +361,7 @@ const CertificateSettings: React.FC<CertificateSettingsProps> = ({ onNavigate })
                 )}
                 <div className="si-6acd75e8">
                   <div className="si-71a6f790">
-                    {values['cert.clinicName'] || 'waytovet Platform'}
+                    {values['cert.clinicName'] || 'waytovet'}
                   </div>
                   <div className="si-2992a603">
                     {values['cert.clinicPhone'] && <span>📞 {values['cert.clinicPhone']}</span>}

@@ -148,7 +148,7 @@ export class NotificationService {
   }
 
   /** Send a weekly or daily network digest email to a recipient */
-  async sendNetworkDigest(networkId: string, recipientUserId: string, digestType: 'weekly' | 'daily'): Promise<void> {
+  async sendNetworkDigest(networkId: string, recipientUserId: string, digestType: 'weekly' | 'daily', dedupeKey?: string): Promise<void> {
     try {
       const days = digestType === 'weekly' ? 7 : 1;
       const since = `NOW() - INTERVAL '${days} days'`;
@@ -159,6 +159,12 @@ export class NotificationService {
         [recipientUserId]
       );
       if (prefRes.rows[0]?.digest_emails_enabled === false) return;
+      // L16: the job also runs after a restart inside the sending hour; one digest per person per period
+      if (dedupeKey) {
+        const seen = await database.query(
+          `SELECT 1 FROM notifications WHERE user_id = $1 AND metadata->>'dedupeKey' = $2 LIMIT 1`, [recipientUserId, dedupeKey]);
+        if (seen.rows.length) return;
+      }
 
       const [networkRes, newPatientsRes, newStaffRes, referralsRes, pendingInvitesRes] = await Promise.all([
         database.query(`SELECT name FROM hospital_networks WHERE id = $1`, [networkId]),
@@ -195,7 +201,12 @@ export class NotificationService {
         `• Pending Staff Invites: ${pendingInvites}`;
 
       await this.createNotification(recipientUserId, 'network_digest', subject, message, 'email', {
-        networkId, digestType, newPatients, referrals, newStaff, pendingInvites,
+        networkId, digestType, newPatients, referrals, newStaff, pendingInvites, ...(dedupeKey ? { dedupeKey } : {}),
+        // the reader's language on screen and in the email (the English above is the fallback)
+        ...(digestType === 'weekly' ? { i18n: {
+          title: { code: 'NOTIF_DIGEST_TITLE', params: { network: networkName } },
+          body: { code: 'NOTIF_DIGEST_BODY', params: { network: networkName, patients: newPatients, referrals, staff: newStaff, invites: pendingInvites } },
+        } } : {}),
       });
 
       logger.info(`Network ${label} digest sent`, { networkId, recipientUserId });

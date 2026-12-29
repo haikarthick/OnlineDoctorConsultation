@@ -273,7 +273,7 @@ const VetHospitalManage: React.FC = () => {
     const needsExpiry = EXPIRY_DOC_TYPES.includes(docType)
     const expiryDate = needsExpiry ? expiryDates[docType] || undefined : undefined
     if (needsExpiry && !expiryDate) {
-      setDocError(p => ({ ...p, [docType]: 'Please enter the expiry date before uploading' }))
+      setDocError(p => ({ ...p, [docType]: t('vetHospitalManage.docs.expiryFirst') }))
       return
     }
     await handleDocUpload(docType, file, expiryDate)

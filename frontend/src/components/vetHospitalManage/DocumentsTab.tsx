@@ -3,6 +3,8 @@ import type { HospitalDocument } from '../../types'
 import { DOC_LABELS, REQUIRED_DOC_TYPES, EXPIRY_DOC_TYPES } from '../../types'
 import type { DocType } from '../../types/hospital'
 import { businessToday } from '../../utils/businessDate'
+import { useTranslation } from 'react-i18next'
+import { appLocale } from '../../utils/appLocale'
 
 interface Props {
   userRole: string | undefined
@@ -19,17 +21,21 @@ interface Props {
   requiredDocs: DocType[]
 }
 
-const DocumentsTab: React.FC<Props> = ({ userRole, documents, docUploading, docError, expiryDates, fileInputRefs, onExpiryChange, onFileSelected, onViewDoc, onSetReviewForm, requiredDocs }) => (
+const DocumentsTab: React.FC<Props> = ({ userRole, documents, docUploading, docError, expiryDates, fileInputRefs, onExpiryChange, onFileSelected, onViewDoc, onSetReviewForm, requiredDocs }) => {
+  const { t } = useTranslation()
+  // the paper's name in the reader's language; the English list stays the fallback
+  const docName = (dt: DocType) => t(`vetHospitalManage.docs.types.${dt}`, { defaultValue: DOC_LABELS[dt] })
+  return (
   <div className="doc-tab-root">
     <div className="doc-tab-header">
       <div>
-        <h3 className="si-44087c4b">Compliance Documents</h3>
+        <h3 className="si-44087c4b">{t('vetHospitalManage.docs.title')}</h3>
         <p className="si-47869ba9">
-          Upload all required documents. Hospitals are only activated after admin verification.
+          {t('vetHospitalManage.docs.intro')}
         </p>
       </div>
       <div className="doc-progress-pill">
-        {documents.filter(d => d.status === 'approved' && requiredDocs.includes(d.docType)).length} / {requiredDocs.length} approved
+        {documents.filter(d => d.status === 'approved' && requiredDocs.includes(d.docType)).length} / {requiredDocs.length} {t('vetHospitalManage.docs.approvedCount')}
       </div>
     </div>
 
@@ -44,15 +50,15 @@ const DocumentsTab: React.FC<Props> = ({ userRole, documents, docUploading, docE
           <div key={dt} className={`doc-card${existing ? ` doc-status-${existing.status}` : ' doc-status-missing'}`}>
             <div className="doc-card-top">
               <div>
-                <div className="doc-type-label">{DOC_LABELS[dt]}{!requiredDocs.includes(dt) && <span className="doc-expiry-hint"> (optional)</span>}</div>
-                {needsExpiry && <div className="doc-expiry-hint">Expiry date required</div>}
+                <div className="doc-type-label">{docName(dt)}{!requiredDocs.includes(dt) && <span className="doc-expiry-hint"> ({t('vetHospitalManage.docs.optional')})</span>}</div>
+                {needsExpiry && <div className="doc-expiry-hint">{t('vetHospitalManage.docs.expiryNeeded')}</div>}
               </div>
               <span className={`doc-status-badge ${existing ? existing.status : 'missing'}`}>
                 {existing ? (
-                  existing.status === 'pending_review' ? '⏳ Pending Review'
-                  : existing.status === 'approved' ? '✓ Approved'
-                  : '✗ Rejected'
-                ) : '⬆ Not Uploaded'}
+                  existing.status === 'pending_review' ? `⏳ ${t('vetHospitalManage.docs.pending')}`
+                  : existing.status === 'approved' ? `✓ ${t('vetHospitalManage.docs.approved')}`
+                  : `✗ ${t('vetHospitalManage.docs.rejected')}`
+                ) : `⬆ ${t('vetHospitalManage.docs.notUploaded')}`}
               </span>
             </div>
 
@@ -62,26 +68,26 @@ const DocumentsTab: React.FC<Props> = ({ userRole, documents, docUploading, docE
                 <span className="doc-file-name">{existing.fileName}</span>
                 {existing.expiryDate && (
                   <span className={`doc-expiry-tag ${new Date(existing.expiryDate) < new Date() ? 'expired' : ''}`}>
-                    Exp: {new Date(existing.expiryDate).toLocaleDateString('en-IN')}
+                    {t('vetHospitalManage.docs.expires')}: {new Date(existing.expiryDate).toLocaleDateString(appLocale())}
                   </span>
                 )}
                 <button
                   type="button"
                   className="doc-view-link si-4fac113b"
                   onClick={() => onViewDoc(existing.id, existing.fileName)}
-                >View</button>
+                >{t('vetHospitalManage.docs.view')}</button>
               </div>
             )}
 
             {existing?.rejectionReason && (
               <div className="doc-rejection-reason">
-                <strong>Rejection reason:</strong> {existing.rejectionReason}
+                <strong>{t('vetHospitalManage.docs.reason')}:</strong> {existing.rejectionReason}
               </div>
             )}
 
             {existing?.reviewerName && existing.status !== 'pending_review' && (
               <div className="doc-reviewer">
-                {existing.status === 'approved' ? '✓' : '✗'} Reviewed by {existing.reviewerName}
+                {existing.status === 'approved' ? '✓' : '✗'} {t('vetHospitalManage.docs.reviewedBy', { name: existing.reviewerName })}
               </div>
             )}
 
@@ -90,8 +96,9 @@ const DocumentsTab: React.FC<Props> = ({ userRole, documents, docUploading, docE
               <div className="doc-upload-area">
                 {needsExpiry && (
                   <div className="form-group si-882b1663">
-                    <label className="si-168b6e99">Expiry Date</label>
+                    <label className="si-168b6e99" htmlFor={`doc-expiry-${dt}`}>{t('vetHospitalManage.docs.expiryDate')}</label>
                     <input
+                      id={`doc-expiry-${dt}`}
                       type="date"
                       className="doc-expiry-input"
                       value={expiryDates[dt] || ''}
@@ -113,13 +120,15 @@ const DocumentsTab: React.FC<Props> = ({ userRole, documents, docUploading, docE
                   }}
                 />
                 <button
+                  type="button"
                   className="btn-upload-doc"
                   disabled={isUploading}
+                  aria-label={`${existing ? t('vetHospitalManage.docs.reupload') : t('vetHospitalManage.docs.upload')}: ${docName(dt)}`}
                   onClick={() => fileInputRefs.current[dt]?.click()}
                 >
-                  {isUploading ? 'Uploading…' : existing ? 'Re-upload' : 'Upload Document'}
+                  {isUploading ? t('vetHospitalManage.docs.uploading') : existing ? t('vetHospitalManage.docs.reupload') : t('vetHospitalManage.docs.upload')}
                 </button>
-                {errMsg && <div className="doc-err-msg">{errMsg}</div>}
+                {errMsg && <div className="doc-err-msg" role="alert">{errMsg}</div>}
               </div>
             )}
 
@@ -161,6 +170,7 @@ const DocumentsTab: React.FC<Props> = ({ userRole, documents, docUploading, docE
       </div>
     )}
   </div>
-)
+  )
+}
 
 export default DocumentsTab

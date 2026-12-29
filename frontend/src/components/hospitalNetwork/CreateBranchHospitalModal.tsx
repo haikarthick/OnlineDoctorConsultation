@@ -50,7 +50,7 @@ const CreateBranchHospitalModal: React.FC<{
       <div className="hn-modal si-dde6b9b9" onClick={e => e.stopPropagation()}>
         <div className="hn-modal-header">
           <h3>🏥 {t('hospitalNetworks.mf.branchCreateTitle')}</h3>
-          <button type="button" className="hn-modal-close" onClick={onClose}>✕</button>
+          <button type="button" className="hn-modal-close" onClick={onClose} aria-label={t('common.close')}>✕</button>
         </div>
         <form onSubmit={handleSubmit} noValidate className="si-3834fcb3">
           <div className="si-28fc7e41">

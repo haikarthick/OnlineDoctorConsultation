@@ -16,16 +16,16 @@ const router = Router();
 // Returns networkId or sends 403/404 and returns null. All pharmacy routes MUST call this first.
 async function guardPharmacy(req: Request, res: Response, pharmacyId: string): Promise<string | null> {
   const authReq = req as any;
-  if (!pharmacyId) { res.status(400).json({ success: false, message: 'pharmacyId is required' }); return null; }
+  if (!pharmacyId) { res.status(400).json({ success: false, message: 'That pharmacy could not be found. Open it again from your network\'s Pharmacy tab.', error: { message: 'That pharmacy could not be found. Open it again from your network\'s Pharmacy tab.', code: 'PH_PHARMACY_MISSING' } }); return null; }
   const p = await database.query('SELECT network_id, is_active FROM hospital_pharmacies WHERE id=$1', [pharmacyId]);
   // a clinic outside a network keeps its own store (routes/clinic-stock.routes.ts); it is not a network pharmacy
-  if (!p.rows[0] || !p.rows[0].network_id) { res.status(404).json({ success: false, message: 'Pharmacy not found' }); return null; }
+  if (!p.rows[0] || !p.rows[0].network_id) { res.status(404).json({ success: false, message: 'That pharmacy could not be found. Open it again from your network\'s Pharmacy tab.', error: { message: 'That pharmacy could not be found. Open it again from your network\'s Pharmacy tab.', code: 'PH_PHARMACY_MISSING' } }); return null; }
   if (authReq.userRole === 'admin') return p.rows[0].network_id;
   const m = await database.query(
     'SELECT 1 FROM hospital_network_members WHERE network_id=$1 AND user_id=$2 AND is_active=true AND (valid_until IS NULL OR valid_until > NOW())',
     [p.rows[0].network_id, authReq.userId]
   );
-  if (!m.rows[0]) { res.status(403).json({ success: false, message: 'You are not a member of this pharmacy\'s network' }); return null; }
+  if (!m.rows[0]) { res.status(403).json({ success: false, message: 'You are not a member of this network. Ask the network admin to add you.', error: { message: 'You are not a member of this network. Ask the network admin to add you.', code: 'NET_NOT_MEMBER' } }); return null; }
   return p.rows[0].network_id;
 }
 
@@ -37,7 +37,7 @@ async function guardNetworkPharmacy(req: Request, res: Response, networkId: stri
     'SELECT 1 FROM hospital_network_members WHERE network_id=$1 AND user_id=$2 AND is_active=true AND (valid_until IS NULL OR valid_until > NOW())',
     [networkId, authReq.userId]
   );
-  if (!m.rows[0]) { res.status(403).json({ success: false, message: 'You are not a member of this network' }); return false; }
+  if (!m.rows[0]) { res.status(403).json({ success: false, message: 'You are not a member of this network. Ask the network admin to add you.', error: { message: 'You are not a member of this network. Ask the network admin to add you.', code: 'NET_NOT_MEMBER' } }); return false; }
   return true;
 }
 
@@ -224,7 +224,7 @@ router.get('/pharmacies/:pharmacyId', authMiddleware, asyncHandler(async (req: R
      WHERE hp.id = $1`,
     [req.params.pharmacyId]
   );
-  if (!result.rows[0]) return res.status(404).json({ success: false, message: 'Pharmacy not found' });
+  if (!result.rows[0]) return res.status(404).json({ success: false, message: 'That pharmacy could not be found. Open it again from your network\'s Pharmacy tab.', error: { message: 'That pharmacy could not be found. Open it again from your network\'s Pharmacy tab.', code: 'PH_PHARMACY_MISSING' } });
   const row = result.rows[0];
   // the screen locks what this person may not change, instead of refusing it after Save
   const canManage = await canManagePharmacies(req, row.network_id);
@@ -235,7 +235,7 @@ router.patch('/pharmacies/:pharmacyId', authMiddleware, asyncHandler(async (req:
   if (!await guardPharmacy(req, res, req.params.pharmacyId)) return;
   const { pharmacy_name, address, phone, email, license_number, operating_hours, is_primary_pharmacy, is_accepting_requests, is_active } = req.body || {};
   const existing = await database.query(`SELECT * FROM hospital_pharmacies WHERE id = $1`, [req.params.pharmacyId]);
-  if (!existing.rows[0]) return res.status(404).json({ success: false, message: 'Pharmacy not found' });
+  if (!existing.rows[0]) return res.status(404).json({ success: false, message: 'That pharmacy could not be found. Open it again from your network\'s Pharmacy tab.', error: { message: 'That pharmacy could not be found. Open it again from your network\'s Pharmacy tab.', code: 'PH_PHARMACY_MISSING' } });
   const ex = existing.rows[0];
   const canManage = await canManagePharmacies(req, ex.network_id);
   const changes = (v: unknown, cur: unknown) => v !== undefined && v !== null && String(v) !== String(cur ?? '');
@@ -555,7 +555,7 @@ router.patch('/pharmacies/:pharmacyId/reorders/:reorderId', authMiddleware, asyn
      WHERE id = $${reorderIdx} AND pharmacy_id = $${pharmacyIdx} RETURNING *`,
     params
   );
-  if (!result.rows[0]) return res.status(404).json({ success: false, message: 'Reorder request not found' });
+  if (!result.rows[0]) return res.status(404).json({ success: false, message: 'That reorder request could not be found. Open the reorder list again.', error: { message: 'That reorder request could not be found. Open the reorder list again.', code: 'PH_REORDER_MISSING' } });
 
   // When marked received: log a stock audit event (non-fatal)
   if (status === 'received') {
@@ -647,7 +647,7 @@ router.post('/prescriptions/:prescriptionId/review', authMiddleware, roleMiddlew
     `SELECT id, network_id FROM prescriptions WHERE id = $1 AND is_active = true`,
     [req.params.prescriptionId]
   );
-  if (!rxRow.rows[0]) return res.status(404).json({ success: false, message: 'Prescription not found' });
+  if (!rxRow.rows[0]) return res.status(404).json({ success: false, message: 'That prescription was not found. Refresh the list.', error: { message: 'That prescription was not found. Refresh the list.', code: 'MD_RX_NOT_FOUND' } });
   if (authReq.userRole !== 'admin') {
     if (!await guardNetworkPharmacy(req, res, rxRow.rows[0].network_id)) return;
   }
@@ -657,9 +657,9 @@ router.post('/prescriptions/:prescriptionId/review', authMiddleware, roleMiddlew
   const rejection_reason = req.body.rejection_reason || req.body.review_notes || null;
   const findings = req.body.findings || null;
   const suggested_modifications = req.body.suggested_modifications || null;
-  if (!review_status) return res.status(400).json({ success: false, message: 'review_status is required' });
+  if (!review_status) return res.status(400).json({ success: false, message: 'Choose approve, ask the vet a question, or decline for this prescription.', error: { message: 'Choose approve, ask the vet a question, or decline for this prescription.', code: 'PH_REVIEW_STATUS' } });
   const validStatuses = ['approved', 'rejected', 'needs_clarification'];
-  if (!validStatuses.includes(review_status)) return res.status(400).json({ success: false, message: 'Invalid review_status' });
+  if (!validStatuses.includes(review_status)) return res.status(400).json({ success: false, message: 'Choose approve, ask the vet a question, or decline for this prescription.', error: { message: 'Choose approve, ask the vet a question, or decline for this prescription.', code: 'PH_REVIEW_STATUS' } });
   // Insert review record
   // findings is TEXT[] - the frontend sends one free-text string, so wrap it as a
   // single-element array; binding a bare JS string to an array column throws
@@ -703,11 +703,11 @@ router.get('/prescriptions/:prescriptionId/reviews', authMiddleware, asyncHandle
     `SELECT veterinarian_id, pet_owner_id, network_id FROM prescriptions WHERE id = $1`,
     [req.params.prescriptionId]
   );
-  if (!rxRow.rows[0]) return res.status(404).json({ success: false, message: 'Prescription not found' });
+  if (!rxRow.rows[0]) return res.status(404).json({ success: false, message: 'That prescription was not found. Refresh the list.', error: { message: 'That prescription was not found. Refresh the list.', code: 'MD_RX_NOT_FOUND' } });
   const { veterinarian_id, pet_owner_id, network_id } = rxRow.rows[0];
   const isOwner = authReq.userId === veterinarian_id || authReq.userId === pet_owner_id;
   if (authReq.userRole !== 'admin' && !isOwner) {
-    if (!network_id) return res.status(403).json({ success: false, message: 'You do not have access to this prescription' });
+    if (!network_id) return res.status(403).json({ success: false, message: 'This prescription belongs to another network, so it cannot be opened here.', error: { message: 'This prescription belongs to another network, so it cannot be opened here.', code: 'PH_RX_NO_ACCESS' } });
     if (!await guardNetworkPharmacy(req, res, network_id)) return;
   }
   const result = await database.query(

@@ -26,7 +26,7 @@ const EditMemberModal: React.FC<EditMemberModalProps> = ({
       <div className="hn-modal si-197ba518" onClick={e => e.stopPropagation()}>
         <div className="hn-modal-header">
           <h2>✏️ {t('hospitalNetworks.detail.editMember', 'Edit Member')}</h2>
-          <button type="button" className="hn-modal-close" onClick={onClose}>✕</button>
+          <button type="button" className="hn-modal-close" onClick={onClose} aria-label={t('common.close')}>✕</button>
         </div>
         <div className="hn-modal-body">
           <div className="module-form-group">

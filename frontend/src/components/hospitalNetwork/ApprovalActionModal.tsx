@@ -27,7 +27,7 @@ const ApprovalActionModal: React.FC<ApprovalActionModalProps> = ({
             {showApprovalModal === 'suspended' && '⏸ Suspend Network'}
             {showApprovalModal === 'reactivated' && '🔄 Reactivate Network'}
           </h3>
-          <button type="button" className="hn-modal-close" onClick={onClose}>✕</button>
+          <button type="button" className="hn-modal-close" onClick={onClose} aria-label={t('common.close')}>✕</button>
         </div>
         <div className="hn-modal-body">
           <div className="module-form-group">

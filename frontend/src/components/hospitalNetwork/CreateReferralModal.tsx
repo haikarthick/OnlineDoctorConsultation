@@ -48,7 +48,7 @@ const CreateReferralModal: React.FC<CreateReferralModalProps> = ({
       <div className="si-b212c540" onClick={e => e.stopPropagation()}>
         <div className="si-fe2d5bfb">
           <h3 className="si-44087c4b">{t('networkReferrals.createTitle')}</h3>
-          <button type="button" onClick={onClose} className="si-30be827b">✕</button>
+          <button type="button" onClick={onClose} className="si-30be827b" aria-label={t('common.close')}>✕</button>
         </div>
         {referralError && <div className="module-alert error si-bab8e8bc">{referralError}</div>}
         <form onSubmit={submit} noValidate>

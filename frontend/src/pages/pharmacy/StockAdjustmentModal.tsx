@@ -65,7 +65,7 @@ export default function StockAdjustmentModal({ pharmacyId, item, onClose, onDone
       <div className="pharm-modal" onClick={e => e.stopPropagation()}>
         <div className="pharm-modal-header">
           <h2>📦 {t('pharmacy.stock.adjustTitle')}</h2>
-          <button className="pharm-modal-close" onClick={onClose}>✕</button>
+          <button type="button" className="pharm-modal-close" onClick={onClose} aria-label={t('common.close')}>✕</button>
         </div>
 
         <div className="si-b5128f08">

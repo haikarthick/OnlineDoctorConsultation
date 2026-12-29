@@ -105,7 +105,7 @@ export default function PrescriptionReviewModal({ prescription, pharmacyId, onCl
       <div className="pharm-modal si-74e802cf" onClick={e => e.stopPropagation()}>
         <div className="pharm-modal-header">
           <h2>🔍 {t('pharmacy.review.title')}</h2>
-          <button type="button" className="pharm-modal-close" onClick={onClose}>✕</button>
+          <button type="button" className="pharm-modal-close" onClick={onClose} aria-label={t('common.close')}>✕</button>
         </div>
 
         {/* Patient summary */}

@@ -200,7 +200,7 @@ const PrescriptionSettings: React.FC<PrescriptionSettingsProps> = ({ onNavigate 
 
   const logoValue = values['prescription.clinicLogo'] || ''
   const previewTemplate = {
-    clinicName: values['prescription.clinicName'] || 'waytovet Platform',
+    clinicName: values['prescription.clinicName'] || 'waytovet',
     clinicTagline: values['prescription.clinicTagline'] || '',
     clinicAddress: values['prescription.clinicAddress'] || '',
     clinicPhone: values['prescription.clinicPhone'] || '',

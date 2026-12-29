@@ -24,19 +24,20 @@ router.get('/hospital-networks/:id/financial-summary', authMiddleware, asyncHand
   // hospital_director and auditor) - now honors whatever the network's admin has actually configured.
   const access = await resolveNetworkAccess(networkId, userId, userRole, 'financialAnalytics');
   if (!access.allowed) {
-    if (access.reason === 'not_member') return res.status(404).json({ success: false, error: 'Network not found' });
-    return res.status(403).json({ success: false, error: 'Insufficient permissions' });
+    if (access.reason === 'not_member') return res.status(404).json({ success: false, message: 'That hospital network was not found. Choose a network from your list.', error: { message: 'That hospital network was not found. Choose a network from your list.', code: 'HSP_NETWORK_NOT_FOUND' } });
+    return res.status(403).json({ success: false, message: 'Your role in this network does not allow this. Ask the network admin if you need it.', error: { message: 'Your role in this network does not allow this. Ask the network admin if you need it.', code: 'HN_NO_ACCESS' } });
   }
   const result = await HospitalNetworkService.getNetworkFinancialSummary(networkId);
   res.json({ success: true, data: result });
 }));
 
 // G12 - Staff leave management
+const LEAVE_TYPES = ['annual', 'sick', 'personal', 'maternity', 'paternity', 'unpaid', 'training', 'other'];
 router.get('/hospital-networks/:id/leave-requests', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   const networkId = req.params.id;
   const userId = (req as any).userId;
   const member = await HospitalNetworkService.getNetworkMember(networkId, userId);
-  if (!member) return res.status(403).json({ success: false, error: 'Not a member' });
+  if (!member) throw new CodedError(403, 'NET_NOT_MEMBER', 'You are not a member of this network, so you cannot see its leave requests.');
 
   const filters: any = {
     page: parseInt(req.query.page as string) || 1,
@@ -55,11 +56,14 @@ router.get('/hospital-networks/:id/leave-requests', authMiddleware, asyncHandler
 router.post('/hospital-networks/:id/leave-requests', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   const networkId = req.params.id;
   const userId = (req as any).userId;
-  const { leaveType, startDate, endDate, reason, hospitalId } = req.body;
-
-  if (!leaveType || !startDate || !endDate) {
-    return res.status(400).json({ success: false, error: 'leaveType, startDate, and endDate are required' });
-  }
+  const { leaveType, startDate, endDate, reason, hospitalId } = req.body || {};
+  // E2: one list of leave kinds, the same one the database accepts
+  if (!LEAVE_TYPES.includes(leaveType)) throw new CodedError(400, 'HN_LEAVE_TYPE', 'Choose the kind of leave from the list.');
+  const day = /^\d{4}-\d{2}-\d{2}$/;
+  if (!day.test(String(startDate || '')) || !day.test(String(endDate || ''))) throw new CodedError(400, 'HN_LEAVE_DATES', 'Choose the first and the last day of the leave.');
+  if (String(endDate) < String(startDate)) throw new CodedError(400, 'HN_LEAVE_ORDER', 'The last day of the leave cannot be before the first day.');
+  const member = await HospitalNetworkService.getNetworkMember(networkId, userId);
+  if (!member) throw new CodedError(403, 'NET_NOT_MEMBER', 'You are not a member of this network, so you cannot ask it for leave.');
 
   const result = await HospitalNetworkService.createLeaveRequest({
     networkId, hospitalId, userId, leaveType, startDate, endDate, reason
@@ -70,12 +74,17 @@ router.post('/hospital-networks/:id/leave-requests', authMiddleware, asyncHandle
 router.patch('/hospital-networks/:id/leave-requests/:requestId', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   const { id: networkId, requestId } = req.params;
   const userId = (req as any).userId;
-  const { status, rejectionReason } = req.body;
+  const { status, rejectionReason } = req.body || {};
 
   const member = await HospitalNetworkService.getNetworkMember(networkId, userId);
   if (!member || !['corporate_admin', 'hospital_director'].includes(member.networkRole)) {
-    return res.status(403).json({ success: false, error: 'Only directors and admins can approve/reject leave' });
+    throw new CodedError(403, 'HN_LEAVE_APPROVER', 'Only the network admin or a hospital director can approve or decline leave.');
   }
+  if (!['approved', 'rejected'].includes(status)) throw new CodedError(400, 'HN_LEAVE_STATUS', 'Choose approve or decline for this leave request.');
+  const current = await database.query('SELECT user_id, status FROM staff_leave_requests WHERE id = $1 AND network_id = $2', [requestId, networkId]);
+  if (!current.rows[0]) throw new CodedError(404, 'HSP_LEAVE_NOT_FOUND', 'This leave request could not be found. Open the Leave tab again.');
+  if (current.rows[0].user_id === userId) throw new CodedError(403, 'HN_LEAVE_OWN', 'You cannot decide your own leave request. Another admin or director of the network decides it.');
+  if (current.rows[0].status !== 'pending') throw new CodedError(409, 'HN_LEAVE_DECIDED', 'This leave request has already been decided.');
 
   const result = await HospitalNetworkService.updateLeaveRequestStatus(networkId, requestId, status, userId, rejectionReason);
   res.json({ success: true, data: result });
@@ -180,10 +189,10 @@ router.post('/animals/bulk-import', authMiddleware, roleMiddleware(['admin', 'fa
   const authReq = req as AuthRequest;
   const { animals, enterpriseId } = req.body;
   if (!Array.isArray(animals) || animals.length === 0) {
-    return res.status(400).json({ success: false, error: 'animals array is required' });
+    return res.status(400).json({ success: false, message: 'The import has no animals in it. Add at least one row and try again.', error: { message: 'The import has no animals in it. Add at least one row and try again.', code: 'HN_IMPORT_EMPTY' } });
   }
   if (animals.length > 500) {
-    return res.status(400).json({ success: false, error: 'Maximum 500 animals per import' });
+    return res.status(400).json({ success: false, message: 'One import can hold up to 500 animals. Split the file and import it in parts.', error: { message: 'One import can hold up to 500 animals. Split the file and import it in parts.', code: 'HN_IMPORT_TOO_MANY' } });
   }
   // Importing into a farm needs access to that farm (admins excepted), like every other write.
   // A farm viewer only looks: adding animals needs a role that records (the refusal says which role they have).
@@ -244,7 +253,7 @@ router.post('/disputes', authMiddleware, asyncHandler(async (req: Request, res: 
   const authReq = req as AuthRequest;
   const { bookingId, consultationId, subject, description, disputeType } = req.body;
   if (!subject || !description || !disputeType) {
-    return res.status(400).json({ success: false, error: 'subject, description, and disputeType are required' });
+    return res.status(400).json({ success: false, message: 'Fill in the subject, the description and the kind of problem.', error: { message: 'Fill in the subject, the description and the kind of problem.', code: 'HN_DISPUTE_FIELDS' } });
   }
   const { v4: uuidv4 } = require('uuid');
   const id = uuidv4();
@@ -280,7 +289,7 @@ router.put('/disputes/:id/resolve', authMiddleware, roleMiddleware(['admin']), a
   const authReq = req as AuthRequest;
   const { resolution, status } = req.body;
   if (!resolution) {
-    return res.status(400).json({ success: false, error: 'resolution is required' });
+    return res.status(400).json({ success: false, message: 'Write how the problem was resolved before closing it.', error: { message: 'Write how the problem was resolved before closing it.', code: 'HN_RESOLUTION_REQUIRED' } });
   }
   const validStatus = ['resolved', 'dismissed', 'escalated'];
   const newStatus = validStatus.includes(status) ? status : 'resolved';

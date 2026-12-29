@@ -29,7 +29,7 @@ const ComplianceExportModal: React.FC<ComplianceExportModalProps> = ({
       <div className="hn-modal si-197ba518" onClick={e => e.stopPropagation()}>
         <div className="hn-modal-header">
           <h2>📋 {t('complianceExport.exportDateRange')}</h2>
-          <button type="button" className="hn-modal-close" onClick={onClose}>✕</button>
+          <button type="button" className="hn-modal-close" onClick={onClose} aria-label={t('common.close')}>✕</button>
         </div>
         <div className="hn-modal-body">
           {complianceError && <div className="module-alert error">{complianceError}</div>}

@@ -15,7 +15,7 @@ const DeleteBranchConfirmModal: React.FC<DeleteBranchConfirmModalProps> = ({ del
       <div className="hn-modal hn-modal-sm si-0a161398" onClick={e => e.stopPropagation()}>
         <div className="hn-modal-header">
           <h3>🗑️ {t('hospitalNetworks.mf.removeBranch')}</h3>
-          <button type="button" className="hn-modal-close" onClick={onClose}>✕</button>
+          <button type="button" className="hn-modal-close" onClick={onClose} aria-label={t('common.close')}>✕</button>
         </div>
         <div className="hn-modal-body">
           <p>{t('hospitalNetworks.mf.removeAsk', { name: deletingBranch.name })}</p>

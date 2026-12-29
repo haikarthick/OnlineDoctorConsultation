@@ -1,4 +1,4 @@
-import { withLetterhead } from '../utils/letterhead'
+import { withLetterhead, templateFromSettings } from '../utils/letterhead'
 import { viewOnlyLock } from '../hooks/useViewOnly'
 import React, { useState, useEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -129,16 +129,7 @@ const VetCertificates: React.FC<VetCertificatesProps> = ({ onNavigate }) => {
       ])
       const fullCert = certRes.data?.certificate || certRes.data
 
-      const tpl: CertificateTemplate = {
-        clinicName: tplMap.clinicName || 'waytovet Platform',
-        clinicAddress: tplMap.clinicAddress || '',
-        clinicPhone: tplMap.clinicPhone || '',
-        clinicEmail: tplMap.clinicEmail || '',
-        clinicWebsite: tplMap.clinicWebsite || '',
-        registrationNumber: tplMap.registrationNumber || '',
-        clinicLogo: tplMap.clinicLogo || '',
-        footerText: tplMap.footerText || '',
-      }
+      const tpl: CertificateTemplate = templateFromSettings(tplMap)
       setPrintTemplate(withLetterhead(tpl, fullCert?.letterhead))
       setPrintData(fullCert)
     } catch {

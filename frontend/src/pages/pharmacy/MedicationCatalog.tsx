@@ -298,12 +298,12 @@ export default function MedicationCatalog({ networkId }: Props) {
               <div className="pharm-form-row">
                 <FormField form={checks} name="name" groupClass="pharm-form-group" label={t('pharmacy.catalog.nameLabel')} required>
                   {p => <input {...p} value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
-                    placeholder="e.g. Amoxicillin" />}
+                    placeholder={t('pharmacy.ui.eg', { x: 'Amoxicillin' })} />}
                 </FormField>
                 <div className="pharm-form-group">
                   <label>{t('pharmacy.catalog.genericName')}</label>
                   <input value={form.generic_name} onChange={e => setForm(f => ({ ...f, generic_name: e.target.value }))}
-                    placeholder="e.g. Amoxicillin trihydrate" />
+                    placeholder={t('pharmacy.ui.eg', { x: 'Amoxicillin trihydrate' })} />
                 </div>
               </div>
               <div className="pharm-form-row">
@@ -316,22 +316,22 @@ export default function MedicationCatalog({ networkId }: Props) {
                 <div className="pharm-form-group">
                   <label>{t('pharmacy.catalog.strength')}</label>
                   <input value={form.strength} onChange={e => setForm(f => ({ ...f, strength: e.target.value }))}
-                    placeholder="e.g. 250mg, 5mg/ml" />
+                    placeholder={t('pharmacy.ui.eg', { x: '250mg, 5mg/ml' })} />
                 </div>
               </div>
               <div className="pharm-form-row">
                 <div className="pharm-form-group">
                   <label>{t('pharmacy.catalog.unit')}</label>
                   <select value={form.unit} onChange={e => setForm(f => ({ ...f, unit: e.target.value }))}>
-                    <option value="unit">Unit</option>
-                    <option value="tablet">Tablet</option>
-                    <option value="capsule">Capsule</option>
+                    <option value="unit">{t('pharmacy.ui.unit.unit')}</option>
+                    <option value="tablet">{t('pharmacy.ui.unit.tablet')}</option>
+                    <option value="capsule">{t('pharmacy.ui.unit.capsule')}</option>
                     <option value="ml">ml</option>
                     <option value="g">g</option>
-                    <option value="vial">Vial</option>
-                    <option value="tube">Tube</option>
-                    <option value="bottle">Bottle</option>
-                    <option value="sachet">Sachet</option>
+                    <option value="vial">{t('pharmacy.ui.unit.vial')}</option>
+                    <option value="tube">{t('pharmacy.ui.unit.tube')}</option>
+                    <option value="bottle">{t('pharmacy.ui.unit.bottle')}</option>
+                    <option value="sachet">{t('pharmacy.ui.unit.sachet')}</option>
                   </select>
                 </div>
                 <div className="pharm-form-group">
@@ -383,7 +383,7 @@ export default function MedicationCatalog({ networkId }: Props) {
                 <div className="pharm-form-group">
                   <label>{t('pharmacy.catalog.registrationNumber')}</label>
                   <input value={form.registration_number} onChange={e => setForm(f => ({ ...f, registration_number: e.target.value }))}
-                    placeholder="Reg / Lic number" />
+                    placeholder={t('pharmacy.ui.regNo')} />
                 </div>
               </div>
 

@@ -232,7 +232,7 @@ export default function ReordersManagement({ pharmacyId }: Props) {
               <label>{t('pharmacy.reorders.trackingNumber')}</label>
               <input value={editingTracking.tracking}
                 onChange={e => setEditingTracking(et => et ? { ...et, tracking: e.target.value } : et)}
-                placeholder="e.g. INDP12345678" />
+                placeholder={t('pharmacy.ui.eg', { x: 'INDP12345678' })} />
             </div>
             <div className="pharm-form-group">
               <label>{t('pharmacy.reorders.expectedDelivery')}</label>

@@ -79,7 +79,7 @@ export default function ReorderRequestModal({ pharmacyId, networkId, item, onClo
       <div className="pharm-modal" onClick={e => e.stopPropagation()}>
         <div className="pharm-modal-header">
           <h2>🔄 {t('pharmacy.reorder.title')}</h2>
-          <button className="pharm-modal-close" onClick={onClose}>✕</button>
+          <button type="button" className="pharm-modal-close" onClick={onClose} aria-label={t('common.close')}>✕</button>
         </div>
 
         <div className="si-b5128f08">

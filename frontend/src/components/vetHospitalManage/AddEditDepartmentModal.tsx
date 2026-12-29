@@ -26,7 +26,7 @@ const AddEditDepartmentModal: React.FC<Props> = ({ t, show, editDept, deptForm, 
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal-content si-197ba518" onClick={e => e.stopPropagation()}>
-        <button className="modal-close" onClick={onClose}>✕</button>
+        <button type="button" className="modal-close" onClick={onClose} aria-label={t('common.close')}>✕</button>
         <h2>{editDept ? t('vetHospitalManage.modal.editDept') : t('vetHospitalManage.modal.addDept')}</h2>
         <form onSubmit={submit} noValidate className="vh-form">
           <RequiredLegend />
@@ -37,21 +37,21 @@ const AddEditDepartmentModal: React.FC<Props> = ({ t, show, editDept, deptForm, 
             </FormField>
             <div className="form-group">
               <label>{t('vetHospitalManage.modal.code')}</label>
-              <input value={deptForm.code} onChange={e => setDeptForm(f => ({ ...f, code: e.target.value }))} placeholder="e.g. CARDIO" />
+              <input value={deptForm.code} onChange={e => setDeptForm(f => ({ ...f, code: e.target.value }))} placeholder={t('vetHospitalManage.modal.codeHint')} />
             </div>
           </div>
           <div className="form-group">
-            <label>Description</label>
+            <label>{t('vetHospitalManage.modal.description')}</label>
             <textarea rows={2} value={deptForm.description} onChange={e => setDeptForm(f => ({ ...f, description: e.target.value }))} />
           </div>
           <div className="form-group">
             <label>{t('vetHospitalManage.modal.specializations')}</label>
-            <input value={deptForm.specializations} onChange={e => setDeptForm(f => ({ ...f, specializations: e.target.value }))} placeholder="Cardiology, Neurology" />
+            <input value={deptForm.specializations} onChange={e => setDeptForm(f => ({ ...f, specializations: e.target.value }))} placeholder={t('vetHospitalManage.modal.specialHint')} />
           </div>
           <div className="form-row">
             <div className="form-group">
               <label>{t('vetHospitalManage.modal.floorLocation')}</label>
-              <input value={deptForm.floorNumber} onChange={e => setDeptForm(f => ({ ...f, floorNumber: e.target.value }))} placeholder="Floor 2, Block A" />
+              <input value={deptForm.floorNumber} onChange={e => setDeptForm(f => ({ ...f, floorNumber: e.target.value }))} placeholder={t('vetHospitalManage.modal.floorHint')} />
             </div>
             <div className="form-group">
               <label>{t('vetHospitalManage.modal.headDoctor')}</label>

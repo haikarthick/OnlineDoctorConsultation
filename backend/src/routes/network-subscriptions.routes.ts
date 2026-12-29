@@ -28,11 +28,11 @@ router.put('/admin/network-subscription-plans/:id', authMiddleware, roleMiddlewa
   const db = (await import('../utils/database')).default;
   const allowedFields = ['name','description','max_seats','max_hospitals','price_monthly','price_annually','currency','features','is_published','sort_order','is_active','whatsapp_monthly','trial_days'];
   const fields = Object.fromEntries(Object.entries(req.body).filter(([k]) => allowedFields.includes(k)));
-  if (Object.keys(fields).length === 0) return res.status(400).json({ success: false, message: 'No valid fields to update' });
+  if (Object.keys(fields).length === 0) return res.status(400).json({ success: false, message: 'Change at least one detail of the plan before saving.', error: { message: 'Change at least one detail of the plan before saving.', code: 'HN_PLAN_NOTHING' } });
   const setClauses = Object.keys(fields).map((k, i) => `"${k}" = $${i + 2}`).join(', ');
   const values = Object.values(fields);
   const result = await db.query(`UPDATE network_subscription_plans SET ${setClauses}, updated_at = NOW() WHERE id = $1 RETURNING *`, [req.params.id, ...values]);
-  if (result.rows.length === 0) return res.status(404).json({ success: false, message: 'Plan not found' });
+  if (result.rows.length === 0) return res.status(404).json({ success: false, message: 'That plan could not be found. Refresh the list of plans.', error: { message: 'That plan could not be found. Refresh the list of plans.', code: 'HN_PLAN_MISSING' } });
   res.json({ success: true, data: result.rows[0] });
 }));
 

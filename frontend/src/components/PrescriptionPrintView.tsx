@@ -4,6 +4,7 @@ import { useSettings } from '../context/SettingsContext'
 import { useMasterData } from '../context/MasterDataContext'
 import './PrescriptionPrintView.css'
 import { RxLineWithdrawal, type RxLineWithdrawalData } from './prescription/RxLineWithdrawal'
+import { templateFromSettings } from '../utils/letterhead'
 
 // ─── Types ────────────────────────────────────────────────────
 export interface PrescriptionMedication {
@@ -69,17 +70,8 @@ interface Props {
   onClose: () => void
 }
 
-const DEFAULT_TEMPLATE: PrescriptionTemplate = {
-  clinicName: 'waytovet Platform',
-  clinicTagline: 'Compassionate Care for Your Animals',
-  clinicAddress: '123 Veterinary Avenue, Chennai, Tamil Nadu 600001, India',
-  clinicPhone: '+91 44 1234 5678',
-  clinicEmail: 'care@waytovet.com',
-  clinicWebsite: 'www.waytovet.com',
-  registrationNumber: 'VET-REG-2024-001',
-  clinicLogo: '',
-  footerText: 'This prescription is digitally generated and valid until the date specified. Contact the prescribing veterinarian for queries.',
-}
+// S15: nothing made up - every line comes from the Admin template (templateFromSettings) or the clinic's letterhead
+const DEFAULT_TEMPLATE: PrescriptionTemplate = templateFromSettings(null)
 
 // ── Helper: pad prescription ID for display ──
 function shortId(id: string): string {

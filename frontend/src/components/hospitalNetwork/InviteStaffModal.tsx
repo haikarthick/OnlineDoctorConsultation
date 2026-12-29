@@ -36,7 +36,7 @@ const InviteStaffModal: React.FC<InviteStaffModalProps> = ({
       <div className="hn-modal" onClick={e => e.stopPropagation()}>
         <div className="hn-modal-header">
           <h2>✉️ {t('hospitalNetworks.detail.inviteStaff')}</h2>
-          <button type="button" className="hn-modal-close" onClick={onClose}>✕</button>
+          <button type="button" className="hn-modal-close" onClick={onClose} aria-label={t('common.close')}>✕</button>
         </div>
         {inviteStaffSuccess ? (
           <div className="si-41acd90c">

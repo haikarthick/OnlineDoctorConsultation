@@ -261,7 +261,7 @@ export default function DispensingModal({ prescription, pharmacyId, onClose, onD
       <div className="pharm-modal si-b86380be" onClick={e => e.stopPropagation()}>
         <div className="pharm-modal-header">
           <h2>💊 {t('pharmacy.dispense.title')}</h2>
-          <button type="button" className="pharm-modal-close" onClick={onClose}>✕</button>
+          <button type="button" className="pharm-modal-close" onClick={onClose} aria-label={t('common.close')}>✕</button>
         </div>
 
         {/* Patient summary */}

@@ -47,7 +47,7 @@ const AddEditDoctorModal: React.FC<Props> = ({ roles,
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal-content si-197ba518" onClick={e => e.stopPropagation()}>
-        <button className="modal-close" onClick={onClose}>✕</button>
+        <button type="button" className="modal-close" onClick={onClose} aria-label={t('common.close')}>✕</button>
         <h2>{editDoctor ? t('vetHospitalManage.modal.editDoctor') : t('vetHospitalManage.modal.addDoctor')}</h2>
         <form onSubmit={submit} noValidate className="vh-form">
           <RequiredLegend />
@@ -68,7 +68,7 @@ const AddEditDoctorModal: React.FC<Props> = ({ roles,
                   <input
                     value={vetSearch}
                     onChange={e => setVetSearch(e.target.value)}
-                    placeholder="Search by name, email, or specialization..."
+                    placeholder={t('vetHospitalManage.modal.vetSearchHint')}
                     autoComplete="off"
                     className="si-3c64c436"
                   />
@@ -81,7 +81,7 @@ const AddEditDoctorModal: React.FC<Props> = ({ roles,
                     </div>
                   )}
                   <div className="si-d252a329">
-                    {vetSearchLoading && <div className="si-61ce8c47">Loading veterinarians…</div>}
+                    {vetSearchLoading && <div className="si-61ce8c47">{t('vetHospitalManage.modal.vetSearchLoading')}</div>}
                     {!vetSearchLoading && filteredVets.length === 0 && (
                       <div className="si-61ce8c47">
                         {allVets.length === 0 ? 'No veterinarians registered in the system' : 'No matching veterinarians'}
@@ -140,7 +140,7 @@ const AddEditDoctorModal: React.FC<Props> = ({ roles,
           <div className="form-row">
             <div className="form-group">
               <label>{t('vetHospitalManage.modal.titleDesignation')}</label>
-              <input value={doctorForm.title} onChange={e => setDoctorForm(f => ({ ...f, title: e.target.value }))} placeholder="Dr., Prof., etc." />
+              <input value={doctorForm.title} onChange={e => setDoctorForm(f => ({ ...f, title: e.target.value }))} placeholder={t('vetHospitalManage.modal.titleHint')} />
             </div>
             <div className="form-group">
               <label>{t('vetHospitalManage.invite.department')}</label>

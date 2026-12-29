@@ -23,7 +23,7 @@ const OnboardingChecklistModal: React.FC<OnboardingChecklistModalProps> = ({ onb
       <div className="hn-modal si-63396e81" onClick={e => e.stopPropagation()}>
         <div className="hn-modal-header">
           <h3>🚀 {t('hospitalNetworks.onboarding.title')}</h3>
-          <button type="button" className="hn-modal-close" onClick={onClose}>✕</button>
+          <button type="button" className="hn-modal-close" onClick={onClose} aria-label={t('common.close')}>✕</button>
         </div>
         <div className="hn-modal-body">
           <p className="si-57baef54">{t('hospitalNetworks.onboarding.subtitle')}</p>

@@ -227,7 +227,7 @@ const NetworkRoleMatrix: React.FC<NetworkRoleMatrixProps> = ({ networkId, networ
   };
 
   const handleDeleteRole = async (roleKey: string, displayName: string) => {
-    if (!window.confirm(`Deactivate custom role "${displayName}"? Members with this role will lose access.`)) return;
+    if (!window.confirm(t('networkRoleMatrix.ui.deactivateConfirm', { name: displayName }))) return;
     try {
       setError('');
       await apiService.deleteNetworkCustomRole(networkId, roleKey);
@@ -259,7 +259,7 @@ const NetworkRoleMatrix: React.FC<NetworkRoleMatrixProps> = ({ networkId, networ
     // Admin mode: show toggle
     if (isPlatformOnly) {
       return (
-        <td key={role} className="nrm-cell nrm-cell-platform" title="Platform Admin Only - not configurable">
+        <td key={role} className="nrm-cell nrm-cell-platform" title={t('networkRoleMatrix.ui.platformOnly')}>
           🔐
         </td>
       );
@@ -284,7 +284,7 @@ const NetworkRoleMatrix: React.FC<NetworkRoleMatrixProps> = ({ networkId, networ
       <div className="nrm-header">
         <div>
           <h2 className="nrm-title">🔑 {t('networkRoleMatrix.title')}</h2>
-          {networkName && <p className="nrm-network-name">Network: <strong>{networkName}</strong></p>}
+          {networkName && <p className="nrm-network-name">{t('networkRoleMatrix.ui.network')}: <strong>{networkName}</strong></p>}
           <p className="nrm-subtitle">
             {adminMode
               ? 'Click any cell to toggle access. Changes take effect immediately and apply only to this network.'
@@ -416,42 +416,42 @@ const NetworkRoleMatrix: React.FC<NetworkRoleMatrixProps> = ({ networkId, networ
               <div className="module-form-row si-bab8e8bc">
                 <FormField form={roleForm} name="roleKey" groupClass="module-form-group" labelClassName="module-label" label={<>{roleKeyLabel} <span className="si-beb3548b">(slug, e.g. receptionist)</span></>} required>
                   {p => (
-                    <input {...p} className="module-input" placeholder="e.g. receptionist" value={newRole.roleKey}
+                    <input {...p} className="module-input" placeholder={t('networkRoleMatrix.ui.keyHint')} value={newRole.roleKey}
                       onChange={e => setNewRole(q => ({ ...q, roleKey: e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '_') }))} />
                   )}
                 </FormField>
                 <FormField form={roleForm} name="displayName" groupClass="module-form-group" labelClassName="module-label" label={roleNameLabel} required>
                   {p => (
-                    <input {...p} className="module-input" placeholder="e.g. Front Desk Receptionist" value={newRole.displayName}
+                    <input {...p} className="module-input" placeholder={t('networkRoleMatrix.ui.nameHint')} value={newRole.displayName}
                       onChange={e => setNewRole(q => ({ ...q, displayName: e.target.value }))} />
                   )}
                 </FormField>
               </div>
               <div className="module-form-row si-bab8e8bc">
                 <div className="module-form-group">
-                  <label className="module-label">{t('networkRoleMatrix.baseTemplate')} * <span className="si-beb3548b">(inherits default permissions from)</span></label>
+                  <label className="module-label">{t('networkRoleMatrix.baseTemplate')} * <span className="si-beb3548b">({t('networkRoleMatrix.ui.inherits')})</span></label>
                   <select className="module-input" value={newRole.baseTemplate}
                     onChange={e => setNewRole(p => ({ ...p, baseTemplate: e.target.value }))}>
-                    <option value="hospital_staff">Hospital Staff</option>
-                    <option value="auditor">Auditor</option>
-                    <option value="compliance_officer">Compliance Officer</option>
-                    <option value="hospital_director">Hospital Director</option>
-                    <option value="corporate_admin">Corporate Admin</option>
+                    <option value="hospital_staff">{t('networkRoleMatrix.roles.hospital_staff')}</option>
+                    <option value="auditor">{t('networkRoleMatrix.roles.auditor')}</option>
+                    <option value="compliance_officer">{t('networkRoleMatrix.roles.compliance_officer')}</option>
+                    <option value="hospital_director">{t('networkRoleMatrix.roles.hospital_director')}</option>
+                    <option value="corporate_admin">{t('networkRoleMatrix.roles.corporate_admin')}</option>
                   </select>
                 </div>
                 <div className="module-form-group">
-                  <label className="module-label">Icon (emoji)</label>
+                  <label className="module-label">{t('networkRoleMatrix.ui.icon')}</label>
                   <input className="module-input si-a30c62ec" maxLength={2} placeholder="👤" value={newRole.icon}
                     onChange={e => setNewRole(p => ({ ...p, icon: e.target.value }))} />
                 </div>
               </div>
               <div className="module-form-group si-bab8e8bc">
-                <label className="module-label">Description (optional)</label>
-                <input className="module-input" placeholder="Brief description of this role's responsibilities" value={newRole.description}
+                <label className="module-label">{t('networkRoleMatrix.ui.descOptional')}</label>
+                <input className="module-input" placeholder={t('networkRoleMatrix.ui.descHint')} value={newRole.description}
                   onChange={e => setNewRole(p => ({ ...p, description: e.target.value }))} />
               </div>
               <div className="si-6e89f197">
-                <button className="module-btn si-e9ff9765" onClick={() => setShowCreateRole(false)}>Cancel</button>
+                <button className="module-btn si-e9ff9765" onClick={() => setShowCreateRole(false)}>{t('common.cancel')}</button>
                 <button className="module-btn primary" onClick={handleCreateRole} disabled={creatingRole} {...viewOnlyLock()}>
                   {creatingRole ? '⏳ Creating...' : '✓ Create Role'}
                 </button>
@@ -473,29 +473,29 @@ const NetworkRoleMatrix: React.FC<NetworkRoleMatrixProps> = ({ networkId, networ
                   {editingRole === role.roleKey ? (
                     <div>
                       <div className="module-form-group si-dab75309">
-                        <label className="module-label si-bd374474">Display Name</label>
+                        <label className="module-label si-bd374474">{t('networkRoleMatrix.ui.displayName')}</label>
                         <input className="module-input" value={editRoleData.displayName}
                           onChange={e => setEditRoleData(p => ({ ...p, displayName: e.target.value }))} />
                       </div>
                       <div className="module-form-group si-dab75309">
-                        <label className="module-label si-bd374474">Base Template</label>
+                        <label className="module-label si-bd374474">{t('networkRoleMatrix.baseTemplate')}</label>
                         <select className="module-input" value={editRoleData.baseTemplate}
                           onChange={e => setEditRoleData(p => ({ ...p, baseTemplate: e.target.value }))}>
-                          <option value="hospital_staff">Hospital Staff</option>
-                          <option value="auditor">Auditor</option>
-                          <option value="compliance_officer">Compliance Officer</option>
-                          <option value="hospital_director">Hospital Director</option>
-                          <option value="corporate_admin">Corporate Admin</option>
+                          <option value="hospital_staff">{t('networkRoleMatrix.roles.hospital_staff')}</option>
+                          <option value="auditor">{t('networkRoleMatrix.roles.auditor')}</option>
+                          <option value="compliance_officer">{t('networkRoleMatrix.roles.compliance_officer')}</option>
+                          <option value="hospital_director">{t('networkRoleMatrix.roles.hospital_director')}</option>
+                          <option value="corporate_admin">{t('networkRoleMatrix.roles.corporate_admin')}</option>
                         </select>
                       </div>
                       <div className="module-form-group si-dab75309">
-                        <label className="module-label si-bd374474">Description</label>
+                        <label className="module-label si-bd374474">{t('networkRoleMatrix.ui.description')}</label>
                         <input className="module-input" value={editRoleData.description}
                           onChange={e => setEditRoleData(p => ({ ...p, description: e.target.value }))} />
                       </div>
                       <div className="si-f0412db6">
-                        <button onClick={() => setEditingRole(null)} className="si-d2765f70">Cancel</button>
-                        <button onClick={() => handleUpdateRole(role.roleKey)} className="si-289b3577" {...viewOnlyLock()}>Save</button>
+                        <button type="button" onClick={() => setEditingRole(null)} className="si-d2765f70">{t('common.cancel')}</button>
+                        <button onClick={() => handleUpdateRole(role.roleKey)} type="button" className="si-289b3577" {...viewOnlyLock()}>{t('common.save')}</button>
                       </div>
                     </div>
                   ) : (

@@ -46,7 +46,7 @@ const BrandingSettingsPanel: React.FC<BrandingSettingsPanelProps> = ({
             <label className="module-label">{t('networkSettings.logoUpload')}</label>
             {brandingForm.logoUrl && (
               <div className="si-dab75309">
-                <img src={brandingForm.logoUrl} alt="Network Logo" className="si-62661c53" />
+                <img src={brandingForm.logoUrl} alt={t('networkSettings.logoAlt')} className="si-62661c53" />
               </div>
             )}
             <input type="file" accept="image/*" className="module-input"

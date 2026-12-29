@@ -21,7 +21,7 @@ const DocumentReviewModal: React.FC<Props> = ({ t, reviewForm, setReviewForm, mo
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal-content si-3196bd33" onClick={e => e.stopPropagation()}>
-        <button className="modal-close" onClick={onClose}>✕</button>
+        <button type="button" className="modal-close" onClick={onClose} aria-label={t('common.close')}>✕</button>
         <h2 className="si-33c1a83e">
           {reviewForm.status === 'approved' ? '✓ Approve Document' : '✗ Reject Document'}
         </h2>

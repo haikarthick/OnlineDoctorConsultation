@@ -60,7 +60,8 @@ class StaffWorkflowService {
       params.push(`%${query.trim()}%`);
       const p = params.length;
       whereClause += ` AND (
-        u.first_name ILIKE $${p} OR u.last_name ILIKE $${p} OR u.email ILIKE $${p}
+        -- never the email (S14): a search must not tell anyone whether an address has an account
+        u.first_name ILIKE $${p} OR u.last_name ILIKE $${p} OR (u.first_name || ' ' || u.last_name) ILIKE $${p}
         OR vet_clinic_name(vp.user_id, vp.clinic_name) ILIKE $${p} OR vp.license_number ILIKE $${p}
         OR EXISTS (SELECT 1 FROM unnest(COALESCE(vp.specializations, '{}')) s WHERE s ILIKE $${p})
       )`;

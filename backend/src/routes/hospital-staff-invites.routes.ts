@@ -112,7 +112,7 @@ router.post('/hospital-networks/:id/staff-invites', authMiddleware, roleMiddlewa
   // Verify caller has appropriate network role for the (admin-configurable) inviteStaff action
   const access = await resolveNetworkAccess(req.params.id, authReq.userId, authReq.userRole, 'inviteStaff');
   if (!access.allowed) {
-    if (access.reason === 'not_member') return res.status(404).json({ success: false, error: 'Network not found' });
+    if (access.reason === 'not_member') return res.status(404).json({ success: false, message: 'That hospital network was not found. Choose a network from your list.', error: { message: 'That hospital network was not found. Choose a network from your list.', code: 'HSP_NETWORK_NOT_FOUND' } });
     return res.status(403).json({ success: false, message: 'Only corporate admins and hospital directors can send staff invites', error: { message: 'Only corporate admins and hospital directors can send staff invites', code: 'NET_INVITES_ADMIN' } });
   }
 
@@ -125,7 +125,7 @@ router.post('/hospital-networks/:id/staff-invites', authMiddleware, roleMiddlewa
 
   const { inviteeEmail, inviteeName = '', staffPosition, hospitalId, expiresInHours = 72 } = req.body;
   if (!inviteeEmail || !staffPosition) {
-    return res.status(400).json({ success: false, error: 'inviteeEmail and staffPosition are required' });
+    return res.status(400).json({ success: false, message: 'Enter the person\'s email address and choose their position.', error: { message: 'Enter the person\'s email address and choose their position.', code: 'HN_INVITE_FIELDS' } });
   }
 
   const builtInPositions = ['nurse','technician','receptionist','lab_tech','radiologist','anesthesiologist','pharmacist','intern','admin_staff'];
@@ -136,7 +136,7 @@ router.post('/hospital-networks/:id/staff-invites', authMiddleware, roleMiddlewa
       [req.params.id, staffPosition]
     );
     if (customRoleRes.rows.length === 0) {
-      return res.status(400).json({ success: false, error: `staffPosition must be one of: ${builtInPositions.join(', ')}, or a custom role defined for this network` });
+      return res.status(400).json({ success: false, message: 'Choose the person\'s position from the list.', error: { message: 'Choose the person\'s position from the list.', code: 'HN_INVITE_POSITION' } });
     }
   }
 
@@ -149,7 +149,7 @@ router.post('/hospital-networks/:id/staff-invites', authMiddleware, roleMiddlewa
     [inviteeEmail, req.params.id]
   );
   if (existingUser.rows.length > 0) {
-    return res.status(409).json({ success: false, error: 'This user is already a member of this network' });
+    return res.status(409).json({ success: false, message: 'This person is already a member of this network, so no invitation is needed.', error: { message: 'This person is already a member of this network, so no invitation is needed.', code: 'HN_INVITE_MEMBER' } });
   }
 
   if (hospitalId) await assertNetworkHospital(req.params.id, hospitalId);
@@ -160,7 +160,7 @@ router.post('/hospital-networks/:id/staff-invites', authMiddleware, roleMiddlewa
     [inviteeEmail, req.params.id]
   );
   if (existingInvite.rows.length > 0) {
-    return res.status(409).json({ success: false, error: 'A pending invite already exists for this email address' });
+    return res.status(409).json({ success: false, message: 'An invitation to this email address is already waiting. Resend or cancel it in the invitations list.', error: { message: 'An invitation to this email address is already waiting. Resend or cancel it in the invitations list.', code: 'HN_INVITE_PENDING' } });
   }
 
   const crypto = await import('crypto');
@@ -219,7 +219,7 @@ router.get('/hospital-networks/:id/staff-invites', authMiddleware, roleMiddlewar
   // Secondary check: verify caller has appropriate network role for the (admin-configurable) inviteStaff action
   const access = await resolveNetworkAccess(req.params.id, authReq.userId, authReq.userRole, 'inviteStaff');
   if (!access.allowed) {
-    if (access.reason === 'not_member') return res.status(404).json({ success: false, message: 'Network not found' });
+    if (access.reason === 'not_member') return res.status(404).json({ success: false, message: 'That hospital network was not found. Choose a network from your list.', error: { message: 'That hospital network was not found. Choose a network from your list.', code: 'HSP_NETWORK_NOT_FOUND' } });
     return res.status(403).json({ success: false, message: 'Only corporate admins and hospital directors can view invites', error: { message: 'Only corporate admins and hospital directors can view invites', code: 'NET_INVITES_ADMIN' } });
   }
   const result = await db.query(
@@ -242,7 +242,7 @@ router.delete('/hospital-networks/:id/staff-invites/:inviteId', authMiddleware, 
   // Secondary check: verify caller has appropriate network role for the (admin-configurable) inviteStaff action
   const access = await resolveNetworkAccess(req.params.id, authReq.userId, authReq.userRole, 'inviteStaff');
   if (!access.allowed) {
-    if (access.reason === 'not_member') return res.status(404).json({ success: false, message: 'Network not found' });
+    if (access.reason === 'not_member') return res.status(404).json({ success: false, message: 'That hospital network was not found. Choose a network from your list.', error: { message: 'That hospital network was not found. Choose a network from your list.', code: 'HSP_NETWORK_NOT_FOUND' } });
     return res.status(403).json({ success: false, message: 'Only corporate admins and hospital directors can manage invites', error: { message: 'Only corporate admins and hospital directors can manage invites', code: 'NET_INVITES_ADMIN' } });
   }
   await db.query(`UPDATE hospital_staff_invites SET status='revoked', updated_at=NOW() WHERE id=$1 AND network_id=$2 AND status='pending'`, [req.params.inviteId, req.params.id]);
@@ -259,8 +259,8 @@ router.get('/hospital-networks/:id/audit-logs/export', authMiddleware, asyncHand
   // and should not be able to pull the raw clinical-access audit log via this endpoint.
   const access = await resolveNetworkAccess(networkId, userId, userRole, 'viewAuditLogs');
   if (!access.allowed) {
-    if (access.reason === 'not_member') return res.status(404).json({ success: false, error: 'Network not found' });
-    return res.status(403).json({ success: false, error: 'Insufficient role to view audit logs' });
+    if (access.reason === 'not_member') return res.status(404).json({ success: false, message: 'That hospital network was not found. Choose a network from your list.', error: { message: 'That hospital network was not found. Choose a network from your list.', code: 'HSP_NETWORK_NOT_FOUND' } });
+    return res.status(403).json({ success: false, message: 'Your role in this network cannot see the activity log. Ask the network admin if you need it.', error: { message: 'Your role in this network cannot see the activity log. Ask the network admin if you need it.', code: 'HN_AUDIT_ROLE' } });
   }
 
   const result = await database.query(
