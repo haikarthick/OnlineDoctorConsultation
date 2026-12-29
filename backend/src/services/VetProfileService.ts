@@ -46,7 +46,8 @@ export interface VetProfileCreateDTO {
 }
 
 /** Never shown to anyone but the vet and an admin. */
-const PRIVATE_PROFILE_FIELDS = ['payoutAccountName', 'payoutAccountNumber', 'payoutIfsc', 'payoutUpi', 'gstin'];
+// a vet's own contact details are theirs: families reach a vet through bookings and chat, never by harvesting emails or numbers
+const PRIVATE_PROFILE_FIELDS = ['payoutAccountName', 'payoutAccountNumber', 'payoutIfsc', 'payoutUpi', 'gstin', 'email', 'phone'];
 
 export class VetProfileService {
   publicView(profile: VetProfile): VetProfile {
@@ -121,7 +122,7 @@ export class VetProfileService {
                vp.languages, vp.rating, vp.total_reviews as "totalReviews",
                vp.total_consultations as "totalConsultations",
                COALESCE(vp.certificate_types, '{}') as "certificateTypes",
-               u.first_name as "firstName", u.last_name as "lastName", u.email,
+               u.first_name as "firstName", u.last_name as "lastName",
                vp.created_at as "createdAt", vp.updated_at as "updatedAt"
         FROM vet_profiles vp JOIN users u ON u.id = vp.user_id
         WHERE u.is_active = true AND u.role = 'veterinarian'

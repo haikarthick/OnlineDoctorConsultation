@@ -12,7 +12,8 @@
 -- ============================================================
 
 -- ── Platform Admin User ────────────────────────────────────────
--- Password: Admin@123  (bcrypt hash - must be changed in production)
+-- Starter password Admin@123 (bcrypt hash). A live site (production without SEED_ON_STARTUP) refuses it at sign-in:
+-- run `npm --prefix backend run admin:password` right after this file (docker/seeds/README.md).
 INSERT INTO users (id, email, first_name, last_name, role, phone, password_hash, is_active)
 VALUES (
   'a0000000-0000-0000-0000-000000000001',

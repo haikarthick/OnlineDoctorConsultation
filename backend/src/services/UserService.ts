@@ -9,6 +9,12 @@ import SecurityUtils from '../utils/security';
 import { DatabaseError, ConflictError, AppError, ValidationError } from '../utils/errors';
 import logger from '../utils/logger';
 
+// A number typed on the profile is not proof of holding it: a changed number loses its "verified" mark (farm invitations
+// sent to a number are matched only to a verified one, FarmInvitationService).
+function oldE164Changed(data: any, oldE164: string | null): boolean {
+  return data.phone !== undefined && (data.phoneE164 ?? null) !== oldE164;
+}
+
 export class UserService {
   async createUser(userData: UserCreateDTO & {
     licenseNumber?: string;
@@ -162,7 +168,7 @@ export class UserService {
 
       const values = Object.values(dataToUpdate);
       const query = `
-        UPDATE users SET ${fields.join(', ')}, updated_at = NOW()
+        UPDATE users SET ${fields.join(', ')}, updated_at = NOW()${oldE164Changed(dataToUpdate, oldE164) ? ', phone_verified_at = NULL' : ''}
         WHERE id = $1
         RETURNING id, email, first_name as "firstName", last_name as "lastName", role, phone, 
                   is_active as "isActive", created_at as "createdAt", updated_at as "updatedAt"

@@ -31,6 +31,13 @@ const ACCOUNT_STATUS_CODES: Record<string, string> = {
   pending_approval: 'AU_SIGNIN_PENDING', frozen: 'AU_SIGNIN_FROZEN', suspended: 'AU_SIGNIN_SUSPENDED', archived: 'AU_SIGNIN_CLOSED',
 };
 
+// Passwords published with the software (docker/seeds/01_platform_required.sql, the demo seed). On a live site - production
+// without the demo seed - an account still using one is refused, or anyone who read the code could sign in as the admin.
+const STARTER_PASSWORDS = new Set(['Admin@123', 'Demo@123']);
+export function isBlockedStarterPassword(password: string, env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.NODE_ENV === 'production' && String(env.SEED_ON_STARTUP).toLowerCase() !== 'true' && STARTER_PASSWORDS.has(password);
+}
+
 async function runDemoSeedIfEnabled(): Promise<void> {
   if (process.env.NODE_ENV !== 'production' && process.env.DEMO_SEED_ENABLED === 'true') {
     await fixDemoPasswords();
@@ -200,6 +207,13 @@ export class AuthController {
       const isPasswordValid = await SecurityUtils.comparePassword(password, user.passwordHash);
       if (!isPasswordValid) {
         throw new UnauthorizedError('Invalid email, mobile number or password');
+      }
+
+      if (isBlockedStarterPassword(password)) {
+        logger.warn('Login refused: starter password on a live site', { userId: user.id });
+        const msg = 'This account still has a starter password that anyone could know, so it cannot sign in on the live site. Choose a new password with "Forgot password", then sign in with it.';
+        res.status(403).json({ success: false, message: msg, error: { message: msg, code: 'AU_STARTER_PASSWORD' } });
+        return;
       }
 
       // Account status gate - checked AFTER password so we don't reveal account existence
