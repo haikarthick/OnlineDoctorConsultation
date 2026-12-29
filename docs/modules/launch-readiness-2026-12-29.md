@@ -39,14 +39,14 @@ No automated check can prove "defect free"; this list is what a full read of the
 | L4 | Booking can be cancelled from any state (double refund, refund after completion) | Fixed |
 | L5 | Cancellation policy follows the account role, not the person's role on the booking | Fixed |
 | L6 | Gateway refund sent before the payment row is locked (double refund on retry) | Fixed |
-| L7 | Payment captured after expiry or cancellation is kept and never refunded | Open |
-| L8 | Bonus credits come back as withdrawable balance on refund | Open |
-| L9 | Grooming cancel and discretionary refunds can pay twice under concurrency | Open |
+| L7 | Payment captured after expiry or cancellation is kept and never refunded | Fixed |
+| L8 | Bonus credits come back as withdrawable balance on refund | Fixed |
+| L9 | Grooming cancel and discretionary refunds can pay twice under concurrency | Fixed |
 | L10 | Appointment times computed on the server clock (UTC), not India time | Open |
 | L11 | No-show marked before the appointment; English-only reply without message | Fixed |
 | L12 | Doctor earning created twice when video end and complete arrive together | Fixed |
-| L13 | Grooming slots can be overbooked (check then insert, no lock) | Open |
-| L14 | Doctor withdrawal locks rows it did not sum | Open |
+| L13 | Grooming slots can be overbooked (check then insert, no lock) | Fixed |
+| L14 | Doctor withdrawal locks rows it did not sum | Fixed |
 | L15 | Restarting checkout loses a payment made on the earlier order | Open |
 | L16 | Daily alerts re-sent on every restart | Open |
 | L17 | Rescheduled doctor-missed booking ends unpaid and cannot start | Open |

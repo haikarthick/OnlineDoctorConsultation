@@ -80,9 +80,11 @@ class WithdrawalService {
         [withdrawalId, doctorId, available, tdsRate, tdsAmount, netPaid]
       );
       await client.query(
+        // Only the rows summed above (L14): an earning that became available a moment later, or a penalty written
+        // meanwhile, is not swept into a withdrawal whose amount never counted it.
         `UPDATE doctor_earnings SET status = 'locked', withdrawal_id = $1, updated_at = NOW()
-         WHERE doctor_id = $2 AND status = 'available'`,
-        [withdrawalId, doctorId]
+         WHERE doctor_id = $2 AND status = 'available' AND id = ANY($3::uuid[])`,
+        [withdrawalId, doctorId, rows.rows.map((r: any) => r.id)]
       );
       await client.query('COMMIT');
       logger.info('Withdrawal requested', { withdrawalId, doctorId, amount: available });

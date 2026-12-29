@@ -206,8 +206,9 @@ class GroomingSettlementService {
          periodFrom, periodTo, data.notes || null, adminId]);
       const settlementId = s.rows[0].id;
       await client.query(
+        // Only the entries summed above are marked paid (launch audit L14).
         `UPDATE grooming_earnings SET status = 'paid', settlement_id = $2, updated_at = NOW()
-         WHERE provider_id = $1 AND status = 'available'`, [providerId, settlementId]);
+         WHERE provider_id = $1 AND status = 'available' AND id = ANY($3::uuid[])`, [providerId, settlementId, avail.rows.map((r: any) => r.id)]);
       const r = await client.query(
         `SELECT id, amount, tds_amount as "tdsAmount", net_paid as "netPaid", method, reference, status,
                 settled_at as "settledAt" FROM grooming_settlements WHERE id = $1`, [settlementId]);

@@ -91,7 +91,10 @@ class GroomingOrderService {
     // customer could book 03:00 on a day the salon is shut, and two customers could hold the
     // same station at the same minute. The UI reads getAvailability(), but the UI can be stale
     // or bypassed, so this server-side check is the one that actually decides.
-    const durationMinutes = await GroomingScheduleService.assertSlotBookable(
+    // L13: the check and the insert run under one lock per groomer and day, so two families cannot both pass the
+    // check for the last free place - the second waits, then sees the first one's booking. (The check is
+    // repeated inside the lock just before the insert, below.)
+    let durationMinutes = await GroomingScheduleService.assertSlotBookable(
       data.providerId, data.scheduledDate, data.timeSlotStart,
       { serviceId: data.serviceId, locationId: data.locationId || null });
 
@@ -124,7 +127,12 @@ class GroomingOrderService {
     // Slot-hold window - an unpaid order past this is released by the grooming expiry job.
     const holdMinutes = await GroomingModuleConfig.getHoldMinutes();
 
-    const result = await database.query(
+    const result = await database.transaction(async (client: any) => {
+      await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`grooming-slot:${data.providerId}:${data.scheduledDate}`]);
+      durationMinutes = await GroomingScheduleService.assertSlotBookable(
+        data.providerId, data.scheduledDate, data.timeSlotStart,
+        { serviceId: data.serviceId, locationId: data.locationId || null });
+      return client.query(
       `INSERT INTO grooming_orders
          (order_number, pet_owner_id, animal_id, provider_id, location_id, primary_service_id, service_mode,
           scheduled_date, time_slot_start, time_slot_end, duration_minutes,
@@ -140,6 +148,7 @@ class GroomingOrderService {
        serviceValue, addonsTotal,
        taxTotal, grandTotal, depositDue, currency, commissionPct, commissionAmount,
        data.handlingNotes || null, data.ownerNotes || null, String(holdMinutes)]);
+    });
     const orderId = result.rows[0].id;
 
     // Line items

@@ -172,7 +172,30 @@ class GroomingRefundService {
    * Returns null when there is nothing to refund (unpaid order), so callers can cancel freely
    * without special-casing. Never throws for policy reasons - a zero refund is a valid outcome.
    */
+  /**
+   * L9: one refund at a time per order. The gateway refund goes out before the ledger transaction (it cannot be
+   * rolled back), so two refunds started together - a cancel and an admin's dispute refund, or a double tap - could
+   * both send money. A lock on its own connection is held across the whole refund; the second waits, then reads the
+   * payment as the first left it (already refunded, or less left to refund).
+   */
+  private async oneRefundAtATime<T>(orderId: string, fn: () => Promise<T>): Promise<T> {
+    const client = await database.getPool().connect();
+    const key = `grooming-refund:${orderId}`;
+    try {
+      await client.query(`SELECT pg_advisory_lock(hashtext($1))`, [key]);
+      return await fn();
+    } finally {
+      try { await client.query(`SELECT pg_advisory_unlock(hashtext($1))`, [key]); } catch { /* released with the connection */ }
+      client.release();
+    }
+  }
+
   async refundForCancellation(orderId: string, canceller: GroomingCanceller, reason: string,
+    destination?: 'wallet' | 'gateway'): Promise<GroomingRefundOutcome | null> {
+    return this.oneRefundAtATime(orderId, () => this.refundForCancellationNow(orderId, canceller, reason, destination));
+  }
+
+  private async refundForCancellationNow(orderId: string, canceller: GroomingCanceller, reason: string,
     destination?: 'wallet' | 'gateway'): Promise<GroomingRefundOutcome | null> {
     const o = await this.loadPaidOrder(orderId);
     if (!o) return null;
@@ -375,6 +398,11 @@ class GroomingRefundService {
    * never return more than was collected. The provider's ledger is debited by the same amount.
    */
   async refundDiscretionary(orderId: string, amount: number, reason: string,
+    destination?: 'wallet' | 'gateway'): Promise<GroomingRefundOutcome | null> {
+    return this.oneRefundAtATime(orderId, () => this.refundDiscretionaryNow(orderId, amount, reason, destination));
+  }
+
+  private async refundDiscretionaryNow(orderId: string, amount: number, reason: string,
     destination?: 'wallet' | 'gateway'): Promise<GroomingRefundOutcome | null> {
     const o = await this.loadPaidOrder(orderId);
     if (!o) return null;

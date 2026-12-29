@@ -1067,6 +1067,7 @@
     "GR_INVITE_GONE": "This invitation is no longer open. The groomer may have withdrawn it, or it was already answered. Nothing changed on your account.",
     "GEN_FEATURE_OFF": "This part of waytovet is switched off right now. Everything else still works; try again later.",
     "GR_NO_SHOW_EARLY": "The appointment has not started yet, so the family cannot be marked as not coming. Try again after the start time.",
-    "GR_ORDER_CHANGED": "This booking was changed a moment ago, so nothing was done. Refresh to see where it stands, then try again."
+    "GR_ORDER_CHANGED": "This booking was changed a moment ago, so nothing was done. Refresh to see where it stands, then try again.",
+    "PY_LATE_REFUNDED": "Your payment arrived after this booking was closed, so it was not kept. The full amount is on its way back to you. Please book again."
   }
 }

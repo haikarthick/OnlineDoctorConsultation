@@ -457,6 +457,43 @@ class PaymentOrchestrator {
   }
 
   /**
+   * L7: send back money captured after the booking closed (the payment row is already marked refunded). Back to how
+   * they paid; if the gateway refuses, to the wallet so the person is never left out of pocket - the same rule as
+   * grooming's refundExpiredCapture. Then tell them in words.
+   */
+  private async refundLateCapture(p: any, gatewayPaymentId: string, amount: number): Promise<void> {
+    let destination: 'gateway' | 'wallet' = 'gateway';
+    try {
+      const gateway = await getActiveGateway();
+      await gateway.refund(gatewayPaymentId, amount, { bookingId: p.booking_id, reason: 'paid_after_close' });
+    } catch (err: any) {
+      destination = 'wallet';
+      logger.error('Late-capture gateway refund failed - crediting the wallet instead', { paymentId: p.id, error: err.message });
+      await database.transaction(async (c: any) => {
+        await c.query(
+          `INSERT INTO wallets (id, user_id, balance, bonus_credits, currency, created_at, updated_at)
+           VALUES ($1, $2, 0, 0, 'INR', NOW(), NOW()) ON CONFLICT (user_id) DO NOTHING`, [uuidv4(), p.user_id]);
+        const w = await c.query(`SELECT id FROM wallets WHERE user_id = $1 FOR UPDATE`, [p.user_id]);
+        await c.query(`UPDATE wallets SET balance = balance + $1, updated_at = NOW() WHERE id = $2`, [amount, w.rows[0].id]);
+        await c.query(
+          `INSERT INTO wallet_transactions (id, wallet_id, type, amount, description, reference_id, reference_type, created_at)
+           VALUES ($1, $2, 'refund', $3, 'Refund: paid after the booking was closed', $4, 'booking', NOW())`,
+          [uuidv4(), w.rows[0].id, amount, p.booking_id]);
+        await c.query(`UPDATE payments SET refund_destination = 'wallet', updated_at = NOW() WHERE id = $1`, [p.id]);
+      });
+    }
+    await this.logEvent(p.id, 'late_capture_refunded', p.status, 'refunded', null, { amount, destination });
+    try {
+      await NotificationService.createNotification(
+        p.user_id, 'payment', 'Your payment was refunded',
+        destination === 'gateway'
+          ? `Your payment of ${amount} arrived after the booking was closed, so it was not kept. It is on its way back to how you paid (usually 5-7 working days). You can book again any time.`
+          : `Your payment of ${amount} arrived after the booking was closed, so it was not kept. It has been added to your wallet, where you can use it or withdraw it.`,
+        'all', { bookingId: p.booking_id });
+    } catch { /* the refund itself is done */ }
+  }
+
+  /**
    * Shared transactional completion: debits the wallet portion (row-locked),
    * snapshots commission, flips payment→completed and booking→pending,
    * then notifies both parties.
@@ -474,6 +511,21 @@ class PaymentOrchestrator {
       if (payRes.rows.length === 0) throw new NotFoundError('Payment', paymentId, 'PY_NOT_FOUND');
       const p = payRes.rows[0];
       if (p.status === 'completed') { await client.query('ROLLBACK'); return; } // idempotent
+      // L7: the money arrived after the hold expired or the booking was closed. Never keep it: mark the payment
+      // refunded here, under the row lock (so a second webhook cannot refund it again), and send it back below.
+      const gatewayPaid = round2(parseFloat(String(p.amount)) - parseFloat(String(p.wallet_amount_used || 0)));
+      if (['expired', 'failed'].includes(p.status) && capture.gatewayPaymentId && capture.gatewayPaymentId !== 'unknown' && gatewayPaid > 0) {
+        await client.query(
+          `UPDATE payments SET status = 'refunded', refund_amount = $2, refund_reason = 'Paid after the booking was closed',
+                  refund_destination = 'gateway', gateway_payment_id = COALESCE(gateway_payment_id, $3), updated_at = NOW()
+           WHERE id = $1`, [paymentId, gatewayPaid, capture.gatewayPaymentId]);
+        await client.query('COMMIT');
+        await this.refundLateCapture(p, capture.gatewayPaymentId, gatewayPaid);
+        if (capture.actorUserId) {
+          throw new ValidationError('Your payment arrived after this booking was closed, so it was not kept. The full amount is on its way back to you. Please book again.', undefined, 'PY_LATE_REFUNDED');
+        }
+        return;
+      }
       if (!['created', 'pending'].includes(p.status)) {
         throw new ValidationError(`Payment cannot complete from status '${p.status}'.`, undefined, 'PY_ALREADY_HANDLED');
       }
@@ -503,6 +555,8 @@ class PaymentOrchestrator {
            VALUES ($1, $2, 'debit', $3, $4, $5, 'booking', NOW())`,
           [uuidv4(), w.id, walletUsed, 'Wallet payment for consultation booking', p.booking_id]
         );
+        // Remember the bonus part so a refund gives it back as bonus, never as withdrawable cash (L8).
+        await client.query(`UPDATE payments SET wallet_bonus_used = $1 WHERE id = $2`, [fromBonus, paymentId]);
       }
 
       // Commission snapshot (D4 - locked at payment time)
@@ -678,7 +732,7 @@ class PaymentOrchestrator {
     const client = await database.getPool().connect();
     try {
       await client.query('BEGIN');
-      const locked = await client.query(`SELECT status, amount FROM payments WHERE id = $1 FOR UPDATE`, [paymentId]);
+      const locked = await client.query(`SELECT status, amount, wallet_bonus_used FROM payments WHERE id = $1 FOR UPDATE`, [paymentId]);
       if (locked.rows[0].status !== 'completed') { await client.query('ROLLBACK'); return null; }
       const amount = parseFloat(String(locked.rows[0].amount));
       const isFull = preview.refundAmount + preview.processingCharge >= amount;
@@ -710,14 +764,18 @@ class PaymentOrchestrator {
           walletId = again.rows[0].id;
         }
         if (walletRefundAmount > 0) {
+          // The part of the payment that came from bonus credits goes back to bonus credits (L8): a goodwill
+          // bonus can be spent again on the platform but never becomes cash that can be withdrawn.
+          const bonusBack = round2(Math.min(walletRefundAmount, parseFloat(String(locked.rows[0].wallet_bonus_used || 0))));
+          const cashBack = round2(walletRefundAmount - bonusBack);
           await client.query(
-            `UPDATE wallets SET balance = balance + $1, updated_at = NOW() WHERE id = $2`,
-            [walletRefundAmount, walletId]
+            `UPDATE wallets SET balance = balance + $1, bonus_credits = bonus_credits + $2, updated_at = NOW() WHERE id = $3`,
+            [cashBack, bonusBack, walletId]
           );
           await client.query(
             `INSERT INTO wallet_transactions (id, wallet_id, type, amount, description, reference_id, reference_type, created_at)
              VALUES ($1, $2, 'refund', $3, $4, $5, 'booking', NOW())`,
-            [uuidv4(), walletId, walletRefundAmount, `Refund: ${reason}`, bookingId]
+            [uuidv4(), walletId, walletRefundAmount, bonusBack > 0 ? `Refund: ${reason} (${bonusBack} back as bonus credits)` : `Refund: ${reason}`, bookingId]
           );
         }
         if (preview.bonusAmount > 0) {
