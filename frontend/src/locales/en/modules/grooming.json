@@ -76,15 +76,25 @@
       "other": "Other"
     },
     "noResources": "No resources yet.",
-    "staffIntro": "Add existing platform users as managers or staff. They must already have an account.",
     "staffEmail": "Staff Email",
     "role": "Role",
     "roleStaff": "Staff",
     "roleManager": "Manager",
     "roleOwner": "Owner",
-    "addStaff": "Add Staff",
     "emailRequired": "Email is required.",
-    "staffAdded": "Staff added."
+    "staffInviteIntro": "Invite people by email as managers or staff. They join your team only when they accept the invitation in their own account.",
+    "sendInvite": "Send invitation",
+    "inviteSent": "Invitation sent. If this email belongs to a waytovet account, they see it at the top of their screen and join when they accept.",
+    "staffInvitePending": "Invitation waiting",
+    "withdrawInvite": "Withdraw",
+    "inviteBanner": {
+      "text": "{{inviter}} invited you to join {{provider}}'s grooming team as {{role}}.",
+      "textNoName": "You are invited to join {{provider}}'s grooming team as {{role}}.",
+      "joined": "You joined {{provider}}'s team. The groomer screens are now in your menu.",
+      "declined": "Invitation declined. The groomer is not told your name.",
+      "accept": "Accept",
+      "decline": "Decline"
+    }
   },
   "groomingAdmin": {
     "title": "Grooming Providers",

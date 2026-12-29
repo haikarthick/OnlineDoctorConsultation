@@ -10,6 +10,8 @@ import FarmRecordService from '../services/FarmRecordService';
 import FarmEventService from '../services/FarmEventService';
 import FarmDueService from '../services/FarmDueService';
 import { isFarmRecordsEnabled } from '../services/farmRecords/FarmRecordsConfig';
+import { CodedError } from '../utils/errors';
+import { sendCaughtError } from '../utils/errorHandler';
 
 // ═══════════════════════════════════════════════════════════════════
 // Farm daily records (docs/FARM_MANAGEMENT_PLAN.md Phase 4, migration 045).
@@ -25,7 +27,7 @@ const caller = (req: Request) => ({ userId: (req as any).userId as string, role:
 
 async function farmRecordsEnabled(_req: Request, res: Response, next: NextFunction): Promise<void> {
   try { if (await isFarmRecordsEnabled()) return next(); } catch { /* fall through to 404 */ }
-  res.status(404).json({ success: false, message: 'Not found' });
+  sendCaughtError(res, new CodedError(404, 'GEN_FEATURE_OFF', 'This part of waytovet is switched off right now. Everything else still works; try again later.'));
 }
 
 // The client asks this first so it can hide the Record entry points while the module is dark.

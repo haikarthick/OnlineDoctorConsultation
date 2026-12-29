@@ -363,12 +363,12 @@ const StaffTab: React.FC<any> = ({ provider, canManage, flash, fail, t }) => {
   const [email, setEmail] = useState(''); const [role, setRole] = useState('staff')
   const reload = useCallback(async () => { try { setItems((await apiService.listGroomingStaff(provider.id)).data || []) } catch (e) { fail(e) } }, [provider.id])
   useEffect(() => { reload() }, [reload])
-  const add = async () => { if (!email.trim()) { fail({ message: t('grooming.emailRequired') }); return } try { await apiService.addGroomingStaff(provider.id, email.trim(), role); setEmail(''); flash(t('grooming.staffAdded')); reload() } catch (e) { fail(e) } }
+  const add = async () => { if (!email.trim()) { fail({ message: t('grooming.emailRequired') }); return } try { await apiService.addGroomingStaff(provider.id, email.trim(), role); setEmail(''); flash(t('grooming.inviteSent')); reload() } catch (e) { fail(e) } }
   const remove = async (userId: string) => { try { await apiService.removeGroomingStaff(provider.id, userId); reload() } catch (e) { fail(e) } }
   return (
     <div className="module-card">
       <h3>{t('grooming.tab.staff')}</h3>
-      <p className="si-676930d7">{t('grooming.staffIntro')}</p>
+      <p className="si-676930d7">{t('grooming.staffInviteIntro')}</p>
       {canManage && (
         <div className="module-form-row is-bottom-aligned">
           <div className="module-form-group"><label className="module-label">{t('grooming.staffEmail')}</label>
@@ -378,14 +378,16 @@ const StaffTab: React.FC<any> = ({ provider, canManage, flash, fail, t }) => {
               <option value="staff">{t('grooming.roleStaff')}</option>
               <option value="manager">{t('grooming.roleManager')}</option>
             </select></div>
-          <button className="module-btn primary" onClick={add}>+ {t('grooming.addStaff')}</button>
+          <button className="module-btn primary" onClick={add}>+ {t('grooming.sendInvite')}</button>
         </div>
       )}
       <ul className="config-list">
         {items.map(s => (
           <li key={s.id}>
-            <span>👤 <strong>{s.firstName} {s.lastName}</strong> · {s.email} · {t(`grooming.role${s.providerRole === 'manager' ? 'Manager' : s.providerRole === 'owner' ? 'Owner' : 'Staff'}`)}</span>
-            {canManage && s.providerRole !== 'owner' && <button className="btn btn-sm btn-outline" onClick={() => remove(s.userId)} {...viewOnlyLock()}>{t('grooming.remove')}</button>}
+            <span>👤 {s.inviteStatus === 'pending'
+              ? <>{s.email} · <em>{t('grooming.staffInvitePending')}</em></>
+              : <><strong>{s.firstName} {s.lastName}</strong> · {s.email}</>} · {t(`grooming.role${s.providerRole === 'manager' ? 'Manager' : s.providerRole === 'owner' ? 'Owner' : 'Staff'}`)}</span>
+            {canManage && s.providerRole !== 'owner' && <button className="btn btn-sm btn-outline" onClick={() => remove(s.userId || s.id)} {...viewOnlyLock()}>{t(s.inviteStatus === 'pending' ? 'grooming.withdrawInvite' : 'grooming.remove')}</button>}
           </li>
         ))}
       </ul>

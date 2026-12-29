@@ -20,6 +20,8 @@ import PhotoBcsService from '../services/nutrition/PhotoBcsService';
 import FarmComparisonService from '../services/nutrition/FarmComparisonService';
 import NutritionAdminService from '../services/nutrition/NutritionAdminService';
 import RecallService from '../services/nutrition/RecallService';
+import { CodedError } from '../utils/errors';
+import { sendCaughtError } from '../utils/errorHandler';
 
 // ═══════════════════════════════════════════════════════════════════
 // Animal nutrition (docs/NUTRITION_PLAN.md, migration 056).
@@ -40,7 +42,7 @@ const adminOnly = roleMiddleware(['admin']);
 
 async function nutritionEnabled(_req: Request, res: Response, next: NextFunction): Promise<void> {
   try { if (await isNutritionEnabled()) return next(); } catch { /* fall through to 404 */ }
-  res.status(404).json({ success: false, message: 'Not found' });
+  sendCaughtError(res, new CodedError(404, 'GEN_FEATURE_OFF', 'This part of waytovet is switched off right now. Everything else still works; try again later.'));
 }
 
 // The client asks this first so it can hide every nutrition entry point while the module is dark.

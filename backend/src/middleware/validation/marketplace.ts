@@ -78,8 +78,7 @@ export const placeBidSchema = Joi.object({
 
 export const createMarketplaceOrderSchema = Joi.object({
   listingId: requiredUuid,
-  unitPrice: positiveNumber.optional(),
-  quantity: Joi.number().integer().min(1).optional(),
+  quantity: Joi.number().integer().min(1).max(10000).optional(),
   shippingAddress: Joi.object().optional(),
   notes: shortText(500).optional().allow('', null),
 });

@@ -70,6 +70,19 @@ export const groomingApi = {
     const response = await sharedClient.delete(`/grooming/providers/${id}/staff/${userId}`)
     return response.data
   },
+  /** Grooming team invitations waiting for the signed-in person (PendingGroomingInvitations banner). */
+  async myGroomingStaffInvites() {
+    const response = await sharedClient.get('/grooming/staff-invites/mine')
+    return response.data
+  },
+  async acceptGroomingStaffInvite(inviteId: string) {
+    const response = await sharedClient.post(`/grooming/staff-invites/${inviteId}/accept`)
+    return response.data
+  },
+  async declineGroomingStaffInvite(inviteId: string) {
+    const response = await sharedClient.post(`/grooming/staff-invites/${inviteId}/decline`)
+    return response.data
+  },
   async discoverGroomingProviders(params: Record<string, any> = {}) {
     const response = await sharedClient.get('/grooming/discover', { params })
     return response.data

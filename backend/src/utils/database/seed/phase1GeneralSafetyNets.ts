@@ -11,6 +11,7 @@ export async function phase1GeneralSafetyNets(pool: Pool): Promise<void> {
       { key: 'display.dateFormat', value: 'MMM d, yyyy', category: 'display', description: 'Date display format' },
       { key: 'consultation.joinWindowMinutes', value: '5', category: 'consultation', description: 'Minutes before scheduled time when Join/Start button becomes available' },
       { key: 'booking.maxReschedules', value: '1', category: 'booking', description: 'Maximum times a user can reschedule before doctor acceptance (0 = unlimited)' },
+      { key: 'marketplace.maxOpenReservations', value: '5', category: 'marketplace', description: 'Most open reservations one buyer may hold at once in Buy and Sell (1 or more)' },
       { key: 'payment.currency', value: 'INR', category: 'payment', description: 'Platform currency code (e.g. USD, INR, EUR, GBP)' },
       // Prescription template defaults
       { key: 'prescription.clinicName', value: 'waytovet Platform', category: 'prescription', description: 'Clinic / platform name shown on prescription letterhead' },

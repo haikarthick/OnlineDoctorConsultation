@@ -8,6 +8,7 @@
 import { changeOwner, handoverBlocker } from './AnimalHandoverService';
 import WithdrawalService from './withdrawal/WithdrawalService';
 import pool from '../utils/database';
+import { ConflictError, NotFoundError, ValidationError, ForbiddenError } from '../utils/errors';
 import { visibleUserSql } from './accountVisibility';
 import { v4 as uuidv4 } from 'uuid';
 import NotificationService from './NotificationService';
@@ -22,6 +23,15 @@ const MODERATED_CATEGORIES = ['animal', 'semen_embryo'];
 const MAX_FREE_ACTIVE_LISTINGS = 20;
 // How long a reservation holds a listing before auto-release.
 const RESERVATION_DAYS = 7;
+
+/** Admin > Settings > Features: how many open reservations one buyer may hold (stops one person locking every listing). */
+async function maxOpenReservations(client: any): Promise<number> {
+  try {
+    const r = await client.query(`SELECT value FROM system_settings WHERE key = 'marketplace.maxOpenReservations'`);
+    const n = parseInt(String(r.rows[0]?.value ?? ''), 10);
+    return Number.isFinite(n) && n >= 1 ? n : 5;
+  } catch { return 5; }
+}
 
 // Notifications must never break the main flow, but failures must not be silent.
 async function notifySafe(userId: string, type: string, title: string, message: string, metadata?: Record<string, any>) {
@@ -49,6 +59,8 @@ function stripSensitive(row: any, requestingUserId?: string, isAdmin = false) {
     delete row.rejection_reason;
     delete row.latitude;
     delete row.longitude;
+    // An auction's reserve price is the seller's secret (S11); buyers only learn that there is one.
+    if ('reserve_price' in row) { row.has_reserve = row.reserve_price != null; delete row.reserve_price; }
   }
   return row;
 }
@@ -353,7 +365,7 @@ class MarketplaceService {
 
   async updateListing(id: string, data: any, userId?: string, isAdmin = false) {
     // Ownership guard: only the seller or an admin may modify a listing
-    const existing = await pool.query('SELECT seller_id, status, images, video_url FROM marketplace_listings WHERE id = $1', [id]);
+    const existing = await pool.query('SELECT seller_id, status, images, video_url, admin_approved FROM marketplace_listings WHERE id = $1', [id]);
     if (!existing.rows[0]) throw new Error('Listing not found');
     if (!isAdmin && existing.rows[0].seller_id !== userId) throw new Error('You can only edit your own listings');
     // Sellers may only move a listing between self-service statuses; system/admin
@@ -409,6 +421,13 @@ class MarketplaceService {
     const videoChanged = data.videoUrl !== undefined && (data.videoUrl || null) !== (existing.rows[0].video_url || null);
     if (data.videoUrl !== undefined) { sets.push(`video_url = $${idx++}`); vals.push(data.videoUrl || null); }
     if (videoChanged) sets.push('video_checking = false');
+    // S10: a seller's change to what buyers read or see sends a listing an admin already passed back to the
+    // review queue (admin_approved NULL: still live - listings are checked after they go up - but counted as
+    // waiting for review again). A rejected listing (false) stays hidden: editing never undoes a rejection.
+    const contentKeys = ['title', 'description', 'price', 'images', 'videoUrl', 'video_url', 'species', 'breed', 'category', 'listingType', 'listing_type', 'healthCertificate', 'vaccinationStatus', 'vaccination_status', 'registrationNumber', 'registration_number'];
+    if (!isAdmin && existing.rows[0].admin_approved === true && sets.length > 0 && contentKeys.some(k => data[k] !== undefined)) {
+      sets.push('admin_approved = NULL');
+    }
     if (sets.length === 0) return null;
     sets.push('updated_at = NOW()'); vals.push(id);
     await pool.query(`UPDATE marketplace_listings SET ${sets.join(', ')} WHERE id = $${idx}`, vals);
@@ -562,16 +581,36 @@ class MarketplaceService {
     await pool.transaction(async (client: any) => {
       const listing = await client.query('SELECT * FROM marketplace_listings WHERE id = $1 FOR UPDATE', [data.listingId]);
       const l = listing.rows[0];
-      if (!l) throw new Error('Listing not found');
-      if (l.status !== 'active') throw new Error(l.status === 'reserved' ? 'This listing has just been reserved by another buyer' : 'Listing is no longer active');
-      if (l.admin_approved === false && !data.systemCall) throw new Error('Listing is not active');
-      if (l.seller_id === data.buyerId) throw new Error('Cannot reserve your own listing');
-      if (l.price == null && data.unitPrice == null)
-        throw new Error('This is a contact-for-fee listing - please use Inquire to contact the seller');
+      if (!l) throw new NotFoundError('Listing', undefined, 'MP_LISTING_GONE');
+      if (l.status !== 'active') {
+        throw l.status === 'reserved'
+          ? new ConflictError('Another buyer reserved this listing a moment ago.', undefined, 'MP_JUST_RESERVED')
+          : new ConflictError('This listing is no longer open for reservation.', undefined, 'MP_NOT_OPEN');
+      }
+      if (l.admin_approved === false && !data.systemCall) throw new ConflictError('This listing is no longer open for reservation.', undefined, 'MP_NOT_OPEN');
+      if (l.seller_id === data.buyerId) throw new ForbiddenError('You cannot reserve your own listing.', 'MP_OWN_LISTING');
+      // An auction is won by bidding; only the auction close reserves it, at the winning bid (S5).
+      if (l.listing_type === 'auction' && !data.systemCall) throw new ValidationError('This is an auction. Place a bid to buy it.', undefined, 'MP_AUCTION_BID');
+      if (l.price == null && !data.systemCall)
+        throw new ValidationError('This seller asks buyers to contact them for the price. Use Ask the seller.', undefined, 'MP_CONTACT_ONLY');
       sellerId = l.seller_id; listingTitle = l.title;
 
-      const unitPrice = data.unitPrice != null ? +data.unitPrice : +l.price;
+      // The price is the seller's, never the buyer's: only the auction close passes the winning bid (S5).
+      const unitPrice = data.systemCall && data.unitPrice != null ? +data.unitPrice : +l.price;
       const qty = data.quantity || 1;
+      const available = Math.max(1, Number(l.quantity) || 1);
+      if (qty > available) {
+        throw new ValidationError(`The seller has ${available} available. Choose ${available} or fewer.`, undefined, 'MP_QTY_OVER', { available });
+      }
+      if (!data.systemCall) {
+        const limit = await maxOpenReservations(client);
+        const open = await client.query(
+          `SELECT COUNT(*)::int AS n FROM marketplace_orders WHERE buyer_id = $1 AND status = 'reserved' AND (reserved_until IS NULL OR reserved_until > NOW())`,
+          [data.buyerId]);
+        if (open.rows[0].n >= limit) {
+          throw new ConflictError(`You already hold ${limit} reservations. Finish or cancel one before reserving another.`, undefined, 'MP_TOO_MANY_RESERVED', { limit });
+        }
+      }
       const total = unitPrice * qty;
 
       await client.query(
@@ -961,7 +1000,7 @@ class MarketplaceService {
               l.species, l.breed, l.animal_age_months, l.animal_weight_kg, l.gender,
               l.lactation_number, l.daily_milk_yield, l.pregnancy_status, l.pregnancy_month,
               l.vaccination_status, l.health_certificate, l.listing_tier, l.is_hot_deal,
-              CASE WHEN l.video_checking THEN NULL ELSE l.video_url END AS video_url, l.auction_end_time, l.reserve_price, l.views_count, l.created_at, l.status,
+              CASE WHEN l.video_checking THEN NULL ELSE l.video_url END AS video_url, l.auction_end_time, (l.reserve_price IS NOT NULL) AS has_reserve, l.views_count, l.created_at, l.status,
               l.seller_type, l.breeder_verified, l.welfare_attestation,
               l.state, l.district,
               ROUND(l.latitude::numeric, 2) as map_lat, ROUND(l.longitude::numeric, 2) as map_lng,

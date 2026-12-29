@@ -161,6 +161,8 @@ describe('MarketplaceService', () => {
       const order = { id: 'o1', listing_id: 'l1', buyer_id: 'u1', status: 'reserved' };
       (pool.query as jest.Mock)
         .mockResolvedValueOnce({ rows: [{ id: 'l1', status: 'active', seller_id: 's1', price: 100, linked_animal_id: 'a1', title: 'Cow' }] }) // SELECT FOR UPDATE
+        .mockResolvedValueOnce({ rows: [{ value: '5' }] }) // open-reservation limit (S5)
+        .mockResolvedValueOnce({ rows: [{ n: 0 }] })       // the buyer's open reservations
         .mockResolvedValueOnce({ rows: [] })   // INSERT order
         .mockResolvedValueOnce({ rows: [] })   // UPDATE listing → reserved
         .mockResolvedValueOnce({ rows: [order] }); // SELECT back
@@ -175,7 +177,7 @@ describe('MarketplaceService', () => {
       (pool.query as jest.Mock)
         .mockResolvedValueOnce({ rows: [{ id: 'l1', status: 'active', seller_id: 's1', price: 100 }] });
       await expect(marketplaceService.createOrder({ listingId: 'l1', buyerId: 's1' }))
-        .rejects.toThrow(/Cannot reserve your own/);
+        .rejects.toThrow(/cannot reserve your own/);
     });
   });
 

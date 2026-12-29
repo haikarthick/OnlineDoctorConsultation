@@ -18,16 +18,17 @@ No automated check can prove "defect free"; this list is what a full read of the
 | S2 | `POST /dispensing` takes another network's prescription and any inventory row; no pharmacist check | Owner (pharmacy is network-zone) |
 | S3 | Stock adjustment updates any inventory row by id | Owner (network-zone) |
 | S4 | Vet personal email and phone readable by any signed-in user | Fixed 441ee722 |
-| S5 | Marketplace buyer sets own unit price and quantity; unlimited reservations | Open |
+| S5 | Marketplace buyer sets own unit price and quantity; unlimited reservations | Fixed |
 | S6 | Clinic KYC documents served from `/uploads` without sign-in | Owner (hospital documents are network-zone) |
 | S7 | Any network member edits or deactivates a network pharmacy; attaches another network's hospital | Owner (network-zone) |
 | S8 | Dispensing status edit has no role check | Owner (network-zone) |
-| S9 | Grooming owner adds any user as staff by email without consent; reveals whether an email has an account | Open |
-| S10 | Approved marketplace listing edited without re-review | Open |
-| S11 | Public listing shows the auction reserve price | Open |
+| S9 | Grooming owner adds any user as staff by email without consent; reveals whether an email has an account | Fixed |
+| S10 | Approved marketplace listing edited without re-review | Fixed |
+| S11 | Public listing shows the auction reserve price | Fixed |
 | S12 | Hospital director moves their own branch scope | Owner (network-zone) |
-| S13 | Socket role room taken from the token's role claim | Open |
+| S13 | Socket role room taken from the token's role claim | Fixed |
 | S14 | Staff vet search filters on email (account enumeration) | Owner (StaffWorkflowService is network-zone) |
+| S15 | Prescription and certificate letterhead defaults are placeholders ("123 Veterinary Avenue", "VET-REG-2024-001", vetcareplatform.com) printed on real documents until an admin replaces them in Admin > Settings | Owner (real clinic details needed) |
 
 ## Backend logic and money (L)
 | ID | Finding | Status |
@@ -80,6 +81,8 @@ No automated check can prove "defect free"; this list is what a full read of the
 | E24 | Withdrawal banner / antibiotic history render nothing when the check fails | Open |
 | E25-E27 | Admin screens: System Settings, Payment Management, Staff Settings saves silent | Open |
 | E28 | Animals: hard-coded English pop-up alert | Open |
+| E29 | Grooming, nutrition and farm-records answer a bare "Not found" when switched off or the groomer has no access | Fixed (GEN_FEATURE_OFF, GR_PROVIDER_NOT_FOUND) |
+| E30 | Marketplace reservation refusals were server faults in English only | Fixed (MP_* codes) |
 
 ## Usability (U)
 | ID | Finding | Status |

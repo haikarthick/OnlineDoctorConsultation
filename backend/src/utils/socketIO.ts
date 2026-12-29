@@ -44,7 +44,7 @@ export function initSocketIO(httpServer: HTTPServer): Server {
         if (decoded.act) { socket.emit('auth_error', { message: 'Live updates are off while an admin has this account open.' }); return }
         const userId = decoded.userId
         // The same account rules as every request: a closed, frozen or suspended account, or a session ended by sign-out-everywhere, gets no live room (VPR-240).
-        const u = await database.query('SELECT account_status, sessions_revoked_at FROM users WHERE id = $1', [userId])
+        const u = await database.query('SELECT role, account_status, sessions_revoked_at FROM users WHERE id = $1', [userId])
         const row = u.rows[0]
         const revoked = row?.sessions_revoked_at ? Math.floor(new Date(row.sessions_revoked_at).getTime() / 1000) : 0
         if (!row || ['frozen', 'suspended', 'archived'].includes(row.account_status) || (revoked && typeof decoded.iat === 'number' && decoded.iat < revoked)) {
@@ -52,9 +52,11 @@ export function initSocketIO(httpServer: HTTPServer): Server {
           return
         }
         socket.join(`user:${userId}`)
-        socket.join(`role:${decoded.role}`)
+        // The role comes from the account as it is now, not the token: a role changed since sign-in (an admin
+        // demoted, a vet's role removed) takes effect at once (launch audit S13).
+        socket.join(`role:${row.role}`)
         socket.data.userId = userId
-        socket.data.role = decoded.role
+        socket.data.role = row.role
         socket.emit('authenticated', { userId })
         logger.info('Socket authenticated', { socketId: socket.id, userId })
       } catch {

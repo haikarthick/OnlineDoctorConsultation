@@ -135,7 +135,6 @@
     "GR_BALANCE_DUE": "{{amount}} is still unpaid. Collect it before completing the booking.",
     "GR_EXTRA_DURING_SERVICE": "Extra work can be added only while the service is going on.",
     "GR_NO_OWNER_ROLE": "You cannot give someone the owner role.",
-    "GR_USER_NOT_FOUND": "No account uses that email. Ask the person to sign up first.",
     "GR_TIME_FORMAT": "Enter the time as hours and minutes, for example 09:30.",
     "GR_CLOSE_AFTER_OPEN": "The closing time must be after the opening time.",
     "GR_CUSTOM_HOURS": "Enter both an opening time and a closing time.",
@@ -1056,6 +1055,16 @@
     "NOTIF_NUT_FLAG_HERD_MILK_CELLS": "{{name}} has a high cell count in its pooled milk test. Open Nutrition to see what to do.",
     "FM_FEED_NO_MOULD_CHECK": "This feed has not been in store long enough to need a mould check. Nothing was saved.",
     "PLACE_DAMP_STATE_ONLY": "The damp months are set for a whole state. Choose the state instead.",
-    "BK_CHANGED": "This appointment was changed a moment ago, so it was not moved. Refresh to see where it stands, then try again."
+    "BK_CHANGED": "This appointment was changed a moment ago, so it was not moved. Refresh to see where it stands, then try again.",
+    "MP_LISTING_GONE": "This listing has been removed by the seller. Go back to Buy and Sell to see other listings.",
+    "MP_JUST_RESERVED": "Another buyer reserved this a moment ago. If their deal does not go through it opens again; you can ask the seller about it meanwhile.",
+    "MP_NOT_OPEN": "This listing is no longer open for reservation. It may be sold, closed or waiting for review. Look at other listings in Buy and Sell.",
+    "MP_OWN_LISTING": "This is your own listing, so you cannot reserve it. You can change or close it under My listings.",
+    "MP_AUCTION_BID": "This is an auction, so it cannot be reserved. Place a bid; the highest bid when the auction ends wins.",
+    "MP_CONTACT_ONLY": "The seller has not set a price and asks buyers to contact them first. Use Ask the seller to agree a price.",
+    "MP_QTY_OVER": "The seller has only {{available}} available. Choose {{available}} or fewer and try again.",
+    "MP_TOO_MANY_RESERVED": "You already hold {{limit}} reservations. Finish or cancel one under My deals before reserving another.",
+    "GR_INVITE_GONE": "This invitation is no longer open. The groomer may have withdrawn it, or it was already answered. Nothing changed on your account.",
+    "GEN_FEATURE_OFF": "This part of waytovet is switched off right now. Everything else still works; try again later."
   }
 }

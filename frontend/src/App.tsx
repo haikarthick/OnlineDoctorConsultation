@@ -10,6 +10,7 @@ import { MasterDataProvider } from './context/MasterDataContext'
 import { PermissionProvider } from './context/PermissionContext'
 import { PageLoader, ProtectedRoute, RoleRoute, PublicOnlyRoute } from './components/routing/RouteGuards'
 import { PendingFarmInvitations } from './components/enterprise/PendingFarmInvitations'
+import { PendingGroomingInvitations } from './components/grooming/PendingGroomingInvitations'
 import { PendingWalkInInvites } from './components/hospitalNetwork/PendingWalkInInvites'
 import { NotificationBell } from './components/notifications/NotificationBell'
 import { OfflineBanner } from './components/OfflineBanner'
@@ -189,6 +190,7 @@ function AppLayout({ children }: { children: React.ReactNode }) {
         <div className="notification-bar"><NotificationBell /></div>
         <OfflineBanner />
         <PendingFarmInvitations />
+        <PendingGroomingInvitations />
         <PendingWalkInInvites />
         {children}
       </div>
