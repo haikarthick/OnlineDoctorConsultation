@@ -21,7 +21,7 @@ export const MedicalHistoryModal: React.FC<{
       <div className="si-84e7f0b2">
         <div className="si-101fd1d0">
           <h3 className="si-44087c4b">📋 {t('inpatientManagement.medicalHistory')} - {patient.animal_name}</h3>
-          <button onClick={onClose} className="si-e23655e2">✕</button>
+          <button onClick={onClose} className="si-e23655e2" aria-label={t('common.close')}>✕</button>
         </div>
 
         {loadingHistory && <div className="si-86638a30"><div className="spinner" /></div>}

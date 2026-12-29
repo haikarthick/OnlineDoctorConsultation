@@ -87,7 +87,7 @@
 }
 
 .wr-arrow {
-  color: #9ca3af;
+  color: #6b7280;
   font-size: 20px;
   flex-shrink: 0;
 }
@@ -162,7 +162,7 @@
   font-size: 38px;
   cursor: pointer;
   transition: transform 0.12s, color 0.12s;
-  color: #d1d5db;
+  color: #6b7280;
   line-height: 1;
 }
 
@@ -265,7 +265,7 @@
 /* Legend */
 .wr-form-legend {
   font-size: 12px;
-  color: #9ca3af;
+  color: #6b7280;
   margin-top: 20px;
   padding-top: 16px;
   border-top: 1px solid #f3f4f6;
@@ -274,7 +274,7 @@
 /* Char count */
 .wr-char-count {
   font-size: 12px;
-  color: #9ca3af;
+  color: #6b7280;
   text-align: right;
   margin-top: 4px;
 }

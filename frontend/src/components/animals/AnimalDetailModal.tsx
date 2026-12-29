@@ -74,7 +74,7 @@ const AnimalDetailModal: React.FC<Props> = ({
             <div className="si-e17c55f7">{speciesLabel(detailAnimal.species, t)}{detailAnimal.breed ? ` • ${breedLabel(detailAnimal.species, detailAnimal.breed)}` : ''} - {detailAnimal.uniqueId}</div>
           </div>
         </div>
-        <button onClick={onClose} className="si-1b1a545b">✕</button>
+        <button onClick={onClose} className="si-1b1a545b" aria-label={t('common.close')}>✕</button>
       </div>
       {/* Modal Body */}
       <div className="si-4cea2692">

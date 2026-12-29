@@ -194,12 +194,14 @@
   cursor: not-allowed;
 }
 
+/* V30: one primary button on every screen and role - the brand gradient .module-btn.primary uses. */
 .btn-primary {
-  background: var(--primary);
+  background: linear-gradient(135deg, #667eea, #764ba2);
   color: white;
   -webkit-text-fill-color: white;
+  border-color: transparent;
 }
-.btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+.btn-primary:hover:not(:disabled) { background: linear-gradient(135deg, #5a6fd6, #6a4292); }
 
 .btn-success {
   background: var(--success);
@@ -265,6 +267,10 @@
 .badge-refunded, .badge-hidden, .badge-flagged { background: var(--gray-100); color: var(--gray-600); }
 .badge-no_show { background: var(--danger-light); color: var(--danger); }
 .badge-missed { background: #fde8e8; color: #c53030; }
+
+/* One look for a figure's caption and an empty list on every screen (V9/V10); pages may refine inside their own root. */
+.stat-label { display: block; font-size: 12px; color: #4b5563; margin-top: 4px; }
+.empty-text { text-align: center; color: #6b7280; font-size: 14px; padding: 20px; }
 
 /* Data Table. .table-container is the same wrapper under its older name (herd medical, U24 / V3): a wide table scrolls
    sideways inside its card on a phone instead of pushing the whole page wider. */
@@ -392,6 +398,7 @@
   width: 100%;
   max-width: 600px;
   max-height: 90vh;
+  max-height: 90dvh;
   overflow-y: auto;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.15), 0 0 0 1px rgba(0, 0, 0, 0.05);
   padding: 28px 32px;
@@ -1868,7 +1875,7 @@ textarea.module-input {
   border-color: #667eea;
   box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.12);
 }
-.module-input::placeholder { color: #94a3b8; }
+.module-input::placeholder { color: #64748b; }
 textarea.module-input {
   min-height: 90px;
   resize: vertical;
@@ -2215,6 +2222,10 @@ textarea.module-input {
 @media (max-width: 480px) {
   .booking-sticky-bar .module-btn { flex: 1 1 100%; }
 }
+/* V34: on a phone the bar stops above the bottom tab bar instead of under it. */
+@media (max-width: 768px) {
+  body:has(.bottom-tabbar) .booking-sticky-bar { bottom: calc(var(--tabbar-height, 64px) + env(safe-area-inset-bottom, 0px)); }
+}
 
 /* ── Schedule editor (grooming working hours / overrides / blocks) ── */
 .schedule-day-list { display: grid; gap: 10px; margin-top: 12px; }
@@ -2512,7 +2523,7 @@ textarea.module-input {
 .status-declined_by_provider,
 .status-cancelled_by_customer,
 .status-cancelled_by_provider { background: var(--danger-light); color: var(--danger); }
-.status-confirmed,
+.status-confirmed           { background: var(--success-light); color: var(--success); } /* V22: confirmed is green on every screen */
 .status-provider_assigned,
 .status-checked_in,
 .status-en_route            { background: var(--primary-light); color: var(--primary); }
@@ -2731,7 +2742,7 @@ textarea.module-input {
 .vitals-entry.is-latest .vitals-entry-label { color: #7c3aed; }
 
 /* FindDoctor (petowner) */
-.fd-star { font-size: 14px; color: #d1d5db; }
+.fd-star { font-size: 14px; color: #6b7280; }
 .fd-star.is-filled { color: #f59e0b; }
 
 .fd-rating-btn {
@@ -2823,11 +2834,11 @@ textarea.module-input {
 .ms-legend-label.status-available { color: #166534; }
 .ms-legend-label.status-custom { color: #1e40af; }
 .ms-legend-label.status-unavailable { color: #991b1b; }
-.ms-legend-label.status-none { color: #9ca3af; }
+.ms-legend-label.status-none { color: #6b7280; }
 
 .ms-cal-cell { padding: 8px 6px; border-radius: 8px; text-align: center; cursor: pointer; min-height: 56px; position: relative; }
 .ms-cal-cell.is-past { cursor: default; background: #f9fafb; border-color: #e5e7eb; opacity: 0.5; }
-.ms-cal-daynum { font-size: 14px; font-weight: 500; color: #9ca3af; }
+.ms-cal-daynum { font-size: 14px; font-weight: 500; color: #6b7280; }
 .ms-cal-cell.status-available .ms-cal-daynum { color: #166534; }
 .ms-cal-cell.status-custom .ms-cal-daynum { color: #1e40af; }
 .ms-cal-cell.status-unavailable .ms-cal-daynum { color: #991b1b; }
@@ -2836,7 +2847,7 @@ textarea.module-input {
   font-weight: 800; background: #2563eb; color: white; border-radius: 50%;
   width: 24px; height: 24px; line-height: 24px; margin: 0 auto;
 }
-.ms-cal-status-icon { font-size: 9px; margin-top: 3px; font-weight: 500; color: #9ca3af; }
+.ms-cal-status-icon { font-size: 9px; margin-top: 3px; font-weight: 500; color: #6b7280; }
 .ms-cal-cell.status-available .ms-cal-status-icon { color: #166534; }
 .ms-cal-cell.status-custom .ms-cal-status-icon { color: #1e40af; }
 .ms-cal-cell.status-unavailable .ms-cal-status-icon { color: #991b1b; }
@@ -3008,7 +3019,7 @@ textarea.module-input {
 .hw-referral-status-badge { padding: 4px 10px; border-radius: 12px; font-size: 11px; font-weight: 600; background: #fecaca; color: #991b1b; }
 .hw-referral-status-badge.status-pending { background: #fef3c7; color: #92400e; }
 .hw-referral-status-badge.status-accepted { background: #dcfce7; color: #166534; }
-.hw-referral-status-badge.status-completed { background: #dbeafe; color: #1d4ed8; }
+.hw-referral-status-badge.status-completed { background: #dcfce7; color: #166534; }
 .hw-referral-status-badge.status-declined { background: #fecaca; color: #991b1b; }
 
 .hw-case-status-badge { padding: 4px 10px; border-radius: 12px; font-size: 11px; font-weight: 600; background: #f1f5f9; color: #64748b; }
@@ -3017,7 +3028,7 @@ textarea.module-input {
 .hw-stage-filter-btn { padding: 6px 14px; border-radius: 20px; border: none; cursor: pointer; background: #e2e8f0; color: #475569; font-weight: 600; font-size: 13px; white-space: nowrap; }
 .hw-stage-filter-btn.is-active { background: #2563eb; color: #fff; }
 
-.hw-case-stage-step { flex: 1; text-align: center; padding: 8px 4px; border-radius: 8px; background: #f1f5f9; color: #94a3b8; font-weight: 500; font-size: 12px; }
+.hw-case-stage-step { flex: 1; text-align: center; padding: 8px 4px; border-radius: 8px; background: #f1f5f9; color: #64748b; font-weight: 500; font-size: 12px; }
 .hw-case-stage-step.is-active { background: #2563eb; color: #fff; font-weight: 700; }
 .hw-case-stage-step.is-past { background: #dcfce7; color: #166534; }
 
@@ -3027,7 +3038,7 @@ textarea.module-input {
 .hw-triage-option { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 10px; cursor: pointer; text-align: left; border: 2px solid #e5e7eb; background: #fafafa; transition: all .15s; }
 .hw-triage-num { width: 32px; height: 32px; border-radius: 8px; background: #e5e7eb; color: #6b7280; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 16px; flex-shrink: 0; }
 .hw-triage-label { font-size: 14px; font-weight: 700; color: #374151; min-width: 70px; }
-.hw-triage-desc { font-size: 12px; color: #94a3b8; }
+.hw-triage-desc { font-size: 12px; color: #64748b; }
 
 .hw-triage-option.lvl-1.is-selected { border-color: #dc2626; background: #fee2e2; }
 .hw-triage-option.lvl-2.is-selected { border-color: #ea580c; background: #ffedd5; }

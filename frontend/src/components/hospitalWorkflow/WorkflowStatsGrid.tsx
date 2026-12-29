@@ -25,7 +25,7 @@ export default function WorkflowStatsGrid({ dashboard, t }: WorkflowStatsGridPro
       </div>
       {(dashboard.stageCounts || []).map((s: any) => (
         <div key={s.current_stage} className="si-974475c5">
-          <div className="si-655cd763">{STAGE_ICONS[s.current_stage]} {s.current_stage}</div>
+          <div className="si-655cd763">{STAGE_ICONS[s.current_stage]} {t(`hospitalWorkflow.stages.${s.current_stage}`, { defaultValue: s.current_stage })}</div>
           <div className="si-f0920f33">{s.count}</div>
         </div>
       ))}

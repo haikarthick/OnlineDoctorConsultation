@@ -24,7 +24,7 @@ export function PrintPreviewModal({ printHtml, onClose, t }: PrintPreviewModalPr
             >
               🖨️ {t('vaccinationPassport.printSavePdf')}
             </button>
-            <button className="module-btn small" onClick={onClose}>✕</button>
+            <button className="module-btn small" onClick={onClose} aria-label={t('common.close')}>✕</button>
           </div>
         </div>
         <iframe

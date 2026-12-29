@@ -56,7 +56,7 @@ const AccessStartModal: React.FC<Props> = ({ user, mode, onClose }) => {
       <div className="modal si-3196bd33" onClick={e => e.stopPropagation()}>
         <div className="modal-header">
           <h2>{acting ? '🎭 Act as' : '👁 View as'} {user.firstName} {user.lastName}</h2>
-          <button className="modal-close" onClick={onClose}>✕</button>
+          <button className="modal-close" onClick={onClose} aria-label="Close">✕</button>
         </div>
         <div className="modal-body">
           {acting ? (

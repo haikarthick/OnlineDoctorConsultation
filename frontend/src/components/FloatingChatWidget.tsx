@@ -183,7 +183,7 @@ const FloatingChatWidget: React.FC = () => {
   // Floating bubble
   if (!open) {
     return (
-      <button className="chat-widget-bubble" onClick={handleOpen} title={t('chat.aiBuddyHelper')}>
+      <button className="chat-widget-bubble" onClick={handleOpen} title={t('chat.aiBuddyHelper')} aria-label={t('chat.aiBuddyHelper')}>
         <span className="chat-widget-bubble-icon">🐕</span>
         <span className="chat-widget-badge" />
       </button>

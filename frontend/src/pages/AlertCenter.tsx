@@ -253,7 +253,7 @@ const AlertCenter: React.FC = () => {
             <div className="card full-width">
               <h3>{t('alertCenter.rules.title')}</h3>
               {rules.length === 0 ? <p className="empty-text">{t('alertCenter.rules.empty')}</p> : (
-                <table className="data-table">
+                <div className="data-table-container"><table className="data-table">
                   <thead><tr><th>{t('alertCenter.rules.headers.name')}</th><th>{t('alertCenter.rules.headers.type')}</th><th>{t('alertCenter.rules.headers.severity')}</th><th>{t('alertCenter.rules.headers.status')}</th><th>{t('alertCenter.rules.headers.actions')}</th></tr></thead>
                   <tbody>
                     {rules.map(r => (
@@ -273,7 +273,7 @@ const AlertCenter: React.FC = () => {
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </table></div>
               )}
             </div>
           )}

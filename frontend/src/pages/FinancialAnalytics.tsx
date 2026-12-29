@@ -220,7 +220,7 @@ const FinancialAnalytics: React.FC = () => {
               <div className="card full-width">
                 <h3>{t('financialAnalytics.dashboard.monthlyBreakdown')}</h3>
                 {(dashboard.monthlyBreakdown || []).length === 0 ? <p className="empty-text">{t('financialAnalytics.dashboard.noData')}</p> : (
-                  <table className="data-table compact">
+                  <div className="data-table-container"><table className="data-table compact">
                     <thead><tr><th>{t('financialAnalytics.dashboard.headers.month')}</th><th>{t('financialAnalytics.dashboard.headers.income')}</th><th>{t('financialAnalytics.dashboard.headers.expenses')}</th><th>{t('financialAnalytics.dashboard.headers.profit')}</th></tr></thead>
                     <tbody>
                       {(dashboard.monthlyBreakdown || []).map(m => (
@@ -232,41 +232,41 @@ const FinancialAnalytics: React.FC = () => {
                         </tr>
                       ))}
                     </tbody>
-                  </table>
+                  </table></div>
                 )}
               </div>
 
               {/* Top Expenses */}
               <div className="card">
                 <h3>{t('financialAnalytics.dashboard.topExpenses')}</h3>
-                <table className="data-table compact">
+                <div className="data-table-container"><table className="data-table compact">
                   <thead><tr><th>{t('financialAnalytics.dashboard.headers.category')}</th><th>{t('financialAnalytics.dashboard.headers.total')}</th></tr></thead>
                   <tbody>
                     {(dashboard.topExpenseCategories || []).map(c => (
                       <tr key={c.category}><td>{(c.category || '').replace(/_/g, ' ')}</td><td className="text-danger">{formatCurrency(c.total)}</td></tr>
                     ))}
                   </tbody>
-                </table>
+                </table></div>
               </div>
 
               {/* Revenue by Category */}
               <div className="card">
                 <h3>{t('financialAnalytics.dashboard.revenueByCategory')}</h3>
-                <table className="data-table compact">
+                <div className="data-table-container"><table className="data-table compact">
                   <thead><tr><th>{t('financialAnalytics.dashboard.headers.category')}</th><th>{t('financialAnalytics.dashboard.headers.total')}</th></tr></thead>
                   <tbody>
                     {(dashboard.revenueByCategory || []).map(c => (
                       <tr key={c.category}><td>{(c.category || '').replace(/_/g, ' ')}</td><td className="text-success">{formatCurrency(c.total)}</td></tr>
                     ))}
                   </tbody>
-                </table>
+                </table></div>
               </div>
             </div>
           ) : tab === 'records' ? (
             <div className="card full-width">
               <h3>{t('financialAnalytics.tabs.records')}</h3>
               {records.length === 0 ? <p className="empty-text">{t('financialAnalytics.emptyRecords')}</p> : (
-                <table className="data-table">
+                <div className="data-table-container"><table className="data-table">
                   <thead><tr><th>{t('common.date')}</th><th>{t('common.type')}</th><th>{t('financialAnalytics.dashboard.headers.category')}</th><th>{t('financialAnalytics.form.amount')}</th><th>{t('common.description')}</th><th>{t('financialAnalytics.form.reference')}</th><th>{t('common.actions')}</th></tr></thead>
                   <tbody>
                     {records.map(r => (
@@ -284,7 +284,7 @@ const FinancialAnalytics: React.FC = () => {
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </table></div>
               )}
             </div>
           ) : null}

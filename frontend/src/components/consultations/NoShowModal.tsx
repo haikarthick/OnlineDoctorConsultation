@@ -18,7 +18,7 @@ const NoShowModal = ({ t, noShowModal, noShowError, noShowSaving, formatDate, fo
     <div className="si-b6bf627f" onClick={e => e.stopPropagation()}>
       <div className="si-101fd1d0">
         <h2 className="si-670df8d2">{t('consultations.noShow.title')}</h2>
-        <button type="button" onClick={onClose} className="si-60f45c55">✕</button>
+        <button type="button" onClick={onClose} className="si-60f45c55" aria-label={t('common.close')}>✕</button>
       </div>
       <div className="si-941430f8">
         {t('consultations.noShow.warning')}

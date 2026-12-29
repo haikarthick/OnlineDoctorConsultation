@@ -53,17 +53,19 @@ button {
   letter-spacing: 0.5px;
 }
 
-button:hover {
-  transform: translateY(-2px);
+/* V32: only a real pointer hovers; on touch the lift would stick after a tap. */
+@media (hover: hover) {
+  button:hover {
+    transform: translateY(-2px);
+  }
 }
 
 button:active {
   transform: translateY(0);
 }
 
-button:focus,
+/* V6: keyboard focus stays visible on every button (the outline comes from Layout.css *:focus-visible). */
 button:focus-visible {
-  outline: none;
   box-shadow: 0 0 0 4px rgba(102, 126, 234, 0.2);
 }
 
@@ -74,4 +76,10 @@ button:focus-visible {
   a:hover {
     color: #535bf2;
   }
+}
+
+/* V33: letter-spacing switches off ligatures, which splits conjuncts in Indian scripts. */
+:lang(hi), :lang(kn), :lang(ml), :lang(ta), :lang(te),
+:lang(hi) button, :lang(kn) button, :lang(ml) button, :lang(ta) button, :lang(te) button {
+  letter-spacing: normal;
 }

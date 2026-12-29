@@ -241,13 +241,13 @@ const SupplyChainPage: React.FC = () => {
               {dashboard.expiringBatches?.length > 0 && (
                 <div className="card full-width">
                   <h3>⏰ {t('supplyChain.expiringSoon')}</h3>
-                  <table className="data-table">
+                  <div className="data-table-container"><table className="data-table">
                     <thead><tr><th>{t('supplyChain.batchNum')}</th><th>{t('supplyChain.product')}</th><th>{t('supplyChain.expiry')}</th><th>{t('supplyChain.qty')}</th></tr></thead>
                     <tbody>{dashboard.expiringBatches.map((b: any, i: number) => (
                       <tr key={i}><td>{b.batch_number}</td><td>{t(`supplyChain.products.${b.product_type}`, { defaultValue: b.product_type })}</td>
                         <td className="si-a80c554d">{b.expiry_date ? new Date(b.expiry_date).toLocaleDateString(appLocale()) : '-'}</td><td>{b.quantity} {b.unit}</td></tr>
                     ))}</tbody>
-                  </table>
+                  </table></div>
                 </div>
               )}
             </div>
@@ -297,7 +297,7 @@ const SupplyChainPage: React.FC = () => {
                 </div>
               )}
 
-              <table className="data-table">
+              <div className="data-table-container"><table className="data-table">
                 <thead><tr><th>{t('supplyChain.batchNum')}</th><th>{t('supplyChain.product')}</th><th>{t('supplyChain.qty')}</th><th>{t('supplyChain.grade')}</th><th>{t('common.status')}</th><th>{t('supplyChain.expiry')}</th><th>{t('common.actions')}</th></tr></thead>
                 <tbody>
                   {batches.map(b => (
@@ -317,7 +317,7 @@ const SupplyChainPage: React.FC = () => {
                   ))}
                   {!batches.length && <tr><td colSpan={7} className="empty-cell">{t('supplyChain.noBatches')}</td></tr>}
                 </tbody>
-              </table>
+              </table></div>
             </div>
           )}
 
@@ -425,7 +425,7 @@ const SupplyChainPage: React.FC = () => {
                 ) : null
               })()}
 
-              <table className="data-table">
+              <div className="data-table-container"><table className="data-table">
                 <thead><tr><th>{t('workforce.form.title')}</th><th>{t('common.type')}</th><th>{t('supplyChain.batch')}</th><th>{t('supplyChain.location')}</th><th>{t('supplyChain.verified')}</th><th>{t('common.date')}</th><th>{t('common.actions')}</th></tr></thead>
                 <tbody>
                   {events.map(ev => (
@@ -441,7 +441,7 @@ const SupplyChainPage: React.FC = () => {
                   ))}
                   {!events.length && <tr><td colSpan={7} className="empty-cell">{t('supplyChain.noEvents')}</td></tr>}
                 </tbody>
-              </table>
+              </table></div>
             </div>
           )}
 

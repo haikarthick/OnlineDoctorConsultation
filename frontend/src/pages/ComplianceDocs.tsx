@@ -214,7 +214,7 @@ const ComplianceDocs: React.FC = () => {
             <div className="card full-width">
               <h3>{t('complianceDocs.table.title')}</h3>
               {documents.length === 0 ? <p className="empty-text">{t('complianceDocs.table.empty')}</p> : (
-                <table className="data-table">
+                <div className="data-table-container"><table className="data-table">
                   <thead><tr><th>{t('complianceDocs.table.headers.title')}</th><th>{t('complianceDocs.table.headers.type')}</th><th>{t('complianceDocs.table.headers.number')}</th><th>{t('complianceDocs.table.headers.authority')}</th><th>{t('complianceDocs.table.headers.expiry')}</th><th>{t('complianceDocs.table.headers.status')}</th><th>{t('complianceDocs.table.headers.verified')}</th><th>{t('complianceDocs.table.headers.actions')}</th></tr></thead>
                   <tbody>
                     {documents.map(d => {
@@ -238,7 +238,7 @@ const ComplianceDocs: React.FC = () => {
                       )
                     })}
                   </tbody>
-                </table>
+                </table></div>
               )}
             </div>
           ) : summary ? (
@@ -271,14 +271,14 @@ const ComplianceDocs: React.FC = () => {
 
               <div className="card">
                 <h3>{t('complianceDocs.summary.byType')}</h3>
-                <table className="data-table compact">
+                <div className="data-table-container"><table className="data-table compact">
                   <thead><tr><th>{t('complianceDocs.summary.typeHeader')}</th><th>{t('complianceDocs.summary.countHeader')}</th></tr></thead>
                   <tbody>
                     {(summary.byType || []).map(t => (
                       <tr key={t.document_type}><td>{t.document_type.replace(/_/g, ' ')}</td><td>{t.count}</td></tr>
                     ))}
                   </tbody>
-                </table>
+                </table></div>
               </div>
 
               <div className="card">

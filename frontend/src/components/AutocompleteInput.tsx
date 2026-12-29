@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react'
+import { useTranslation } from 'react-i18next'
 import './AutocompleteInput.css'
 
 interface AutocompleteInputProps {
@@ -18,6 +19,7 @@ const AutocompleteInput: React.FC<AutocompleteInputProps> = ({
   className,
   emptyMessage,
 }) => {
+  const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const [highlighted, setHighlighted] = useState(-1)
   const containerRef = useRef<HTMLDivElement>(null)
@@ -101,7 +103,7 @@ const AutocompleteInput: React.FC<AutocompleteInputProps> = ({
           autoComplete="off"
         />
         {value && (
-          <button className="autocomplete-clear" onClick={handleClear} tabIndex={-1} type="button">
+          <button className="autocomplete-clear" onClick={handleClear} tabIndex={-1} type="button" aria-label={t('common.close')}>
             ×
           </button>
         )}

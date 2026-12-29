@@ -31,7 +31,7 @@ export const MessagesTab: React.FC<{
       {activeThread ? (
         <>
           <div className="mp-chat-header">
-            <button className="mp-chat-back" onClick={onCloseThread}>←</button>
+            <button className="mp-chat-back" onClick={onCloseThread} aria-label={t('common.back')}>←</button>
             <div>
               <div className="mp-chat-title">{activeThread.listing_title || t('marketplace.engagement.listing')}</div>
               <div className="mp-chat-sub">{activeThread.my_role === 'buyer' ? activeThread.seller_name : activeThread.buyer_name}</div>

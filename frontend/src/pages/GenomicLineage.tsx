@@ -202,24 +202,24 @@ const GenomicLineagePage: React.FC = () => {
               {dashboard.bySpecies?.length > 0 && (
                 <div className="card full-width">
                   <h3>📊 {t('genomicLineage.diversityBySpecies')}</h3>
-                  <table className="data-table">
+                  <div className="data-table-container"><table className="data-table">
                     <thead><tr><th>{t('genomicLineage.species')}</th><th>{t('genomicLineage.count')}</th><th>{t('genomicLineage.avgInbreeding')}</th></tr></thead>
                     <tbody>{dashboard.bySpecies.map((s: any, i: number) => (
                       <tr key={i}><td>{speciesLabel(s.species, t)}</td><td>{s.count}</td><td>{(+s.avg_inbreeding).toFixed(4)}</td></tr>
                     ))}</tbody>
-                  </table>
+                  </table></div>
                 </div>
               )}
 
               {dashboard.highRiskInbreeding?.length > 0 && (
                 <div className="card full-width">
                   <h3>⚠️ {t('genomicLineage.highRiskAnimals')}</h3>
-                  <table className="data-table">
+                  <div className="data-table-container"><table className="data-table">
                     <thead><tr><th>{t('genomicLineage.animal')}</th><th>{t('genomicLineage.species')}</th><th>{t('genomicLineage.inbreedingCoeff')}</th></tr></thead>
                     <tbody>{dashboard.highRiskInbreeding.map((a: any, i: number) => (
                       <tr key={i}><td>{a.name}</td><td>{speciesLabel(a.species, t)}</td><td className="si-d36904fc">{(+a.inbreeding_coefficient).toFixed(4)}</td></tr>
                     ))}</tbody>
-                  </table>
+                  </table></div>
                 </div>
               )}
             </div>
@@ -260,7 +260,7 @@ const GenomicLineagePage: React.FC = () => {
                 </div>
               )}
 
-              <table className="data-table">
+              <div className="data-table-container"><table className="data-table">
                 <thead><tr><th>{t('genomicLineage.animal')}</th><th>{t('genomicLineage.species')}</th><th>{t('genomicLineage.sire')}</th><th>{t('genomicLineage.dam')}</th><th>{t('genomicLineage.gen')}</th><th>{t('genomicLineage.inbreeding')}</th><th>{t('genomicLineage.purity')}</th><th>{t('common.actions')}</th></tr></thead>
                 <tbody>
                   {profiles.map(p => (
@@ -282,7 +282,7 @@ const GenomicLineagePage: React.FC = () => {
                   ))}
                   {!profiles.length && <tr><td colSpan={8} className="empty-cell">{t('genomicLineage.noProfiles')}</td></tr>}
                 </tbody>
-              </table>
+              </table></div>
             </div>
           )}
 

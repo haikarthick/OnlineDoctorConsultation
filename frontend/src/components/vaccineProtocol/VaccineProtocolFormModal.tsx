@@ -19,7 +19,7 @@ const VaccineProtocolFormModal: React.FC<VaccineProtocolFormModalProps> = ({
     <div className="vpa-modal" onClick={e => e.stopPropagation()}>
       <div className="vpa-modal-header">
         <h2>{editProtocol ? t('vaccineProtocol.editProtocol') : t('vaccineProtocol.addProtocol')}</h2>
-        <button className="vpa-close-btn" onClick={onClose}>×</button>
+        <button className="vpa-close-btn" onClick={onClose} aria-label={t('common.close')}>×</button>
       </div>
       <div className="vpa-modal-body">
         <div className="module-form">

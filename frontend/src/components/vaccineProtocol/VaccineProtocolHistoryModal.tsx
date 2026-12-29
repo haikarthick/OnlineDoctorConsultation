@@ -33,7 +33,7 @@ const VaccineProtocolHistoryModal: React.FC<VaccineProtocolHistoryModalProps> = 
     <div className="vpa-modal vpa-wide-modal" onClick={e => e.stopPropagation()}>
       <div className="vpa-modal-header">
         <h2>{t('vaccineProtocol.changeHistory')}: {protocol.name}</h2>
-        <button className="vpa-close-btn" onClick={onClose}>×</button>
+        <button className="vpa-close-btn" onClick={onClose} aria-label={t('common.close')}>×</button>
       </div>
       <div className="vpa-modal-body">
         <button className="module-btn module-btn-small primary" onClick={() => setShowAddChange(v => !v)}>

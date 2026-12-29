@@ -270,7 +270,7 @@ const IoTSensorPage: React.FC = () => {
               {dashboard.avgReadings24h?.length > 0 && (
                 <div className="card">
                   <h3>📈 {t('iotSensors.avgReadings24h')}</h3>
-                  <table className="data-table compact">
+                  <div className="data-table-container"><table className="data-table compact">
                     <thead><tr><th>{t('common.type')}</th><th>{t('iotSensors.avg')}</th><th>{t('iotSensors.min')}</th><th>{t('iotSensors.max')}</th><th>{t('iotSensors.tabs.readings')}</th></tr></thead>
                     <tbody>{dashboard.avgReadings24h.map((r: any, i: number) => (
                       <tr key={i}>
@@ -279,14 +279,14 @@ const IoTSensorPage: React.FC = () => {
                         <td>{(+r.max_val).toFixed(1)}</td><td>{r.readings}</td>
                       </tr>
                     ))}</tbody>
-                  </table>
+                  </table></div>
                 </div>
               )}
 
               {dashboard.recentAnomalies?.length > 0 && (
                 <div className="card full-width">
                   <h3>🚨 {t('iotSensors.recentAnomalies')}</h3>
-                  <table className="data-table">
+                  <div className="data-table-container"><table className="data-table">
                     <thead><tr><th>{t('iotSensors.sensor')}</th><th>{t('common.type')}</th><th>{t('iotSensors.value')}</th><th>{t('iotSensors.anomaly')}</th><th>{t('iotSensors.time')}</th></tr></thead>
                     <tbody>{dashboard.recentAnomalies.slice(0, 10).map((a: any, i: number) => (
                       <tr key={i} className="si-cbcacd9b">
@@ -296,7 +296,7 @@ const IoTSensorPage: React.FC = () => {
                         <td>{a.recorded_at ? new Date(a.recorded_at).toLocaleString(appLocale()) : '-'}</td>
                       </tr>
                     ))}</tbody>
-                  </table>
+                  </table></div>
                 </div>
               )}
 
@@ -489,7 +489,7 @@ const IoTSensorPage: React.FC = () => {
                   </select>
                 )}
               </div>
-              <table className="data-table">
+              <div className="data-table-container"><table className="data-table">
                 <thead><tr><th>{t('iotSensors.value')}</th><th>{t('iotSensors.unit')}</th><th>{t('iotSensors.anomaly')}</th><th>{t('common.type')}</th><th>{t('iotSensors.recordedAt')}</th></tr></thead>
                 <tbody>
                   {readings.map(r => (
@@ -503,7 +503,7 @@ const IoTSensorPage: React.FC = () => {
                   ))}
                   {!readings.length && <tr><td colSpan={5} className="empty-cell">{t('iotSensors.noReadings')}</td></tr>}
                 </tbody>
-              </table>
+              </table></div>
             </div>
           )}
         </>

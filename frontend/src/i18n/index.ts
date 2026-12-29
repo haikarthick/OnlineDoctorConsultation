@@ -69,4 +69,9 @@ export const i18nInitialized = loadEnglish().then(en => i18n
     }
   }))
 
+// The page says which language it is in, so screen readers read it in that language and CSS can adjust per script (V33).
+const setPageLang = (lng?: string) => { if (typeof document !== 'undefined' && lng) document.documentElement.lang = lng.split('-')[0] }
+i18n.on('languageChanged', setPageLang)
+setPageLang(i18n.language)
+
 export default i18n

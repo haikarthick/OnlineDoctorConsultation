@@ -34,7 +34,7 @@ export default function CaseDetailModal({ selectedCase, setSelectedCase, caseMed
             const isPast = STAGES.indexOf(selectedCase.current_stage) > i
             return (
               <div key={s} className={`hw-case-stage-step ${isActive ? 'is-active' : isPast ? 'is-past' : ''}`}>
-                {STAGE_ICONS[s]} {s}
+                {STAGE_ICONS[s]} {t(`hospitalWorkflow.stages.${s}`, { defaultValue: s })}
               </div>
             )
           })}
@@ -130,7 +130,7 @@ export default function CaseDetailModal({ selectedCase, setSelectedCase, caseMed
             {STAGES.filter(s => STAGES.indexOf(s) > STAGES.indexOf(selectedCase.current_stage)).map(s => (
               <button key={s} onClick={() => onAdvanceStage(s)}
                 className={`hw-advance-btn ${s === 'discharge' ? 'is-discharge' : ''}`}>
-                → {STAGE_ICONS[s]} {s}
+                → {STAGE_ICONS[s]} {t(`hospitalWorkflow.stages.${s}`, { defaultValue: s })}
               </button>
             ))}
           </div>

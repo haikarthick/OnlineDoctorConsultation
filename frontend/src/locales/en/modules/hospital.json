@@ -478,7 +478,14 @@
     "ownerClosed": "owner account closed",
     "ownerUnknown": "owner not known yet",
     "addOwner": "Add owner's details",
-    "confirmDischarge": "Discharge {{name}}? The patient leaves the queue and the visit is closed."
+    "confirmDischarge": "Discharge {{name}}? The patient leaves the queue and the visit is closed.",
+    "stages": {
+      "triage": "Triage",
+      "examination": "Examination",
+      "treatment": "Treatment",
+      "observation": "Observation",
+      "discharge": "Discharge"
+    }
   },
   "hospitalStaff": {
     "validatingInvite": "Validating your invite...",

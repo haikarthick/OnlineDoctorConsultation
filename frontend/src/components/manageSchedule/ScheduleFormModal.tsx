@@ -35,7 +35,7 @@ const ScheduleFormModal: React.FC<ScheduleFormModalProps> = ({
       <div className="modal" onClick={e => e.stopPropagation()}>
         <div className="modal-header">
           <h2>{editingSchedId ? t('manageSchedule.editSchedule') : t('manageSchedule.addWeeklySchedule')}</h2>
-          <button className="modal-close" onClick={onClose}>✕</button>
+          <button className="modal-close" onClick={onClose} aria-label={t('common.close')}>✕</button>
         </div>
         <div className="modal-body">
           {schedFormError && <div className="modal-alert error si-7e63ec4f">{schedFormError}</div>}

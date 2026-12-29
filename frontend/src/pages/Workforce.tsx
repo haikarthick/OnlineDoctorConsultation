@@ -227,39 +227,39 @@ const WorkforcePage: React.FC = () => {
               {dashboard.topWorkers?.length > 0 && (
                 <div className="card">
                   <h3>🏆 {t('workforce.topWorkers')}</h3>
-                  <table className="data-table compact">
+                  <div className="data-table-container"><table className="data-table compact">
                     <thead><tr><th>{t('common.name')}</th><th>{t('common.completed')}</th><th>{t('common.active')}</th><th>{t('workforce.avgHours')}</th></tr></thead>
                     <tbody>{dashboard.topWorkers.map((w: any, i: number) => (
                       <tr key={i}><td>{w.name}</td><td><strong>{w.completed}</strong></td><td>{w.active}</td><td>{w.avg_hours ? (+w.avg_hours).toFixed(1) : '-'}</td></tr>
                     ))}</tbody>
-                  </table>
+                  </table></div>
                 </div>
               )}
 
               {dashboard.overdueTasks?.length > 0 && (
                 <div className="card full-width">
                   <h3>🚨 {t('workforce.overdueTasks')}</h3>
-                  <table className="data-table">
+                  <div className="data-table-container"><table className="data-table">
                     <thead><tr><th>{t('workforce.task')}</th><th>{t('workforce.assignedTo')}</th><th>{t('workforce.due')}</th><th>{t('workforce.priority')}</th></tr></thead>
                     <tbody>{dashboard.overdueTasks.map((ot: any, i: number) => (
                       <tr key={i}><td>{ot.title}</td><td>{ot.assigned_to_name || '-'}</td>
                         <td className="si-4fb20e94">{ot.due_date ? new Date(ot.due_date).toLocaleDateString(appLocale()) : '-'}</td>
                         <td><span className="badge" style={{ backgroundColor: PRIORITY_COLORS[ot.priority] }}>{ot.priority}</span></td></tr>
                     ))}</tbody>
-                  </table>
+                  </table></div>
                 </div>
               )}
 
               {dashboard.todayShifts?.length > 0 && (
                 <div className="card full-width">
                   <h3>📅 {t('workforce.stats.todayShifts')}</h3>
-                  <table className="data-table">
+                  <div className="data-table-container"><table className="data-table">
                     <thead><tr><th>{t('workforce.worker')}</th><th>{t('workforce.time')}</th><th>{t('workforce.role')}</th><th>{t('common.status')}</th></tr></thead>
                     <tbody>{dashboard.todayShifts.map((s: any, i: number) => (
                       <tr key={i}><td>{s.user_name}</td><td>{s.start_time} - {s.end_time}</td>
                         <td>{s.role_on_shift || '-'}</td><td><span className={`badge badge-${s.status}`}>{s.status}</span></td></tr>
                     ))}</tbody>
-                  </table>
+                  </table></div>
                 </div>
               )}
             </div>
@@ -362,7 +362,7 @@ const WorkforcePage: React.FC = () => {
                 </form>
               )}
 
-              <table className="data-table">
+              <div className="data-table-container"><table className="data-table">
                 <thead><tr><th>{t('workforce.worker')}</th><th>{t('common.date')}</th><th>{t('workforce.form.startTime')}</th><th>{t('workforce.form.endTime')}</th><th>{t('workforce.role')}</th><th>{t('common.status')}</th><th>{t('common.actions')}</th></tr></thead>
                 <tbody>
                   {shifts.map(s => (
@@ -382,7 +382,7 @@ const WorkforcePage: React.FC = () => {
                   ))}
                   {!shifts.length && <tr><td colSpan={7} className="empty-cell">{t('workforce.noShifts')}</td></tr>}
                 </tbody>
-              </table>
+              </table></div>
             </div>
           )}
         </>

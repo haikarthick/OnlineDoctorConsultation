@@ -24,7 +24,7 @@ const AddSettingModal: React.FC<Props> = ({ show, onClose, newSetting, setNewSet
       <div className="modal si-197ba518" onClick={e => e.stopPropagation()}>
         <div className="modal-header">
           <h2 className="si-63c2680d">{t('systemSettings.addSetting')}</h2>
-          <button className="modal-close" onClick={onClose}>✕</button>
+          <button className="modal-close" onClick={onClose} aria-label="Close">✕</button>
         </div>
         <div className="modal-body">
           <div className="form-group">

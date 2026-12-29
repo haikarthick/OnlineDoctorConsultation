@@ -41,7 +41,7 @@ export default function NewReferralModal({
   return (
     <div className="si-db8248e9" onClick={e => { if (e.target === e.currentTarget) close() }}>
       <div className="si-b011d727">
-        <button onClick={close} className="si-9142cad1">✕</button>
+        <button onClick={close} className="si-9142cad1" aria-label={t('common.close')}>✕</button>
         <h3 className="si-f522c581">🔀 {t('hospitalWorkflow.newSpecialistReferral')}</h3>
 
         {referralError && (

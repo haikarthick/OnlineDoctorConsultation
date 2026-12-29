@@ -211,7 +211,7 @@ const DiseasePredictionPage: React.FC = () => {
               {(dashboard.topRiskAnimals || []).length > 0 && (
                 <div className="card full-width">
                   <h3>⚠️ {t('diseasePrediction.highRiskAnimals')}</h3>
-                  <table className="data-table">
+                  <div className="data-table-container"><table className="data-table">
                     <thead><tr><th>{t('diseasePrediction.animal')}</th><th>{t('diseasePrediction.species')}</th><th>{t('diseasePrediction.breed')}</th><th>{t('diseasePrediction.riskScore')}</th><th>{t('diseasePrediction.tabs.predictions')}</th></tr></thead>
                     <tbody>
                       {(dashboard.topRiskAnimals || []).map((a, i) => (
@@ -222,7 +222,7 @@ const DiseasePredictionPage: React.FC = () => {
                         </tr>
                       ))}
                     </tbody>
-                  </table>
+                  </table></div>
                 </div>
               )}
             </div>
@@ -261,7 +261,7 @@ const DiseasePredictionPage: React.FC = () => {
                 </div>
               )}
 
-              <table className="data-table">
+              <div className="data-table-container"><table className="data-table">
                 <thead><tr><th>{t('diseasePrediction.disease')}</th><th>{t('diseasePrediction.risk')}</th><th>{t('diseasePrediction.confidence')}</th><th>{t('diseasePrediction.onset')}</th><th>{t('common.status')}</th><th>{t('common.actions')}</th></tr></thead>
                 <tbody>
                   {predictions.map(p => (
@@ -276,7 +276,7 @@ const DiseasePredictionPage: React.FC = () => {
                   ))}
                   {!predictions.length && <tr><td colSpan={6} className="empty-cell">{t('diseasePrediction.noPredictions')}</td></tr>}
                 </tbody>
-              </table>
+              </table></div>
             </div>
           )}
 

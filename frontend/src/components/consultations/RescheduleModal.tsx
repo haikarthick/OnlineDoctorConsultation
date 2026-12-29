@@ -45,7 +45,7 @@ const RescheduleModal = ({
     <div className="si-f9e05bb3" onClick={e => e.stopPropagation()}>
       <div className="si-fe2d5bfb">
         <h2 className="si-44087c4b">{t('consultations.reschedule.title')}</h2>
-        <button type="button" onClick={onClose} className="si-6a334ebc">✕</button>
+        <button type="button" onClick={onClose} className="si-6a334ebc" aria-label={t('common.close')}>✕</button>
       </div>
 
       {/* Current booking info */}

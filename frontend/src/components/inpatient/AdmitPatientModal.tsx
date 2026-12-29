@@ -34,7 +34,7 @@ export const AdmitPatientModal: React.FC<{
         {/* Header */}
         <div className="si-fe2d5bfb">
           <h3 className="si-949cd24d">🛏️ {t('inpatientManagement.admitPatient')}</h3>
-          <button onClick={onClose} className="si-b1489b52">✕</button>
+          <button onClick={onClose} className="si-b1489b52" aria-label={t('common.close')}>✕</button>
         </div>
 
         {/* API Error Banner */}

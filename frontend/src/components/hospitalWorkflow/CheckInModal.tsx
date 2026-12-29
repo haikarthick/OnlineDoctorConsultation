@@ -67,7 +67,7 @@ export default function CheckInModal(props: CheckInModalProps) {
               <div className="si-f199afd6">{t('hospitalWorkflow.walkIn.subtitle')}</div>
             )}
           </div>
-          <button onClick={closeCheckInModal} className="si-034e37c2">✕</button>
+          <button onClick={closeCheckInModal} className="si-034e37c2" aria-label={t('common.close')}>✕</button>
         </div>
 
         {checkInError && (

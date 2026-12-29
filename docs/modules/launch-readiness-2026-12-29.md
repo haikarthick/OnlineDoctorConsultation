@@ -59,8 +59,8 @@ No automated check can prove "defect free"; this list is what a full read of the
 | ID | Finding | Status |
 |---|---|---|
 | E1 | Consultation room: failed allergy/vaccination/record load shows "No known allergies" | Fixed |
-| E2 | Network leave request sends snake_case fields, always refused, silent | Open |
-| E3 | Leave approve/reject silent; hard-coded English reason | Open |
+| E2 | Network leave request sends snake_case fields, always refused, silent | Owner (network-zone) |
+| E3 | Leave approve/reject silent; hard-coded English reason | Owner (network-zone) |
 | E4 | Settings: failed vet profile load leaves a blank form whose Save wipes the profile | Fixed |
 | E5 | Pending policy modal accept fails silently and blocks the app | Fixed |
 | E6 | Wallet: failed load shows a 0 balance | Fixed |
@@ -113,10 +113,10 @@ No automated check can prove "defect free"; this list is what a full read of the
 | I2-I40 | ~517 hard-coded English strings on non-admin screens in ~80 files (list: reviewer scan) | Open |
 | I19 | Cancel reason presets English in kn and ml | Fixed |
 | I-TEST | Public home page shows invented testimonials with Western names | Owner |
-| V1-V7 | Login/register contrast, form below the fold on phones, role picker cramped, card slide-in, focus ring removed | Open |
-| V8-V10 | Unscoped `.section-title`, `.stat-label`, `.empty-text` restyle other pages | Open |
-| V11-V17 | Tables clipped on phones, 100vh under the tab bar, chat button covered, modals not scrollable | Open |
-| V18-V25 | Menu labels cut, low-contrast greys, status colours inconsistent | Open |
-| V26-V28 | 45 icon-only buttons without labels; English aria-labels | Open |
-| V29 | Hospital workflow stage names untranslated | Open |
-| V30-V34 | Primary button colours differ; sticky hover on touch; letter-spacing on Indic scripts | Open |
+| V1-V7 | Login/register contrast, form below the fold on phones, role picker cramped, card slide-in, focus ring removed | Fixed |
+| V8-V10 | Unscoped `.section-title`, `.stat-label`, `.empty-text` restyle other pages | Fixed (the pharmacy page's own `.stat-label` copy waits: Owner, network-zone) |
+| V11-V17 | Tables clipped on phones, 100vh under the tab bar, chat button covered, modals not scrollable | Fixed |
+| V18-V25 | Menu labels cut, low-contrast greys, status colours inconsistent | Fixed (greys on network and pharmacy screens wait: Owner, network-zone) |
+| V26-V28 | 45 icon-only buttons without labels; English aria-labels | Fixed (the 16 on network, clinic-management and pharmacy dialogs wait: Owner, network-zone) |
+| V29 | Hospital workflow stage names untranslated | Fixed |
+| V30-V34 | Primary button colours differ; sticky hover on touch; letter-spacing on Indic scripts | Fixed, except V31 (card corner radii differ slightly, cosmetic): Open, low |

@@ -153,14 +153,14 @@ const ReportBuilderPage: React.FC = () => {
           {data.reportDate && <div>Date: <strong>{new Date(data.reportDate).toLocaleDateString(appLocale())}</strong></div>}
         </div>
         <div className="si-9aa6c55f">
-          <table className="data-table">
+          <div className="data-table-container"><table className="data-table">
             <thead><tr>{columns.map(c => <th key={c}>{c.replace(/_/g, ' ')}</th>)}</tr></thead>
             <tbody>
               {rows.map((row: any, i: number) => (
                 <tr key={i}>{columns.map(c => <td key={c}>{typeof row[c] === 'number' ? (+row[c]).toLocaleString(appLocale(), { maximumFractionDigits: 2 }) : String(row[c] ?? '-')}</td>)}</tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         </div>
       </div>
     )
@@ -238,7 +238,7 @@ const ReportBuilderPage: React.FC = () => {
 
           {tab === 'history' && (
             <div>
-              <table className="data-table">
+              <div className="data-table-container"><table className="data-table">
                 <thead><tr><th>{t('common.name')}</th><th>{t('common.type')}</th><th>{t('reportBuilder.format')}</th><th>{t('reportBuilder.rows')}</th><th>{t('reportBuilder.generated')}</th><th>{t('common.actions')}</th></tr></thead>
                 <tbody>
                   {reports.map(r => (
@@ -256,7 +256,7 @@ const ReportBuilderPage: React.FC = () => {
                   ))}
                   {!reports.length && <tr><td colSpan={6} className="empty-cell">{t('reportBuilder.noReports')}</td></tr>}
                 </tbody>
-              </table>
+              </table></div>
             </div>
           )}
 

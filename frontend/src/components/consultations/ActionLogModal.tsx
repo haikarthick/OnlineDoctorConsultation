@@ -15,7 +15,7 @@ const ActionLogModal = ({ t, actionLogs, actionLogsLoading, formatSlotTime, acti
     <div className="si-49aa5192" onClick={e => e.stopPropagation()}>
       <div className="si-101fd1d0">
         <h2 className="si-670df8d2">{t('consultations.actionLog.title')}</h2>
-        <button type="button" onClick={onClose} className="si-60f45c55">✕</button>
+        <button type="button" onClick={onClose} className="si-60f45c55" aria-label={t('common.close')}>✕</button>
       </div>
 
       {actionLogsLoading && <p className="si-23033f05">{t('consultations.actionLog.loading')}</p>}

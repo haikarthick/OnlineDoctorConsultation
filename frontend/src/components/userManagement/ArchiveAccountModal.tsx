@@ -32,7 +32,7 @@ const ArchiveAccountModal: React.FC<ArchiveAccountModalProps> = ({ mode, user, o
       <div className="modal si-3196bd33" onClick={e => e.stopPropagation()}>
         <div className="modal-header">
           <h2>{restoring ? '↩ Restore account' : '🗄 Close (archive) account'}</h2>
-          <button className="modal-close" onClick={onClose}>✕</button>
+          <button className="modal-close" onClick={onClose} aria-label="Close">✕</button>
         </div>
         <div className="modal-body">
           {restoring ? (

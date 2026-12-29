@@ -478,7 +478,14 @@
     "ownerClosed": "मालिक का खाता बंद",
     "ownerUnknown": "मालिक अभी पता नहीं",
     "addOwner": "मालिक का विवरण जोड़ें",
-    "confirmDischarge": "{{name}} को छुट्टी दें? मरीज़ कतार से हट जाएगा और मुलाक़ात बंद हो जाएगी।"
+    "confirmDischarge": "{{name}} को छुट्टी दें? मरीज़ कतार से हट जाएगा और मुलाक़ात बंद हो जाएगी।",
+    "stages": {
+      "triage": "ट्राइएज (प्राथमिक जाँच)",
+      "examination": "जाँच",
+      "treatment": "इलाज",
+      "observation": "निगरानी",
+      "discharge": "छुट्टी"
+    }
   },
   "hospitalStaff": {
     "validatingInvite": "आपका आमंत्रण जाँचा जा रहा है...",

@@ -249,7 +249,7 @@ const HealthAnalytics: React.FC = () => {
               <div className="card full-width">
                 <h3>{t('healthAnalytics.critical')}</h3>
                 {(dashboard.criticalObservations || []).length === 0 ? <p className="empty-text">{t('healthAnalytics.noCritical')}</p> : (
-                  <table className="data-table">
+                  <div className="data-table-container"><table className="data-table">
                     <thead><tr><th>{t('common.name')}</th><th>{t('common.type')}</th><th>{t('healthAnalytics.form.severity')}</th><th>{t('common.animal')}</th><th>{t('common.date')}</th><th>{t('common.actions')}</th></tr></thead>
                     <tbody>
                       {dashboard.criticalObservations.map(o => (
@@ -263,7 +263,7 @@ const HealthAnalytics: React.FC = () => {
                         </tr>
                       ))}
                     </tbody>
-                  </table>
+                  </table></div>
                 )}
               </div>
 
@@ -297,7 +297,7 @@ const HealthAnalytics: React.FC = () => {
             <div className="card full-width">
               <h3>{t('healthAnalytics.allObservations')}</h3>
               {observations.length === 0 ? <p className="empty-text">{t('healthAnalytics.emptyObservations')}</p> : (
-                <table className="data-table">
+                <div className="data-table-container"><table className="data-table">
                   <thead><tr><th>{t('common.name')}</th><th>{t('common.type')}</th><th>{t('healthAnalytics.form.severity')}</th><th>{t('common.animal')}</th><th>{t('common.status')}</th><th>{t('common.date')}</th><th>{t('common.actions')}</th></tr></thead>
                   <tbody>
                     {observations.map(o => (
@@ -312,7 +312,7 @@ const HealthAnalytics: React.FC = () => {
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </table></div>
               )}
             </div>
           ) : null}

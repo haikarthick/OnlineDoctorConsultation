@@ -375,14 +375,14 @@
 
 .rx-footer-disclaimer {
   font-size: 7.5pt;
-  color: #a0aec0;
+  color: #64748b;
   flex: 1;
   line-height: 1.4;
 }
 
 .rx-footer-rx-id {
   font-size: 7.5pt;
-  color: #a0aec0;
+  color: #64748b;
   text-align: right;
 }
 

@@ -263,7 +263,7 @@ export const Navigation: React.FC<NavigationProps> = ({ onNavigate, currentPath 
                           className={`nav-menu-link ${isActive(item.path) ? 'nav-menu-active' : ''}`}
                           onClick={() => handleMenuClick(item.path)}
                           aria-current={isActive(item.path) ? 'page' : undefined}
-                          title={isCollapsed ? item.label : undefined}
+                          title={item.label}
                         >
                           <span className="nav-menu-icon" aria-hidden="true">{item.icon}</span>
                           {!isCollapsed && <span className="nav-menu-label">{item.label}</span>}
