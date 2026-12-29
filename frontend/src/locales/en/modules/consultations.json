@@ -41,7 +41,8 @@
       "view": "📋 View",
       "review": "⭐ Review",
       "details": "📋 Details",
-      "markNoShow": "Mark no-show"
+      "markNoShow": "Mark no-show",
+      "payNow": "Pay now"
     },
     "emptyAppointments": "No upcoming appointments",
     "appointmentHint": "Appointments requiring your attention will appear here",
@@ -178,7 +179,8 @@
       "tooltip": "The patient did not attend this appointment",
       "forBooking": "{{animal}}, {{date}} at {{time}}",
       "confirm": "Confirm no-show"
-    }
+    },
+    "payNowHint": "Not paid yet. The doctor sees this appointment once it is paid; unpaid times are released after a short while."
   },
   "consultationRoom": {
     "title": "Consultation Room",
@@ -310,6 +312,14 @@
         "cyanotic": "Bluish",
         "icteric": "Yellow"
       }
+    },
+    "historyIncomplete": "Some of this animal's history could not be loaded: {{sections}}. Do not treat what is shown as complete; reload the page before prescribing.",
+    "allergiesUnknown": "Allergies could not be loaded. They may exist: reload before prescribing.",
+    "historySection": {
+      "records": "records",
+      "vaccinations": "vaccinations",
+      "allergies": "allergies",
+      "labResults": "lab results"
     }
   },
   "consultationManagement": {

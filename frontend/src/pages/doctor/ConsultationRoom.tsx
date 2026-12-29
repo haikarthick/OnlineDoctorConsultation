@@ -62,6 +62,8 @@ const ConsultationRoom: React.FC<ConsultationRoomProps> = ({ consultationId, onN
   const [medicalRecords, setMedicalRecords] = useState<any[]>([])
   const [vaccinations, setVaccinations] = useState<any[]>([])
   const [allergies, setAllergies] = useState<any[]>([])
+  // history sections that could not be read: never shown as "none" (a failed allergy read is not "no known allergies")
+  const [historyFailed, setHistoryFailed] = useState<string[]>([])
   const [labResults, setLabResults] = useState<any[]>([])
   const [historyLoading, setHistoryLoading] = useState(false)
   const [historyLoaded, setHistoryLoaded] = useState(false)
@@ -371,13 +373,16 @@ const ConsultationRoom: React.FC<ConsultationRoomProps> = ({ consultationId, onN
     if (historyLoaded || historyLoading) return
     try {
       setHistoryLoading(true)
+      const failed: string[] = []
+      const orEmpty = (section: string) => () => { failed.push(section); return { data: { items: [] } } }
       const [animalRes, recordsRes, vaccsRes, allergiesRes, labRes] = await Promise.all([
         apiService.getAnimal(animalId).catch(() => null),
-        apiService.listMedicalRecords({ animalId, limit: 20 }).catch(() => ({ data: { items: [] } })),
-        apiService.listVaccinations(animalId, { limit: 20 }).catch(() => ({ data: { items: [] } })),
-        apiService.listAllergies(animalId).catch(() => ({ data: { items: [] } })),
-        apiService.listLabResults(animalId, { limit: 20 }).catch(() => ({ data: { items: [] } }))
+        apiService.listMedicalRecords({ animalId, limit: 20 }).catch(orEmpty('records')),
+        apiService.listVaccinations(animalId, { limit: 20 }).catch(orEmpty('vaccinations')),
+        apiService.listAllergies(animalId).catch(orEmpty('allergies')),
+        apiService.listLabResults(animalId, { limit: 20 }).catch(orEmpty('labResults'))
       ])
+      setHistoryFailed(failed)
       if (animalRes?.data) setAnimalInfo(animalRes.data)
       setMedicalRecords(recordsRes?.data?.items || recordsRes?.data?.records || (Array.isArray(recordsRes?.data) ? recordsRes.data : []))
       // An entry marked "entered by mistake" is history: the vet must never act on it (a false allergy, a dose that was never given).
@@ -790,6 +795,7 @@ setError(t('consultationRoom.failedToSaveNotes') + ': ' + (userMessage(err)))
               vaccinations={vaccinations}
               medicalRecords={medicalRecords}
               labResults={labResults}
+              failed={historyFailed}
             />
           )}
 

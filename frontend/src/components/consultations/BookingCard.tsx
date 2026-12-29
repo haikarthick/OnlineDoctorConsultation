@@ -21,6 +21,8 @@ interface Props {
   onStartConsultation: (b: BookingRow) => void
   onOpenReschedule: (b: BookingRow) => void
   onCancel: (id: string) => void
+  /** open the checkout for an unpaid booking */
+  onPay?: (b: BookingRow) => void
   onMarkNoShow: (b: BookingRow) => void
   onOpenActionLog: (id: string) => void
 }
@@ -28,7 +30,7 @@ interface Props {
 const BookingCard = ({
   b, t, isVet, isPetOwner, isAdmin, fmt, formatSlotTime, isJoinable, joinWindowMinutes,
   maxReschedules, patientNoShowRescheduleLimit, actionLoading,
-  onConfirm, onComing, onStartConsultation, onOpenReschedule, onCancel, onMarkNoShow, onOpenActionLog,
+  onConfirm, onComing, onStartConsultation, onOpenReschedule, onCancel, onPay, onMarkNoShow, onOpenActionLog,
 }: Props) => (
   <div className="appt-card">
     {/* Card Header */}
@@ -212,7 +214,13 @@ const BookingCard = ({
           {isExpiredPending(b) ? `⚠️ ${t('consultations.actions.reschedule')}` : `🔄 ${t('consultations.actions.reschedule')}`}
         </button>
       )}
-      {(b.status === 'pending' || b.status === 'confirmed') && (
+      {isPetOwner && b.status === 'payment_pending' && onPay && (
+        <>
+          <p className="si-ee604956">{t('consultations.payNowHint')}</p>
+          <button className="btn-small btn-primary" onClick={() => onPay(b)}>{t('consultations.actions.payNow')}</button>
+        </>
+      )}
+      {(b.status === 'payment_pending' || b.status === 'pending' || b.status === 'confirmed') && (
         <button className="btn-small si-b2f36fe7" onClick={() => onCancel(b.id)}>{t('consultations.actions.cancelBooking')}</button>
       )}
       {isAdmin && b.status === 'pending' && !isExpiredPending(b) && (

@@ -1,4 +1,5 @@
 import ScheduleService from './ScheduleService';
+import { businessDate, businessMinutesNow } from '../utils/businessDate';
 import { v4 as uuidv4 } from 'uuid';
 import database from '../utils/database';
 import { markEnteredByAdmin } from './actAsStamp';
@@ -11,6 +12,18 @@ import WalletService from './WalletService';
 import NotificationService from './NotificationService';
 import PaymentModuleConfig from './payment/PaymentModuleConfig';
 import PaymentOrchestrator from './payment/PaymentOrchestrator';
+
+/**
+ * True when the slot has already started, in the business time zone (India by default) - not the server clock, which is UTC.
+ * A slot that has passed could otherwise be booked, then swept to "missed by the doctor" and refunded in full plus a bonus.
+ */
+export function slotHasStarted(date: string, timeStart: string): boolean {
+  const today = businessDate();
+  if (date < today) return true;
+  if (date > today) return false;
+  const [h, m] = String(timeStart || '').split(':').map(Number);
+  return (h * 60 + (m || 0)) <= businessMinutesNow();
+}
 
 class BookingService {
   /**
@@ -104,10 +117,7 @@ class BookingService {
 
     // ── Validate: no bookings in the past (date-only check; time-of-day
     //    validation is done on the frontend using the user's local timezone) ──
-    const requestedDate = new Date(data.scheduledDate + 'T12:00:00Z');
-    const todayStart = new Date();
-    todayStart.setUTCHours(0, 0, 0, 0);
-    if (requestedDate < todayStart) {
+    if (slotHasStarted(data.scheduledDate, data.timeSlotStart)) {
       throw new ValidationError('Cannot book a consultation in the past. Please select a future date and time.', undefined, 'BK_PAST');
     }
 
@@ -204,7 +214,7 @@ class BookingService {
        data.priority || 'normal', data.reasonForVisit, data.symptoms || null,
        data.notes || null, now, now]
     ).catch((err: any) => {
-      if (err.code === '23505' && err.constraint?.includes('idx_bookings_vet_slot_unique')) {
+      if (err.code === '23505' && err.constraint?.includes('idx_bookings_vet_slot')) {
         throw new ConflictError('This time slot was just booked by another user. Please choose a different time.', undefined, 'BK_SLOT_JUST_TAKEN');
       }
       throw err;
@@ -321,8 +331,13 @@ class BookingService {
        a.unique_id as "animalUniqueId",
        e.name as "enterpriseName", e.enterprise_type as "enterpriseType",
        ag.name as "groupName", ag.group_type as "groupType",
-       vh.name as "hospitalName"
+       vh.name as "hospitalName",
+       -- an unpaid booking is listed with what is still to pay, so the family can pay from My bookings (launch sweep U1)
+       op.amount as "paymentAmount", op.expires_at as "paymentExpiresAt"
        FROM bookings b
+       LEFT JOIN LATERAL (SELECT p.amount, p.expires_at FROM payments p
+                           WHERE p.booking_id = b.id AND p.status IN ('created', 'pending')
+                           ORDER BY p.created_at DESC LIMIT 1) op ON b.status = 'payment_pending'
        LEFT JOIN users po ON po.id = b.pet_owner_id
        LEFT JOIN users v ON v.id = b.veterinarian_id
        LEFT JOIN animals a ON a.id = b.animal_id
@@ -404,6 +419,13 @@ class BookingService {
         : 'This appointment was referred, so it cannot be cancelled here. Open Referrals to accept another doctor or take the full refund.', undefined, cancellerRole === 'veterinarian' ? 'BK_REFERRED_BY_YOU' : 'BK_REFERRED');
     }
 
+    // The person's part in THIS booking decides the refund rules, not their account role: a vet who booked another vet
+    // for their own pet cancels as the patient (else they would get the doctor-cancelled full refund plus bonus).
+    if (cancelledByUserId && cancellerRole !== 'admin') {
+      if (cancelledByUserId === booking.petOwnerId) cancellerRole = 'pet_owner';
+      else if (cancelledByUserId === booking.veterinarianId) cancellerRole = 'veterinarian';
+    }
+
     // Determine cancellation details
     const isByDoctor = cancellerRole === 'veterinarian';
     const isByPatient = cancellerRole === 'pet_owner' || cancellerRole === 'farmer';
@@ -418,7 +440,9 @@ class BookingService {
     }
     params.push(id);
     const result = await database.query(
+      // only a booking still to happen is cancelled - and only once: a second cancel (or one after the consult) would refund again
       `UPDATE bookings SET ${updates.join(', ')} WHERE id = $${params.length}
+         AND status IN ('payment_pending', 'pending', 'confirmed'${cancellerRole === 'admin' ? ", 'referred'" : ''})
        RETURNING id, pet_owner_id as "petOwnerId", veterinarian_id as "veterinarianId",
        status, booking_type as "bookingType", scheduled_date as "scheduledDate",
        time_slot_start as "timeSlotStart", time_slot_end as "timeSlotEnd",
@@ -426,7 +450,9 @@ class BookingService {
        created_at as "createdAt", updated_at as "updatedAt"`,
       params
     );
-    if (result.rows.length === 0) throw new NotFoundError('Booking', id, 'BK_NOT_FOUND');
+    if (result.rows.length === 0) {
+      throw new ConflictError('This appointment is already finished, cancelled or moved, so it cannot be cancelled now. Refresh to see where it stands.', undefined, 'BK_CANCEL_STATUS');
+    }
     const updatedBooking = result.rows[0];
     logger.info('Booking cancelled', { bookingId: id, cancellerRole, reason });
 
@@ -560,10 +586,7 @@ class BookingService {
   async rescheduleBooking(id: string, newDate: string, newStart: string, newEnd: string, initiatorRole?: string, newVeterinarianId?: string): Promise<Booking> {
     // Prevent rescheduling to a past date (date-only check; time-of-day
     // validation is done on the frontend using the user's local timezone)
-    const requestedDate = new Date(newDate + 'T12:00:00Z');
-    const todayStart = new Date();
-    todayStart.setUTCHours(0, 0, 0, 0);
-    if (requestedDate < todayStart) {
+    if (slotHasStarted(newDate, newStart)) {
       throw new ValidationError('Cannot reschedule to a past date/time. Please select a future time.', undefined, 'BK_RESCHEDULE_PAST');
     }
 
@@ -623,12 +646,6 @@ class BookingService {
 
     const now = new Date();
 
-    // Mark OLD booking as 'rescheduled'
-    await database.query(
-      `UPDATE bookings SET status = 'rescheduled', updated_at = $1 WHERE id = $2`,
-      [now, id]
-    );
-
     // Create a NEW booking with the rescheduled date/time
     // If doctor reschedules → auto-confirm; if patient → pending (needs doctor approval)
     const newId = uuidv4();
@@ -637,7 +654,21 @@ class BookingService {
     // Carry forward reschedule count (+1 only for non-expired-pending reschedules)
     const newRescheduleCount = isExpiredPending ? ((oldBooking as any).rescheduleCount || 0) : ((oldBooking as any).rescheduleCount || 0) + 1;
 
-    const result = await database.query(
+    // Old booking -> 'rescheduled' and the new booking are written together (one
+    // transaction): if the new slot was taken a moment ago the old booking stays as
+    // it was, never stranded as 'rescheduled' with nothing in its place. The status
+    // guard stops two reschedules of the same booking at once.
+    const result = await database.transaction(async (client: any) => {
+    const marked = await client.query(
+      `UPDATE bookings SET status = 'rescheduled', updated_at = $1 WHERE id = $2 AND status = $3`,
+      [now, id, oldBooking.status]
+    );
+    if (marked.rowCount === 0) {
+      throw new ConflictError('This booking was changed a moment ago. Open it again to see where it stands.', undefined, 'BK_CHANGED');
+    }
+
+    try {
+    return await client.query(
       `INSERT INTO bookings (id, pet_owner_id, veterinarian_id, animal_id, enterprise_id, group_id, hospital_id, scheduled_date,
        time_slot_start, time_slot_end, status, booking_type, priority, reason_for_visit,
        symptoms, notes, rescheduled_from, reschedule_count, confirmed_at, created_at, updated_at)
@@ -658,6 +689,13 @@ class BookingService {
        oldBooking.priority || 'normal', oldBooking.reasonForVisit || null,
        oldBooking.symptoms || null, oldBooking.notes || null, id, newRescheduleCount, confirmedAt, now, now]
     );
+    } catch (err: any) {
+      if (err?.code === '23505' && err.constraint?.includes('idx_bookings_vet_slot')) {
+        throw new ConflictError('This time slot is already booked', undefined, 'BK_SLOT_TAKEN');
+      }
+      throw err;
+    }
+    });
 
     // Payment module (§4.2 rule 5): a completed payment follows the booking -
     // re-link it to the new row so no second charge happens on reschedule.

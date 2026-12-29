@@ -94,6 +94,7 @@
     "ADM_NOTE": "Write a note explaining this payment.",
     "BK_REFERRED_BY_YOU": "You referred this appointment, so it cannot be cancelled here. The patient now answers the referral; follow it in Referrals.",
     "BK_REFERRED": "This appointment was referred, so it cannot be cancelled here. Open Referrals to accept another doctor or take the full refund.",
+    "BK_CANCEL_STATUS": "This appointment is already finished, cancelled or moved, so it cannot be cancelled now. Refresh to see where it stands.",
     "HSP_NETWORK_NOT_FOUND": "That hospital network was not found. Choose a network from your list.",
     "HSP_NOT_FOUND": "That hospital was not found. Choose a hospital from your list.",
     "HSP_DEPARTMENT_NOT_FOUND": "That department was not found. Refresh the page.",
@@ -1054,6 +1055,7 @@
     "NOTIF_NUT_FLAG_MILK_FPR": "{{name}} may be short of energy after giving birth (milk test). Open Nutrition to see what to do.",
     "NOTIF_NUT_FLAG_HERD_MILK_CELLS": "{{name}} has a high cell count in its pooled milk test. Open Nutrition to see what to do.",
     "FM_FEED_NO_MOULD_CHECK": "This feed has not been in store long enough to need a mould check. Nothing was saved.",
-    "PLACE_DAMP_STATE_ONLY": "The damp months are set for a whole state. Choose the state instead."
+    "PLACE_DAMP_STATE_ONLY": "The damp months are set for a whole state. Choose the state instead.",
+    "BK_CHANGED": "This appointment was changed a moment ago, so it was not moved. Refresh to see where it stands, then try again."
   }
 }

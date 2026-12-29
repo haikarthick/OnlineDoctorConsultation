@@ -19,15 +19,22 @@ interface MedicalHistoryPanelProps {
   vaccinations: any[]
   medicalRecords: any[]
   labResults: any[]
+  /** Sections that could not be read; shown as a warning, never as "none". */
+  failed?: string[]
 }
 
 const MedicalHistoryPanel: React.FC<MedicalHistoryPanelProps> = ({
-  historyLoading, animalInfo, groupInfo, allergies, vaccinations, medicalRecords, labResults
+  historyLoading, animalInfo, groupInfo, allergies, vaccinations, medicalRecords, labResults, failed = []
 }) => {
   const { t } = useTranslation()
 
   return (
     <div className="si-3dc8ac19">
+      {!historyLoading && failed.length > 0 && (
+        <p className="cd-note is-error" role="alert">
+          {t('consultationRoom.historyIncomplete', { sections: failed.map(f => t(`consultationRoom.historySection.${f}`)).join(', ') })}
+        </p>
+      )}
       {historyLoading && (
         <div className="si-ed5d7a12">
           <div className="loading-spinner si-8d6ac58b" />
@@ -86,7 +93,7 @@ const MedicalHistoryPanel: React.FC<MedicalHistoryPanelProps> = ({
               ⚠️ {t('consultationRoom.allergies')} ({allergies.length})
             </h4>
             {allergies.length === 0 ? (
-              <p className="si-df056d61">{t('consultationRoom.noKnownAllergies')}</p>
+              <p className="si-df056d61">{failed.includes('allergies') ? t('consultationRoom.allergiesUnknown') : t('consultationRoom.noKnownAllergies')}</p>
             ) : (
               <div className="si-a78c2ab8">
                 {allergies.map((a: any, i: number) => (

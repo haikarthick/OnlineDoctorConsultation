@@ -89,7 +89,7 @@
     "apply": "Apply",
     "copied": "Copied!",
     "copyFailed": "Couldn't copy to clipboard",
-    "failedToLoad": "Failed to load data",
+    "failedToLoad": "This could not be loaded. Check your internet connection and try again.",
     "failedToSave": "Failed to save",
     "failedToDelete": "Failed to delete",
     "failedToUpdate": "Failed to update",

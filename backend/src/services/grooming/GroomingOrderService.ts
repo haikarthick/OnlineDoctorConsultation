@@ -84,8 +84,17 @@ class GroomingOrderService {
 
     // ── Pricing (all ex-tax service value, then tax passthrough) ──
     const serviceValue = Number(svc.base_price) || 0;
-    const addons: Array<{ name: string; price: number }> = Array.isArray(data.addons)
-      ? data.addons.map((x: any) => ({ name: String(x.name || 'Add-on'), price: Number(x.price) || 0 })) : [];
+    // Extras are priced from the provider's own list for this service, never from what the customer sends.
+    const addons: Array<{ name: string; price: number }> = [];
+    if (Array.isArray(data.addons) && data.addons.length) {
+      const offered = await database.query(`SELECT name, price FROM grooming_service_addons WHERE service_id = $1 AND is_active = true`, [data.serviceId]);
+      const byName = new Map<string, number>(offered.rows.map((r: any) => [String(r.name).trim().toLowerCase(), Number(r.price) || 0]));
+      for (const x of data.addons) {
+        const key = String(x?.name || '').trim().toLowerCase();
+        if (!byName.has(key)) throw new ValidationError(`"${String(x?.name || '')}" is not an extra this groomer offers with this service any more. Remove it and book again.`, undefined, 'GR_SERVICE_UNAVAILABLE');
+        addons.push({ name: String(x.name).trim(), price: byName.get(key)! });
+      }
+    }
     const addonsTotal = addons.reduce((s, x) => s + x.price, 0);
     const gross = serviceValue + addonsTotal;
     const taxPct = Number(svc.tax_percent) || 0;

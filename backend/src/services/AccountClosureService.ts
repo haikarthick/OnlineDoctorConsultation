@@ -31,13 +31,13 @@ class AccountClosureService {
     const add = (kind: string, count: number, link: string) => { if (count > 0) out.push({ kind, count, link }); };
 
     add('clinic_team', await q(`SELECT COUNT(*) AS n FROM vet_hospitals h JOIN staff_positions sp ON sp.hospital_id = h.id AND sp.is_active = true AND sp.user_id <> h.owner_id
-                                 WHERE h.owner_id = $1 AND h.is_active = true`), '/my-hospital');
+                                 WHERE h.owner_id = $1 AND h.is_active = true`), '/vet-hospitals/manage');
     add('clinic_doctors', await q(`SELECT COUNT(*) AS n FROM vet_hospitals h JOIN hospital_doctors d ON d.hospital_id = h.id AND d.is_active = true AND d.doctor_id <> h.owner_id
-                                    WHERE h.owner_id = $1 AND h.is_active = true`), '/my-hospital');
+                                    WHERE h.owner_id = $1 AND h.is_active = true`), '/vet-hospitals/manage');
     add('farm_team', await q(`SELECT COUNT(*) AS n FROM enterprises e JOIN enterprise_members m ON m.enterprise_id = e.id AND m.is_active = true AND m.user_id <> e.owner_id
-                               WHERE e.owner_id = $1 AND e.is_active = true`), '/farm-team');
+                               WHERE e.owner_id = $1 AND e.is_active = true`), '/enterprises');
     add('bookings_upcoming', await q(`SELECT COUNT(*) AS n FROM bookings WHERE (pet_owner_id = $1 OR veterinarian_id = $1) AND status IN ('pending','confirmed','rescheduled')
-                                       AND scheduled_date >= app_today()`), '/bookings'); // any upcoming one: a vet is waiting for it, however far ahead
+                                       AND scheduled_date >= app_today()`), '/my-bookings'); // any upcoming one: a vet is waiting for it, however far ahead
     add('payout_pending', await q(`SELECT (SELECT COUNT(*) FROM withdrawal_requests WHERE doctor_id = $1 AND status IN ('requested','approved'))
                                         + (SELECT COUNT(*) FROM wallet_withdrawal_requests WHERE user_id = $1 AND status IN ('requested','approved')) AS n`), '/wallet');
     add('wallet_balance', await q(`SELECT COUNT(*) AS n FROM wallets WHERE user_id = $1 AND balance > 0`), '/wallet');
@@ -45,7 +45,7 @@ class AccountClosureService {
     add('payments_open', await q(`SELECT COUNT(*) AS n FROM payments WHERE (user_id = $1 OR payer_id = $1 OR payee_id = $1) AND status = 'processing'`), '/payments');
     add('marketplace_orders', await q(`SELECT COUNT(*) AS n FROM marketplace_orders WHERE (buyer_id = $1 OR seller_id = $1) AND status IN ('pending','reserved')`), '/marketplace');
     add('marketplace_bids', await q(`SELECT COUNT(*) AS n FROM marketplace_bids WHERE bidder_id = $1 AND status = 'active'`), '/marketplace');
-    add('grooming_orders', await q(`SELECT COUNT(*) AS n FROM grooming_orders WHERE pet_owner_id = $1 AND status IN ${OPEN_GROOMING}`), '/grooming');
+    add('grooming_orders', await q(`SELECT COUNT(*) AS n FROM grooming_orders WHERE pet_owner_id = $1 AND status IN ${OPEN_GROOMING}`), '/grooming/my-orders');
     return out;
   }
 

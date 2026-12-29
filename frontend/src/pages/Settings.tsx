@@ -33,6 +33,7 @@ const Settings: React.FC = () => {
   const [saved, setSaved] = useState('')
   const [uploading, setUploading] = useState(false)
   const [dataSummary, setDataSummary] = useState<any>(null)
+  const [dataError, setDataError] = useState('')
   const [dataLoading, setDataLoading] = useState(false)
   const [villageLoaded, setVillageLoaded] = useState(false)
   const [selectedCertTypes, setSelectedCertTypes] = useState<string[]>([])
@@ -127,7 +128,7 @@ const Settings: React.FC = () => {
       const r = await apiService.getMyRoleChangeRequests()
       setRoleRequests((r as any).data || [])
     } catch (err: any) {
-      console.error('Failed to cancel role change request:', err?.message)
+      setRcMsg(userMessage(err, 'common.failedToLoad'))
     }
   }
   const [formData, setFormData] = useState({
@@ -160,7 +161,9 @@ const Settings: React.FC = () => {
     }
   }, [isVet])
 
+  const [vetLoadError, setVetLoadError] = useState('')
   const loadVetProfile = async () => {
+    setVetLoadError('')
     try {
       const result = await apiService.getMyVetProfile()
       const p = result.data as VetProfile
@@ -179,8 +182,10 @@ const Settings: React.FC = () => {
         profileImage: p.profileImage || '',
       })
       setSelectedCertTypes(p.certificateTypes || [])
-    } catch {
-      // No vet profile yet
+      setVetLoadError('')
+    } catch (err: any) {
+      // A vet with no profile yet gets a blank form; any other failure hides the form, or Save would wipe the real profile.
+      if (err?.response?.status !== 404) setVetLoadError(userMessage(err, 'settings.vetLoadFailed'))
     }
   }
 
@@ -309,7 +314,8 @@ const Settings: React.FC = () => {
     try {
       const result = await apiService.getUserDataSummary()
       setDataSummary(result.data || {})
-    } catch { /* */ } finally { setDataLoading(false) }
+      setDataError('')
+    } catch (err) { setDataError(userMessage(err, 'common.failedToLoad')) } finally { setDataLoading(false) }
   }
 
   const handleSaveNotificationPreferences = async () => {
@@ -346,7 +352,14 @@ const Settings: React.FC = () => {
 
           {(user?.role === 'pet_owner' || user?.role === 'farmer') && <FamilyNumbersPanel mainPhone={user?.phone} />}
 
-          {isVet && (
+          {isVet && vetLoadError && (
+            <div className="cd-note is-error" role="alert">
+              <span>{vetLoadError}</span>{' '}
+              <button type="button" className="btn btn-sm btn-outline" onClick={() => loadVetProfile()}>{t('common.retry')}</button>
+            </div>
+          )}
+
+          {isVet && !vetLoadError && (
             <>
               <VetProfessionalSection
                 vetForm={vetForm}
@@ -394,6 +407,7 @@ const Settings: React.FC = () => {
             dataLoading={dataLoading}
             onLoadSummary={handleLoadDataSummary}
             formatDateTime={formatDateTime}
+            error={dataError}
           />
         </div>
       </div>

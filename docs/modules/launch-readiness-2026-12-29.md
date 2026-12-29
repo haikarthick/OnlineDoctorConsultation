@@ -1,0 +1,119 @@
+# Launch readiness sweep (2026-12-29)
+
+Owner, 2026-12-29: "i want to publish this application to public to use.. before that, i want this entire application to
+100 percent defect free and best usability standards across the users personas and modules.. verify this application
+overall and fix any gaps in this without stopping".
+
+Six independent read-only reviews ran on 2026-12-29 (security and isolation, backend logic and money, error messages,
+usability per persona, translations, phone layout and visual). Each finding below was read in the code by the reviewer.
+Status: **Fixed** (commit named), **Open** (being worked), **Owner** (change-protected or needs the owner's decision).
+No automated check can prove "defect free"; this list is what a full read of the code found, and what the harness
+(H1-H18) and runtime-verify already prove is not repeated here.
+
+## Security (S)
+| ID | Finding | Status |
+|---|---|---|
+| S0 | Platform admin seeded with the published password `Admin@123`; nothing forces a change in production | Fixed 441ee722 (live site refuses starter passwords; `npm run admin:password`) |
+| S1 | Farm invitation taken over by typing the invitee's number on one's own profile | Fixed 441ee722 |
+| S2 | `POST /dispensing` takes another network's prescription and any inventory row; no pharmacist check | Owner (pharmacy is network-zone) |
+| S3 | Stock adjustment updates any inventory row by id | Owner (network-zone) |
+| S4 | Vet personal email and phone readable by any signed-in user | Fixed 441ee722 |
+| S5 | Marketplace buyer sets own unit price and quantity; unlimited reservations | Open |
+| S6 | Clinic KYC documents served from `/uploads` without sign-in | Owner (hospital documents are network-zone) |
+| S7 | Any network member edits or deactivates a network pharmacy; attaches another network's hospital | Owner (network-zone) |
+| S8 | Dispensing status edit has no role check | Owner (network-zone) |
+| S9 | Grooming owner adds any user as staff by email without consent; reveals whether an email has an account | Open |
+| S10 | Approved marketplace listing edited without re-review | Open |
+| S11 | Public listing shows the auction reserve price | Open |
+| S12 | Hospital director moves their own branch scope | Owner (network-zone) |
+| S13 | Socket role room taken from the token's role claim | Open |
+| S14 | Staff vet search filters on email (account enumeration) | Owner (StaffWorkflowService is network-zone) |
+
+## Backend logic and money (L)
+| ID | Finding | Status |
+|---|---|---|
+| L1 | Grooming orders can never be created (Joi date becomes a Date, slot check wants YYYY-MM-DD) | Fixed |
+| L2 | Slot unique index frees only cancelled/missed; rescheduled, payment_expired, referred slots blocked forever; reschedule not in a transaction | Fixed |
+| L3 | A slot already past today can be booked, then auto-refunded in full plus a bonus | Fixed |
+| L4 | Booking can be cancelled from any state (double refund, refund after completion) | Fixed |
+| L5 | Cancellation policy follows the account role, not the person's role on the booking | Fixed |
+| L6 | Gateway refund sent before the payment row is locked (double refund on retry) | Fixed |
+| L7 | Payment captured after expiry or cancellation is kept and never refunded | Open |
+| L8 | Bonus credits come back as withdrawable balance on refund | Open |
+| L9 | Grooming cancel and discretionary refunds can pay twice under concurrency | Open |
+| L10 | Appointment times computed on the server clock (UTC), not India time | Open |
+| L11 | No-show marked before the appointment; English-only reply without message | Open |
+| L12 | Doctor earning created twice when video end and complete arrive together | Open |
+| L13 | Grooming slots can be overbooked (check then insert, no lock) | Open |
+| L14 | Doctor withdrawal locks rows it did not sum | Open |
+| L15 | Restarting checkout loses a payment made on the earlier order | Open |
+| L16 | Daily alerts re-sent on every restart | Open |
+| L17 | Rescheduled doctor-missed booking ends unpaid and cannot start | Open |
+| L18 | Booking list runs the missed-booking sweep inside every request | Open |
+| L19 | Page sizes not capped (`limit=-1` gives a server error) | Open |
+| L20 | Legacy wallet path (payments off) credits twice on double cancel | Open |
+| L21 | Grooming add-on prices come from the customer | Fixed |
+
+## Errors shown to people (E)
+| ID | Finding | Status |
+|---|---|---|
+| E1 | Consultation room: failed allergy/vaccination/record load shows "No known allergies" | Fixed |
+| E2 | Network leave request sends snake_case fields, always refused, silent | Open |
+| E3 | Leave approve/reject silent; hard-coded English reason | Open |
+| E4 | Settings: failed vet profile load leaves a blank form whose Save wipes the profile | Fixed |
+| E5 | Pending policy modal accept fails silently and blocks the app | Fixed |
+| E6 | Wallet: failed load shows a 0 balance | Fixed |
+| E7 | Payments history: failed load shows "no payments"; receipt tap does nothing | Fixed |
+| E8-E9 | Vet earnings: withdrawal cancel silent; failed payout load shows "not saved" | Open |
+| E10 | Manage schedule: failed load shows an empty schedule | Open |
+| E11 | Inpatient status change silent | Open |
+| E12 | Hospital workflow cases/referrals load silent | Open |
+| E13 | Hospital booking: failed pet list hides the picker, books with no animal | Open |
+| E14 | Book consultation: farm groups load silent | Open |
+| E15 | Eight farm intelligence pages fail silently to empty | Open |
+| E16 | Video call stays "Connecting" forever on offer failure | Open |
+| E17 | Wrong file type or oversized upload answered as a server fault | Open |
+| E18 | Tier4 controller blames the user for server faults | Open |
+| E19-E20 | Developer field lists as refusal text (network routes) | Owner (network-zone) |
+| E21-E22 | Settings: role-change cancel and data summary silent | Fixed |
+| E23 | Animal timeline failed load shows "no history" | Open |
+| E24 | Withdrawal banner / antibiotic history render nothing when the check fails | Open |
+| E25-E27 | Admin screens: System Settings, Payment Management, Staff Settings saves silent | Open |
+| E28 | Animals: hard-coded English pop-up alert | Open |
+
+## Usability (U)
+| ID | Finding | Status |
+|---|---|---|
+| U1 | Unpaid booking (payment_pending) shows in no list; cannot pay later | Fixed |
+| U3 | Animals list shows only the first 20 | Open |
+| U4 | Animals: failed load looks like "no animals" | Open |
+| U6 | Account closure "fix" links go to pages that do not exist | Fixed |
+| U7 | Forgot password says "email sent" when the request failed | Fixed |
+| U8-U9 | Booking: failed slot or farm load looks like "no slots" | Open |
+| U10, U25, U29 | Consultations, payments, prescriptions capped with no paging | Open |
+| U11-U12 | Dashboard counts wrong past 50; staff dashboard shows zeros on failure | Open |
+| U14 | Discharge is one tap with no confirmation | Open |
+| U16-U17 | Marketplace publish/reserve/deal no busy state; bid fails silently | Open |
+| U18 | Marketplace auto-fill copies private medical notes into a public ad | Open |
+| U19 | Remove/delete without confirmation (groomer, vet schedule) | Open |
+| U20 | Printed health passport all English, raw species codes | Open |
+| U22-U23 | Health record dates accept the future; next-due before given | Open |
+| U24 | Herd medical tables on phones | Open |
+| U27 | Grooming service price/duration/tax unchecked | Open |
+| U28 | Prescription patient picker without search | Open |
+| U30-U31 | Saved-search delete unlabeled; grooming schedule accepts past dates | Open |
+
+## Translations (I) and visual (V)
+| ID | Finding | Status |
+|---|---|---|
+| I1 | Maintenance screen always English | Open |
+| I2-I40 | ~517 hard-coded English strings on non-admin screens in ~80 files (list: reviewer scan) | Open |
+| I19 | Cancel reason presets English in kn and ml | Open |
+| I-TEST | Public home page shows invented testimonials with Western names | Owner |
+| V1-V7 | Login/register contrast, form below the fold on phones, role picker cramped, card slide-in, focus ring removed | Open |
+| V8-V10 | Unscoped `.section-title`, `.stat-label`, `.empty-text` restyle other pages | Open |
+| V11-V17 | Tables clipped on phones, 100vh under the tab bar, chat button covered, modals not scrollable | Open |
+| V18-V25 | Menu labels cut, low-contrast greys, status colours inconsistent | Open |
+| V26-V28 | 45 icon-only buttons without labels; English aria-labels | Open |
+| V29 | Hospital workflow stage names untranslated | Open |
+| V30-V34 | Primary button colours differ; sticky hover on touch; letter-spacing on Indic scripts | Open |

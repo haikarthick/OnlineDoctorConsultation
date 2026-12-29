@@ -414,7 +414,8 @@
       "btn": "Register my business"
     },
     "village": "Village or area",
-    "villageHint": "Helps your clinic find you when you do not remember a number."
+    "villageHint": "Helps your clinic find you when you do not remember a number.",
+    "vetLoadFailed": "Your vet profile could not be loaded, so it is hidden to keep your saved details safe. Check your connection and try again."
   },
   "disputeManagement": {
     "title": "Dispute Management",

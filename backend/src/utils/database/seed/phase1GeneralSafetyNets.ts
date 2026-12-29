@@ -224,9 +224,9 @@ export async function phase1GeneralSafetyNets(pool: Pool): Promise<void> {
 
     // C1: Prevent double-booking race condition via unique partial index
     await pool.query(`
-      CREATE UNIQUE INDEX IF NOT EXISTS idx_bookings_vet_slot_unique
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_bookings_vet_slot_open
         ON bookings(veterinarian_id, scheduled_date, time_slot_start)
-        WHERE status NOT IN ('cancelled', 'missed')
+        WHERE status NOT IN ('cancelled', 'missed', 'rescheduled', 'payment_expired', 'referred')
     `).catch(() => {});
 
     // Ensure network_patient_id_sequences table exists (race-safe per-network patient ID generation)

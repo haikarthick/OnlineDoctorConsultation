@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import apiService from '../services/api'
+import { userMessage } from '../utils/userMessage'
 import { useFormErrors, FormField, required, email as emailRule, cleanEmail, type FormSchema } from '../forms'
 import './Auth.css'
 
@@ -13,6 +14,7 @@ export default function ForgotPassword({ onGoToLogin }: ForgotPasswordProps) {
   const [email, setEmail] = useState('')
   const [loading, setLoading] = useState(false)
   const [submitted, setSubmitted] = useState(false)
+  const [error, setError] = useState('')
   const schema: FormSchema = { email: { id: 'fp-email', label: t('forgotPassword.emailLabel'), rules: [required(t('forgotPassword.emailLabel')), emailRule] } }
   const form = useFormErrors(schema, { email })
 
@@ -21,13 +23,14 @@ export default function ForgotPassword({ onGoToLogin }: ForgotPasswordProps) {
     if (loading) return
     if (!form.validate()) return
     setLoading(true)
+    setError('')
     try {
       await apiService.forgotPassword(cleanEmail(email))
       setSubmitted(true)
-    } catch {
-      // Even on network error, show success to prevent enumeration.
-      // The only case we show an error is a genuine client-side validation failure.
-      setSubmitted(true)
+    } catch (err) {
+      // The server answers every address the same way, so a failure here (no connection, too many tries, a server fault)
+      // says nothing about whether an account exists - and saying "sent" would leave the person waiting for nothing.
+      setError(userMessage(err, 'common.failedToLoad'))
     } finally {
       setLoading(false)
     }
@@ -89,6 +92,7 @@ export default function ForgotPassword({ onGoToLogin }: ForgotPasswordProps) {
                 />
               )}
             </FormField>
+            {error && <p className="cd-note is-error" role="alert">{error}</p>}
             <button
               type="submit"
               className="btn btn-primary si-9a254be0"

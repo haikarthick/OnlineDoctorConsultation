@@ -76,13 +76,16 @@ const Wallet: React.FC<WalletProps> = ({ onNavigate }) => {
     } finally { setWBusy(false) }
   }
 
+  const [loadError, setLoadError] = useState('')
+  const [txError, setTxError] = useState('')
   const loadWallet = async () => {
     try {
       const result = await apiService.getWallet()
       setWallet(result.data)
+      setLoadError('')
     } catch (err: any) {
-      console.error('Wallet load error:', err?.message)
-      // Wallet may not exist yet - non-fatal
+      // no wallet yet is a 0 balance; any other failure must never be shown as 0 (the person would think their money is gone)
+      if (err?.response?.status !== 404) setLoadError(userMessage(err, 'wallet.loadFailed'))
     } finally {
       setLoading(false)
     }
@@ -101,9 +104,9 @@ const Wallet: React.FC<WalletProps> = ({ onNavigate }) => {
       }
       setHasMore(data.hasMore || false)
       setOffset(newOffset)
+      setTxError('')
     } catch (err: any) {
-      console.error('Wallet transactions load error:', err?.message)
-      // silent
+      setTxError(userMessage(err, 'wallet.txLoadFailed'))
     } finally {
       setTxLoading(false)
     }
@@ -144,6 +147,17 @@ const Wallet: React.FC<WalletProps> = ({ onNavigate }) => {
 
   if (loading) {
     return <div className="module-page"><div className="loading-container"><div className="loading-spinner" /></div></div>
+  }
+
+  if (loadError) {
+    return (
+      <div className="module-page">
+        <div className="cd-note is-error" role="alert">
+          <span>{loadError}</span>{' '}
+          <button type="button" className="btn btn-sm btn-outline" onClick={() => { setLoading(true); loadWallet(); loadTransactions(0) }}>{t('common.retry')}</button>
+        </div>
+      </div>
+    )
   }
 
   const balance = wallet?.balance || 0
@@ -285,7 +299,8 @@ const Wallet: React.FC<WalletProps> = ({ onNavigate }) => {
           <h2>{t('wallet.transactionHistory')}</h2>
         </div>
         <div className="card-body si-159de68c">
-          {transactions.length === 0 ? (
+          {txError && <p className="cd-note is-error" role="alert">{txError}</p>}
+          {transactions.length === 0 && !txError ? (
             <div className="si-f94b6ef9">
               <div className="si-94ee153f">💳</div>
               <h3>{t('wallet.noTransactions')}</h3>

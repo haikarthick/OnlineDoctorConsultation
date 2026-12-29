@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import apiService from '../services/api'
+import { userMessage } from '../utils/userMessage'
 import { useFormErrors, FormField, ticked, type FormSchema } from '../forms'
 import { useAuth } from '../context/AuthContext'
 
@@ -17,6 +18,7 @@ export default function PendingPolicyModal() {
   const [contents, setContents] = useState<Record<string, string>>({})
   const [agreed, setAgreed] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState('')
   const agreeSchema: FormSchema = { agree: { label: t('policyModal.agreeCheckbox'), rules: [ticked('register.validation.acceptTermsRequired')] } }
   const agreeForm = useFormErrors(agreeSchema, { agree: String(agreed) })
 
@@ -47,7 +49,8 @@ export default function PendingPolicyModal() {
       setSubmitting(true)
       await apiService.acceptPolicies(pending.map((p) => p.docType), 'login_reacceptance')
       setPending([])
-    } catch { /* keep the modal; user can retry */ } finally {
+      setError('')
+    } catch (err) { setError(userMessage(err, 'common.failedToLoad')) } finally { // the modal stays; the person is told why and can try again
       setSubmitting(false)
     }
   }, [pending])
@@ -91,6 +94,7 @@ export default function PendingPolicyModal() {
           <FormField form={agreeForm} name="agree" variant="check" label={t('policyModal.agreeCheckbox')} required>
             {p => <input {...p} type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />}
           </FormField>
+          {error && <p className="cd-note is-error" role="alert">{error}</p>}
           <button
             className="btn btn-primary"
             style={{ width: '100%' }}

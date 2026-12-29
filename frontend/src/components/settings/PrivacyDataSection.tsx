@@ -8,11 +8,13 @@ import AccessHistorySection from './AccessHistorySection'
 interface PrivacyDataSectionProps {
   dataSummary: any
   dataLoading: boolean
+  /** Why the summary could not be shown, in words */
+  error?: string
   onLoadSummary: () => void
   formatDateTime: (date: string) => string
 }
 
-const PrivacyDataSection: React.FC<PrivacyDataSectionProps> = ({ dataSummary, dataLoading, onLoadSummary, formatDateTime }) => {
+const PrivacyDataSection: React.FC<PrivacyDataSectionProps> = ({ dataSummary, dataLoading, onLoadSummary, formatDateTime, error }) => {
   const { t } = useTranslation()
   const { user } = useAuth()
   return (
@@ -22,6 +24,7 @@ const PrivacyDataSection: React.FC<PrivacyDataSectionProps> = ({ dataSummary, da
         {t('settings.privacy.description')}
       </p>
 
+      {error && <p className="cd-note is-error" role="alert">{error}</p>}
       {!dataSummary ? (
         <button className="btn btn-outline" onClick={onLoadSummary} disabled={dataLoading}>
           {dataLoading ? t('settings.privacy.loading') : t('settings.privacy.viewDataSummary')}
