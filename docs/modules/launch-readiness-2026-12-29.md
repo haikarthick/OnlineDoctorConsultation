@@ -67,20 +67,20 @@ No automated check can prove "defect free"; this list is what a full read of the
 | E7 | Payments history: failed load shows "no payments"; receipt tap does nothing | Fixed |
 | E8-E9 | Vet earnings: withdrawal cancel silent; failed payout load shows "not saved" | Fixed |
 | E10 | Manage schedule: failed load shows an empty schedule | Fixed |
-| E11 | Inpatient status change silent | Open |
-| E12 | Hospital workflow cases/referrals load silent | Open |
-| E13 | Hospital booking: failed pet list hides the picker, books with no animal | Open |
-| E14 | Book consultation: farm groups load silent | Open |
-| E15 | Eight farm intelligence pages fail silently to empty | Open |
+| E11 | Inpatient status change silent | Fixed |
+| E12 | Hospital workflow cases/referrals load silent | Fixed |
+| E13 | Hospital booking: failed pet list hides the picker, books with no animal | Fixed |
+| E14 | Book consultation: farm groups load silent | Fixed |
+| E15 | Eight farm intelligence pages fail silently to empty | Fixed |
 | E16 | Video call stays "Connecting" forever on offer failure | Fixed |
 | E17 | Wrong file type or oversized upload answered as a server fault | Fixed |
-| E18 | Tier4 controller blames the user for server faults | Open |
+| E18 | Tier4 controller blames the user for server faults | Fixed |
 | E19-E20 | Developer field lists as refusal text (network routes) | Owner (network-zone) |
 | E21-E22 | Settings: role-change cancel and data summary silent | Fixed |
 | E23 | Animal timeline failed load shows "no history" | Fixed |
-| E24 | Withdrawal banner / antibiotic history render nothing when the check fails | Open |
+| E24 | Withdrawal banner / antibiotic history render nothing when the check fails | Fixed |
 | E25-E27 | Admin screens: System Settings, Payment Management, Staff Settings saves silent | Open |
-| E28 | Animals: hard-coded English pop-up alert | Open |
+| E28 | Animals: hard-coded English pop-up alert | Fixed |
 | E29 | Grooming, nutrition and farm-records answer a bare "Not found" when switched off or the groomer has no access | Fixed (GEN_FEATURE_OFF, GR_PROVIDER_NOT_FOUND) |
 | E30 | Marketplace reservation refusals were server faults in English only | Fixed (MP_* codes) |
 

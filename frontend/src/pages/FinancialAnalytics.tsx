@@ -47,7 +47,7 @@ const FinancialAnalytics: React.FC = () => {
         const items = res.data?.items || []
         setEnterprises(items)
         if (items.length === 1) setSelectedEnterpriseId(items[0].id)
-      } catch { setEnterprises([]) }
+      } catch (e: any) { setEnterprises([]); setError(userMessage(e, 'common.failedToLoad')) }
     }
     fetchEnterprises()
   }, [])
@@ -62,7 +62,7 @@ const FinancialAnalytics: React.FC = () => {
       ])
       setRecords(recRes.data?.items || [])
       setDashboard(dashRes.data || null)
-    } catch { /* silently fail */ }
+    } catch (e: any) { setError(userMessage(e, 'common.failedToLoad')) }
     finally { setLoading(false) }
   }
 

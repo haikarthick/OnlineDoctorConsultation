@@ -170,7 +170,7 @@ export default function HospitalWorkflow() {
       setCases(c.data || [])
       setDashboard(d.data || null)
     } catch (err: any) {
-      console.error('Failed to load workflow:', err)
+      setLoadError(userMessage(err, 'common.failedToLoad'))
     }
   }, [hospitalId, stageFilter])
 
@@ -180,7 +180,7 @@ export default function HospitalWorkflow() {
       const r = await apiService.listReferrals(hospitalId)
       setReferrals(r.data || [])
     } catch (err: any) {
-      console.error('Failed to load referrals:', err)
+      setLoadError(userMessage(err, 'common.failedToLoad'))
     }
   }, [hospitalId])
 

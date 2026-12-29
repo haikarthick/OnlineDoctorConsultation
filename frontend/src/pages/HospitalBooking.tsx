@@ -75,6 +75,7 @@ const HospitalBooking: React.FC = () => {
   const [priority, setPriority] = useState('normal')
   const [animalId, setAnimalId] = useState('')
   const [animals, setAnimals] = useState<any[]>([])
+  const [animalsError, setAnimalsError] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [bookingSuccess, setBookingSuccess] = useState(false)
 
@@ -100,16 +101,18 @@ const HospitalBooking: React.FC = () => {
   }, [loadHospitalData])
   useAutoRefresh('bookings', loadHospitalData)
 
-  // Load user's animals
+  // Load user's animals. A failed list must not look like "you have no animals":
+  // the booking would go through without the patient (E13).
+  const loadAnimals = async () => {
+    setAnimalsError(false)
+    try {
+      const res = await apiService.listAnimals()
+      setAnimals(res?.data?.animals || res?.data?.items || [])
+    } catch { setAnimalsError(true) }
+  }
   useEffect(() => {
-    const loadAnimals = async () => {
-      try {
-        const res = await apiService.listAnimals()
-        setAnimals(res?.data?.animals || res?.data?.items || [])
-      } catch { /* non-blocking */ }
-    }
     if (user) loadAnimals()
-  }, [user])
+  }, [user]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Load available slots when doctor + date selected
   const loadSlots = useCallback(async (doctorId: string, date: string) => {
@@ -141,6 +144,7 @@ const HospitalBooking: React.FC = () => {
 
   const handleSubmit = async () => {
     if (!selectedDoctor || !selectedDate || !selectedSlot || !reasonForVisit.trim()) return
+    if (animalsError) { setError(t('hospitalBooking.petsLoadFailed')); return }
     // Validate: cannot book in the past
     const slotDateTime = new Date(`${selectedDate}T${selectedSlot.startTime}:00`)
     if (slotDateTime <= new Date()) {
@@ -409,7 +413,15 @@ const HospitalBooking: React.FC = () => {
               </div>
             </div>
 
-            {animals.length > 0 && (
+            {animalsError && (
+              <div className="hb-form-group">
+                <div className="alert alert-error" role="alert">
+                  {t('hospitalBooking.petsLoadFailed')}{' '}
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={loadAnimals}>{t('common.retry')}</button>
+                </div>
+              </div>
+            )}
+            {!animalsError && animals.length > 0 && (
               <div className="hb-form-group">
                 <label className="form-label">{t('hospitalBooking.selectPet')}</label>
                 <select className="form-input" value={animalId} onChange={e => setAnimalId(e.target.value)}>

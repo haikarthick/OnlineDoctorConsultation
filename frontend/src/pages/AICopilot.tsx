@@ -99,7 +99,7 @@ const AICopilot: React.FC = () => {
     try {
       const res = await apiService.listChatSessions()
       setSessions(res.data?.items || [])
-    } catch (err: any) { console.error('Failed to load sessions:', err?.message); setSessions([]) }
+    } catch (e: any) { setSessions([]); setError(userMessage(e, 'common.failedToLoad')) }
   }
   useAutoRefresh('ai-copilot', fetchSessions)
 

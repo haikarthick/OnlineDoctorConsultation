@@ -749,7 +749,8 @@
       "use": "Use as the dose",
       "notNumber": "Type the mg per kg as a number, for example 2.5.",
       "check": "Only arithmetic: check the dose against the label before you add the line."
-    }
+    },
+    "antibioticCheckFailed": "This animal's antibiotics from the last year could not be loaded. Check its medical records before adding another antibiotic, or tap Retry."
   },
   "prescriptionPrint": {
     "previewTitle": "Prescription Preview",

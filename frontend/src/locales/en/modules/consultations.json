@@ -496,7 +496,8 @@
     "reasonTooShort": "Reason for visit must be at least 3 characters",
     "noPetsRegistered": "No pets registered yet",
     "addPet": "Register a Pet",
-    "noPetsHint": "Add your pet first to link it to this consultation"
+    "noPetsHint": "Add your pet first to link it to this consultation",
+    "farmLoadFailed": "The herds and animals of this farm could not be loaded. Check your connection and choose the farm again."
   },
   "myBookings": {
     "title": "My Bookings",
@@ -814,6 +815,7 @@
     "afterNote": "After booking, the doctor will review your request. You'll get a notification once your appointment is confirmed.",
     "editDetails": "Edit details",
     "booking": "Booking...",
-    "confirmBtn": "Confirm appointment"
+    "confirmBtn": "Confirm appointment",
+    "petsLoadFailed": "Your animals could not be loaded, so you cannot choose which one this visit is for. Check your connection and tap Retry before booking."
   }
 }

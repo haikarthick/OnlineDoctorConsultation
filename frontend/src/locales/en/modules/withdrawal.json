@@ -76,6 +76,7 @@
     "warnWhyMeat": "Its meat is not safe to sell or eat before then.",
     "goBack": "Go back",
     "goAhead": "Go ahead anyway",
-    "boughtOn": "Bought on {{date}}"
+    "boughtOn": "Bought on {{date}}",
+    "checkFailed": "We could not check whether milk, eggs or meat must be held back from this animal. Before selling any, look at its recent treatments, or tap Retry."
   }
 }

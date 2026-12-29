@@ -59,7 +59,7 @@ const ReportBuilderPage: React.FC = () => {
         const items = res.data?.items || []
         setEnterprises(items)
         if (items.length === 1) setSelectedEnterpriseId(items[0].id)
-      } catch { setEnterprises([]) }
+      } catch (e: any) { setEnterprises([]); setError(userMessage(e, 'common.failedToLoad')) }
     }
     f()
   }, [])
@@ -74,7 +74,7 @@ const ReportBuilderPage: React.FC = () => {
       ])
       setTemplates(tplRes.data?.items || [])
       setReports(repRes.data?.items || [])
-    } catch { /* silently fail */ }
+    } catch (e: any) { setError(userMessage(e, 'common.failedToLoad')) }
     finally { setLoading(false) }
   }
 

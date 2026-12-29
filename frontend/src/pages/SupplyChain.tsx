@@ -93,7 +93,7 @@ const SupplyChainPage: React.FC = () => {
       setDashboard(dashRes.data || null)
       setBatches(batchRes.data?.items || [])
       setEvents(eventRes.data?.items || [])
-    } catch { /* fail silently */ }
+    } catch (e: any) { setError(userMessage(e, 'common.failedToLoad')) }
     finally { setLoading(false) }
   }
 

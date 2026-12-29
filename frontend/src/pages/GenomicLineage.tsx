@@ -67,7 +67,7 @@ const GenomicLineagePage: React.FC = () => {
         const items = res.data?.items || []
         setEnterprises(items)
         if (items.length === 1) setSelectedEnterpriseId(items[0].id)
-      } catch { setEnterprises([]) }
+      } catch (e: any) { setEnterprises([]); setError(userMessage(e, 'common.failedToLoad')) }
       finally { setFarmsLoaded(true) }
     }
     f()
@@ -85,7 +85,7 @@ const GenomicLineagePage: React.FC = () => {
       setProfiles(profRes.data?.items || [])
       setPairs(pairRes.data?.items || [])
       setDashboard(dashRes.data || null)
-    } catch { /* fail silently */ }
+    } catch (e: any) { setError(userMessage(e, 'common.failedToLoad')) }
     finally { setLoading(false) }
   }
 

@@ -171,7 +171,7 @@ const BookConsultation: React.FC<BookConsultationProps> = ({ onNavigate }) => {
               }
             }
           } catch (err: any) {
-            console.error('Failed to load enterprise data:', err?.message)
+            setError(t('bookConsultation.farmLoadFailed'))
           }
           setPrefilledContext(prefillCtx)
         }
@@ -195,6 +195,7 @@ const BookConsultation: React.FC<BookConsultationProps> = ({ onNavigate }) => {
     setSelectedEnterpriseName(ent?.name || '')
 
     if (!enterpriseId) return
+    setError('')
     try {
       setLoadingEnterpriseData(true)
       const [groupsRes, animalsRes] = await Promise.all([
@@ -206,7 +207,7 @@ const BookConsultation: React.FC<BookConsultationProps> = ({ onNavigate }) => {
       setGroups(groupList)
       setEnterpriseAnimals(animalList)
     } catch (err: any) {
-      console.error('Failed to load enterprise group data:', err?.message)
+      setError(t('bookConsultation.farmLoadFailed'))
     } finally {
       setLoadingEnterpriseData(false)
     }

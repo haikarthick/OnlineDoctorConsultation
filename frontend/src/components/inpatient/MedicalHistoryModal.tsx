@@ -10,11 +10,12 @@ export const MedicalHistoryModal: React.FC<{
   patient: any
   medicalHistory: any
   loadingHistory: boolean
+  historyError?: string
   t: TFunction
   formatDateTime: (date: any) => string
   speciesLabel: (species: string | undefined, t: TFunction) => string
   onClose: () => void
-}> = ({ patient, medicalHistory, loadingHistory, t, formatDateTime, speciesLabel, onClose }) => {
+}> = ({ patient, medicalHistory, loadingHistory, historyError, t, formatDateTime, speciesLabel, onClose }) => {
   return (
     <div className="si-db8248e9">
       <div className="si-84e7f0b2">
@@ -24,6 +25,7 @@ export const MedicalHistoryModal: React.FC<{
         </div>
 
         {loadingHistory && <div className="si-86638a30"><div className="spinner" /></div>}
+        {historyError && <div className="alert alert-error" role="alert">{historyError}</div>}
 
         {medicalHistory && (
           <div className="si-58f59f7a">

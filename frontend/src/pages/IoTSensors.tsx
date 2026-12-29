@@ -82,7 +82,7 @@ const IoTSensorPage: React.FC = () => {
         const items = res.data?.items || []
         setEnterprises(items)
         if (items.length === 1) setSelectedEnterpriseId(items[0].id)
-      } catch { setEnterprises([]) }
+      } catch (e: any) { setEnterprises([]); setError(userMessage(e, 'common.failedToLoad')) }
     }
     f()
   }, [])
@@ -97,7 +97,7 @@ const IoTSensorPage: React.FC = () => {
       ])
       setDashboard(dashRes.data || null)
       setSensors(sensorRes.data?.items || [])
-    } catch { /* silently fail */ }
+    } catch (e: any) { setError(userMessage(e, 'common.failedToLoad')) }
     finally { setLoading(false) }
   }
 
@@ -144,7 +144,7 @@ const IoTSensorPage: React.FC = () => {
     try {
       const res = await apiService.listSensorReadings(sensorId)
       setReadings(res.data?.items || [])
-    } catch { setReadings([]) }
+    } catch (e: any) { setReadings([]); setError(userMessage(e, 'common.failedToLoad')) }
   }
 
   // a feed scale needs its feed, a pond thermometer needs its pond; other kinds never show those fields

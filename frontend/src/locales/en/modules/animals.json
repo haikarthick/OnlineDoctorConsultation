@@ -119,7 +119,9 @@
       "removed": "Animal removed successfully",
       "failedSave": "Failed to save animal",
       "failedRemove": "Failed to remove animal",
-      "failedLoadEnterprises": "Failed to load your enterprises list"
+      "failedLoadEnterprises": "Failed to load your enterprises list",
+      "popupBlocked": "The Health Passport opens in a new window, and your browser blocked it. Allow pop-ups for this site in the browser settings, then tap Download again.",
+      "passportGenerating": "Preparing the Health Passport..."
     },
     "pageTitle": "My Animals",
     "loading": "Loading animals...",

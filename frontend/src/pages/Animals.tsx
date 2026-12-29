@@ -249,11 +249,11 @@ const Animals: React.FC = () => {
     // opened after an async gap because they're no longer tied to the user gesture.
     const win = window.open('', '_blank')
     if (!win) {
-      alert('Pop-up blocked. Please allow pop-ups for this site to generate the Health Passport.')
+      setError(t('animals.toasts.popupBlocked'))
       return
     }
     // Show a loading placeholder immediately so the window isn't blank
-    win.document.write('<html><body style="font-family:Arial;padding:40px;text-align:center"><p>⏳ Generating Health Passport...</p></body></html>')
+    win.document.write(`<html><body style="font-family:Arial;padding:40px;text-align:center"><p>⏳ ${t('animals.toasts.passportGenerating')}</p></body></html>`)
 
     setPassportLoading(animal.id)
     try {
