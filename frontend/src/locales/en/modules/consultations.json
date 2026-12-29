@@ -324,7 +324,7 @@
     "connectionFailed": "The video could not connect. The chat below still works. Check your internet, then tap Reconnect.",
     "reconnect": "Reconnect",
     "ui": {
-      "refer": "🔄 Refer to a network hospital"
+      "refer": "🔄 Refer to Network Hospital"
     }
   },
   "consultationManagement": {
