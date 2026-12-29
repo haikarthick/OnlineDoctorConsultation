@@ -523,7 +523,8 @@ class VaccineScheduleService {
        WHERE vs.status IN ('pending','overdue')
          AND vs.due_date <= app_today() + 7
          AND COALESCE(a.status, '') <> 'deceased'
-         AND (vs.reminder_sent = false OR vs.status = 'overdue')
+         -- an overdue dose is mentioned again at most once a day: the job also runs at every server start (L16)
+         AND (vs.reminder_sent = false OR (vs.status = 'overdue' AND (vs.reminder_sent_at IS NULL OR vs.reminder_sent_at < NOW() - INTERVAL '20 hours')))
          AND NOT ($1::boolean AND ${FARM_REMINDER_COVERS})
          AND NOT EXISTS (SELECT 1 FROM vaccination_records r WHERE r.animal_id = vs.animal_id AND r.entered_by_mistake_at IS NULL
                            AND (r.protocol_id = vs.protocol_id OR lower(r.vaccine_name) = lower(vp.name))

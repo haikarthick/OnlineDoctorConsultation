@@ -12,13 +12,16 @@ import { CodedError } from '../utils/errors';
 import { getActiveGateway, getGatewayForMode } from './payment/gateways';
 import PaymentModuleConfig from './payment/PaymentModuleConfig';
 import { practiceRule } from './PracticeRules';
+import { businessDate } from '../utils/businessDate';
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 /** A checkout reserves its credit this long; after that a new tap may use it again. */
 const HOLD_MINUTES = 30;
 const PLATFORM_SAC = '998599';
 function financialYear(d: Date): string {
-  const y = d.getFullYear(); const start = d.getMonth() >= 3 ? y : y - 1;
+  // the business (India) date, not the server's clock: 1 April starts the year at midnight in India (L10)
+  const [by, bm] = businessDate(d).split('-').map(Number);
+  const y = by; const start = bm >= 4 ? y : y - 1;
   return `${start}-${String((start + 1) % 100).padStart(2, '0')}`;
 }
 /**

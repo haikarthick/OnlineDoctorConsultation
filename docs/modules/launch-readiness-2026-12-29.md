@@ -42,17 +42,17 @@ No automated check can prove "defect free"; this list is what a full read of the
 | L7 | Payment captured after expiry or cancellation is kept and never refunded | Fixed |
 | L8 | Bonus credits come back as withdrawable balance on refund | Fixed |
 | L9 | Grooming cancel and discretionary refunds can pay twice under concurrency | Fixed |
-| L10 | Appointment times computed on the server clock (UTC), not India time | Open |
+| L10 | Appointment times computed on the server clock (UTC), not India time | Fixed (businessInstant / calendarDay in utils/businessDate.ts; invoice financial years) |
 | L11 | No-show marked before the appointment; English-only reply without message | Fixed |
 | L12 | Doctor earning created twice when video end and complete arrive together | Fixed |
 | L13 | Grooming slots can be overbooked (check then insert, no lock) | Fixed |
 | L14 | Doctor withdrawal locks rows it did not sum | Fixed |
-| L15 | Restarting checkout loses a payment made on the earlier order | Open |
-| L16 | Daily alerts re-sent on every restart | Open |
-| L17 | Rescheduled doctor-missed booking ends unpaid and cannot start | Open |
-| L18 | Booking list runs the missed-booking sweep inside every request | Open |
+| L15 | Restarting checkout loses a payment made on the earlier order | Fixed |
+| L16 | Daily alerts re-sent on every restart | Fixed for vaccine reminders (overdue at most once a day). The weekly network digest (a restart in the Monday 08:00 UTC hour sends it again) and pharmacy stock alerts are Owner (network/pharmacy zone) |
+| L17 | Rescheduled doctor-missed booking ends unpaid and cannot start | Fixed |
+| L18 | Booking list runs the missed-booking sweep inside every request | Fixed |
 | L19 | Page sizes not capped (`limit=-1` gives a server error) | Fixed |
-| L20 | Legacy wallet path (payments off) credits twice on double cancel | Open |
+| L20 | Legacy wallet path (payments off) credits twice on double cancel | Fixed (by the L4 cancel status guard) |
 | L21 | Grooming add-on prices come from the customer | Fixed |
 
 ## Errors shown to people (E)

@@ -1,5 +1,5 @@
 import ScheduleService from './ScheduleService';
-import { businessDate, businessMinutesNow } from '../utils/businessDate';
+import { businessDate, businessMinutesNow, businessInstant } from '../utils/businessDate';
 import { v4 as uuidv4 } from 'uuid';
 import database from '../utils/database';
 import { markEnteredByAdmin } from './actAsStamp';
@@ -278,10 +278,24 @@ class BookingService {
     return result.rows[0];
   }
 
+  /**
+   * L18: a list still shows missed appointments as missed, but the sweep over every booking runs at most once a
+   * minute per server (requests arriving together share one run), not inside every list request. The scheduler
+   * runs it every 15 minutes as well.
+   */
+  private lastMissedSweep = 0;
+  private missedSweep: Promise<unknown> | null = null;
+  private async sweepMissedIfStale(): Promise<void> {
+    if (this.missedSweep) { await this.missedSweep; return; }
+    if (Date.now() - this.lastMissedSweep < 60_000) return;
+    this.missedSweep = this.markMissedBookings().finally(() => { this.lastMissedSweep = Date.now(); this.missedSweep = null; });
+    await this.missedSweep;
+  }
+
   async listBookings(userId: string, role: string, params: { limit?: number; offset?: number; status?: string }): Promise<PaginatedResponse<Booking>> {
     // Auto-mark missed bookings before listing (non-blocking - listing must succeed even if marking fails)
     try {
-      await this.markMissedBookings();
+      await this.sweepMissedIfStale();
     } catch (err: any) {
       logger.warn('markMissedBookings failed - continuing with listing', { error: err.message });
     }
@@ -399,9 +413,7 @@ class BookingService {
     }
 
     // Use local date methods to avoid timezone shift (pg returns DATE as local midnight)
-    const d = new Date(booking.scheduledDate);
-    const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    const scheduledEnd = new Date(`${dateStr}T${booking.timeSlotEnd}:00`);
+    const scheduledEnd = businessInstant(booking.scheduledDate as any, booking.timeSlotEnd); // India time, not the server clock (L10)
     if (scheduledEnd < new Date()) {
       throw new ValidationError('Cannot confirm a booking whose scheduled time has already passed.', undefined, 'BK_CONFIRM_PAST');
     }
@@ -552,9 +564,7 @@ class BookingService {
     const partialWindowHours = parseInt(await this.getSetting('cancellation.partialRefundWindowHours', '2'), 10);
 
     // Calculate hours until appointment
-    const d = new Date(booking.scheduledDate);
-    const datePart = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    const appointmentTime = new Date(`${datePart}T${booking.timeSlotStart}:00`);
+    const appointmentTime = businessInstant(booking.scheduledDate as any, booking.timeSlotStart); // India time (L10)
     const hoursUntilAppt = (appointmentTime.getTime() - Date.now()) / (1000 * 60 * 60);
 
     if (hoursUntilAppt >= freeWindowHours) {
@@ -649,8 +659,15 @@ class BookingService {
     // Create a NEW booking with the rescheduled date/time
     // If doctor reschedules → auto-confirm; if patient → pending (needs doctor approval)
     const newId = uuidv4();
-    const newStatus = initiatorRole === 'veterinarian' ? 'confirmed' : 'pending';
-    const confirmedAt = initiatorRole === 'veterinarian' ? now : null;
+    // L17: with payments on, a booking whose payment does not carry over (the doctor missed it and the family was
+    // refunded, or it was never paid) is moved as a booking waiting for payment, with its own payment hold - never
+    // as an unpaid 'pending' booking that can never start.
+    const paymentsOn = await PaymentModuleConfig.isEnabled();
+    const carriesPayment = paymentsOn ? (await database.query(
+      `SELECT 1 FROM payments WHERE booking_id = $1 AND status IN ('completed', 'partially_refunded') LIMIT 1`, [id])).rows.length > 0 : true;
+    const needsPayment = paymentsOn && !carriesPayment;
+    const newStatus = needsPayment ? 'payment_pending' : (initiatorRole === 'veterinarian' ? 'confirmed' : 'pending');
+    const confirmedAt = !needsPayment && initiatorRole === 'veterinarian' ? now : null;
     // Carry forward reschedule count (+1 only for non-expired-pending reschedules)
     const newRescheduleCount = isExpiredPending ? ((oldBooking as any).rescheduleCount || 0) : ((oldBooking as any).rescheduleCount || 0) + 1;
 
@@ -717,15 +734,28 @@ class BookingService {
       logger.error('Payment re-link on reschedule failed (non-blocking)', { oldBookingId: id, newBookingId: newId, error: err });
     }
 
+    if (needsPayment) {
+      // the old booking's unpaid hold ends quietly (a payment still arriving on it is refunded - L7)
+      await database.query(
+        `UPDATE payments SET status = 'expired', updated_at = NOW() WHERE booking_id = $1 AND status IN ('created', 'pending')`, [id]);
+      try {
+        const hold = await PaymentOrchestrator.createPaymentHold({
+          id: newId, petOwnerId: oldBooking.petOwnerId, veterinarianId: vetId,
+          hospitalId: (oldBooking as any).hospitalId || null, priority: oldBooking.priority || 'normal',
+        });
+        Object.assign(result.rows[0], { paymentId: hold.paymentId, paymentAmount: hold.amount, paymentExpiresAt: hold.expiresAt });
+      } catch (err: any) {
+        logger.error('Payment hold for a rescheduled booking failed', { newBookingId: newId, error: err.message });
+      }
+    }
+
     logger.info('Booking rescheduled', { oldBookingId: id, newBookingId: newId, newStatus, initiatorRole, vetChanged: vetId !== oldBooking.veterinarianId });
     return result.rows[0];
   }
 
   /** Check if a booking's scheduled time has already passed */
   private isBookingPastDue(booking: Booking): boolean {
-    const d = new Date(booking.scheduledDate);
-    const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    const scheduledEnd = new Date(`${dateStr}T${booking.timeSlotEnd}:00`);
+    const scheduledEnd = businessInstant(booking.scheduledDate as any, booking.timeSlotEnd); // India time, not the server clock (L10)
     return scheduledEnd < new Date();
   }
 
@@ -828,7 +858,7 @@ class BookingService {
   async listHospitalBookings(hospitalId: string, params: {
     limit?: number; offset?: number; status?: string;
   }): Promise<PaginatedResponse<Booking>> {
-    await this.markMissedBookings();
+    try { await this.sweepMissedIfStale(); } catch (err: any) { logger.warn('markMissedBookings failed - continuing with listing', { error: err.message }); }
     const limit = params.limit || 20;
     const offset = params.offset || 0;
     const conditions: string[] = [];

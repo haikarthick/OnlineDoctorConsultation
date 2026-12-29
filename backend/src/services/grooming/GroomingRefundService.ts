@@ -5,6 +5,7 @@ import { NotFoundError, DatabaseError } from '../../utils/errors';
 import { getGatewayForMode } from '../payment/gateways';
 import GroomingModuleConfig from './GroomingModuleConfig';
 import NotificationService from '../NotificationService';
+import { businessInstant } from '../../utils/businessDate';
 
 /**
  * Grooming cancellation, refund and compensation engine.
@@ -90,9 +91,7 @@ class GroomingRefundService {
 
   /** Hours from now until the appointment slot starts (negative once it has passed). */
   private hoursUntilAppointment(scheduledDate: any, timeSlotStart: string): number {
-    const d = new Date(scheduledDate);
-    const datePart = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    const appt = new Date(`${datePart}T${(timeSlotStart || '00:00')}:00`);
+    const appt = businessInstant(scheduledDate, timeSlotStart || '00:00'); // India time, not the server clock (L10)
     return (appt.getTime() - Date.now()) / (1000 * 60 * 60);
   }
 

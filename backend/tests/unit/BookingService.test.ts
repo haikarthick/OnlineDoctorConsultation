@@ -20,7 +20,8 @@ jest.mock('../../src/services/payment/PaymentModuleConfig', () => ({
 }));
 
 describe('BookingService', () => {
-  beforeEach(() => jest.clearAllMocks());
+  // the missed-booking sweep runs at most once a minute (L18); each test starts as if it has not run yet
+  beforeEach(() => { jest.clearAllMocks(); (bookingService as any).lastMissedSweep = 0; });
 
   describe('createBooking', () => {
     it('should create a booking', async () => {
@@ -79,6 +80,19 @@ describe('BookingService', () => {
         .mockResolvedValueOnce({ rows: [{ id: 'b1' }] });   // SELECT
       const result = await bookingService.listBookings('v1', 'veterinarian', { limit: 20, offset: 0 });
       expect(result.items).toBeDefined();
+    });
+
+    it('runs the missed-booking sweep at most once a minute, not in every list request (L18)', async () => {
+      const q = database.query as jest.Mock;
+      q.mockReset();
+      q.mockResolvedValueOnce({ rows: [], rowCount: 0 }).mockResolvedValueOnce({ rows: [], rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [{ count: '0' }] }).mockResolvedValueOnce({ rows: [] })
+        .mockResolvedValueOnce({ rows: [{ count: '0' }] }).mockResolvedValueOnce({ rows: [] });
+      await bookingService.listBookings('u1', 'pet_owner', { limit: 20, offset: 0 });
+      await bookingService.listBookings('u1', 'pet_owner', { limit: 20, offset: 0 });
+      const sweeps = q.mock.calls.filter(c => /UPDATE bookings SET status = 'missed'|status = 'missed'/.test(String(c[0]))).length;
+      expect(q).toHaveBeenCalledTimes(6);
+      expect(sweeps).toBeLessThanOrEqual(2);
     });
   });
 

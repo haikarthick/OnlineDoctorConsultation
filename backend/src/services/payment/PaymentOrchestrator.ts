@@ -5,6 +5,7 @@ import { ValidationError, NotFoundError, ForbiddenError, DatabaseError } from '.
 import PaymentModuleConfig from './PaymentModuleConfig';
 import { getActiveGateway, demoGateway } from './gateways';
 import NotificationService from '../NotificationService';
+import { businessInstant } from '../../utils/businessDate';
 
 /**
  * Payment lifecycle orchestrator (docs/PAYMENT_MODULE_PLAN.md §4).
@@ -270,7 +271,9 @@ class PaymentOrchestrator {
     const p = payRes.rows[0];
     if (p.user_id !== userId) throw new ForbiddenError('Not your payment', 'PAYMENT_NOT_YOURS');
     if (p.status === 'completed') return; // idempotent (webhook may have won the race)
-    if (p.gateway_order_id !== gatewayOrderId) {
+    // L15: the checkout was started again after this order was made; an earlier order of this same payment still counts.
+    const earlierOrder = p.gateway_order_id !== gatewayOrderId ? await this.findByEarlierOrder(gatewayOrderId) : null;
+    if (p.gateway_order_id !== gatewayOrderId && earlierOrder?.id !== paymentId) {
       throw new ValidationError('Order mismatch for this payment.', undefined, 'PY_VERIFY_FAILED');
     }
     if (!gateway.verifyCheckoutSignature(gatewayOrderId, gatewayPaymentId, signature)) {
@@ -280,6 +283,11 @@ class PaymentOrchestrator {
     const gwPayment = await gateway.fetchPayment(gatewayPaymentId);
     if (gwPayment.status !== 'captured' && gwPayment.status !== 'authorized') {
       throw new ValidationError(`Payment is not captured at the gateway (status: ${gwPayment.status}).`, undefined, 'PY_NOT_RECEIVED');
+    }
+    if (earlierOrder) {
+      // that order was made for its own split between wallet and card: the wallet covers what the card did not
+      await this.pointAtEarlierOrder(paymentId, gatewayOrderId, gwPayment.amount);
+      p.wallet_amount_used = Math.max(round2(parseFloat(String(p.amount)) - gwPayment.amount), 0);
     }
     const payable = round2(parseFloat(String(p.amount)) - parseFloat(String(p.wallet_amount_used || 0)));
     if (Math.abs(gwPayment.amount - payable) > 0.01) {
@@ -334,6 +342,15 @@ class PaymentOrchestrator {
       : await database.query(
         `SELECT id, status, amount, wallet_amount_used, payment_source FROM payments WHERE gateway_payment_id = $1 ORDER BY created_at DESC LIMIT 1`,
         [refundPaymentRef]);
+    // L15: a family who started checkout twice has an earlier gateway order; money paid on it must still land.
+    if (payRes.rows.length === 0 && gatewayOrderId) {
+      const earlier = await this.findByEarlierOrder(gatewayOrderId);
+      if (earlier) {
+        const paid = entity?.amount ? Math.round(entity.amount) / 100 : null;
+        await this.pointAtEarlierOrder(earlier.id, gatewayOrderId, paid);
+        payRes.rows.push(earlier);
+      }
+    }
     if (payRes.rows.length === 0) {
       logger.warn('Razorpay webhook for unknown order', { gatewayOrderId, refundPaymentRef, eventType });
       return { handled: true, reason: 'unknown_order' };
@@ -668,9 +685,7 @@ class PaymentOrchestrator {
     const processingFlat = await PaymentModuleConfig.getProcessingFlatFee();
     const processingCharge = round2(gatewayFee + processingFlat);
 
-    const d = new Date(row.scheduled_date);
-    const datePart = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    const apptTime = new Date(`${datePart}T${row.time_slot_start}:00`);
+    const apptTime = businessInstant(row.scheduled_date, row.time_slot_start); // India time, not the server clock (L10)
     const hoursUntil = (apptTime.getTime() - Date.now()) / (1000 * 60 * 60);
 
     if (hoursUntil >= freeWindow) {
@@ -988,6 +1003,26 @@ class PaymentOrchestrator {
 
   private async getSettingNumber(key: string, defaultValue: number): Promise<number> {
     return PaymentModuleConfig.getNumber(key, defaultValue);
+  }
+
+  /** L15: the open consultation payment that once had this gateway order (every checkout start is logged with its order). */
+  private async findByEarlierOrder(gatewayOrderId: string): Promise<any | null> {
+    const r = await database.query(
+      `SELECT p.id, p.status, p.amount, p.wallet_amount_used, p.payment_source
+         FROM payment_events e JOIN payments p ON p.id = e.payment_id
+        WHERE e.event_type = 'checkout_initiated' AND e.payload->>'gatewayOrderId' = $1
+        ORDER BY e.created_at DESC LIMIT 1`, [gatewayOrderId]);
+    return r.rows[0] || null;
+  }
+
+  /** Point the payment back at the order the money actually came through, with the wallet covering the rest. */
+  private async pointAtEarlierOrder(paymentId: string, gatewayOrderId: string, paidByCard: number | null): Promise<void> {
+    await database.query(
+      `UPDATE payments SET gateway_order_id = $2,
+              wallet_amount_used = CASE WHEN $3::numeric IS NULL THEN wallet_amount_used ELSE GREATEST(amount - $3::numeric, 0) END,
+              updated_at = NOW()
+        WHERE id = $1 AND status IN ('created', 'pending')`, [paymentId, gatewayOrderId, paidByCard]);
+    await this.logEvent(paymentId, 'paid_on_earlier_order', null, null, null, { gatewayOrderId, paidByCard });
   }
 
   private async logEvent(paymentId: string, eventType: string, fromStatus: string | null, toStatus: string | null, actorUserId: string | null, payload: Record<string, unknown>): Promise<void> {

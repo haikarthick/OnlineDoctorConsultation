@@ -27,8 +27,10 @@ function round2(n: number): number {
 
 function financialYearLabel(d: Date): string {
   // Indian FY: Apr 1 - Mar 31
-  const y = d.getFullYear();
-  const fyStart = d.getMonth() >= 3 ? y : y - 1;
+  // the business (India) date, not the server's clock: 1 April starts the year at midnight in India (L10)
+  const [by, bm] = businessDate(d).split('-').map(Number);
+  const y = by;
+  const fyStart = bm >= 4 ? y : y - 1;
   return `${fyStart}-${String((fyStart + 1) % 100).padStart(2, '0')}`;
 }
 
