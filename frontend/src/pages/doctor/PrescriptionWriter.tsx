@@ -504,7 +504,7 @@ const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({ consultationId,
                      {...viewOnlyLock()}>✕</button>
                     <strong>{med.name}</strong>
                     <p className="si-65fb0667">
-                      {med.dosage} • {med.frequency} • {med.duration || 'As needed'}
+                      {med.dosage} • {med.frequency} • {med.duration || t('prescriptionWriter.ui.asNeeded')}
                     </p>
                     {(med.withdrawalMilkDays !== undefined || med.withdrawalNone) && (
                       <p className="wd-hint">{t('withdrawal.lineSummary', { milk: med.withdrawalMilkDays ?? 0, meat: med.withdrawalMeatDays ?? 0 })}</p>

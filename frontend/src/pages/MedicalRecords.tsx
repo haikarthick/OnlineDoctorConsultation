@@ -390,7 +390,7 @@ const MedicalRecords: React.FC = () => {
 
   const enterprises = useMemo(() => {
     const map = new Map<string, string>()
-    animals.forEach((a: any) => { if (a.enterpriseId || a.enterprise_id) map.set(a.enterpriseId || a.enterprise_id, a.enterpriseName || a.enterprise_name || 'Unknown Farm') })
+    animals.forEach((a: any) => { if (a.enterpriseId || a.enterprise_id) map.set(a.enterpriseId || a.enterprise_id, a.enterpriseName || a.enterprise_name || t('medicalRecords.ui.unknownFarm')) })
     return Array.from(map.entries()).map(([id, name]) => ({ id, name }))
   }, [animals])
 

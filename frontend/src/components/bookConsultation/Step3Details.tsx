@@ -68,12 +68,12 @@ const Step3Details: React.FC<Step3DetailsProps> = (props) => {
 
       {prefilledContext && (
         <div className="si-a028abe6">
-          <strong>ℹ️ Pre-selected:</strong>{' '}
-          {prefilledContext.animalName && <span>Animal: <strong>{prefilledContext.animalName}</strong></span>}
-          {prefilledContext.enterpriseName && <span>Enterprise: <strong>{prefilledContext.enterpriseName}</strong></span>}
-          {prefilledContext.groupName && <span> → Group: <strong>{prefilledContext.groupName}</strong></span>}
+          <strong>{t('bookConsultation.ui.preselected')}</strong>{' '}
+          {prefilledContext.animalName && <span>{t('bookConsultation.ui.animal')} <strong>{prefilledContext.animalName}</strong></span>}
+          {prefilledContext.enterpriseName && <span>{t('bookConsultation.ui.farm')} <strong>{prefilledContext.enterpriseName}</strong></span>}
+          {prefilledContext.groupName && <span> {t('bookConsultation.ui.group')} <strong>{prefilledContext.groupName}</strong></span>}
           <span className="si-824a7a1e">
-            (You can change the selection below if needed)
+            {t('bookConsultation.ui.canChange')}
           </span>
         </div>
       )}
@@ -158,13 +158,13 @@ const Step3Details: React.FC<Step3DetailsProps> = (props) => {
           )}
 
           <div className="form-group">
-            <label className="form-label">Certificate Purpose (optional)</label>
+            <label className="form-label">{t('bookConsultation.ui.certPurpose')}</label>
             <select
               className="form-input"
               value={certPurpose}
               onChange={e => onCertPurposeChange(e.target.value)}
             >
-              <option value="">Regular Consultation</option>
+              <option value="">{t('bookConsultation.ui.regular')}</option>
               {CERT_PURPOSES.map(ct => (
                 <option key={ct} value={ct}>{ct.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())}</option>
               ))}

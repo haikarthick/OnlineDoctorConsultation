@@ -37,7 +37,7 @@ const MedicalRecordsHeader: React.FC<Props> = ({
             value={enterpriseFilter}
             onChange={e => setEnterpriseFilter(e.target.value)}
           >
-            <option value="">All Animals</option>
+            <option value="">{t('medicalRecords.ui.all')}</option>
             <option value="__enterprise__">🏢 {t('medicalRecords.enterpriseFarmAnimals')}</option>
             {enterprises.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
           </select>

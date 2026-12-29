@@ -52,7 +52,7 @@ export const AdmitPatientModal: React.FC<{
             {!admitAnimal && (
               <div className="si-ca69dd8f">
                 <span>⚠️</span>
-                <span><strong>Required:</strong> Type an animal name or owner name and select a patient from the dropdown to enable submission.</span>
+                <span>{t('inpatientManagement.admitUi.need')}</span>
               </div>
             )}
           </div>
@@ -111,7 +111,7 @@ export const AdmitPatientModal: React.FC<{
 
           {/* Required fields legend */}
           <div className="si-db3602ae">
-            <span className="si-f84f41a5">*</span> Required field
+            <span className="si-f84f41a5">*</span> {t('inpatientManagement.admitUi.required')}
           </div>
 
           {/* Action Buttons */}

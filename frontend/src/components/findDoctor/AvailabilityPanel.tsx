@@ -59,7 +59,7 @@ export default function AvailabilityPanel({ selectedDate, timeOfDay, t, onSelect
 
       {/* Time-of-day filter */}
       <div className="si-c94c5bb2">
-        <span className="si-c96f2222">🕐 Time:</span>
+        <span className="si-c96f2222">{t('findDoctor.ui.time')}</span>
         {TIME_OF_DAY_OPTIONS.map(({ key, label, sub }) => {
           const active = timeOfDay === key
           return (

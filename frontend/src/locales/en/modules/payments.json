@@ -191,7 +191,12 @@
     "refundsAppearHere": "Your refunds and bonus credits will appear here.",
     "loadMore": "Load More",
     "loadFailed": "Your wallet could not be loaded right now. Your balance is safe and has not changed. Check your connection and try again.",
-    "txLoadFailed": "Your wallet history could not be loaded. Nothing has changed; try again."
+    "txLoadFailed": "Your wallet history could not be loaded. Nothing has changed; try again.",
+    "mode": {
+      "demo": "🧪 Demo",
+      "test": "🔧 Test",
+      "live": "🟢 Live"
+    }
   },
   "commissionAdmin": {
     "title": "Commission Rules",

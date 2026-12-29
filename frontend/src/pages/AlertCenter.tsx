@@ -210,7 +210,7 @@ const AlertCenter: React.FC = () => {
                   </select>
                 </div>
               </div>
-              <FormField form={ruleChecks} name="conditions" label={t('alertCenter.ruleModal.conditions')} hint={<>Examples: {`{"daysAhead": 14}`} for vaccination_due, {`{"minScore": 50}`} for health_threshold</>}>
+              <FormField form={ruleChecks} name="conditions" label={t('alertCenter.ruleModal.conditions')} hint={t('alertCenter.ui.examples', { a: '{"daysAhead": 14}', b: '{"minScore": 50}', interpolation: { escapeValue: false } })}>
                 {p => <textarea {...p} rows={4} value={ruleFormData.conditions} onChange={e => setRuleFormData({ ...ruleFormData, conditions: e.target.value })} className="si-d70e5ad0" />}
               </FormField>
               <FormErrorSummary form={ruleChecks} />

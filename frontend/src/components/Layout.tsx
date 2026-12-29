@@ -37,7 +37,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, currentPath, onNavigat
         {t('layout.skipToContent')}
       </a>
       <Navigation currentPath={currentPath} onNavigate={onNavigate} />
-      <main className="layout-main" id="main-content" role="main" aria-label="Main content">
+      <main className="layout-main" id="main-content" role="main" aria-label={t('layout.aria.main')}>
         {children}
       </main>
     </div>

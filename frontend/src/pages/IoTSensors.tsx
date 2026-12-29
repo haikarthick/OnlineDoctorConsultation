@@ -459,7 +459,7 @@ const IoTSensorPage: React.FC = () => {
                           <div>{t('devices.measures', { what: (s as any).animal_name || (s as any).group_name || (s as any).feed_name || '-' })}{(s as any).feed_name && (s as any).group_name ? ` · ${(s as any).group_name}` : ''}</div>
                         )}
                         {(s as any).has_key && <div><span className="fd-tag fd-tag--device">{t('devices.connected')}</span></div>}
-                        {((s as any).last_reading_at || s.lastReadingAt) && <div>Last: {new Date((s as any).last_reading_at || s.lastReadingAt!).toLocaleString(appLocale())}</div>}
+                        {((s as any).last_reading_at || s.lastReadingAt) && <div>{t('iotSensors.ui.last')} {new Date((s as any).last_reading_at || s.lastReadingAt!).toLocaleString(appLocale())}</div>}
                       </div>
                       <div className="card-footer">
                         <button className="btn-sm" onClick={() => fetchReadings(s.id)}>{t('iotSensors.viewReadings')}</button>
@@ -496,7 +496,7 @@ const IoTSensorPage: React.FC = () => {
                     <tr key={r.id} style={{ backgroundColor: (r.isAnomaly || (r as any).is_anomaly) ? 'rgba(239,68,68,0.05)' : undefined }}>
                       <td><strong>{(+r.value).toFixed(2)}</strong></td>
                       <td>{r.unit}</td>
-                      <td>{(r.isAnomaly || (r as any).is_anomaly) ? <span className="badge badge-critical">Yes</span> : '-'}</td>
+                      <td>{(r.isAnomaly || (r as any).is_anomaly) ? <span className="badge badge-critical">{t('iotSensors.ui.yes')}</span> : '-'}</td>
                       <td>{(r.anomalyType || (r as any).anomaly_type) || '-'}</td>
                       <td>{(r.recordedAt || (r as any).recorded_at) ? new Date(r.recordedAt || (r as any).recorded_at).toLocaleString(appLocale()) : '-'}</td>
                     </tr>

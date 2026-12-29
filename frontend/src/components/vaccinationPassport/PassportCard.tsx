@@ -53,7 +53,7 @@ export function PassportCard({
             {animal.animalUniqueId && (
               <div
                 className="vc-id-badge si-4af0b366"
-                title={`waytovet ID - click to copy`}
+                title={t('vaccinationPassport.ui.copyId')}
                 onClick={(e) => {
                   e.stopPropagation()
                   onCopyId(animal.animalUniqueId!)

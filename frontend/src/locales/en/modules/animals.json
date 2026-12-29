@@ -322,6 +322,9 @@
       "recordTitle": "Title",
       "vet": "Veterinarian",
       "failed": "The Health Passport could not be prepared. Close this tab and tap Download again."
+    },
+    "ui": {
+      "close": "Close"
     }
   },
   "animalGroups": {
@@ -421,7 +424,8 @@
       "title": "Move Animal to Another Group?",
       "currentGroup": "another group",
       "moveMessage": "Moving it to {{targetGroup}} will automatically remove it from the previous group.",
-      "confirmBtn": "Yes, Move Animal"
+      "confirmBtn": "Yes, Move Animal",
+      "isIn": "is currently in"
     }
   },
   "animalClass": {

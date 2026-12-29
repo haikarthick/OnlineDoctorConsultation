@@ -104,7 +104,7 @@ export default function CheckInModal(props: CheckInModalProps) {
             )}
             <div>
               <label className="si-2561596d">{t('hospitalWorkflow.reasonForVisit')} <span className="si-17788c1c">(optional)</span></label>
-              <input placeholder="e.g., Vaccination, Limping, Skin rash..." value={checkInForm.reason} onChange={e => setCheckInForm(f => ({ ...f, reason: e.target.value }))} className="si-d0e0df59" />
+              <input placeholder={t('hospitalWorkflow.checkInUi.reasonPh')} value={checkInForm.reason} onChange={e => setCheckInForm(f => ({ ...f, reason: e.target.value }))} className="si-d0e0df59" />
             </div>
             <div>
               <label className="si-1e22ae90">{t('hospitalWorkflow.priority')} <span className="si-17788c1c">(optional)</span></label>
@@ -115,7 +115,7 @@ export default function CheckInModal(props: CheckInModalProps) {
                 ))}
               </div>
             </div>
-            <div className="si-db3602ae"><span className="si-f84f41a5">*</span> Required field</div>
+            <div className="si-db3602ae"><span className="si-f84f41a5">*</span> {t('hospitalWorkflow.checkInUi.required')}</div>
             <div className="si-81c39146">
               <button onClick={closeCheckInModal} className="si-db673962">{t('hospitalWorkflow.cancel')}</button>
               <button onClick={handleCheckIn} disabled={!checkInAnimal || checkInSubmitting}

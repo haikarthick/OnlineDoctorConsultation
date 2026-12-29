@@ -630,7 +630,14 @@
     "reason": "Reason",
     "compatibility": "compatibility",
     "predInbreeding": "predicted inbreeding",
-    "noPairs": "No breeding pairs recorded"
+    "noPairs": "No breeding pairs recorded",
+    "reco": {
+      "high": "Highly recommended",
+      "rec": "Recommended",
+      "neutral": "Neutral",
+      "not": "Not recommended",
+      "avoid": "Avoid"
+    }
   },
   "complianceDashboard": {
     "title": "HIPAA Compliance & Data Privacy",
@@ -909,6 +916,9 @@
       "readFailed": "Failed to mark all read",
       "acknowledgeFailed": "Failed to acknowledge",
       "checksFailed": "Failed to run checks"
+    },
+    "ui": {
+      "examples": "Examples: {{a}} for vaccinations due, {{b}} for a health score limit"
     }
   },
   "workforce": {
@@ -1157,6 +1167,16 @@
     "map": {
       "title": "🗺️ Farm locations",
       "count": "{{have}} of {{total}} have a location on the map"
+    },
+    "stats": {
+      "overview": "{{name}} - overview",
+      "animals": "Animals",
+      "groups": "Groups",
+      "locations": "Locations",
+      "members": "Members",
+      "bySpecies": "Animals by species",
+      "license": "📋 Licence:",
+      "regId": "🏛️ Registration ID:"
     }
   }
 }

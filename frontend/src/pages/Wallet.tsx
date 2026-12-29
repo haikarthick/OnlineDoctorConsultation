@@ -195,9 +195,9 @@ const Wallet: React.FC<WalletProps> = ({ onNavigate }) => {
         <div className="card si-5e451b11">
           <div className="si-d8c79ed7">{t('wallet.paymentMode')}</div>
           <div className="si-48056e8a">
-            {gatewayMode === 'demo' && <span className="si-cdb09cc1">🧪 Demo</span>}
-            {gatewayMode === 'test' && <span className="si-8cec8808">🔧 Test</span>}
-            {gatewayMode === 'live' && <span className="si-487e8582">🟢 Live</span>}
+            {gatewayMode === 'demo' && <span className="si-cdb09cc1">{t('wallet.mode.demo')}</span>}
+            {gatewayMode === 'test' && <span className="si-8cec8808">{t('wallet.mode.test')}</span>}
+            {gatewayMode === 'live' && <span className="si-487e8582">{t('wallet.mode.live')}</span>}
           </div>
           <div className="si-1f14f25b">
             {gatewayMode === 'demo' ? t('wallet.simulated') : gatewayMode === 'test' ? t('wallet.sandbox') : t('wallet.realPayments')}

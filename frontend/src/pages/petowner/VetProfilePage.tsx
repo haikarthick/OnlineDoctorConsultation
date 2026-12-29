@@ -30,7 +30,7 @@ const VetProfilePage: React.FC<VetProfilePageProps> = ({ onNavigate }) => {
     window.location.pathname.split('/vet-profile/')[1]?.split('?')[0] || ''
 
   useEffect(() => {
-    if (!vetUserId) { setError('No vet specified'); setLoading(false); return }
+    if (!vetUserId) { setError(t('vetProfile.ui.noVet')); setLoading(false); return }
     loadProfile()
     loadReviews(0)
     loadReliability()
@@ -126,27 +126,27 @@ const VetProfilePage: React.FC<VetProfilePageProps> = ({ onNavigate }) => {
         <div className="si-f9a19b13">
           <h1 className="si-941c12ef">Dr. {vet.firstName || ''} {vet.lastName || ''}</h1>
           <p className="si-703d77f6">
-            {(vet.specializations || []).join(', ') || 'General Veterinarian'}
+            {(vet.specializations || []).join(', ') || t('vetProfile.ui.general')}
           </p>
           <div className="si-145bdc71">
             {renderStars(Number(vet.rating) || 0, 18)}
             <span className="si-244b0f61">{Number(vet.rating || 0).toFixed(1)}</span>
             <span className="si-7e5620e0">({vet.totalReviews || 0} reviews)</span>
-            {vet.isVerified && <span className="si-796c4341">✓ Verified</span>}
+            {vet.isVerified && <span className="si-796c4341">{t('vetProfile.ui.verified')}</span>}
           </div>
           <div className="si-f4a5565c">
             {vet.isAvailable && <span className="si-a74bd6ce">● {t('vetProfile.available')}</span>}
-            {vet.acceptsEmergency && <span className="si-ee4b738d">🚨 Emergency</span>}
+            {vet.acceptsEmergency && <span className="si-ee4b738d">{t('vetProfile.ui.emergency')}</span>}
             {reliability?.isReliable && (
               <span className="si-cb5a5738"
                 title={`Reliability score: ${reliability.reliabilityScore}% (${reliability.totalBookings} bookings, ${reliability.totalCancellations} cancellations)`}>
-                ✅ Guaranteed
+                {t('vetProfile.ui.guaranteed')}
               </span>
             )}
             {reliability && !reliability.isReliable && (
               <span className="si-dbec1238"
                 title={`Reliability score: ${reliability.reliabilityScore}% - This doctor has had ${reliability.monthCancellations} cancellation(s) this month`}>
-                ⚠️ {reliability.reliabilityScore}% reliable
+                ⚠️ {t('vetProfile.ui.reliable', { n: reliability.reliabilityScore })}
               </span>
             )}
           </div>
@@ -277,7 +277,7 @@ const VetProfilePage: React.FC<VetProfilePageProps> = ({ onNavigate }) => {
                   <div className="si-ba711cbb">
                     {renderStars(review.rating, 14)}
                     <span className="si-be4f16ea">{review.rating}/5</span>
-                    {review.isVerified && <span className="si-3896a67f">✓ Verified</span>}
+                    {review.isVerified && <span className="si-3896a67f">{t('vetProfile.ui.verified')}</span>}
                   </div>
                 </div>
                 {review.comment && (
@@ -320,7 +320,7 @@ const VetProfilePage: React.FC<VetProfilePageProps> = ({ onNavigate }) => {
       {/* ── CTA Footer ── */}
       <div className="si-70977387">
         <button className="btn btn-primary btn-lg" onClick={() => onNavigate(`/book-consultation?vetId=${vet.userId}`)}>
-          📅 Book Consultation with Dr. {vet.firstName} {vet.lastName}
+          {t('vetProfile.ui.bookWith', { name: `${vet.firstName || ''} ${vet.lastName || ''}`.trim() })}
         </button>
       </div>
     </div>

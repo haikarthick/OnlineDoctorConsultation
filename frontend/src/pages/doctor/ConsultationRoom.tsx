@@ -720,7 +720,7 @@ setError(t('consultationRoom.failedToSaveNotes') + ': ' + (userMessage(err)))
             className="module-btn si-89f878b4"
             onClick={() => setShowReferralModal(true)}
           >
-            🔄 Refer to Network Hospital
+            {t('consultationRoom.ui.refer')}
           </button>
           {session?.status === 'active' && (
             <button className="btn btn-danger si-afc65bbc" onClick={handleEndCall}>

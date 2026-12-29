@@ -36,7 +36,7 @@ export const InpatientCard: React.FC<{
           )}
           {((p as any).referralId || (p as any).referral_id) && (
             <div className="si-fd4f18cf">
-              🔄 Referred from Network
+              {t('inpatientManagement.ui.referred')}
             </div>
           )}
         </div>

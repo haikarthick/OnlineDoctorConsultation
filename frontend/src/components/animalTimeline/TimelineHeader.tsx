@@ -55,7 +55,7 @@ const TimelineHeader: React.FC<TimelineHeaderProps> = ({
     </div>
     <div className="tl-toolbar">
       <select className="tl-select" value={selectedAnimalId} onChange={e => setSelectedAnimalId(e.target.value)}>
-        {animals.length === 0 && <option value="">No animals</option>}
+        {animals.length === 0 && <option value="">{t('timeline.ui.noAnimals')}</option>}
         {animals.map(a => (
           <option key={a.id} value={a.id}>
             {a.name} ({speciesLabel(a.species, t)}){(isAdmin || isVet) && a.ownerName ? ` - ${a.ownerName}` : ''}
@@ -99,7 +99,7 @@ const TimelineHeader: React.FC<TimelineHeaderProps> = ({
       </div>
       <button className="tl-sort-btn" onClick={() => setSortAsc(s => !s)}>{sortAsc ? `↑ ${t('timeline.oldest')}` : `↓ ${t('timeline.newest')}`}</button>
       <button className={`tl-filter-btn ${filterPanelOpen ? 'active' : ''}`} onClick={() => setFilterPanelOpen(o => !o)}>
-        ▼ Filters {activeFilterCount > 0 && <span className="tl-filter-badge">{activeFilterCount}</span>}
+        {t('timeline.ui.filters')} {activeFilterCount > 0 && <span className="tl-filter-badge">{activeFilterCount}</span>}
       </button>
       <button className="tl-icon-btn" onClick={loadTimeline} title={t('timeline.refresh')}>↻</button>
     </div>

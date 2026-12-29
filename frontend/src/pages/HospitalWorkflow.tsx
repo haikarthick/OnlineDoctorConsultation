@@ -489,7 +489,7 @@ export default function HospitalWorkflow() {
               <h2 className="si-670df8d2">{t('hospitalWorkflow.patientQueue')}</h2>
               {queueStatusFilter && (
                 <span className="si-9d452bc4">
-                  Filtered: <strong>{queueStatusFilter.replace(/_/g, ' ')}</strong>
+                  {t('hospitalWorkflow.ui.filtered')} <strong>{queueStatusFilter.replace(/_/g, ' ')}</strong>
                   <button onClick={() => setQueueStatusFilter('')} className="si-dff28099">✕</button>
                 </span>
               )}
@@ -596,8 +596,8 @@ export default function HospitalWorkflow() {
             <div>
               <h2 className="si-670df8d2">{t('hospitalWorkflow.clinicalCases')}</h2>
               <p className="si-f03d86de">
-                📋 Tracks detailed clinical journey for each patient (triage → examination → treatment → observation → discharge).
-                Cases are <strong>auto-created</strong> when you click <em>Start Exam</em> in Queue &amp; Triage.
+                {t('hospitalWorkflow.ui.caseNote')}
+                
               </p>
             </div>
             <button onClick={() => setShowNewCase(true)} className="si-41d90713">+ {t('hospitalWorkflow.newCase')}</button>

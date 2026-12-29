@@ -119,7 +119,7 @@ describe('dialogs whose main button used to be disabled by missing input', () =>
   it('book consultation step 1: Continue with no vet chosen says so and does not move on', () => {
     const onContinue = vi.fn()
     render(<Step1SelectDoctor vets={[]} selectedVet={null} onSelectVet={() => {}} onContinue={onContinue} formatCurrency={n => String(n)} />)
-    const next = screen.getByRole('button', { name: /Continue/ })
+    const next = screen.getByRole('button', { name: 'bookConsultation.ui.continue' })
     expect(next).not.toBeDisabled()
     fireEvent.click(next)
     expect(onContinue).not.toHaveBeenCalled()

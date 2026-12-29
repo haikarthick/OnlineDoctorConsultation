@@ -123,7 +123,14 @@
     "deactivate": "Deactivate",
     "previous": "Previous",
     "showPassword": "Show password",
-    "hidePassword": "Hide password"
+    "hidePassword": "Hide password",
+    "searchSelect": {
+      "clear": "Clear the choice",
+      "searching": "Searching..."
+    },
+    "autocomplete": {
+      "none": "Nothing matches. Try other words."
+    }
   },
   "nav": {
     "brand": "waytovet",
@@ -243,14 +250,22 @@
     "payables": "Payables",
     "doctorHolidays": "Doctor Holidays",
     "farmAdvice": "Farm Advice & Rules",
-    "patients": "Patients"
+    "patients": "Patients",
+    "aria": {
+      "main": "Main navigation",
+      "profile": "Your profile",
+      "menu": "Menu"
+    }
   },
   "languageSwitcher": {
     "label": "Language",
     "ariaLabel": "Select language"
   },
   "layout": {
-    "skipToContent": "Skip to main content"
+    "skipToContent": "Skip to main content",
+    "aria": {
+      "main": "Main content"
+    }
   },
   "errorBoundary": {
     "heading": "Something went wrong",
@@ -303,7 +318,11 @@
     "iKnowAbout": "I can help with",
     "askMeAnything": "Ask me anything about your pets and their health",
     "askMeAnythingGeneral": "Ask me anything",
-    "askAiBuddy": "Ask waytovet AI..."
+    "askAiBuddy": "Ask waytovet AI...",
+    "ui": {
+      "retry": "Try again",
+      "send": "Send"
+    }
   },
   "emailTemplates": {
     "title": "Email Templates",

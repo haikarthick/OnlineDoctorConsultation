@@ -116,7 +116,7 @@ const EnterpriseAnimalSelector: React.FC<EnterpriseAnimalSelectorProps> = ({
 
       {selectedEnterprise && (
         <div className="si-08054a82">
-          <strong className="si-27f26492">📋 Selection:</strong>{' '}
+          <strong className="si-27f26492">{t('bookConsultation.ui.selection')}</strong>{' '}
           <span className="si-f2153d80">
             {selectedEnterpriseName}
             {selectedGroupName ? ` → ${selectedGroupName}` : ''}

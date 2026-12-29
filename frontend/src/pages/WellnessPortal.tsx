@@ -240,8 +240,8 @@ const WellnessPortal: React.FC = () => {
                   <div className="si-6acd75e8"><label className="module-label">{t('wellnessPortal.labelNextCheckup')}</label>
                     <input className="module-input" type="date" value={scorecardForm.nextCheckup} onChange={e => setScorecardForm(f => ({ ...f, nextCheckup: e.target.value }))} /></div>
                 </div>
-                <div><label className="module-label">{t('wellnessPortal.labelRecommendations')}</label><input className="module-input" value={scorecardForm.recommendations} onChange={e => setScorecardForm(f => ({ ...f, recommendations: e.target.value }))} placeholder="e.g. Increase exercise, Schedule dental cleaning" /></div>
-                <div><label className="module-label">{t('wellnessPortal.labelRiskFlags')}</label><input className="module-input" value={scorecardForm.riskFlags} onChange={e => setScorecardForm(f => ({ ...f, riskFlags: e.target.value }))} placeholder="e.g. Overdue vaccinations, Dental plaque" /></div>
+                <div><label className="module-label">{t('wellnessPortal.labelRecommendations')}</label><input className="module-input" value={scorecardForm.recommendations} onChange={e => setScorecardForm(f => ({ ...f, recommendations: e.target.value }))} placeholder={t('wellnessPortal.ph.reco')} /></div>
+                <div><label className="module-label">{t('wellnessPortal.labelRiskFlags')}</label><input className="module-input" value={scorecardForm.riskFlags} onChange={e => setScorecardForm(f => ({ ...f, riskFlags: e.target.value }))} placeholder={t('wellnessPortal.ph.risk')} /></div>
               </div>
               <div className="si-085d7dba">
                 <button className="module-btn primary" onClick={createScorecard} {...viewOnlyLock()}>{t('wellnessPortal.createScorecardBtn')}</button>
@@ -306,7 +306,7 @@ const WellnessPortal: React.FC = () => {
                     <select className="module-input" value={reminderForm.reminderType} onChange={e => setReminderForm(f => ({ ...f, reminderType: e.target.value }))}>
                       {REMINDER_TYPES.map(rtype => <option key={rtype} value={rtype}>{rtype.replace('_', ' ')}</option>)}</select></div>
                 </div>
-                <div><label className="module-label">{t('wellnessPortal.labelTitle')}</label><input className="module-input" value={reminderForm.title} onChange={e => setReminderForm(f => ({ ...f, title: e.target.value }))} placeholder="e.g. Annual vaccination due" /></div>
+                <div><label className="module-label">{t('wellnessPortal.labelTitle')}</label><input className="module-input" value={reminderForm.title} onChange={e => setReminderForm(f => ({ ...f, title: e.target.value }))} placeholder={t('wellnessPortal.ph.reminder')} /></div>
                 <div><label className="module-label">{t('wellnessPortal.labelDescription')}</label><textarea className="module-input" value={reminderForm.description} onChange={e => setReminderForm(f => ({ ...f, description: e.target.value }))} /></div>
                 <div className="si-c3866b40">
                   <div className="si-6acd75e8"><label className="module-label">{t('wellnessPortal.labelDueDate')}</label><input className="module-input" type="date" value={reminderForm.dueDate} onChange={e => setReminderForm(f => ({ ...f, dueDate: e.target.value }))} /></div>

@@ -123,7 +123,14 @@
     "deactivate": "నిష్క్రియం చేయండి",
     "previous": "మునుపటి",
     "showPassword": "పాస్‌వర్డ్ చూపించు",
-    "hidePassword": "పాస్‌వర్డ్ దాచు"
+    "hidePassword": "పాస్‌వర్డ్ దాచు",
+    "searchSelect": {
+      "clear": "ఎంపిక తీసివేయి",
+      "searching": "వెతుకుతోంది..."
+    },
+    "autocomplete": {
+      "none": "ఏదీ సరిపోలలేదు. వేరే పదాలు ప్రయత్నించండి."
+    }
   },
   "nav": {
     "brand": "waytovet",
@@ -243,14 +250,22 @@
     "payables": "చెల్లించవలసినవి",
     "doctorHolidays": "వైద్యుల సెలవులు",
     "farmAdvice": "ఫారం సలహా & నియమాలు",
-    "patients": "రోగులు"
+    "patients": "రోగులు",
+    "aria": {
+      "main": "ప్రధాన నావిగేషన్",
+      "profile": "మీ ప్రొఫైల్",
+      "menu": "మెను"
+    }
   },
   "languageSwitcher": {
     "label": "భాష",
     "ariaLabel": "భాష ఎంచుకోండి"
   },
   "layout": {
-    "skipToContent": "ప్రధాన విషయానికి వెళ్ళండి"
+    "skipToContent": "ప్రధాన విషయానికి వెళ్ళండి",
+    "aria": {
+      "main": "ప్రధాన విషయం"
+    }
   },
   "errorBoundary": {
     "heading": "ఏదో తప్పు జరిగింది",
@@ -303,7 +318,11 @@
     "iKnowAbout": "నేను వీటిలో సహాయం చేయగలను",
     "askMeAnything": "మీ పెంపుడు జంతువులు, వాటి ఆరోగ్యం గురించి ఏదైనా అడగండి",
     "askMeAnythingGeneral": "ఏదైనా అడగండి",
-    "askAiBuddy": "waytovet AI ని అడగండి..."
+    "askAiBuddy": "waytovet AI ని అడగండి...",
+    "ui": {
+      "retry": "మళ్లీ ప్రయత్నించండి",
+      "send": "పంపండి"
+    }
   },
   "emailTemplates": {
     "title": "ఇమెయిల్ టెంప్లేట్‌లు",

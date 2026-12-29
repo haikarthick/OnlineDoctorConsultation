@@ -322,7 +322,10 @@
       "labResults": "lab results"
     },
     "connectionFailed": "The video could not connect. The chat below still works. Check your internet, then tap Reconnect.",
-    "reconnect": "Reconnect"
+    "reconnect": "Reconnect",
+    "ui": {
+      "refer": "🔄 Refer to a network hospital"
+    }
   },
   "consultationManagement": {
     "title": "Consultation Management",
@@ -498,7 +501,19 @@
     "addPet": "Register a Pet",
     "noPetsHint": "Add your pet first to link it to this consultation",
     "farmLoadFailed": "The herds and animals of this farm could not be loaded. Check your connection and choose the farm again.",
-    "slotsLoadFailed": "The free times could not be loaded, so none are shown. This does not mean the day is full. Check your connection and try again."
+    "slotsLoadFailed": "The free times could not be loaded, so none are shown. This does not mean the day is full. Check your connection and try again.",
+    "ui": {
+      "preselected": "ℹ️ Already chosen:",
+      "animal": "Animal:",
+      "farm": "Farm:",
+      "group": "→ Group:",
+      "canChange": "(You can change this below if needed)",
+      "certPurpose": "Certificate needed (optional)",
+      "regular": "Regular consultation (no certificate)",
+      "general": "General veterinarian",
+      "continue": "Continue →",
+      "selection": "📋 Chosen:"
+    }
   },
   "myBookings": {
     "title": "My Bookings",
@@ -595,7 +610,23 @@
     "certificateFilter": "Certificate Services",
     "allCertificates": "All Certificate Types",
     "failedToLoad": "Failed to load veterinarians. Please try again.",
-    "filterOptionsLoadFailed": "Failed to load filter options (specializations/languages)"
+    "filterOptionsLoadFailed": "Failed to load filter options (specializations/languages)",
+    "card": {
+      "available": "● Available",
+      "unavailable": "Not available",
+      "general": "General veterinarian",
+      "yrsExp": "Years' experience",
+      "consults": "Consultations",
+      "perSession": "Per session",
+      "emergency": "🚨 Emergency",
+      "verified": "✓ Verified"
+    },
+    "ui": {
+      "availableOn": "Showing vets free on",
+      "browse": "Browse {{n}} qualified vets - search by name, speciality, language and more",
+      "retry": "Try again",
+      "time": "🕐 Time:"
+    }
   },
   "doctorReviews": {
     "title": "My Reviews",
@@ -651,7 +682,11 @@
     "isPublicDesc": "Public reviews help other pet owners make informed decisions",
     "helpRequired": "Please select a rating and write at least 10 characters to submit",
     "submittedFor": "Your review for {{name}} has been submitted.",
-    "helpCommunity": "Thank you for helping the waytovet community!"
+    "helpCommunity": "Thank you for helping the waytovet community!",
+    "ui": {
+      "yourVet": "Your vet",
+      "general": "General practice"
+    }
   },
   "reviewModeration": {
     "title": "Review Moderation",
@@ -724,7 +759,16 @@
     "loadMoreReviews": "Load More Reviews",
     "failedToLoad": "Failed to load veterinarian profile",
     "hoursUsual": "These are the usual weekly hours. Booking shows the times that are actually free.",
-    "available": "Available"
+    "available": "Available",
+    "ui": {
+      "noVet": "We could not tell which vet to show. Go back to Find a vet and choose one.",
+      "general": "General veterinarian",
+      "verified": "✓ Verified",
+      "emergency": "🚨 Emergency",
+      "guaranteed": "✅ Guaranteed",
+      "reliable": "{{n}}% reliable",
+      "bookWith": "📅 Book a consultation with Dr. {{name}}"
+    }
   },
   "vetEarnings": {
     "title": "My Earnings",

@@ -310,11 +310,11 @@ const GenomicLineagePage: React.FC = () => {
                     </FormField>
                     <div className="form-group"><label>{t('genomicLineage.recommendation')}</label>
                       <select value={pairForm.recommendation} onChange={e => setPairForm({ ...pairForm, recommendation: e.target.value })}>
-                        <option value="highly_recommended">Highly Recommended</option>
-                        <option value="recommended">Recommended</option>
-                        <option value="neutral">Neutral</option>
-                        <option value="not_recommended">Not Recommended</option>
-                        <option value="avoid">Avoid</option>
+                        <option value="highly_recommended">{t('genomicLineage.reco.high')}</option>
+                        <option value="recommended">{t('genomicLineage.reco.rec')}</option>
+                        <option value="neutral">{t('genomicLineage.reco.neutral')}</option>
+                        <option value="not_recommended">{t('genomicLineage.reco.not')}</option>
+                        <option value="avoid">{t('genomicLineage.reco.avoid')}</option>
                       </select>
                     </div>
                     <div className="form-group full-width"><label>{t('genomicLineage.reason')}</label><textarea value={pairForm.reason} onChange={e => setPairForm({ ...pairForm, reason: e.target.value })} /></div>

@@ -4,6 +4,7 @@ import { returnPathFrom, takeReturnTo } from '../utils/returnPath'
 import { UserFacingError } from '../utils/userMessage'
 import { User, AuthContextType, RegisterData, UserRole } from '../types'
 import { accessToken, accessInfo, backToAdmin, startLeaving } from '../utils/accessSession'
+import i18n from '../i18n'
 
 const API_BASE = '/api/v1'
 
@@ -97,7 +98,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         // signed up again. Standard AppError replies carry BOTH message and userMessage(err),
         // so this ordering changes nothing for them.
         const err = new UserFacingError(
-          data.message || data.error?.message || data.error || 'Login failed' // guard-ok: the server's sign-in reply is written for the person
+          data.message || data.error?.message || data.error || i18n.t('login.fallback.signIn') // guard-ok: the server's sign-in reply is written for the person
         )
         // Let the caller render a blocked-but-legitimate account as information rather than
         // as a failure the user is expected to correct.
@@ -146,7 +147,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
         if (result.data?.refreshToken) localStorage.setItem('refreshToken', result.data.refreshToken)
         navigate(returnPathFrom(location.state, takeReturnTo()), { replace: true })
       } else {
-        const err = new UserFacingError(result.error?.message || result.message || result.error || 'Registration failed')
+        const err = new UserFacingError(result.error?.message || result.message || result.error || i18n.t('login.fallback.register'))
         err.response = { status: response.status, data: result }
         throw err
       }

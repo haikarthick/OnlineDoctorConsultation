@@ -32,7 +32,7 @@ const Step1SelectDoctor: React.FC<Step1SelectDoctorProps> = ({ vets, selectedVet
               {vet.firstName?.charAt(0) || '🐾'}
             </div>
             <h3 className="vet-name">Dr. {vet.firstName || ''} {vet.lastName || ''}</h3>
-            <p className="vet-specialty">{(vet.specializations || []).join(', ') || 'General Veterinarian'}</p>
+            <p className="vet-specialty">{(vet.specializations || []).join(', ') || t('bookConsultation.ui.general')}</p>
             <div className="vet-fee">{formatCurrency(vet.consultationFee || 0)}/session</div>
           </div>
         ))}
@@ -51,7 +51,7 @@ const Step1SelectDoctor: React.FC<Step1SelectDoctorProps> = ({ vets, selectedVet
           className="btn btn-primary btn-lg"
           onClick={() => { if (form.validate()) onContinue() }}
         >
-          Continue →
+          {t('bookConsultation.ui.continue')}
         </button>
       </div>
     </div>

@@ -100,7 +100,7 @@ export function HomeNavChrome({
               )}
             </div>
           </div>
-          <button className="home-nav-mobile-toggle" onClick={() => setMobileMenuOpen(!mobileMenuOpen)} aria-label="Menu">
+          <button className="home-nav-mobile-toggle" onClick={() => setMobileMenuOpen(!mobileMenuOpen)} aria-label={t('home.chrome.menu')}>
             <span className={`nav-hamburger${mobileMenuOpen ? ' nav-hamburger--open' : ''}`} />
           </button>
         </div>
@@ -163,8 +163,8 @@ export function HomeNavChrome({
       <button
         className={`back-to-top${showBackToTop ? ' back-to-top--visible' : ''}`}
         onClick={scrollToTop}
-        aria-label="Back to top"
-        title="Back to top"
+        aria-label={t('home.chrome.top')}
+        title={t('home.chrome.top')}
       >
         ↑
       </button>

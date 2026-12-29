@@ -47,9 +47,9 @@ export default function AnimalSearchPicker({ onSelect, selectedAnimal, label, on
           <div>
             <div style={{ fontWeight: 700, fontSize: 15, color: '#0c4a6e' }}>🐾 {selectedAnimal.name}</div>
             <div style={{ fontSize: 13, color: '#0369a1' }}>{speciesLabel(selectedAnimal.species, t)}{selectedAnimal.breed ? ` - ${selectedAnimal.breed}` : ''}{selectedAnimal.weight ? ` • ${selectedAnimal.weight}kg` : ''}</div>
-            <div style={{ fontSize: 12, color: '#64748b' }}>Owner: {selectedAnimal.owner_first_name} {selectedAnimal.owner_last_name}{selectedAnimal.owner_phone ? ` • ${selectedAnimal.owner_phone}` : ''}</div>
+            <div style={{ fontSize: 12, color: '#64748b' }}>{t('hospitalWorkflow.pickerUi.owner')} {selectedAnimal.owner_first_name} {selectedAnimal.owner_last_name}{selectedAnimal.owner_phone ? ` • ${selectedAnimal.owner_phone}` : ''}</div>
           </div>
-          <button onClick={() => onSelect(null)} style={{ background: '#fee2e2', color: '#dc2626', border: 'none', borderRadius: 6, padding: '4px 10px', cursor: 'pointer', fontSize: 12, fontWeight: 600 }}>✕ Change</button>
+          <button onClick={() => onSelect(null)} style={{ background: '#fee2e2', color: '#dc2626', border: 'none', borderRadius: 6, padding: '4px 10px', cursor: 'pointer', fontSize: 12, fontWeight: 600 }}>{t('hospitalWorkflow.pickerUi.change')}</button>
         </div>
       </div>
     )
@@ -57,7 +57,7 @@ export default function AnimalSearchPicker({ onSelect, selectedAnimal, label, on
 
   return (
     <div ref={wrapperRef} style={{ position: 'relative' }}>
-      <label style={{ fontWeight: 500, fontSize: 13, color: '#374151', marginBottom: 4, display: 'block' }}>{label || '🔍 Search Patient (Animal)'}</label>
+      <label style={{ fontWeight: 500, fontSize: 13, color: '#374151', marginBottom: 4, display: 'block' }}>{label || t('hospitalWorkflow.pickerUi.search')}</label>
       <input
         placeholder={t('hospitalWorkflow.animalSearchPlaceholder')}
         value={query}
@@ -67,7 +67,7 @@ export default function AnimalSearchPicker({ onSelect, selectedAnimal, label, on
       />
       {showDropdown && (query.length >= 2) && (
         <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, background: '#fff', border: '1px solid #e5e7eb', borderRadius: 10, boxShadow: '0 8px 24px rgba(0,0,0,.12)', maxHeight: 240, overflowY: 'auto', zIndex: 100, marginTop: 4 }}>
-          {searching && <div style={{ padding: 12, textAlign: 'center', color: '#94a3b8', fontSize: 13 }}>Searching...</div>}
+          {searching && <div style={{ padding: 12, textAlign: 'center', color: '#94a3b8', fontSize: 13 }}>{t('hospitalWorkflow.pickerUi.searching')}</div>}
           {!searching && results.length === 0 && (
             <div>
               <div style={{ padding: 12, textAlign: 'center', color: '#94a3b8', fontSize: 13 }}>{t('hospitalWorkflow.noAnimalsFound', 'No animals found')}</div>

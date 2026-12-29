@@ -123,7 +123,14 @@
     "deactivate": "निष्क्रिय करें",
     "previous": "पिछला",
     "showPassword": "पासवर्ड दिखाएँ",
-    "hidePassword": "पासवर्ड छिपाएँ"
+    "hidePassword": "पासवर्ड छिपाएँ",
+    "searchSelect": {
+      "clear": "चुनाव हटाएँ",
+      "searching": "खोज रहे हैं..."
+    },
+    "autocomplete": {
+      "none": "कुछ मेल नहीं खाता। दूसरे शब्द आज़माएँ।"
+    }
   },
   "nav": {
     "brand": "waytovet",
@@ -243,14 +250,22 @@
     "payables": "देय राशि",
     "doctorHolidays": "डॉक्टर की छुट्टियाँ",
     "farmAdvice": "फ़ार्म सलाह और नियम",
-    "patients": "मरीज़"
+    "patients": "मरीज़",
+    "aria": {
+      "main": "मुख्य नेविगेशन",
+      "profile": "आपकी प्रोफ़ाइल",
+      "menu": "मेनू"
+    }
   },
   "languageSwitcher": {
     "label": "भाषा",
     "ariaLabel": "भाषा चुनें"
   },
   "layout": {
-    "skipToContent": "मुख्य सामग्री पर जाएं"
+    "skipToContent": "मुख्य सामग्री पर जाएं",
+    "aria": {
+      "main": "मुख्य सामग्री"
+    }
   },
   "errorBoundary": {
     "heading": "कुछ गलत हो गया",
@@ -303,7 +318,11 @@
     "iKnowAbout": "मैं इनमें मदद कर सकता हूँ",
     "askMeAnything": "अपने पशुओं और उनके स्वास्थ्य के बारे में कुछ भी पूछें",
     "askMeAnythingGeneral": "कुछ भी पूछें",
-    "askAiBuddy": "waytovet AI से पूछें..."
+    "askAiBuddy": "waytovet AI से पूछें...",
+    "ui": {
+      "retry": "फिर कोशिश करें",
+      "send": "भेजें"
+    }
   },
   "emailTemplates": {
     "title": "ईमेल टेम्पलेट",

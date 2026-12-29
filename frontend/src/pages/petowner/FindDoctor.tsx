@@ -165,8 +165,8 @@ const FindDoctor: React.FC<FindDoctorProps> = ({ onNavigate }) => {
         <h1 className="si-d52452f6">🔍 {t('findDoctor.title')}</h1>
         <p className="si-48d05eba">
           {selectedDate
-            ? <>Showing doctors available on <strong>{formatDateLabel(selectedDate)}</strong>{timeOfDay ? ` · ${TIME_RANGES[timeOfDay].desc}` : ''}</>
-            : <>Browse {total > 0 ? `${total} ` : ''}qualified veterinarians - search by name, specialty, language, and more</>
+            ? <>{t('findDoctor.ui.availableOn')} <strong>{formatDateLabel(selectedDate)}</strong>{timeOfDay ? ` · ${TIME_RANGES[timeOfDay].desc}` : ''}</>
+            : <>{t('findDoctor.ui.browse', { n: total > 0 ? String(total) : '' })}</>
           }
         </p>
       </div>
@@ -220,7 +220,7 @@ const FindDoctor: React.FC<FindDoctorProps> = ({ onNavigate }) => {
       {error && (
         <div className="si-5cb041a9">
           <span>⚠️ {error}</span>
-          <button className="btn btn-outline si-8e26482f" onClick={() => loadVets(page)}>Retry</button>
+          <button className="btn btn-outline si-8e26482f" onClick={() => loadVets(page)}>{t('findDoctor.ui.retry')}</button>
         </div>
       )}
 

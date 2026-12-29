@@ -107,6 +107,11 @@
       "low": "Low",
       "high": "High",
       "emergency": "Emergency"
+    },
+    "ui": {
+      "conf": "Confidence: {{n}}%",
+      "newChat": "+ New chat",
+      "msgs": "{{n}} messages · {{type}}"
     }
   },
   "diseasePrediction": {
@@ -229,7 +234,13 @@
     "create": "Create",
     "noTwins": "No digital twins created yet",
     "parameters": "Parameters",
-    "noSimulations": "No simulations run yet"
+    "noSimulations": "No simulations run yet",
+    "ui": {
+      "created": "Created:",
+      "simName": "Simulation name",
+      "results": "Results: {{name}}",
+      "showing": "Showing 30 of {{n}} rows"
+    }
   },
   "iotSensors": {
     "pageTitle": "📡 IoT Sensor Integration Dashboard",
@@ -273,7 +284,11 @@
     "noSensors": "No sensors registered yet",
     "recordedAt": "Recorded At",
     "noReadings": "No readings recorded yet",
-    "selectEnterprise": "Select Enterprise"
+    "selectEnterprise": "Select Enterprise",
+    "ui": {
+      "last": "Last reading:",
+      "yes": "Yes"
+    }
   },
   "healthAnalytics": {
     "pageTitle": "🏥 Health Analytics",
@@ -536,7 +551,17 @@
     "noReports": "No reports generated yet",
     "selectReport": "Select a report to view",
     "reportType": "Report Type",
-    "noTemplates": "No templates created yet"
+    "noTemplates": "No templates created yet",
+    "ui": {
+      "noData": "This report has no rows for the period you chose. Try a longer period.",
+      "failed": "This report could not be built. Please try again; if it keeps failing, choose another template.",
+      "rows": "Rows:",
+      "period": "Period:",
+      "date": "Date:",
+      "namePh": "Left empty, a name is given automatically",
+      "generated": "Generated:",
+      "system": "Built-in"
+    }
   },
   "sustainability": {
     "pageTitle": "🌱 Sustainability & Carbon",
@@ -649,6 +674,13 @@
       "addRecords": "Open Daily records",
       "how": "Worked out from the last 28 days of feed and milk you recorded, using the IPCC 2019 method: the share of feed energy that becomes methane depends on the animal (for example goats 5.5%, sheep 6.7%, cows 6.0 to 6.5% by how much milk they give). It is an estimate, not a measurement.",
       "sharedLeftOut": "{{kg}} kg of feed was recorded for the whole farm, which also has other kinds of animals, so it is not counted. Record feed for each animal or group to count it."
+    },
+    "ui": {
+      "target": "Target: {{date}} · {{type}}",
+      "metricPh": "e.g. Monthly CO₂ from livestock",
+      "goalPh": "e.g. Cut carbon emissions by 30% in two years",
+      "targetType": "Target: {{date}} · Type: {{type}}",
+      "perHead": "{{n}} kg CO₂e per animal per year"
     }
   },
   "wellnessPortal": {
@@ -719,6 +751,11 @@
       "overweight": "Overweight",
       "obese": "Obese",
       "unknown": "Not weighed yet"
+    },
+    "ph": {
+      "reco": "e.g. More exercise, book a teeth cleaning",
+      "risk": "e.g. Vaccinations overdue, plaque on teeth",
+      "reminder": "e.g. Yearly vaccination due"
     }
   }
 }

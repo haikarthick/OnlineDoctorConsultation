@@ -26,8 +26,8 @@ export default function TriageModal({ triageTarget, setTriageTarget, triageForm,
         {/* Header */}
         <div className="si-fe2d5bfb">
           <div>
-            <h3 className="si-3fe3cab8">🏥 Triage - #{triageTarget.queue_number} {triageTarget.animal_name}</h3>
-            <div className="si-aff656fd">Select severity level - priority is derived automatically</div>
+            <h3 className="si-3fe3cab8">{t('hospitalWorkflow.triageUi.title', { n: triageTarget.queue_number, name: triageTarget.animal_name })}</h3>
+            <div className="si-aff656fd">{t('hospitalWorkflow.triageUi.hint')}</div>
           </div>
           <button onClick={() => setTriageTarget(null)} className="si-034e37c2">✕</button>
         </div>
@@ -60,7 +60,7 @@ export default function TriageModal({ triageTarget, setTriageTarget, triageForm,
             const tl = TRIAGE_LEVELS[n]
             return (
               <div className={`hw-triage-derived lvl-${n}`}>
-                <span className="hw-triage-derived-label">Priority assigned automatically:</span>
+                <span className="hw-triage-derived-label">{t('hospitalWorkflow.triageUi.derived')}</span>
                 <span className="hw-triage-derived-value">{tl.priority}</span>
               </div>
             )
@@ -71,7 +71,7 @@ export default function TriageModal({ triageTarget, setTriageTarget, triageForm,
             <label className="si-2561596d">
               {t('hospitalWorkflow.triageNotesPlaceholder')} <span className="si-17788c1c">(optional)</span>
             </label>
-            <textarea placeholder="Observed symptoms, vital signs, reason for triage level..." value={triageForm.triageNotes} onChange={e => setTriageForm(f => ({ ...f, triageNotes: e.target.value }))} rows={3} className="si-0523a7a3" />
+            <textarea placeholder={t('hospitalWorkflow.triageUi.notesPh')} value={triageForm.triageNotes} onChange={e => setTriageForm(f => ({ ...f, triageNotes: e.target.value }))} rows={3} className="si-0523a7a3" />
           </div>
 
           <div className="si-cfc4497e">

@@ -139,7 +139,7 @@ const ReportBuilderPage: React.FC = () => {
 
   const renderReportData = (report: GeneratedReport) => {
     const data = report.resultData || (report as any).result_data
-    if (!data || data.error) return <div className="alert alert-error">{data?.error || 'No data'}</div>
+    if (!data || data.error) return <div className="alert alert-error">{data?.error ? t('reportBuilder.ui.failed') : t('reportBuilder.ui.noData')}</div>
 
     const rows = data.rows || []
     if (!rows.length) return <div className="empty-state">{t('reportBuilder.noDataRows')}</div>
@@ -148,9 +148,9 @@ const ReportBuilderPage: React.FC = () => {
     return (
       <div>
         <div className="card-stats si-1cb81cae">
-          <div>Rows: <strong>{data.totalRows || rows.length}</strong></div>
-          {data.period && <div>Period: <strong>{data.period}</strong></div>}
-          {data.reportDate && <div>Date: <strong>{new Date(data.reportDate).toLocaleDateString(appLocale())}</strong></div>}
+          <div>{t('reportBuilder.ui.rows')} <strong>{data.totalRows || rows.length}</strong></div>
+          {data.period && <div>{t('reportBuilder.ui.period')} <strong>{data.period}</strong></div>}
+          {data.reportDate && <div>{t('reportBuilder.ui.date')} <strong>{new Date(data.reportDate).toLocaleDateString(appLocale())}</strong></div>}
         </div>
         <div className="si-9aa6c55f">
           <div className="data-table-container"><table className="data-table">
@@ -215,7 +215,7 @@ const ReportBuilderPage: React.FC = () => {
 
               <form className="module-form si-70453e1a" onSubmit={handleGenerate} noValidate>
                 <div className="form-grid">
-                  <div className="form-group"><label>{t('reportBuilder.reportName')}</label><input value={genForm.name} onChange={e => setGenForm({ ...genForm, name: e.target.value })} placeholder="Auto-generated if empty" /></div>
+                  <div className="form-group"><label>{t('reportBuilder.reportName')}</label><input value={genForm.name} onChange={e => setGenForm({ ...genForm, name: e.target.value })} placeholder={t('reportBuilder.ui.namePh')} /></div>
                   <div className="form-group"><label>{t('reportBuilder.format')}</label>
                     <select value={genForm.format} onChange={e => setGenForm({ ...genForm, format: e.target.value })}>
                       <option value="json">JSON</option><option value="csv">CSV</option><option value="pdf">PDF</option>
@@ -269,7 +269,7 @@ const ReportBuilderPage: React.FC = () => {
                     <div className="card-meta">
                       <span className="badge">{typeInfo(selectedReport.reportType || (selectedReport as any).report_type)?.label || selectedReport.reportType}</span>
                       <span className="badge">{selectedReport.format?.toUpperCase()}</span>
-                      <span>Generated: {(selectedReport.generatedAt || (selectedReport as any).generated_at) ? new Date(selectedReport.generatedAt || (selectedReport as any).generated_at).toLocaleString(appLocale()) : '-'}</span>
+                      <span>{t('reportBuilder.ui.generated')} {(selectedReport.generatedAt || (selectedReport as any).generated_at) ? new Date(selectedReport.generatedAt || (selectedReport as any).generated_at).toLocaleString(appLocale()) : '-'}</span>
                     </div>
                   </div>
                   {renderReportData(selectedReport)}
@@ -313,7 +313,7 @@ const ReportBuilderPage: React.FC = () => {
                     <h3>{tpl.name}</h3>
                     <div className="card-meta">
                       <span className="badge">{typeInfo(tpl.reportType || (tpl as any).report_type)?.label || tpl.reportType || (tpl as any).report_type}</span>
-                      {(tpl.isSystem || (tpl as any).is_system) && <span className="badge badge-system">System</span>}
+                      {(tpl.isSystem || (tpl as any).is_system) && <span className="badge badge-system">{t('reportBuilder.ui.system')}</span>}
                     </div>
                     {tpl.description && <p className="card-note">{tpl.description}</p>}
                     {mayChange && !(tpl.isSystem || (tpl as any).is_system) && (

@@ -123,7 +123,14 @@
     "deactivate": "നിഷ്ക്രിയമാക്കുക",
     "previous": "മുമ്പത്തെ",
     "showPassword": "പാസ്‌വേഡ് കാണിക്കുക",
-    "hidePassword": "പാസ്‌വേഡ് മറയ്ക്കുക"
+    "hidePassword": "പാസ്‌വേഡ് മറയ്ക്കുക",
+    "searchSelect": {
+      "clear": "തിരഞ്ഞെടുപ്പ് മായ്ക്കുക",
+      "searching": "തിരയുന്നു..."
+    },
+    "autocomplete": {
+      "none": "ഒന്നും യോജിക്കുന്നില്ല. മറ്റ് വാക്കുകൾ ശ്രമിക്കുക."
+    }
   },
   "nav": {
     "brand": "waytovet",
@@ -243,14 +250,22 @@
     "payables": "നൽകാനുള്ളത്",
     "doctorHolidays": "ഡോക്ടർ അവധികൾ",
     "farmAdvice": "ഫാം ഉപദേശവും നിയമങ്ങളും",
-    "patients": "രോഗികൾ"
+    "patients": "രോഗികൾ",
+    "aria": {
+      "main": "പ്രധാന നാവിഗേഷൻ",
+      "profile": "നിങ്ങളുടെ പ്രൊഫൈൽ",
+      "menu": "മെനു"
+    }
   },
   "languageSwitcher": {
     "label": "ഭാഷ",
     "ariaLabel": "ഭാഷ തിരഞ്ഞെടുക്കുക"
   },
   "layout": {
-    "skipToContent": "പ്രധാന ഉള്ളടക്കത്തിലേക്ക് പോകുക"
+    "skipToContent": "പ്രധാന ഉള്ളടക്കത്തിലേക്ക് പോകുക",
+    "aria": {
+      "main": "പ്രധാന ഉള്ളടക്കം"
+    }
   },
   "errorBoundary": {
     "heading": "എന്തോ തകരാറുണ്ടായി",
@@ -303,7 +318,11 @@
     "iKnowAbout": "എനിക്ക് സഹായിക്കാൻ കഴിയുന്നത്",
     "askMeAnything": "നിങ്ങളുടെ വളർത്തുമൃഗങ്ങളെയും അവയുടെ ആരോഗ്യത്തെയും കുറിച്ച് എന്തും ചോദിക്കൂ",
     "askMeAnythingGeneral": "എന്തും ചോദിക്കൂ",
-    "askAiBuddy": "waytovet AI-യോട് ചോദിക്കൂ..."
+    "askAiBuddy": "waytovet AI-യോട് ചോദിക്കൂ...",
+    "ui": {
+      "retry": "വീണ്ടും ശ്രമിക്കുക",
+      "send": "അയയ്ക്കുക"
+    }
   },
   "emailTemplates": {
     "title": "ഇമെയിൽ ടെംപ്ലേറ്റുകൾ",

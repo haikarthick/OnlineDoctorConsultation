@@ -144,7 +144,7 @@ const Step2ChooseTime: React.FC<Step2ChooseTimeProps> = ({
           className="btn btn-primary btn-lg"
           onClick={() => { if (form.validate()) onContinue() }}
         >
-          Continue →
+          {t('bookConsultation.ui.continue')}
         </button>
       </div>
     </div>

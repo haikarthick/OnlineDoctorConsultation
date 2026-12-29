@@ -230,7 +230,7 @@ const DigitalTwinPage: React.FC = () => {
                   <span className="module-badge">{tw.twinType}</span>
                 </div>
                 {tw.description && <p className="si-911d5ad5">{tw.description}</p>}
-                <div className="si-a3f3564c">Created: {tw.createdAt ? new Date(tw.createdAt).toLocaleDateString(appLocale()) : '-'}</div>
+                <div className="si-a3f3564c">{t('digitalTwin.ui.created')} {tw.createdAt ? new Date(tw.createdAt).toLocaleDateString(appLocale()) : '-'}</div>
                 {mayChange && <RowActions name={tw.name} onEdit={() => setEditingTwin(tw)} onDelete={() => setDeletingTwin(tw)} />}
               </div>
             ))}
@@ -249,7 +249,7 @@ const DigitalTwinPage: React.FC = () => {
               <h3>{t('digitalTwin.runSimulation')}</h3>
               <div className="module-form">
                 <div className="si-c3866b40">
-                  <div className="si-6acd75e8"><label className="module-label">{t('common.name')}</label><input className="module-input" value={simForm.name} onChange={e => setSimForm(f => ({ ...f, name: e.target.value }))} placeholder="Simulation name" /></div>
+                  <div className="si-6acd75e8"><label className="module-label">{t('common.name')}</label><input className="module-input" value={simForm.name} onChange={e => setSimForm(f => ({ ...f, name: e.target.value }))} placeholder={t('digitalTwin.ui.simName')} /></div>
                   <div className="si-6acd75e8"><label className="module-label">{t('digitalTwin.twin')}</label><select className="module-input" value={simForm.twinId} onChange={e => setSimForm(f => ({ ...f, twinId: e.target.value }))}><option value="">{t('digitalTwin.selectTwin')}</option>{twins.map(tw => <option key={tw.id} value={tw.id}>{tw.name}</option>)}</select></div>
                 </div>
                 <div><label className="module-label">{t('digitalTwin.scenarioType')}</label>
@@ -276,7 +276,7 @@ const DigitalTwinPage: React.FC = () => {
           {selectedSimulation && (
             <div className="module-card si-af65fe13">
               <div className="si-101fd1d0">
-                <h3 className="si-44087c4b">Results: {selectedSimulation.name}</h3>
+                <h3 className="si-44087c4b">{t('digitalTwin.ui.results', { name: selectedSimulation.name })}</h3>
                 <button className="module-btn small" onClick={() => setSelectedSimulation(null)}>{t('common.close')}</button>
               </div>
               <div className="module-stats">
@@ -292,7 +292,7 @@ const DigitalTwinPage: React.FC = () => {
                       <tr key={i}>{Object.values(row).map((v, j) => <td key={j}>{String(v)}</td>)}</tr>
                     ))}</tbody>
                   </table>
-                  {selectedSimulation.resultData.rows.length > 30 && <p className="si-380a494b">Showing 30 of {selectedSimulation.resultData.rows.length} rows</p>}
+                  {selectedSimulation.resultData.rows.length > 30 && <p className="si-380a494b">{t('digitalTwin.ui.showing', { n: selectedSimulation.resultData.rows.length })}</p>}
                 </div>
               )}
             </div>

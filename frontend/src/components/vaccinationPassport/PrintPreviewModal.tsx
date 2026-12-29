@@ -33,7 +33,7 @@ export function PrintPreviewModal({ printHtml, onClose, t }: PrintPreviewModalPr
           srcDoc={printHtml}
           // no scripts in the printed page; same origin only so the Print button can reach it
           sandbox="allow-same-origin allow-modals"
-          title="Vaccination Passport"
+          title={t('vaccinationPassport.ui.title')}
         />
       </div>
     </div>

@@ -57,12 +57,12 @@ export default function QueueList({ queue, queueStatusFilter, t, speciesLabel, f
             )}
             {(q.referralId || (q as any).referral_id) && (
               <div className="si-fd4f18cf">
-                🔄 Referred from Network
+                {t('hospitalWorkflow.queueUi.referred')}
               </div>
             )}
             {q.reason && <div className="si-aff656fd">{q.reason}</div>}
             {/* Check-in time */}
-            <div className="si-c992365a">🕐 Checked in: {formatDateTime(q.checked_in_at)}</div>
+            <div className="si-c992365a">{t('hospitalWorkflow.queueUi.checkedIn')} {formatDateTime(q.checked_in_at)}</div>
             {(q as any).medication_status && (() => {
               const ms = (q as any).medication_status
               const medClass = ms.dispensingStatus ? 'is-dispensed' : (ms.reviewStatus === 'approved_for_dispensing' ? 'is-ready' : 'is-pending')

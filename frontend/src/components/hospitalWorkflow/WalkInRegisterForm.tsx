@@ -259,7 +259,7 @@ export default function WalkInRegisterForm({
         )}
       </div>
 
-      <div className="si-db3602ae"><span className="si-f84f41a5">*</span> Required field</div>
+      <div className="si-db3602ae"><span className="si-f84f41a5">*</span> {t('hospitalWorkflow.checkInUi.required')}</div>
       <div className="si-81c39146">
         <button onClick={onBackToSearch} className="si-db673962">← {t('hospitalWorkflow.walkIn.backToSearch')}</button>
         <button onClick={handleWalkInRegister}

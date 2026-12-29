@@ -13,7 +13,9 @@ import { userMessage } from '../utils/userMessage'
 import { appLocale } from '../utils/appLocale'
 import { ConfirmDeleteSheet } from '../components/mobile/RowActions'
 // Render AI markdown responses nicely
-const AIMessage: React.FC<{ content: string; confidence?: number; sources?: string[] }> = ({ content, confidence, sources }) => (
+const AIMessage: React.FC<{ content: string; confidence?: number; sources?: string[] }> = ({ content, confidence, sources }) => {
+  const { t } = useTranslation()
+  return (
   <div className="si-369fec94">
     <div className="si-e2f1257e">
       <div className="ai-markdown">
@@ -38,7 +40,7 @@ const AIMessage: React.FC<{ content: string; confidence?: number; sources?: stri
             <span className="si-a820b7cc">
               <span style={{ width: 6, height: 6, borderRadius: '50%',
                 background: confidence >= 80 ? '#22c55e' : confidence >= 60 ? '#f59e0b' : '#ef4444', display: 'inline-block' }} />
-              Confidence: {confidence}%
+              {t('aiCopilot.ui.conf', { n: confidence })}
             </span>
           )}
           {sources && sources.length > 0 && (
@@ -48,7 +50,8 @@ const AIMessage: React.FC<{ content: string; confidence?: number; sources?: stri
       )}
     </div>
   </div>
-)
+  )
+}
 
 const AICopilot: React.FC = () => {
   const { t } = useTranslation()
@@ -242,14 +245,14 @@ const AICopilot: React.FC = () => {
         <div className="si-feb53fea">
           {/* Session sidebar */}
           <div className="si-7dd051b0">
-            <button className="module-btn primary si-075e78b2" onClick={() => createSession()} {...viewOnlyLock()}>+ New Chat</button>
+            <button className="module-btn primary si-075e78b2" onClick={() => createSession()} {...viewOnlyLock()}>{t('aiCopilot.ui.newChat')}</button>
             {sessions.map(s => (
               <div key={s.id} onClick={() => selectSession(s)}
                 style={{ padding: '12px 14px', borderRadius: 8, marginBottom: 8, cursor: 'pointer',
                   background: selectedSession?.id === s.id ? 'linear-gradient(135deg, #667eea20, #764ba220)' : '#f8f9fa',
                   border: selectedSession?.id === s.id ? '1px solid #667eea40' : '1px solid transparent' }}>
                 <div className="si-660018c2">{s.title}</div>
-                <div className="si-a3f3564c">{s.messageCount || 0} messages · {s.contextType}</div>
+                <div className="si-a3f3564c">{t('aiCopilot.ui.msgs', { n: s.messageCount || 0, type: s.contextType })}</div>
                 <button onClick={(e) => { e.stopPropagation(); setDeletingSession(s) }}
                   className="si-4a100ba9">{t('common.delete')}</button>
               </div>

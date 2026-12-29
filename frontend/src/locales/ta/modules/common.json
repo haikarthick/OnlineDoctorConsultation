@@ -123,7 +123,14 @@
     "deactivate": "செயலிழக்கச் செய்",
     "previous": "முந்தைய",
     "showPassword": "கடவுச்சொல்லைக் காட்டு",
-    "hidePassword": "கடவுச்சொல்லை மறை"
+    "hidePassword": "கடவுச்சொல்லை மறை",
+    "searchSelect": {
+      "clear": "தேர்வை அழி",
+      "searching": "தேடுகிறது..."
+    },
+    "autocomplete": {
+      "none": "எதுவும் பொருந்தவில்லை. வேறு சொற்களை முயற்சிக்கவும்."
+    }
   },
   "nav": {
     "brand": "waytovet",
@@ -243,14 +250,22 @@
     "payables": "செலுத்த வேண்டியவை",
     "doctorHolidays": "மருத்துவர் விடுமுறைகள்",
     "farmAdvice": "பண்ணை ஆலோசனை & விதிகள்",
-    "patients": "நோயாளிகள்"
+    "patients": "நோயாளிகள்",
+    "aria": {
+      "main": "முதன்மை வழிசெலுத்தல்",
+      "profile": "உங்கள் சுயவிவரம்",
+      "menu": "மெனு"
+    }
   },
   "languageSwitcher": {
     "label": "மொழி",
     "ariaLabel": "மொழியைத் தேர்வுசெய்யுங்கள்"
   },
   "layout": {
-    "skipToContent": "முக்கிய உள்ளடக்கத்திற்குச் செல்"
+    "skipToContent": "முக்கிய உள்ளடக்கத்திற்குச் செல்",
+    "aria": {
+      "main": "முதன்மை உள்ளடக்கம்"
+    }
   },
   "errorBoundary": {
     "heading": "ஏதோ தவறு நடந்தது",
@@ -303,7 +318,11 @@
     "iKnowAbout": "நான் உதவக்கூடியவை",
     "askMeAnything": "உங்கள் செல்லப்பிராணிகள் மற்றும் அவற்றின் உடல்நலம் பற்றி எதையும் கேளுங்கள்",
     "askMeAnythingGeneral": "எதையும் கேளுங்கள்",
-    "askAiBuddy": "waytovet AI-யிடம் கேளுங்கள்..."
+    "askAiBuddy": "waytovet AI-யிடம் கேளுங்கள்...",
+    "ui": {
+      "retry": "மீண்டும் முயற்சிக்கவும்",
+      "send": "அனுப்பு"
+    }
   },
   "emailTemplates": {
     "title": "மின்னஞ்சல் வார்ப்புருக்கள்",

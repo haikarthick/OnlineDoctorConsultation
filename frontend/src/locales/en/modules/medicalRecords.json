@@ -289,7 +289,13 @@
     "unifiedReferrals": "Referral History",
     "platformReferral": "Platform Referral",
     "networkReferral": "Network Referral",
-    "referralLinked": "Linked referral"
+    "referralLinked": "Linked referral",
+    "ui": {
+      "all": "All animals",
+      "view": "Open →",
+      "quintal": "quintal (100 kg)",
+      "unknownFarm": "Farm without a name"
+    }
   },
   "medicalRecordManagement": {
     "title": "Medical Record Management",
@@ -412,7 +418,14 @@
     "noAnimalsTitle": "No Animals Found",
     "noAnimalsHint": "Add an animal to view its health timeline",
     "addAnimal": "Add Animal",
-    "loadFailed": "This history could not be loaded, so nothing is shown - that does not mean there is no history. Check your connection and tap Retry."
+    "loadFailed": "This history could not be loaded, so nothing is shown - that does not mean there is no history. Check your connection and tap Retry.",
+    "ui": {
+      "noAnimals": "No animals yet",
+      "filters": "▼ Filters",
+      "showing": "Showing:",
+      "span": "· {{days}} days · {{items}} items",
+      "today": "Today"
+    }
   },
   "certificateWriter": {
     "title": "New Veterinary Certificate",
@@ -543,7 +556,10 @@
       "conclusionPh": "Assessment or diagnostic conclusion...",
       "treatmentsPh": "Describe the treatments or procedures done...",
       "recommendationsPh": "Advice after this certificate...",
-      "notesPh": "Any other notes..."
+      "notesPh": "Any other notes...",
+      "petGeneral": "🐾 Pet / general",
+      "farmAnimal": "🐄 Farm",
+      "none": "- None -"
     }
   },
   "certificateSettings": {
@@ -618,7 +634,17 @@
     "generated": "Generated",
     "checkHint": "Check this certificate at",
     "checkCode": "Check code",
-    "checkQrAlt": "QR code to check this certificate"
+    "checkQrAlt": "QR code to check this certificate",
+    "vaccTable": {
+      "vaccine": "Vaccine",
+      "batch": "Batch no.",
+      "given": "Date given",
+      "nextDue": "Next due",
+      "maker": "Manufacturer"
+    },
+    "ui": {
+      "revokeReason": "Reason for withdrawal"
+    }
   },
   "certificates": {
     "title": "Health Certificates",
@@ -765,7 +791,10 @@
       "nextStep": "You can write a corrected prescription, or call the pharmacy to talk it through.",
       "reviewLoadFailed": "We could not open the pharmacist's note just now. Check the signal and try again."
     },
-    "single": "Prescription"
+    "single": "Prescription",
+    "ui": {
+      "dr": "👨‍⚕️ Dr. {{name}}"
+    }
   },
   "prescriptionWriter": {
     "title": "Prescription Writer",
@@ -833,7 +862,10 @@
     },
     "antibioticCheckFailed": "This animal's antibiotics from the last year could not be loaded. Check its medical records before adding another antibiotic, or tap Retry.",
     "searchPatient": "Type the owner's name to find them",
-    "patientsLoadFailed": "Your clients could not be loaded, so none can be chosen. Check your connection and open this page again."
+    "patientsLoadFailed": "Your clients could not be loaded, so none can be chosen. Check your connection and open this page again.",
+    "ui": {
+      "asNeeded": "As needed"
+    }
   },
   "prescriptionPrint": {
     "previewTitle": "Prescription Preview",
@@ -996,7 +1028,11 @@
       "familyQrHint": "Show this at the clinic: scanning it finds your animals."
     },
     "deworming": "Deworming",
-    "vaccines": "Vaccines"
+    "vaccines": "Vaccines",
+    "ui": {
+      "copyId": "waytovet ID - tap to copy",
+      "title": "Vaccination passport"
+    }
   },
   "vaccineProtocol": {
     "title": "Vaccine Protocol Management",

@@ -210,7 +210,7 @@ const FloatingChatWidget: React.FC = () => {
       {error && (
         <div className="chat-widget-error">
           {error}
-          <button onClick={() => { setError(''); ensureSession() }} title="Retry">🔄</button>
+          <button onClick={() => { setError(''); ensureSession() }} title={t('chat.ui.retry')}>🔄</button>
           <button onClick={() => setError('')}>✕</button>
         </div>
       )}
@@ -296,7 +296,7 @@ const FloatingChatWidget: React.FC = () => {
           className="chat-widget-send"
           onClick={() => handleSend()}
           disabled={!input.trim() || sending || initializing}
-          title="Send"
+          title={t('chat.ui.send')}
          {...viewOnlyLock()}>
           ➤
         </button>

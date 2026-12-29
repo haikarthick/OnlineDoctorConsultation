@@ -331,10 +331,10 @@ export default function Register({ onSwitchToLogin, onGoHome }: RegisterProps) {
                   </FormField>
                 </div>
                 <FormField form={form} name="clinicName" label={t('register.clinicName')} optional>
-                  {p => <input {...p} type="text" placeholder="City Animal Clinic" value={formData.clinicName} onChange={handleChange} autoComplete="organization" enterKeyHint="next" />}
+                  {p => <input {...p} type="text" placeholder={t('register.ph.clinic')} value={formData.clinicName} onChange={handleChange} autoComplete="organization" enterKeyHint="next" />}
                 </FormField>
                 <FormField form={form} name="specializations" label={<>{t('register.specializations')} <span className="si-dc842080">({t('register.commaSeparated')})</span></>} optional>
-                  {p => <input {...p} type="text" placeholder="Small Animals, Surgery, Dentistry" value={formData.specializations} onChange={handleChange} enterKeyHint="next" />}
+                  {p => <input {...p} type="text" placeholder={t('register.ph.spec')} value={formData.specializations} onChange={handleChange} enterKeyHint="next" />}
                 </FormField>
                 <FormField form={form} name="qualifications" label={<>{t('register.qualifications')} <span className="si-dc842080">({t('register.commaSeparated')})</span></>} optional>
                   {p => <input {...p} type="text" placeholder="BVSc, MVSc, PhD" value={formData.qualifications} onChange={handleChange} enterKeyHint="next" />}

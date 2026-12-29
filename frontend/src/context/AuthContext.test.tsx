@@ -6,6 +6,7 @@ import { AuthProvider, useAuth } from './AuthContext'
 
 const mockNavigate = vi.fn()
 
+import i18n from '../i18n'
 vi.mock('react-router-dom', async () => {
   const actual = await vi.importActual<typeof import('react-router-dom')>('react-router-dom')
   return {
@@ -191,7 +192,7 @@ describe('AuthContext', () => {
 
       it('falls back to a generic message when the body carries nothing usable', async () => {
         const err = await loginExpectingThrow({ success: false })
-        expect(err?.message).toBe('Login failed')
+        expect(err?.message).toBe(i18n.t('login.fallback.signIn'))
       })
     })
   })

@@ -124,8 +124,8 @@ const WriteReview: React.FC<WriteReviewProps> = ({ consultationId, vetId, onNavi
         consultationId: urlConsultationId,
         bookingId: '',
         vetId: urlVetId,
-        vetName: urlParams.get('vetName') || 'Your Veterinarian',
-        vetSpecialization: urlParams.get('spec') || 'General Practice',
+        vetName: urlParams.get('vetName') || t('writeReview.ui.yourVet'),
+        vetSpecialization: urlParams.get('spec') || t('writeReview.ui.general'),
         consultationDate: urlParams.get('date') || '',
         consultationType: urlParams.get('type') || 'video',
       })

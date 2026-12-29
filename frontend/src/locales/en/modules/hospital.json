@@ -485,6 +485,41 @@
       "treatment": "Treatment",
       "observation": "Observation",
       "discharge": "Discharge"
+    },
+    "referralUi": {
+      "needVet": "⚠️ Search for and choose a vet before you can send this referral.",
+      "patient": "🔍 Patient (optional)",
+      "reasonPh": "e.g. Complex bone case that needs a specialist",
+      "needReason": "⚠️ Write why you are referring this animal.",
+      "specPh": "e.g. Heart, bones, surgery",
+      "required": "Required field"
+    },
+    "ui": {
+      "filtered": "Showing only:",
+      "caseNote": "📋 Follows each patient's clinical journey (triage → examination → treatment → observation → discharge). A case starts on its own when you press Start exam in Queue & triage."
+    },
+    "pickerUi": {
+      "owner": "Owner:",
+      "change": "✕ Change",
+      "search": "🔍 Find the patient (animal)",
+      "searching": "Searching..."
+    },
+    "triageUi": {
+      "title": "🏥 Triage - #{{n}} {{name}}",
+      "hint": "Choose how serious it is - the priority follows from it",
+      "derived": "Priority given automatically:",
+      "notesPh": "Symptoms seen, vital signs, why this level..."
+    },
+    "checkInUi": {
+      "reasonPh": "e.g. Vaccination, limping, skin rash...",
+      "required": "Required field"
+    },
+    "queueUi": {
+      "referred": "🔄 Referred from the network",
+      "checkedIn": "🕐 Checked in:"
+    },
+    "referralsUi": {
+      "fromTo": "From Dr. {{from}} → Dr. {{to}}"
     }
   },
   "hospitalStaff": {
@@ -625,7 +660,15 @@
     "noMedicalHistory": "No medical history found for this patient",
     "noHospitals": "No Hospital Assigned",
     "noHospitalsDesc": "You are not currently assigned to any hospital. Please contact your network administrator to get assigned to a branch hospital.",
-    "confirmDischarge": "Discharge {{name}}? The stay is closed and the bed becomes free."
+    "confirmDischarge": "Discharge {{name}}? The stay is closed and the bed becomes free.",
+    "admitUi": {
+      "need": "Type the animal's or owner's name and choose the patient from the list before you can admit.",
+      "required": "Required field"
+    },
+    "ui": {
+      "referred": "🔄 Referred from the network",
+      "filtered": "🔍 Filter on"
+    }
   },
   "holidayManagement": {
     "saving": "Saving...",

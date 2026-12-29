@@ -111,7 +111,7 @@ const AutocompleteInput: React.FC<AutocompleteInputProps> = ({
       {open && (
         <div className="autocomplete-dropdown">
           {filtered.length === 0 ? (
-            <div className="autocomplete-empty">{emptyMessage || 'No matches found'}</div>
+            <div className="autocomplete-empty">{emptyMessage || t('common.autocomplete.none')}</div>
           ) : (
             filtered.slice(0, 50).map((opt, i) => (
               <div

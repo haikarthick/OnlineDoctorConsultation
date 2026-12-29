@@ -240,7 +240,7 @@ const CertificatePrintView: React.FC<Props> = ({ certificate: cert, template, on
           {cert.revocationReason && (
             <div className="cert-section">
               <div className="cert-section-header cert-section-header-danger">
-                <span>🚫</span> Revocation Reason
+                <span>🚫</span> {t('certificatePrint.ui.revokeReason')}
               </div>
               <div className="cert-section-body cert-section-body-danger">{cert.revocationReason}</div>
             </div>

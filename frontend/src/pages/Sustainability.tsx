@@ -195,7 +195,7 @@ const Sustainability: React.FC = () => {
                   <div className="si-f2f31521">
                     <div style={{ height: '100%', width: `${Math.min(100, +g.progress_pct)}%`, background: getProgressColor(+g.progress_pct), borderRadius: 4, transition: 'width 0.5s' }} />
                   </div>
-                  <div className="si-5e4162e0">Target: {g.target_date} · {g.metric_type}</div>
+                  <div className="si-5e4162e0">{t('sustainability.ui.target', { date: g.target_date, type: g.metric_type })}</div>
                 </div>
               ))}
             </div>
@@ -239,7 +239,7 @@ const Sustainability: React.FC = () => {
                       {METRIC_TYPES.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
                     </select>
                   </div>
-                  <div className="si-6acd75e8"><label className="module-label">{t('common.name')}</label><input className="module-input" value={metricForm.metricName} onChange={e => setMetricForm(f => ({ ...f, metricName: e.target.value }))} placeholder="e.g. Monthly CO2 from livestock" /></div>
+                  <div className="si-6acd75e8"><label className="module-label">{t('common.name')}</label><input className="module-input" value={metricForm.metricName} onChange={e => setMetricForm(f => ({ ...f, metricName: e.target.value }))} placeholder={t('sustainability.ui.metricPh')} /></div>
                 </div>
                 <div className="si-c3866b40">
                   <div className="si-6acd75e8"><label className="module-label">{t('sustainability.value')}</label><input className="module-input" type="number" inputMode="decimal" value={metricForm.value} onChange={e => setMetricForm(f => ({ ...f, value: e.target.value }))} /></div>
@@ -282,7 +282,7 @@ const Sustainability: React.FC = () => {
             <div className="module-card si-478be2e9">
               <h3>{t('sustainability.createGoal')}</h3>
               <div className="module-form">
-                <div><label className="module-label">{t('sustainability.goalName')}</label><input className="module-input" value={goalForm.goalName} onChange={e => setGoalForm(f => ({ ...f, goalName: e.target.value }))} placeholder="e.g. Reduce carbon emissions 30% by 2025" /></div>
+                <div><label className="module-label">{t('sustainability.goalName')}</label><input className="module-input" value={goalForm.goalName} onChange={e => setGoalForm(f => ({ ...f, goalName: e.target.value }))} placeholder={t('sustainability.ui.goalPh')} /></div>
                 <div><label className="module-label">{t('common.description')}</label><textarea className="module-input" value={goalForm.description} onChange={e => setGoalForm(f => ({ ...f, description: e.target.value }))} /></div>
                 <div className="si-c3866b40">
                   <div className="si-6acd75e8"><label className="module-label">{t('sustainability.metricType')}</label><select className="module-input" value={goalForm.metricType} onChange={e => setGoalForm(f => ({ ...f, metricType: e.target.value }))}>
@@ -320,7 +320,7 @@ const Sustainability: React.FC = () => {
                   </div>
                 </div>
                 <div className="si-80d0addd">
-                  Target: {g.targetDate?.slice(0, 10)} · Type: {g.metricType}
+                  {t('sustainability.ui.targetType', { date: g.targetDate?.slice(0, 10), type: g.metricType })}
                 </div>
                 {mayChange && <RowActions name={g.goalName} onEdit={() => setEditingGoal(g)} onDelete={() => setDeletingGoal(g)} />}
               </div>
@@ -343,7 +343,7 @@ const Sustainability: React.FC = () => {
                 <table className="module-table">
                   <thead><tr><th>{t('sustainability.species')}</th><th>{t('sustainability.headCount')}</th><th>{t('sustainability.emissionFactor')}</th><th>{t('sustainability.annualCO2kg')}</th><th>{t('sustainability.annualCO2tons')}</th></tr></thead>
                   <tbody>{carbonEst.estimates?.map((e: any) => (
-                    <tr key={e.species}><td className="si-b2cfcbec">{speciesLabel(e.species, t)}</td><td>{e.count}</td><td>{e.emissionFactor} kg CO₂e/head/yr</td>
+                    <tr key={e.species}><td className="si-b2cfcbec">{speciesLabel(e.species, t)}</td><td>{e.count}</td><td>{t('sustainability.ui.perHead', { n: e.emissionFactor })}</td>
                     <td>{Number(e.annualCO2kg ?? 0).toLocaleString(appLocale())}</td><td>{(Number(e.annualCO2kg ?? 0) / 1000).toFixed(2)}</td></tr>
                   ))}</tbody>
                 </table>

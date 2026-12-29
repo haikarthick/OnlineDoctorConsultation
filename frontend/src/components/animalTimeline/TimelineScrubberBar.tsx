@@ -1,5 +1,6 @@
 import React from 'react'
 import { appLocale } from '../../utils/appLocale'
+import { useTranslation } from 'react-i18next'
 
 interface MinimapSegment { label: string; color: string; pct: number }
 interface ScrubDot { id: string; pct: number; color: string }
@@ -23,6 +24,7 @@ const TimelineScrubberBar: React.FC<TimelineScrubberBarProps> = ({
   viewStartMs, daysVisible, filteredEventsCount, minimapSegments,
   scrubberRef, minMs, maxMs, fullRangeMs, scrubDots, thumbLeftPct, thumbWidthPct, onScrubThumbDown,
 }) => {
+  const { t } = useTranslation()
   const years: { label: string; pct: number }[] = []
   for (let y = new Date(minMs).getFullYear(); y <= new Date(maxMs).getFullYear(); y++) {
     const ms  = new Date(y, 0, 1).getTime()
@@ -34,7 +36,7 @@ const TimelineScrubberBar: React.FC<TimelineScrubberBarProps> = ({
     <>
       {/* Distribution bar */}
       <div className="tl-dist-bar-wrap">
-        <span className="tl-dist-label">Showing: {new Date(viewStartMs).toLocaleDateString(appLocale(), { day:'2-digit', month:'short', year:'numeric' })} - {new Date(viewStartMs + daysVisible * 86400000).toLocaleDateString(appLocale(), { day:'2-digit', month:'short', year:'numeric' })} · {daysVisible} day(s) · {filteredEventsCount} item(s)</span>
+        <span className="tl-dist-label">{t('timeline.ui.showing')} {new Date(viewStartMs).toLocaleDateString(appLocale(), { day:'2-digit', month:'short', year:'numeric' })} - {new Date(viewStartMs + daysVisible * 86400000).toLocaleDateString(appLocale(), { day:'2-digit', month:'short', year:'numeric' })} {t('timeline.ui.span', { days: daysVisible, items: filteredEventsCount })}</span>
         <div className="tl-dist-bar">
           {minimapSegments.map(seg => (
             // eslint-disable-next-line react/forbid-dom-props -- segment width is a computed percentage of filtered events, not a finite enum

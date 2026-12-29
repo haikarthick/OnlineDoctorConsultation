@@ -293,7 +293,7 @@ const Prescriptions: React.FC<PrescriptionsProps> = ({ onNavigate }) => {
                       {isVet || isAdmin ? (
                         rx.petOwnerName && <span className="si-c3b93ebb">👤 {rx.petOwnerName}</span>
                       ) : (
-                        rx.vetName && <span className="si-c3b93ebb">👨‍⚕️ Dr. {rx.vetName}</span>
+                        rx.vetName && <span className="si-c3b93ebb">{t('prescriptions.ui.dr', { name: rx.vetName })}</span>
                       )}
                       {rx.diagnosis && (
                         <span className="si-c7510bed">🩺 {rx.diagnosis}</span>

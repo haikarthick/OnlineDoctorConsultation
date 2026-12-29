@@ -84,12 +84,12 @@ const Step1AnimalAndType: React.FC<Step1AnimalAndTypeProps> = ({
         onChange={e => setCertType(e.target.value)}
       >
         <option value="">{t('certificateWriter.selectType')}</option>
-        <optgroup label="🐾 Pet / General">
+        <optgroup label={t('certificateWriter.ui.petGeneral')}>
           {CERT_TYPES_PET.map(ct => (
             <option key={ct} value={ct}>{certTypeLabel(t, ct)}</option>
           ))}
         </optgroup>
-        <optgroup label="🐄 Farm / Enterprise">
+        <optgroup label={t('certificateWriter.ui.farmAnimal')}>
           {CERT_TYPES_FARM.map(ct => (
             <option key={ct} value={ct}>{certTypeLabel(t, ct)}</option>
           ))}
@@ -220,7 +220,7 @@ const Step1AnimalAndType: React.FC<Step1AnimalAndTypeProps> = ({
           value={selectedConsultationId}
           onChange={e => setSelectedConsultationId(e.target.value)}
         >
-          <option value="">- None -</option>
+          <option value="">{t('certificateWriter.ui.none')}</option>
           {consultations.map(c => (
             <option key={c.id} value={c.id}>{c.label}</option>
           ))}

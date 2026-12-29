@@ -24,11 +24,11 @@ export default function CertificateVaccineTable({ details, t }: Props) {
           <thead>
             <tr>
               <th>#</th>
-              <th>Vaccine</th>
-              <th>Batch No.</th>
-              <th>Date Administered</th>
-              <th>Next Due</th>
-              <th>Manufacturer</th>
+              <th>{t('certificatePrint.vaccTable.vaccine')}</th>
+              <th>{t('certificatePrint.vaccTable.batch')}</th>
+              <th>{t('certificatePrint.vaccTable.given')}</th>
+              <th>{t('certificatePrint.vaccTable.nextDue')}</th>
+              <th>{t('certificatePrint.vaccTable.maker')}</th>
             </tr>
           </thead>
           <tbody>
