@@ -11147,7 +11147,7 @@ async function http(method, url, body, token, extra) {
             const blocked = await http('POST', `${apiBase}/auth/account/close`, { password: 'Password1', reason: 'verify J1' }, po.token);
             const bkBlock = (chk.json?.data?.blockers || []).find((b) => b.kind === 'bookings_upcoming');
             const stillOpen = rows(`SELECT account_status FROM ${S}.users WHERE id = '${po.id}'`)[0]?.account_status;
-            check(!!pet && chk.status === 200 && bkBlock?.count === 1 && bkBlock?.link === '/bookings' && blocked.status === 409 && codeOf(blocked) === 'AU_CLOSE_BLOCKED' && said(blocked) && stillOpen === 'active',
+            check(!!pet && chk.status === 200 && bkBlock?.count === 1 && bkBlock?.link === '/my-bookings' && blocked.status === 409 && codeOf(blocked) === 'AU_CLOSE_BLOCKED' && said(blocked) && stillOpen === 'active',
               `J1: closing with a confirmed appointment: dog ${pet ? 'added' : 'NOT added'}; check ${brief(chk)} ${JSON.stringify(chk.json?.data?.blockers || [])}; close ${brief(blocked)}; status ${stillOpen}`);
             const cancel = await http('PUT', `${apiBase}/bookings/${bk}/cancel`, { reason: 'Closing my account' }, po.token);
             const chk2 = await http('GET', `${apiBase}/auth/account/close-check`, null, po.token);

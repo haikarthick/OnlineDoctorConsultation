@@ -43,15 +43,15 @@ No automated check can prove "defect free"; this list is what a full read of the
 | L8 | Bonus credits come back as withdrawable balance on refund | Open |
 | L9 | Grooming cancel and discretionary refunds can pay twice under concurrency | Open |
 | L10 | Appointment times computed on the server clock (UTC), not India time | Open |
-| L11 | No-show marked before the appointment; English-only reply without message | Open |
-| L12 | Doctor earning created twice when video end and complete arrive together | Open |
+| L11 | No-show marked before the appointment; English-only reply without message | Fixed |
+| L12 | Doctor earning created twice when video end and complete arrive together | Fixed |
 | L13 | Grooming slots can be overbooked (check then insert, no lock) | Open |
 | L14 | Doctor withdrawal locks rows it did not sum | Open |
 | L15 | Restarting checkout loses a payment made on the earlier order | Open |
 | L16 | Daily alerts re-sent on every restart | Open |
 | L17 | Rescheduled doctor-missed booking ends unpaid and cannot start | Open |
 | L18 | Booking list runs the missed-booking sweep inside every request | Open |
-| L19 | Page sizes not capped (`limit=-1` gives a server error) | Open |
+| L19 | Page sizes not capped (`limit=-1` gives a server error) | Fixed |
 | L20 | Legacy wallet path (payments off) credits twice on double cancel | Open |
 | L21 | Grooming add-on prices come from the customer | Fixed |
 

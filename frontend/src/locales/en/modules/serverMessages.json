@@ -1065,6 +1065,8 @@
     "MP_QTY_OVER": "The seller has only {{available}} available. Choose {{available}} or fewer and try again.",
     "MP_TOO_MANY_RESERVED": "You already hold {{limit}} reservations. Finish or cancel one under My deals before reserving another.",
     "GR_INVITE_GONE": "This invitation is no longer open. The groomer may have withdrawn it, or it was already answered. Nothing changed on your account.",
-    "GEN_FEATURE_OFF": "This part of waytovet is switched off right now. Everything else still works; try again later."
+    "GEN_FEATURE_OFF": "This part of waytovet is switched off right now. Everything else still works; try again later.",
+    "GR_NO_SHOW_EARLY": "The appointment has not started yet, so the family cannot be marked as not coming. Try again after the start time.",
+    "GR_ORDER_CHANGED": "This booking was changed a moment ago, so nothing was done. Refresh to see where it stands, then try again."
   }
 }

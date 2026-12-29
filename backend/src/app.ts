@@ -18,6 +18,7 @@ import { csrfProtection, csrfTokenRoute } from './middleware/csrf';
 import routes from './routes';
 import database from './utils/database';
 import cacheManager from './utils/cacheManager';
+import { pagingLimits } from './middleware/pagingLimits';
 
 const app: Express = express();
 
@@ -159,6 +160,8 @@ app.use('/api/', apiLimiter)
 app.use(`/api/${config.app.apiVersion}/webhooks/razorpay`, express.raw({ type: '*/*', limit: '1mb' }));
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ limit: '10mb', extended: true }));
+// Paging values in the address are cleaned once for every list (L19): never a server error from limit=-1.
+app.use(pagingLimits);
 
 // Logging
 app.use(requestLogger);
