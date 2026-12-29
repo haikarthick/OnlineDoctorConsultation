@@ -201,8 +201,8 @@ export async function ensurePaymentModuleSchema(pool: Pool): Promise<void> {
         (gen_random_uuid(), 'compensation.negativeBalanceAlertAmount', '2000', 'compensation', 'Admin alert threshold for deep-negative doctor balances (INR, absolute value)'),
         (gen_random_uuid(), 'referral.actionWindowHours', '72', 'referral', 'Hours a patient has to act on a pre-consultation referral before auto-refund'),
         (gen_random_uuid(), 'booking.emergencyConfirmMinutes', '10', 'booking', 'Minutes a doctor has to confirm an emergency booking before alternatives are offered'),
-        (gen_random_uuid(), 'tax.platformGstin', '', 'tax', 'Platform GSTIN shown on invoices'),
-        (gen_random_uuid(), 'tax.platformLegalName', '', 'tax', 'Platform legal entity name shown on invoices'),
+        (gen_random_uuid(), 'tax.platformGstin', '33AALCT5038P1ZS', 'tax', 'Platform GSTIN shown on invoices'),
+        (gen_random_uuid(), 'tax.platformLegalName', 'Treasure Mount', 'tax', 'Platform legal entity name shown on invoices'),
         (gen_random_uuid(), 'tax.invoicePrefix', 'VC', 'tax', 'Invoice number prefix (e.g. VC/2026-27/00001)')
       ON CONFLICT (key) DO NOTHING
     `).catch((e: any) => logger.warn('payment module system_settings seed failed', { error: e.message }));

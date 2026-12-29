@@ -47,17 +47,7 @@
   </head>
   <body>
     <div id="root"><div id="root-loading"><div class="spinner"></div></div></div>
-    <div id="error-overlay" style="display:none;position:fixed;bottom:0;left:0;right:0;background:#fef2f2;border-top:2px solid #dc2626;padding:12px 20px;font-family:monospace;font-size:13px;color:#991b1b;z-index:99999;max-height:200px;overflow:auto"></div>
-    <script>
-      window.onerror = function(msg, src, line, col, err) {
-        var el = document.getElementById('error-overlay');
-        if (el) { el.style.display = 'block'; el.innerHTML += '<div><b>Error:</b> ' + msg + ' at ' + src + ':' + line + '</div>'; }
-      };
-      window.onunhandledrejection = function(e) {
-        var el = document.getElementById('error-overlay');
-        if (el) { el.style.display = 'block'; el.innerHTML += '<div><b>Unhandled rejection:</b> ' + (e.reason?.message || e.reason) + '</div>'; }
-      };
-    </script>
+    <!-- No on-screen error bar: people never see raw error text (CLAUDE.md, launch audit). Errors reach the console and the app's own error screen. -->
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
