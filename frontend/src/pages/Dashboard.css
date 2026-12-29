@@ -536,7 +536,7 @@
   .dashboard-stats-grid { grid-template-columns: 1fr; gap: 8px; }
   :where(.dashboard-container) .stat-card { padding: 12px; gap: 10px; }
   :where(.dashboard-container) .stat-value { font-size: 18px; }
-  .stat-label { font-size: 10px; }
+  :where(.dashboard-container) .stat-label { font-size: 10px; }
   .quick-actions-grid { grid-template-columns: repeat(2, 1fr); gap: 8px; }
   .action-card { padding: 10px; gap: 8px; }
   .action-card-icon { width: 34px; height: 34px; font-size: 16px; }

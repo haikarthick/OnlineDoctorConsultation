@@ -268,8 +268,7 @@
 .badge-no_show { background: var(--danger-light); color: var(--danger); }
 .badge-missed { background: #fde8e8; color: #c53030; }
 
-/* One look for a figure's caption and an empty list on every screen (V9/V10); pages may refine inside their own root. */
-.stat-label { display: block; font-size: 12px; color: #4b5563; margin-top: 4px; }
+/* One look for an empty list on every screen (V10); pages may refine inside their own root. */
 .empty-text { text-align: center; color: #6b7280; font-size: 14px; padding: 20px; }
 
 /* Data Table. .table-container is the same wrapper under its older name (herd medical, U24 / V3): a wide table scrolls
