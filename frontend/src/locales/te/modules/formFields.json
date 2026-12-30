@@ -658,6 +658,24 @@
     "event": "సంఘటన",
     "fields": "ఫీల్డ్‌లు",
     "pregnancyCheckDays": "దాటించిన తర్వాత చూడి పరీక్ష (రోజులు)",
-    "dryOffDays": "ఈనే ముందు పాలు ఆపడం (రోజులు)"
+    "dryOffDays": "ఈనే ముందు పాలు ఆపడం (రోజులు)",
+    "animals": "జంతువుల సంఖ్య",
+    "vaccinationRate": "టీకా వేసిన జంతువులు (%)",
+    "initialInfected": "మొదట్లో జబ్బుపడిన జంతువులు",
+    "infectionRate": "ప్రతి జబ్బు జంతువు నుండి రోజుకు వ్యాప్తి",
+    "recoveryDays": "కోలుకోవడానికి రోజులు",
+    "simulationDays": "ముందుకు చూసే రోజులు",
+    "workers": "రోజువారీ పని చేసేవారు",
+    "maxAnimalsPerWorker": "ఒక వ్యక్తి చూసుకోగల జంతువులు",
+    "feedKgPerDay": "రోజుకు ఇచ్చే మేత (కిలో)",
+    "feedStockKg": "నిల్వలో మేత (కిలో)",
+    "monthlyRevenue": "నెల ఆదాయం (₹)",
+    "monthlyCost": "నెల ఖర్చు (₹)",
+    "growthRate": "నెలకు ఆదాయ మార్పు (%)",
+    "costGrowthRate": "నెలకు ఖర్చు మార్పు (%)",
+    "months": "ముందుకు చూసే నెలలు",
+    "currentAnimals": "ఇప్పటి జంతువులు",
+    "maxCapacity": "జంతువులకు స్థలం",
+    "growthPerMonth": "నెలకు జంతువులలో మార్పు"
   }
 }

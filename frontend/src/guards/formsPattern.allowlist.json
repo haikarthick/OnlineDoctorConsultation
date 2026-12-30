@@ -47,12 +47,6 @@
     "noValidate": 0,
     "why": "Chat send: an empty message has nothing to send, the convention of every messenger; the box is right beside it."
   },
-  "pages/DigitalTwin.tsx": {
-    "deadSubmit": 0,
-    "deadAction": 1,
-    "noValidate": 0,
-    "why": "New simulation is off while the farm has no digital twin yet (state); the Twins tab beside it creates one."
-  },
   "pages/Notifications.tsx": {
     "deadSubmit": 0,
     "deadAction": 1,

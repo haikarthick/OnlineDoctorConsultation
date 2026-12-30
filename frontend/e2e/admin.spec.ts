@@ -166,6 +166,17 @@ test.describe('Admin - Holiday Management', () => {
   })
 })
 
+test.describe('Admin - Home page and brand', () => {
+  test('shows the company record, the live-number switch and the testimonials list', async ({ adminPage: page }) => {
+    await page.goto('/admin/home-page')
+    await page.waitForLoadState('networkidle')
+    await expect(page).toHaveURL(/\/admin\/home-page/)
+    await expect(page.getByRole('heading', { name: 'Company and brand' })).toBeVisible()
+    await expect(page.getByText('Show live numbers on the home page')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Testimonials' })).toBeVisible()
+  })
+})
+
 // ── Admin can access ALL shared pages ───────────────────────
 test.describe('Admin - Shared Pages Access', () => {
   const sharedRoutes = [

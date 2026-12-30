@@ -311,7 +311,7 @@ describe('Extended Validation Schemas', () => {
   });
 
   describe('createDigitalTwinSchema', () => {
-    it('accepts valid', () => { expect(createDigitalTwinSchema.validate({ name: 'Twin 1', twinType: 'animal' }).error).toBeUndefined(); });
+    it('accepts valid', () => { expect(createDigitalTwinSchema.validate({ name: 'Twin 1', twinType: 'farm' }).error).toBeUndefined(); });
   });
 
   describe('updateDigitalTwinSchema', () => {
@@ -319,7 +319,7 @@ describe('Extended Validation Schemas', () => {
   });
 
   describe('runSimulationSchema', () => {
-    it('accepts valid', () => { expect(runSimulationSchema.validate({ twinId: u, name: 'Sim1', scenarioType: 'growth' }).error).toBeUndefined(); });
+    it('accepts valid', () => { expect(runSimulationSchema.validate({ twinId: u, name: 'Sim1', scenarioType: 'disease_spread' }).error).toBeUndefined(); });
   });
 
   describe('createMarketplaceListingSchema', () => {

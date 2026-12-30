@@ -193,55 +193,6 @@
       "newOutbreakCenter": "नया प्रकोप केंद्र"
     }
   },
-  "digitalTwin": {
-    "pageTitle": "🔮 डिजिटल ट्विन और सिम्युलेटर",
-    "subtitle": "परिदृश्य अनुकरण और भविष्यवाणी विश्लेषण के साथ वर्चुअल फ़ार्म मॉडल",
-    "selectEnterprise": "उद्यम चुनें",
-    "tabs": {
-      "dashboard": "📊 डैशबोर्ड",
-      "twins": "🏗️ डिजिटल ट्विन",
-      "simulate": "🧪 अनुकरण"
-    },
-    "stats": {
-      "digitalTwins": "डिजिटल ट्विन",
-      "simulationsRun": "अनुकरण चलाए गए",
-      "scenarioTypes": "परिदृश्य प्रकार उपयोग किए गए",
-      "recentSimulations": "हाल के अनुकरण"
-    },
-    "emptyDashboard": "डैशबोर्ड देखने के लिए एक उद्यम चुनें",
-    "createTwin": "+ ट्विन बनाएं",
-    "createTwinModal": "डिजिटल ट्विन बनाएं",
-    "twinName": "नाम",
-    "twinType": "प्रकार",
-    "twinDescription": "विवरण",
-    "emptyTwins": "अभी कोई डिजिटल ट्विन नहीं",
-    "newSimulation": "+ नया अनुकरण",
-    "runSimulation": "अनुकरण चलाएं",
-    "simName": "अनुकरण नाम",
-    "selectTwin": "ट्विन चुनें...",
-    "scenarioType": "परिदृश्य प्रकार",
-    "runBtn": "▸ अनुकरण चलाएं",
-    "results": "परिणाम:",
-    "emptySimulations": "अभी कोई अनुकरण नहीं। पहले एक डिजिटल ट्विन बनाएं, फिर अनुकरण चलाएं।",
-    "twinCreated": "डिजिटल ट्विन बनाया गया!",
-    "simulationCompleted": "अनुकरण पूर्ण!",
-    "selectForDashboard": "डैशबोर्ड देखने के लिए उद्यम चुनें",
-    "recentSimulations": "हाल के सिमुलेशन",
-    "twin": "ट्विन",
-    "scenario": "परिदृश्य",
-    "duration": "अवधि",
-    "createDigitalTwin": "डिजिटल ट्विन बनाएँ",
-    "create": "बनाएँ",
-    "noTwins": "अभी तक कोई डिजिटल ट्विन नहीं बना",
-    "parameters": "पैरामीटर",
-    "noSimulations": "अभी तक कोई सिमुलेशन नहीं चला",
-    "ui": {
-      "created": "बनाया गया:",
-      "simName": "सिमुलेशन का नाम",
-      "results": "परिणाम: {{name}}",
-      "showing": "{{n}} में से 30 पंक्तियाँ दिखा रहे हैं"
-    }
-  },
   "iotSensors": {
     "pageTitle": "📡 IoT सेंसर एकीकरण डैशबोर्ड",
     "subtitle": "रीयल-टाइम पर्यावरण निगरानी, स्वचालित टेलीमेट्री, और विसंगति पहचान",

@@ -13,7 +13,7 @@ import { invalidatePublicPagesConfig } from './PublicPagesService';
  * here, so a typo ("yes", "On ") can never switch a feature off without anyone noticing.
  * Admin-only, so English-only (docs/modules/admin-language.md).
  */
-export type OptionKind = 'bool' | 'percent' | 'number' | 'money' | 'prefix' | 'code' | 'choice';
+export type OptionKind = 'bool' | 'percent' | 'number' | 'money' | 'prefix' | 'code' | 'choice' | 'text';
 export interface AdminOption {
   key: string; kind: OptionKind; def: string; group: string; label: string; help: string;
   min?: number; max?: number; options?: Array<{ value: string; label: string }>;
@@ -23,6 +23,10 @@ export interface AdminOption {
   parent?: string;
   /** Kept in the list so the admin knows it exists, but there is nothing to switch on yet. */
   notBuilt?: boolean;
+  /** kind 'text': the value must match this (empty is allowed: the field is then left out). `max` is the length. */
+  pattern?: RegExp;
+  /** kind 'text': what to type, shown when a value is refused. */
+  format?: string;
 }
 
 export const FEATURE_SWITCHES: AdminOption[] = [
@@ -89,7 +93,75 @@ export const GROOMING_RULES: AdminOption[] = [
   { key: 'grooming.settlement.tdsRatePercent', kind: 'percent', def: '0', group: 'Groomer pay', label: 'TDS withheld on groomer payouts (%)', help: 'Up to two decimals. Confirm with your accountant.' },
 ];
 
-const ALL = new Map([...FEATURE_SWITCHES, ...GROOMING_RULES].map(o => [o.key, o]));
+const URL_RE = /^https:\/\/[^\s/]+\.[^\s]{2,}$/i;
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const urlOpt = (key: string, label: string, help: string): AdminOption =>
+  ({ key, kind: 'text', def: '', max: 200, pattern: URL_RE, format: 'a full address starting with https://', group: 'Official profiles', label, help });
+
+/**
+ * The company and brand (owner 2026-12-29, HP-018/019): ONE record that the public home page footer, the search engines'
+ * company card (JSON-LD), the letterhead and the invoices all read. Saving a field here also writes it to the letterhead and
+ * invoice settings that print it (BRAND_MIRRORS), so a change is made in one place. Defaults are the details the owner gave.
+ */
+export const BRAND_OPTIONS: AdminOption[] = [
+  { key: 'brand.name', kind: 'text', def: 'waytovet', max: 60, group: 'Company', label: 'Brand name', help: 'The name people see at the top of every page.' },
+  { key: 'brand.legalName', kind: 'text', def: 'Treasure Mount', max: 120, group: 'Company', label: 'Registered company name',
+    help: 'Exactly as on the certificate of incorporation. Printed on invoices and in the home page footer.' },
+  { key: 'brand.address', kind: 'text', def: 'Chennai, Tamil Nadu, India', max: 300, group: 'Company', label: 'Registered office address',
+    help: 'The full registered office address. The law asks for it on the website and on invoices (Companies Act s.12(3)(c)).' },
+  { key: 'brand.city', kind: 'text', def: 'Chennai', max: 60, group: 'Company', label: 'City', help: 'Used for search engines\' company card.' },
+  { key: 'brand.state', kind: 'text', def: 'Tamil Nadu', max: 60, group: 'Company', label: 'State', help: '' },
+  { key: 'brand.cin', kind: 'text', def: 'U46101TN2025OPC176006', max: 21, pattern: /^[UL]\d{5}[A-Z]{2}\d{4}[A-Z]{3}\d{6}$/, format: 'the 21-character CIN, for example U46101TN2025OPC176006',
+    group: 'Company', label: 'CIN', help: 'Corporate identity number.' },
+  { key: 'brand.gstin', kind: 'text', def: '33AALCT5038P1ZS', max: 15, pattern: /^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/, format: 'the 15-character GSTIN, for example 33AALCT5038P1ZS',
+    group: 'Company', label: 'GSTIN', help: 'Printed on invoices.' },
+  { key: 'brand.email', kind: 'text', def: 'contacttreasuremount@gmail.com', max: 120, pattern: EMAIL_RE, format: 'an e-mail address', group: 'Contact',
+    label: 'Contact e-mail', help: 'Shown in the footer, on the letterhead and to search engines.' },
+  { key: 'brand.phone', kind: 'text', def: '', max: 20, pattern: /^\+?[0-9 -]{8,20}$/, format: 'a phone number, digits only, + allowed', group: 'Contact',
+    label: 'Contact phone', help: 'The law asks for a phone number on the website. Empty leaves it out.' },
+  { key: 'brand.website', kind: 'text', def: 'https://waytovet.com', max: 120, pattern: URL_RE, format: 'a full address starting with https://', group: 'Contact',
+    label: 'Website', help: 'The main address of the site.' },
+  { key: 'brand.grievanceName', kind: 'text', def: '', max: 120, group: 'Contact', label: 'Grievance officer name',
+    help: 'Shown in the footer (Consumer Protection E-Commerce Rules 2020). Empty leaves it out.' },
+  { key: 'brand.grievanceEmail', kind: 'text', def: '', max: 120, pattern: EMAIL_RE, format: 'an e-mail address', group: 'Contact',
+    label: 'Grievance officer e-mail', help: 'Empty uses the contact e-mail.' },
+  urlOpt('brand.social.facebook', 'Facebook page', 'Empty leaves it out. Shown in the footer and told to search engines as the same company.'),
+  urlOpt('brand.social.instagram', 'Instagram', 'Empty leaves it out.'),
+  urlOpt('brand.social.youtube', 'YouTube channel', 'Empty leaves it out.'),
+  urlOpt('brand.social.x', 'X (Twitter)', 'Empty leaves it out.'),
+  urlOpt('brand.social.linkedin', 'LinkedIn page', 'Empty leaves it out.'),
+  urlOpt('brand.social.whatsapp', 'WhatsApp channel or chat link', 'Empty leaves it out.'),
+];
+
+/** Where each brand field is also printed (so the letterhead and invoices never disagree with the footer). */
+const BRAND_MIRRORS: Record<string, string[]> = {
+  'brand.legalName': ['tax.platformLegalName'],
+  'brand.gstin': ['tax.platformGstin'],
+  'brand.address': ['prescription.clinicAddress', 'cert.clinicAddress'],
+  'brand.email': ['prescription.clinicEmail', 'cert.clinicEmail'],
+  'brand.phone': ['prescription.clinicPhone', 'cert.clinicPhone'],
+  'brand.website': ['prescription.clinicWebsite', 'cert.clinicWebsite'],
+  'brand.name': ['prescription.clinicName', 'cert.clinicName'],
+};
+
+/**
+ * Home page social proof (owner 2026-12-29: never show 0 or a small number that tells people nobody uses it). Off by default;
+ * when on, each number is shown only once it reaches its minimum. Numbers are always counted, never typed in.
+ */
+export const HOME_OPTIONS: AdminOption[] = [
+  { key: 'home.stats.enabled', kind: 'bool', def: 'false', group: 'Live numbers', label: 'Show live numbers on the home page',
+    help: 'Counted from the real records. Even when on, a number is shown only once it reaches its minimum below; until then the home page shows what is true without numbers (free to join, six languages, certificates anyone can check).' },
+  { key: 'home.stats.minListings', kind: 'number', def: '25', min: 1, max: 100000, group: 'Live numbers', label: 'Show the number of Buy & Sell listings from', help: 'Active, approved listings.' },
+  { key: 'home.stats.minSellers', kind: 'number', def: '10', min: 1, max: 100000, group: 'Live numbers', label: 'Show the number of sellers from', help: 'People with at least one active listing.' },
+  { key: 'home.stats.minVets', kind: 'number', def: '10', min: 1, max: 100000, group: 'Live numbers', label: 'Show the number of vets from', help: 'Verified vets with a public page.' },
+  { key: 'home.stats.minCities', kind: 'number', def: '3', min: 1, max: 1000, group: 'Live numbers', label: 'Show the number of cities with vets from',
+    help: 'Counts a city only when it has at least 3 public vets.' },
+  { key: 'home.stats.minFarms', kind: 'number', def: '25', min: 1, max: 100000, group: 'Live numbers', label: 'Show the number of farms from', help: 'Active farms keeping records.' },
+  { key: 'home.testimonials.enabled', kind: 'bool', def: 'false', group: 'Testimonials', label: 'Show testimonials on the home page',
+    help: 'Shows only the testimonials you publish below, and only those where the person has agreed. With none published the section stays hidden.' },
+];
+
+const ALL = new Map([...FEATURE_SWITCHES, ...GROOMING_RULES, ...BRAND_OPTIONS, ...HOME_OPTIONS].map(o => [o.key, o]));
 
 /** The value as it would be stored, or null when it is not allowed. */
 export function normaliseOption(o: AdminOption, raw: unknown): string | null {
@@ -102,6 +174,13 @@ export function normaliseOption(o: AdminOption, raw: unknown): string | null {
     case 'prefix': return /^[A-Z0-9]{1,10}$/.test(v.toUpperCase()) ? v.toUpperCase() : null;
     case 'code': return /^\d{6}$/.test(v) ? v : null;
     case 'choice': return o.options!.some(x => x.value === v) ? v : null;
+    case 'text': {
+      const t = v.replace(/\s+/g, ' ');
+      if (t.length > (o.max ?? 200) || /[<>]/.test(t)) return null;
+      if (t === '') return '';
+      const u = o.pattern && /^[A-Z0-9]+$/i.test(t) && o.key !== 'brand.name' ? t.toUpperCase() : t;
+      return !o.pattern || o.pattern.test(u) ? u : null;
+    }
   }
 }
 
@@ -121,20 +200,23 @@ export function checkAdminOptionValue(key: string, value: unknown): unknown {
     throw new ValidationError(`${o.label} is not built yet, so it cannot be switched on. ${o.help}`, undefined, 'ADM_RULE_INVALID');
   }
   const v = normaliseOption(o, value);
-  if (v === null) throw new ValidationError(`"${o.label}" was not saved: that value is not allowed. ${o.help}`.trim(), undefined, 'ADM_RULE_INVALID');
+  if (v === null) throw new ValidationError(`"${o.label}" was not saved: that value is not allowed. ${o.format ? `Type ${o.format}. ` : ''}${o.help}`.trim(), undefined, 'ADM_RULE_INVALID');
   return v;
 }
 
 /** After any save: readers cache for up to a minute; clear them so the change applies at once. */
 export function forgetAdminOptionCaches(key: string): void {
   if (key.startsWith('grooming.')) GroomingModuleConfig.invalidate();
-  if (key.startsWith('payment.')) PaymentModuleConfig.invalidate();
+  if (key.startsWith('payment.') || key.startsWith('tax.')) PaymentModuleConfig.invalidate();
   if (key.startsWith('nutrition.')) invalidateNutritionConfig();
   if (key === 'farm.records.enabled') invalidateFarmRecordsConfig();
   if (key === 'public_pages.enabled') invalidatePublicPagesConfig();
+  if (key.startsWith('brand.') || key.startsWith('home.') || /\.enabled$/.test(key)) homeCacheInvalidators.forEach(f => f());
 }
+/** The public home answer caches for a minute; it registers here so a save shows at once (no import cycle). */
+export const homeCacheInvalidators: Array<() => void> = [];
 
-function makeSet(list: AdminOption[], category: string, action: string) {
+function makeSet(list: AdminOption[], category: string, action: string, mirrors: Record<string, string[]> = {}) {
   const byKey = new Map(list.map(o => [o.key, o]));
   return {
     async adminView() {
@@ -142,9 +224,11 @@ function makeSet(list: AdminOption[], category: string, action: string) {
       const stored = new Map<string, any>(r.rows.map((x: any) => [x.key, x]));
       return list.map(o => {
         const raw = stored.get(o.key)?.value;
-        const v = raw === undefined || raw === null || raw === '' ? null : normaliseOption(o, raw);
+        // a text field the admin cleared stays empty (it is left out), it does not fall back to the default
+        const cleared = o.kind === 'text' && stored.has(o.key) && (raw === '' || raw === null);
+        const v = cleared ? '' : raw === undefined || raw === null || raw === '' ? null : normaliseOption(o, raw);
         return {
-          key: o.key, kind: o.kind, group: o.group, label: o.label, help: o.help, default: o.def, min: o.min, max: o.max,
+          key: o.key, kind: o.kind, group: o.group, label: o.label, help: o.help, default: o.def, min: o.min, max: o.max, format: o.format,
           options: o.options, managedAt: o.managedAt, parent: o.parent, notBuilt: !!o.notBuilt,
           value: o.notBuilt ? 'false' : (v ?? o.def),
           // a stored value no reader can understand is shown, so the admin can see why the feature behaves as it does
@@ -159,7 +243,7 @@ function makeSet(list: AdminOption[], category: string, action: string) {
         const o = byKey.get(key);
         if (!o || o.managedAt || o.notBuilt) { bad.push(o ? `${o.label} (${o.notBuilt ? 'not built yet' : `change it on ${o.managedAt!.name}`})` : key); continue; }
         const v = normaliseOption(o, value);
-        if (v === null) { bad.push(o.label); continue; }
+        if (v === null) { bad.push(o.format ? `${o.label} (type ${o.format})` : o.label); continue; }
         rows.push([o, v]);
       }
       if (bad.length) throw new CodedError(400, 'ADM_RULE_INVALID', `These options were not saved because the value is not allowed here: ${bad.join('; ')}. Nothing was changed.`);
@@ -175,11 +259,25 @@ function makeSet(list: AdminOption[], category: string, action: string) {
           await c.query(
             `INSERT INTO system_settings (key, value, description, category, updated_by, updated_at) VALUES ($1, $2, $3, $4, $5, NOW())
              ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = NOW()`, [o.key, v, o.label, category, adminId]);
+          for (const target of mirrors[o.key] || []) {
+            await c.query(
+              `INSERT INTO system_settings (key, value, description, category, updated_by, updated_at) VALUES ($1, $2, $3, $4, $5, NOW())
+               ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = NOW()`,
+              [target, v, `${o.label} (from Home page and brand)`, target.split('.')[0], adminId]);
+          }
+          // the letterhead prints CIN and GSTIN together on one line
+          if (o.key === 'brand.cin' || o.key === 'brand.gstin') {
+            const cur = Object.fromEntries((await c.query(`SELECT key, value FROM system_settings WHERE key IN ('brand.cin', 'brand.gstin')`)).rows.map((x: any) => [x.key, x.value]));
+            const cin = o.key === 'brand.cin' ? v : (cur['brand.cin'] ?? byKey.get('brand.cin')!.def);
+            const gst = o.key === 'brand.gstin' ? v : (cur['brand.gstin'] ?? byKey.get('brand.gstin')!.def);
+            const line = [cin && `CIN ${cin}`, gst && `GSTIN ${gst}`].filter(Boolean).join(' · ');
+            await c.query(`UPDATE system_settings SET value = $1, updated_by = $2, updated_at = NOW() WHERE key IN ('prescription.registrationNumber', 'cert.registrationNumber')`, [line, adminId]);
+          }
         }
         await c.query(`INSERT INTO audit_logs (user_id, action, resource, entity_type, entity_id, details) VALUES ($1, $2, 'system_settings', 'user', $1, $3)`,
           [adminId, action, JSON.stringify({ changed: rows.map(([o, v]) => ({ setting: o.label, value: o.kind === 'bool' ? (v === 'true' ? 'on' : 'off') : v })) })]);
       });
-      for (const [o] of rows) forgetAdminOptionCaches(o.key);
+      for (const [o] of rows) { forgetAdminOptionCaches(o.key); for (const t of mirrors[o.key] || []) forgetAdminOptionCaches(t); }
       return this.adminView();
     },
   };
@@ -187,3 +285,10 @@ function makeSet(list: AdminOption[], category: string, action: string) {
 
 export const featureSwitches = makeSet(FEATURE_SWITCHES, 'features', 'feature_switches_changed');
 export const groomingRules = makeSet(GROOMING_RULES, 'grooming', 'grooming_rules_changed');
+export const brandSettings = makeSet(BRAND_OPTIONS, 'brand', 'brand_settings_changed', BRAND_MIRRORS);
+export const homeOptions = makeSet(HOME_OPTIONS, 'home', 'home_options_changed');
+
+/** Every option of a list as stored, or its default when nothing (readable) is stored. Never throws: the caller decides. */
+export async function readOptions(list: AdminOption[]): Promise<Record<string, string>> {
+  return Object.fromEntries((await makeSet(list, '', '').adminView()).map(x => [x.key, x.value]));
+}

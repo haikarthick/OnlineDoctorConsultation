@@ -193,55 +193,6 @@
       "newOutbreakCenter": "New outbreak centre"
     }
   },
-  "digitalTwin": {
-    "pageTitle": "🔮 Digital Twin & Simulator",
-    "subtitle": "Virtual farm models with scenario simulation and predictive analysis",
-    "selectEnterprise": "Select Enterprise",
-    "tabs": {
-      "dashboard": "📊 Dashboard",
-      "twins": "🏗️ Digital Twins",
-      "simulate": "🧪 Simulate"
-    },
-    "stats": {
-      "digitalTwins": "Digital Twins",
-      "simulationsRun": "Simulations Run",
-      "scenarioTypes": "Scenario Types Used",
-      "recentSimulations": "Recent Simulations"
-    },
-    "emptyDashboard": "Select an enterprise to view dashboard",
-    "createTwin": "+ Create Twin",
-    "createTwinModal": "Create Digital Twin",
-    "twinName": "Name",
-    "twinType": "Type",
-    "twinDescription": "Description",
-    "emptyTwins": "No digital twins yet",
-    "newSimulation": "+ New Simulation",
-    "runSimulation": "Run Simulation",
-    "simName": "Simulation name",
-    "selectTwin": "Select twin...",
-    "scenarioType": "Scenario Type",
-    "runBtn": "▸ Run Simulation",
-    "results": "Results:",
-    "emptySimulations": "No simulations yet. Create a digital twin first, then run simulations.",
-    "twinCreated": "Digital twin created!",
-    "simulationCompleted": "Simulation completed!",
-    "selectForDashboard": "Select an enterprise to view the dashboard",
-    "recentSimulations": "Recent Simulations",
-    "twin": "Twin",
-    "scenario": "Scenario",
-    "duration": "Duration",
-    "createDigitalTwin": "Create Digital Twin",
-    "create": "Create",
-    "noTwins": "No digital twins created yet",
-    "parameters": "Parameters",
-    "noSimulations": "No simulations run yet",
-    "ui": {
-      "created": "Created:",
-      "simName": "Simulation name",
-      "results": "Results: {{name}}",
-      "showing": "Showing 30 of {{n}} rows"
-    }
-  },
   "iotSensors": {
     "pageTitle": "📡 IoT Sensor Integration Dashboard",
     "subtitle": "Real-time environmental monitoring, automated telemetry, and anomaly detection",

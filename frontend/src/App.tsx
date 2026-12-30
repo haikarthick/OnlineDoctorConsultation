@@ -22,7 +22,6 @@ import PublicBatch from './pages/PublicBatch'
 import { PWAPrompt } from './components/PWAPrompt'
 import ErrorAutoScroll from './components/ErrorAutoScroll'
 // Eagerly loaded public pages (needed at first paint)
-import Home from './pages/Home'
 import Login from './pages/Login'
 import ForgotPassword from './pages/ForgotPassword'
 import ResetPassword from './pages/ResetPassword'
@@ -86,6 +85,9 @@ const SmsSettings = lazy(() => import('./pages/admin/SmsSettings'))
 const Nutrition = lazy(() => import('./pages/nutrition/Nutrition'))
 const NutritionAdmin = lazy(() => import('./pages/admin/NutritionAdmin'))
 const FarmAdviceAdmin = lazy(() => import('./pages/admin/FarmAdviceAdmin'))
+// The public home is lazy so its code and styles are not loaded into every signed-in screen (home-page-ledger HP-021).
+const Home = lazy(() => import('./pages/Home'))
+const HomePageAdmin = lazy(() => import('./pages/admin/HomePageAdmin'))
 const NotFound = lazy(() => import('./pages/NotFound'))
 
 /** An address the app has no page for: say so (inside the app shell when signed in), never redirect silently. */
@@ -274,7 +276,7 @@ function AppRoutes() {
       <Route path="/access/enter" element={<AccessEnter />} />
       <Route path="/" element={
         <PublicOnlyRoute>
-          <Home onGetStarted={() => navigate('/register')} onViewForDoctors={() => navigate('/register')} onLogin={() => navigate('/login')} />
+          <Home />
         </PublicOnlyRoute>
       } />
       <Route path="/login" element={
@@ -410,6 +412,7 @@ function AppRoutes() {
       <Route path="/admin/master-data" element={<RoleRoute path="/admin/master-data"><AppLayout><RoutedPage Component={MasterDataManagement} /></AppLayout></RoleRoute>} />
       <Route path="/admin/nutrition" element={<RoleRoute path="/admin/nutrition"><AppLayout><NutritionAdmin /></AppLayout></RoleRoute>} />
       <Route path="/admin/farm-advice" element={<RoleRoute path="/admin/farm-advice"><AppLayout><FarmAdviceAdmin /></AppLayout></RoleRoute>} />
+      <Route path="/admin/home-page" element={<RoleRoute path="/admin/home-page"><AppLayout><RoutedPage Component={HomePageAdmin} /></AppLayout></RoleRoute>} />
       <Route path="/admin/certificate-settings" element={<RoleRoute path="/admin/certificate-settings"><AppLayout><RoutedPage Component={CertificateSettings} /></AppLayout></RoleRoute>} />
 
       {/* ── Hospital Workflow Module ── */}

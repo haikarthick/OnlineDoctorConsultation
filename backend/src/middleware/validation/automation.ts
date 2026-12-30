@@ -54,24 +54,47 @@ export const analyzeSymptomsSchema = Joi.object({
 });
 
 // ─── Tier 4: Digital Twin ────────────────────────────────────
+// A twin's state is built from the farm's records by the server (services/digitalTwin/snapshot.ts); a request can name and
+// describe a twin but never supply its numbers, so modelData / currentState are not accepted.
+const TWIN_TYPES = ['farm', 'herd', 'facility', 'supply_chain'];
 export const createDigitalTwinSchema = Joi.object({
-  name: shortText().required(),
-  twinType: shortText(50).optional(),
+  name: shortText(200).required(),
+  twinType: Joi.string().valid(...TWIN_TYPES).optional(),
   description: longText(2000).optional().allow('', null),
-  modelData: Joi.object().optional(),
 });
 
 export const updateDigitalTwinSchema = Joi.object({
-  name: shortText().optional(),
+  name: shortText(200).optional(),
+  twinType: Joi.string().valid(...TWIN_TYPES).optional(),
   description: longText(2000).optional().allow('', null),
-  modelData: Joi.object().optional(),
-  currentState: Joi.object().optional(),
 }).min(1);
 
+/** Every number a plan accepts, with the range a real farm can have. Anything else is dropped (stripUnknown). */
+const planNumber = (min: number, max: number) => Joi.number().min(min).max(max).optional().allow(null);
+const planWhole = (min: number, max: number) => Joi.number().integer().min(min).max(max).optional().allow(null);
 export const runSimulationSchema = Joi.object({
   twinId: requiredUuid,
-  name: shortText().required(),
-  scenarioType: shortText(50).required(),
-  parameters: Joi.object().optional(),
+  name: shortText(200).required(),
+  scenarioType: Joi.string().valid('disease_spread', 'resource_optimization', 'financial_forecast', 'capacity_planning').required(),
+  parameters: Joi.object({
+    animals: planWhole(1, 10000000),
+    vaccinationRate: planNumber(0, 1),
+    infectionRate: planNumber(0, 10),
+    recoveryDays: planNumber(1, 365),
+    simulationDays: planWhole(1, 365),
+    initialInfected: planWhole(1, 10000000),
+    workers: planWhole(1, 100000),
+    maxAnimalsPerWorker: planNumber(0.1, 1000000),
+    feedKgPerDay: planNumber(0, 100000000),
+    feedStockKg: planNumber(0, 1000000000),
+    monthlyRevenue: planNumber(0, 100000000000),
+    monthlyCost: planNumber(0, 100000000000),
+    growthRate: planNumber(-1, 1),
+    costGrowthRate: planNumber(-1, 1),
+    months: planWhole(1, 60),
+    currentAnimals: planWhole(0, 10000000),
+    maxCapacity: planWhole(1, 10000000),
+    growthPerMonth: planNumber(-1000000, 1000000),
+  }).optional(),
 });
 

@@ -12113,6 +12113,447 @@ async function http(method, url, body, token, extra) {
       else ok('food species answers, prescriptions and the admin question behave');
     }
 
+    // ── PHASE 6dt: the farm Digital Twin works on real records (owner 2026-12-29: "this has to work") ──
+    // A farmer makes the twin for their own farm and sees numbers counted from what the farm recorded (animals,
+    // vaccinations, space, milk, money); a plan uses those numbers and says so; a number the records lack is asked for in
+    // words; the farm vet may run plans, a viewer only looks; a stranger farmer is refused in words, also by naming the
+    // twin from their own farm. Every write path (create, rename, run, open, delete plan, delete twin) runs against the DB.
+    if (serverHealthy && port) {
+      step('PHASE 6dt Digital Twin: real farm numbers, plans from records, farm roles, strangers refused in words');
+      const apiBase = `http://127.0.0.1:${port}/api/v1`;
+      const problems = [];
+      const check = (c, m) => { if (!c) problems.push(m); };
+      const msgOf = (r) => r.json?.message || r.json?.error?.message || '';
+      const plain = (r) => { const m = msgOf(r); return m.length >= 25 && !/status code|\b[45]\d\d\b|stack|error:/i.test(m); };
+      const sql = (s) => psql('verifydb', `SET search_path TO ${SCHEMA}, public; ${s}`);
+      let seq = (Math.floor(Date.now() / 1000) % 100000000) + 97000;
+      const signUp = async (role) => {
+        const email = `verify.dt.${role}.${Date.now()}.${seq}@example.com`;
+        const body = { firstName: 'Twin', lastName: 'Verify', email, phone: `8${String(seq++).padStart(9, '0')}`, password: 'Password1', confirmPassword: 'Password1', role, acceptTerms: true };
+        if (role === 'veterinarian') body.licenseNumber = 'VERIFY-LIC-DT';
+        await http('POST', `${apiBase}/auth/register`, body);
+        if (role === 'veterinarian') sql(`UPDATE users SET account_status = 'active', is_active = true WHERE email = '${email}';`);
+        const login = await http('POST', `${apiBase}/auth/login`, { email, password: 'Password1' });
+        return { token: login.json?.data?.token, id: login.json?.data?.user?.id };
+      };
+      try {
+        const farmer = await signUp('farmer');
+        const stranger = await signUp('farmer');
+        const vet = await signUp('veterinarian');
+        const viewer = await signUp('pet_owner');
+        if (![farmer, stranger, vet, viewer].every(u => u.token && u.id)) throw new Error('could not create the PHASE 6dt accounts');
+        const E = require('crypto').randomUUID();
+        const S = require('crypto').randomUUID();
+        sql(`INSERT INTO enterprises (id, name, enterprise_type, owner_id) VALUES ('${E}', 'Verify Twin Farm', 'dairy', '${farmer.id}'), ('${S}', 'Verify Stranger Farm', 'dairy', '${stranger.id}');
+             INSERT INTO enterprise_members (enterprise_id, user_id, role) VALUES ('${E}', '${vet.id}', 'farm_vet'), ('${E}', '${viewer.id}', 'viewer');
+             INSERT INTO locations (enterprise_id, name, location_type, capacity) VALUES ('${E}', 'Verify Twin Barn', 'barn', 10);`);
+        // Real records, through the same API the screens use where one exists.
+        const cows = [];
+        for (const n of ['Lakshmi', 'Gauri', 'Nandini']) {
+          const r = await http('POST', `${apiBase}/animals`, { name: `DT ${n}`, species: 'Cattle', gender: 'female', enterpriseId: E }, farmer.token);
+          cows.push(r.json?.data?.id);
+        }
+        check(cows.every(Boolean), `could not add the farm's cows (${cows.join(', ')})`);
+        sql(`INSERT INTO vaccination_records (animal_id, vaccine_name, date_administered, next_due_date) VALUES ('${cows[0]}', 'FMD', CURRENT_DATE - 20, CURRENT_DATE + 160);
+             INSERT INTO farm_daily_records (enterprise_id, animal_id, record_type, record_date, session, quantity, unit) VALUES
+               ('${E}', '${cows[0]}', 'milk', CURRENT_DATE - 1, 'am', 8, 'L'), ('${E}', '${cows[0]}', 'milk', CURRENT_DATE - 1, 'pm', 6, 'L');
+             INSERT INTO financial_records (enterprise_id, record_type, category, amount, transaction_date, recorded_by) VALUES
+               ('${E}', 'income', 'milk_sales', 30000, CURRENT_DATE - 10, '${farmer.id}'), ('${E}', 'expense', 'feed', 12000, CURRENT_DATE - 10, '${farmer.id}');`);
+
+        // 1. The farmer makes the twin; it is a copy of the farm's records.
+        const made = await http('POST', `${apiBase}/enterprises/${E}/digital-twins`, { name: 'Verify twin', twinType: 'farm', currentState: { headCount: 9999 } }, farmer.token);
+        const twinId = made.json?.data?.id;
+        check(made.status === 201 && twinId, `the farmer could not make a twin (HTTP ${made.status}: ${msgOf(made).slice(0, 120)})`);
+        check(made.json?.data?.currentState?.headCount === 3, `the twin did not copy the farm's 3 cows (got ${JSON.stringify(made.json?.data?.currentState?.headCount)}; a request must never plant its own numbers)`);
+
+        // 2. The overview counts the farm's real records; what was never recorded is null, not a placeholder.
+        const dash = await http('GET', `${apiBase}/enterprises/${E}/digital-twins/dashboard`, null, farmer.token);
+        const f = dash.json?.data?.farmNow || {};
+        check(dash.status === 200, `the farmer could not open the twin overview (HTTP ${dash.status})`);
+        const want = { headCount: 3, vaccinatedHead: 1, vaccinationCoverage: 0.333, capacity: 10, milkLitresPerDay: 14, monthlyIncome: 30000, monthlyCost: 12000, team: 3, workers: 1, feedKgPerDay: null, avgDailyGainKg: null, netChangePerMonth: null };
+        for (const [k, v] of Object.entries(want)) check(f[k] === v, `farmNow.${k}: expected ${v}, got ${JSON.stringify(f[k])}`);
+        const twins = await http('GET', `${apiBase}/enterprises/${E}/digital-twins`, null, farmer.token);
+        check(twins.json?.data?.items?.[0]?.twinType === 'farm' && twins.json?.data?.total === 1, `the twin list is not what the screen reads (${JSON.stringify(twins.json?.data).slice(0, 160)})`);
+
+        // 3. A plan starts from the records and says which numbers came from them.
+        const run = await http('POST', `${apiBase}/enterprises/${E}/simulations`, { twinId, name: 'Verify disease', scenarioType: 'disease_spread', parameters: { recoveryDays: 10 } }, farmer.token);
+        const sim = run.json?.data;
+        check(run.status === 201 && sim?.id, `the farmer could not run a plan (HTTP ${run.status}: ${msgOf(run).slice(0, 120)})`);
+        check(sim?.resultData?.inputs?.animals?.source === 'records' && sim?.resultData?.inputs?.animals?.value === 3, `the plan did not use the farm's 3 recorded cows (${JSON.stringify(sim?.resultData?.inputs?.animals)})`);
+        check(sim?.resultData?.inputs?.recoveryDays?.source === 'entered', 'the typed recovery days were not used as typed');
+        check(Array.isArray(sim?.resultData?.rows) && sim.resultData.rows.length === 60 && typeof sim?.outcomeSummary?.peakSick === 'number', 'the plan result has no timeline or summary');
+        const money = await http('POST', `${apiBase}/enterprises/${E}/simulations`, { twinId, name: 'Verify money', scenarioType: 'financial_forecast' }, farmer.token);
+        check(money.status === 201 && money.json?.data?.outcomeSummary?.totalIncome === 360000, `the money plan did not start from the recorded month (HTTP ${money.status}, ${JSON.stringify(money.json?.data?.outcomeSummary)})`);
+
+        // 4. A number the records do not hold is asked for in words, never invented.
+        const space = await http('POST', `${apiBase}/enterprises/${E}/simulations`, { twinId, name: 'Verify space', scenarioType: 'capacity_planning' }, farmer.token);
+        check(space.status === 400 && space.json?.error?.code === 'DT_NEEDS_INPUT' && plain(space), `a plan missing the monthly change was not asked for in words (HTTP ${space.status}: ${msgOf(space).slice(0, 120)})`);
+        const spaceOk = await http('POST', `${apiBase}/enterprises/${E}/simulations`, { twinId, name: 'Verify space', scenarioType: 'capacity_planning', parameters: { growthPerMonth: 1 } }, farmer.token);
+        check(spaceOk.status === 201 && spaceOk.json?.data?.outcomeSummary?.monthReaching90 === 6, `the space plan is wrong (HTTP ${spaceOk.status}, ${JSON.stringify(spaceOk.json?.data?.outcomeSummary)})`);
+
+        // 5. Open, rename, list, delete - against the database.
+        const opened = await http('GET', `${apiBase}/simulations/${sim?.id}`, null, farmer.token);
+        check(opened.status === 200 && opened.json?.data?.scenarioType === 'disease_spread' && opened.json?.data?.twinName === 'Verify twin', `opening a plan failed (HTTP ${opened.status})`);
+        const renamed = await http('PUT', `${apiBase}/digital-twins/${twinId}`, { name: 'Verify twin 2', currentState: { headCount: 1 } }, farmer.token);
+        check(renamed.status === 200 && renamed.json?.data?.name === 'Verify twin 2' && renamed.json?.data?.currentState?.headCount === 3, `renaming the twin failed or let the request change its numbers (HTTP ${renamed.status})`);
+        const listed = await http('GET', `${apiBase}/enterprises/${E}/simulations`, null, farmer.token);
+        check(listed.json?.data?.total === 3, `the plan list should hold 3 plans (got ${listed.json?.data?.total})`);
+
+        // 6. Farm roles: the farm vet may run plans, a viewer only looks.
+        const vetRun = await http('POST', `${apiBase}/enterprises/${E}/simulations`, { twinId, name: 'Vet plan', scenarioType: 'disease_spread' }, vet.token);
+        check(vetRun.status === 201, `the farm vet could not run a plan (HTTP ${vetRun.status}: ${msgOf(vetRun).slice(0, 100)})`);
+        const viewerLook = await http('GET', `${apiBase}/enterprises/${E}/digital-twins/dashboard`, null, viewer.token);
+        check(viewerLook.status === 200, `a farm viewer could not look at the twin (HTTP ${viewerLook.status})`);
+        const viewerMake = await http('POST', `${apiBase}/enterprises/${E}/digital-twins`, { name: 'Viewer twin' }, viewer.token);
+        check(viewerMake.status === 403 && plain(viewerMake), `a farm viewer made a twin or was refused without words (HTTP ${viewerMake.status})`);
+
+        // 7. A stranger farmer is refused in words, by every door.
+        const doors = [
+          ['GET', `/enterprises/${E}/digital-twins/dashboard`, null], ['GET', `/enterprises/${E}/digital-twins`, null], ['GET', `/enterprises/${E}/simulations`, null],
+          ['POST', `/enterprises/${E}/digital-twins`, { name: 'Planted' }], ['POST', `/enterprises/${E}/simulations`, { twinId, name: 'Planted', scenarioType: 'disease_spread' }],
+          ['GET', `/simulations/${sim?.id}`, null], ['DELETE', `/simulations/${sim?.id}`, null], ['PUT', `/digital-twins/${twinId}`, { name: 'Stolen' }], ['DELETE', `/digital-twins/${twinId}`, null],
+        ];
+        for (const [method, url, body] of doors) {
+          const r = await http(method, `${apiBase}${url}`, body, stranger.token);
+          check(r.status === 403 && plain(r), `a stranger farmer ${method} ${url.replace(/[0-9a-f-]{36}/g, ':id')} was not refused in words (HTTP ${r.status}: ${msgOf(r).slice(0, 80)})`);
+        }
+        // ...also when naming the other farm's twin from a farm they do own.
+        const own = await http('POST', `${apiBase}/enterprises/${S}/digital-twins`, { name: 'Stranger twin' }, stranger.token);
+        check(own.status === 201 && own.json?.data?.currentState?.headCount === 0, `the stranger could not make a twin of their own empty farm (HTTP ${own.status})`);
+        const borrow = await http('POST', `${apiBase}/enterprises/${S}/simulations`, { twinId, name: 'Borrowed', scenarioType: 'disease_spread', parameters: { animals: 5, vaccinationRate: 0 } }, stranger.token);
+        check(borrow.status >= 400 && borrow.status < 500 && plain(borrow), `running a plan on another farm's twin was not refused in words (HTTP ${borrow.status})`);
+        const strangerDash = await http('GET', `${apiBase}/enterprises/${S}/digital-twins/dashboard`, null, stranger.token);
+        check(strangerDash.json?.data?.farmNow?.headCount === 0 && strangerDash.json?.data?.farmNow?.monthlyIncome === null, 'the stranger\'s overview shows another farm\'s numbers');
+        const stillThere = psqlJson('verifydb', `SELECT name FROM ${SCHEMA}.digital_twins WHERE id = '${twinId}'`);
+        check(stillThere[0]?.name === 'Verify twin 2', 'the stranger changed or removed the farmer\'s twin');
+
+        // 8. Delete a plan, then the twin with its plans.
+        const delSim = await http('DELETE', `${apiBase}/simulations/${sim?.id}`, null, farmer.token);
+        check(delSim.status === 200, `deleting a plan failed (HTTP ${delSim.status})`);
+        const delTwin = await http('DELETE', `${apiBase}/digital-twins/${twinId}`, null, farmer.token);
+        const left = psqlJson('verifydb', `SELECT (SELECT COUNT(*) FROM ${SCHEMA}.digital_twins WHERE id = '${twinId}') AS twins, (SELECT COUNT(*) FROM ${SCHEMA}.simulation_runs WHERE twin_id = '${twinId}') AS plans`)[0];
+        check(delTwin.status === 200 && Number(left?.twins) === 0 && Number(left?.plans) === 0, `deleting the twin left rows behind (HTTP ${delTwin.status}, ${JSON.stringify(left)})`);
+      } catch (e) { problems.push(`PHASE 6dt threw: ${String(e.stack || e.message).slice(0, 600)}`); }
+      if (problems.length) fail(`PHASE 6dt: ${problems.length} Digital Twin check(s) failed.`, problems);
+      else ok('twin made from real records; overview numbers match the records; plans use them and ask for what is missing; farm vet runs, viewer looks; strangers refused in words; every write path ran against the DB');
+    }
+
+    // ── PHASE 6hp: the public home page and Admin > Home page and brand (WP-14, docs/modules/home-page-ledger.md) ──
+    // A visitor with no account reads ONE answer (/public/home): the brand record, which sections may show, live numbers only
+    // when an admin turned them on and only from the admin's minimum (never 0), testimonials only when published WITH consent.
+    // The admin saves the brand once and the letterhead, certificate and invoice settings read the same value (BRAND_MIRRORS).
+    // Farmers, pet owners, vets and anonymous visitors are refused every admin door in words. /health no longer counts users.
+    // Every setting this phase touches is put back exactly as it was (values restored byte for byte, rows it created removed).
+    if (serverHealthy && port) {
+      step('PHASE 6hp Home page: one public answer, brand record mirrored, numbers never 0, testimonials need consent, admin-only doors');
+      const apiBase = `http://127.0.0.1:${port}/api/v1`;
+      const problems = [];
+      const summary = [];
+      const notes = [];
+      const check = (c, m) => { if (!c) problems.push(`[${current}] ${m}`); return !!c; };
+      let current = 'setup';
+      const journey = (name) => { current = name; summary.push(name); };
+      const msgOf = (r) => r.json?.message || r.json?.error?.message || (typeof r.json?.error === 'string' ? r.json.error : '') || '';
+      const codeOf = (r) => r.json?.error?.code || r.json?.code || '';
+      const plain = (r) => { const m = msgOf(r); return m.length >= 25 && !/status code|\b[45]\d\d\b|stack|error:|undefined|null/i.test(m); };
+      const sqlQ = (s) => psqlJson('verifydb', s);
+      const hex = (v) => Buffer.from(String(v), 'utf8').toString('hex');
+      const settingKeys = `key LIKE 'brand.%' OR key LIKE 'home.%' OR key IN ('tax.platformLegalName', 'tax.platformGstin', 'grooming.enabled',
+        'prescription.clinicName', 'cert.clinicName', 'prescription.clinicAddress', 'cert.clinicAddress', 'prescription.clinicEmail', 'cert.clinicEmail',
+        'prescription.clinicPhone', 'cert.clinicPhone', 'prescription.clinicWebsite', 'cert.clinicWebsite', 'prescription.registrationNumber', 'cert.registrationNumber')`;
+      let snapshot = null;
+      const createdIds = [];
+      let adminTok = null;
+      try {
+        // Snapshot as hex so no value (the "·" on the letterhead line) is mangled by a Windows console code page on the way back.
+        snapshot = sqlQ(`SELECT key, encode(convert_to(value, 'UTF8'), 'hex') AS hx FROM ${SCHEMA}.system_settings WHERE ${settingKeys}`);
+        const login = async (email, password) => (await http('POST', `${apiBase}/auth/login`, { email, password })).json?.data?.token;
+        adminTok = await login('admin@vetcare.com', 'Admin@123');
+        const farmerTok = await login('tom.wilson@example.com', 'Demo@123');
+        const ownerTok = await login('emily.davis@example.com', 'Demo@123');
+        const vetTok = await login('dr.james.carter@vetcare.com', 'Demo@123');
+        if (!adminTok || !farmerTok || !ownerTok || !vetTok) throw new Error(`could not sign in the seeded accounts (admin ${!!adminTok}, farmer ${!!farmerTok}, pet owner ${!!ownerTok}, vet ${!!vetTok})`);
+        const optVal = (list, key) => (Array.isArray(list) ? list : []).find(o => o.key === key)?.value;
+        const home = async () => http('GET', `${apiBase}/public/home`);
+
+        // ═══ 1. Migration 164: the table exists and the database itself refuses a published testimonial without consent ═══
+        journey('HP-011 migration 164: home_testimonials exists, the CHECK refuses published without consent');
+        const cols = sqlQ(`SELECT column_name FROM information_schema.columns WHERE table_schema = '${SCHEMA}' AND table_name = 'home_testimonials'`).map(r => r.column_name);
+        for (const c of ['id', 'quote', 'person_name', 'person_role', 'place', 'language', 'consent_confirmed', 'consent_note', 'published', 'sort_order', 'created_by', 'created_at', 'updated_at']) {
+          check(cols.includes(c), `home_testimonials has no column ${c} (columns: ${cols.join(', ') || 'table missing'})`);
+        }
+        const con = sqlQ(`SELECT conname FROM pg_constraint c JOIN pg_class t ON t.oid = c.conrelid JOIN pg_namespace n ON n.oid = t.relnamespace
+                          WHERE n.nspname = '${SCHEMA}' AND t.relname = 'home_testimonials' AND c.contype = 'c'`).map(r => r.conname);
+        check(con.includes('home_testimonials_published_needs_consent'), `the consent CHECK is missing (CHECK constraints: ${con.join(', ') || 'none'})`);
+        let refused = '';
+        try {
+          psql('verifydb', `SET search_path TO ${SCHEMA}, public; INSERT INTO home_testimonials (quote, person_name, consent_confirmed, published) VALUES ('Verify direct insert quote', 'Verify Direct', false, true);`);
+        } catch (e) { refused = String(e.stderr || e.message || ''); }
+        check(/home_testimonials_published_needs_consent/.test(refused), `the database stored a published testimonial with no consent (psql said: ${refused.slice(0, 160) || 'nothing - the row was saved'})`);
+        try {
+          psql('verifydb', `SET search_path TO ${SCHEMA}, public; INSERT INTO home_testimonials (quote, person_name, consent_confirmed, published) VALUES ('Verify direct insert quote', 'Verify Direct OK', true, true);
+                            DELETE FROM home_testimonials WHERE person_name = 'Verify Direct OK';`);
+        } catch (e) { check(false, `a published testimonial WITH consent was refused by the database: ${String(e.stderr || e.message).slice(0, 160)}`); }
+        const leftover = sqlQ(`SELECT COUNT(*)::int AS n FROM ${SCHEMA}.home_testimonials`)[0]?.n;
+        check(leftover === 0, `home_testimonials should start empty (nothing is seeded), holds ${leftover}`);
+
+        // ═══ 2. A visitor with no account: one answer, defaults, nothing counted while numbers are off ═══
+        journey('HP-014/018/019/010/011 GET /public/home signed out: brand record, switches, no numbers, no testimonials, public cache');
+        const h0 = await home();
+        check(h0.status === 200 && h0.json?.success === true, `a signed-out visitor could not read the home (HTTP ${h0.status}: ${msgOf(h0).slice(0, 100)})`);
+        const d0 = h0.json?.data || {};
+        const brandWant = { name: 'waytovet', legalName: 'Treasure Mount', cin: 'U46101TN2025OPC176006', gstin: '33AALCT5038P1ZS', email: 'contacttreasuremount@gmail.com', website: 'https://waytovet.com', city: 'Chennai', state: 'Tamil Nadu' };
+        for (const [k, v] of Object.entries(brandWant)) check(d0.brand?.[k] === v, `brand.${k}: expected "${v}", got ${JSON.stringify(d0.brand?.[k])}`);
+        check(d0.brand?.grievanceEmail === d0.brand?.email, `with no grievance e-mail set the footer should fall back to the contact e-mail (got ${JSON.stringify(d0.brand?.grievanceEmail)})`);
+        check(/public/i.test(h0.headers?.['cache-control'] || ''), `the home answer is not publicly cacheable (Cache-Control: ${h0.headers?.['cache-control'] || 'none'})`);
+        const featKeys = ['grooming', 'practice', 'publicPages', 'payments', 'nutrition', 'farmRecords', 'whatsapp', 'sms', 'methane', 'devices', 'messaging', 'paymentsLive'];
+        for (const k of featKeys) check(typeof d0.features?.[k] === 'boolean', `features.${k} is not a true/false answer (got ${JSON.stringify(d0.features?.[k])})`);
+        check(!d0.stats || Object.keys(d0.stats).length === 0, `numbers were sent while live numbers are off by default: ${JSON.stringify(d0.stats)}`);
+        check(Array.isArray(d0.testimonials) && d0.testimonials.length === 0, `testimonials were sent while they are off by default: ${JSON.stringify(d0.testimonials).slice(0, 120)}`);
+        check(!/userCount|consent_?Note|createdBy|password|token/i.test(JSON.stringify(d0)), 'the public home answer carries an admin-only or private field');
+        // Single source: every section switch on the home is the switch the admin sees on Settings > Features.
+        const fs0 = await http('GET', `${apiBase}/admin/feature-switches`, null, adminTok);
+        const switchOf = { grooming: 'grooming.enabled', practice: 'practice.enabled', publicPages: 'public_pages.enabled', payments: 'payment.enabled', nutrition: 'nutrition.enabled',
+          farmRecords: 'farm.records.enabled', whatsapp: 'whatsapp.enabled', sms: 'sms.enabled', methane: 'sustainability.methane.enabled', devices: 'farm.device.intake.enabled' };
+        for (const [k, key] of Object.entries(switchOf)) {
+          const adminSees = optVal(fs0.json?.data, key);
+          check(d0.features?.[k] === (adminSees === 'true'), `features.${k} is ${d0.features?.[k]} on the home but ${key} is "${adminSees}" on the admin Features screen`);
+        }
+        // HP-033: no promise of SMS/WhatsApp without a provider account, no "pay in the app" while the gateway is in demo mode.
+        check(d0.features?.messaging === false, `the home promises SMS/WhatsApp reminders with no provider account entered (messaging = ${d0.features?.messaging})`);
+        check(d0.features?.paymentsLive === false, `the home promises paying in the app while the gateway is in demo mode (paymentsLive = ${d0.features?.paymentsLive})`);
+
+        // HP-007/014: switching a module off hides its section at once, and the grooming probe the app already has agrees.
+        journey('HP-007/014 a module switched off by the admin is off on the home at once, same answer as /grooming/status');
+        const groomBefore = optVal(fs0.json?.data, 'grooming.enabled');
+        const gOff = await http('PUT', `${apiBase}/admin/feature-switches`, { changes: { 'grooming.enabled': 'false' } }, adminTok);
+        check(gOff.status === 200, `the admin could not switch grooming off (HTTP ${gOff.status}: ${msgOf(gOff).slice(0, 100)})`);
+        const hOff = await home();
+        const gStat = await http('GET', `${apiBase}/grooming/status`);
+        check(hOff.json?.data?.features?.grooming === false, `grooming is still on the home right after the admin switched it off (got ${hOff.json?.data?.features?.grooming})`);
+        check(gStat.json?.data?.enabled === false, `/grooming/status disagrees with the home (enabled = ${gStat.json?.data?.enabled})`);
+        const gBack = await http('PUT', `${apiBase}/admin/feature-switches`, { changes: { 'grooming.enabled': groomBefore || 'true' } }, adminTok);
+        check(gBack.status === 200 && (await home()).json?.data?.features?.grooming === ((groomBefore || 'true') === 'true'), `grooming did not come back on the home after the admin put it back (HTTP ${gBack.status})`);
+
+        // ═══ 3. Admin > Home page and brand: save once, read back, mirrored into letterhead, certificate and invoices ═══
+        journey('HP-030/019 admin saves a brand phone: read back, on the home, on prescription and certificate letterheads');
+        const bv = await http('GET', `${apiBase}/admin/brand-settings`, null, adminTok);
+        check(bv.status === 200 && Array.isArray(bv.json?.data) && bv.json.data.length >= 15, `the admin could not open the brand settings (HTTP ${bv.status}, ${Array.isArray(bv.json?.data) ? bv.json.data.length : 'no'} fields)`);
+        check(optVal(bv.json?.data, 'brand.legalName') === 'Treasure Mount' && optVal(bv.json?.data, 'brand.gstin') === '33AALCT5038P1ZS', 'the admin brand screen does not show the company defaults');
+        const origPhone = optVal(bv.json?.data, 'brand.phone') ?? '';
+        const origLegal = optVal(bv.json?.data, 'brand.legalName');
+        const phone = '+91 44 2345 6789';
+        const savePhone = await http('PUT', `${apiBase}/admin/brand-settings`, { changes: { 'brand.phone': phone } }, adminTok);
+        check(savePhone.status === 200 && optVal(savePhone.json?.data, 'brand.phone') === phone, `saving the brand phone failed or did not come back (HTTP ${savePhone.status}: ${msgOf(savePhone).slice(0, 100)})`);
+        const reread = await http('GET', `${apiBase}/admin/brand-settings`, null, adminTok);
+        check(optVal(reread.json?.data, 'brand.phone') === phone, `the brand phone read back as ${JSON.stringify(optVal(reread.json?.data, 'brand.phone'))}`);
+        check((await home()).json?.data?.brand?.phone === phone, 'the home footer does not show the phone the admin just saved');
+        const pub = await http('GET', `${apiBase}/settings/public`);
+        const pubVal = (k) => (Array.isArray(pub.json?.data) ? pub.json.data : []).find(x => x.key === k)?.value;
+        check(pubVal('prescription.clinicPhone') === phone && pubVal('cert.clinicPhone') === phone,
+          `the letterhead settings do not carry the saved phone (prescription ${JSON.stringify(pubVal('prescription.clinicPhone'))}, certificate ${JSON.stringify(pubVal('cert.clinicPhone'))})`);
+        const audit = sqlQ(`SELECT COUNT(*)::int AS n FROM ${SCHEMA}.audit_logs WHERE action = 'brand_settings_changed' AND created_at > NOW() - INTERVAL '10 minutes'`)[0]?.n;
+        check(audit >= 1, 'saving the brand left no audit log entry');
+
+        journey('HP-030 legal name and CIN/GSTIN reach the invoice settings and the letterhead registration line');
+        const legal = 'Treasure Mount Verify';
+        const saveLegal = await http('PUT', `${apiBase}/admin/brand-settings`, { changes: { 'brand.legalName': legal, 'brand.cin': 'U46101TN2025OPC176006' } }, adminTok);
+        check(saveLegal.status === 200, `saving the legal name failed (HTTP ${saveLegal.status}: ${msgOf(saveLegal).slice(0, 100)})`);
+        const taxRow = sqlQ(`SELECT value FROM ${SCHEMA}.system_settings WHERE key = 'tax.platformLegalName'`)[0]?.value;
+        check(taxRow === legal, `invoices would print "${taxRow}" as the company, the admin saved "${legal}"`);
+        const adminSettings = await http('GET', `${apiBase}/admin/settings`, null, adminTok);
+        const asVal = (k) => (Array.isArray(adminSettings.json?.data) ? adminSettings.json.data : (adminSettings.json?.data?.settings || [])).find(x => x.key === k)?.value;
+        check(asVal('tax.platformLegalName') === legal, `Admin > Settings shows tax.platformLegalName as ${JSON.stringify(asVal('tax.platformLegalName'))}, not the saved "${legal}"`);
+        check((await home()).json?.data?.brand?.legalName === legal, 'the home footer does not show the saved legal name');
+        const pub2 = await http('GET', `${apiBase}/settings/public`);
+        const reg = (Array.isArray(pub2.json?.data) ? pub2.json.data : []).find(x => x.key === 'prescription.registrationNumber')?.value;
+        if (reg === undefined) notes.push('prescription.registrationNumber is not in this database, so the CIN/GSTIN letterhead line could not be checked');
+        else check(/CIN U46101TN2025OPC176006/.test(reg) && /GSTIN 33AALCT5038P1ZS/.test(reg), `the letterhead registration line is "${reg}", not the saved CIN and GSTIN`);
+
+        journey('HP-030 an invalid GSTIN and an unknown field are refused in words, nothing changed');
+        const badGst = await http('PUT', `${apiBase}/admin/brand-settings`, { changes: { 'brand.gstin': 'NOTAGSTIN1', 'brand.phone': '+91 99999 99999' } }, adminTok);
+        check(badGst.status === 400 && codeOf(badGst) === 'ADM_RULE_INVALID' && plain(badGst) && /GSTIN/i.test(msgOf(badGst)),
+          `an invalid GSTIN was not refused in words (HTTP ${badGst.status} ${codeOf(badGst)}: ${msgOf(badGst).slice(0, 140)})`);
+        check(/Nothing was changed/i.test(msgOf(badGst)), `the GSTIN refusal does not say nothing was saved: ${msgOf(badGst).slice(0, 140)}`);
+        const afterBad = await http('GET', `${apiBase}/admin/brand-settings`, null, adminTok);
+        check(optVal(afterBad.json?.data, 'brand.gstin') === '33AALCT5038P1ZS' && optVal(afterBad.json?.data, 'brand.phone') === phone, 'a refused save still changed the GSTIN or the phone');
+        const badMail = await http('PUT', `${apiBase}/admin/brand-settings`, { changes: { 'brand.email': 'not-an-email' } }, adminTok);
+        check(badMail.status === 400 && plain(badMail), `an invalid e-mail was not refused in words (HTTP ${badMail.status}: ${msgOf(badMail).slice(0, 100)})`);
+        const badTag = await http('PUT', `${apiBase}/admin/brand-settings`, { changes: { 'brand.name': '<script>x</script>' } }, adminTok);
+        check(badTag.status === 400 && plain(badTag), `a brand name with markup was not refused in words (HTTP ${badTag.status})`);
+        const unknown = await http('PUT', `${apiBase}/admin/brand-settings`, { changes: { 'tax.platformGstin': '33AALCT5038P1ZS' } }, adminTok);
+        check(unknown.status === 400 && plain(unknown), `a key outside the brand record was accepted through the brand screen (HTTP ${unknown.status})`);
+        const emptyBody = await http('PUT', `${apiBase}/admin/brand-settings`, {}, adminTok);
+        check(emptyBody.status === 400 && msgOf(emptyBody).length > 0 && !/status code|\b[45]\d\d\b|stack|error:/i.test(msgOf(emptyBody)), `a save with no changes was not refused in words (HTTP ${emptyBody.status}: ${msgOf(emptyBody).slice(0, 100)})`);
+
+        // Put the brand back through the same screen (the mirrors follow), before the exact restore at the end.
+        const brandBack = await http('PUT', `${apiBase}/admin/brand-settings`, { changes: { 'brand.phone': origPhone, 'brand.legalName': origLegal || 'Treasure Mount' } }, adminTok);
+        check(brandBack.status === 200, `putting the brand back failed (HTTP ${brandBack.status}: ${msgOf(brandBack).slice(0, 100)})`);
+        const homeBack = await home();
+        check(homeBack.json?.data?.brand?.legalName === (origLegal || 'Treasure Mount') && (homeBack.json?.data?.brand?.phone || '') === origPhone, 'the home did not follow the brand being put back');
+
+        // ═══ 4. Live numbers: counted, shown only from the admin's minimum, never 0 ═══
+        journey('HP-010/031 live numbers: off by default; on with minimum 1 shows only counted numbers >= 1, never 0; minimum hides; off hides all');
+        const ho = await http('GET', `${apiBase}/admin/home-options`, null, adminTok);
+        check(ho.status === 200 && optVal(ho.json?.data, 'home.stats.enabled') === 'false' && optVal(ho.json?.data, 'home.testimonials.enabled') === 'false',
+          `live numbers and testimonials should both start off (HTTP ${ho.status}: stats ${optVal(ho.json?.data, 'home.stats.enabled')}, testimonials ${optVal(ho.json?.data, 'home.testimonials.enabled')})`);
+        const homeOrig = Object.fromEntries((Array.isArray(ho.json?.data) ? ho.json.data : []).map(o => [o.key, o.value]));
+        const lc = await http('GET', `${apiBase}/admin/home-live-counts`, null, adminTok);
+        const live = lc.json?.data || {};
+        check(lc.status === 200 && ['listings', 'sellers', 'vets', 'cities', 'farms'].every(k => Number.isInteger(live[k]) && live[k] >= 0), `the admin's live counts are not five whole numbers (HTTP ${lc.status}: ${JSON.stringify(live)})`);
+        const mk = await http('GET', `${apiBase}/public/marketplace/stats`);
+        const mkListings = Number(mk.json?.data?.active_listings ?? mk.json?.data?.activeListings);
+        check(mkListings === live.listings, `the home counts ${live.listings} listings, Buy & Sell's own stats say ${mkListings} (one number, two answers)`);
+        const zeroMin = await http('PUT', `${apiBase}/admin/home-options`, { changes: { 'home.stats.minListings': '0' } }, adminTok);
+        check(zeroMin.status === 400 && plain(zeroMin), `a minimum of 0 (which would show 0) was not refused in words (HTTP ${zeroMin.status}: ${msgOf(zeroMin).slice(0, 100)})`);
+        const typed = await http('PUT', `${apiBase}/admin/home-options`, { changes: { 'home.stats.listings': '50000' } }, adminTok);
+        check(typed.status === 400 && plain(typed), `the admin could type a number in for the home (HTTP ${typed.status})`);
+        const allMin1 = { 'home.stats.enabled': 'true', 'home.stats.minListings': '1', 'home.stats.minSellers': '1', 'home.stats.minVets': '1', 'home.stats.minCities': '1', 'home.stats.minFarms': '1' };
+        const on = await http('PUT', `${apiBase}/admin/home-options`, { changes: allMin1 }, adminTok);
+        check(on.status === 200 && optVal(on.json?.data, 'home.stats.enabled') === 'true', `the admin could not turn live numbers on (HTTP ${on.status}: ${msgOf(on).slice(0, 100)})`);
+        const h1 = await home();
+        const st = h1.json?.data?.stats || {};
+        for (const [k, n] of Object.entries(st)) {
+          check(Number.isInteger(n) && n >= 1, `the home sent ${k} = ${JSON.stringify(n)} (never 0 or less)`);
+          check(n === live[k], `the home shows ${k} = ${n}, the admin's count is ${live[k]}`);
+        }
+        for (const [k, n] of Object.entries(live)) if (n >= 1) check(st[k] === n, `${k} = ${n} is above the minimum 1 but is not on the home`);
+        for (const [k, n] of Object.entries(live)) if (n === 0) check(!(k in st), `${k} is 0 and was still sent to the home`);
+        if (Object.keys(st).length === 0) notes.push(`every live count is 0 in this database (${JSON.stringify(live)}), so "shown from the minimum" was not seen with a real number`);
+        else summary.push(`   (live numbers shown: ${JSON.stringify(st)})`);
+        const firstShown = Object.entries(live).find(([, n]) => n >= 1);
+        if (firstShown) {
+          const [k, n] = firstShown;
+          const minKey = { listings: 'home.stats.minListings', sellers: 'home.stats.minSellers', vets: 'home.stats.minVets', cities: 'home.stats.minCities', farms: 'home.stats.minFarms' }[k];
+          const raise = await http('PUT', `${apiBase}/admin/home-options`, { changes: { [minKey]: String(n + 1) } }, adminTok);
+          const h2 = await home();
+          check(raise.status === 200 && !(k in (h2.json?.data?.stats || {})), `${k} = ${n} is under the new minimum ${n + 1} but still shows (HTTP ${raise.status}, stats ${JSON.stringify(h2.json?.data?.stats)})`);
+        }
+        const off = await http('PUT', `${apiBase}/admin/home-options`, { changes: { 'home.stats.enabled': 'false' } }, adminTok);
+        const h3 = await home();
+        check(off.status === 200 && Object.keys(h3.json?.data?.stats || {}).length === 0, `numbers still show after the admin turned them off (${JSON.stringify(h3.json?.data?.stats)})`);
+        const homeAudit = sqlQ(`SELECT COUNT(*)::int AS n FROM ${SCHEMA}.audit_logs WHERE action = 'home_options_changed' AND created_at > NOW() - INTERVAL '10 minutes'`)[0]?.n;
+        check(homeAudit >= 1, 'changing the home options left no audit log entry');
+
+        // ═══ 5. Testimonials: consent first, published only with it, shown only while the switch is on ═══
+        journey('HP-011/031 testimonials: no consent cannot publish (refused in words), with consent shows on the home, change, remove, unknown is plain not-found');
+        const t1 = await http('POST', `${apiBase}/admin/home-testimonials`, { quote: 'Booking a vet for our calf took two minutes.', personName: 'Verify Farmer One', personRole: 'Dairy farmer', place: 'Erode', language: 'en' }, adminTok);
+        const t1Id = t1.json?.data?.id;
+        if (t1Id) createdIds.push(t1Id);
+        check(t1.status === 201 && t1Id && t1.json?.data?.published === false && t1.json?.data?.consentConfirmed === false, `an unpublished testimonial without consent could not be saved as a draft (HTTP ${t1.status}: ${msgOf(t1).slice(0, 100)})`);
+        const pubNoConsent = await http('POST', `${apiBase}/admin/home-testimonials`, { quote: 'This should never reach the home page.', personName: 'Verify No Consent', published: true }, adminTok);
+        if (pubNoConsent.json?.data?.id) createdIds.push(pubNoConsent.json.data.id);
+        check(pubNoConsent.status === 400 && codeOf(pubNoConsent) === 'ADM_RULE_INVALID' && plain(pubNoConsent) && /agreed|consent|tick/i.test(msgOf(pubNoConsent)),
+          `publishing a new testimonial without consent was not refused in words (HTTP ${pubNoConsent.status} ${codeOf(pubNoConsent)}: ${msgOf(pubNoConsent).slice(0, 140)})`);
+        const pubLater = t1Id ? await http('PUT', `${apiBase}/admin/home-testimonials/${t1Id}`, { published: true }, adminTok) : { status: 0, json: null };
+        check(pubLater.status === 400 && codeOf(pubLater) === 'ADM_RULE_INVALID' && plain(pubLater), `publishing the draft without consent was not refused in words (HTTP ${pubLater.status} ${codeOf(pubLater)}: ${msgOf(pubLater).slice(0, 140)})`);
+        if (t1Id) check(sqlQ(`SELECT published FROM ${SCHEMA}.home_testimonials WHERE id = '${t1Id}'`)[0]?.published === false, 'the refused publish still published the draft');
+        const shortQ = await http('POST', `${apiBase}/admin/home-testimonials`, { quote: 'Too short', personName: 'V' }, adminTok);
+        check(shortQ.status === 400 && plain(shortQ), `a too-short quote and name were not refused in words (HTTP ${shortQ.status}: ${msgOf(shortQ).slice(0, 120)})`);
+        const tOn = await http('PUT', `${apiBase}/admin/home-options`, { changes: { 'home.testimonials.enabled': 'true' } }, adminTok);
+        check(tOn.status === 200, `the admin could not turn testimonials on (HTTP ${tOn.status})`);
+        check(((await home()).json?.data?.testimonials || []).length === 0, 'an unpublished draft reached the home page');
+        const t2 = await http('POST', `${apiBase}/admin/home-testimonials`, { quote: 'Our dog\'s vaccination reminders arrive on time.', personName: 'Verify Owner Two', personRole: 'Pet owner', place: 'Chennai', language: 'en',
+          consentConfirmed: true, consentNote: 'Signed form kept in the office file VERIFY-HP', published: true, sortOrder: 1 }, adminTok);
+        const t2Id = t2.json?.data?.id;
+        if (t2Id) createdIds.push(t2Id);
+        check(t2.status === 201 && t2Id && t2.json?.data?.published === true, `a testimonial with consent could not be published (HTTP ${t2.status}: ${msgOf(t2).slice(0, 100)})`);
+        const h4 = await home();
+        const shown = h4.json?.data?.testimonials || [];
+        check(shown.length === 1 && shown[0].id === t2Id && shown[0].personName === 'Verify Owner Two' && shown[0].personRole === 'Pet owner' && shown[0].place === 'Chennai',
+          `the home should show exactly the consented testimonial (got ${JSON.stringify(shown).slice(0, 200)})`);
+        check(!JSON.stringify(shown).includes('VERIFY-HP') && !('consentNote' in (shown[0] || {})) && !('consentConfirmed' in (shown[0] || {})), 'the home shows where the consent proof is kept (admin-only)');
+        const edited = t2Id ? await http('PUT', `${apiBase}/admin/home-testimonials/${t2Id}`, { quote: 'Our dog\'s vaccination reminders always arrive on time.' }, adminTok) : { status: 0 };
+        check(edited.status === 200 && edited.json?.data?.quote === 'Our dog\'s vaccination reminders always arrive on time.' && edited.json?.data?.published === true, `changing the quote failed (HTTP ${edited.status}: ${msgOf(edited).slice(0, 100)})`);
+        check(((await home()).json?.data?.testimonials || [])[0]?.quote === 'Our dog\'s vaccination reminders always arrive on time.', 'the home did not follow the changed quote');
+        const unconsent = t2Id ? await http('PUT', `${apiBase}/admin/home-testimonials/${t2Id}`, { consentConfirmed: false }, adminTok) : { status: 0 };
+        check(unconsent.status === 400 && plain(unconsent), `taking consent away from a published testimonial was not refused in words (HTTP ${unconsent.status}: ${msgOf(unconsent).slice(0, 100)})`);
+        const list = await http('GET', `${apiBase}/admin/home-testimonials`, null, adminTok);
+        const listed = Array.isArray(list.json?.data) ? list.json.data : [];
+        check(list.status === 200 && listed.length === 2 && listed.some(x => x.id === t2Id && x.consentNote === 'Signed form kept in the office file VERIFY-HP'), `the admin list should hold both testimonials with the consent note (HTTP ${list.status}, ${listed.length})`);
+        const tOff = await http('PUT', `${apiBase}/admin/home-options`, { changes: { 'home.testimonials.enabled': 'false' } }, adminTok);
+        check(tOff.status === 200 && ((await home()).json?.data?.testimonials || []).length === 0, 'a published testimonial still shows after the admin turned testimonials off');
+        const tAudit = sqlQ(`SELECT action FROM ${SCHEMA}.audit_logs WHERE resource = 'home_testimonials' AND created_at > NOW() - INTERVAL '10 minutes'`).map(r => r.action);
+        for (const a of ['home_testimonial_created', 'home_testimonial_changed']) check(tAudit.includes(a), `no audit log entry ${a}`);
+
+        // ═══ 6. Farmers, pet owners, vets and anonymous visitors are refused every admin door in words, and nothing changes ═══
+        journey('HP-030/031 farmer, pet owner, vet and a signed-out visitor are refused every admin home/brand door in words');
+        const someId = t2Id || '00000000-0000-4000-8000-000000000000';
+        const doors = [
+          ['GET', '/admin/brand-settings', null], ['PUT', '/admin/brand-settings', { changes: { 'brand.phone': '+91 11111 11111' } }],
+          ['GET', '/admin/home-options', null], ['PUT', '/admin/home-options', { changes: { 'home.stats.enabled': 'true' } }],
+          ['GET', '/admin/home-live-counts', null],
+          ['GET', '/admin/home-testimonials', null], ['POST', '/admin/home-testimonials', { quote: 'Planted words by someone else entirely.', personName: 'Planted Person', consentConfirmed: true, published: true }],
+          ['PUT', `/admin/home-testimonials/${someId}`, { quote: 'Changed by someone who is not an admin.' }], ['DELETE', `/admin/home-testimonials/${someId}`, null],
+        ];
+        for (const [who, tok] of [['farmer', farmerTok], ['pet owner', ownerTok], ['vet', vetTok], ['signed-out visitor', null]]) {
+          for (const [method, url, body] of doors) {
+            const r = await http(method, `${apiBase}${url}`, body, tok);
+            // signed out: 401 from the sign-in check, or 403 from the page-freshness (CSRF) check that runs first on a change
+            const want = tok ? r.status === 403 : (r.status === 401 || r.status === 403);
+            check(want && plain(r), `a ${who} ${method} ${url.replace(/[0-9a-f-]{36}/g, ':id')} was not refused in words (HTTP ${r.status}: ${msgOf(r).slice(0, 90)})`);
+            if (!tok && (url === '/admin/brand-settings')) notes.push(`signed-out refusal on admin doors reads: "${msgOf(r)}"`);
+          }
+        }
+        const stillT2 = t2Id ? sqlQ(`SELECT quote FROM ${SCHEMA}.home_testimonials WHERE id = '${t2Id}'`)[0]?.quote : null;
+        check(!t2Id || stillT2 === 'Our dog\'s vaccination reminders always arrive on time.', `a non-admin changed or removed the testimonial (now ${JSON.stringify(stillT2)})`);
+        check(sqlQ(`SELECT COUNT(*)::int AS n FROM ${SCHEMA}.home_testimonials WHERE person_name = 'Planted Person'`)[0]?.n === 0, 'a non-admin planted a testimonial');
+        const afterDoors = await http('GET', `${apiBase}/admin/home-options`, null, adminTok);
+        check(optVal(afterDoors.json?.data, 'home.stats.enabled') === 'false', 'a non-admin turned the live numbers on');
+        check((optVal((await http('GET', `${apiBase}/admin/brand-settings`, null, adminTok)).json?.data, 'brand.phone') || '') === origPhone, 'a non-admin changed the brand phone');
+
+        // Remove what this phase made; a second removal and an unknown id answer a plain not-found.
+        journey('HP-031 remove testimonials; removing again or an unknown id says so in words');
+        for (const id of [...createdIds]) {
+          const del = await http('DELETE', `${apiBase}/admin/home-testimonials/${id}`, null, adminTok);
+          check(del.status === 200 && del.json?.data?.removed === true, `removing a testimonial failed (HTTP ${del.status}: ${msgOf(del).slice(0, 100)})`);
+        }
+        if (t2Id) {
+          const again = await http('DELETE', `${apiBase}/admin/home-testimonials/${t2Id}`, null, adminTok);
+          check(again.status === 404 && codeOf(again) === 'ADM_ITEM_NOT_FOUND' && plain(again), `removing it again was not a plain not-found (HTTP ${again.status} ${codeOf(again)}: ${msgOf(again).slice(0, 100)})`);
+          const editGone = await http('PUT', `${apiBase}/admin/home-testimonials/${t2Id}`, { quote: 'Editing a testimonial that is gone.' }, adminTok);
+          check(editGone.status === 404 && codeOf(editGone) === 'ADM_ITEM_NOT_FOUND' && plain(editGone), `changing a removed testimonial was not a plain not-found (HTTP ${editGone.status}: ${msgOf(editGone).slice(0, 100)})`);
+        }
+        const junk = await http('DELETE', `${apiBase}/admin/home-testimonials/not-a-real-id`, null, adminTok);
+        check(junk.status === 404 && plain(junk), `a malformed id was not a plain not-found (HTTP ${junk.status}: ${msgOf(junk).slice(0, 100)})`);
+        const remaining = sqlQ(`SELECT COUNT(*)::int AS n FROM ${SCHEMA}.home_testimonials`)[0]?.n;
+        check(remaining === 0, `testimonials left behind: ${remaining}`);
+        const rAudit = sqlQ(`SELECT COUNT(*)::int AS n FROM ${SCHEMA}.audit_logs WHERE action = 'home_testimonial_removed' AND created_at > NOW() - INTERVAL '10 minutes'`)[0]?.n;
+        check(rAudit >= 1, 'removing a testimonial left no audit log entry');
+        createdIds.length = 0;
+
+        // Put the home options back through the admin screen (exact rows restored below).
+        const restoreHome = Object.fromEntries(Object.entries(homeOrig).filter(([k]) => k.startsWith('home.')));
+        if (Object.keys(restoreHome).length) {
+          const back = await http('PUT', `${apiBase}/admin/home-options`, { changes: restoreHome }, adminTok);
+          check(back.status === 200, `putting the home options back failed (HTTP ${back.status}: ${msgOf(back).slice(0, 100)})`);
+        }
+
+        // ═══ 7. /health no longer counts accounts (HP-029) ═══
+        journey('HP-029 GET /health carries no user count');
+        const hl = await http('GET', `${apiBase}/health`);
+        check(hl.status === 200 && hl.json?.checks && !('userCount' in hl.json.checks), `/health still reports a user count (HTTP ${hl.status}, checks ${JSON.stringify(hl.json?.checks || {}).slice(0, 160)})`);
+        check(!/userCount|users?_?count/i.test(JSON.stringify(hl.json || {})), '/health still carries an account count somewhere in its answer');
+      } catch (e) { problems.push(`[${current}] PHASE 6hp threw: ${String(e.stack || e.message).slice(0, 600)}`); }
+      // Exact restore: every touched setting goes back to its stored bytes; rows this phase created go away.
+      try {
+        if (adminTok) for (const id of createdIds) await http('DELETE', `${apiBase}/admin/home-testimonials/${id}`, null, adminTok);
+        if (snapshot) {
+          const keep = snapshot.map(r => `'${r.key.replace(/'/g, "''")}'`).join(', ') || "''";
+          const sets = snapshot.map(r => `UPDATE system_settings SET value = convert_from(decode('${r.hx}', 'hex'), 'UTF8') WHERE key = '${r.key.replace(/'/g, "''")}';`).join('\n');
+          psql('verifydb', `SET search_path TO ${SCHEMA}, public; DELETE FROM system_settings WHERE (${settingKeys}) AND key NOT IN (${keep});\n${sets}`);
+          const now = sqlQ(`SELECT key, encode(convert_to(value, 'UTF8'), 'hex') AS hx FROM ${SCHEMA}.system_settings WHERE ${settingKeys}`);
+          const was = new Map(snapshot.map(r => [r.key, r.hx]));
+          const diff = now.filter(r => was.get(r.key) !== r.hx).map(r => r.key).concat(snapshot.filter(r => !now.some(n => n.key === r.key)).map(r => r.key));
+          if (diff.length) problems.push(`[restore] settings not put back exactly: ${diff.join(', ')}`);
+        }
+      } catch (e) { problems.push(`[restore] PHASE 6hp could not put the settings back: ${String(e.stderr || e.message).slice(0, 300)}`); }
+      if (notes.length) log(`   PHASE 6hp notes:\n     - ${notes.join('\n     - ')}`);
+      if (problems.length) fail(`PHASE 6hp: ${problems.length} home page check(s) failed.`, problems);
+      else ok('home answer for visitors, brand record mirrored, numbers never 0, testimonials need consent, admin doors refused in words, /health has no user count');
+      log(`\n   PHASE 6hp journeys:\n     ${summary.join('\n     ')}`);
+    }
+
     // ── PHASE 7: the browser ──
     let sweepAccounts = [];
     let sweepPrepIssue = '';

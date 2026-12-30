@@ -2,7 +2,6 @@ import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import config from '../config';
 import database from '../utils/database';
-import { UnauthorizedError } from '../utils/errors';
 import logger from '../utils/logger';
 import { formRefusal } from '../utils/formRefusal';
 import AccessSessionService, { Actor } from '../services/AccessSessionService';
@@ -17,11 +16,17 @@ export interface AuthRequest extends Request {
   actor?: Actor;
 }
 
+/** No token, or one that is expired or not ours: one plain sentence saying what to do (CLAUDE.md: users never see error codes). */
+const signedOut = (res: Response) => {
+  const message = 'You are not signed in, or your sign-in has ended, so this was not done. Sign in and try again.';
+  return res.status(401).json({ success: false, message, error: { message, code: 'AU_SIGNED_OUT' } });
+};
+
 export const authMiddleware = async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const authHeader = req.headers.authorization;
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      throw new UnauthorizedError('No authentication token provided');
+      return signedOut(res);
     }
 
     const token = authHeader.substring(7);
@@ -110,10 +115,15 @@ export const authMiddleware = async (req: AuthRequest, res: Response, next: Next
     next();
   } catch (error) {
     if (error instanceof jwt.JsonWebTokenError) {
+      // Expired, tampered or from another server: to the person this is simply "you are not signed in any more".
       logger.warn('Invalid token', { error: error.message });
-      return res.status(401).json({ error: 'Invalid token' });
+      return signedOut(res);
     }
-    next(new UnauthorizedError('Authentication failed'));
+    // Anything else (the database did not answer, a session lookup failed) is not the person's sign-in being wrong:
+    // never tell them to sign in again for our fault, and never show the technical text.
+    logger.error('Sign-in check failed', { error: (error as any)?.message });
+    const message = 'We could not check your sign-in just now, so nothing was done. Please try again in a moment.';
+    return res.status(503).json({ success: false, message, error: { message, code: 'AU_CHECK_FAILED' } });
   }
 };
 

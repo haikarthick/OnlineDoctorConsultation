@@ -49,6 +49,7 @@ export const PERMISSION_CATEGORIES = {
       'admin_master_data',
       'admin_nutrition',
       'admin_farm_advice',
+      'admin_home_page',
       'admin_certificates',
       'dispute_management',
       'hospital_network_subscription',
@@ -201,6 +202,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, string[]> = {
     'enterprise_campaigns', 'herd_medical', 'enterprise_groups', 'genomic_lineage',
     // Opens the screen only: a vet sees the batches of farms whose team they are on, and the farm role decides what they may do.
     'supply_chain',
+    // Opens the screen only: a vet sees the digital twin of farms whose team they are on (FarmAccessService decides per farm).
+    'digital_twin',
     // Advanced (vet needs analytics for clinical oversight)
     'health_analytics', 'alert_manage',
     // Innovation (vet-relevant modules)
@@ -373,6 +376,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, string[]> = {
     'admin_master_data', 'admin_nutrition', 'nutrition',
     // Farm data: fodder calendar, outbreak advice, price and device rules (migration 090)
     'admin_farm_advice',
+    // Public home page, company and brand (home-page-ledger)
+    'admin_home_page',
     // Certificates admin
     'admin_certificates',
     // Hospital Network (full access)
@@ -524,6 +529,7 @@ export const PERMISSION_LABELS: Record<string, string> = {
   nutrition: 'Animal Nutrition',
   admin_nutrition: 'Nutrition Master Data',
   admin_farm_advice: 'Farm Advice & Rules',
+  admin_home_page: 'Home Page & Brand',
   // Dispute Management
   dispute_management: 'Dispute Management',
   // Grooming & Spa

@@ -183,7 +183,7 @@ class Tier4Controller {
   async getSimulation(req: Request, res: Response) {
     try {
       const data = await digitalTwinService.getSimulation(req.params.id);
-      if (!data) return res.status(404).json({ error: { message: 'Simulation not found' } });
+      if (!data) return res.status(404).json({ success: false, message: 'That plan is no longer on this farm. Reload the page to see the current list.', error: { message: 'That plan is no longer on this farm. Reload the page to see the current list.', code: 'DT_PLAN_NOT_FOUND' } });
       res.json({ data });
     } catch (err: any) { sendCaughtError(res, err); }
   }

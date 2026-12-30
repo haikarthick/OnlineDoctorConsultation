@@ -1,0 +1,13 @@
+/* Admin > Home page and brand. Every selector starts hpa- because CSS here is global. */
+.hpa-page .prc-card { max-width: 960px; }
+.hpa-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.hpa-head .btn { min-height: 44px; }
+.hpa-count { font-weight: 600; color: #1f2937; }
+.hpa-form { display: flex; flex-direction: column; gap: 4px; padding: 12px 0; border-top: 1px solid #e5e7eb; }
+.hpa-form h3 { margin: 0 0 4px; font-size: 1rem; }
+.hpa-list { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.hpa-item { border: 1px solid #e5e7eb; border-radius: 12px; padding: 12px; overflow-wrap: anywhere; }
+.hpa-item blockquote { margin: 0 0 6px; color: #111827; }
+.hpa-meta { color: #4b5563; font-size: 0.875rem; }
+.hpa-state { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.hpa-state .btn { min-height: 44px; }

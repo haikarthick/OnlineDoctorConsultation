@@ -30,6 +30,7 @@ import { farmRecordsApi } from './api/modules/farmRecords'
 import { smsSettingsApi } from './api/modules/smsSettings'
 import { clinicPlansApi } from './api/modules/clinicPlans'
 import { adminOptionsApi } from './api/modules/adminOptions'
+import { homePageApi } from './api/modules/homePage'
 import { clinicStockApi } from './api/modules/clinicStock'
 import { publicPagesApi } from './api/modules/publicPages'
 import { familyNumbersApi } from './api/modules/familyNumbers'
@@ -65,6 +66,7 @@ export const apiService = {
   ...smsSettingsApi,
   ...clinicPlansApi,
   ...adminOptionsApi,
+  ...homePageApi,
   ...clinicStockApi,
   ...farmInvitationsApi,
   ...groupSharingApi,

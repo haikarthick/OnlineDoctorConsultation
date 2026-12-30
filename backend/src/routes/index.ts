@@ -32,6 +32,7 @@ import familyNumbersRoutes from './family-numbers.routes';
 import practiceLifecycleRoutes from './practice-lifecycle.routes';
 import privacyErasureRoutes from './privacy-erasure.routes';
 import adminOptionsRoutes from './admin-options.routes';
+import homePageRoutes from './home-page.routes';
 
 const router = Router();
 
@@ -68,5 +69,6 @@ router.use(familyNumbersRoutes);
 router.use(practiceLifecycleRoutes);
 router.use(privacyErasureRoutes);
 router.use(adminOptionsRoutes);
+router.use(homePageRoutes);
 
 export default router;

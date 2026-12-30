@@ -112,7 +112,7 @@ No automated check can prove "defect free"; this list is what a full read of the
 | I1 | Maintenance screen always English | Fixed |
 | I2-I40 | ~517 hard-coded English strings on non-admin screens in ~80 files (list: reviewer scan) | Fixed 2026-12-29: every non-admin screen outside the network zone now reads from the six locale files (certificate writer, maps, disease forecast, hospital visits, vet search/cards/profile, certificates, booking steps, reports, referral/triage/check-in/admit dialogs, sustainability, genomics, timeline, chat, IoT, wallet, wellness, sign-in fallback). Left by rule: admin-only screens (English, owner decision 2026-12-10), brand name, example IDs. Waiting for the owner: strings inside the network-hospital, clinic-management and pharmacy screens (protected zone). |
 | I19 | Cancel reason presets English in kn and ml | Fixed |
-| I-TEST | Public home page shows invented testimonials with Western names | Owner: deferred 2026-12-29, the home page is redesigned after the other items |
+| I-TEST | Public home page shows invented testimonials with Western names | Fixed 2026-12-29 in the home redesign (home-page-ledger HP-010/011): invented testimonials and numbers removed; real ones only from Admin > Home page and brand with the person's consent, off by default (owner decision 2026-12-29) |
 | V1-V7 | Login/register contrast, form below the fold on phones, role picker cramped, card slide-in, focus ring removed | Fixed |
 | V8-V10 | Unscoped `.section-title`, `.stat-label`, `.empty-text` restyle other pages | Fixed (the pharmacy page's own `.stat-label` scoped 2026-12-29) |
 | V11-V17 | Tables clipped on phones, 100vh under the tab bar, chat button covered, modals not scrollable | Fixed |

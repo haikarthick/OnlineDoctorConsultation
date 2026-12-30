@@ -167,6 +167,18 @@ test.describe('Authentication - Public Routes', () => {
     await expect(page).toHaveURL(/^\/$|\/$/  )
   })
 
+  test('home page: one heading, real links, no invented numbers, works at phone width', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('/')
+    await page.waitForLoadState('networkidle')
+    await expect(page.locator('h1')).toHaveCount(1)
+    await expect(page.locator('a[href="/register?role=farmer"]').first()).toBeVisible()
+    await expect(page.locator('a[href="/verify"]').first()).toBeAttached()
+    const body = await page.textContent('body')
+    expect(body).not.toMatch(/50K\+|2M\+|3,000\+|4\.9★|HIPAA/)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
+  })
+
   test('public marketplace browse loads without login', async ({ page }) => {
     await page.goto('/browse-marketplace')
     await page.waitForLoadState('domcontentloaded')

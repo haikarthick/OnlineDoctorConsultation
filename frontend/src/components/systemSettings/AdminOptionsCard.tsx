@@ -3,9 +3,11 @@ import { userMessage } from '../../utils/userMessage'
 import './practiceRules.css'
 
 export interface AdminOptionRow {
-  key: string; kind: 'bool' | 'percent' | 'number' | 'money' | 'prefix' | 'code' | 'choice'; group: string; label: string; help: string
+  key: string; kind: 'bool' | 'percent' | 'number' | 'money' | 'prefix' | 'code' | 'choice' | 'text'; group: string; label: string; help: string
   default: string; value: string; min?: number; max?: number; options?: Array<{ value: string; label: string }>
   managedAt?: { path: string; name: string }; parent?: string; notBuilt?: boolean; unreadable?: boolean
+  /** kind 'text': what to type, e.g. "an e-mail address". */
+  format?: string
 }
 
 interface Props {
@@ -17,6 +19,8 @@ interface Props {
   load: () => Promise<{ data: AdminOptionRow[] }>
   save: (changes: Record<string, string>) => Promise<{ data: AdminOptionRow[] }>
   onNavigate?: (path: string) => void
+  /** Shown under an option's help, e.g. the live count beside its minimum. */
+  extra?: (key: string) => React.ReactNode
 }
 
 /**
@@ -24,7 +28,7 @@ interface Props {
  * English-only (admin screen). The server checks every value; this card shows them, sends the changed ones, and
  * says in words what was saved or why not. Styles reuse the clinic-rules card (prc-, global CSS).
  */
-const AdminOptionsCard: React.FC<Props> = ({ show, sectionId, title, intro, savedNote, load, save, onNavigate }) => {
+const AdminOptionsCard: React.FC<Props> = ({ show, sectionId, title, intro, savedNote, load, save, onNavigate, extra }) => {
   const [rows, setRows] = useState<AdminOptionRow[] | null>(null)
   const [draft, setDraft] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
@@ -76,6 +80,11 @@ const AdminOptionsCard: React.FC<Props> = ({ show, sectionId, title, intro, save
         </select>
       )
     }
+    if (r.kind === 'text') {
+      const type = /e-mail/.test(r.format || '') ? 'email' : /https/.test(r.format || '') ? 'url' : /phone/.test(r.format || '') ? 'tel' : 'text'
+      return <input id={id} aria-labelledby={`${id}-label`} className="form-input prc-input prc-input-wide" type={type}
+        maxLength={r.max} value={value(r)} placeholder={r.format ? `Type ${r.format}` : undefined} onChange={e => set(r.key, e.target.value)} />
+    }
     const text = r.kind === 'prefix' || r.kind === 'code'
     const decimals = r.kind === 'percent' || r.kind === 'money'
     return <input id={id} aria-labelledby={`${id}-label`} className="form-input prc-input" type={text ? 'text' : 'number'}
@@ -85,7 +94,7 @@ const AdminOptionsCard: React.FC<Props> = ({ show, sectionId, title, intro, save
       value={value(r)} onChange={e => set(r.key, r.kind === 'prefix' ? e.target.value.toUpperCase() : e.target.value)} />
   }
   const shownDefault = (r: AdminOptionRow) =>
-    r.kind === 'bool' ? (r.default === 'true' ? 'on' : 'off') : r.kind === 'choice' ? (r.options?.find(o => o.value === r.default)?.label ?? r.default) : r.default
+    r.kind === 'text' ? (r.default || 'empty') : r.kind === 'bool' ? (r.default === 'true' ? 'on' : 'off') : r.kind === 'choice' ? (r.options?.find(o => o.value === r.default)?.label ?? r.default) : r.default
 
   const groups = rows ? Array.from(new Set(rows.map(r => r.group))) : []
   return (
@@ -105,6 +114,7 @@ const AdminOptionsCard: React.FC<Props> = ({ show, sectionId, title, intro, save
                   <div className="prc-text">
                     <span id={`${idOf(r)}-label`} className="prc-label">{r.label}</span>
                     <span className="prc-help">{r.help}{r.notBuilt || r.managedAt ? '' : ` Default: ${shownDefault(r)}.`}</span>
+                    {extra?.(r.key)}
                     {parentOff && <span className="prc-help" role="note">Does nothing while {labelOf(r.parent!)} is off.</span>}
                     {r.unreadable && <span className="cd-note is-error" role="note">The saved value could not be read, so the default is in use. Choose a value and save.</span>}
                   </div>

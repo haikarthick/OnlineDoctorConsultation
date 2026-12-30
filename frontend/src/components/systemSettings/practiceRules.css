@@ -11,3 +11,4 @@
 .prc-input { width: 160px; min-height: 44px; }
 .prc-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding-top: 12px; }
 .prc-foot button { min-height: 44px; }
+.prc-input.prc-input-wide { width: min(360px, 100%); }

@@ -1137,6 +1137,13 @@
     "NOTIF_PH_STOCK_TITLE": "Stock alert: {{pharmacy}}",
     "NOTIF_PH_STOCK_BODY": "At {{pharmacy}}, {{low}} medicines are at or below their minimum stock and {{expiring}} batches go out of date within 30 days. Open the pharmacy's Inventory to see which.",
     "NOTIF_DIGEST_TITLE": "Weekly summary: {{network}}",
-    "NOTIF_DIGEST_BODY": "Last 7 days at {{network}}: {{patients}} new patients enrolled, {{referrals}} referrals, {{staff}} new staff members. {{invites}} staff invitations are still waiting."
+    "NOTIF_DIGEST_BODY": "Last 7 days at {{network}}: {{patients}} new patients enrolled, {{referrals}} referrals, {{staff}} new staff members. {{invites}} staff invitations are still waiting.",
+    "DT_NEEDS_INPUT": "Some numbers this plan needs are not in your farm records yet, so nothing was run. Fill in the empty boxes, then run it again.",
+    "DT_TOO_FEW_ANIMALS": "A disease plan needs at least 2 animals. Add your animals to the farm first, or enter the number of animals.",
+    "DT_UNKNOWN_SCENARIO": "That kind of plan is not one this screen can run. Choose one of the plans shown, then run it again.",
+    "DT_TWIN_NOT_FOUND": "We could not find that digital twin on this farm, so nothing was run. Reload the page and choose a twin from the list.",
+    "DT_PLAN_NOT_FOUND": "That plan is no longer on this farm. Reload the page to see the current list.",
+    "AU_SIGNED_OUT": "You are not signed in, or your sign-in has ended, so this was not done. Sign in and try again.",
+    "AU_CHECK_FAILED": "We could not check your sign-in just now, so nothing was done. Please try again in a moment."
   }
 }

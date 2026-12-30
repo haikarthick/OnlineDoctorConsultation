@@ -82,7 +82,6 @@
         "src/pages/AlertCenter.tsx",
         "src/pages/BreedingManager.tsx",
         "src/pages/ComplianceDocs.tsx",
-        "src/pages/DigitalTwin.tsx",
         "src/pages/DiseasePrediction.tsx",
         "src/pages/FinancialAnalytics.tsx",
         "src/pages/GenomicLineage.tsx",

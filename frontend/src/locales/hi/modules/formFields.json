@@ -658,6 +658,24 @@
     "event": "घटना",
     "fields": "फ़ील्ड",
     "pregnancyCheckDays": "मिलन के बाद गर्भ जाँच (दिन)",
-    "dryOffDays": "ब्याने से पहले दूध सुखाना (दिन)"
+    "dryOffDays": "ब्याने से पहले दूध सुखाना (दिन)",
+    "animals": "पशुओं की संख्या",
+    "vaccinationRate": "टीका लगे पशु (%)",
+    "initialInfected": "शुरू में बीमार पशु",
+    "infectionRate": "हर बीमार पशु से प्रति दिन फैलाव",
+    "recoveryDays": "ठीक होने के दिन",
+    "simulationDays": "आगे देखने के दिन",
+    "workers": "रोज़ का काम करने वाले लोग",
+    "maxAnimalsPerWorker": "एक व्यक्ति कितने पशु संभाल सकता है",
+    "feedKgPerDay": "प्रति दिन दिया गया चारा (किलो)",
+    "feedStockKg": "स्टॉक में चारा (किलो)",
+    "monthlyRevenue": "प्रति माह आय (₹)",
+    "monthlyCost": "प्रति माह खर्च (₹)",
+    "growthRate": "प्रति माह आय में बदलाव (%)",
+    "costGrowthRate": "प्रति माह खर्च में बदलाव (%)",
+    "months": "आगे देखने के महीने",
+    "currentAnimals": "अभी के पशु",
+    "maxCapacity": "पशुओं के लिए जगह",
+    "growthPerMonth": "प्रति माह पशुओं में बदलाव"
   }
 }

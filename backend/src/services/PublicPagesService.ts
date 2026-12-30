@@ -53,7 +53,7 @@ export async function mentionsNotifiable(text: string | null | undefined): Promi
 }
 
 // The SQL that says "this vet has a public page" - used by the vet page, the clinic page's vet list and the directory.
-const VET_PUBLIC = (vp: string, u: string) =>
+export const VET_PUBLIC = (vp: string, u: string) =>
   `${vp}.is_verified = true AND ${vp}.public_page_on = true AND ${vp}.public_down_at IS NULL AND ${visibleUserSql(u)} AND ${u}.role = 'veterinarian'`;
 const CLINIC_PUBLIC = (h: string, o: string) =>
   `${h}.is_verified = true AND ${h}.is_active = true AND COALESCE(${h}.paused_by_archive, false) = false AND COALESCE(${h}.is_network_branch, false) = false AND ${h}.public_page_on = true AND ${h}.public_down_at IS NULL AND ${visibleUserSql(o)}`;

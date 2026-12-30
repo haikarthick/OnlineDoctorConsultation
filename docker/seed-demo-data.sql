@@ -722,18 +722,15 @@ INSERT INTO generated_reports (id, enterprise_id, name, report_type, format, par
 INSERT INTO digital_twins (id, enterprise_id, name, twin_type, description, model_data, current_state, created_by) VALUES
   ('a7000000-0000-0000-0000-000000000001', 'e0000000-0000-0000-0000-000000000001', 'Green Pastures Farm Twin', 'farm',
    'Digital replica of the entire dairy farm â€” barns, pastures, herd, equipment, and supply chain.',
-   '{"total_animals":59,"locations":6,"sensors":4,"active_campaigns":0}',
-   '{"herd_health":"at_risk","milk_production_L":18200,"feed_stock_days":18,"revenue_mtd":6100,"active_alerts":2}',
+   -- The twin's numbers are counted from the farm's own records when it is opened or a plan is run
+   -- (backend/src/services/digitalTwin/snapshot.ts); a seed never writes made-up figures into it.
+   '{"source":"farm_records"}',
+   '{}',
    'f0000000-0000-0000-0000-000000000001')
 ON CONFLICT (id) DO NOTHING;
 
-INSERT INTO simulation_runs (id, twin_id, enterprise_id, name, scenario_type, parameters, input_state, result_data, status, duration_ms, created_by) VALUES
-  (gen_random_uuid(), 'a7000000-0000-0000-0000-000000000001', 'e0000000-0000-0000-0000-000000000001',
-   'What-If: Improve Barn Ventilation', 'resource_optimization',
-   '{"action":"install_ventilation_fans","cost":4500,"expected_humidity_reduction":15}',
-   '{"current_humidity":89.5,"current_brd_risk":42}',
-   '{"rows":[{"metric":"humidity","before":89.5,"after":74.5},{"metric":"brd_risk","before":42,"after":18},{"metric":"milk_production_change","before":0,"after":5}],"summary":{"roi_months":8,"projected_savings_annual":6200},"totalRows":3}',
-   'completed', 245, 'f0000000-0000-0000-0000-000000000001');
+-- No seeded plan results: a plan's numbers come only from running it on the farm's records (Digital Twin > What if).
+-- (The earlier seeded "ventilation ROI" run was invented figures, and without ON CONFLICT it was added again on every re-seed.)
 
 -- ============================================================
 -- STEP 31: AI CHAT SESSIONS & MESSAGES

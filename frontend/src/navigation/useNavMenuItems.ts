@@ -15,7 +15,7 @@ import { buildMenuItems } from './menuItems'
  * sheet all call this, so an item hidden in one place is hidden in all of them.
  */
 /** Pages a vet reaches only through a farm they belong to. */
-const VET_FARM_ONLY = new Set(['animal-groups', 'herd-medical', 'campaigns', 'health-analytics', 'alerts', 'disease-prediction', 'genomic-lineage', 'supply-chain', 'report-builder'])
+const VET_FARM_ONLY = new Set(['animal-groups', 'herd-medical', 'campaigns', 'health-analytics', 'alerts', 'disease-prediction', 'genomic-lineage', 'supply-chain', 'report-builder', 'digital-twin'])
 
 export function useNavMenuItems(): MenuItem[] {
   const { user } = useAuth()
