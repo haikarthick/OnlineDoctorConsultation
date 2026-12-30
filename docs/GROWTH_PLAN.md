@@ -155,7 +155,7 @@ Five engines: **be readable** (Phase 0), **be one recognisable brand** (Phase 0b
 |---|---|---|
 | GR-01 | **waytovet.com is the one public address**: HTTPS; `www` redirects to the bare domain; the Render and Vercel preview addresses send `noindex` and a canonical to waytovet.com | Stops duplicate sites in Google. |
 | GR-02 | Verify **Google Search Console** and **Bing Webmaster Tools** (domain property via DNS), submit the sitemap; add **IndexNow** pings when a listing, vet or clinic page is published, changed or removed | Free. Bing feeds Copilot and helps ChatGPT search. |
-| GR-03 | `robots.txt` (allow public pages, block `/api`, `/uploads`, signed-in screens) and `sitemap.xml` **generated from the database** (listings, vets, clinics, guides, tools, each language), with `lastmod` | Sitemap index split by type; cached; only pages that pass the "real content" rule. |
+| GR-03 | `robots.txt` (allow public pages, block `/api`, `/uploads`, signed-in screens) and `sitemap.xml` **generated from the database** (listings, vets, clinics, guides, tools, each language), with `lastmod` | Sitemap index split by type; cached; only pages that pass the "real content" rule.  **Built 2026-12-30** (HP-017, `SeoService.ts`): home, vets, Buy & Sell, certificate check, policies, vet and clinic pages; languages as `?lang=xx` alternates; per-type index split comes when the count needs it. |
 | GR-04 | **Public pages arrive as full HTML** (decision record §5a): the backend (or a Vercel Function) fills in title, description, canonical, Open Graph and X card, `hreflang`, JSON-LD and the main text for each public page, then the normal app takes over. Cached at the edge. | Same HTML for people and bots (no bot-only rendering). The signed-in app is unchanged. |
 | GR-05 | A real **404** (with the friendly "page not found" screen) for unknown public addresses, **410 Gone** for removed listings and vets | Ends soft 404s. |
 | GR-06 | **Address per language**: `/ta/...`, `/hi/...`, `/kn/...`, `/ml/...`, `/te/...` for public pages, `hreflang` between them, `x-default` English; signed-in users keep their saved choice | Makes the six-language work visible to search. |
@@ -190,7 +190,7 @@ which company hosts the site.
   an Azure Function) is only a thin forwarder that can be replaced in an hour.
 - Host names live in **settings, not code**. Today they are in `frontend/vercel.json` (3 rewrites to `onlinedoctorconsultation.onrender.com`),
   `RENDER_EXTERNAL_URL` in `backend/src/config/index.ts`, `backend/src/index.ts`, `EmailService.ts` and `FarmInvitationService.ts`
-  (HS-07: one `APP_PUBLIC_URL`), and the GitHub workflows' deploy hooks and uptime addresses (HS-09). Do HS-07 and HS-09 before the
+  (HS-07: one `APP_PUBLIC_URL`, **done 2026-12-30**), and the GitHub workflows' deploy hooks and uptime addresses (HS-09, **done 2026-12-30**: repository variables `DEV_API_URL` / `DEMO_API_URL`, hooks are secrets). Do HS-07 and HS-09 before the
   first move.
 - Files stay on Cloudinary and the database is standard Postgres (`pg_dump`/`pg_restore`), so neither is tied to Render.
 
@@ -210,7 +210,7 @@ How the Phase 0 work fits Vercel:
 3. Decide which branch Vercel and Render build for production (G14) and promote through the existing GitHub Actions workflow,
    never by hand.
 4. Uptime check (free monitor) with an alert to the owner's phone; daily database backup kept off Render.
-5. HS-07: one `APP_PUBLIC_URL` setting instead of `RENDER_EXTERNAL_URL`, so e-mail and invite links say waytovet.com.
+5. HS-07: one `APP_PUBLIC_URL` setting instead of `RENDER_EXTERNAL_URL`, so e-mail and invite links say waytovet.com. **Built 2026-12-30**: set `APP_PUBLIC_URL=https://waytovet.com` on the Render service behind waytovet.com (robots.txt and the sitemap also list pages only when this matches `brand.website`).
 
 **Stage B: safe to run as several copies (needed for any autoscaling)**
 
@@ -223,7 +223,7 @@ How the Phase 0 work fits Vercel:
 | HS-05 | Ready-only-after-start health check, graceful shutdown | Traffic goes only to ready copies. |
 | HS-06 | Load test of the main journeys | Decide on numbers. |
 | HS-08 | Keep `docker/Dockerfile.backend` building in CI | The move to Azure stays a configuration change. |
-| HS-09 | Workflows read host and deploy hook from settings | Same. |
+| HS-09 | Workflows read host and deploy hook from settings | Same. **Built 2026-12-30** (`vars.DEV_API_URL`, `vars.DEMO_API_URL`, hook secrets). |
 
 **Stage C: move to Azure Central India** when, for 2+ weeks, API p95 exceeds 800 ms or CPU exceeds 70% at peak on the largest
 affordable Render instance, the database nears its limits, or hospital customers ask for an SLA or data kept in India. Container

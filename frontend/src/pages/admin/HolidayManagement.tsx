@@ -39,7 +39,7 @@ export default function HolidayManagement() {
   const [message, setMessage] = useState<{ text: string; isError: boolean } | null>(null)
 
   useEffect(() => {
-    apiService.listVets({ limit: 100 })
+    apiService.listVets({ limit: 100, includeUnchecked: 'true' })
       .then((res: any) => setDoctors(res?.data?.vets || res?.vets || (Array.isArray(res?.data) ? res.data : [])))
       .catch((err: unknown) => setMessage({ text: userMessage(err, 'holidayManagement.loadFailed'), isError: true }))
   }, [])

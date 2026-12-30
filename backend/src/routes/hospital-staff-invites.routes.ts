@@ -10,6 +10,7 @@ import { checkSeatLimit } from './network-subscriptions.routes';
 import { acceptStaffInviteSchema } from '../middleware/validation';
 import { assertNetworkHospital } from '../services/hospitalNetwork/networkHospitals';
 import { businessToday } from '../utils/businessDate';
+import { getFrontendUrl } from '../config';
 
 const router = Router();
 
@@ -181,7 +182,7 @@ router.post('/hospital-networks/:id/staff-invites', authMiddleware, roleMiddlewa
     const emailService = (await import('../services/EmailService')).default;
     const networkResult = await db.query(`SELECT name FROM hospital_networks WHERE id = $1`, [req.params.id]);
     const networkName = networkResult.rows[0]?.name ?? 'the hospital network';
-    const inviteUrl = `${process.env.FRONTEND_URL || 'https://vetcare.app'}/accept-staff-invite?token=${token}`;
+    const inviteUrl = `${getFrontendUrl()}/accept-staff-invite?token=${token}`;
     await emailService.send({
       to: inviteeEmail,
       subject: `You've been invited to join ${networkName} as ${staffPosition}`,

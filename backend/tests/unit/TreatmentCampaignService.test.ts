@@ -73,9 +73,14 @@ describe('TreatmentCampaignService', () => {
   describe('updateCampaign', () => {
     it('should update a campaign', async () => {
       const updated = { ...snakeCampaign, status: 'in_progress', completed_count: '50' };
-      (database.query as jest.Mock)
-        .mockResolvedValueOnce({ rows: [] })               // UPDATE query
-        .mockResolvedValueOnce({ rows: [updated] });       // getCampaign SELECT
+      let updatedYet = false;
+      // The campaign is read before the update (HP-034 label-day check) and after it; a deworming in progress also
+      // writes its running withdrawal hold, and the group is not food-producing here.
+      (database.query as jest.Mock).mockImplementation(async (sql: string) => {
+        if (/UPDATE treatment_campaigns/.test(sql)) { updatedYet = true; return { rows: [] }; }
+        if (/SELECT tc\.\*, ag\.name/.test(sql)) return { rows: [updatedYet ? updated : snakeCampaign] };
+        return { rows: [] };
+      });
       const result = await treatmentCampaignService.updateCampaign('c1', { status: 'in_progress', completedCount: 50 });
       expect(result).toEqual(expect.objectContaining({ id: 'c1', status: 'in_progress' }));
     });

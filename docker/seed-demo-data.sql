@@ -114,12 +114,16 @@ INSERT INTO animals (id, owner_id, name, species, breed, date_of_birth, gender, 
   ('aa000000-0000-0000-0000-000000000012', 'f0000000-0000-0000-0000-000000000002', 'Bella',      'Goat',  'Saanen',            '2022-05-15', 'female',  65.0,'White',       'MCHP-GT-5001', false, 'Dairy goat. Milking 4L/day. Due for deworming.',             true, 'ANI-GOT-001'),
 -- New exotic/elite demo animals
   ('aa000000-0000-0000-0000-000000000013', 'c0000000-0000-0000-0000-000000000001', 'Rio',        'Parrot',  'African Grey',      '2021-06-10', 'male',    0.5, 'Grey/Red',    NULL,            false, 'Hand-tamed African Grey. Speaks 50+ words. Annual avian health check recommended.',  true, 'ANI-PAR-001'),
-  ('aa000000-0000-0000-0000-000000000014', 'c0000000-0000-0000-0000-000000000001', 'Shelly',     'Tortoise','Indian Star Tortoise','2019-03-22', 'female',  1.2, 'Brown/Yellow',NULL,            false, 'Indian Star Tortoise. UV-B lighting required. Herbivore diet.',                      true, 'ANI-TOR-001'),
+  ('aa000000-0000-0000-0000-000000000014', 'c0000000-0000-0000-0000-000000000001', 'Shelly',     'Tortoise','Sulcata',             '2019-03-22', 'female',  1.2, 'Brown/Yellow',NULL,            false, 'Sulcata tortoise (captive-bred). UV-B lighting required. Herbivore diet.',                      true, 'ANI-TOR-001'),
   ('aa000000-0000-0000-0000-000000000015', 'c0000000-0000-0000-0000-000000000002', 'Dragon',     'Arowana', 'Silver',            '2022-08-01', 'male',    2.8, 'Silver',      NULL,            false, 'Silver Arowana. 180L tank. Carnivore diet. Water temp 26-30C.',                      true, 'ANI-ARW-001'),
   ('aa000000-0000-0000-0000-000000000016', 'c0000000-0000-0000-0000-000000000001', 'Peanut',     'Hamster', 'Syrian (Golden)',   '2023-09-15', 'male',    0.15,'Golden',      NULL,            false, 'Syrian Hamster. Nocturnal. Needs exercise wheel and tunnels.',                        true, 'ANI-HAM-001'),
-  ('aa000000-0000-0000-0000-000000000017', 'f0000000-0000-0000-0000-000000000001', 'Raja',       'Peacock', 'Indian Peafowl (Blue)','2020-04-12','male',   5.0, 'Blue/Green',  NULL,            false, 'Indian Blue Peacock. Free-range on farm. Displays full plumage seasonally.',          true, 'ANI-PCK-001'),
+  ('aa000000-0000-0000-0000-000000000017', 'f0000000-0000-0000-0000-000000000001', 'Raja',       'Turkey',  'Bronze',              '2020-04-12','male',   9.0, 'Bronze',      NULL,            false, 'Bronze turkey tom. Free-range on farm.',          true, 'ANI-PCK-001'),
   ('aa000000-0000-0000-0000-000000000018', 'f0000000-0000-0000-0000-000000000001', 'Goliath',    'Emu',     'Australian Emu',    '2021-11-05', 'female', 52.0, 'Grey-Brown',  NULL,            false, 'Emu farm bird. Produces eggs and oil. Regular deworming schedule.',                  true, 'ANI-EMU-001')
 ON CONFLICT (id) DO NOTHING;
+-- HP-035: protected wildlife never in the demo (Wild Life (Protection) Act). An older demo database already has these two
+-- rows, which ON CONFLICT DO NOTHING keeps, so they are corrected here too.
+UPDATE animals SET breed = 'Sulcata', medical_notes = 'Sulcata tortoise (captive-bred). UV-B lighting required. Herbivore diet.' WHERE id = 'aa000000-0000-0000-0000-000000000014' AND breed = 'Indian Star Tortoise';
+UPDATE animals SET species = 'Turkey', breed = 'Bronze', weight = 9.0, color = 'Bronze', medical_notes = 'Bronze turkey tom. Free-range on farm.' WHERE id = 'aa000000-0000-0000-0000-000000000017' AND species = 'Peacock';
 
 -- ============================================================
 -- STEP 5: ENTERPRISES

@@ -60,7 +60,9 @@ export const i18nInitialized = loadEnglish().then(en => i18n
       escapeValue: false // React already escapes
     },
     detection: {
-      order: ['localStorage', 'navigator', 'htmlTag'],
+      // HP-017: a public address names its language (?lang=ta, from the sitemap and hreflang) and wins over the saved choice.
+      order: ['querystring', 'localStorage', 'navigator', 'htmlTag'],
+      lookupQuerystring: 'lang',
       caches: ['localStorage'],
       lookupLocalStorage: 'vetcare_language'
     },

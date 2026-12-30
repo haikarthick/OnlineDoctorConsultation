@@ -676,6 +676,7 @@
     "months": "മുന്നോട്ട് നോക്കേണ്ട മാസങ്ങൾ",
     "currentAnimals": "ഇപ്പോഴത്തെ മൃഗങ്ങൾ",
     "maxCapacity": "മൃഗങ്ങൾക്കുള്ള സ്ഥലം",
-    "growthPerMonth": "മാസം മൃഗങ്ങളിലെ മാറ്റം"
+    "growthPerMonth": "മാസം മൃഗങ്ങളിലെ മാറ്റം",
+    "wildlifeRegistrationNo": "രജിസ്ട്രേഷൻ നമ്പർ (പരിവേഷ്)"
   }
 }

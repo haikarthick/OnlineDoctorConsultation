@@ -2,6 +2,8 @@
 import bookingService from '../../src/services/BookingService';
 
 jest.mock('../../src/utils/database');
+// The vet registration check (HP-035) has its own tests; here every vet is bookable.
+jest.mock('../../src/services/VetProfileService', () => ({ __esModule: true, default: { assertBookable: jest.fn().mockResolvedValue(undefined), hasSeen: jest.fn().mockResolvedValue(false) }, VET_CHECKED_SQL: () => 'true' }));
 jest.mock('../../src/services/PaymentService', () => ({
   __esModule: true,
   default: { createPayment: jest.fn().mockResolvedValue({ id: 'pay1' }), getPaymentByBooking: jest.fn().mockResolvedValue(null), processRefund: jest.fn().mockResolvedValue({}) }

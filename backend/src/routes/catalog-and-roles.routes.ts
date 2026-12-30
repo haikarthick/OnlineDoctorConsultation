@@ -1,3 +1,4 @@
+import WildlifeRule from '../services/WildlifeRule';
 import { Router, Request, Response } from 'express';
 import ReportableDiseaseService from '../services/ReportableDiseaseService';
 import MedicineRuleService from '../services/MedicineRuleService';
@@ -185,6 +186,10 @@ router.get('/vaccine-protocols', authMiddleware, asyncHandler(async (req: Reques
 // for non-sensitive UI config that must load before/without login) ─────────
 router.get('/master-data/species', asyncHandler(async (_req: Request, res: Response) => {
   res.json({ success: true, data: await MasterDataService.listSpecies(true) });
+}));
+// HP-038: the names that mean protected wildlife, so a record screen can say what to do with a rescued one.
+router.get('/master-data/wildlife', asyncHandler(async (_req: Request, res: Response) => {
+  res.json({ success: true, data: { names: await WildlifeRule.names() } });
 }));
 router.get('/master-data/breeds', asyncHandler(async (req: Request, res: Response) => {
   res.json({ success: true, data: await MasterDataService.listBreeds(req.query.speciesId as string | undefined, true) });

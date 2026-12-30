@@ -1,3 +1,4 @@
+import WildlifeHint from '../shared/WildlifeHint'
 import React, { useState } from 'react'
 import type { TFunction } from 'i18next'
 import type { AnimalClassTerm } from '../../constants/speciesBreeds'
@@ -11,6 +12,7 @@ import { SpeciesPicker } from '../mobile/SpeciesPicker'
 import { SaveState } from '../mobile/SaveState'
 import { StepForm, type FormStep } from '../mobile/StepForm'
 import { businessToday } from '../../utils/businessDate'
+import RegistrationHint from '../shared/RegistrationHint'
 
 interface SpeciesCategory { label: string; species: string[] }
 
@@ -143,6 +145,8 @@ const AnimalFormModal: React.FC<Props> = ({
             {formData.breed === 'Other' && (
               <input type="text" value={formData.customBreed} onChange={e => set('customBreed', e.target.value)} className="an-field an-field--follow" aria-label={t('animals.registerModal.customBreed')} placeholder={t('animals.form.placeholderBreedName')} />
             )}
+            <WildlifeHint species={formData.species} />
+            <RegistrationHint species={formData.species} breed={formData.breed} />
           </div>
         )}
       </>

@@ -18227,3 +18227,24 @@
 </details>
 
 ---
+
+## 2026-12-30 04:50 · `79d1015b` · OTHER
+
+**Commit:** fix(brand): migration 166 resets copied company values that fail their check; screen and server owned-key lists kept equal by a test; runtime journey for the refusal  
+**Author:** haikarthick  
+**Categories:** MIGRATION · TOOLING · UI · MEMORY  
+**Memory:** ✅ Memory updated
+
+<details>
+<summary>Files changed (6)</summary>
+
+  - backend/migrations/166_brand_adopted_values_checked.sql
+  - backend/scripts/runtime-verify.js
+  - docs/modules/home-page-ledger.md
+  - frontend/src/components/systemSettings/BrandOwnedCard.test.ts
+  - frontend/src/components/systemSettings/BrandOwnedCard.tsx
+  - memories/repo/auto-commit-log.md
+
+</details>
+
+---

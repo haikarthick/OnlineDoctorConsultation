@@ -24,6 +24,7 @@ const NOT_CALLED_BY_THE_APP: Array<{ test: RegExp; why: string }> = [
   { test: /^\/auth\/(logout|refresh)$/, why: 'AuthContext (fetch) and the token refresher in services/api/core.ts (axios) build the URL from the API base variable' },
   { test: /^\/(debug\/db-state|repair-schema)$/, why: 'operator-only emergency routes behind EMERGENCY_DIAGNOSTIC_TOKEN, called with curl, never by a screen' },
   { test: /^\/device-readings$/, why: 'a farm\'s own milk meter or feed scale posts here with its device key (NUT-241); the Sensors screen shows the address' },
+  { test: /^\/public\/(robots\.txt|sitemap\.xml)$/, why: 'search engines and AI crawlers read these (HP-017); frontend/vercel.json rewrites /robots.txt and /sitemap.xml to them' },
   { test: /^\/nutrition\/admin\//, why: 'NutritionAdmin builds its paths from variables (nutritionAdminList / nutritionAdminSave in services/api/modules/nutrition.ts)' },
 ];
 

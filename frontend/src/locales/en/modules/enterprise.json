@@ -825,7 +825,18 @@
       "targetCount": "How many animals to treat",
       "targetHint": "Filled in from the group; change it if only some are being treated.",
       "completedCount": "How many have been treated so far",
-      "completedHint": "This goes into the health record, so enter the number really treated."
+      "completedHint": "This goes into the health record, so enter the number really treated.",
+      "withdrawalTitle": "Waiting days from the medicine label",
+      "labelHint": "After this medicine, milk, eggs and meat of these animals must wait. Type the days written on the label; enter 0 if the label says none. The farm is warned before any milk, egg or sale entry until the days are over.",
+      "treatmentDays": "Days the medicine was given",
+      "milkDays": "Milk / egg waiting days",
+      "meatDays": "Meat waiting days",
+      "lastDoseOn": "Last dose given on",
+      "lastDoseHint": "Leave it empty if the last dose was today. The waiting days count from this day.",
+      "hoursHint": "If the label gives hours (for example 60 hours), divide by 24 and round up: 60 hours is 3 days. If it says \"not for milking or laying animals\", do not give it to them; ask your vet.",
+      "optionalHint": "Most vaccine and hoof-care products need no waiting days. Type the days only if the label gives them (for example \"do not slaughter within 21 days\"); then the milk, eggs and meat of these animals are held back as after any treatment.",
+      "milkOnlyDays": "Milk waiting days",
+      "eggDays": "Egg waiting days"
     },
     "toasts": {
       "updated": "Campaign updated",
@@ -850,7 +861,8 @@
       "progress": "How is it going?"
     },
     "blocked": {
-      "name": "Type the campaign name first."
+      "name": "Type the campaign name first.",
+      "labelDays": "Enter the milk / egg and meat waiting days from the label before starting or finishing. Enter 0 if the label says none."
     },
     "start": "Start",
     "markDone": "Mark done"

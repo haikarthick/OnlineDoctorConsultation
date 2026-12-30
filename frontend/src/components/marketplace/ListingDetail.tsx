@@ -179,6 +179,9 @@ export const ListingDetail: React.FC<{
               {sellerType === 'individual' && (
                 <div className="mp-detail-item"><span className="mp-detail-label">{t('marketplace.compliance.sellerType')}</span><span className="mp-detail-value">{t('marketplace.compliance.individualOwner')}</span></div>
               )}
+              {g(l, 'wildlifeRegistrationNo', 'wildlife_registration_no') && (
+                <div className="mp-detail-item" data-testid="listing-wildlife-registration"><span className="mp-detail-label">{t('marketplace.wildlifeRegistration.label')}</span><span className="mp-detail-value">{String(g(l, 'wildlifeRegistrationNo', 'wildlife_registration_no'))}</span></div>
+              )}
             </div>
           </div>
 

@@ -1,3 +1,4 @@
+import WildlifeHint from '../shared/WildlifeHint'
 import React, { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AnimalGroup } from '../../types'
@@ -125,6 +126,7 @@ const GroupFormModal: React.FC<Props> = ({ form, setForm, editingGroup, onClose,
               {form.breed && !breeds.includes(form.breed) && <option value={form.breed}>{form.breed}</option>}
               {breeds.map(b => <option key={b} value={b}>{breedLabel(form.species, b)}</option>)}
             </select>
+            <WildlifeHint species={form.species} />
           </div>
         )}
         <NumberStepper

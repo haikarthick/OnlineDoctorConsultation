@@ -274,12 +274,12 @@ jobs:
           case "$BRANCH" in
             develop)
               echo "environment=dev" >> "$GITHUB_OUTPUT"
-              echo "deploy_url=https://vetcare-dev.onrender.com" >> "$GITHUB_OUTPUT"
+              echo "deploy_url=${{ vars.DEV_API_URL || 'https://vetcare-dev.onrender.com' }}" >> "$GITHUB_OUTPUT"
               echo "should_deploy=true" >> "$GITHUB_OUTPUT"
               ;;
             demo)
               echo "environment=demo" >> "$GITHUB_OUTPUT"
-              echo "deploy_url=https://vetcare-demo.onrender.com" >> "$GITHUB_OUTPUT"
+              echo "deploy_url=${{ vars.DEMO_API_URL || 'https://vetcare-demo.onrender.com' }}" >> "$GITHUB_OUTPUT"
               echo "should_deploy=true" >> "$GITHUB_OUTPUT"
               ;;
             *)

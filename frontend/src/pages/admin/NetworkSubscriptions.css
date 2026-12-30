@@ -68,7 +68,7 @@
 
 .pricing-preview { margin-bottom: 1.5rem; background: #f9fafb; border-radius: 8px; padding: 1rem; }
 .pricing-preview h4 { margin-bottom: 0.75rem; }
-.preview-card { background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 1rem; }
+.preview-card { background: #fff; border: 1px solid #e5e7eb; border-radius: var(--radius); padding: 1rem; }
 .preview-plan-name { font-weight: 700; margin-bottom: 4px; }
 .preview-seats { color: #4b5563; margin-bottom: 4px; font-size: 0.9rem; }
 .preview-cta { color: #6366f1; font-size: 0.85rem; }

@@ -8,6 +8,7 @@ import database from './utils/database';
 import cacheManager from './utils/cacheManager';
 import { initSocketIO } from './utils/socketIO';
 import { startScheduler } from './utils/scheduler';
+import WildlifeRule from './services/WildlifeRule';
 import { fixDemoPasswords } from './utils/fixDemoPasswords';
 import VaccineScheduleService from './services/VaccineScheduleService';
 import { loadBusinessTimeZone } from './utils/businessDate';
@@ -30,7 +31,8 @@ import { loadBusinessTimeZone } from './utils/businessDate';
  * independent of nodeEnv, not a change to nodeEnv itself.
  */
 const startSelfPing = () => {
-  const externalUrl = process.env.RENDER_EXTERNAL_URL;
+  // The backend pings its OWN address (BACKEND_URL; Render sets RENDER_EXTERNAL_URL), never the public site.
+  const externalUrl = process.env.BACKEND_URL || process.env.RENDER_EXTERNAL_URL;
   if (!externalUrl || process.env.ENABLE_SELF_PING !== 'true') {
     logger.info('[KeepAlive] Self-ping disabled (set ENABLE_SELF_PING=true to enable)');
     return;
@@ -127,6 +129,14 @@ const startServer = async () => {
     logger.info('Cache initialized');
 
     startScheduler();
+
+    // HP-038: owners who already had a protected wild animal recorded are told once.
+    WildlifeRule.noticeExistingKeepers().catch((err: any) =>
+      logger.warn('[Wildlife] keeper notice failed', { error: err.message })
+    );
+    WildlifeRule.closeListingsUnderOtherNames().catch((err: any) =>
+      logger.warn('[Wildlife] closing listings under other names failed', { error: err.message })
+    );
 
     VaccineScheduleService.runDailyReminderJob().catch((err: any) =>
       logger.warn('[VaccineSchedule] Initial reminder job failed', { error: err.message })

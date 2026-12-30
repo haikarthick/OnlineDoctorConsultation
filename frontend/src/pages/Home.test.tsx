@@ -136,6 +136,15 @@ describe('public home page', () => {
     expect(org).toMatchObject({ name: 'waytovet', legalName: 'Treasure Mount', taxID: '33AALCT5038P1ZS', sameAs: ['https://youtube.com/@waytovet'] })
     expect(document.title).toBe(enHome.home.meta.title)
   })
+
+  it('links the six language addresses with hreflang and an x-default (HP-017)', async () => {
+    show(LIVE)
+    await screen.findByText('CIN U46101TN2025OPC176006')
+    const alts = [...document.head.querySelectorAll<HTMLLinkElement>('link[rel="alternate"][hreflang]')].map(l => [l.hreflang, l.getAttribute('href')])
+    expect(alts.map(a => a[0]).sort()).toEqual(['en', 'hi', 'kn', 'ml', 'ta', 'te', 'x-default'])
+    expect(alts.find(a => a[0] === 'ta')![1]).toMatch(/\/\?lang=ta$/)
+    expect(alts.find(a => a[0] === 'x-default')![1]).toMatch(/\/$/)
+  })
 })
 
 describe('home content is honest and points at real screens (HP-012, HP-026, HP-028)', () => {
@@ -164,3 +173,36 @@ describe('home content is honest and points at real screens (HP-012, HP-026, HP-
     }
   })
 })
+
+describe('home as plain HTML for readers without JavaScript (HP-017)', () => {
+  it('carries the heading, the doors and the persona points, and nothing behind a switch', async () => {
+    const { createRequire } = await import('node:module')
+    const { homeSnapshotHtml } = createRequire(import.meta.url)('../../scripts/home-snapshot.cjs')
+    const html: string = homeSnapshotHtml(path.resolve(__dirname, '../..'))
+    expect(html.startsWith('<noscript>')).toBe(true)
+    expect(html).toContain(enHome.home.hero.title)
+    expect(html).toContain('href="/vets"')
+    expect(html).toContain('href="/browse-marketplace"')
+    expect(html).not.toContain(enHome.home.personas.pet.points[4])   // feeding plan: behind the nutrition switch
+    expect(html).not.toContain(enHome.home.personas.groom.title)     // grooming: behind its switch
+    expect(html).not.toContain(enHome.home.faq.items[0].grooming)
+    expect(html).not.toMatch(/<script/i)
+  })
+})
+
+describe('home first paint from the HTML (HP-021)', () => {
+  it('is the same header and hero, with the home CSS, and removes itself off the home page, signed in or in another language', async () => {
+    const { createRequire } = await import('node:module')
+    const { homeFirstPaintHtml } = createRequire(import.meta.url)('../../scripts/home-snapshot.cjs')
+    const html: string = homeFirstPaintHtml(path.resolve(__dirname, '../..'))
+    expect(html).toContain('id="home-first-paint" class="home-page"')
+    expect(html).toContain('class="hp-hero"')
+    expect(html).toContain(enHome.home.hero.title)
+    expect(html).toContain('#home-first-paint~#root{')          // the app waits hidden in place: no jump at the hand-over
+    expect(html).toMatch(/location\.pathname!=='\/'/)
+    expect(html).toContain("localStorage.getItem('authToken')")
+    expect(html).toContain("l!=='en'")
+    expect(html).not.toContain('</style' + '>' + '</style')
+  })
+})
+

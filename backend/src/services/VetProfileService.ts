@@ -1,6 +1,15 @@
 import UploadedFileService from './UploadedFileService';
 import database from '../utils/database';
-import { DatabaseError, NotFoundError } from '../utils/errors';
+import { DatabaseError, NotFoundError, ValidationError } from '../utils/errors';
+
+/**
+ * Owner decision 2026-12-30 (HP-035): families and farmers see and book only a vet whose registration number an admin
+ * has checked (vet_profiles.is_verified, set by the admin licence check). One SQL fragment and one check, used by every
+ * list, profile page and booking path, so no screen can show an unchecked vet to the public.
+ */
+export const VET_CHECKED_SQL = (vp = 'vp') => `${vp}.is_verified = true`;
+export const VET_NOT_CHECKED_MESSAGE = "This vet's registration has not been checked by our team yet, so they cannot be booked. Choose another vet; this vet appears in Find a vet once the check is done.";
+
 
 export interface VetProfile {
   id: string;
@@ -50,6 +59,20 @@ export interface VetProfileCreateDTO {
 const PRIVATE_PROFILE_FIELDS = ['payoutAccountName', 'payoutAccountNumber', 'payoutIfsc', 'payoutUpi', 'gstin', 'email', 'phone'];
 
 export class VetProfileService {
+  /** Refuses, in words, a booking or new consultation with a vet whose registration is not checked (HP-035). */
+  async assertBookable(vetId: string): Promise<void> {
+    const r = await database.query(`SELECT ${VET_CHECKED_SQL('vp')} AS ok FROM vet_profiles vp WHERE vp.user_id = $1`, [vetId]);
+    if (!r.rows[0]?.ok) throw new ValidationError(VET_NOT_CHECKED_MESSAGE, undefined, 'BK_VET_NOT_CHECKED');
+  }
+
+  /** May this person open the page of a vet whose registration is not checked yet? Only someone already seen by them. */
+  async hasSeen(vetId: string, userId: string): Promise<boolean> {
+    const r = await database.query(
+      `SELECT EXISTS (SELECT 1 FROM bookings WHERE veterinarian_id = $1 AND pet_owner_id = $2)
+           OR EXISTS (SELECT 1 FROM consultations WHERE veterinarian_id = $1 AND user_id = $2) AS seen`, [vetId, userId]);
+    return !!r.rows[0]?.seen;
+  }
+
   publicView(profile: VetProfile): VetProfile {
     const copy: any = { ...profile };
     for (const field of PRIVATE_PROFILE_FIELDS) delete copy[field];
@@ -105,6 +128,8 @@ export class VetProfileService {
       sortBy?: string;
       sortOrder?: string;
       certificateType?: string;
+      /** admin only: also list vets whose registration is not checked yet */
+      includeUnchecked?: boolean;
     }
   ): Promise<{ vets: VetProfile[]; total: number }> {
     try {
@@ -130,6 +155,10 @@ export class VetProfileService {
       // role filter: a user who was a vet but later changed role keeps their vet_profiles
       // row; without this they would still surface as a bookable doctor.
       let countWhere = " WHERE u.is_active = true AND u.role = 'veterinarian'";
+      if (!filters?.includeUnchecked) {
+        query += ` AND ${VET_CHECKED_SQL('vp')}`;
+        countWhere += ` AND ${VET_CHECKED_SQL('vp')}`;
+      }
       const params: any[] = [];
       const countParams: any[] = [];
       let idx = 0;

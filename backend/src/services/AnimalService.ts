@@ -1,6 +1,7 @@
 import { newAnimalId, animalIdTerm } from '../utils/animalId';
 import { v4 as uuidv4 } from 'uuid';
 import database from '../utils/database';
+import WildlifeRule from './WildlifeRule';
 import { DatabaseError, NotFoundError, ValidationError, CodedError } from '../utils/errors';
 import FarmProfileService from './FarmProfileService';
 import BodyMeasurementService from './BodyMeasurementService';
@@ -140,6 +141,7 @@ export class AnimalService {
   async createAnimal(ownerId: string, data: AnimalCreateDTO): Promise<Animal> {
     try {
       await this.assertFarmFieldsAllowed(data);
+      await WildlifeRule.assertKeepable(data.species, data.breed);
       const id = uuidv4();
       const uniqueId = await this.generateUniqueId(data.species);
       const query = `
@@ -473,8 +475,12 @@ export class AnimalService {
       }
 
       // Validate against what the animal is NOW merged with what is being changed.
-      const current = await database.query('SELECT species, animal_class as "animalClass", gender, weight, weight_unit FROM animals WHERE id = $1', [animalId]);
+      const current = await database.query('SELECT species, breed, animal_class as "animalClass", gender, weight, weight_unit FROM animals WHERE id = $1', [animalId]);
       if (current.rows.length === 0) throw new NotFoundError('Animal', animalId, 'AN_NOT_FOUND');
+      // Changing the species or breed to a protected wild animal is refused; an animal already recorded keeps its history.
+      if ((updates.species !== undefined && updates.species !== current.rows[0].species) || (updates.breed !== undefined && updates.breed !== current.rows[0].breed)) {
+        await WildlifeRule.assertKeepable(updates.species ?? current.rows[0].species, updates.breed ?? current.rows[0].breed);
+      }
       await this.assertFarmFieldsAllowed(updates, current.rows[0]);
 
       // Same number as now = not a new weighing (saving the form again must not stack identical history rows).

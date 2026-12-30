@@ -199,6 +199,8 @@ export const medicalRecordsApi = {
     language?: string; acceptsEmergency?: string; availableOnly?: string;
     minRating?: number; minFee?: number; maxFee?: number;
     search?: string; sortBy?: string; sortOrder?: string;
+    /** admin only: also vets whose registration is not checked yet (HP-035) */
+    includeUnchecked?: string;
   }) {
     const response = await sharedClient.get('/vet-profiles', { params })
     return response.data

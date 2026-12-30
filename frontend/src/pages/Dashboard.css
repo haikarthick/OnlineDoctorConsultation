@@ -86,7 +86,7 @@
 
 :where(.dashboard-container) .stat-card {
   background: white;
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   padding: 18px 20px;
   display: flex;
   gap: 14px;
@@ -126,7 +126,7 @@
 .dashboard-alert-section { margin-bottom: 24px; }
 
 .alert-card {
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   overflow: hidden;
   border: 1px solid;
 }
@@ -253,7 +253,7 @@
   gap: 12px;
   padding: 12px 14px;
   border: 1px solid #e8ecf1;
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   background: white;
   cursor: pointer;
   transition: all 0.2s;
@@ -431,7 +431,7 @@
   padding: 18px 20px;
   background: white;
   border: 1px solid #e8ecf1;
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   cursor: pointer;
   transition: all 0.2s;
 }
@@ -472,7 +472,7 @@
   gap: 12px;
   padding: 14px;
   background: #f8f9fc;
-  border-radius: 8px;
+  border-radius: var(--radius);
   border: 1px solid #e8ecf1;
 }
 .tip-card:hover { border-color: #667eea30; }

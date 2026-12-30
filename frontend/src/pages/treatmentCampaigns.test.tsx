@@ -6,6 +6,8 @@ const t = ((key: string) => key) as any
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t }) }))
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u1', role: 'farmer' } }) }))
 vi.mock('../context/SettingsContext', () => ({ useSettings: () => ({ formatDate: (d: string) => `D:${String(d).slice(0, 10)}` }) }))
+const farmSpecies: any[] = []
+vi.mock('../context/MasterDataContext', () => ({ useMasterData: () => ({ farmMaster: { species: farmSpecies } }) }))
 
 const create = vi.fn()
 const update = vi.fn()
@@ -17,6 +19,7 @@ vi.mock('../services/api', () => ({ default: new Proxy({}, { get: (_t, k: string
 
 beforeEach(() => {
   vi.clearAllMocks()
+  farmSpecies.splice(0, farmSpecies.length)
   api.listEnterprises.mockResolvedValue({ data: { items: [{ id: 'f1', name: 'Farm', ownerId: 'u1' }] } })
   api.listCampaigns.mockResolvedValue({ data: { items: [
     { id: 'c1', name: 'FMD round', campaignType: 'vaccination', status: 'in_progress', groupName: 'Herd A', productUsed: 'FMD vaccine', dosage: '2 ml', targetCount: 40, completedCount: 10, scheduledDate: '2026-11-20' },
@@ -60,6 +63,58 @@ describe('TreatmentCampaigns', () => {
     await screen.findByText(/FMD round/)
     fireEvent.click(screen.getAllByText('treatmentCampaigns.markDone')[0])
     expect(await screen.findByLabelText('treatmentCampaigns.modal.completedCount')).toBeTruthy()
+  })
+
+  async function openWithdrawal(type: string, groupId: string) {
+    render(<TreatmentCampaigns />)
+    await screen.findByText(/FMD round/)
+    fireEvent.click(screen.getByText('treatmentCampaigns.newCampaign'))
+    fireEvent.change(await screen.findByLabelText('treatmentCampaigns.modal.name'), { target: { value: 'Round' } })
+    fireEvent.change(screen.getByLabelText('treatmentCampaigns.modal.type'), { target: { value: type } })
+    fireEvent.click(screen.getByRole('button', { name: /mobileUi.step.next/ }))
+    fireEvent.change(await screen.findByLabelText('treatmentCampaigns.modal.group'), { target: { value: groupId } })
+  }
+
+  describe('the label waiting days (HP-034 / HP-039)', () => {
+    beforeEach(() => {
+      farmSpecies.splice(0, farmSpecies.length,
+        { code: 'chicken', producesMilk: false, producesEggs: true, isFoodProducing: true },
+        { code: 'dog', producesMilk: false, producesEggs: false, isFoodProducing: false },
+        { code: 'cattle', producesMilk: true, producesEggs: false, isFoodProducing: true })
+      api.listAnimalGroups.mockResolvedValue({ data: { items: [
+        { id: 'g1', name: 'Layers', currentCount: 500, species: 'chicken' },
+        { id: 'g2', name: 'Kennel', currentCount: 6, species: 'dog' },
+        { id: 'g3', name: 'Herd A', currentCount: 40, species: 'cattle' },
+      ] } })
+    })
+
+    it('a layer flock is asked for egg days, not milk days', async () => {
+      await openWithdrawal('deworming', 'g1')
+      const box = await screen.findByTestId('camp-withdrawal')
+      expect(box.textContent).toContain('treatmentCampaigns.modal.eggDays')
+      expect(box.textContent).not.toContain('treatmentCampaigns.modal.milk')
+      expect(box.textContent).toContain('treatmentCampaigns.modal.labelHint')
+    })
+
+    it('a dairy herd is asked for milk days; a kennel gives neither, so no milk or egg field is shown', async () => {
+      await openWithdrawal('treatment', 'g3')
+      expect((await screen.findByTestId('camp-withdrawal')).textContent).toContain('treatmentCampaigns.modal.milkOnlyDays')
+      fireEvent.change(screen.getByLabelText('treatmentCampaigns.modal.group'), { target: { value: 'g2' } })
+      const box = screen.getByTestId('camp-withdrawal')
+      expect(box.textContent).not.toContain('treatmentCampaigns.modal.milk')
+      expect(box.textContent).not.toContain('treatmentCampaigns.modal.eggDays')
+      expect(box.textContent).toContain('treatmentCampaigns.modal.meatDays')
+    })
+
+    it('a vaccination or hoof trimming asks the days as optional; a weighing does not ask them', async () => {
+      await openWithdrawal('hoof_trimming', 'g3')
+      expect((await screen.findByTestId('camp-withdrawal')).textContent).toContain('treatmentCampaigns.modal.optionalHint')
+      fireEvent.click(screen.getByRole('button', { name: /mobileUi.step.back/ }))
+      fireEvent.change(await screen.findByLabelText('treatmentCampaigns.modal.type'), { target: { value: 'weighing' } })
+      fireEvent.click(screen.getByRole('button', { name: /mobileUi.step.next/ }))
+      await screen.findByLabelText('treatmentCampaigns.modal.group')
+      expect(screen.queryByTestId('camp-withdrawal')).toBeNull()
+    })
   })
 
   it('offers no create / edit buttons to someone whose role cannot (a worker)', async () => {

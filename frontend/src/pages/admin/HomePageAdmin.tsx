@@ -108,7 +108,7 @@ const HomePageAdmin: React.FC<{ onNavigate?: (path: string) => void }> = ({ onNa
       />
 
       <AdminOptionsCard
-        show sectionId="home" title="Live numbers and testimonials"
+        show sectionId="home" title="Live numbers, testimonials and search engines"
         intro="Off until you choose. When live numbers are on, each one is counted from the real records and appears only once it reaches the minimum you set, so the page never says 0 or a number that looks empty. Nothing here lets anyone type a number in."
         savedNote="The home page shows the change within a minute."
         load={loadHome} save={saveHome} onNavigate={onNavigate} extra={countLine}

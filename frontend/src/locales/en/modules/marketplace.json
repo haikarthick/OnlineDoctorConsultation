@@ -694,7 +694,12 @@
       "me": "My Activity",
       "admin": "Admin"
     },
-    "busy": "Working..."
+    "busy": "Working...",
+    "wildlifeRegistration": {
+      "label": "Registration number (PARIVESH)",
+      "placeholder": "As printed on the registration certificate",
+      "hint": "This exotic animal must be registered under the Living Animal Species (Reporting and Registration) Rules 2024 before it is sold. Buyers see this number."
+    }
   },
   "publicMarketplace": {
     "heroTitle": "Browse Animals for Sale",

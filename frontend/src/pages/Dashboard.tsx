@@ -19,6 +19,7 @@ import QuickActionsPanel from '../components/dashboard/QuickActionsPanel'
 import RecentActivityPanel from '../components/dashboard/RecentActivityPanel'
 import ClinicTodayPanel from '../components/clinicVisits/ClinicTodayPanel'
 import MyClinicReceipts from '../components/clinicVisits/MyClinicReceipts'
+import VetRegistrationNotice from '../components/dashboard/VetRegistrationNotice'
 import RechecksPanel from '../components/clinicDesk/RechecksPanel'
 import UpcomingBookingsPanel from '../components/dashboard/UpcomingBookingsPanel'
 import RecentConsultationsPanel from '../components/dashboard/RecentConsultationsPanel'
@@ -328,6 +329,7 @@ const Dashboard: React.FC = () => {
       </div>
 
       {/* ── Vet: animals due for a recheck ── */}
+      {user?.role === 'veterinarian' && <VetRegistrationNotice />}
       {user?.role === 'veterinarian' && <ClinicTodayPanel />}
       {user?.role === 'veterinarian' && <RechecksPanel />}
       {(isPetOwner || isFarmer) && <MyClinicReceipts />}

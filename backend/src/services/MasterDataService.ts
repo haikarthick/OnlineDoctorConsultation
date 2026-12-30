@@ -1,11 +1,14 @@
 import database from '../utils/database';
 import { NotFoundError, ConflictError, ValidationError } from '../utils/errors';
+import { otherNameHold } from './WildlifeRule';
 
 // ─── Interfaces ──────────────────────────────────────────────────────────────
 
 export interface MasterSpecies {
   id: string;
   code: string;
+  /** set when the law protects this species (HP-035): it stays off and is never sold */
+  legalHold?: string | null;
   label: string;
   labelKey: string | null;
   /** Per-locale label overrides - admin-typed, take priority over labelKey when present. */
@@ -60,6 +63,9 @@ export interface MasterBreed extends LocaleLabels {
   id: string;
   speciesId: string;
   speciesCode?: string;
+  /** set when the law protects this breed (HP-035) */
+  legalHold?: string | null;
+  needsRegistration?: string | null;  // HP-037: CITES-listed, registration needed under LASRR 2024
   name: string;
   sortOrder: number;
   isActive: boolean;
@@ -183,6 +189,7 @@ function mapSpecies(row: any): MasterSpecies {
     icon: row.icon, category: row.category,
     hasEarTag: row.has_ear_tag, sortOrder: row.sort_order, isActive: row.is_active,
     isProtected: row.is_protected, isMarketplaceEligible: row.is_marketplace_eligible,
+    legalHold: row.legal_hold ?? null,
     defaultManagementMode: row.default_management_mode || 'individual',
     farmSegment: row.farm_segment || 'pet',
     isFoodProducing: !!row.is_food_producing,
@@ -264,6 +271,8 @@ function mapBreed(row: any): MasterBreed {
   return {
     id: row.id, speciesId: row.species_id, speciesCode: row.species_code,
     name: row.name, sortOrder: row.sort_order, isActive: row.is_active,
+    legalHold: row.legal_hold ?? null,
+    needsRegistration: row.needs_registration ?? null,
     ...mapLocaleLabels(row),
     createdAt: row.created_at, updatedAt: row.updated_at,
   };
@@ -308,6 +317,14 @@ async function assertUnused(query: string, params: any[], entityLabel: string): 
   }
 }
 
+/** A species or breed the law protects (legal_hold, HP-035) stays off: it is never switched back on or made sellable. */
+async function assertNoLegalHold(table: 'master_species' | 'master_breeds', id: string): Promise<void> {
+  const r = await database.query(`SELECT legal_hold FROM ${table} WHERE id = $1`, [id]);
+  if (r.rows[0]?.legal_hold) {
+    throw new ValidationError(`This is protected wildlife (${r.rows[0].legal_hold}), so it stays switched off and cannot be sold. Nothing was changed.`, undefined, 'ADM_WILDLIFE_PROTECTED');
+  }
+}
+
 class MasterDataService {
   // ═══════════════════════ SPECIES ═══════════════════════
 
@@ -319,7 +336,16 @@ class MasterDataService {
     return result.rows.map(mapSpecies);
   }
 
+  /** HP-040: a new species or breed name that is another name for protected wildlife is refused (WildlifeRule). */
+  private assertNotWildlifeName(...names: unknown[]): void {
+    const why = otherNameHold(...names);
+    if (why) {
+      throw new ValidationError(`This name is protected wildlife (${why}), so it cannot be added to the lists. Nothing was saved.`, undefined, 'ADM_WILDLIFE_NAME');
+    }
+  }
+
   async createSpecies(input: { code: string; label: string; labelKey?: string; labelHi?: string; labelKn?: string; labelMl?: string; labelTa?: string; labelTe?: string; icon?: string; category?: string; hasEarTag?: boolean; sortOrder?: number; isMarketplaceEligible?: boolean } & SpeciesFarmInput): Promise<MasterSpecies> {
+    this.assertNotWildlifeName(input.code, input.label, input.labelHi, input.labelKn, input.labelMl, input.labelTa, input.labelTe);
     // A fixed column list (not built dynamically) so the static schema check can read it. The
     // farm-profile values fall back to the same defaults the columns have: segment 'pet' and
     // every capability off, so a species added without them never grows farm sections.
@@ -353,6 +379,9 @@ class MasterDataService {
     for (const [key, col] of Object.entries(fieldMap)) {
       if ((input as any)[key] !== undefined) { setClauses.push(`${col} = $${idx}`); params.push(bindValue(col, (input as any)[key])); idx++; }
     }
+    if (input.isMarketplaceEligible === true) await assertNoLegalHold('master_species', id);
+    // HP-040: renaming a species (in any language) to a protected wild animal's name is refused like adding one.
+    this.assertNotWildlifeName(input.label, input.labelHi, input.labelKn, input.labelMl, input.labelTa, input.labelTe);
     if (setClauses.length === 0) {
       const existing = await database.query('SELECT * FROM master_species WHERE id = $1', [id]);
       if (!existing.rows[0]) throw new NotFoundError('Species', id, 'ADM_ITEM_NOT_FOUND');
@@ -369,7 +398,8 @@ class MasterDataService {
   }
 
   async restoreSpecies(id: string): Promise<void> {
-    await database.query('UPDATE master_species SET is_active = true, updated_at = NOW() WHERE id = $1', [id]);
+    await assertNoLegalHold('master_species', id);
+    await database.query('UPDATE master_species SET is_active = true, updated_at = NOW() WHERE id = $1 AND legal_hold IS NULL', [id]);
   }
 
   async deleteSpecies(id: string): Promise<void> {
@@ -407,6 +437,7 @@ class MasterDataService {
   }
 
   async createBreed(input: { speciesId: string; name: string; sortOrder?: number } & LocaleLabelInput): Promise<MasterBreed> {
+    this.assertNotWildlifeName(input.name, input.labelHi, input.labelKn, input.labelMl, input.labelTa, input.labelTe);
     const result = await database.query(
       `INSERT INTO master_breeds (species_id, name, sort_order, label_hi, label_kn, label_ml, label_ta, label_te)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
@@ -420,7 +451,8 @@ class MasterDataService {
     const setClauses: string[] = [];
     const params: any[] = [];
     let idx = 1;
-    if (input.name !== undefined) { setClauses.push(`name = $${idx}`); params.push(input.name); idx++; }
+    this.assertNotWildlifeName(input.labelHi, input.labelKn, input.labelMl, input.labelTa, input.labelTe);
+    if (input.name !== undefined) { this.assertNotWildlifeName(input.name); setClauses.push(`name = $${idx}`); params.push(input.name); idx++; }
     if (input.sortOrder !== undefined) { setClauses.push(`sort_order = $${idx}`); params.push(input.sortOrder); idx++; }
     for (const [key, col] of Object.entries(LOCALE_LABEL_COLUMNS)) {
       if ((input as any)[key] !== undefined) { setClauses.push(`${col} = $${idx}`); params.push((input as any)[key]); idx++; }
@@ -478,7 +510,8 @@ class MasterDataService {
   }
 
   async restoreBreed(id: string): Promise<void> {
-    await database.query('UPDATE master_breeds SET is_active = true, updated_at = NOW() WHERE id = $1', [id]);
+    await assertNoLegalHold('master_breeds', id);
+    await database.query('UPDATE master_breeds SET is_active = true, updated_at = NOW() WHERE id = $1 AND legal_hold IS NULL', [id]);
   }
 
   async deleteBreed(id: string): Promise<void> {

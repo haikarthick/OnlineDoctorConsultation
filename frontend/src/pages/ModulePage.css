@@ -454,7 +454,7 @@
 :where(.module-page) .module-card {
   background: white;
   border: 1px solid #e2e8f0;
-  border-radius: 14px;
+  border-radius: var(--radius-lg);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
   overflow: hidden;
 }
@@ -660,7 +660,7 @@
 .appointment-card {
   background: white;
   border: 2px solid rgba(102, 126, 234, 0.1);
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   padding: 18px;
   transition: all 0.3s ease;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
@@ -925,7 +925,7 @@
 
 /* ═══ Card / Dashboard Grid ═══ */
 :where(.module-page) .card {
-  background: white; border-radius: 14px; padding: 24px;
+  background: white; border-radius: var(--radius-lg); padding: 24px;
   box-shadow: 0 2px 8px rgba(0,0,0,0.06); border: 1px solid rgba(0,0,0,0.04);
 }
 :where(.module-page) .card h3 { margin: 0 0 16px; font-size: 16px; color: #333; }
@@ -977,7 +977,7 @@
 .appt-card {
   background: white;
   border: 1px solid #e5e7eb;
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   overflow: hidden;
   transition: box-shadow 0.2s, border-color 0.2s;
   display: flex;
@@ -1159,7 +1159,7 @@
 /* ═══ Alert Events ═══ */
 .alert-events-list { display: flex; flex-direction: column; gap: 12px; }
 .alert-event-card {
-  padding: 16px 20px; border-radius: 12px; border-left: 4px solid #ccc;
+  padding: 16px 20px; border-radius: var(--radius-lg); border-left: 4px solid #ccc;
   background: white; transition: all 0.2s;
 }
 .alert-event-card.unread { background: #f0f9ff; font-weight: 500; }
@@ -1469,7 +1469,7 @@
 :where(.module-page) .mr-shelf { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; font-size: 13px; font-weight: 600; }
 
 :where(.module-page) .mr-stat-card {
-  padding: 16px; background: #fff; border: 1px solid #e5e7eb; border-radius: 8px;
+  padding: 16px; background: #fff; border: 1px solid #e5e7eb; border-radius: var(--radius);
   border-left: 4px solid var(--accent, #6b7280); transition: box-shadow 0.15s;
 }
 :where(.module-page) .mr-stat-card.is-clickable { cursor: pointer; }
@@ -1501,7 +1501,7 @@
 :where(.module-page) .mr-vax-due-text { color: #059669; }
 :where(.module-page) .mr-vax-due-text.is-overdue { color: #dc2626; }
 
-:where(.module-page) .mr-visit-card { background: #fff; border-radius: 10px; padding: 14px 16px; box-shadow: 0 1px 3px rgba(0,0,0,.07); }
+:where(.module-page) .mr-visit-card { background: #fff; border-radius: var(--radius-lg); padding: 14px 16px; box-shadow: 0 1px 3px rgba(0,0,0,.07); }
 :where(.module-page) .mr-visit-card.q-waiting { border-left: 4px solid #f59e0b; }
 :where(.module-page) .mr-visit-card.q-in_triage { border-left: 4px solid #8b5cf6; }
 :where(.module-page) .mr-visit-card.q-in_examination { border-left: 4px solid #2563eb; }
@@ -1544,7 +1544,7 @@
 :where(.module-page) .mr-ref-priority-badge.priority-high { background: #fef3c7; color: #d97706; }
 :where(.module-page) .mr-ref-priority-badge.priority-normal { background: #f1f5f9; color: #64748b; }
 
-:where(.module-page) .mr-record-card { padding: 14px 16px; background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; }
+:where(.module-page) .mr-record-card { padding: 14px 16px; background: #fff; border: 1px solid #e5e7eb; border-radius: var(--radius); }
 :where(.module-page) .mr-record-card.rt-diagnosis { border-left: 4px solid #667eea; }
 :where(.module-page) .mr-record-card.rt-prescription { border-left: 4px solid #059669; }
 :where(.module-page) .mr-record-card.rt-lab_report { border-left: 4px solid #d97706; }

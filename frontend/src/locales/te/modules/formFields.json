@@ -676,6 +676,7 @@
     "months": "ముందుకు చూసే నెలలు",
     "currentAnimals": "ఇప్పటి జంతువులు",
     "maxCapacity": "జంతువులకు స్థలం",
-    "growthPerMonth": "నెలకు జంతువులలో మార్పు"
+    "growthPerMonth": "నెలకు జంతువులలో మార్పు",
+    "wildlifeRegistrationNo": "నమోదు సంఖ్య (పరివేష్)"
   }
 }

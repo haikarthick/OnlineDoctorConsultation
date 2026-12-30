@@ -40,6 +40,7 @@ const blankSellForm = (): Record<string, any> => ({
     auctionEndTime: '', reservePrice: '', contactPhone: '', latitude: '', longitude: '', state: '', district: '', pincode: '',
     images: [], videoUrl: '', linkedAnimalId: '',
     sellerType: 'individual', registrationNumber: '', welfareAttestation: false, termsAccepted: false,
+    wildlifeRegistrationNo: '',
   })
 
 const Marketplace: React.FC = () => {

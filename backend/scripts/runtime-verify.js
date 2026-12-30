@@ -127,6 +127,9 @@ let PG_LOG_FD = null;
 let serverProc = null;
 let serverLog = ''; // module level so the crash report can print the server's last output
 
+/** psql reads and writes UTF-8 whatever the console's code page is. */
+const utf8Env = () => ({ ...process.env, PGCLIENTENCODING: 'UTF8' });
+
 function pgRun(bin, args, opts = {}) {
   // maxBuffer: a full-schema snapshot is megabytes of JSON; the 1MB default throws ENOBUFS.
   // windowsHide: psql/initdb/pg_ctl are console executables, and Node's default
@@ -143,9 +146,10 @@ function psql(db, sqlOrFile, { file = false, singleTx = false } = {}) {
   const args = ['-h', '127.0.0.1', '-p', String(PG_PORT), '-U', 'postgres', '-d', db,
     '-v', 'ON_ERROR_STOP=1', '-q', '-X'];
   if (singleTx) args.push('--single-transaction');
-  if (file) args.push('-f', sqlOrFile);
-  else args.push('-c', sqlOrFile);
-  return pgRun('psql', args);
+  if (file) return pgRun('psql', [...args, '-f', sqlOrFile], { env: utf8Env() });
+  // The SQL goes in on stdin, not as -c: on Windows a command-line argument passes through the ANSI code page, which
+  // turns Kannada or Hindi text into "?" before psql sees it (CI on Linux never showed it).
+  return pgRun('psql', [...args, '-f', '-'], { input: sqlOrFile, env: utf8Env() });
 }
 
 /**
@@ -191,8 +195,8 @@ function psqlJson(db, sql) {
   // -A (unaligned) + -t (tuples only) are REQUIRED: psql's default aligned output wraps long
   // values across lines with '+' continuation markers, which shreds the JSON.
   const out = pgRun('psql', ['-h', '127.0.0.1', '-p', String(PG_PORT), '-U', 'postgres', '-d', db,
-    '-v', 'ON_ERROR_STOP=1', '-X', '-A', '-t',
-    '-c', `SELECT COALESCE(json_agg(t), '[]'::json)::text FROM (${sql}) t;`]);
+    '-v', 'ON_ERROR_STOP=1', '-X', '-A', '-t', '-f', '-'],
+    { input: `SELECT COALESCE(json_agg(t), '[]'::json)::text FROM (${sql}) t;`, env: utf8Env() });
   return JSON.parse(out.trim() || '[]');
 }
 
@@ -968,7 +972,7 @@ async function http(method, url, body, token, extra) {
         if (role === 'veterinarian') body.licenseNumber = 'VERIFY-LIC-2';
         await http('POST', `${apiBase}/auth/register`, body);
         if (role === 'veterinarian') {
-          psql('verifydb', `SET search_path TO ${SCHEMA}, public; UPDATE users SET account_status = 'active', is_active = true WHERE email = '${email}';`);
+          psql('verifydb', `SET search_path TO ${SCHEMA}, public; UPDATE users SET account_status = 'active', is_active = true WHERE email = '${email}'; UPDATE vet_profiles SET is_verified = true WHERE user_id IN (SELECT id FROM users WHERE email = '${email}') AND COALESCE(license_number, '') <> '';`);
         }
         const login = await http('POST', `${apiBase}/auth/login`, { email, password: 'Password1' });
         return login.json?.data?.token;
@@ -1287,7 +1291,7 @@ async function http(method, url, body, token, extra) {
           password: 'Password1', confirmPassword: 'Password1', role, acceptTerms: true };
         if (role === 'veterinarian') body.licenseNumber = 'VERIFY-LIC-3';
         await http('POST', `${apiBase}/auth/register`, body);
-        if (role === 'veterinarian') psql('verifydb', `SET search_path TO ${SCHEMA}, public; UPDATE users SET account_status = 'active', is_active = true WHERE email = '${email}';`);
+        if (role === 'veterinarian') psql('verifydb', `SET search_path TO ${SCHEMA}, public; UPDATE users SET account_status = 'active', is_active = true WHERE email = '${email}'; UPDATE vet_profiles SET is_verified = true WHERE user_id IN (SELECT id FROM users WHERE email = '${email}') AND COALESCE(license_number, '') <> '';`);
         const login = await http('POST', `${apiBase}/auth/login`, { email, password: 'Password1' });
         return { token: login.json?.data?.token, id: login.json?.data?.user?.id };
       };
@@ -1410,8 +1414,8 @@ async function http(method, url, body, token, extra) {
           password: 'Password1', confirmPassword: 'Password1', role, acceptTerms: true };
         if (role === 'veterinarian') body.licenseNumber = 'VERIFY-LIC-6H';
         await http('POST', `${apiBase}/auth/register`, body);
-        if (role === 'veterinarian') psql('verifydb', `SET search_path TO ${SCHEMA}, public; UPDATE users SET account_status = 'active', is_active = true WHERE email = '${email}';`);
-        if (dbRole) psql('verifydb', `SET search_path TO ${SCHEMA}, public; UPDATE users SET role = '${dbRole}', account_status = 'active', is_active = true WHERE email = '${email}';`);
+        if (role === 'veterinarian') psql('verifydb', `SET search_path TO ${SCHEMA}, public; UPDATE users SET account_status = 'active', is_active = true WHERE email = '${email}'; UPDATE vet_profiles SET is_verified = true WHERE user_id IN (SELECT id FROM users WHERE email = '${email}') AND COALESCE(license_number, '') <> '';`);
+        if (dbRole) psql('verifydb', `SET search_path TO ${SCHEMA}, public; UPDATE users SET role = '${dbRole}', account_status = 'active', is_active = true WHERE email = '${email}'; UPDATE vet_profiles SET is_verified = true WHERE user_id IN (SELECT id FROM users WHERE email = '${email}') AND COALESCE(license_number, '') <> '';`);
         const login = await http('POST', `${apiBase}/auth/login`, { email, password: 'Password1' });
         return { token: login.json?.data?.token, id: login.json?.data?.user?.id };
       };
@@ -1780,8 +1784,8 @@ async function http(method, url, body, token, extra) {
         const email = `verify.conn.${role}.${Date.now()}.${seq}@example.com`;
         await http('POST', `${apiBase}/auth/register`, { firstName: 'Conn', lastName: 'Verify', email, phone: `9${String(seq++).padStart(9, '0')}`,
           password: 'Password1', confirmPassword: 'Password1', role: 'pet_owner', acceptTerms: true });
-        if (role === 'admin') psql('verifydb', `SET search_path TO ${SCHEMA}, public; UPDATE users SET role = 'admin', account_status = 'active', is_active = true WHERE email = '${email}';`);
-        if (role === 'veterinarian') psql('verifydb', `SET search_path TO ${SCHEMA}, public; UPDATE users SET role = 'veterinarian', account_status = 'active', is_active = true WHERE email = '${email}';`);
+        if (role === 'admin') psql('verifydb', `SET search_path TO ${SCHEMA}, public; UPDATE users SET role = 'admin', account_status = 'active', is_active = true WHERE email = '${email}'; UPDATE vet_profiles SET is_verified = true WHERE user_id IN (SELECT id FROM users WHERE email = '${email}') AND COALESCE(license_number, '') <> '';`);
+        if (role === 'veterinarian') psql('verifydb', `SET search_path TO ${SCHEMA}, public; UPDATE users SET role = 'veterinarian', account_status = 'active', is_active = true WHERE email = '${email}'; UPDATE vet_profiles SET is_verified = true WHERE user_id IN (SELECT id FROM users WHERE email = '${email}') AND COALESCE(license_number, '') <> '';`);
         return (await http('POST', `${apiBase}/auth/login`, { email, password: 'Password1' })).json?.data?.token;
       };
       const msgOf = (r) => r.json?.message || r.json?.error?.message || '';
@@ -2174,7 +2178,7 @@ async function http(method, url, body, token, extra) {
         const email = `verify.wd.${role}.${Date.now()}.${seq}@example.com`;
         await http('POST', `${apiBase}/auth/register`, { firstName: 'Wd', lastName: 'Verify', email, phone: `9${String(seq++).padStart(9, '0')}`,
           password: 'Password1', confirmPassword: 'Password1', role: 'pet_owner', acceptTerms: true });
-        if (role === 'admin') psql('verifydb', `SET search_path TO ${SCHEMA}, public; UPDATE users SET role = 'admin', account_status = 'active', is_active = true WHERE email = '${email}';`);
+        if (role === 'admin') psql('verifydb', `SET search_path TO ${SCHEMA}, public; UPDATE users SET role = 'admin', account_status = 'active', is_active = true WHERE email = '${email}'; UPDATE vet_profiles SET is_verified = true WHERE user_id IN (SELECT id FROM users WHERE email = '${email}') AND COALESCE(license_number, '') <> '';`);
         return (await http('POST', `${apiBase}/auth/login`, { email, password: 'Password1' })).json?.data?.token;
       };
       const msgOf = (r) => r.json?.message || r.json?.error?.message || '';
@@ -2305,7 +2309,7 @@ async function http(method, url, body, token, extra) {
       let seq = (Math.floor(Date.now() / 1000) % 100000000) + 83000;
       const email = `verify.wds.${Date.now()}.${seq}@example.com`;
       await http('POST', `${apiBase}/auth/register`, { firstName: 'Wd', lastName: 'Cancel', email, phone: `9${String(seq++).padStart(9, '0')}`, password: 'Password1', confirmPassword: 'Password1', role: 'pet_owner', acceptTerms: true });
-      psql('verifydb', `SET search_path TO ${SCHEMA}, public; UPDATE users SET role = 'admin', account_status = 'active', is_active = true WHERE email = '${email}';`);
+      psql('verifydb', `SET search_path TO ${SCHEMA}, public; UPDATE users SET role = 'admin', account_status = 'active', is_active = true WHERE email = '${email}'; UPDATE vet_profiles SET is_verified = true WHERE user_id IN (SELECT id FROM users WHERE email = '${email}') AND COALESCE(license_number, '') <> '';`);
       const admin = (await http('POST', `${apiBase}/auth/login`, { email, password: 'Password1' })).json?.data?.token;
       const farmer = (await http('POST', `${apiBase}/auth/login`, { email: 'tom.wilson@example.com', password: 'Demo@123' })).json?.data?.token;
       const codeOf = (r) => r.json?.error?.code || '';
@@ -2498,7 +2502,7 @@ async function http(method, url, body, token, extra) {
         const body = { firstName: 'Wf', lastName: 'Verify', email, phone: `9${String(seq++).padStart(9, '0')}`, password: 'Password1', confirmPassword: 'Password1', role, acceptTerms: true };
         if (role === 'veterinarian') body.licenseNumber = 'VERIFY-LIC-6J';
         await http('POST', `${apiBase}/auth/register`, body);
-        if (dbRole || role === 'veterinarian') sql(`UPDATE users SET ${dbRole ? `role = '${dbRole}', ` : ''}account_status = 'active', is_active = true WHERE email = '${email}';`);
+        if (dbRole || role === 'veterinarian') sql(`UPDATE users SET ${dbRole ? `role = '${dbRole}', ` : ''}account_status = 'active', is_active = true WHERE email = '${email}'; UPDATE vet_profiles SET is_verified = true WHERE user_id IN (SELECT id FROM users WHERE email = '${email}') AND COALESCE(license_number, '') <> '';`);
         const login = await http('POST', `${apiBase}/auth/login`, { email, password: 'Password1' });
         return { token: login.json?.data?.token, id: login.json?.data?.user?.id };
       };
@@ -2805,7 +2809,7 @@ async function http(method, url, body, token, extra) {
         const body = { firstName: 'Hd', lastName: 'Verify', email, phone: `9${String(seq++).padStart(9, '0')}`, password: 'Password1', confirmPassword: 'Password1', role, acceptTerms: true };
         if (role === 'veterinarian') body.licenseNumber = 'VERIFY-LIC-6K';
         await http('POST', `${apiBase}/auth/register`, body);
-        if (dbRole || role === 'veterinarian') sql(`UPDATE users SET ${dbRole ? `role = '${dbRole}', ` : ''}account_status = 'active', is_active = true WHERE email = '${email}';`);
+        if (dbRole || role === 'veterinarian') sql(`UPDATE users SET ${dbRole ? `role = '${dbRole}', ` : ''}account_status = 'active', is_active = true WHERE email = '${email}'; UPDATE vet_profiles SET is_verified = true WHERE user_id IN (SELECT id FROM users WHERE email = '${email}') AND COALESCE(license_number, '') <> '';`);
         const login = await http('POST', `${apiBase}/auth/login`, { email, password: 'Password1' });
         return { token: login.json?.data?.token, id: login.json?.data?.user?.id };
       };
@@ -3125,7 +3129,7 @@ async function http(method, url, body, token, extra) {
         const body = { firstName: 'Hn', lastName: 'Verify', email, phone: `9${String(seq++).padStart(9, '0')}`, password: 'Password1', confirmPassword: 'Password1', role, acceptTerms: true };
         if (role === 'veterinarian') body.licenseNumber = 'VERIFY-LIC-6L';
         await http('POST', `${apiBase}/auth/register`, body);
-        if (dbRole || role === 'veterinarian') sql(`UPDATE users SET ${dbRole ? `role = '${dbRole}', ` : ''}account_status = 'active', is_active = true WHERE email = '${email}';`);
+        if (dbRole || role === 'veterinarian') sql(`UPDATE users SET ${dbRole ? `role = '${dbRole}', ` : ''}account_status = 'active', is_active = true WHERE email = '${email}'; UPDATE vet_profiles SET is_verified = true WHERE user_id IN (SELECT id FROM users WHERE email = '${email}') AND COALESCE(license_number, '') <> '';`);
         const login = await http('POST', `${apiBase}/auth/login`, { email, password: 'Password1' });
         return { token: login.json?.data?.token, id: login.json?.data?.user?.id, email };
       };
@@ -3427,7 +3431,7 @@ async function http(method, url, body, token, extra) {
         const body = { firstName: 'Nm', lastName: 'Verify', email, phone: `9${String(seq++).padStart(9, '0')}`, password: 'Password1', confirmPassword: 'Password1', role, acceptTerms: true };
         if (role === 'veterinarian') body.licenseNumber = 'VERIFY-LIC-6M';
         await http('POST', `${apiBase}/auth/register`, body);
-        if (dbRole || role === 'veterinarian') sql(`UPDATE users SET ${dbRole ? `role = '${dbRole}', ` : ''}account_status = 'active', is_active = true WHERE email = '${email}';`);
+        if (dbRole || role === 'veterinarian') sql(`UPDATE users SET ${dbRole ? `role = '${dbRole}', ` : ''}account_status = 'active', is_active = true WHERE email = '${email}'; UPDATE vet_profiles SET is_verified = true WHERE user_id IN (SELECT id FROM users WHERE email = '${email}') AND COALESCE(license_number, '') <> '';`);
         const login = await http('POST', `${apiBase}/auth/login`, { email, password: 'Password1' });
         return { token: login.json?.data?.token, id: login.json?.data?.user?.id, email };
       };
@@ -4347,7 +4351,7 @@ async function http(method, url, body, token, extra) {
           password: 'Password1', confirmPassword: 'Password1', role, acceptTerms: true };
         if (role === 'veterinarian') body.licenseNumber = 'VERIFY-LIC-6N';
         await http('POST', `${apiBase}/auth/register`, body);
-        if (role === 'veterinarian') psql('verifydb', `SET search_path TO ${SCHEMA}, public; UPDATE users SET account_status = 'active', is_active = true WHERE email = '${email}';`);
+        if (role === 'veterinarian') psql('verifydb', `SET search_path TO ${SCHEMA}, public; UPDATE users SET account_status = 'active', is_active = true WHERE email = '${email}'; UPDATE vet_profiles SET is_verified = true WHERE user_id IN (SELECT id FROM users WHERE email = '${email}') AND COALESCE(license_number, '') <> '';`);
         const login = await http('POST', `${apiBase}/auth/login`, { email, password: 'Password1' });
         return { token: login.json?.data?.token, id: login.json?.data?.user?.id, email };
       };
@@ -4523,7 +4527,7 @@ async function http(method, url, body, token, extra) {
         const body = { firstName: 'Gate', lastName: 'Verify', email, phone: `9${String(seq++).padStart(9, '0')}`, password: 'Password1', confirmPassword: 'Password1', role, acceptTerms: true };
         if (role === 'veterinarian') body.licenseNumber = 'VERIFY-LIC-6P';
         await http('POST', `${apiBase}/auth/register`, body);
-        if (role === 'veterinarian') psql('verifydb', `SET search_path TO ${SCHEMA}, public; UPDATE users SET account_status = 'active', is_active = true WHERE email = '${email}';`);
+        if (role === 'veterinarian') psql('verifydb', `SET search_path TO ${SCHEMA}, public; UPDATE users SET account_status = 'active', is_active = true WHERE email = '${email}'; UPDATE vet_profiles SET is_verified = true WHERE user_id IN (SELECT id FROM users WHERE email = '${email}') AND COALESCE(license_number, '') <> '';`);
         const login = await http('POST', `${apiBase}/auth/login`, { email, password: 'Password1' });
         return { token: login.json?.data?.token, id: login.json?.data?.user?.id };
       };
@@ -4669,7 +4673,7 @@ async function http(method, url, body, token, extra) {
         const body = { firstName: 'Queue', lastName: 'Verify', email, phone: `9${String(seq++).padStart(9, '0')}`, password: 'Password1', confirmPassword: 'Password1', role, acceptTerms: true };
         if (role === 'veterinarian') body.licenseNumber = 'VERIFY-LIC-6Q';
         await http('POST', `${apiBase}/auth/register`, body);
-        if (dbRole || role === 'veterinarian') sql(`UPDATE users SET ${dbRole ? `role = '${dbRole}', ` : ''}account_status = 'active', is_active = true WHERE email = '${email}';`);
+        if (dbRole || role === 'veterinarian') sql(`UPDATE users SET ${dbRole ? `role = '${dbRole}', ` : ''}account_status = 'active', is_active = true WHERE email = '${email}'; UPDATE vet_profiles SET is_verified = true WHERE user_id IN (SELECT id FROM users WHERE email = '${email}') AND COALESCE(license_number, '') <> '';`);
         const login = await http('POST', `${apiBase}/auth/login`, { email, password: 'Password1' });
         return { token: login.json?.data?.token, id: login.json?.data?.user?.id, email };
       };
@@ -8078,7 +8082,7 @@ async function http(method, url, body, token, extra) {
         const body = { firstName: 'Desk', lastName: 'Verify', email, phone: `9${String(seq++).padStart(9, '0')}`, password: 'Password1', confirmPassword: 'Password1', role, acceptTerms: true };
         if (role === 'veterinarian') body.licenseNumber = 'VERIFY-LIC-6R';
         await http('POST', `${apiBase}/auth/register`, body);
-        if (dbRole || role === 'veterinarian') sql(`UPDATE users SET ${dbRole ? `role = '${dbRole}', ` : ''}account_status = 'active', is_active = true WHERE email = '${email}';`);
+        if (dbRole || role === 'veterinarian') sql(`UPDATE users SET ${dbRole ? `role = '${dbRole}', ` : ''}account_status = 'active', is_active = true WHERE email = '${email}'; UPDATE vet_profiles SET is_verified = true WHERE user_id IN (SELECT id FROM users WHERE email = '${email}') AND COALESCE(license_number, '') <> '';`);
         const login = await http('POST', `${apiBase}/auth/login`, { email, password: 'Password1' });
         return { token: login.json?.data?.token, id: login.json?.data?.user?.id, email };
       };
@@ -8526,7 +8530,7 @@ async function http(method, url, body, token, extra) {
         const body = { firstName: 'Vpr', lastName: tag, email, phone: `8${String(seq++).padStart(9, '0')}`, password: 'Password1', confirmPassword: 'Password1', role, acceptTerms: true };
         if (role === 'veterinarian') body.licenseNumber = `VERIFY-VPR-${tag}`;
         await http('POST', `${apiBase}/auth/register`, body);
-        if (dbRole) sql(`UPDATE users SET role = '${dbRole}', account_status = 'active', is_active = true WHERE email = '${email}';`);
+        if (dbRole) sql(`UPDATE users SET role = '${dbRole}', account_status = 'active', is_active = true WHERE email = '${email}'; UPDATE vet_profiles SET is_verified = true WHERE user_id IN (SELECT id FROM users WHERE email = '${email}') AND COALESCE(license_number, '') <> '';`);
         const login = await http('POST', `${apiBase}/auth/login`, { email, password: 'Password1' });
         return { email, token: login.json?.data?.token, id: login.json?.data?.user?.id || rows(`SELECT id FROM ${S}.users WHERE email = '${email}'`)[0]?.id, login };
       };
@@ -8735,7 +8739,7 @@ async function http(method, url, body, token, extra) {
         const body = { firstName: 'Vpry', lastName, email, phone: `7${String(seq++).padStart(9, '0')}`, password: 'Password1', confirmPassword: 'Password1', role, acceptTerms: true };
         if (role === 'veterinarian') body.licenseNumber = `VERIFY-VPRY-${tag}`;
         const reg = await http('POST', `${apiBase}/auth/register`, body);
-        if (dbRole) sql(`UPDATE users SET role = '${dbRole}', account_status = 'active', is_active = true WHERE email = '${email}';`);
+        if (dbRole) sql(`UPDATE users SET role = '${dbRole}', account_status = 'active', is_active = true WHERE email = '${email}'; UPDATE vet_profiles SET is_verified = true WHERE user_id IN (SELECT id FROM users WHERE email = '${email}') AND COALESCE(license_number, '') <> '';`);
         const login = await http('POST', `${apiBase}/auth/login`, { email, password: 'Password1' });
         const id = login.json?.data?.user?.id || rows(`SELECT id FROM ${S}.users WHERE email = '${email}'`)[0]?.id;
         // never go on with an account that does not exist: every later check would fail on 'undefined' with no reason given
@@ -12092,7 +12096,7 @@ async function http(method, url, body, token, extra) {
         const stamp = Date.now();
         const email = `verify.vfood.${stamp}@example.com`;
         await http('POST', `${apiBase}/auth/register`, { firstName: 'Vfood', lastName: 'Admin', email, phone: `6${String(stamp % 1000000000).padStart(9, '0')}`, password: 'Password1', confirmPassword: 'Password1', role: 'pet_owner', acceptTerms: true });
-        psql('verifydb', `UPDATE ${SCHEMA}.users SET role = 'admin', account_status = 'active', is_active = true WHERE email = '${email}';`);
+        psql('verifydb', `UPDATE ${SCHEMA}.users SET role = 'admin', account_status = 'active', is_active = true WHERE email = '${email}'; UPDATE ${SCHEMA}.vet_profiles SET is_verified = true WHERE user_id IN (SELECT id FROM ${SCHEMA}.users WHERE email = '${email}') AND COALESCE(license_number, '') <> '';`);
         const tok = (await http('POST', `${apiBase}/auth/login`, { email, password: 'Password1' })).json?.data?.token;
         const me = q(`SELECT id FROM ${SCHEMA}.users WHERE email = '${email}'`)[0].id;
         for (const [species, food] of [['Donkey', true], ['Rabbit', true], ['Horse', false], ['Dog', false]]) {
@@ -12132,7 +12136,7 @@ async function http(method, url, body, token, extra) {
         const body = { firstName: 'Twin', lastName: 'Verify', email, phone: `8${String(seq++).padStart(9, '0')}`, password: 'Password1', confirmPassword: 'Password1', role, acceptTerms: true };
         if (role === 'veterinarian') body.licenseNumber = 'VERIFY-LIC-DT';
         await http('POST', `${apiBase}/auth/register`, body);
-        if (role === 'veterinarian') sql(`UPDATE users SET account_status = 'active', is_active = true WHERE email = '${email}';`);
+        if (role === 'veterinarian') sql(`UPDATE users SET account_status = 'active', is_active = true WHERE email = '${email}'; UPDATE vet_profiles SET is_verified = true WHERE user_id IN (SELECT id FROM users WHERE email = '${email}') AND COALESCE(license_number, '') <> '';`);
         const login = await http('POST', `${apiBase}/auth/login`, { email, password: 'Password1' });
         return { token: login.json?.data?.token, id: login.json?.data?.user?.id };
       };
@@ -12565,6 +12569,925 @@ async function http(method, url, body, token, extra) {
       log(`\n   PHASE 6hp journeys:\n     ${summary.join('\n     ')}`);
     }
 
+    // ── PHASE 6vr: a vet is found and booked only once an admin checked their registration; protected wildlife is never kept or sold (HP-035) ──
+    // Owner 2026-12-30: "we need their registration details then only public can see their details" and "align according to the govt
+    // rules". A vet whose account is open but whose registration nobody checked is not in Find a vet, not in the availability search,
+    // has no page for a stranger, and cannot be booked or consulted without an appointment - refused in words, nothing written. The
+    // vet themself and the admin still see the profile; a family the vet already saw keeps reaching them. Once the admin records the
+    // register check the same family books. Migration 167: peafowl, native mynas, wild deer, the Indian star tortoise and native
+    // parakeets are held: off in master data, refused for anyone's own animal, group or listing, open listings closed, and the admin
+    // cannot switch them back on.
+    if (serverHealthy && port) {
+      step('PHASE 6vr Vet registration gate and protected wildlife (HP-035): unchecked vets hidden and unbookable, held species refused everywhere');
+      const apiBase = `http://127.0.0.1:${port}/api/v1`;
+      const problems = [];
+      const summary = [];
+      const notes = [];
+      let current = 'setup';
+      const journey = (name) => { current = name; summary.push(name); };
+      const check = (c, m) => { if (!c) problems.push(`[${current}] ${m}`); return !!c; };
+      const msgOf = (r) => r.json?.message || r.json?.error?.message || (typeof r.json?.error === 'string' ? r.json.error : '') || '';
+      const codeOf = (r) => r.json?.error?.code || r.json?.code || '';
+      // plain words: long enough to say what and why, no HTTP code, no stack, no raw error code inside the sentence
+      const plain = (r) => { const m = msgOf(r); return m.length >= 25 && !/status code|\b[45]\d\d\b|stack|error:|undefined/i.test(m) && !/\b[A-Z]{2,}(_[A-Z]+)+\b/.test(m); };
+      const brief = (r) => `HTTP ${r.status} ${codeOf(r) || '-'}: ${msgOf(r).slice(0, 140)}`;
+      const S = SCHEMA;
+      const sql = (s) => psql('verifydb', `SET search_path TO ${S}, public; ${s}`);
+      const q = (s) => psqlJson('verifydb', s);
+      const stamp = Date.now();
+      // letters only: a person's name with digits is refused at sign-up
+      const uniq = `Vrchk${String(stamp % 10000000).replace(/\d/g, d => 'abcdefghij'[Number(d)])}`;
+      let seq = (Math.floor(stamp / 1000) % 100000000) + 98500;
+      const signUp = async (role, { checked = true, lastName = 'Verify' } = {}) => {
+        const email = `verify.vr.${role}.${stamp}.${seq}@example.com`;
+        const body = { firstName: 'Vr', lastName, email, phone: `8${String(seq++).padStart(9, '0')}`, password: 'Password1', confirmPassword: 'Password1', role, acceptTerms: true };
+        if (role === 'veterinarian') body.licenseNumber = `VERIFY-VR-${seq}`;
+        const reg = await http('POST', `${apiBase}/auth/register`, body);
+        if (reg.status >= 300) console.log(`   6vr sign-up ${role} refused: ${brief(reg)}`);
+        // an approved account; "checked" is the admin's registration check (vet_profiles.is_verified)
+        if (role === 'veterinarian') sql(`UPDATE users SET account_status = 'active', is_active = true WHERE email = '${email}'; UPDATE vet_profiles SET is_verified = ${checked ? 'true' : 'false'} WHERE user_id IN (SELECT id FROM users WHERE email = '${email}');`);
+        const login = await http('POST', `${apiBase}/auth/login`, { email, password: 'Password1' });
+        return { token: login.json?.data?.token, id: login.json?.data?.user?.id };
+      };
+      const verified = (id) => q(`SELECT is_verified FROM ${S}.vet_profiles WHERE user_id = '${id}'`)[0]?.is_verified;
+      const count = (s) => Number(q(s)[0]?.n);
+      try {
+        const adminTok = (await http('POST', `${apiBase}/auth/login`, { email: 'admin@vetcare.com', password: 'Admin@123' })).json?.data?.token;
+        const owner = await signUp('pet_owner');
+        const owner2 = await signUp('pet_owner');
+        const farmer = await signUp('farmer');
+        const otherVet = await signUp('veterinarian');
+        const vetOk = await signUp('veterinarian', { lastName: uniq });
+        const vetUn = await signUp('veterinarian', { checked: false, lastName: uniq });
+        if (!adminTok || ![owner, owner2, farmer, otherVet, vetOk, vetUn].every(u => u.token && u.id)) throw new Error(`could not create the PHASE 6vr accounts (admin ${!!adminTok})`);
+        // both vets are ready to take appointments: a fee and weekly hours, through their own screens
+        for (const v of [vetOk, vetUn]) {
+          const fee = await http('PUT', `${apiBase}/vet-profiles`, { consultationFee: 300 }, v.token);
+          check(fee.status === 200, `a vet could not save the consultation fee (${brief(fee)})`);
+          for (const d of ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']) {
+            const s = await http('POST', `${apiBase}/schedules`, { dayOfWeek: d, startTime: '09:00', endTime: '17:00', slotDurationMinutes: 30, isAvailable: true }, v.token);
+            check(s.status < 300, `a vet could not save weekly hours for ${d} (${brief(s)})`);
+          }
+        }
+        check(verified(vetOk.id) === true && verified(vetUn.id) === false, `setup: the checked vet should be checked and the other not (got ${verified(vetOk.id)} / ${verified(vetUn.id)})`);
+        const dog = (await http('POST', `${apiBase}/animals`, { name: `VR Dog ${stamp}`, species: 'Dog', gender: 'female' }, owner.token)).json?.data?.id;
+        const dog2 = (await http('POST', `${apiBase}/animals`, { name: `VR Dog Two ${stamp}`, species: 'Dog', gender: 'male' }, owner2.token)).json?.data?.id;
+        if (!dog || !dog2) throw new Error('could not add the families\' dogs');
+        const day = bizDay(30);
+
+        journey('HP-035 Find a vet: a pet owner, a farmer and another vet see the checked vet only; admin with includeUnchecked sees both');
+        for (const [who, tok] of [['pet owner', owner.token], ['farmer', farmer.token], ['another vet', otherVet.token]]) {
+          const r = await http('GET', `${apiBase}/vet-profiles?search=${uniq}&limit=100`, null, tok);
+          const ids = (r.json?.data?.vets || []).map(v => v.userId);
+          check(r.status === 200 && ids.includes(vetOk.id), `a ${who} does not find the checked vet in Find a vet (HTTP ${r.status}, ids ${ids.length})`);
+          check(!ids.includes(vetUn.id), `a ${who} finds the vet whose registration is not checked in Find a vet`);
+          check(Number(r.json?.data?.total) === ids.length, `Find a vet says total ${r.json?.data?.total} but lists ${ids.length} (the count still counts the unchecked vet?)`);
+        }
+        const sneaky = await http('GET', `${apiBase}/vet-profiles?search=${uniq}&limit=100&includeUnchecked=true`, null, owner.token);
+        check(!(sneaky.json?.data?.vets || []).some(v => v.userId === vetUn.id), 'a pet owner sent includeUnchecked=true and saw the unchecked vet (admin-only)');
+        const adm = await http('GET', `${apiBase}/vet-profiles?search=${uniq}&limit=100&includeUnchecked=true`, null, adminTok);
+        const admIds = (adm.json?.data?.vets || []).map(v => v.userId);
+        check(adm.status === 200 && admIds.includes(vetOk.id) && admIds.includes(vetUn.id), `the admin list with includeUnchecked does not keep every vet (HTTP ${adm.status}, ${admIds.length} found)`);
+        const admRow = (adm.json?.data?.vets || []).find(v => v.userId === vetUn.id);
+        check(admRow && admRow.isVerified === false, `the admin list does not show the vet as not checked (isVerified ${JSON.stringify(admRow?.isVerified)})`);
+
+        journey('HP-035 availability search: the unchecked vet is not offered for a free day');
+        for (const [who, tok] of [['pet owner', owner.token], ['farmer', farmer.token]]) {
+          const r = await http('GET', `${apiBase}/availability/search?date=${day}&search=${uniq}&limit=200`, null, tok);
+          const ids = (r.json?.data?.vets || []).map(v => v.userId);
+          check(r.status === 200 && ids.includes(vetOk.id), `a ${who}'s availability search does not offer the checked vet (HTTP ${r.status}: ${JSON.stringify(r.json?.data || r.json).slice(0, 140)})`);
+          check(!ids.includes(vetUn.id), `a ${who}'s availability search offers the unchecked vet`);
+        }
+
+        journey('HP-035 profile page: a stranger family, a farmer and another vet are told in words; the vet themself and the admin open it');
+        for (const [who, tok] of [['pet owner with no appointment', owner.token], ['farmer', farmer.token], ['another (unbooked) vet', otherVet.token]]) {
+          const r = await http('GET', `${apiBase}/vet-profiles/${vetUn.id}`, null, tok);
+          check(r.status === 404 && codeOf(r) === 'MD_VET_NOT_CHECKED' && plain(r), `a ${who} opening the unchecked vet's page was not refused in words (${brief(r)})`);
+          check(!JSON.stringify(r.json || {}).includes('VERIFY-VR-'), `the refusal to a ${who} carries the vet's licence number`);
+        }
+        const self = await http('GET', `${apiBase}/vet-profiles/${vetUn.id}`, null, vetUn.token);
+        check(self.status === 200 && self.json?.data?.userId === vetUn.id, `the vet could not open their own page (${brief(self)})`);
+        const me = await http('GET', `${apiBase}/vet-profiles/me`, null, vetUn.token);
+        check(me.status === 200 && me.json?.data?.isVerified === false, `the vet's own profile does not say the registration is not checked (HTTP ${me.status}, isVerified ${JSON.stringify(me.json?.data?.isVerified)})`);
+        const admPage = await http('GET', `${apiBase}/vet-profiles/${vetUn.id}`, null, adminTok);
+        check(admPage.status === 200 && admPage.json?.data?.userId === vetUn.id, `the admin could not open the unchecked vet's page (${brief(admPage)})`);
+        const okPage = await http('GET', `${apiBase}/vet-profiles/${vetOk.id}`, null, owner.token);
+        check(okPage.status === 200 && okPage.json?.data?.userId === vetOk.id, `a pet owner could not open the checked vet's page (${brief(okPage)})`);
+        check(!('payoutAccountNumber' in (okPage.json?.data || {})) && !('phone' in (okPage.json?.data || {})), 'the public view of a checked vet carries private fields');
+
+        journey('HP-035 booking and consultation without appointment with the unchecked vet: refused in words, nothing written');
+        const bookBody = (vet, animalId, d, start, end) => ({ veterinarianId: vet, animalId, scheduledDate: d, timeSlotStart: start, timeSlotEnd: end, bookingType: 'video_call', reasonForVisit: 'Verify HP-035 registration check' });
+        const bookingsOf = (vet) => count(`SELECT COUNT(*)::int AS n FROM ${S}.bookings WHERE veterinarian_id = '${vet}'`);
+        const consultsOf = (vet) => count(`SELECT COUNT(*)::int AS n FROM ${S}.consultations WHERE veterinarian_id = '${vet}'`);
+        const b0 = await http('POST', `${apiBase}/bookings`, bookBody(vetUn.id, dog, day, '10:00', '10:30'), owner.token);
+        check(b0.status === 400 && codeOf(b0) === 'BK_VET_NOT_CHECKED' && plain(b0), `booking the unchecked vet was not refused in words (${brief(b0)})`);
+        check(bookingsOf(vetUn.id) === 0, `a refused booking still wrote ${bookingsOf(vetUn.id)} booking row(s)`);
+        const c0 = await http('POST', `${apiBase}/consultations`, { veterinarianId: vetUn.id, animalType: 'dog', symptomDescription: 'Verify HP-035: limping on the left hind leg since two days' }, owner.token);
+        check(c0.status === 400 && codeOf(c0) === 'BK_VET_NOT_CHECKED' && plain(c0), `a consultation without appointment with the unchecked vet was not refused in words (${brief(c0)})`);
+        check(consultsOf(vetUn.id) === 0, 'a refused consultation still wrote a consultation row');
+
+        journey('HP-035 the admin records the register check: the vet appears, the page opens and the same booking goes through');
+        const lic = await http('PUT', `${apiBase}/admin/vet-profiles/${vetUn.id}`, { licenseNumber: `VR-CHK-${stamp}`, registerCouncil: 'Tamil Nadu State Veterinary Council' }, adminTok);
+        check(lic.status === 200 && verified(vetUn.id) === true, `the admin's register check did not mark the vet checked (${brief(lic)}, is_verified ${verified(vetUn.id)})`);
+        const listed = await http('GET', `${apiBase}/vet-profiles?search=${uniq}&limit=100`, null, owner.token);
+        check((listed.json?.data?.vets || []).some(v => v.userId === vetUn.id), 'after the check the vet is still missing from Find a vet');
+        const avail = await http('GET', `${apiBase}/availability/search?date=${day}&search=${uniq}&limit=200`, null, owner.token);
+        check((avail.json?.data?.vets || []).some(v => v.userId === vetUn.id), 'after the check the vet is still missing from the availability search');
+        const page = await http('GET', `${apiBase}/vet-profiles/${vetUn.id}`, null, owner.token);
+        check(page.status === 200, `after the check the vet's page still does not open for a family (${brief(page)})`);
+        const b1 = await http('POST', `${apiBase}/bookings`, bookBody(vetUn.id, dog, day, '10:00', '10:30'), owner.token);
+        const b1Id = b1.json?.data?.id;
+        check(b1.status < 300 && b1Id, `after the check the same booking was refused (${brief(b1)})`);
+        check(bookingsOf(vetUn.id) === 1, `after the booking the vet has ${bookingsOf(vetUn.id)} booking rows, expected 1`);
+
+        journey('HP-035 the vet changes the registration number (check lost): the family they have keeps the page and a follow-up, a new family is refused');
+        const relic = await http('PUT', `${apiBase}/vet-profiles`, { licenseNumber: `VR-NEW-${stamp}` }, vetUn.token);
+        check(relic.status < 300 && verified(vetUn.id) === false, `a changed registration number kept the checked mark (${brief(relic)}, is_verified ${verified(vetUn.id)})`);
+        const seenPage = await http('GET', `${apiBase}/vet-profiles/${vetUn.id}`, null, owner.token);
+        check(seenPage.status === 200, `the family the vet already has could no longer open the vet's page (${brief(seenPage)})`);
+        const follow = await http('POST', `${apiBase}/consultations`, { veterinarianId: vetUn.id, animalType: 'dog', symptomDescription: 'Verify HP-035 follow-up: still limping a little' }, owner.token);
+        check(follow.status < 300 && codeOf(follow) !== 'BK_VET_NOT_CHECKED', `the family the vet already saw could not start a follow-up (${brief(follow)})`);
+        const newPage = await http('GET', `${apiBase}/vet-profiles/${vetUn.id}`, null, owner2.token);
+        check(newPage.status === 404 && codeOf(newPage) === 'MD_VET_NOT_CHECKED' && plain(newPage), `a new family opened the page of a vet whose check was lost (${brief(newPage)})`);
+        const newBook = await http('POST', `${apiBase}/bookings`, bookBody(vetUn.id, dog2, day, '11:00', '11:30'), owner2.token);
+        check(newBook.status === 400 && codeOf(newBook) === 'BK_VET_NOT_CHECKED' && plain(newBook), `a new family booked a vet whose check was lost (${brief(newBook)})`);
+        const newCons = await http('POST', `${apiBase}/consultations`, { veterinarianId: vetUn.id, animalType: 'dog', symptomDescription: 'Verify HP-035 new family, no appointment' }, owner2.token);
+        check(newCons.status === 400 && codeOf(newCons) === 'BK_VET_NOT_CHECKED', `a new family started a consultation with a vet whose check was lost (${brief(newCons)})`);
+        const againBook = await http('POST', `${apiBase}/bookings`, bookBody(vetUn.id, dog, day, '12:00', '12:30'), owner.token);
+        notes.push(`a family the vet already saw, booking that vet again after the check was lost: ${brief(againBook)} (ledger: "every booking path accepts only a checked vet"; "keeps reaching them" covers the page and follow-ups)`);
+
+        journey('HP-035 moving an appointment to an unchecked vet is refused in words and the appointment stays as it was');
+        const b2 = await http('POST', `${apiBase}/bookings`, bookBody(vetOk.id, dog, bizDay(31), '10:00', '10:30'), owner.token);
+        const b2Id = b2.json?.data?.id;
+        if (check(b2.status < 300 && b2Id, `booking the checked vet failed (${brief(b2)})`)) {
+          sql(`UPDATE bookings SET status = 'confirmed' WHERE id = '${b2Id}';`); // only a paid booking can be moved
+          const mv = await http('PUT', `${apiBase}/bookings/${b2Id}/reschedule`, { scheduledDate: bizDay(32), timeSlotStart: '11:00', timeSlotEnd: '11:30', veterinarianId: vetUn.id }, owner.token);
+          check(mv.status === 400 && codeOf(mv) === 'BK_VET_NOT_CHECKED' && plain(mv), `moving the appointment to the unchecked vet was not refused in words (${brief(mv)})`);
+          const row = q(`SELECT veterinarian_id, scheduled_date::text AS d, status FROM ${S}.bookings WHERE id = '${b2Id}'`)[0] || {};
+          check(row.veterinarian_id === vetOk.id && row.d === bizDay(31) && row.status === 'confirmed', `the refused move still changed the appointment: ${JSON.stringify(row)}`);
+          const newRows = count(`SELECT COUNT(*)::int AS n FROM ${S}.bookings WHERE veterinarian_id = '${vetUn.id}' AND scheduled_date = '${bizDay(32)}'`);
+          check(newRows === 0, 'the refused move wrote a new booking for the unchecked vet');
+        }
+
+        // ═══ Protected wildlife (migration 167) ═══
+        journey('HP-035 migration 167: peafowl, mynah and deer species and the Indian star tortoise and native parakeets are held, off and never sellable');
+        const sp = q(`SELECT code, legal_hold, is_active, is_marketplace_eligible FROM ${S}.master_species WHERE code IN ('Peacock', 'Mynah', 'Deer')`);
+        check(sp.length === 3, `expected the Peacock, Mynah and Deer species in master data, found ${sp.map(s => s.code).join(', ') || 'none'}`);
+        for (const s of sp) check(!!s.legal_hold && s.is_active === false && s.is_marketplace_eligible === false, `${s.code} after boot: legal_hold ${JSON.stringify(s.legal_hold)}, is_active ${s.is_active}, marketplace ${s.is_marketplace_eligible} (a boot self-heal or the seed may have switched it back on)`);
+        const br = q(`SELECT s.code, b.name, b.legal_hold, b.is_active FROM ${S}.master_breeds b JOIN ${S}.master_species s ON s.id = b.species_id
+                       WHERE (s.code = 'Tortoise' AND b.name IN ('Indian Star Tortoise', 'Sulcata')) OR (s.code = 'Parrot' AND b.name IN ('Alexandrine Parakeet', 'Rose-ringed Parakeet')) OR s.code = 'Peacock'`);
+        const brOf = (c, n) => br.find(b => b.code === c && b.name === n);
+        for (const [c, n] of [['Tortoise', 'Indian Star Tortoise'], ['Parrot', 'Alexandrine Parakeet']]) {
+          const b = brOf(c, n);
+          check(b && !!b.legal_hold && b.is_active === false, `${n} is not held and switched off: ${JSON.stringify(b || 'missing')}`);
+        }
+        const rr = brOf('Parrot', 'Rose-ringed Parakeet');
+        if (!rr) notes.push('no Rose-ringed Parakeet breed in this master data, so it was not checked');
+        else check(!!rr.legal_hold && rr.is_active === false, `Rose-ringed Parakeet is not held: ${JSON.stringify(rr)}`);
+        const sul = brOf('Tortoise', 'Sulcata');
+        check(sul && !sul.legal_hold && sul.is_active === true, `Sulcata (not native, lawful) should stay on: ${JSON.stringify(sul || 'missing')}`);
+        const peaBreeds = br.filter(b => b.code === 'Peacock');
+        check(peaBreeds.every(b => !!b.legal_hold && b.is_active === false), `a Peacock breed is still on: ${JSON.stringify(peaBreeds.filter(b => !b.legal_hold || b.is_active))}`);
+        const pubSp = await http('GET', `${apiBase}/master-data/species`);
+        const pubCodes = (pubSp.json?.data || []).map(s => s.code);
+        check(pubSp.status === 200 && pubCodes.includes('Tortoise') && !pubCodes.some(c => ['Peacock', 'Mynah', 'Deer'].includes(c)), `the species picker still offers a held species (HTTP ${pubSp.status}: ${pubCodes.filter(c => ['Peacock', 'Mynah', 'Deer'].includes(c)).join(', ')})`);
+        const tortId = q(`SELECT id FROM ${S}.master_species WHERE code = 'Tortoise'`)[0]?.id;
+        const pubBr = await http('GET', `${apiBase}/master-data/breeds?speciesId=${tortId}`);
+        const brNames = (pubBr.json?.data || []).map(b => b.name);
+        check(brNames.includes('Sulcata') && !brNames.includes('Indian Star Tortoise'), `the tortoise breed picker: ${brNames.join(', ')} (should offer Sulcata, not Indian Star Tortoise)`);
+
+        journey('HP-035 a pet owner and a farmer cannot add a held animal as their own (any spelling); a lawful tortoise is fine; changing it to a held breed is refused');
+        const animalsNamed = (n) => count(`SELECT COUNT(*)::int AS n FROM ${S}.animals WHERE name = '${n}'`);
+        for (const [who, tok, species, breed] of [['pet owner', owner.token, 'Peacock', undefined], ['pet owner', owner.token, 'peacock', undefined], ['farmer', farmer.token, 'Deer', undefined],
+          ['pet owner', owner.token, 'Mynah', 'Common Hill Mynah'], ['pet owner', owner.token, 'Tortoise', 'Indian Star Tortoise'], ['pet owner', owner.token, 'Parrot', 'Alexandrine Parakeet']]) {
+          const name = `VR Held ${species} ${breed || ''} ${stamp}`.replace(/\s+/g, ' ').trim();
+          const r = await http('POST', `${apiBase}/animals`, { name, species, ...(breed ? { breed } : {}), gender: 'male' }, tok);
+          check(r.status === 400 && codeOf(r) === 'AN_PROTECTED_WILDLIFE' && plain(r), `a ${who} adding a ${species}${breed ? ` (${breed})` : ''} was not refused in words (${brief(r)})`);
+          check(animalsNamed(name) === 0, `the refused ${species}${breed ? ` (${breed})` : ''} was still saved`);
+        }
+        const sulName = `VR Sulcata ${stamp}`;
+        const tort = await http('POST', `${apiBase}/animals`, { name: sulName, species: 'Tortoise', breed: 'Sulcata', gender: 'female' }, owner.token);
+        const tortAnimal = tort.json?.data?.id;
+        check(tort.status === 201 && tortAnimal, `a Sulcata tortoise (lawful) was refused (${brief(tort)})`);
+        if (tortAnimal) {
+          const ch = await http('PUT', `${apiBase}/animals/${tortAnimal}`, { breed: 'Indian Star Tortoise' }, owner.token);
+          check(ch.status === 400 && codeOf(ch) === 'AN_PROTECTED_WILDLIFE' && plain(ch), `changing the tortoise to an Indian star tortoise was not refused in words (${brief(ch)})`);
+          check(q(`SELECT breed FROM ${S}.animals WHERE id = '${tortAnimal}'`)[0]?.breed === 'Sulcata', 'the refused change still changed the breed');
+          const rename = await http('PUT', `${apiBase}/animals/${tortAnimal}`, { name: `${sulName} B` }, owner.token);
+          check(rename.status === 200, `renaming a lawful tortoise failed (${brief(rename)})`);
+        }
+
+        journey('HP-035 a farmer cannot start a farm group of a held species, nor offer one in Buy & Sell; migration 167 closes open listings with a reason');
+        const E = require('crypto').randomUUID();
+        sql(`INSERT INTO enterprises (id, name, enterprise_type, owner_id) VALUES ('${E}', 'Verify VR Farm ${stamp}', 'poultry', '${farmer.id}');`);
+        const gName = `VR Peafowl flock ${stamp}`;
+        const g = await http('POST', `${apiBase}/animal-groups`, { enterpriseId: E, name: gName, groupType: 'flock', species: 'Peacock', targetCount: 20 }, farmer.token);
+        check(g.status === 400 && codeOf(g) === 'AN_PROTECTED_WILDLIFE' && plain(g), `a peafowl flock was not refused in words (${brief(g)})`);
+        check(count(`SELECT COUNT(*)::int AS n FROM ${S}.animal_groups WHERE name = '${gName}'`) === 0, 'the refused peafowl flock was still saved');
+        const listingsTitled = (t) => count(`SELECT COUNT(*)::int AS n FROM ${S}.marketplace_listings WHERE title = '${t}'`);
+        for (const [species, breed] of [['Peacock', undefined], ['Parrot', 'Alexandrine Parakeet']]) {
+          const title = `VR held ${species} for sale ${stamp}`;
+          const l = await http('POST', `${apiBase}/marketplace/listings`, { title, description: 'runtime verification of the wildlife rule', category: 'animal', listingType: 'fixed_price', price: 5000, quantity: 1, unit: 'head', species, ...(breed ? { breed } : {}), contactPhone: '9876543210', state: 'Kerala', district: 'Thrissur', pincode: '680001' }, farmer.token);
+          check(l.status === 400 && plain(l), `offering a ${species}${breed ? ` (${breed})` : ''} for sale was not refused in words (${brief(l)})`);
+          if (l.status === 400 && codeOf(l) !== 'AN_PROTECTED_WILDLIFE') notes.push(`the ${species} listing was refused by an earlier check (${codeOf(l)}), not the wildlife rule`);
+          check(listingsTitled(title) === 0, `the refused ${species} listing was still saved`);
+        }
+        const L1 = require('crypto').randomUUID(); const L2 = require('crypto').randomUUID();
+        sql(`INSERT INTO marketplace_listings (id, seller_id, title, category, listing_type, price, status, species, breed) VALUES
+               ('${L1}', '${farmer.id}', 'VR old peafowl listing ${stamp}', 'animal', 'fixed_price', 4000, 'active', 'peacock', NULL),
+               ('${L2}', '${farmer.id}', 'VR old sulcata listing ${stamp}', 'animal', 'fixed_price', 4000, 'active', 'Tortoise', 'Sulcata');`);
+        // migration 167 again (it is idempotent): what it does to a database that still holds open listings of these animals
+        const mig167 = fs.readFileSync(path.join(MIGRATIONS_DIR, '167_protected_wildlife.sql'), 'utf8');
+        try { sql(mig167); } catch (e) { check(false, `migration 167 did not run a second time: ${String(e.stderr || e.message).slice(0, 200)}`); }
+        const lst = q(`SELECT id, status, rejection_reason FROM ${S}.marketplace_listings WHERE id IN ('${L1}', '${L2}')`);
+        const l1 = lst.find(x => x.id === L1); const l2 = lst.find(x => x.id === L2);
+        check(l1?.status === 'rejected' && /Wild Life \(Protection\) Act/.test(l1?.rejection_reason || ''), `an open peafowl listing was not closed with a reason: ${JSON.stringify(l1)}`);
+        check(l2?.status === 'active', `a lawful Sulcata listing was closed by the wildlife migration: ${JSON.stringify(l2)}`);
+        if (l1?.status === 'rejected') {
+          const reopen = await http('PUT', `${apiBase}/marketplace/listings/${L1}`, { status: 'active' }, farmer.token);
+          check(reopen.status >= 400 && reopen.status < 500 && q(`SELECT status FROM ${S}.marketplace_listings WHERE id = '${L1}'`)[0]?.status === 'rejected', `the seller reopened the closed peafowl listing (${brief(reopen)})`);
+        }
+        sql(`DELETE FROM marketplace_listings WHERE id IN ('${L1}', '${L2}');`);
+
+        journey('HP-035 the admin cannot switch a held species or breed back on or make it sellable (refused in words, nothing changed); a non-admin is refused');
+        const peaId = q(`SELECT id FROM ${S}.master_species WHERE code = 'Peacock'`)[0]?.id;
+        const starId = q(`SELECT b.id FROM ${S}.master_breeds b JOIN ${S}.master_species s ON s.id = b.species_id WHERE s.code = 'Tortoise' AND b.name = 'Indian Star Tortoise'`)[0]?.id;
+        const spState = () => q(`SELECT is_active, is_marketplace_eligible FROM ${S}.master_species WHERE id = '${peaId}'`)[0] || {};
+        const rest = await http('PATCH', `${apiBase}/admin/master-data/species/${peaId}/restore`, {}, adminTok);
+        check(rest.status === 400 && codeOf(rest) === 'ADM_WILDLIFE_PROTECTED' && plain(rest) && /Nothing was changed/i.test(msgOf(rest)), `the admin switching Peacock back on was not refused in words (${brief(rest)})`);
+        const sell = await http('PUT', `${apiBase}/admin/master-data/species/${peaId}`, { isMarketplaceEligible: true }, adminTok);
+        check(sell.status === 400 && codeOf(sell) === 'ADM_WILDLIFE_PROTECTED' && plain(sell), `the admin making Peacock sellable was not refused in words (${brief(sell)})`);
+        check(spState().is_active === false && spState().is_marketplace_eligible === false, `after the refusals Peacock is ${JSON.stringify(spState())}`);
+        const brRest = await http('PATCH', `${apiBase}/admin/master-data/breeds/${starId}/restore`, {}, adminTok);
+        check(brRest.status === 400 && codeOf(brRest) === 'ADM_WILDLIFE_PROTECTED' && plain(brRest), `the admin switching the Indian star tortoise back on was not refused in words (${brief(brRest)})`);
+        check(q(`SELECT is_active FROM ${S}.master_breeds WHERE id = '${starId}'`)[0]?.is_active === false, 'the Indian star tortoise breed was switched back on');
+        const nonAdmin = await http('PATCH', `${apiBase}/admin/master-data/species/${peaId}/restore`, {}, farmer.token);
+        check(nonAdmin.status === 403 && plain(nonAdmin), `a farmer at the admin restore door was not refused in words (${brief(nonAdmin)})`);
+        const label = await http('PUT', `${apiBase}/admin/master-data/species/${peaId}`, { sortOrder: 481 }, adminTok);
+        check(label.status === 200 && spState().is_active === false, `an ordinary admin edit of a held species failed or switched it on (${brief(label)})`);
+        if (label.status === 200) await http('PUT', `${apiBase}/admin/master-data/species/${peaId}`, { sortOrder: 480 }, adminTok);
+
+        // ═══ Domain review fixes 2026-12-30: other names (A2), group change (A3), young (A8), registration (HP-037), names (HP-040) ═══
+        // HP-038 setup: owners who had a held animal recorded BEFORE the rule (written straight to the database, as an old
+        // record would be). Only a server start sends the one-time notice (backend/src/index.ts), so PHASE 6seo, which boots a
+        // second server on this database, reads the notifications; nothing here may send it.
+        journey('HP-038 setup: three owners with protected wildlife recorded before the rule, one with a lawful parrot, one already told');
+        {
+          const keeperA = await signUp('pet_owner', { lastName: 'KeeperA' });
+          const keeperB = await signUp('pet_owner', { lastName: 'KeeperB' });
+          const keeperC = await signUp('farmer', { lastName: 'KeeperC' });
+          const lawful = await signUp('pet_owner', { lastName: 'Lawful' });
+          if (![keeperA, keeperB, keeperC, lawful].every(u => u.token && u.id)) throw new Error('could not create the HP-038 owners');
+          // A: two held animals, both under other names (Indian Ringneck typed with a dash, a mynah with no breed) - one notice.
+          // B: a peacock, already told once (a notice row exists) - must not get a second. C: a farmer with a Peacock (master held).
+          sql(`INSERT INTO animals (owner_id, name, species, breed, gender) VALUES
+                 ('${keeperA.id}', 'VR old ringneck ${stamp}', 'Parrot', 'Indian-Ringneck', 'male'),
+                 ('${keeperA.id}', 'VR old myna ${stamp}', 'myna', NULL, 'female'),
+                 ('${keeperB.id}', 'VR old peacock B ${stamp}', 'Peacock', NULL, 'male'),
+                 ('${keeperC.id}', 'VR old peacock C ${stamp}', 'Peacock', 'Indian Blue', 'male'),
+                 ('${lawful.id}', 'VR african grey ${stamp}', 'Parrot', 'African Grey', 'female');
+               INSERT INTO notifications (user_id, type, title, message, metadata) VALUES
+                 ('${keeperB.id}', 'system', 'Protected wildlife in your animals', 'told before', jsonb_build_object('type', 'protected_wildlife_notice'));`);
+          const told = (id) => count(`SELECT COUNT(*)::int AS n FROM ${S}.notifications WHERE user_id = '${id}' AND metadata->>'type' = 'protected_wildlife_notice'`);
+          check(told(keeperA.id) === 0 && told(keeperC.id) === 0 && told(lawful.id) === 0, `a notice was written before any server start (A ${told(keeperA.id)}, C ${told(keeperC.id)}, lawful ${told(lawful.id)})`);
+          globalThis.__wildlifeNoticeProbe = { keeperA, keeperB, keeperC, lawful };
+        }
+
+        journey('HP-035 other names: a farmer or pet owner typing Indian Ringneck under Bird, Peafowl, mor, मोर, Tokay under Other or Chital under Goat is refused in words');
+        const loose = q(`SELECT code FROM ${S}.master_species WHERE LOWER(code) IN ('peafowl', 'mor', 'bird') OR LOWER(label) IN ('peafowl', 'mor', 'मोर')`);
+        if (loose.length) notes.push(`master species rows match names this journey treats as free text: ${loose.map(r => r.code).join(', ')}`);
+        let nSeq = 0;
+        for (const [who, tok, species, breed] of [['farmer', farmer.token, 'bird', 'Indian Ringneck'], ['pet owner', owner.token, 'Bird', 'indian-ringneck'],
+          ['farmer', farmer.token, 'Peafowl', undefined], ['pet owner', owner.token, 'mor', undefined], ['pet owner', owner.token, 'मोर', undefined],
+          ['pet owner', owner.token, 'Other', 'Tokay'], ['farmer', farmer.token, 'Goat', 'Chital'], ['pet owner', owner.token, 'Snake', 'Indian Rock Python']]) {
+          const name = `VR other name ${++nSeq} ${stamp}`;
+          const r = await http('POST', `${apiBase}/animals`, { name, species, ...(breed ? { breed } : {}), gender: 'male' }, tok);
+          check(r.status === 400 && codeOf(r) === 'AN_PROTECTED_WILDLIFE' && plain(r), `a ${who} adding species "${species}"${breed ? ` breed "${breed}"` : ''} was not refused in words (${brief(r)})`);
+          check(/forest department|range office/i.test(msgOf(r)) || r.status !== 400, `the refusal for "${species}" does not say to call the forest department (range office): ${msgOf(r).slice(0, 160)}`);
+          check(animalsNamed(name) === 0, `the refused "${species}"${breed ? ` / "${breed}"` : ''} was still saved`);
+        }
+
+        journey('HP-035 shared words are never refused: Bird / Mixed, Other / Other, a Peacock cichlid fish, a quail typed as Coturnix (off the list, not held)');
+        for (const [who, tok, species, breed] of [['farmer', farmer.token, 'bird', 'Mixed'], ['pet owner', owner.token, 'Other', 'Other'],
+          ['pet owner', owner.token, 'Fish', 'Peacock cichlid'], ['farmer', farmer.token, 'Quail', 'Coturnix']]) {
+          const name = `VR shared word ${++nSeq} ${stamp}`;
+          const r = await http('POST', `${apiBase}/animals`, { name, species, breed, gender: 'female' }, tok);
+          check(r.status === 201 && animalsNamed(name) === 1, `a ${who} adding species "${species}" breed "${breed}" was refused or not saved (${brief(r)})`);
+        }
+
+        journey('HP-035 a chicken flock cannot be switched to a held species or breed later (refused in words, nothing changed); a lawful breed change and a stranger');
+        const flockName = `VR Chicken flock ${stamp}`;
+        const fl = await http('POST', `${apiBase}/animal-groups`, { enterpriseId: E, name: flockName, groupType: 'flock', species: 'Chicken', targetCount: 50 }, farmer.token);
+        const flock = fl.json?.data?.id || q(`SELECT id FROM ${S}.animal_groups WHERE name = '${flockName}'`)[0]?.id;
+        if (check(fl.status < 300 && flock, `the farmer could not start a chicken flock (${brief(fl)})`)) {
+          const flockRow = () => q(`SELECT species, breed, name FROM ${S}.animal_groups WHERE id = '${flock}'`)[0] || {};
+          for (const change of [{ species: 'Peacock' }, { species: 'peafowl' }, { breed: 'Indian Ringneck' }, { species: 'Other', breed: 'mor' }, { species: 'Tortoise', breed: 'Indian Star Tortoise' }]) {
+            const r = await http('PUT', `${apiBase}/animal-groups/${flock}`, change, farmer.token);
+            check(r.status === 400 && codeOf(r) === 'AN_PROTECTED_WILDLIFE' && plain(r), `changing the chicken flock to ${JSON.stringify(change)} was not refused in words (${brief(r)})`);
+            const row = flockRow();
+            check(row.species === 'Chicken' && !row.breed, `the refused change ${JSON.stringify(change)} still changed the flock: ${JSON.stringify(row)}`);
+          }
+          const okBreed = await http('PUT', `${apiBase}/animal-groups/${flock}`, { breed: 'Kadaknath' }, farmer.token);
+          check(okBreed.status === 200 && flockRow().breed === 'Kadaknath', `a lawful breed change on the flock failed (${brief(okBreed)}, ${JSON.stringify(flockRow())})`);
+          const strangerEdit = await http('PUT', `${apiBase}/animal-groups/${flock}`, { name: 'VR taken over' }, owner2.token);
+          check([403, 404].includes(strangerEdit.status) && plain(strangerEdit) && flockRow().name === flockName, `a stranger changed the farmer's flock or was refused without words (${brief(strangerEdit)})`);
+        }
+
+        journey('HP-035 the young of a held animal recorded before the rule are refused in words, nothing written; the birth alone may be recorded');
+        {
+          const held = require('crypto').randomUUID();
+          // A deer recorded as a goat with the breed "Chital" (an old record, before the rule existed).
+          sql(`INSERT INTO animals (id, owner_id, name, species, breed, gender, enterprise_id) VALUES ('${held}', '${farmer.id}', 'VR old chital ${stamp}', 'Goat', 'Chital', 'female', '${E}');`);
+          const youngOf = (id) => count(`SELECT COUNT(*)::int AS n FROM ${S}.animals WHERE dam_id = '${id}'`);
+          const birthsOf = (id) => count(`SELECT COUNT(*)::int AS n FROM ${S}.breeding_records WHERE dam_id = '${id}'`);
+          const birthBody = (id, withYoung) => ({ animalId: id, eventType: 'birth', eventDate: bizDay(0), detail: { liveBirths: 2 },
+            ...(withYoung ? { offspring: [{ name: `VR fawn A ${stamp}`, gender: 'female' }, { name: `VR fawn B ${stamp}`, gender: 'male' }] } : {}) });
+          const yb = await http('POST', `${apiBase}/farm-records/events`, birthBody(held, true), farmer.token);
+          check(yb.status === 400 && codeOf(yb) === 'AN_PROTECTED_WILDLIFE_YOUNG' && plain(yb) && /forest department|range office/i.test(msgOf(yb)), `the birth with young of a held animal was not refused in words (${brief(yb)})`);
+          check(youngOf(held) === 0 && birthsOf(held) === 0, `the refused birth still wrote ${youngOf(held)} young and ${birthsOf(held)} breeding record(s)`);
+          const sb = await http('POST', `${apiBase}/farm-records/events`, birthBody(held, true), owner2.token);
+          check([403, 404].includes(sb.status) && plain(sb) && youngOf(held) === 0, `a stranger recording a birth on the farmer's animal was not refused in words (${brief(sb)})`);
+          const nb = await http('POST', `${apiBase}/farm-records/events`, birthBody(held, false), farmer.token);
+          check(nb.status < 300 && youngOf(held) === 0, `the birth without young (what the refusal tells the farmer to do) was refused or added young (${brief(nb)}, young ${youngOf(held)})`);
+          // The same for a held master species (Deer): the species is switched off, so another check may answer first - recorded, never a young added.
+          const deer = require('crypto').randomUUID();
+          sql(`INSERT INTO animals (id, owner_id, name, species, gender, enterprise_id) VALUES ('${deer}', '${farmer.id}', 'VR old deer ${stamp}', 'Deer', 'female', '${E}');`);
+          const db = await http('POST', `${apiBase}/farm-records/events`, birthBody(deer, true), farmer.token);
+          check(db.status >= 400 && db.status < 500 && plain(db) && youngOf(deer) === 0, `a birth with young on a held Deer was not refused in words or added young (${brief(db)}, young ${youngOf(deer)})`);
+          if (codeOf(db) !== 'AN_PROTECTED_WILDLIFE_YOUNG') notes.push(`a birth with young on an old Deer record is refused by ${codeOf(db) || '-'} ("${msgOf(db).slice(0, 120)}"), not the wildlife words (the species is off, so the farm profile refuses first)`);
+          // This farmer now has two old held records (a "Chital" goat, a Deer): PHASE 6seo expects one notice for them too.
+          if (globalThis.__wildlifeNoticeProbe) globalThis.__wildlifeNoticeProbe.farmer = farmer;
+        }
+
+        journey('HP-037 the breed list marks the African grey as needing registration (the screen\'s notice) and keeps it on sale');
+        const parrotId = q(`SELECT id FROM ${S}.master_species WHERE code = 'Parrot'`)[0]?.id;
+        const ag = q(`SELECT needs_registration, legal_hold, is_active FROM ${S}.master_breeds WHERE species_id = '${parrotId}' AND name = 'African Grey'`)[0];
+        check(ag && ag.needs_registration === 'CITES Appendix I' && !ag.legal_hold && ag.is_active === true, `migration 167 did not mark the African grey as CITES Appendix I and lawful: ${JSON.stringify(ag || 'missing')}`);
+        const pbr = await http('GET', `${apiBase}/master-data/breeds?speciesId=${parrotId}`);
+        const agPub = (pbr.json?.data || []).find(b => b.name === 'African Grey');
+        check(pbr.status === 200 && agPub && agPub.needsRegistration === 'CITES Appendix I', `the parrot breed list does not tell the screen the African grey needs registration (HTTP ${pbr.status}, ${JSON.stringify(agPub || 'missing').slice(0, 160)})`);
+
+        journey('HP-037 a pet owner listing an African grey without the PARIVESH number is refused in words; with it the listing is made and buyers see the number');
+        const regNo = `PARIVESH-VR-${stamp}`;
+        const listBody = (title, extra) => ({ title, description: 'runtime verification of the registration rule', category: 'animal', listingType: 'fixed_price', price: 45000,
+          quantity: 1, unit: 'head', species: 'Parrot', breed: 'African Grey', gender: 'male', contactPhone: '9876543210', state: 'Kerala', district: 'Thrissur',
+          pincode: '680001', welfareAttestation: true, termsAccepted: true, ...extra });
+        for (const [what, extra] of [['no number', {}], ['an empty number', { wildlifeRegistrationNo: '' }], ['only spaces', { wildlifeRegistrationNo: '   ' }]]) {
+          const title = `VR grey ${what} ${stamp}`;
+          const r = await http('POST', `${apiBase}/marketplace/listings`, listBody(title, extra), owner.token);
+          check(r.status === 400 && codeOf(r) === 'MP_WILDLIFE_REGISTRATION' && plain(r) && /Nothing was saved/i.test(msgOf(r)), `listing an African grey with ${what} was not refused in words (${brief(r)})`);
+          check(listingsTitled(title) === 0, `the refused African grey listing (${what}) was still saved`);
+        }
+        const gTitle = `VR grey with number ${stamp}`;
+        const gl = await http('POST', `${apiBase}/marketplace/listings`, listBody(gTitle, { wildlifeRegistrationNo: regNo }), owner.token);
+        const gId = gl.json?.data?.id;
+        const vrListings = [];
+        if (check(gl.status === 201 && gId, `listing the African grey with its registration number failed (${brief(gl)})`)) {
+          vrListings.push(gId);
+          const regOf = () => q(`SELECT wildlife_registration_no AS n FROM ${S}.marketplace_listings WHERE id = '${gId}'`)[0]?.n;
+          check(regOf() === regNo, `the listing does not keep the number typed: ${JSON.stringify(regOf())}`);
+          const appr = await http('PATCH', `${apiBase}/marketplace/admin/listings/${gId}/approve`, {}, adminTok);
+          check(appr.status === 200, `the admin could not approve the African grey listing (${brief(appr)})`);
+          const pub = await http('GET', `${apiBase}/public/marketplace/listings/${gId}`);
+          check(pub.status === 200 && pub.json?.data?.wildlife_registration_no === regNo, `a visitor opening the listing does not see the registration number (HTTP ${pub.status}, ${JSON.stringify(pub.json?.data?.wildlife_registration_no)})`);
+          const buyer = await http('GET', `${apiBase}/marketplace/listings/${gId}`, null, owner2.token);
+          check(buyer.status === 200 && buyer.json?.data?.wildlife_registration_no === regNo, `a signed-in buyer opening the listing does not see the same number (HTTP ${buyer.status}, ${JSON.stringify(buyer.json?.data?.wildlife_registration_no)})`);
+          const seller = await http('GET', `${apiBase}/marketplace/listings/${gId}`, null, owner.token);
+          check(seller.status === 200 && seller.json?.data?.wildlife_registration_no === regNo, `the seller's own view of the listing shows another number (${JSON.stringify(seller.json?.data?.wildlife_registration_no)})`);
+          const wipe = await http('PUT', `${apiBase}/marketplace/listings/${gId}`, { wildlifeRegistrationNo: '' }, owner.token);
+          check(wipe.status === 400 && codeOf(wipe) === 'MP_WILDLIFE_REGISTRATION' && plain(wipe) && regOf() === regNo, `the seller removing the number was not refused in words or the number changed (${brief(wipe)}, now ${JSON.stringify(regOf())})`);
+          const price = await http('PUT', `${apiBase}/marketplace/listings/${gId}`, { price: 44000 }, owner.token);
+          check(price.status === 200 && regOf() === regNo, `an ordinary price change on the registered listing failed or lost the number (${brief(price)})`);
+          const other = await http('PUT', `${apiBase}/marketplace/listings/${gId}`, { wildlifeRegistrationNo: 'VR-TAKEN' }, owner2.token);
+          check(other.status === 403 && plain(other) && regOf() === regNo, `another person changed the seller's registration number or was refused without words (${brief(other)})`);
+        }
+        const bTitle = `VR budgie ${stamp}`;
+        const bl = await http('POST', `${apiBase}/marketplace/listings`, { ...listBody(bTitle, {}), species: 'Budgerigar', breed: 'English Budgie', price: 900 }, owner.token);
+        const bId = bl.json?.data?.id;
+        if (check(bl.status === 201 && bId, `a budgie (no registration needed) could not be listed without a number (${brief(bl)})`)) {
+          vrListings.push(bId);
+          const up = await http('PUT', `${apiBase}/marketplace/listings/${bId}`, { species: 'Parrot', breed: 'African Grey' }, owner.token);
+          const row = q(`SELECT species, breed FROM ${S}.marketplace_listings WHERE id = '${bId}'`)[0] || {};
+          check(up.status === 400 && codeOf(up) === 'MP_WILDLIFE_REGISTRATION' && plain(up) && row.breed === 'English Budgie', `changing the budgie listing to an African grey without a number was not refused in words or still changed it (${brief(up)}, ${JSON.stringify(row)})`);
+        }
+        if (vrListings.length) sql(`DELETE FROM marketplace_listings WHERE id IN (${vrListings.map(i => `'${i}'`).join(', ')});`);
+
+        journey('HP-040 migration 167: quail Coturnix and hedgehog Long-eared are off the lists (not held), Japanese quail stays, Tokay is held');
+        const mb = q(`SELECT s.code, b.name, b.is_active, b.legal_hold FROM ${S}.master_breeds b JOIN ${S}.master_species s ON s.id = b.species_id
+                       WHERE (s.code = 'Quail' AND b.name IN ('Coturnix', 'Japanese')) OR (s.code = 'Hedgehog' AND b.name IN ('Long-eared', 'African Pygmy')) OR (s.code = 'Gecko' AND b.name = 'Tokay')`);
+        const mbOf = (c, n) => mb.find(b => b.code === c && b.name === n);
+        for (const [c, n] of [['Quail', 'Coturnix'], ['Hedgehog', 'Long-eared']]) {
+          const b = mbOf(c, n);
+          check(b && b.is_active === false && !b.legal_hold, `${c} "${n}" should be off and not held: ${JSON.stringify(b || 'missing')}`);
+        }
+        for (const [c, n] of [['Quail', 'Japanese'], ['Hedgehog', 'African Pygmy']]) {
+          const b = mbOf(c, n);
+          check(b && b.is_active === true && !b.legal_hold, `${c} "${n}" (lawful) should stay on: ${JSON.stringify(b || 'missing')}`);
+        }
+        const tokay = mbOf('Gecko', 'Tokay');
+        check(tokay && !!tokay.legal_hold && tokay.is_active === false, `the Tokay gecko is not held and off: ${JSON.stringify(tokay || 'missing')}`);
+        const quailId = q(`SELECT id FROM ${S}.master_species WHERE code = 'Quail'`)[0]?.id;
+        const qbr = await http('GET', `${apiBase}/master-data/breeds?speciesId=${quailId}`);
+        const qNames = (qbr.json?.data || []).map(b => b.name);
+        check(qNames.includes('Japanese') && !qNames.includes('Coturnix'), `the quail breed picker offers: ${qNames.join(', ')} (should offer Japanese, not Coturnix)`);
+
+        journey('HP-040 the admin cannot add or rename a species or breed to a protected name, in English or any language; nothing is saved; a farmer is refused');
+        const wildName = (r) => r.status === 400 && codeOf(r) === 'ADM_WILDLIFE_NAME' && plain(r) && /Nothing was saved/i.test(msgOf(r));
+        const breedsNamed = (n) => count(`SELECT COUNT(*)::int AS n FROM ${S}.master_breeds WHERE name = '${n}'`);
+        const myna = await http('POST', `${apiBase}/admin/master-data/breeds`, { speciesId: parrotId, name: 'Myna' }, adminTok);
+        check(wildName(myna) && breedsNamed('Myna') === 0, `the admin adding a parrot breed "Myna" was not refused in words or was saved (${brief(myna)})`);
+        const taName = `Verify line ${stamp}`;
+        const taB = await http('POST', `${apiBase}/admin/master-data/breeds`, { speciesId: parrotId, name: taName, labelTa: 'மைனா' }, adminTok);
+        check(wildName(taB) && breedsNamed(taName) === 0, `the admin adding a breed with the Tamil label "மைனா" was not refused in words or was saved (${brief(taB)})`);
+        const spCode = `VrBird${stamp % 10000000}`;
+        const hiSp = await http('POST', `${apiBase}/admin/master-data/species`, { code: spCode, label: 'Verify bird', labelHi: 'मोर', isFoodProducing: false }, adminTok);
+        check(wildName(hiSp) && count(`SELECT COUNT(*)::int AS n FROM ${S}.master_species WHERE code = '${spCode}'`) === 0, `the admin adding a species with the Hindi label "मोर" was not refused in words or was saved (${brief(hiSp)})`);
+        const notAdmin = await http('POST', `${apiBase}/admin/master-data/breeds`, { speciesId: parrotId, name: `VR farmer breed ${stamp}` }, farmer.token);
+        check(notAdmin.status === 403 && plain(notAdmin) && breedsNamed(`VR farmer breed ${stamp}`) === 0, `a farmer at the admin breed door was not refused in words (${brief(notAdmin)})`);
+        const okSp = await http('POST', `${apiBase}/admin/master-data/species`, { code: spCode, label: 'Verify bird', isFoodProducing: false }, adminTok);
+        const spId = okSp.json?.data?.id;
+        if (check(okSp.status === 201 && spId, `the admin could not add an ordinary species (${brief(okSp)})`)) {
+          const spLabel = () => q(`SELECT label, label_te FROM ${S}.master_species WHERE id = '${spId}'`)[0] || {};
+          for (const change of [{ label: 'Peacock' }, { label: 'peafowl' }, { labelTe: 'నెమలి' }]) {
+            const r = await http('PUT', `${apiBase}/admin/master-data/species/${spId}`, change, adminTok);
+            check(wildName(r) && spLabel().label === 'Verify bird' && !spLabel().label_te, `renaming the species to ${JSON.stringify(change)} was not refused in words or changed it (${brief(r)}, now ${JSON.stringify(spLabel())})`);
+          }
+          const fine = await http('PUT', `${apiBase}/admin/master-data/species/${spId}`, { label: 'Verify bird two' }, adminTok);
+          check(fine.status === 200 && spLabel().label === 'Verify bird two', `an ordinary rename of the species failed (${brief(fine)})`);
+          const nb = await http('POST', `${apiBase}/admin/master-data/breeds`, { speciesId: spId, name: `Verify line ${stamp}` }, adminTok);
+          const nbId = nb.json?.data?.id;
+          if (check(nb.status === 201 && nbId, `the admin could not add an ordinary breed (${brief(nb)})`)) {
+            const rn = await http('PUT', `${apiBase}/admin/master-data/breeds/${nbId}`, { name: 'Hill Myna' }, adminTok);
+            const nowName = q(`SELECT name FROM ${S}.master_breeds WHERE id = '${nbId}'`)[0]?.name;
+            check(wildName(rn) && nowName === `Verify line ${stamp}`, `renaming the breed to "Hill Myna" was not refused in words or changed it (${brief(rn)}, now ${nowName})`);
+            const delB = await http('DELETE', `${apiBase}/admin/master-data/breeds/${nbId}`, null, adminTok);
+            if (delB.status !== 200) sql(`DELETE FROM master_breeds WHERE id = '${nbId}';`);
+          }
+          const delS = await http('DELETE', `${apiBase}/admin/master-data/species/${spId}`, null, adminTok);
+          if (delS.status !== 200) sql(`DELETE FROM master_species WHERE id = '${spId}';`);
+        }
+      } catch (e) { problems.push(`[${current}] PHASE 6vr threw: ${String(e.stack || e.message).slice(0, 600)}`); }
+      if (notes.length) log(`   PHASE 6vr notes:\n     - ${notes.join('\n     - ')}`);
+      if (problems.length) fail(`PHASE 6vr: ${problems.length} vet registration / wildlife check(s) failed.`, problems);
+      else ok('unchecked vets hidden from Find a vet, search and strangers, unbookable in words; admin check opens them; seen families keep them; held wildlife refused for animals, groups, listings and admin restore');
+      log(`\n   PHASE 6vr journeys:\n     ${summary.join('\n     ')}`);
+    }
+
+    // ── PHASE 6wc: a medicine campaign holds back milk, eggs and meat like any other treatment (HP-034, migration 168) ──
+    // A farmer deworms a cattle herd through Campaigns. Finishing it without the label's withdrawal days is refused in words and
+    // nothing changes; with them, ONE self_treatments row for the herd (campaign_id) is written, and the herd's withdrawal answer, the
+    // farm's treatments screen, the milk entry and the herd sale all read it (warn and ask, as after a prescription). Finishing again
+    // never adds a second; a corrected day updates the same row; deleting the campaign keeps the hold. A weighing campaign needs no
+    // days. The farm worker and the farm vet read the same hold; a stranger farmer and an unbooked vet are refused in words.
+    if (serverHealthy && port) {
+      step('PHASE 6wc Medicine campaigns write the withdrawal hold (HP-034): label days asked, one hold, milk and sale warned, kept after delete');
+      const apiBase = `http://127.0.0.1:${port}/api/v1`;
+      const problems = [];
+      const summary = [];
+      let current = 'setup';
+      const journey = (name) => { current = name; summary.push(name); };
+      const check = (c, m) => { if (!c) problems.push(`[${current}] ${m}`); return !!c; };
+      const msgOf = (r) => r.json?.message || r.json?.error?.message || (typeof r.json?.error === 'string' ? r.json.error : '') || '';
+      const codeOf = (r) => r.json?.error?.code || r.json?.code || '';
+      const plain = (r) => { const m = msgOf(r); return m.length >= 25 && !/status code|\b[45]\d\d\b|stack|error:|undefined/i.test(m) && !/\b[A-Z]{2,}(_[A-Z]+)+\b/.test(m); };
+      const brief = (r) => `HTTP ${r.status} ${codeOf(r) || '-'}: ${msgOf(r).slice(0, 140)}`;
+      const S = SCHEMA;
+      const sql = (s) => psql('verifydb', `SET search_path TO ${S}, public; ${s}`);
+      const q = (s) => psqlJson('verifydb', s);
+      const stamp = Date.now();
+      let seq = (Math.floor(stamp / 1000) % 100000000) + 98700;
+      const signUp = async (role) => {
+        const email = `verify.wc.${role}.${stamp}.${seq}@example.com`;
+        const body = { firstName: 'Wc', lastName: 'Verify', email, phone: `8${String(seq++).padStart(9, '0')}`, password: 'Password1', confirmPassword: 'Password1', role, acceptTerms: true };
+        if (role === 'veterinarian') body.licenseNumber = `VERIFY-WC-${seq}`;
+        await http('POST', `${apiBase}/auth/register`, body);
+        if (role === 'veterinarian') sql(`UPDATE users SET account_status = 'active', is_active = true WHERE email = '${email}'; UPDATE vet_profiles SET is_verified = true WHERE user_id IN (SELECT id FROM users WHERE email = '${email}') AND COALESCE(license_number, '') <> '';`);
+        const login = await http('POST', `${apiBase}/auth/login`, { email, password: 'Password1' });
+        return { token: login.json?.data?.token, id: login.json?.data?.user?.id };
+      };
+      const holds = (cid) => q(`SELECT id, group_id, medicine_name, treatment_days, withdrawal_milk_days AS milk, withdrawal_meat_days AS meat, last_dose_on::text AS last, campaign_id, is_active FROM ${S}.self_treatments WHERE campaign_id = '${cid}'`);
+      try {
+        const farmer = await signUp('farmer');
+        const worker = await signUp('farmer');
+        const farmVet = await signUp('veterinarian');
+        const stranger = await signUp('farmer');
+        const unbookedVet = await signUp('veterinarian');
+        if (![farmer, worker, farmVet, stranger, unbookedVet].every(u => u.token && u.id)) throw new Error('could not create the PHASE 6wc accounts');
+        const E = require('crypto').randomUUID();
+        sql(`INSERT INTO enterprises (id, name, enterprise_type, owner_id) VALUES ('${E}', 'Verify WC Dairy ${stamp}', 'dairy', '${farmer.id}');
+             INSERT INTO enterprise_members (enterprise_id, user_id, role) VALUES ('${E}', '${worker.id}', 'worker'), ('${E}', '${farmVet.id}', 'farm_vet');`);
+        const herdName = `Verify WC Herd ${stamp}`;
+        const g = await http('POST', `${apiBase}/animal-groups`, { enterpriseId: E, name: herdName, groupType: 'herd', species: 'Cattle', managementMode: 'batch', targetCount: 30 }, farmer.token);
+        let herd = g.json?.data?.id || g.json?.data?.group?.id || q(`SELECT id FROM ${S}.animal_groups WHERE name = '${herdName}'`)[0]?.id;
+        if (!herd) throw new Error(`could not create the cattle herd (${brief(g)})`);
+        sql(`UPDATE animal_groups SET current_count = 30 WHERE id = '${herd}';`);
+        const product = `Verify Albendazole ${stamp}`;
+        const today = bizDay(0);
+
+        journey('HP-034 the farmer finishes a deworming campaign without label days: refused in words, the campaign stays as it was, no hold written');
+        const made = await http('POST', `${apiBase}/campaigns`, { enterpriseId: E, groupId: herd, campaignType: 'deworming', name: `Verify deworming ${stamp}`, productUsed: product, dosage: '10 ml per 100 kg', scheduledDate: today }, farmer.token);
+        const cid = made.json?.data?.id;
+        if (!check(made.status === 201 && cid, `the farmer could not plan a deworming campaign (${brief(made)})`)) throw new Error('no campaign');
+        const statusOf = () => q(`SELECT status, completed_at, withdrawal_milk_days AS milk, withdrawal_meat_days AS meat FROM ${S}.treatment_campaigns WHERE id = '${cid}'`)[0] || {};
+        const noDays = await http('PUT', `${apiBase}/campaigns/${cid}`, { status: 'completed', completedCount: 30 }, farmer.token);
+        check(noDays.status === 400 && codeOf(noDays) === 'WD_CAMPAIGN_LABEL_DAYS' && plain(noDays) && /Nothing was saved/i.test(msgOf(noDays)), `finishing without label days was not refused in words (${brief(noDays)})`);
+        const st0 = statusOf();
+        check(st0.status === 'planned' && !st0.completed_at, `the refused finish still changed the campaign: ${JSON.stringify(st0)}`);
+        check(holds(cid).length === 0, 'the refused finish still wrote a withdrawal hold');
+        const half = await http('PUT', `${apiBase}/campaigns/${cid}`, { status: 'completed', withdrawalMilkDays: 3 }, farmer.token);
+        check(half.status === 400 && codeOf(half) === 'WD_CAMPAIGN_LABEL_DAYS', `finishing with the milk days only (no meat days) was not refused (${brief(half)})`);
+        check(statusOf().status === 'planned' && statusOf().milk === null, `the half-filled refused finish still saved something: ${JSON.stringify(statusOf())}`);
+
+        journey('HP-034 with milk 3 and meat 14 days the campaign finishes and writes ONE hold for the herd; finishing again adds none');
+        const done = await http('PUT', `${apiBase}/campaigns/${cid}`, { status: 'completed', completedCount: 30, withdrawalMilkDays: 3, withdrawalMeatDays: 14 }, farmer.token);
+        check(done.status === 200 && done.json?.data?.status === 'completed' && done.json?.data?.withdrawalMilkDays === 3 && done.json?.data?.withdrawalMeatDays === 14, `finishing with the label days failed (${brief(done)}, ${JSON.stringify(done.json?.data || {}).slice(0, 160)})`);
+        let h = holds(cid);
+        check(h.length === 1, `expected exactly one hold for the campaign, found ${h.length}`);
+        if (h[0]) check(h[0].group_id === herd && h[0].milk === 3 && h[0].meat === 14 && h[0].last === today && h[0].medicine_name === product && h[0].is_active === true, `the hold is not the campaign's facts: ${JSON.stringify(h[0])}`);
+        const again = await http('PUT', `${apiBase}/campaigns/${cid}`, { status: 'completed', completedCount: 30, withdrawalMilkDays: 3, withdrawalMeatDays: 14 }, farmer.token);
+        check(again.status === 200 && holds(cid).length === 1, `finishing again added a second hold or failed (${brief(again)}, ${holds(cid).length} holds)`);
+        const notesSave = await http('PUT', `${apiBase}/campaigns/${cid}`, { notes: 'Verify: all 30 dosed' }, farmVet.token);
+        check(notesSave.status === 200 && holds(cid).length === 1, `the farm vet saving a note on the finished campaign failed or added a hold (${brief(notesSave)}, ${holds(cid).length})`);
+
+        journey('HP-034 the herd withdrawal answer is the same for the farmer, the farm worker and the farm vet; the farm treatments screen lists it');
+        const wantMilk = bizDay(3); const wantMeat = bizDay(14);
+        for (const [who, tok] of [['farmer', farmer.token], ['farm worker', worker.token], ['farm vet', farmVet.token]]) {
+          const w = await http('GET', `${apiBase}/animal-groups/${herd}/withdrawal`, null, tok);
+          const d = w.json?.data || {};
+          check(w.status === 200 && d.milkActive === true && d.meatActive === true && d.milkUntil === wantMilk && d.meatUntil === wantMeat,
+            `the ${who} reading the herd's withdrawal: HTTP ${w.status}, milk ${d.milkUntil} meat ${d.meatUntil} (expected ${wantMilk} / ${wantMeat})`);
+          check((d.items || []).some(i => i.medicine === product), `the ${who}'s herd withdrawal does not name the campaign's medicine (${JSON.stringify(d.items || []).slice(0, 160)})`);
+        }
+        const tr = await http('GET', `${apiBase}/enterprises/${E}/treatments`, null, farmer.token);
+        check(tr.status === 200 && JSON.stringify(tr.json?.data?.underWithdrawal || []).includes(product), `the farm treatments screen does not list the campaign's hold (HTTP ${tr.status})`);
+        check(JSON.stringify(tr.json?.data?.history || []).includes(product), 'the farm treatment history does not show the campaign\'s medicine');
+
+        journey('HP-034 milk from the herd and a herd sale are warned (and saved only when confirmed), for the farmer and the farm worker');
+        const milkBody = { enterpriseId: E, groupId: herd, recordType: 'milk', session: 'am', quantity: 40 };
+        for (const [who, tok] of [['farmer', farmer.token], ['farm worker', worker.token]]) {
+          const m = await http('POST', `${apiBase}/farm-records`, milkBody, tok);
+          check(m.status === 409 && codeOf(m) === 'WITHDRAWAL_CONFIRM' && plain(m) && m.json?.error?.params?.medicine === product && m.json?.error?.params?.until === wantMilk,
+            `the ${who}'s milk entry from the dewormed herd was not warned (${brief(m)}, params ${JSON.stringify(m.json?.error?.params)})`);
+        }
+        check(q(`SELECT COUNT(*)::int AS n FROM ${S}.farm_daily_records WHERE group_id = '${herd}' AND record_type = 'milk'`)[0]?.n === 0, 'an unconfirmed milk entry was saved');
+        const sure = await http('POST', `${apiBase}/farm-records`, { ...milkBody, confirmWithdrawal: true }, worker.token);
+        check(sure.status < 300, `the confirmed milk entry was not saved (${brief(sure)})`);
+        const ov = q(`SELECT action, withheld, until_date::text AS until, medicine FROM ${S}.withdrawal_overrides WHERE group_id = '${herd}'`);
+        check(ov.length === 1 && ov[0].withheld === 'milk' && ov[0].until === wantMilk && ov[0].medicine === product, `confirming the milk entry should keep one override row naming the campaign medicine: ${JSON.stringify(ov)}`);
+        const sale = await http('POST', `${apiBase}/farm-records/events`, { groupId: herd, eventType: 'partial_sale', quantity: 2 }, farmer.token);
+        check(sale.status === 409 && codeOf(sale) === 'WITHDRAWAL_CONFIRM' && sale.json?.error?.params?.what === 'meat' && sale.json?.error?.params?.until === wantMeat && plain(sale),
+          `selling animals from the dewormed herd was not warned about meat (${brief(sale)}, params ${JSON.stringify(sale.json?.error?.params)})`);
+
+        journey('HP-034 a corrected label day updates the same hold; a weighing campaign needs no days and writes no hold');
+        const fix = await http('PUT', `${apiBase}/campaigns/${cid}`, { withdrawalMeatDays: 21 }, farmer.token);
+        h = holds(cid);
+        check(fix.status === 200 && h.length === 1 && h[0]?.meat === 21, `correcting the meat days did not update the one hold (${brief(fix)}, ${JSON.stringify(h)})`);
+        const w2 = (await http('GET', `${apiBase}/animal-groups/${herd}/withdrawal`, null, farmer.token)).json?.data || {};
+        check(w2.meatUntil === bizDay(21), `after the correction the herd's meat withdrawal ends ${w2.meatUntil}, expected ${bizDay(21)}`);
+        journey('HP-034 a corrected group moves the hold to the group really dosed; the wrong group is no longer held by it');
+        {
+          const herd2Name = `Verify WC Herd Two ${stamp}`;
+          const g2 = await http('POST', `${apiBase}/animal-groups`, { enterpriseId: E, name: herd2Name, groupType: 'herd', species: 'Cattle', managementMode: 'batch', targetCount: 12 }, farmer.token);
+          const herd2 = g2.json?.data?.id || g2.json?.data?.group?.id || q(`SELECT id FROM ${S}.animal_groups WHERE name = '${herd2Name}'`)[0]?.id;
+          if (check(herd2, `could not create the second herd (${brief(g2)})`)) {
+            sql(`UPDATE animal_groups SET current_count = 12 WHERE id = '${herd2}';`);
+            const mv = await http('PUT', `${apiBase}/campaigns/${cid}`, { groupId: herd2 }, farmer.token);
+            const hm = holds(cid);
+            check(mv.status === 200 && hm.length === 1 && hm[0]?.group_id === herd2, `correcting the group did not move the one hold (${brief(mv)}, ${JSON.stringify(hm)})`);
+            const w3 = (await http('GET', `${apiBase}/animal-groups/${herd2}/withdrawal`, null, worker.token)).json?.data || {};
+            check(w3.meatUntil === bizDay(21), `the group really dosed is not held after the correction (meat until ${w3.meatUntil}, expected ${bizDay(21)})`);
+            const w4 = (await http('GET', `${apiBase}/animal-groups/${herd}/withdrawal`, null, farmer.token)).json?.data || {};
+            check(!w4.meatUntil, `the wrong group is still held by the moved campaign (meat until ${w4.meatUntil})`);
+            // back to the first herd, which the journeys below expect to be held
+            const back = await http('PUT', `${apiBase}/campaigns/${cid}`, { groupId: herd }, farmer.token);
+            check(back.status === 200 && holds(cid)[0]?.group_id === herd, `moving the campaign back to the first herd failed (${brief(back)})`);
+          }
+        }
+        const weigh = await http('POST', `${apiBase}/campaigns`, { enterpriseId: E, groupId: herd, campaignType: 'weighing', name: `Verify weighing ${stamp}` }, farmer.token);
+        const wid = weigh.json?.data?.id;
+        const wdone = wid ? await http('PUT', `${apiBase}/campaigns/${wid}`, { status: 'completed', completedCount: 30 }, farmer.token) : { status: 0, json: null };
+        check(wdone.status === 200 && wid && holds(wid).length === 0, `a weighing campaign could not be finished without label days or wrote a hold (${brief(wdone)})`);
+
+        journey('HP-034 a stranger farmer and an unbooked vet are refused in words: the herd withdrawal and changing the campaign');
+        for (const [who, tok] of [['stranger farmer', stranger.token], ['unbooked vet', unbookedVet.token]]) {
+          const w = await http('GET', `${apiBase}/animal-groups/${herd}/withdrawal`, null, tok);
+          check([403, 404].includes(w.status) && plain(w), `a ${who} read the herd's withdrawal or was refused without words (${brief(w)})`);
+          const u = await http('PUT', `${apiBase}/campaigns/${cid}`, { withdrawalMeatDays: 0 }, tok);
+          check([403, 404].includes(u.status) && plain(u), `a ${who} changed the campaign or was refused without words (${brief(u)})`);
+          const d = await http('DELETE', `${apiBase}/campaigns/${cid}`, null, tok);
+          check([403, 404].includes(d.status) && plain(d), `a ${who} deleted the campaign or was refused without words (${brief(d)})`);
+          const t = await http('GET', `${apiBase}/enterprises/${E}/treatments`, null, tok);
+          check([403, 404].includes(t.status) && plain(t), `a ${who} read the farm's treatments or was refused without words (${brief(t)})`);
+        }
+        check(holds(cid)[0]?.meat === 21, `the refused stranger changed the hold: ${JSON.stringify(holds(cid))}`);
+
+        journey('HP-034 deleting the campaign keeps the hold (the medicine was still given); the herd is still under withdrawal');
+        const holdId = holds(cid)[0]?.id;
+        const del = await http('DELETE', `${apiBase}/campaigns/${cid}`, null, farmer.token);
+        check(del.status === 200 && q(`SELECT COUNT(*)::int AS n FROM ${S}.treatment_campaigns WHERE id = '${cid}'`)[0]?.n === 0, `deleting the campaign failed (${brief(del)})`);
+        const kept = holdId ? q(`SELECT campaign_id, is_active, withdrawal_meat_days AS meat FROM ${S}.self_treatments WHERE id = '${holdId}'`)[0] : null;
+        check(kept && kept.campaign_id === null && kept.is_active === true && kept.meat === 21, `the hold did not survive the campaign's delete: ${JSON.stringify(kept)}`);
+        const w3 = (await http('GET', `${apiBase}/animal-groups/${herd}/withdrawal`, null, farmer.token)).json?.data || {};
+        check(w3.milkActive === true && w3.meatUntil === bizDay(21), `after deleting the campaign the herd is no longer under withdrawal: ${JSON.stringify({ milk: w3.milkUntil, meat: w3.meatUntil })}`);
+        const m3 = await http('POST', `${apiBase}/farm-records`, { ...milkBody, session: 'pm' }, farmer.token);
+        check(m3.status === 409 && codeOf(m3) === 'WITHDRAWAL_CONFIRM', `after deleting the campaign the milk entry is no longer warned (${brief(m3)})`);
+
+        // ═══ Domain review fixes 2026-12-30 (HP-034 B1-B4) and the optional days (HP-039) ═══
+        const plan = async (type, name, extra = {}) => {
+          const r = await http('POST', `${apiBase}/campaigns`, { enterpriseId: E, campaignType: type, name: `${name} ${stamp}`, productUsed: `${name} ${stamp}`, ...extra }, farmer.token);
+          check(r.status === 201 && r.json?.data?.id, `the farmer could not plan a ${type} campaign "${name}" (${brief(r)})`);
+          return r.json?.data?.id;
+        };
+        const campRow = (id) => q(`SELECT status, started_at, completed_at, last_dose_on::text AS last FROM ${S}.treatment_campaigns WHERE id = '${id}'`)[0] || {};
+        const holdRow = (id) => q(`SELECT treatment_days AS days, withdrawal_milk_days AS milk, withdrawal_meat_days AS meat, started_on::text AS started, last_dose_on::text AS last, is_active, group_id FROM ${S}.self_treatments WHERE campaign_id = '${id}'`);
+        const herdItems = async (tok) => ((await http('GET', `${apiBase}/animal-groups/${herd}/withdrawal`, null, tok)).json?.data?.items || []).map(i => i.medicine);
+
+        journey('HP-034 starting a deworming campaign asks the label days; started with them it writes a running hold (no last dose yet) the farm team reads; back to planned removes it');
+        const runName = 'Verify running dewormer';
+        const rid = await plan('deworming', runName, { groupId: herd, scheduledDate: today });
+        if (rid) {
+          const noDays = await http('PUT', `${apiBase}/campaigns/${rid}`, { status: 'in_progress' }, farmer.token);
+          check(noDays.status === 400 && codeOf(noDays) === 'WD_CAMPAIGN_LABEL_DAYS' && plain(noDays), `starting without label days was not refused in words (${brief(noDays)})`);
+          check(campRow(rid).status === 'planned' && !campRow(rid).started_at && holdRow(rid).length === 0, `the refused start still changed something: ${JSON.stringify(campRow(rid))}, holds ${holdRow(rid).length}`);
+          const strangerStart = await http('PUT', `${apiBase}/campaigns/${rid}`, { status: 'in_progress', treatmentDays: 3, withdrawalMilkDays: 4, withdrawalMeatDays: 10 }, stranger.token);
+          check([403, 404].includes(strangerStart.status) && plain(strangerStart) && campRow(rid).status === 'planned', `a stranger started the farmer's campaign or was refused without words (${brief(strangerStart)})`);
+          const start = await http('PUT', `${apiBase}/campaigns/${rid}`, { status: 'in_progress', treatmentDays: 3, withdrawalMilkDays: 4, withdrawalMeatDays: 10 }, farmVet.token);
+          check(start.status === 200 && start.json?.data?.status === 'in_progress', `the farm vet could not start the campaign with label days (${brief(start)})`);
+          const hr = holdRow(rid);
+          check(hr.length === 1 && hr[0].last === null && hr[0].days === 3 && hr[0].milk === 4 && hr[0].meat === 10 && hr[0].started === today && hr[0].is_active === true && hr[0].group_id === herd,
+            `a started campaign should hold the herd as a running course (one row, no last dose, started today, 3 days, milk 4, meat 10): ${JSON.stringify(hr)}`);
+          for (const [who, tok] of [['farmer', farmer.token], ['farm worker', worker.token], ['farm vet', farmVet.token]]) {
+            check((await herdItems(tok)).includes(`${runName} ${stamp}`), `the ${who}'s herd withdrawal does not list the running campaign's medicine`);
+          }
+          const back = await http('PUT', `${apiBase}/campaigns/${rid}`, { status: 'planned' }, farmer.token);
+          check(back.status === 200 && campRow(rid).status === 'planned' && holdRow(rid).length === 0, `moving the campaign back to planned did not remove its hold (${brief(back)}, holds ${JSON.stringify(holdRow(rid))})`);
+          check(!(await herdItems(farmer.token)).includes(`${runName} ${stamp}`), 'after moving back to planned the herd still lists the campaign\'s medicine');
+        }
+
+        journey('HP-034 a deworming campaign with no group on a farm with food animals asks for the group in words; with the group it is held');
+        const nid = await plan('deworming', 'Verify whole farm dewormer');
+        if (nid) {
+          for (const status of ['in_progress', 'completed']) {
+            const r = await http('PUT', `${apiBase}/campaigns/${nid}`, { status, withdrawalMilkDays: 3, withdrawalMeatDays: 14 }, farmer.token);
+            check(r.status === 400 && codeOf(r) === 'WD_CAMPAIGN_NEEDS_GROUP' && plain(r) && /Nothing was saved/i.test(msgOf(r)), `${status === 'completed' ? 'finishing' : 'starting'} a medicine campaign with no group was not refused in words (${brief(r)})`);
+          }
+          check(campRow(nid).status === 'planned' && holdRow(nid).length === 0, `the refused no-group campaign still changed: ${JSON.stringify(campRow(nid))}`);
+          const withGroup = await http('PUT', `${apiBase}/campaigns/${nid}`, { groupId: herd, status: 'completed', completedCount: 30, withdrawalMilkDays: 3, withdrawalMeatDays: 14 }, farmer.token);
+          check(withGroup.status === 200 && holdRow(nid).length === 1 && holdRow(nid)[0].group_id === herd, `naming the group then finishing did not write the herd's hold (${brief(withGroup)}, ${JSON.stringify(holdRow(nid))})`);
+        }
+
+        journey('HP-034 a last dose dated tomorrow is refused in words and nothing saved; two days ago finishes and the hold counts from that day');
+        const fid = await plan('deworming', 'Verify last dose dewormer', { groupId: herd });
+        if (fid) {
+          const fut = await http('PUT', `${apiBase}/campaigns/${fid}`, { status: 'completed', completedCount: 30, withdrawalMilkDays: 2, withdrawalMeatDays: 7, lastDoseOn: bizDay(1) }, farmer.token);
+          check(fut.status === 400 && codeOf(fut) === 'WD_CAMPAIGN_DOSE_FUTURE' && plain(fut) && /Nothing was saved/i.test(msgOf(fut)), `a last dose dated tomorrow was not refused in words (${brief(fut)})`);
+          check(campRow(fid).status === 'planned' && campRow(fid).last === null && !campRow(fid).completed_at && holdRow(fid).length === 0, `the refused finish still saved something: ${JSON.stringify(campRow(fid))}, holds ${holdRow(fid).length}`);
+          const past = await http('PUT', `${apiBase}/campaigns/${fid}`, { status: 'completed', completedCount: 30, withdrawalMilkDays: 2, withdrawalMeatDays: 7, lastDoseOn: bizDay(-2) }, farmer.token);
+          const ph = holdRow(fid);
+          check(past.status === 200 && past.json?.data?.lastDoseOn === bizDay(-2) && ph.length === 1 && ph[0].last === bizDay(-2) && ph[0].started === bizDay(-2),
+            `finishing with the last dose two days ago: ${brief(past)}, campaign lastDoseOn ${past.json?.data?.lastDoseOn}, hold ${JSON.stringify(ph)} (expected last dose and start ${bizDay(-2)})`);
+        }
+
+        journey('HP-039 a vaccination finished with no days or 0 days writes no hold; with meat 3 days it writes one (and 0 again removes it); hoof trimming with milk days is held');
+        const v1 = await plan('vaccination', 'Verify FMD vaccine', { groupId: herd });
+        if (v1) {
+          const d1 = await http('PUT', `${apiBase}/campaigns/${v1}`, { status: 'completed', completedCount: 30 }, farmer.token);
+          check(d1.status === 200 && holdRow(v1).length === 0, `a vaccination finished without days was refused or wrote a hold (${brief(d1)}, ${JSON.stringify(holdRow(v1))})`);
+          const z1 = await http('PUT', `${apiBase}/campaigns/${v1}`, { withdrawalMilkDays: 0, withdrawalMeatDays: 0 }, farmer.token);
+          check(z1.status === 200 && holdRow(v1).length === 0, `a vaccination with 0 / 0 days wrote a hold (${brief(z1)}, ${JSON.stringify(holdRow(v1))})`);
+        }
+        const v2 = await plan('vaccination', 'Verify HS vaccine', { groupId: herd });
+        if (v2) {
+          const d2 = await http('PUT', `${apiBase}/campaigns/${v2}`, { status: 'completed', completedCount: 30, withdrawalMilkDays: 0, withdrawalMeatDays: 3 }, farmVet.token);
+          const h2 = holdRow(v2);
+          check(d2.status === 200 && h2.length === 1 && h2[0].milk === 0 && h2[0].meat === 3 && h2[0].group_id === herd, `a vaccination with meat 3 days did not write one hold (${brief(d2)}, ${JSON.stringify(h2)})`);
+          check((await herdItems(worker.token)).includes(`Verify HS vaccine ${stamp}`), 'the farm worker\'s herd withdrawal does not list the vaccine with a meat wait');
+          const z2 = await http('PUT', `${apiBase}/campaigns/${v2}`, { withdrawalMeatDays: 0 }, farmer.token);
+          check(z2.status === 200 && holdRow(v2).length === 0, `correcting the vaccine's meat days to 0 did not remove its hold (${brief(z2)}, ${JSON.stringify(holdRow(v2))})`);
+        }
+        const hoof = await plan('hoof_trimming', 'Verify hoof spray', { groupId: herd });
+        if (hoof) {
+          const dh = await http('PUT', `${apiBase}/campaigns/${hoof}`, { status: 'completed', completedCount: 30, withdrawalMilkDays: 2 }, farmer.token);
+          const hh = holdRow(hoof);
+          check(dh.status === 200 && hh.length === 1 && hh[0].milk === 2 && hh[0].meat === 0, `a hoof trimming with milk 2 days (meat empty) did not write one milk hold (${brief(dh)}, ${JSON.stringify(hh)})`);
+        }
+      } catch (e) { problems.push(`[${current}] PHASE 6wc threw: ${String(e.stack || e.message).slice(0, 600)}`); }
+      if (problems.length) fail(`PHASE 6wc: ${problems.length} campaign withdrawal check(s) failed.`, problems);
+      else ok('label days required in words, one hold per campaign, farm team reads it, milk and sale warned, correction updates, delete keeps the hold, strangers refused in words');
+      log(`\n   PHASE 6wc journeys:\n     ${summary.join('\n     ')}`);
+    }
+
+    // ── PHASE 6seo: robots.txt and sitemap.xml come from the database and list only the company website (HP-017, GR-03) ──
+    // The verify server is not the company website (APP_PUBLIC_URL unset, brand.website https://waytovet.com), so every crawler is
+    // asked to stay away and the sitemap is empty - the dev/demo rule. A second server on the same database with APP_PUBLIC_URL set
+    // to an address the admin then saves as the company website plays the live site: robots lists the private areas and the sitemap,
+    // the sitemap lists the home with six languages + x-default and a checked vet's public page but never an unchecked vet's; the two
+    // admin switches (AI assistants, indexing) change the answer at once. Every setting is put back byte for byte.
+    if (serverHealthy && port) {
+      step('PHASE 6seo robots.txt and sitemap.xml (HP-017): non-company copies say Disallow, the company site lists public pages with hreflang, admin switches apply');
+      const apiBase = `http://127.0.0.1:${port}/api/v1`;
+      const problems = [];
+      const summary = [];
+      let current = 'setup';
+      const journey = (name) => { current = name; summary.push(name); };
+      const check = (c, m) => { if (!c) problems.push(`[${current}] ${m}`); return !!c; };
+      const msgOf = (r) => r.json?.message || r.json?.error?.message || '';
+      const S = SCHEMA;
+      const sql = (s) => psql('verifydb', `SET search_path TO ${S}, public; ${s}`);
+      const q = (s) => psqlJson('verifydb', s);
+      const text = async (url) => { const r = await fetch(url); return { status: r.status, type: r.headers.get('content-type') || '', cache: r.headers.get('cache-control') || '', body: await r.text() }; };
+      const settingKeys = `key IN ('brand.website', 'prescription.clinicWebsite', 'cert.clinicWebsite', 'home.seo.indexing', 'home.seo.allowAiCrawlers', 'public_pages.enabled')`;
+      const LIVE = 'https://verify-seo.waytovet.com';
+      let snapshot = null;
+      let seoProc = null;
+      const stamp = Date.now();
+      let seq = (Math.floor(stamp / 1000) % 100000000) + 98900;
+      try {
+        snapshot = q(`SELECT key, encode(convert_to(value, 'UTF8'), 'hex') AS hx FROM ${S}.system_settings WHERE ${settingKeys}`);
+        const adminTok = (await http('POST', `${apiBase}/auth/login`, { email: 'admin@vetcare.com', password: 'Admin@123' })).json?.data?.token;
+        const farmerTok = (await http('POST', `${apiBase}/auth/login`, { email: 'tom.wilson@example.com', password: 'Demo@123' })).json?.data?.token;
+        if (!adminTok || !farmerTok) throw new Error(`could not sign in the seeded admin / farmer (${!!adminTok} / ${!!farmerTok})`);
+        const root = `http://127.0.0.1:${port}`;
+        const bs = await http('GET', `${apiBase}/admin/brand-settings`, null, adminTok);
+        const origWebsite = (Array.isArray(bs.json?.data) ? bs.json.data : []).find(o => o.key === 'brand.website')?.value || 'https://waytovet.com';
+
+        journey('HP-017 this copy is not the company website: robots.txt says Disallow: / and the sitemap is empty, at both addresses');
+        for (const url of [`${root}/robots.txt`, `${apiBase}/public/robots.txt`]) {
+          const r = await text(url);
+          check(r.status === 200 && /text\/plain/.test(r.type) && r.body === 'User-agent: *\nDisallow: /\n', `${url.replace(root, '')}: HTTP ${r.status} ${r.type}, body ${JSON.stringify(r.body.slice(0, 120))} (expected exactly "User-agent: * / Disallow: /")`);
+        }
+        for (const url of [`${root}/sitemap.xml`, `${apiBase}/public/sitemap.xml`]) {
+          const r = await text(url);
+          check(r.status === 200 && /xml/.test(r.type) && /<urlset[^>]*>\s*<\/urlset>/.test(r.body) && !r.body.includes('<url>'), `${url.replace(root, '')}: a non-company copy lists pages or is not XML (HTTP ${r.status} ${r.type}: ${r.body.slice(0, 160)})`);
+        }
+
+        // Two vets with a public page: one checked, one not.
+        const signVet = async (checked) => {
+          const email = `verify.seo.vet.${stamp}.${seq}@example.com`;
+          await http('POST', `${apiBase}/auth/register`, { firstName: 'Seo', lastName: checked ? 'Checked' : 'Unchecked', email, phone: `8${String(seq++).padStart(9, '0')}`, password: 'Password1', confirmPassword: 'Password1', role: 'veterinarian', acceptTerms: true, licenseNumber: `VERIFY-SEO-${seq}` });
+          const slug = `verify-seo-${checked ? 'ok' : 'no'}-${stamp}`;
+          sql(`UPDATE users SET account_status = 'active', is_active = true WHERE email = '${email}';
+               UPDATE vet_profiles SET is_verified = ${checked}, public_page_on = true, public_down_at = NULL, public_slug = '${slug}' WHERE user_id IN (SELECT id FROM users WHERE email = '${email}');`);
+          return q(`SELECT vp.public_slug AS slug FROM ${S}.vet_profiles vp JOIN ${S}.users u ON u.id = vp.user_id WHERE u.email = '${email}'`)[0]?.slug;
+        };
+        const slugOk = await signVet(true);
+        const slugNo = await signVet(false);
+        if (!slugOk || !slugNo) throw new Error('could not set up the two public vet pages');
+        const pp = await http('PUT', `${apiBase}/admin/feature-switches`, { changes: { 'public_pages.enabled': 'true' } }, adminTok);
+        check(pp.status === 200, `the admin could not make sure public pages are on (HTTP ${pp.status}: ${msgOf(pp).slice(0, 100)})`);
+
+        // The company website: a second server on the same database that knows its public address, and the admin saves it as the website.
+        const port4 = await freePort();
+        let log4 = '';
+        seoProc = spawn(process.execPath, [distEntry], { cwd: BACKEND, windowsHide: true, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'], env: { ...globalThis.__serverEnv, SEED_ON_STARTUP: 'false', PORT: String(port4), APP_PUBLIC_URL: `${LIVE}/` } });
+        seoProc.stdout.on('data', d => { log4 += d.toString(); });
+        seoProc.stderr.on('data', d => { log4 += d.toString(); });
+        let up = false;
+        for (let i = 0; i < 180 && !up; i++) { try { up = (await fetch(`http://127.0.0.1:${port4}/api/v1/health`)).status === 200; } catch { /* booting */ } if (!up) await sleep(1000); }
+        if (!up) throw new Error(`the company-website server never started: ${log4.split('\n').slice(-5).join(' | ').slice(0, 300)}`);
+        await sleep(3000);
+        const live = `http://127.0.0.1:${port4}`;
+
+        // HP-038: PHASE 6vr recorded protected wildlife for some owners straight in the database after the main server had
+        // started (and checked no notice was written). This server start is the first one since, so it must tell them once.
+        const probe = globalThis.__wildlifeNoticeProbe;
+        const told = (id) => Number(q(`SELECT COUNT(*)::int AS n FROM ${S}.notifications WHERE user_id = '${id}' AND metadata->>'type' = 'protected_wildlife_notice'`)[0]?.n);
+        journey('HP-038 the first server start after old wildlife records were found tells each keeper once (also under other names); a lawful parrot owner is not told; one already told is not told again');
+        if (!probe) check(false, 'PHASE 6vr did not leave its HP-038 owners (it failed before that step), so the one-time notice could not be observed');
+        else {
+          const keepers = [['owner with an Indian Ringneck and a myna', probe.keeperA], ['farmer with an old Peacock', probe.keeperC], ...(probe.farmer ? [['farmer with a "Chital" goat and a Deer', probe.farmer]] : [])];
+          // The notice runs in the background once the database is connected, so wait for it rather than guess a time.
+          for (let i = 0; i < 40 && keepers.some(([, u]) => told(u.id) === 0); i++) await sleep(1000);
+          for (const [who, u] of keepers) check(told(u.id) === 1, `the ${who} has ${told(u.id)} protected wildlife notices after the server start, expected exactly 1`);
+          check(told(probe.keeperB.id) === 1, `the owner already told once now has ${told(probe.keeperB.id)} notices`);
+          check(told(probe.lawful.id) === 0, `the owner of a lawful African grey was told their animal is protected wildlife (${told(probe.lawful.id)} notices)`);
+          const mine = await http('GET', `${apiBase}/notifications?limit=50`, null, probe.keeperA.token);
+          const n = (mine.json?.data?.notifications || []).find(x => x.metadata?.type === 'protected_wildlife_notice');
+          check(mine.status === 200 && n && n.metadata?.i18n?.title?.code === 'AN_WILDLIFE_NOTICE_TITLE' && n.metadata?.i18n?.body?.code === 'AN_WILDLIFE_NOTICE_BODY'
+            && /forest department|range office/i.test(n.message || '') && !/\b[A-Z]{2,}(_[A-Z]+)+\b/.test(`${n.title} ${n.message}`),
+            `the owner's notification list does not carry the notice in words with its message codes (HTTP ${mine.status}: ${JSON.stringify(n || 'missing').slice(0, 220)})`);
+          const other = await http('GET', `${apiBase}/notifications?limit=50`, null, probe.lawful.token);
+          check(other.status === 200 && !(other.json?.data?.notifications || []).some(x => x.metadata?.type === 'protected_wildlife_notice'), 'the lawful owner\'s notification list shows the wildlife notice');
+        }
+
+        journey('HP-017 APP_PUBLIC_URL set but brand.website still another address: still Disallow: / (only the company website is listed)');
+        const r0 = await text(`${live}/robots.txt`);
+        check(r0.body === 'User-agent: *\nDisallow: /\n', `with APP_PUBLIC_URL ${LIVE} and brand.website ${q(`SELECT value FROM ${S}.system_settings WHERE key = 'brand.website'`)[0]?.value || '(default)'} robots.txt is ${JSON.stringify(r0.body.slice(0, 120))}`);
+
+        journey('HP-017 the admin saves that address as the website: robots lists the private areas and the sitemap; the sitemap lists the home in six languages + x-default');
+        const ws = await http('PUT', `${apiBase}/admin/brand-settings`, { changes: { 'brand.website': LIVE } }, adminTok);
+        check(ws.status === 200, `the admin could not save the website address (HTTP ${ws.status}: ${msgOf(ws).slice(0, 120)})`);
+        const ro = await text(`${live}/robots.txt`);
+        const roApi = await text(`${live}/api/v1/public/robots.txt`);
+        check(ro.status === 200 && ro.body === roApi.body, 'the two robots.txt addresses give different answers');
+        check(/^User-agent: \*\nAllow: \/\n/.test(ro.body), `robots.txt does not open the site to search engines: ${JSON.stringify(ro.body.slice(0, 100))}`);
+        for (const p of ['/api/', '/dashboard', '/admin', '/settings', '/reset-password']) check(ro.body.includes(`Disallow: ${p}\n`), `robots.txt does not keep crawlers out of ${p}`);
+        check(!/^Disallow: \/$/m.test(ro.body), 'robots.txt still says Disallow: / on the company website');
+        check(ro.body.includes(`Sitemap: ${LIVE}/sitemap.xml`), `robots.txt has no Sitemap line for ${LIVE}: ${JSON.stringify(ro.body.slice(-120))}`);
+        check(!/GPTBot/.test(ro.body), 'robots.txt shuts out AI assistants while the switch is on (default)');
+        check(/public/.test(ro.cache), `robots.txt is not publicly cacheable (Cache-Control: ${ro.cache})`);
+        const sm = await text(`${live}/sitemap.xml`);
+        const smApi = await text(`${live}/api/v1/public/sitemap.xml`);
+        check(sm.status === 200 && /xml/.test(sm.type) && sm.body === smApi.body, `the sitemap is not XML or the two addresses differ (HTTP ${sm.status} ${sm.type})`);
+        const homeBlock = (sm.body.match(new RegExp(`<url>\\s*<loc>${LIVE.replace(/[.]/g, '\\.')}/</loc>[\\s\\S]*?</url>`)) || [''])[0];
+        check(!!homeBlock, `the sitemap does not list the home ${LIVE}/ (${sm.body.slice(0, 200)})`);
+        for (const l of ['en', 'hi', 'kn', 'ml', 'ta', 'te']) check(homeBlock.includes(`hreflang="${l}" href="${LIVE}/?lang=${l}"`), `the home has no hreflang ${l} address`);
+        check(homeBlock.includes(`hreflang="x-default" href="${LIVE}/"`), 'the home has no x-default address');
+        for (const p of ['/vets', '/browse-marketplace', '/verify']) check(sm.body.includes(`<loc>${LIVE}${p}</loc>`), `the sitemap does not list ${p}`);
+        check(sm.body.includes(`<loc>${LIVE}/vet/${slugOk}</loc>`), `the checked vet's public page /vet/${slugOk} is not in the sitemap`);
+        check(!sm.body.includes(`/vet/${slugNo}`), `the unchecked vet's page /vet/${slugNo} is in the sitemap`);
+        check(!/<loc>[^<]*\/(dashboard|admin|settings|api)\b/.test(sm.body), 'the sitemap lists a signed-in or API address');
+        check(!sm.body.includes('127.0.0.1') && !sm.body.includes('localhost'), 'the sitemap carries a server address instead of the public one');
+
+        journey('HP-017 the admin turns AI assistants off: their crawlers (GPTBot ...) are shut out, search engines are not; a farmer cannot change it');
+        const no = await http('PUT', `${apiBase}/admin/home-options`, { changes: { 'home.seo.allowAiCrawlers': 'true' } }, farmerTok);
+        check(no.status === 403 && msgOf(no).length >= 25, `a farmer at the search-engine switch was not refused in words (HTTP ${no.status}: ${msgOf(no).slice(0, 100)})`);
+        const aiOff = await http('PUT', `${apiBase}/admin/home-options`, { changes: { 'home.seo.allowAiCrawlers': 'false' } }, adminTok);
+        check(aiOff.status === 200, `the admin could not turn AI assistants off (HTTP ${aiOff.status}: ${msgOf(aiOff).slice(0, 100)})`);
+        const ra = await text(`${live}/robots.txt`);
+        for (const bot of ['GPTBot', 'ClaudeBot', 'PerplexityBot', 'Google-Extended']) check(ra.body.includes(`User-agent: ${bot}\nDisallow: /\n`), `robots.txt does not shut out ${bot} with AI assistants off`);
+        check(/^User-agent: \*\nAllow: \/\n/.test(ra.body) && ra.body.includes(`Sitemap: ${LIVE}/sitemap.xml`), 'turning AI assistants off also shut out search engines or dropped the sitemap');
+
+        journey('HP-017 the admin turns indexing off: Disallow: / and an empty sitemap at once');
+        const ixOff = await http('PUT', `${apiBase}/admin/home-options`, { changes: { 'home.seo.indexing': 'false' } }, adminTok);
+        check(ixOff.status === 200, `the admin could not turn indexing off (HTTP ${ixOff.status}: ${msgOf(ixOff).slice(0, 100)})`);
+        const ri = await text(`${live}/robots.txt`);
+        const si = await text(`${live}/sitemap.xml`);
+        check(ri.body === 'User-agent: *\nDisallow: /\n', `with indexing off robots.txt is ${JSON.stringify(ri.body.slice(0, 120))}`);
+        check(!si.body.includes('<url>'), 'with indexing off the sitemap still lists pages');
+        const ixOn = await http('PUT', `${apiBase}/admin/home-options`, { changes: { 'home.seo.indexing': 'true', 'home.seo.allowAiCrawlers': 'true' } }, adminTok);
+        check(ixOn.status === 200 && (await text(`${live}/robots.txt`)).body.includes(`Sitemap: ${LIVE}/sitemap.xml`), 'turning indexing back on did not bring the sitemap line back');
+
+        journey('HP-017 the main (non-company) copy still says Disallow: / while the website is saved for the other address');
+        check((await text(`${root}/robots.txt`)).body === 'User-agent: *\nDisallow: /\n', 'the non-company copy opened itself to crawlers once the website address was saved');
+        // put the website back through the admin screen (clears the caches; the exact restore follows)
+        const wsBack = await http('PUT', `${apiBase}/admin/brand-settings`, { changes: { 'brand.website': origWebsite } }, adminTok);
+        check(wsBack.status === 200, `putting the website address back failed (HTTP ${wsBack.status}: ${msgOf(wsBack).slice(0, 100)})`);
+        serverLog += log4.split('\n').filter(l => /does not exist|syntax error|invalid input syntax|operator does not exist/i.test(l)).join('\n');
+
+        journey('HP-038 a second server start never repeats the notice; a keeper recorded between the two starts is told at the second');
+        if (probe) {
+          killTree(seoProc); seoProc = null;
+          // A keeper recorded between the starts: their notice proves the second start ran the notice step at all.
+          const lateEmail = `verify.seo.late.${stamp}.${seq}@example.com`;
+          await http('POST', `${apiBase}/auth/register`, { firstName: 'Seo', lastName: 'Late', email: lateEmail, phone: `8${String(seq++).padStart(9, '0')}`, password: 'Password1', confirmPassword: 'Password1', role: 'pet_owner', acceptTerms: true });
+          const lateId = q(`SELECT id FROM ${S}.users WHERE email = '${lateEmail}'`)[0]?.id;
+          if (check(lateId, 'could not create the owner recorded between the two starts')) {
+            sql(`INSERT INTO animals (owner_id, name, species, breed, gender) VALUES ('${lateId}', 'VR late star tortoise ${stamp}', 'Tortoise', 'Star Tortoise', 'female');`);
+            check(told(lateId) === 0, 'the owner recorded between the starts was told before the second start');
+            // HP-035: open listings typed under another name of a protected animal are closed at server start
+            // (WildlifeRule.closeListingsUnderOtherNames); a lawful bird listing stays open.
+            const [LO1, LO2, LO3] = [1, 2, 3].map(() => require('crypto').randomUUID());
+            sql(`INSERT INTO marketplace_listings (id, seller_id, title, category, listing_type, price, status, species, breed) VALUES
+                   ('${LO1}', '${lateId}', 'VR ringneck listing ${stamp}', 'animal', 'fixed_price', 3000, 'active', 'Bird', 'Indian-Ringneck'),
+                   ('${LO2}', '${lateId}', 'VR peafowl listing ${stamp}', 'animal', 'fixed_price', 3000, 'active', 'Peafowl', NULL),
+                   ('${LO3}', '${lateId}', 'VR budgie listing ${stamp}', 'animal', 'fixed_price', 3000, 'active', 'Bird', 'Budgerigar');`);
+            const port5 = await freePort();
+            let log5 = '';
+            seoProc = spawn(process.execPath, [distEntry], { cwd: BACKEND, windowsHide: true, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'], env: { ...globalThis.__serverEnv, SEED_ON_STARTUP: 'false', PORT: String(port5) } });
+            seoProc.stdout.on('data', d => { log5 += d.toString(); });
+            seoProc.stderr.on('data', d => { log5 += d.toString(); });
+            let up5 = false;
+            for (let i = 0; i < 180 && !up5; i++) { try { up5 = (await fetch(`http://127.0.0.1:${port5}/api/v1/health`)).status === 200; } catch { /* booting */ } if (!up5) await sleep(1000); }
+            if (check(up5, `the second server start never came up: ${log5.split('\n').slice(-5).join(' | ').slice(0, 300)}`)) {
+              for (let i = 0; i < 40 && told(lateId) === 0; i++) await sleep(1000);
+              check(told(lateId) === 1, `the owner recorded between the two starts has ${told(lateId)} notices after the second start, expected 1`);
+              const keepers = [['owner with an Indian Ringneck and a myna', probe.keeperA], ['farmer with an old Peacock', probe.keeperC], ['owner already told', probe.keeperB], ...(probe.farmer ? [['farmer with a "Chital" goat and a Deer', probe.farmer]] : [])];
+              for (const [who, u] of keepers) check(told(u.id) === 1, `after the second server start the ${who} has ${told(u.id)} notices, expected still exactly 1`);
+              check(told(probe.lawful.id) === 0, 'after the second server start the lawful parrot owner was told');
+              journey('HP-035 a listing typed under another name (Bird / Indian-Ringneck, Peafowl) is closed at server start with the words to the seller; a budgie listing stays open');
+              const st = (id) => q(`SELECT status, rejection_reason FROM ${S}.marketplace_listings WHERE id = '${id}'`)[0] || {};
+              for (const [what, id] of [['Bird / Indian-Ringneck', LO1], ['Peafowl', LO2]]) {
+                const r = st(id);
+                check(r.status === 'rejected' && /protected wildlife/i.test(r.rejection_reason || ''), `the open ${what} listing after the server start: ${JSON.stringify(r).slice(0, 200)} (expected rejected, with the reason)`);
+              }
+              check(st(LO3).status === 'active', `the budgie listing was closed too: ${JSON.stringify(st(LO3)).slice(0, 160)}`);
+            }
+            serverLog += log5.split('\n').filter(l => /does not exist|syntax error|invalid input syntax|operator does not exist|keeper notice failed/i.test(l)).join('\n');
+            killTree(seoProc); seoProc = null;
+          }
+        }
+      } catch (e) { problems.push(`[${current}] PHASE 6seo threw: ${String(e.stack || e.message).slice(0, 600)}`); }
+      if (seoProc) { killTree(seoProc); seoProc = null; }
+      try {
+        if (snapshot) {
+          const keep = snapshot.map(r => `'${r.key.replace(/'/g, "''")}'`).join(', ') || "''";
+          const sets = snapshot.map(r => `UPDATE system_settings SET value = convert_from(decode('${r.hx}', 'hex'), 'UTF8') WHERE key = '${r.key.replace(/'/g, "''")}';`).join('\n');
+          sql(`DELETE FROM system_settings WHERE (${settingKeys}) AND key NOT IN (${keep});\n${sets}`);
+          const now = q(`SELECT key, encode(convert_to(value, 'UTF8'), 'hex') AS hx FROM ${S}.system_settings WHERE ${settingKeys}`);
+          const was = new Map(snapshot.map(r => [r.key, r.hx]));
+          const diff = now.filter(r => was.get(r.key) !== r.hx).map(r => r.key).concat(snapshot.filter(r => !now.some(n => n.key === r.key)).map(r => r.key));
+          if (diff.length) problems.push(`[restore] settings not put back exactly: ${diff.join(', ')}`);
+          sql(`UPDATE vet_profiles SET public_page_on = false WHERE public_slug LIKE 'verify-seo-%-${stamp}';`);
+          const back = await text(`http://127.0.0.1:${port}/robots.txt`);
+          if (back.body !== 'User-agent: *\nDisallow: /\n') problems.push(`[restore] after the restore this copy's robots.txt is ${JSON.stringify(back.body.slice(0, 80))}`);
+        }
+      } catch (e) { problems.push(`[restore] PHASE 6seo could not put the settings back: ${String(e.stderr || e.message).slice(0, 300)}`); }
+      if (problems.length) fail(`PHASE 6seo: ${problems.length} robots/sitemap check(s) failed.`, problems);
+      else ok('non-company copies Disallow everything; the company website lists public pages with six languages + x-default, checked vets only; AI and indexing switches apply at once; settings restored');
+      log(`\n   PHASE 6seo journeys:\n     ${summary.join('\n     ')}`);
+    }
+
     // ── PHASE 7: the browser ──
     let sweepAccounts = [];
     let sweepPrepIssue = '';
@@ -12614,7 +13537,7 @@ async function http(method, url, body, token, extra) {
             if (role === 'veterinarian') body.licenseNumber = 'SWEEP-LIC-1';
             const reg = await http('POST', `${apiBase}/auth/register`, body);
             if (!reg.json?.success) continue; // the sweep skips a role it has no account for, and says so
-            const sql = [`UPDATE users SET account_status = 'active', is_active = true WHERE email = '${email}';`];
+            const sql = [`UPDATE users SET account_status = 'active', is_active = true WHERE email = '${email}'; UPDATE vet_profiles SET is_verified = true WHERE user_id IN (SELECT id FROM users WHERE email = '${email}') AND COALESCE(license_number, '') <> '';`];
             if (role === 'admin') {
               sql.push(`UPDATE users SET role = 'admin' WHERE email = '${email}';`);
               sql.push(`DELETE FROM user_roles WHERE user_id = (SELECT id FROM users WHERE email = '${email}');`);

@@ -1771,7 +1771,7 @@
 .module-card {
   background: white;
   border: 1px solid #e2e8f0;
-  border-radius: 14px;
+  border-radius: var(--radius-lg);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
   overflow: hidden;
   /* The card owns its inner spacing. Without this, content placed directly in a
@@ -2697,7 +2697,7 @@ textarea.module-input {
 .inpatient-filter-chip.status-discharged.is-active { background: #64748b; color: #fff; border-color: #64748b; }
 
 .inpatient-card {
-  background: #fff; border-radius: 12px; padding: 16px 18px;
+  background: #fff; border-radius: var(--radius-lg); padding: 16px 18px;
   box-shadow: 0 1px 4px rgba(0,0,0,.07);
   border-top: 3px solid var(--card-c);
   border-left: 4px solid var(--card-c);
@@ -2751,7 +2751,7 @@ textarea.module-input {
 .fd-rating-btn.is-active { border: 2px solid #f59e0b; background: #fef3c7; color: #92400e; }
 
 .fd-vet-card {
-  background: white; border-radius: 14px; overflow: hidden; border: 1px solid #e5e7eb;
+  background: white; border-radius: var(--radius-lg); overflow: hidden; border: 1px solid #e5e7eb;
   box-shadow: 0 1px 6px rgba(0,0,0,0.04); transition: box-shadow 0.2s, transform 0.2s;
   display: flex; flex-direction: column; cursor: pointer; position: relative;
 }
@@ -2959,9 +2959,9 @@ textarea.module-input {
 .hw-stat-tile--total:not(.is-active) .hw-stat-tile-value { color: #0ea5e9; }
 
 .hw-queue-row { background: #fff; border-radius: 10px; padding: 14px 18px; box-shadow: 0 1px 3px rgba(0,0,0,.06); display: flex; align-items: center; gap: 16px; flex-wrap: wrap; border-left: 4px solid #2563eb; }
-.hw-case-card { background: #fff; border-radius: 10px; padding: 14px 18px; box-shadow: 0 1px 3px rgba(0,0,0,.06); cursor: pointer; transition: box-shadow .2s; border-left: 4px solid #2563eb; }
+.hw-case-card { background: #fff; border-radius: var(--radius-lg); padding: 14px 18px; box-shadow: 0 1px 3px rgba(0,0,0,.06); cursor: pointer; transition: box-shadow .2s; border-left: 4px solid #2563eb; }
 .hw-case-card:hover { box-shadow: 0 4px 12px rgba(0,0,0,.12); }
-.hw-referral-card { background: #fff; border-radius: 10px; padding: 14px 18px; box-shadow: 0 1px 3px rgba(0,0,0,.06); border-left: 4px solid #2563eb; }
+.hw-referral-card { background: #fff; border-radius: var(--radius-lg); padding: 14px 18px; box-shadow: 0 1px 3px rgba(0,0,0,.06); border-left: 4px solid #2563eb; }
 
 .hw-queue-row.pri-emergency, .hw-case-card.pri-emergency, .hw-referral-card.pri-emergency { border-left-color: #dc2626; }
 .hw-queue-row.pri-urgent, .hw-case-card.pri-urgent, .hw-referral-card.pri-urgent { border-left-color: #ea580c; }
@@ -3808,6 +3808,8 @@ button.record-due-row { cursor: pointer; }
 .camp-field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
 .camp-field label { font-weight: 600; }
 .camp-hint { margin: 0; font-size: 13px; color: var(--gray-600); }
+.camp-withdrawal { border: 1px solid var(--warning); border-radius: var(--radius); padding: 12px; margin: 0 0 14px; background: var(--warning-light); display: flex; flex-direction: column; gap: 10px; }
+.camp-withdrawal legend { font-weight: 600; padding: 0 4px; }
 .camp-sheet-action { width: 100%; min-height: var(--tap-min); margin-top: 12px; }
 .camp-progress-0 { width: 0%; }
 .camp-progress-1 { width: 5%; }
@@ -4028,7 +4030,7 @@ button.record-due-row { cursor: pointer; }
 .wd-hint { color: var(--text-secondary, #6b7280); font-size: 0.85rem; margin: 2px 0; }
 .wd-error { color: var(--danger, #b91c1c); font-size: 0.9rem; margin: 6px 0; }
 .wd-confirm p { margin: 0 0 10px; }
-.wd-card { background: var(--card-bg, #fff); border: 1px solid var(--border-color, #e5e7eb); border-radius: 12px; padding: 14px; margin: 0 0 14px; }
+.wd-card { background: var(--card-bg, #fff); border: 1px solid var(--border-color, #e5e7eb); border-radius: var(--radius-lg); padding: 14px; margin: 0 0 14px; }
 .wd-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .wd-card-title { font-size: 1.05rem; margin: 0; }
 .wd-sub { font-size: 0.95rem; margin: 12px 0 6px; }

@@ -676,6 +676,7 @@
     "months": "ಮುಂದೆ ನೋಡುವ ತಿಂಗಳುಗಳು",
     "currentAnimals": "ಈಗಿನ ಪ್ರಾಣಿಗಳು",
     "maxCapacity": "ಪ್ರಾಣಿಗಳಿಗೆ ಸ್ಥಳ",
-    "growthPerMonth": "ತಿಂಗಳಿಗೆ ಪ್ರಾಣಿಗಳಲ್ಲಿ ಬದಲಾವಣೆ"
+    "growthPerMonth": "ತಿಂಗಳಿಗೆ ಪ್ರಾಣಿಗಳಲ್ಲಿ ಬದಲಾವಣೆ",
+    "wildlifeRegistrationNo": "ನೋಂದಣಿ ಸಂಖ್ಯೆ (ಪರಿವೇಶ್)"
   }
 }

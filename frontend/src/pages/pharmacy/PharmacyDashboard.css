@@ -31,7 +31,7 @@
 }
 .pharmacy-stat-card {
   background: #fff;
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   padding: 20px;
   box-shadow: 0 2px 8px rgba(0,0,0,0.07);
   display: flex;
@@ -83,7 +83,7 @@
 /* ── Cards & Tables ── */
 .pharmacy-card {
   background: #fff;
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   padding: 20px 24px;
   box-shadow: 0 2px 8px rgba(0,0,0,0.07);
   margin-bottom: 20px;
@@ -247,7 +247,7 @@
 }
 .analytics-card {
   background: linear-gradient(135deg, #f5f7fa 0%, #e8eaf6 100%);
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   padding: 18px;
   box-shadow: 0 1px 6px rgba(0,0,0,0.06);
   text-align: center;

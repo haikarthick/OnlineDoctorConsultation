@@ -307,13 +307,14 @@ const VetHospitalManage: React.FC = () => {
     setVetSearchLoading(true)
     ;(async () => {
       try {
-        const res = await apiService.listVets({ limit: 100 })
+        // HP-035: Find a vet lists only checked vets; the admin adding a doctor to a clinic still sees every vet.
+        const res = await apiService.listVets({ limit: 100, ...(user?.role === 'admin' ? { includeUnchecked: 'true' } : {}) })
         const vets = res?.data?.vets || res?.vets || (Array.isArray(res?.data) ? res.data : [])
         setAllVets(vets)
       } catch { setAllVets([]) }
       finally { setVetSearchLoading(false) }
     })()
-  }, [showAddDoctor, editDoctor])
+  }, [showAddDoctor, editDoctor, user?.role])
 
   // Filtered vet list (exclude already-added + search + specialization filter)
   const existingDoctorIds = new Set(doctors.map(d => d.doctorId))

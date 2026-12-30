@@ -5,6 +5,8 @@ import AnimalService from '../../src/services/AnimalService'
 import database from '../../src/utils/database'
 
 jest.mock('../../src/utils/database')
+// The protected-wildlife rule (HP-035) has its own tests; here every species may be kept.
+jest.mock('../../src/services/WildlifeRule', () => ({ __esModule: true, default: { assertKeepable: jest.fn().mockResolvedValue(undefined) } }))
 
 describe('AnimalService', () => {
   beforeEach(() => jest.clearAllMocks())

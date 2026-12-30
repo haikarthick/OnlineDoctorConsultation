@@ -20,7 +20,7 @@ import database from '../utils/database';
  * recipient (or the ops team) can tell dev/staging/prod apart at a glance,
  * since multiple environments can send real email concurrently. */
 function getEnvironmentLabel(): string {
-  const url = process.env.RENDER_EXTERNAL_URL;
+  const url = process.env.APP_PUBLIC_URL || process.env.RENDER_EXTERNAL_URL;
   if (url) return url.replace(/^https?:\/\//, '');
   return `${process.env.NODE_ENV || 'local'} (no RENDER_EXTERNAL_URL)`;
 }

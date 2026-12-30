@@ -1,4 +1,5 @@
 import ScheduleService from './ScheduleService';
+import VetProfileService from './VetProfileService';
 import { businessDate, businessMinutesNow, businessInstant } from '../utils/businessDate';
 import { v4 as uuidv4 } from 'uuid';
 import database from '../utils/database';
@@ -170,6 +171,8 @@ class BookingService {
     }
 
     await this.assertVetActive(data.veterinarianId);
+    // HP-035: only a vet whose registration was checked, except for a family this vet already saw (they keep reaching them).
+    if (!(await VetProfileService.hasSeen(data.veterinarianId, petOwnerId))) await VetProfileService.assertBookable(data.veterinarianId);
 
     await ScheduleService.assertVetAvailable(data.veterinarianId, data.scheduledDate, data.timeSlotStart, data.timeSlotEnd);
 
@@ -642,6 +645,8 @@ class BookingService {
     const vetId = newVeterinarianId || oldBooking.veterinarianId;
 
     await this.assertVetActive(vetId);
+    // Moving to another vet is a new choice and needs a checked registration; the same vet keeps the family they had.
+    if (newVeterinarianId && newVeterinarianId !== oldBooking.veterinarianId) await VetProfileService.assertBookable(vetId);
     await ScheduleService.assertVetAvailable(vetId, newDate, newStart, newEnd);
 
     // Check for conflicting bookings on the new slot

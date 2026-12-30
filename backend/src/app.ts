@@ -1,3 +1,4 @@
+import { gzipStatic } from './middleware/gzipStatic';
 import 'reflect-metadata';
 import express, { Express, Request, Response, NextFunction } from 'express';
 import cors from 'cors';
@@ -16,6 +17,7 @@ import { safeErrorResponse } from './middleware/safeErrorResponse';
 import { requestLogger, authMiddleware } from './middleware/auth';
 import { csrfProtection, csrfTokenRoute } from './middleware/csrf';
 import routes from './routes';
+import { sendRobots, sendSitemap } from './routes/seo.routes';
 import database from './utils/database';
 import cacheManager from './utils/cacheManager';
 import { pagingLimits } from './middleware/pagingLimits';
@@ -208,7 +210,11 @@ app.use(`/api/${config.app.apiVersion}`, (req, res, next) => {
 // Must come BEFORE the API welcome route so "/" serves the React app
 const frontendDistPath = path.resolve(__dirname, '../../frontend/dist');
 const hasFrontendDist = fs.existsSync(frontendDistPath);
+// HP-017: robots.txt and sitemap.xml come from the database (routes/seo.routes.ts), the same wherever the site is hosted.
+app.get('/robots.txt', asyncHandler(sendRobots));
+app.get('/sitemap.xml', asyncHandler(sendSitemap));
 if (hasFrontendDist) {
+  app.use(gzipStatic(frontendDistPath)); // HP-021: the built scripts and styles compressed
   app.use(express.static(frontendDistPath));
 }
 

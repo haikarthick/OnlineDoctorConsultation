@@ -170,6 +170,11 @@ export const HOME_OPTIONS: AdminOption[] = [
   { key: 'home.stats.minFarms', kind: 'number', def: '25', min: 1, max: 100000, group: 'Live numbers', label: 'Show the number of farms from', help: 'Farm accounts in use: the farm is active and its owner\'s account is open.' },
   { key: 'home.testimonials.enabled', kind: 'bool', def: 'false', group: 'Testimonials', label: 'Show testimonials on the home page',
     help: 'Shows only the testimonials you publish below, and only those where the person has agreed. With none published the section stays hidden.' },
+  // HP-017 / growth plan GR-03 and D11 (owner: use the defaults): search engines and AI assistants may read the public pages.
+  { key: 'home.seo.indexing', kind: 'bool', def: 'true', group: 'Search engines', label: 'Let search engines list the public pages',
+    help: 'Only the public pages (home, vets, clinics, Buy & Sell, certificate check, policies) and only on the company website address; every other copy of the site (dev, demo) always asks search engines to stay away. Signed-in screens are never listed.' },
+  { key: 'home.seo.allowAiCrawlers', kind: 'bool', def: 'true', group: 'Search engines', label: 'Let AI assistants read the public pages',
+    help: 'ChatGPT, Gemini, Claude, Copilot and Perplexity can then read and mention the public pages. Off asks their crawlers to stay away; search engines are not affected.' },
 ];
 
 const ALL = new Map([...FEATURE_SWITCHES, ...GROOMING_RULES, ...BRAND_OPTIONS, ...HOME_OPTIONS].map(o => [o.key, o]));

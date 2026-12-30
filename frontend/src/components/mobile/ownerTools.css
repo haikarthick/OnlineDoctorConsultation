@@ -5,7 +5,7 @@
 :where(.ot-form) label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
 :where(.ot-form) textarea { width: 100%; min-height: 96px; padding: 10px; border: 1px solid #d1d5db; border-radius: 10px; font: inherit; box-sizing: border-box; }
 :where(.ot-form) input { width: 100%; padding: 10px; border: 1px solid #d1d5db; border-radius: 10px; font: inherit; box-sizing: border-box; min-height: 44px; }
-:where(.ot-card) { display: flex; flex-direction: column; gap: 6px; padding: 12px; border: 1px solid #e5e7eb; border-radius: 12px; background: #fff; overflow-wrap: anywhere; }
+:where(.ot-card) { display: flex; flex-direction: column; gap: 6px; padding: 12px; border: 1px solid #e5e7eb; border-radius: var(--radius-lg); background: #fff; overflow-wrap: anywhere; }
 :where(.ot-card) h4, :where(.ot-card) h3 { margin: 0; font-size: 15px; }
 :where(.ot-muted) { color: #6b7280; font-size: 13px; overflow-wrap: anywhere; }
 :where(.ot-ok) { padding: 8px 12px; border-radius: 10px; background: #f0fdf4; border: 1px solid #86efac; color: #166534; }

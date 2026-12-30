@@ -197,6 +197,11 @@ export interface TreatmentCampaign {
   administeredBy?: string
   cost: number
   notes?: string
+  /** HP-034: the medicine label's days (deworming, treatment, dipping) */
+  treatmentDays?: number | null
+  withdrawalMilkDays?: number | null
+  withdrawalMeatDays?: number | null
+  lastDoseOn?: string | null
   createdAt: string
   updatedAt: string
   groupName?: string

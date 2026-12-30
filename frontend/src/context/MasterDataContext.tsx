@@ -73,7 +73,7 @@ function pickLocaleFields(o: any): LocaleLabels {
 export interface MasterMarketplaceCategory extends LocaleLabels { code: string; labelKey: string | null; label: string | null; icon: string | null }
 export interface MasterMarketplaceCondition extends LocaleLabels { code: string; labelKey: string | null; label: string | null }
 /** A breed with its canonical English `name` (the stored value) plus optional per-locale display overrides. */
-export interface BreedEntry extends LocaleLabels { name: string }
+export interface BreedEntry extends LocaleLabels { name: string; needsRegistration?: string | null }
 
 // Breeds carry per-locale display overrides (migration 026); the canonical English `name`
 // stays the stored value. Fallback (pre-API) has names only.
@@ -128,6 +128,8 @@ interface MasterDataContextType {
   groupTypeIcon: (species: string | null | undefined, value: string | null | undefined) => string | null
   speciesIcon: (species?: string) => string
   breedsForSpecies: (species?: string) => string[]
+  /** HP-037: the CITES listing when the breed must be registered under the LASRR Rules 2024; optional so test doubles may omit it. */
+  breedNeedsRegistration?: (species: string | undefined, breed: string | undefined) => string | null
   /** Localized display name for a breed (canonical `name` stays the stored value).
    *  Falls back to the English name when no override exists for the current locale. */
   breedLabel: (species: string | undefined, name: string) => string
@@ -232,7 +234,7 @@ export const MasterDataProvider: React.FC<{ children: ReactNode }> = ({ children
       const breedMap: Record<string, BreedEntry[]> = {}
       for (const b of [...breeds].sort((a, b2) => a.sortOrder - b2.sortOrder)) {
         if (!breedMap[b.speciesCode]) breedMap[b.speciesCode] = []
-        breedMap[b.speciesCode].push({ name: b.name, ...pickLocaleFields(b) })
+        breedMap[b.speciesCode].push({ name: b.name, needsRegistration: b.needsRegistration ?? null, ...pickLocaleFields(b) })
       }
       setBreedsBySpecies(breedMap)
 
@@ -333,6 +335,12 @@ export const MasterDataProvider: React.FC<{ children: ReactNode }> = ({ children
     return breedEntriesForSpecies(species).map(b => b.name)
   }, [breedEntriesForSpecies])
 
+  /** HP-037: the CITES listing when this exotic breed must be registered (LASRR Rules 2024), else null. */
+  const breedNeedsRegistration = useCallback((species: string | undefined, name: string | undefined): string | null => {
+    if (!species || !name) return null
+    return breedEntriesForSpecies(species).find(b => b.name === name)?.needsRegistration ?? null
+  }, [breedEntriesForSpecies])
+
   const breedLabel = useCallback((species: string | undefined, name: string): string => {
     if (!species || !name) return name || ''
     const lang = (i18n.language || 'en').split('-')[0]
@@ -408,12 +416,12 @@ export const MasterDataProvider: React.FC<{ children: ReactNode }> = ({ children
   const value = useMemo(() => ({
     speciesCategories, speciesCategoriesFor, farmMaster, farmMasterLoaded, groupTypesForSpecies, recordTypeEntry,
     groupTypeLabel, groupTypeIcon,
-    speciesIcon, breedsForSpecies, breedLabel, classTermsForSpecies, findClassTerm,
+    speciesIcon, breedsForSpecies, breedLabel, breedNeedsRegistration, classTermsForSpecies, findClassTerm,
     earTagSpecies, marketplaceEligibleSpecies, speciesLabel, marketplaceCategories, marketplaceConditions, resolveLabel,
   }), [
     speciesCategories, speciesCategoriesFor, farmMaster, farmMasterLoaded, groupTypesForSpecies, recordTypeEntry,
     groupTypeLabel, groupTypeIcon,
-    speciesIcon, breedsForSpecies, breedLabel, classTermsForSpecies, findClassTerm,
+    speciesIcon, breedsForSpecies, breedLabel, breedNeedsRegistration, classTermsForSpecies, findClassTerm,
     earTagSpecies, marketplaceEligibleSpecies, speciesLabel, marketplaceCategories, marketplaceConditions, resolveLabel,
   ])
 

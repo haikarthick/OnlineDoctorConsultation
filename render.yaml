@@ -31,6 +31,10 @@ services:
       # name here: a Blueprint sync would otherwise put an old or deleted database back over the dashboard value.
       - key: DATABASE_URL
         sync: false
+      # HS-07: the public address put in every e-mail, SMS and invite link (https://waytovet.com for production; this
+      # environment's own site otherwise). Set in the Render dashboard; moving hosting is then only this value and DNS.
+      - key: APP_PUBLIC_URL
+        sync: false
       - key: DB_SCHEMA
         value: vetcare_dev
       - key: NODE_ENV
@@ -74,6 +78,10 @@ services:
     envVars:
       - key: NODE_VERSION
         value: "20"
+      # HS-07: the public address put in every e-mail, SMS and invite link (https://waytovet.com for production; this
+      # environment's own site otherwise). Set in the Render dashboard; moving hosting is then only this value and DNS.
+      - key: APP_PUBLIC_URL
+        sync: false
       - key: DB_SCHEMA
         value: vetcare_demo
       - key: NODE_ENV

@@ -1,5 +1,6 @@
 import { v4 as uuidv4 } from 'uuid';
 import database from '../utils/database';
+import WildlifeRule from './WildlifeRule';
 import { DatabaseError, NotFoundError } from '../utils/errors';
 import logger from '../utils/logger';
 import BatchManagementService from './BatchManagementService';
@@ -43,6 +44,7 @@ export interface AnimalGroupCreateDTO {
 export class AnimalGroupService {
 
   async createGroup(data: AnimalGroupCreateDTO): Promise<AnimalGroup> {
+    await WildlifeRule.assertKeepable(data.species, (data as any).breed);
     try {
       const id = uuidv4();
       // The caller decides; if it does not, the species default applies (poultry is 'batch').
@@ -137,6 +139,11 @@ export class AnimalGroupService {
   }
 
   async updateGroup(id: string, data: Partial<AnimalGroupCreateDTO>): Promise<AnimalGroup> {
+    // HP-035 / domain review A3: a group cannot be switched to protected wildlife after it was started.
+    if (data.species !== undefined || data.breed !== undefined) {
+      const cur = await database.query(`SELECT species, breed FROM animal_groups WHERE id = $1`, [id]);
+      await WildlifeRule.assertKeepable(data.species ?? cur.rows[0]?.species, data.breed ?? cur.rows[0]?.breed);
+    }
     const setClauses: string[] = [];
     const params: any[] = [];
     let idx = 1;

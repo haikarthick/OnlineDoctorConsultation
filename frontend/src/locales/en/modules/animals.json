@@ -325,7 +325,13 @@
     },
     "ui": {
       "close": "Close"
-    }
+    },
+    "wildlifeHint": "Wild Indian birds, snakes, turtles, tortoises and lizards (such as parakeets, mynas, munias, star tortoises) are protected by law and cannot be kept or sold.",
+    "protectedWildlife": {
+      "title": "Protected wildlife",
+      "body": "This animal is protected by India's Wild Life (Protection) Act. Tell the state forest department (range office). After treatment it is handed over to them; it cannot be kept, sold or given back to the finder as a pet."
+    },
+    "registrationHint": "This exotic animal is legal to keep, but it must be registered on PARIVESH under the Living Animal Species (Reporting and Registration) Rules 2024, and its young and any sale reported."
   },
   "animalGroups": {
     "pageTitle": "🐾 Animal Groups",

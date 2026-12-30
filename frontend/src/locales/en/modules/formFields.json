@@ -676,6 +676,7 @@
     "months": "Months to look ahead",
     "currentAnimals": "Animals now",
     "maxCapacity": "Space for animals",
-    "growthPerMonth": "Change in animals per month"
+    "growthPerMonth": "Change in animals per month",
+    "wildlifeRegistrationNo": "Registration number (PARIVESH)"
   }
 }

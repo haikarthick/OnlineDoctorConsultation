@@ -3,6 +3,7 @@ import database from '../utils/database';
 import { VetSchedule, TimeSlot, VetAvailability, DayOfWeek } from '../models/types';
 import { NotFoundError, ValidationError, ConflictError } from '../utils/errors';
 import logger from '../utils/logger';
+import { VET_CHECKED_SQL } from './VetProfileService';
 import { businessToday, businessMinutesNow } from '../utils/businessDate';
 
 interface DateOverride {
@@ -392,7 +393,7 @@ class ScheduleService {
              u.first_name as "firstName", u.last_name as "lastName",
              vp.created_at as "createdAt", vp.updated_at as "updatedAt"
       FROM vet_profiles vp JOIN users u ON u.id = vp.user_id
-      WHERE u.is_active = true AND u.role = 'veterinarian'
+      WHERE u.is_active = true AND u.role = 'veterinarian' AND ${VET_CHECKED_SQL('vp')}
     `;
     const vetParams: any[] = [];
     let idx = 0;

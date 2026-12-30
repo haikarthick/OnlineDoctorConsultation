@@ -3,6 +3,8 @@
 // Marketplace sell form so breed is always a picker, never free text
 // (master-data rule). Keep additions here - do not re-declare elsewhere.
 
+// Protected wildlife (Wild Life (Protection) Act; HP-035, migration 167) is not offered here: no peafowl, native mynas,
+// wild deer, native parakeets or Indian star tortoise. Their icons stay below so animals already recorded still show.
 export const BREED_DATABASE: Record<string, string[]> = {
   // ── Common Pets ──
   Dog: ['Indian Pariah', 'Mudhol Hound', 'Rajapalayam', 'Kanni', 'Chippiparai', 'Kombai', 'Bakharwal', 'Rampur Greyhound', 'Himalayan Sheepdog', 'Labrador Retriever', 'Golden Retriever', 'German Shepherd', 'Beagle', 'Pug', 'Dachshund', 'Rottweiler', 'Doberman Pinscher', 'Great Dane', 'Saint Bernard', 'Siberian Husky', 'Shih Tzu', 'Pomeranian', 'Cocker Spaniel', 'Boxer', 'Dalmatian', 'Border Collie', 'Maltese', 'Poodle', 'Bichon Frise', 'German Spitz', 'Lhasa Apso', 'Chow Chow', 'Bulldog', 'French Bulldog', 'Yorkshire Terrier', 'Mixed Breed', 'Other'],
@@ -14,22 +16,21 @@ export const BREED_DATABASE: Record<string, string[]> = {
   Gerbil: ['Mongolian', 'Fat-tailed', 'Mixed', 'Other'],
   Chinchilla: ['Standard Grey', 'White', 'Beige', 'Black Velvet', 'Violet', 'Mixed', 'Other'],
   Ferret: ['Sable', 'Albino', 'Dark-eyed White', 'Silver', 'Cinnamon', 'Mixed', 'Other'],
-  Hedgehog: ['African Pygmy', 'European', 'Long-eared', 'Mixed', 'Other'],
+  Hedgehog: ['African Pygmy', 'European', 'Mixed', 'Other'],
   'Sugar Glider': ['Classic Grey', 'Leucistic', 'Albino', 'Black Beauty', 'Mixed', 'Other'],
   // ── Birds ──
-  Parrot: ['African Grey', 'Blue and Gold Macaw', 'Green Wing Macaw', 'Scarlet Macaw', 'Cockatoo', 'Yellow-naped Amazon', 'Blue-fronted Amazon', 'Eclectus', 'Sun Conure', 'Green Cheek Conure', 'Caique', 'Alexandrine Parakeet', 'Rose-ringed Parakeet', 'Mixed', 'Other'],
+  Parrot: ['African Grey', 'Blue and Gold Macaw', 'Green Wing Macaw', 'Scarlet Macaw', 'Cockatoo', 'Yellow-naped Amazon', 'Blue-fronted Amazon', 'Eclectus', 'Sun Conure', 'Green Cheek Conure', 'Caique', 'Mixed', 'Other'],
   Budgerigar: ['English Budgie', 'American Budgie', 'Australian Budgie', 'Lutino', 'Albino', 'Pied', 'Mixed', 'Other'],
   Cockatiel: ['Normal Grey', 'Lutino', 'Pearl', 'Cinnamon', 'Pied', 'Whiteface', 'Mixed', 'Other'],
   Lovebird: ['Peach-faced', "Fischer's", 'Black-masked', 'Nyasa', 'Black-cheeked', 'Mixed', 'Other'],
   Finch: ['Zebra Finch', 'Society Finch', 'Gouldian Finch', 'Java Sparrow', 'Star Finch', 'Mixed', 'Other'],
   Canary: ['Yorkshire', 'Border', 'Roller', 'Red Factor', 'Gloster', 'Mixed', 'Other'],
-  Mynah: ['Common Hill Mynah', 'Bank Mynah', 'Jungle Mynah', 'Mixed', 'Other'],
   Pigeon: ['Fantail', 'Jacobin', 'Tumbler', 'King', 'Racing Homer', 'Indian Fantail', 'Mixed', 'Other'],
   Bird: ['Mixed / Unknown', 'Other'],
   // ── Reptiles ──
-  Tortoise: ['Indian Star Tortoise', 'Russian Tortoise', "Hermann's Tortoise", 'Sulcata', 'Red-footed', 'Mixed', 'Other'],
+  Tortoise: ['Russian Tortoise', "Hermann's Tortoise", 'Sulcata', 'Red-footed', 'Mixed', 'Other'],
   Turtle: ['Red-eared Slider', 'Painted Turtle', 'Map Turtle', 'Box Turtle', 'Mixed', 'Other'],
-  Gecko: ['Leopard Gecko', 'Crested Gecko', 'African Fat-tailed', 'Tokay', 'Day Gecko', 'Mixed', 'Other'],
+  Gecko: ['Leopard Gecko', 'Crested Gecko', 'African Fat-tailed', 'Day Gecko', 'Mixed', 'Other'],
   'Bearded Dragon': ['Inland/Central', "Rankin's Dragon", 'Mixed', 'Other'],
   Chameleon: ['Veiled', 'Panther', "Jackson's", "Fischer's", 'Mixed', 'Other'],
   Snake: ['Ball Python', 'Corn Snake', 'King Snake', 'Milk Snake', 'Boa Constrictor', 'Mixed', 'Other'],
@@ -51,15 +52,13 @@ export const BREED_DATABASE: Record<string, string[]> = {
   Pig: ['Desi (Indigenous)', 'Ghoongroo', 'Niang Megha', 'Agonda Goan', 'Tenyi Vo', 'Nicobari', 'Doom', 'Zovawk', 'Ghurrah', 'Mali', 'Purnea', 'Banda', 'Manipuri Black', 'Wak Chambil', 'Andamani', 'Karkambi', 'Nagal', 'Yorkshire (Large White)', 'Landrace', 'Duroc', 'Hampshire', 'Berkshire', 'Cross Breed', 'Other'],
   Camel: ['Dromedary (One-humped)', 'Bactrian (Two-humped)', 'Mixed', 'Other'],
   Yak: ['Domestic Yak', 'Mixed', 'Other'],
-  Deer: ['Spotted Deer (Chital)', 'Sambhar', 'Barking Deer (Muntjac)', 'Mixed', 'Other'],
   // ── Poultry ──
   Chicken: ['Aseel', 'Kadaknath', 'Ghagus', 'Naked Neck', 'Kalinga Brown', 'Vanaraja', 'Grampriya', 'Nicobari', 'Broiler', 'White Leghorn', 'Rhode Island Red', 'Plymouth Rock', 'Sussex', 'Australorp', 'Mixed Breed', 'Other'],
   Duck: ['Indian Runner', 'Khaki Campbell', 'Pekin', 'Muscovy', 'Rouen', 'Mixed', 'Other'],
   Turkey: ['Broad-breasted White', 'Bronze', 'Bourbon Red', 'Narragansett', 'Mixed', 'Other'],
-  Quail: ['Japanese', 'Bobwhite', 'California', 'Coturnix', 'Mixed', 'Other'],
+  Quail: ['Japanese', 'Bobwhite', 'California', 'Mixed', 'Other'],
   Emu: ['Australian Emu', 'Other'],
   Ostrich: ['Common Ostrich', 'Other'],
-  Peacock: ['Indian Peafowl (Blue)', 'White Peafowl', 'Green Peafowl', 'Mixed', 'Other'],
   // ── Exotic Large ──
   Llama: ['Suri', 'Huacaya', 'Mixed', 'Other'],
   Alpaca: ['Suri', 'Huacaya', 'Mixed', 'Other'],
@@ -97,12 +96,12 @@ export const BREED_DATABASE: Record<string, string[]> = {
 export const SPECIES_CATEGORIES: Array<{ label: string; species: string[] }> = [
   { label: 'Common Pets', species: ['Dog', 'Cat'] },
   { label: 'Small Pets', species: ['Rabbit', 'Hamster', 'Guinea Pig', 'Gerbil', 'Chinchilla', 'Ferret', 'Hedgehog', 'Sugar Glider'] },
-  { label: 'Birds', species: ['Parrot', 'Budgerigar', 'Cockatiel', 'Lovebird', 'Finch', 'Canary', 'Mynah', 'Pigeon', 'Bird'] },
+  { label: 'Birds', species: ['Parrot', 'Budgerigar', 'Cockatiel', 'Lovebird', 'Finch', 'Canary', 'Pigeon', 'Bird'] },
   { label: 'Reptiles', species: ['Tortoise', 'Turtle', 'Gecko', 'Bearded Dragon', 'Chameleon', 'Snake'] },
   { label: 'Amphibians', species: ['Frog', 'Axolotl'] },
   { label: 'Ornamental Fish', species: ['Ornamental Fish', 'Koi', 'Arowana', 'Goldfish'] },
-  { label: 'Livestock / Farm', species: ['Cattle', 'Buffalo', 'Horse', 'Donkey', 'Sheep', 'Goat', 'Pig', 'Camel', 'Yak', 'Deer'] },
-  { label: 'Poultry', species: ['Chicken', 'Duck', 'Turkey', 'Quail', 'Emu', 'Ostrich', 'Peacock'] },
+  { label: 'Livestock / Farm', species: ['Cattle', 'Buffalo', 'Horse', 'Donkey', 'Sheep', 'Goat', 'Pig', 'Camel', 'Yak'] },
+  { label: 'Poultry', species: ['Chicken', 'Duck', 'Turkey', 'Quail', 'Emu', 'Ostrich'] },
   { label: 'Exotic Large', species: ['Llama', 'Alpaca'] },
   { label: 'Aquaculture', species: ['Catla', 'Rohu', 'Mrigal', 'Bata', 'Calbasu', 'Silver Carp', 'Grass Carp', 'Common Carp', 'Tilapia', 'Magur', 'Singhi', 'Murrel', 'Climbing Perch', 'Pangasius', 'Giant Gourami', 'Freshwater Prawn', 'Asian Seabass', 'Milkfish', 'Grey Mullet', 'Pearlspot', 'Long Whiskers Catfish', 'Red Snapper', 'Vannamei Shrimp', 'Black Tiger Shrimp', 'Indian White Shrimp', 'Mud Crab'] },
   { label: 'Other', species: ['Other'] },

@@ -8,6 +8,7 @@
 import { changeOwner, handoverBlocker } from './AnimalHandoverService';
 import WithdrawalService from './withdrawal/WithdrawalService';
 import pool from '../utils/database';
+import WildlifeRule from './WildlifeRule';
 import { ConflictError, NotFoundError, ValidationError, ForbiddenError } from '../utils/errors';
 import { visibleUserSql } from './accountVisibility';
 import { v4 as uuidv4 } from 'uuid';
@@ -291,6 +292,9 @@ class MarketplaceService {
   }
 
   async createListing(data: any) {
+    // Protected wild animals are never offered for sale (Wild Life (Protection) Act; HP-035).
+    await WildlifeRule.assertKeepable(data.species, data.breed);
+    await WildlifeRule.assertRegisteredForSale(data.species, data.breed, data.wildlifeRegistrationNo);
     // Free fair-use cap (marketplace is free - cap prevents spam); a plan with a
     // larger max_listings can raise it, but plans are optional and default-off
     const sub = await pool.query(
@@ -333,8 +337,8 @@ class MarketplaceService {
         linked_animal_id, auction_end_time, reserve_price, contact_phone,
         latitude, longitude, admin_approved,
         seller_type, registration_number, welfare_attestation, terms_accepted, terms_accepted_at,
-        video_url, animal_class, state, district, pincode
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42,$43,$44,$45,$46,$47,$48)`,
+        video_url, animal_class, state, district, pincode, wildlife_registration_no
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42,$43,$44,$45,$46,$47,$48,$49)`,
       [
         id, data.enterpriseId || null, data.sellerId, data.title, data.description || null,
         category, data.listingType || 'fixed_price', data.price || null,
@@ -357,6 +361,7 @@ class MarketplaceService {
         data.termsAccepted ? new Date().toISOString() : null,
         data.videoUrl || null, data.animalClass || null,
         data.state || null, data.district || null, data.pincode || null,
+        (typeof data.wildlifeRegistrationNo === 'string' && data.wildlifeRegistrationNo.trim()) || null,
       ]
     );
     const result = await pool.query('SELECT * FROM marketplace_listings WHERE id = $1', [id]);
@@ -368,6 +373,12 @@ class MarketplaceService {
     const existing = await pool.query('SELECT seller_id, status, images, video_url, admin_approved FROM marketplace_listings WHERE id = $1', [id]);
     if (!existing.rows[0]) throw new Error('Listing not found');
     if (!isAdmin && existing.rows[0].seller_id !== userId) throw new Error('You can only edit your own listings');
+    if (data.species !== undefined || data.breed !== undefined || data.status === 'active' || data.wildlifeRegistrationNo !== undefined) {
+      const now = await pool.query('SELECT species, breed, wildlife_registration_no FROM marketplace_listings WHERE id = $1', [id]);
+      const sp = data.species ?? now.rows[0]?.species, br = data.breed ?? now.rows[0]?.breed;
+      await WildlifeRule.assertKeepable(sp, br);
+      await WildlifeRule.assertRegisteredForSale(sp, br, data.wildlifeRegistrationNo !== undefined ? data.wildlifeRegistrationNo : now.rows[0]?.wildlife_registration_no);
+    }
     // Sellers may only move a listing between self-service statuses; system/admin
     // statuses (reserved, rejected, pending_closure...) are managed elsewhere
     if (!isAdmin && data.status !== undefined) {
@@ -380,7 +391,7 @@ class MarketplaceService {
       'title', 'description', 'price', 'quantity', 'status', 'category', 'condition', 'location',
       'species', 'breed', 'gender', 'animal_class', 'listing_type',
       'vaccination_status', 'contact_phone', 'seller_type', 'registration_number',
-      'state', 'district', 'pincode',
+      'state', 'district', 'pincode', 'wildlife_registration_no',
     ];
     const sets: string[] = []; const vals: any[] = []; let idx = 1;
     for (const [key, val] of Object.entries(data)) {
@@ -962,7 +973,7 @@ class MarketplaceService {
                  l.lactation_number, l.daily_milk_yield, l.pregnancy_status, l.pregnancy_month,
                  l.vaccination_status, l.health_certificate, l.listing_tier, l.is_hot_deal,
                  CASE WHEN l.video_checking THEN NULL ELSE l.video_url END AS video_url, l.auction_end_time, l.views_count, l.created_at, l.status,
-                 l.seller_type, l.breeder_verified, l.welfare_attestation,
+                 l.seller_type, l.breeder_verified, l.welfare_attestation, l.wildlife_registration_no,
                  u.first_name as seller_name, l.location as seller_location,
                  a.unique_id as animal_unique_id,
                  (SELECT COUNT(*) FROM marketplace_bids WHERE listing_id = l.id AND status = 'active') as bid_count,
@@ -1001,7 +1012,7 @@ class MarketplaceService {
               l.lactation_number, l.daily_milk_yield, l.pregnancy_status, l.pregnancy_month,
               l.vaccination_status, l.health_certificate, l.listing_tier, l.is_hot_deal,
               CASE WHEN l.video_checking THEN NULL ELSE l.video_url END AS video_url, l.auction_end_time, (l.reserve_price IS NOT NULL) AS has_reserve, l.views_count, l.created_at, l.status,
-              l.seller_type, l.breeder_verified, l.welfare_attestation,
+              l.seller_type, l.breeder_verified, l.welfare_attestation, l.wildlife_registration_no,
               l.state, l.district,
               ROUND(l.latitude::numeric, 2) as map_lat, ROUND(l.longitude::numeric, 2) as map_lng,
               u.first_name as seller_name, l.location as seller_location,

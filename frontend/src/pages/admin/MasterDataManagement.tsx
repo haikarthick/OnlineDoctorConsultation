@@ -21,7 +21,7 @@ interface SpeciesRow {
   id: string; code: string; label: string; labelKey: string | null;
   labelHi: string | null; labelKn: string | null; labelMl: string | null; labelTa: string | null; labelTe: string | null;
   icon: string | null; category: string | null;
-  hasEarTag: boolean; sortOrder: number; isActive: boolean; isProtected: boolean; isMarketplaceEligible: boolean
+  hasEarTag: boolean; sortOrder: number; isActive: boolean; isProtected: boolean; isMarketplaceEligible: boolean; legalHold?: string | null
   // Farm profile flags (migration 043)
   farmSegment: string; isFoodProducing: boolean; defaultManagementMode: 'individual' | 'batch'
   producesMilk: boolean; producesEggs: boolean; producesWool: boolean; isAquatic: boolean; litterExpected: boolean
@@ -30,7 +30,7 @@ interface SpeciesRow {
   scientificName: string | null; waterType: string | null
 }
 
-interface BreedRow extends LocaleLabelCols { id: string; speciesId: string; speciesCode?: string; name: string; sortOrder: number; isActive: boolean }
+interface BreedRow extends LocaleLabelCols { id: string; speciesId: string; speciesCode?: string; name: string; sortOrder: number; isActive: boolean; legalHold?: string | null }
 interface ClassRow extends LocaleLabelCols {
   id: string; speciesId: string; speciesCode?: string; value: string; labelKey: string | null; label: string | null;
   impliedGender: 'male' | 'female' | 'unknown'; canBePregnant: boolean; canProduceMilk: boolean
@@ -347,10 +347,12 @@ const MasterDataManagement: React.FC = () => {
                   <td>{t(`farmProfile.segments.${row.farmSegment || 'pet'}`)}</td>
                   <td>{row.hasEarTag ? '✓' : '-'}</td>
                   <td>{row.isMarketplaceEligible ? '✓' : '-'}</td>
-                  <td><span className={`module-badge ${row.isActive ? 'badge-success' : 'badge-error'}`}>{row.isActive ? t('common.active') : t('common.inactive')}</span></td>
+                  <td>{row.legalHold
+                    ? <span className="module-badge badge-warning" title={row.legalHold}>Protected by law</span>
+                    : <span className={`module-badge ${row.isActive ? 'badge-success' : 'badge-error'}`}>{row.isActive ? t('common.active') : t('common.inactive')}</span>}</td>
                   <td>
                     <button className="module-btn small" onClick={() => openEdit(row)}>{t('common.edit')}</button>
-                    <button className="module-btn small" onClick={() => toggleArchive(row)}>{row.isActive ? t('common.deactivate') : t('masterData.reactivate', 'Reactivate')}</button>
+                    {!row.legalHold && <button className="module-btn small" onClick={() => toggleArchive(row)}>{row.isActive ? t('common.deactivate') : t('masterData.reactivate', 'Reactivate')}</button>}
                     <button className="module-btn small" onClick={() => remove(row)}>{t('common.delete')}</button>
                   </td>
                 </tr>
@@ -359,10 +361,12 @@ const MasterDataManagement: React.FC = () => {
                 <tr key={row.id} className={!row.isActive ? 'inactive-row' : ''}>
                   <td>{row.name}</td>
                   <td>{row.sortOrder}</td>
-                  <td><span className={`module-badge ${row.isActive ? 'badge-success' : 'badge-error'}`}>{row.isActive ? t('common.active') : t('common.inactive')}</span></td>
+                  <td>{row.legalHold
+                    ? <span className="module-badge badge-warning" title={row.legalHold}>Protected by law</span>
+                    : <span className={`module-badge ${row.isActive ? 'badge-success' : 'badge-error'}`}>{row.isActive ? t('common.active') : t('common.inactive')}</span>}</td>
                   <td>
                     <button className="module-btn small" onClick={() => openEdit(row)}>{t('common.edit')}</button>
-                    <button className="module-btn small" onClick={() => toggleArchive(row)}>{row.isActive ? t('common.deactivate') : t('masterData.reactivate', 'Reactivate')}</button>
+                    {!row.legalHold && <button className="module-btn small" onClick={() => toggleArchive(row)}>{row.isActive ? t('common.deactivate') : t('masterData.reactivate', 'Reactivate')}</button>}
                     <button className="module-btn small" onClick={() => remove(row)}>{t('common.delete')}</button>
                   </td>
                 </tr>

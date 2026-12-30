@@ -1145,6 +1145,18 @@
     "DT_PLAN_NOT_FOUND": "That plan is no longer on this farm. Reload the page to see the current list.",
     "AU_SIGNED_OUT": "You are not signed in, or your sign-in has ended, so this was not done. Sign in and try again.",
     "AU_CHECK_FAILED": "We could not check your sign-in just now, so nothing was done. Please try again in a moment.",
-    "ADM_BRAND_SETTING": "The company details are changed in one place, Admin > Home page and brand, so nothing was changed here. Change them there and the home page, letterhead and invoices all update together."
+    "ADM_BRAND_SETTING": "The company details are changed in one place, Admin > Home page and brand, so nothing was changed here. Change them there and the home page, letterhead and invoices all update together.",
+    "BK_VET_NOT_CHECKED": "This vet's registration has not been checked by our team yet, so they cannot be booked. Choose another vet; this vet appears in Find a vet once the check is done.",
+    "MD_VET_NOT_CHECKED": "This vet's page is not open yet, because our team has not checked their registration. Choose another vet in Find a vet.",
+    "AN_PROTECTED_WILDLIFE": "This animal is protected wildlife under India's Wild Life (Protection) Act, so it cannot be kept as a pet or farm animal or offered for sale here. If you have found an injured or orphaned one, do not keep or release it yourself: a vet can give first aid, and your state forest department (range office) will take it into care.",
+    "ADM_WILDLIFE_PROTECTED": "This is protected wildlife, so it stays switched off and cannot be sold. Nothing was changed.",
+    "WD_CAMPAIGN_LABEL_DAYS": "Enter the milk / egg and the meat withdrawal days from the medicine label before starting or finishing this campaign, so the milk, eggs and meat of these animals are held back. Enter 0 if the label says none. Nothing was saved.",
+    "AN_PROTECTED_WILDLIFE_YOUNG": "This animal is protected wildlife, so its young cannot be added here as new animals. Record the birth without adding the young, and tell your state forest department (range office).",
+    "WD_CAMPAIGN_NEEDS_GROUP": "Choose the group this medicine is given to before starting or finishing the campaign, so the milk, eggs and meat of the treated animals are held back for the label's days. Nothing was saved.",
+    "WD_CAMPAIGN_DOSE_FUTURE": "The day of the last dose cannot be later than today. Choose today or the day it was given. Nothing was saved.",
+    "ADM_WILDLIFE_NAME": "This name is protected wildlife under India's Wild Life (Protection) Act, so it cannot be added to the lists. Nothing was saved.",
+    "AN_WILDLIFE_NOTICE_TITLE": "Protected wildlife in your animals",
+    "AN_WILDLIFE_NOTICE_BODY": "An animal you recorded is protected wildlife under India's Wild Life (Protection) Act. It cannot be kept as a pet or farm animal or sold. Please tell your state forest department (range office); a vet can help until they take it into care.",
+    "MP_WILDLIFE_REGISTRATION": "This animal must be registered under India's Living Animal Species (Reporting and Registration) Rules 2024 before it can be sold. Type its registration number from the PARIVESH certificate, then publish the listing. Nothing was saved."
   }
 }

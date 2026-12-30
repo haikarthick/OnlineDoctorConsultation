@@ -4,6 +4,7 @@ import AnimalAccessService, { ANIMAL_NO_ACCESS_MESSAGE } from '../services/Anima
 import { v4 as uuidv4 } from 'uuid';
 import { AuthRequest } from '../middleware/auth';
 import ConsultationService from '../services/ConsultationService';
+import VetProfileService from '../services/VetProfileService';
 import database from '../utils/database';
 import { ValidationError, NotFoundError, ForbiddenError, CodedError } from '../utils/errors';
 import logger from '../utils/logger';
@@ -101,6 +102,11 @@ export class ConsultationController {
       if (!booked && animalId && !isAdmin && vetId !== req.userId
         && !(await AnimalAccessService.mayBookFor({ userId: req.userId!, role: req.userRole, roles: req.userRoles }, animalId))) {
         throw new ForbiddenError(DOCTOR_CHOICE_MESSAGE, 'DOCTOR_CHOICE_OWNER_ONLY');
+      }
+      // HP-035: without an appointment, a family starts a consultation only with a vet whose registration is checked,
+      // unless that vet has already seen them (a follow-up with the vet they had keeps working).
+      if (!booked && !isAdmin && vetId !== req.userId && !(await VetProfileService.hasSeen(vetId, patientId))) {
+        await VetProfileService.assertBookable(vetId);
       }
 
       // === DEDUP LAYER 1: Booking-level dedup (check both booking link and consultations.booking_id) ===

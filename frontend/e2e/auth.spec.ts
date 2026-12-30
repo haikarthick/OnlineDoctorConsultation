@@ -201,6 +201,39 @@ test.describe('Authentication - Public Routes', () => {
     await page.locator('select').first().selectOption('en')
   })
 
+  // HP-021: the home page is fast and still on a mid-range phone over 4G - largest content under 2.5 s, layout shift under 0.1
+  // (Core Web Vitals "good"), measured in Chromium with the network and CPU slowed the way Lighthouse's mobile run does.
+  test('home page speed on a phone over 4G: LCP under 2.5 s, CLS under 0.1 @critical', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'the speed numbers come from Chromium')
+    await page.setViewportSize({ width: 390, height: 844 })
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('Network.enable')
+    await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 150, downloadThroughput: (1.6 * 1024 * 1024) / 8, uploadThroughput: (750 * 1024) / 8 })
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 })
+    await page.addInitScript(() => {
+      const w = window as unknown as { __lcp: number; __cls: number }
+      w.__lcp = 0; w.__cls = 0
+      new PerformanceObserver(list => { for (const e of list.getEntries()) w.__lcp = Math.max(w.__lcp, e.startTime) }).observe({ type: 'largest-contentful-paint', buffered: true })
+      new PerformanceObserver(list => { for (const e of list.getEntries() as Array<PerformanceEntry & { value: number; hadRecentInput: boolean }>) if (!e.hadRecentInput) w.__cls += e.value }).observe({ type: 'layout-shift', buffered: true })
+    })
+    await page.goto('/', { waitUntil: 'load' })
+    // The HTML first paint (scripts/home-snapshot.cjs) must hand over to the live page: read the numbers only after it has,
+    // so a late, larger live hero or a jump at the hand-over is counted.
+    await expect(page.locator('#home-first-paint')).toHaveCount(0, { timeout: 30000 })
+    await expect(page.locator('#hp-hero-title')).toBeVisible()
+    await expect(page.locator('h1')).toHaveCount(1)
+    await page.waitForTimeout(1500) // let late shifts (fonts, the live home data) happen before reading
+    const { lcp, cls } = await page.evaluate(() => { const w = window as unknown as { __lcp: number; __cls: number }; return { lcp: w.__lcp, cls: w.__cls } })
+    console.log(`[HP-021] home LCP ${Math.round(lcp)} ms, CLS ${cls.toFixed(3)}`)
+    expect(lcp, 'largest content painted within 2.5 s').toBeGreaterThan(0)
+    expect(lcp, 'largest content painted within 2.5 s').toBeLessThan(2500)
+    expect(cls, 'layout shift under 0.1').toBeLessThan(0.1)
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 })
+    // The first paint belongs to the home page only: another address never shows it, not even for a moment.
+    await page.goto('/login', { waitUntil: 'domcontentloaded' })
+    await expect(page.locator('#home-first-paint')).toHaveCount(0)
+  })
+
   test('public marketplace browse loads without login', async ({ page }) => {
     await page.goto('/browse-marketplace')
     await page.waitForLoadState('domcontentloaded')

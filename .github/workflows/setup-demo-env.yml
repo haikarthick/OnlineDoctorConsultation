@@ -116,7 +116,7 @@ jobs:
           echo "  ✅ Demo Environment Setup Complete"
           echo "════════════════════════════════════════════"
           echo "  Service:  vetcare-demo"
-          echo "  URL:      https://vetcare-demo.onrender.com"
+          echo "  URL:      ${{ vars.DEMO_API_URL || 'https://vetcare-demo.onrender.com' }}"
           echo "  DB:       Neon PostgreSQL (vetcare_demo schema)"
           echo "  Branch:   demo"
           echo ""

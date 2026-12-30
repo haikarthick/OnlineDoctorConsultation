@@ -52,7 +52,7 @@ jobs:
       - name: Ping vetcare-demo
         if: github.event.inputs.environment == 'both' || github.event.inputs.environment == 'demo'
         run: |
-          DEMO_URL="https://vetcare-demo.onrender.com/api/v1/health"
+          DEMO_URL="${{ vars.DEMO_API_URL || 'https://vetcare-demo.onrender.com' }}/api/v1/health"
           echo "⏰ $(date -u '+%Y-%m-%d %H:%M:%S UTC') - Pinging vetcare-demo..."
 
           ping_once() {
@@ -89,7 +89,7 @@ jobs:
       - name: Ping vetcare-dev
         if: github.event.inputs.environment == 'both' || github.event.inputs.environment == 'dev'
         run: |
-          DEV_URL="https://vetcare-dev.onrender.com/api/v1/health"
+          DEV_URL="${{ vars.DEV_API_URL || 'https://vetcare-dev.onrender.com' }}/api/v1/health"
           echo "⏰ $(date -u '+%Y-%m-%d %H:%M:%S UTC') - Pinging vetcare-dev..."
 
           ping_once() {

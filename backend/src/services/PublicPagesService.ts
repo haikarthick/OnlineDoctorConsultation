@@ -15,6 +15,7 @@ import database from '../utils/database';
 import logger from '../utils/logger';
 import { CodedError } from '../utils/errors';
 import { visibleUserSql } from './accountVisibility';
+import { VET_CHECKED_SQL } from './VetProfileService';
 
 export const MIN_DIRECTORY = 3;
 const CACHE_TTL_MS = 60 * 1000;
@@ -54,8 +55,8 @@ export async function mentionsNotifiable(text: string | null | undefined): Promi
 
 // The SQL that says "this vet has a public page" - used by the vet page, the clinic page's vet list and the directory.
 export const VET_PUBLIC = (vp: string, u: string) =>
-  `${vp}.is_verified = true AND ${vp}.public_page_on = true AND ${vp}.public_down_at IS NULL AND ${visibleUserSql(u)} AND ${u}.role = 'veterinarian'`;
-const CLINIC_PUBLIC = (h: string, o: string) =>
+  `${VET_CHECKED_SQL(vp)} AND ${vp}.public_page_on = true AND ${vp}.public_down_at IS NULL AND ${visibleUserSql(u)} AND ${u}.role = 'veterinarian'`;
+export const CLINIC_PUBLIC = (h: string, o: string) =>
   `${h}.is_verified = true AND ${h}.is_active = true AND COALESCE(${h}.paused_by_archive, false) = false AND COALESCE(${h}.is_network_branch, false) = false AND ${h}.public_page_on = true AND ${h}.public_down_at IS NULL AND ${visibleUserSql(o)}`;
 // The clinics a vet works at: owner, or an active member of its team.
 const WORKS_AT = (h: string, vetId: string) =>

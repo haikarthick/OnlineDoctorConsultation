@@ -11,6 +11,7 @@ import NutritionPanel from '../nutrition/NutritionPanel'
 import WhoCanSee from './WhoCanSee'
 import LifeStatus from './LifeStatus'
 import { GiveAnimal } from './AnimalHandover'
+import { ProtectedWildlifeNote } from '../shared/ProtectedWildlifeNote'
 
 interface Props {
   detailAnimal: AnimalData
@@ -78,6 +79,7 @@ const AnimalDetailModal: React.FC<Props> = ({
       </div>
       {/* Modal Body */}
       <div className="si-4cea2692">
+        <ProtectedWildlifeNote species={detailAnimal.species} breed={detailAnimal.breed} />
         <SectionTitle icon="📝" text={t('animals.detailModal.basicInfo')} />
         <div className="si-7e1e70ef">
           <div><span className="si-23033f05">{t('animals.detailModal.name')}</span> <strong>{detailAnimal.name}</strong></div>

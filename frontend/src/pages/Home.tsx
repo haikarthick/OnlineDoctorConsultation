@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
+import { dropHomeFirstPaint } from '../utils/homeFirstPaint'
 import apiService from '../services/api'
 import type { PublicHome } from '../services/api/modules/homePage'
 import { HomeHeader } from '../components/home/HomeHeader'
@@ -20,6 +21,8 @@ import './Home.css'
  */
 export default function Home() {
   const [home, setHome] = useState<PublicHome>(FALLBACK_HOME)
+  // The live hero takes the place of the HTML first paint in the same frame (HP-021).
+  useLayoutEffect(() => { dropHomeFirstPaint() }, [])
 
   useEffect(() => {
     let live = true

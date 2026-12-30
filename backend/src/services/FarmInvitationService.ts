@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import database from '../utils/database';
 import logger from '../utils/logger';
+import { getFrontendUrl } from '../config';
 import { ForbiddenError, NotFoundError, ValidationError, ConflictError } from '../utils/errors';
 import FarmAccessService, { Actor, FarmRole, isFarmRole } from './FarmAccessService';
 import EnterpriseService from './EnterpriseService';
@@ -31,8 +32,9 @@ const lower = (s: unknown) => (typeof s === 'string' && s.trim() ? s.trim().toLo
 
 const ROLE_WORDS: Record<string, string> = { manager: 'manager', supervisor: 'supervisor', worker: 'worker', farm_vet: 'farm vet', viewer: 'viewer', owner: 'owner' };
 
+/** The address in invitation links: the one public-address setting (HS-07, config getFrontendUrl). */
 export function appBaseUrl(): string {
-  return process.env.FRONTEND_URL || (process.env.RENDER_EXTERNAL_URL ? process.env.RENDER_EXTERNAL_URL.replace('/api/v1', '') : '') || 'http://localhost:5173';
+  return getFrontendUrl();
 }
 
 export interface InvitationView {

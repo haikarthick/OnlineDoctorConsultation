@@ -1,5 +1,6 @@
 import WithdrawalService from './withdrawal/WithdrawalService';
 import database from '../utils/database';
+import WildlifeRule, { WILDLIFE_YOUNG_MESSAGE } from './WildlifeRule';
 import { ValidationError, ForbiddenError } from '../utils/errors';
 import FarmProfileService from './FarmProfileService';
 import FarmRecordService from './FarmRecordService';
@@ -95,6 +96,15 @@ class FarmEventService {
     }
     const eventDate = FarmRecordService.checkDate(input.eventDate);
     const rt = await FarmRecordService.loadRecordType(input.eventType, 'event');
+    // HP-035 / domain review A8: the young of protected wildlife are never added as someone's animals; say so before
+    // anything is saved, and before the species check (a held species is off in master data, which would only say
+    // "not a species in master data" instead of why).
+    if (rt.code === 'birth' && (input.offspring || []).length > 0 && Math.round(Number((input.detail as any)?.liveBirths ?? 0)) > 0) {
+      const breed = await database.query(`SELECT breed FROM animals WHERE id = $1`, [subject.id]);
+      if (await WildlifeRule.holdOf(subject.speciesCode, breed.rows[0]?.breed)) {
+        throw new ValidationError(WILDLIFE_YOUNG_MESSAGE, undefined, 'AN_PROTECTED_WILDLIFE_YOUNG');
+      }
+    }
     await FarmProfileService.assertRecordTypeAllowed({
       speciesCode: subject.speciesCode, animalClass: subject.animalClass, gender: subject.gender,
       managementMode: 'individual', groupType: subject.groupType,

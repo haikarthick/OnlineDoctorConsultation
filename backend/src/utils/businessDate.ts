@@ -28,6 +28,16 @@ export function businessDate(at: Date | string | number = new Date()): string {
 
 export const businessToday = (): string => businessDate();
 
+/**
+ * YYYY-MM-DD of a DATE column. node-postgres turns a DATE into local midnight, so reading it through a time zone
+ * (businessDate) can move it by a day when the server runs ahead of the business zone; a calendar day has no zone.
+ */
+export function calendarDate(value: Date | string): string {
+  if (typeof value === 'string') return value.slice(0, 10);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${value.getFullYear()}-${pad(value.getMonth() + 1)}-${pad(value.getDate())}`;
+}
+
 /** Today plus (or minus) a number of calendar days. */
 export function businessDaysFromToday(days: number): string {
   const d = new Date(`${businessToday()}T12:00:00Z`);

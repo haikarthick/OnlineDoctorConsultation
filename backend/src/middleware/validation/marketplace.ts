@@ -30,6 +30,8 @@ const livestockFields = {
   longitude: Joi.number().min(-180).max(180).optional().allow(null),
   sellerType: Joi.string().valid('individual', 'registered_breeder', 'shelter', 'rescue').optional(),
   registrationNumber: Joi.string().max(100).optional().allow('', null),
+  // HP-037: the PARIVESH registration of a CITES-listed exotic pet (LASRR Rules 2024).
+  wildlifeRegistrationNo: Joi.string().trim().max(100).optional().allow('', null),
   welfareAttestation: Joi.boolean().optional(),
   termsAccepted: Joi.boolean().optional(),
 };
