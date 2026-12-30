@@ -145,6 +145,17 @@ const BRAND_MIRRORS: Record<string, string[]> = {
 };
 
 /**
+ * Every setting the Home page and brand screen owns: the brand and home options themselves, everything they are copied into,
+ * and the letterhead registration line built from them. Changed only there, so the footer, the search-engine company card,
+ * the letterhead and the invoices can never disagree (home-page-ledger HP-030).
+ */
+export const BRAND_OWNED_KEYS: ReadonlySet<string> = new Set([
+  ...Object.values(BRAND_MIRRORS).flat(),
+  'prescription.registrationNumber', 'cert.registrationNumber',
+]);
+export const isBrandOwnedKey = (key: string): boolean => key.startsWith('brand.') || key.startsWith('home.') || BRAND_OWNED_KEYS.has(key);
+
+/**
  * Home page social proof (owner 2026-12-29: never show 0 or a small number that tells people nobody uses it). Off by default;
  * when on, each number is shown only once it reaches its minimum. Numbers are always counted, never typed in.
  */
@@ -156,7 +167,7 @@ export const HOME_OPTIONS: AdminOption[] = [
   { key: 'home.stats.minVets', kind: 'number', def: '10', min: 1, max: 100000, group: 'Live numbers', label: 'Show the number of vets from', help: 'Verified vets with a public page.' },
   { key: 'home.stats.minCities', kind: 'number', def: '3', min: 1, max: 1000, group: 'Live numbers', label: 'Show the number of cities with vets from',
     help: 'Counts a city only when it has at least 3 public vets.' },
-  { key: 'home.stats.minFarms', kind: 'number', def: '25', min: 1, max: 100000, group: 'Live numbers', label: 'Show the number of farms from', help: 'Active farms keeping records.' },
+  { key: 'home.stats.minFarms', kind: 'number', def: '25', min: 1, max: 100000, group: 'Live numbers', label: 'Show the number of farms from', help: 'Farm accounts in use: the farm is active and its owner\'s account is open.' },
   { key: 'home.testimonials.enabled', kind: 'bool', def: 'false', group: 'Testimonials', label: 'Show testimonials on the home page',
     help: 'Shows only the testimonials you publish below, and only those where the person has agreed. With none published the section stays hidden.' },
 ];
@@ -265,12 +276,12 @@ function makeSet(list: AdminOption[], category: string, action: string, mirrors:
                ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by, updated_at = NOW()`,
               [target, v, `${o.label} (from Home page and brand)`, target.split('.')[0], adminId]);
           }
-          // the letterhead prints CIN and GSTIN together on one line
-          if (o.key === 'brand.cin' || o.key === 'brand.gstin') {
-            const cur = Object.fromEntries((await c.query(`SELECT key, value FROM system_settings WHERE key IN ('brand.cin', 'brand.gstin')`)).rows.map((x: any) => [x.key, x.value]));
-            const cin = o.key === 'brand.cin' ? v : (cur['brand.cin'] ?? byKey.get('brand.cin')!.def);
-            const gst = o.key === 'brand.gstin' ? v : (cur['brand.gstin'] ?? byKey.get('brand.gstin')!.def);
-            const line = [cin && `CIN ${cin}`, gst && `GSTIN ${gst}`].filter(Boolean).join(' · ');
+          // the letterhead prints the registered name, CIN and GSTIN together on one line (Companies Act s.12(3)(c))
+          if (o.key === 'brand.cin' || o.key === 'brand.gstin' || o.key === 'brand.legalName') {
+            const cur = Object.fromEntries((await c.query(`SELECT key, value FROM system_settings WHERE key IN ('brand.cin', 'brand.gstin', 'brand.legalName')`)).rows.map((x: any) => [x.key, x.value]));
+            const pick = (k: string) => (o.key === k ? v : (cur[k] ?? byKey.get(k)!.def));
+            const cin = pick('brand.cin'); const gst = pick('brand.gstin'); const legal = pick('brand.legalName');
+            const line = [legal, cin && `CIN ${cin}`, gst && `GSTIN ${gst}`].filter(Boolean).join(' · ');
             await c.query(`UPDATE system_settings SET value = $1, updated_by = $2, updated_at = NOW() WHERE key IN ('prescription.registrationNumber', 'cert.registrationNumber')`, [line, adminId]);
           }
         }

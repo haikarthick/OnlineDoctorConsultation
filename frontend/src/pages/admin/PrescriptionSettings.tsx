@@ -4,6 +4,7 @@ import apiService from '../../services/api'
 import '../../styles/modules.css'
 
 import { userMessage } from '../../utils/userMessage'
+import BrandOwnedCard, { isBrandOwnedKey } from '../../components/systemSettings/BrandOwnedCard'
 interface PrescriptionSettingsProps {
   onNavigate: (path: string) => void
 }
@@ -85,6 +86,10 @@ const FIELDS: SettingField[] = [
   },
 ]
 
+// The company details come from Admin > Home page and brand (one place); the rest is this paper's own.
+const EDITABLE = FIELDS.filter(f => !isBrandOwnedKey(f.key))
+const OWNED = FIELDS.filter(f => isBrandOwnedKey(f.key))
+
 const PrescriptionSettings: React.FC<PrescriptionSettingsProps> = ({ onNavigate }) => {
   const { t } = useTranslation()
   const [values, setValues] = useState<Record<string, string>>({})
@@ -146,7 +151,7 @@ const PrescriptionSettings: React.FC<PrescriptionSettingsProps> = ({ onNavigate 
   const handleSaveAll = async () => {
     setSaving('__all__')
     setError('')
-    const keysToSave = FIELDS
+    const keysToSave = EDITABLE
       .map(f => f.key)
       .filter(k => (values[k] ?? '') !== (original[k] ?? ''))
 
@@ -185,7 +190,7 @@ const PrescriptionSettings: React.FC<PrescriptionSettingsProps> = ({ onNavigate 
     reader.readAsDataURL(file)
   }
 
-  const dirtyCount = FIELDS.filter(f => (values[f.key] ?? '') !== (original[f.key] ?? '')).length
+  const dirtyCount = EDITABLE.filter(f => (values[f.key] ?? '') !== (original[f.key] ?? '')).length
 
   if (loading) {
     return (
@@ -255,9 +260,11 @@ const PrescriptionSettings: React.FC<PrescriptionSettingsProps> = ({ onNavigate 
         </p>
       </div>
 
+      <BrandOwnedCard fields={OWNED.map(f => ({ key: f.key, label: t(f.label), value: values[f.key] || '' }))} onNavigate={onNavigate} />
+
       {/* ── Settings grid ── */}
       <div className="si-e295240a">
-        {FIELDS.map(field => {
+        {EDITABLE.map(field => {
           const isSaved = savedKeys.has(field.key)
           const isDirty = (values[field.key] ?? '') !== (original[field.key] ?? '')
           const isSavingThis = saving === field.key

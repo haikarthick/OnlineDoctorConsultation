@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react'
+import { isBrandOwnedKey } from '../../components/systemSettings/BrandOwnedCard'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { useSettings } from '../../context/SettingsContext'
@@ -474,7 +475,7 @@ const SystemSettings: React.FC<SystemSettingsProps> = ({ onNavigate }) => {
 
   // Filter out managed keys and apply search
   const unmanagedSettings = useMemo(() => {
-    return settings.filter(s => !MANAGED_KEYS.has(s.key) && !isOptionCardKey(s.key))
+    return settings.filter(s => !MANAGED_KEYS.has(s.key) && !isOptionCardKey(s.key) && !isBrandOwnedKey(s.key))
   }, [settings])
 
   const filteredSettings = useMemo(() => {

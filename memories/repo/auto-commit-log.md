@@ -18155,3 +18155,39 @@
 </details>
 
 ---
+
+## 2026-12-30 02:47 · `5c6c3a7e` · OTHER
+
+**Commit:** feat(home, twin): new public home page with admin brand, live numbers and testimonials; digital twin works on real farm records; plain signed-out refusals  
+**Author:** haikarthick  
+**Categories:** MIGRATION · TOOLING · API · SERVICE · DB-SCHEMA · UI · AUTH/PERM · i18n · MEMORY  
+**Memory:** ✅ Memory updated
+
+<details>
+<summary>Files changed (110)</summary>
+
+  - CLAUDE.md
+  - backend/migrations/164_home_testimonials.sql
+  - backend/scripts/runtime-verify.js
+  - backend/src/config/swagger.ts
+  - backend/src/controllers/Tier4Controller.ts
+  - backend/src/middleware/auth.ts
+  - backend/src/middleware/validation/automation.ts
+  - backend/src/routes/home-page.routes.ts
+  - backend/src/routes/index.ts
+  - backend/src/routes/marketplace.routes.ts
+  - backend/src/services/AdminOptions.ts
+  - backend/src/services/DigitalTwinService.ts
+  - backend/src/services/HomePageService.ts
+  - backend/src/services/PermissionService.ts
+  - backend/src/services/PublicPagesService.ts
+  - backend/src/services/digitalTwin/engines.ts
+  - backend/src/services/digitalTwin/snapshot.ts
+  - backend/tests/unit/DigitalTwinService.test.ts
+  - backend/tests/unit/HomePageService.test.ts
+  - backend/tests/unit/auth.middleware.test.ts
+  - ... and 90 more
+
+</details>
+
+---

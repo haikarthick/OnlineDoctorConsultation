@@ -8,7 +8,7 @@ import { SECRET_KEYS as SECRET_SETTING_KEYS } from './sms/SmsConfig';
 import logger from '../utils/logger';
 import { BUSINESS_TZ_KEY, isTimeZone, setBusinessTimeZone } from '../utils/businessDate';
 import { checkFarmRuleValue, invalidateFarmRules } from './farm/FarmRules';
-import { checkAdminOptionValue, forgetAdminOptionCaches } from './AdminOptions';
+import { checkAdminOptionValue, forgetAdminOptionCaches, isBrandOwnedKey } from './AdminOptions';
 
 class AdminService {
   async getDashboardStats(): Promise<AdminDashboardStats> {
@@ -447,6 +447,9 @@ class AdminService {
   async updateSystemSetting(key: string, value: string, updatedBy: string): Promise<SystemSetting> {
     if (SECRET_SETTING_KEYS.includes(key)) {
       throw new ValidationError('This value is a secret. Change it in Admin > SMS Settings.', undefined, 'ADM_SECRET_SETTING');
+    }
+    if (isBrandOwnedKey(key)) {
+      throw new ValidationError('The company details are changed in one place, Admin > Home page and brand, so nothing was changed here. Change them there and the home page, letterhead and invoices all update together.', undefined, 'ADM_BRAND_SETTING');
     }
     if (key === BUSINESS_TZ_KEY && !isTimeZone(value)) {
       throw new ValidationError('Choose a time zone from the list.', undefined, 'ADM_TIME_ZONE');

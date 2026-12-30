@@ -2,7 +2,7 @@
   "home": {
     "meta": {
       "title": "waytovet - online vet care and records for pets and farm animals",
-      "description": "Find a verified vet, book a video consult, keep health and vaccination records, run your farm's daily records and buy or sell animals. In English, Hindi, Kannada, Malayalam, Tamil and Telugu."
+      "description": "Find a vet, book a video consult, keep health and vaccination records, run your farm's daily records and buy or sell animals. In English, Hindi, Kannada, Malayalam, Tamil and Telugu."
     },
     "nav": {
       "skip": "Skip to main content",
@@ -21,7 +21,7 @@
     },
     "hero": {
       "title": "Care, records and a trusted market for every animal, in your language",
-      "subtitle": "One app for pet owners, farmers, vets, clinics and hospitals. Talk to a vet, keep every record in one place, and buy or sell animals with listings checked before they go live.",
+      "subtitle": "One app for pet owners, farmers, vets, clinics and hospitals. Talk to a vet, keep every record in one place, and buy or sell animals, with animal listings checked by our team before they go live.",
       "doors": "What do you want to do?",
       "doorVet": {
         "title": "Find a vet",
@@ -29,7 +29,7 @@
       },
       "doorMarket": {
         "title": "Buy or sell animals",
-        "text": "Animal listings checked before they go live"
+        "text": "Animal listings checked by our team before they go live"
       },
       "doorFarm": {
         "title": "Keep farm records",
@@ -96,7 +96,8 @@
           "All your branches under one network",
           "Staff join by invitation, with the right access",
           "Ward and in-patient work, referrals between branches",
-          "Records shared only with the owner's consent"
+          "Records shared only with the owner's consent",
+          "A public page for your network, to share with families"
         ],
         "cta": "Register a hospital network",
         "pharmacy": "Pharmacists join by invitation from their hospital network."
@@ -263,7 +264,9 @@
       "items": [
         {
           "q": "Is waytovet free?",
-          "a": "Signing up, keeping your animals' records and browsing are free. A vet consultation or a grooming booking has a price, shown before you book. A vet working alone starts on a free plan; a clinic team or a hospital network chooses a paid plan. Sellers can list for free, up to a limit on active listings."
+          "a": "Signing up, keeping your animals' records and browsing are free. A vet consultation has a price, shown before you book. Sellers can list for free, up to a limit on active listings.",
+          "grooming": "A grooming booking also has a price, shown before you book.",
+          "practice": "A vet working alone starts on a free plan; a clinic team or a hospital network chooses a paid plan."
         },
         {
           "q": "Which animals can I add?",

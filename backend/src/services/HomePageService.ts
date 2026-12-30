@@ -12,7 +12,9 @@ import database from '../utils/database';
 import logger from '../utils/logger';
 import { BRAND_OPTIONS, FEATURE_SWITCHES, HOME_OPTIONS, homeCacheInvalidators, readOptions } from './AdminOptions';
 import { CodedError } from '../utils/errors';
-import PublicPagesService, { VET_PUBLIC, MIN_DIRECTORY } from './PublicPagesService';
+import PublicPagesService, { VET_PUBLIC } from './PublicPagesService';
+import MarketplaceService from './MarketplaceService';
+import { visibleUserSql } from './accountVisibility';
 import PaymentModuleConfig from './payment/PaymentModuleConfig';
 import { getSmsSettings } from './sms/SmsConfig';
 import { getWhatsAppSettings } from './whatsapp/WhatsAppConfig';
@@ -61,10 +63,10 @@ async function count(sql: string): Promise<number> {
 
 /** The real numbers, counted (admin view shows them all so the admin knows where each one stands). */
 export async function liveCounts(publicPagesOn: boolean): Promise<Record<string, number>> {
-  const [listings, sellers, farms] = await Promise.all([
-    count(`SELECT COUNT(*)::int AS n FROM marketplace_listings WHERE status = 'active' AND (admin_approved = true OR admin_approved IS NULL)`),
-    count(`SELECT COUNT(DISTINCT seller_id)::int AS n FROM marketplace_listings WHERE status = 'active' AND (admin_approved = true OR admin_approved IS NULL)`),
-    count(`SELECT COUNT(*)::int AS n FROM enterprises WHERE is_active = true`),
+  const [{ listings, sellers }, farms] = await Promise.all([
+    MarketplaceService.publicListingCounts(),
+    // farm accounts in use: the farm is active and its owner's account is open
+    count(`SELECT COUNT(*)::int AS n FROM enterprises e JOIN users u ON u.id = e.owner_id WHERE e.is_active = true AND ${visibleUserSql('u')}`),
   ]);
   let vets = 0; let cities = 0;
   if (publicPagesOn) {
@@ -121,7 +123,7 @@ class HomePageService {
         grievanceName: b('grievanceName'), grievanceEmail: b('grievanceEmail') || b('email'),
         social: Object.fromEntries(['facebook', 'instagram', 'youtube', 'x', 'linkedin', 'whatsapp'].map(k => [k, b(`social.${k}`)]).filter(([, v]) => v)),
       },
-      features, stats, testimonials, directoryMin: MIN_DIRECTORY,
+      features, stats, testimonials,
     };
     cache = { value, at: Date.now() };
     return value;

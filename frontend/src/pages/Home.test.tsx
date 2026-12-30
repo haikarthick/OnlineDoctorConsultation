@@ -29,7 +29,7 @@ const LIVE: PublicHome = {
   brand: { ...FALLBACK_HOME.brand, legalName: 'Treasure Mount', city: 'Chennai', state: 'Tamil Nadu', address: 'Chennai, Tamil Nadu, India',
     cin: 'U46101TN2025OPC176006', gstin: '33AALCT5038P1ZS', email: 'contacttreasuremount@gmail.com', website: 'https://waytovet.com',
     social: { youtube: 'https://youtube.com/@waytovet' } },
-  features: ON, stats: {}, testimonials: [], directoryMin: 3,
+  features: ON, stats: {}, testimonials: [],
 }
 const show = (h: PublicHome) => { getPublicHome.mockResolvedValue({ data: h }); return render(<MemoryRouter><Home /></MemoryRouter>) }
 
@@ -79,6 +79,16 @@ describe('public home page', () => {
     expect(screen.queryByText(enHome.home.features.items.grooming)).toBeNull()
     expect(screen.queryByText(enHome.home.tools.vets.title)).toBeNull()
     expect(container.querySelector('a[href="/vets"]')).toBeNull()
+  })
+
+  it('the FAQ mentions grooming prices and clinic plans only while those parts are on', async () => {
+    const faq0 = enHome.home.faq.items[0] as { a: string; grooming: string; practice: string }
+    const { unmount } = show({ ...LIVE, features: { ...ON, grooming: false, practice: false } })
+    await screen.findByText('CIN U46101TN2025OPC176006')
+    expect(screen.getByText(faq0.a)).toBeTruthy()
+    unmount()
+    show({ ...LIVE, features: { ...ON, grooming: true, practice: true } })
+    expect(await screen.findByText([faq0.a, faq0.grooming, faq0.practice].join(' '))).toBeTruthy()
   })
 
   it('bullets and directory entries never promise a module that is off or not really live', async () => {

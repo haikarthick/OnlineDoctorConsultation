@@ -27,8 +27,11 @@ const rows = (...r: any[]) => ({ rows: r });
 function answer(settings: Record<string, string>, counts: { listings?: number; sellers?: number; farms?: number; vets?: number }, quotes: any[] = []) {
   query.mockImplementation(async (sql: string, params?: any[]) => {
     if (/FROM system_settings WHERE key = ANY/.test(sql)) return rows(...(params![0] as string[]).filter(k => k in settings).map(k => ({ key: k, value: settings[k] })));
-    if (/COUNT\(DISTINCT seller_id\)/.test(sql)) return rows({ n: counts.sellers ?? 0 });
-    if (/FROM marketplace_listings/.test(sql)) return rows({ n: counts.listings ?? 0 });
+    // MarketplaceService.publicListingCounts: one query, only sellers whose account is open
+    if (/FROM marketplace_listings/.test(sql)) {
+      expect(sql).toMatch(/is_active = true AND COALESCE\(u\.account_status/);
+      return rows({ listings: counts.listings ?? 0, sellers: counts.sellers ?? 0 });
+    }
     if (/FROM enterprises/.test(sql)) return rows({ n: counts.farms ?? 0 });
     if (/FROM vet_profiles/.test(sql)) return rows({ n: counts.vets ?? 0 });
     if (/FROM home_testimonials/.test(sql)) return rows(...quotes);

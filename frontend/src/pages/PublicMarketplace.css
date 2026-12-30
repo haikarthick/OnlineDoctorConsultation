@@ -31,6 +31,10 @@
 }
 .pub-mp-topnav-back:hover { background: #f3f4f6; border-color: #9ca3af; }
 .pub-mp-topnav-logo {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   flex: 1;
   font-weight: 700;
   font-size: 18px;

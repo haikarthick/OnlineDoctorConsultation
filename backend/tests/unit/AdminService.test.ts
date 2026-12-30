@@ -123,6 +123,17 @@ describe('AdminService', () => {
       const result = await adminService.updateSystemSetting('site_name', 'VetCare Pro', 'admin1');
       expect(result).toBeDefined();
     });
+
+    it('refuses the company details here: they are changed only in Home page and brand, so the letterhead, invoices and home never disagree', async () => {
+      (database.query as jest.Mock).mockClear();
+      for (const key of ['prescription.clinicAddress', 'cert.clinicPhone', 'tax.platformGstin', 'prescription.registrationNumber', 'brand.cin', 'home.stats.enabled']) {
+        await expect(adminService.updateSystemSetting(key, 'x', 'admin1')).rejects.toMatchObject({ errorCode: 'ADM_BRAND_SETTING' });
+      }
+      expect(database.query).not.toHaveBeenCalled();
+      // the paper's own wording stays editable here
+      (database.query as jest.Mock).mockResolvedValue({ rows: [{ key: 'prescription.footerText', value: 'x' }] });
+      await expect(adminService.updateSystemSetting('prescription.footerText', 'x', 'admin1')).resolves.toBeDefined();
+    });
   });
 
   describe('getAuditLogs', () => {

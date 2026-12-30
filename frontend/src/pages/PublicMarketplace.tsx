@@ -141,7 +141,7 @@ const PublicMarketplace: React.FC = () => {
         <button className="pub-mp-topnav-back" onClick={() => navigate(-1)}>
           ← {t('common.back')}
         </button>
-        <span className="pub-mp-topnav-logo"><WayToVetLogo size={22} variant="full" title={t('common.brand')} /></span>
+        <a className="pub-mp-topnav-logo" href="/"><WayToVetLogo size={22} variant="full" title={t('common.brand')} /></a>
         {isAuthenticated && (
           <button className="pub-mp-topnav-cta" onClick={() => navigate('/marketplace')}>
             {t('publicMarketplace.goToFullMarketplace')}

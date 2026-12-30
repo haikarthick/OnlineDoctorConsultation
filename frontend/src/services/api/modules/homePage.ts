@@ -13,7 +13,6 @@ export interface PublicHome {
   /** Only the numbers that are switched on and have reached their minimum; a missing one is never shown. */
   stats: Partial<Record<'listings' | 'sellers' | 'vets' | 'cities' | 'farms', number>>
   testimonials: Array<{ id: string; quote: string; personName: string; personRole: string | null; place: string | null; language: string }>
-  directoryMin: number
 }
 export interface HomeTestimonial {
   id: string; quote: string; personName: string; personRole: string | null; place: string | null; language: string

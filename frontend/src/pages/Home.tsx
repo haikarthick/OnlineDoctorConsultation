@@ -43,7 +43,7 @@ export default function Home() {
         <HowItWorks home={home} />
         <TrustSection home={home} />
         <TestimonialsSection home={home} />
-        <FaqSection />
+        <FaqSection home={home} />
         <ClosingSection />
       </main>
       <HomeFooter home={home} />

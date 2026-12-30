@@ -1018,6 +1018,18 @@ class MarketplaceService {
     return result.rows[0] || null;
   }
 
+  /**
+   * Listings a visitor can actually open: active, approved, and the seller's account open (the browse list's rule).
+   * The one count the marketplace page and the home page both use (home-page-ledger HP-010).
+   */
+  async publicListingCounts(): Promise<{ listings: number; sellers: number }> {
+    const r = await pool.query(
+      `SELECT COUNT(*)::int AS listings, COUNT(DISTINCT l.seller_id)::int AS sellers
+         FROM marketplace_listings l JOIN users u ON u.id = l.seller_id
+        WHERE l.status = 'active' AND (l.admin_approved = true OR l.admin_approved IS NULL) AND ${visibleUserSql('u')}`);
+    return { listings: Number(r.rows[0]?.listings ?? 0), sellers: Number(r.rows[0]?.sellers ?? 0) };
+  }
+
   async getPublicStats() {
     const [totals, speciesFacets, categoryFacets] = await Promise.all([
       pool.query(
@@ -1026,16 +1038,19 @@ class MarketplaceService {
           COUNT(DISTINCT species) FILTER (WHERE status = 'active' AND species IS NOT NULL) as species_count,
           COUNT(DISTINCT category) FILTER (WHERE status = 'active') as category_count,
           COUNT(DISTINCT seller_id) FILTER (WHERE status = 'active') as seller_count
-         FROM marketplace_listings WHERE (admin_approved = true OR admin_approved IS NULL)`
+         FROM marketplace_listings l WHERE (admin_approved = true OR admin_approved IS NULL)
+          AND EXISTS (SELECT 1 FROM users vs WHERE vs.id = l.seller_id AND ${visibleUserSql('vs')})`
       ),
       pool.query(
-        `SELECT species, COUNT(*)::int as count FROM marketplace_listings
+        `SELECT species, COUNT(*)::int as count FROM marketplace_listings l
          WHERE status = 'active' AND (admin_approved = true OR admin_approved IS NULL) AND species IS NOT NULL
+           AND EXISTS (SELECT 1 FROM users vs WHERE vs.id = l.seller_id AND ${visibleUserSql('vs')})
          GROUP BY species ORDER BY count DESC, species ASC`
       ),
       pool.query(
-        `SELECT category, COUNT(*)::int as count FROM marketplace_listings
+        `SELECT category, COUNT(*)::int as count FROM marketplace_listings l
          WHERE status = 'active' AND (admin_approved = true OR admin_approved IS NULL)
+           AND EXISTS (SELECT 1 FROM users vs WHERE vs.id = l.seller_id AND ${visibleUserSql('vs')})
          GROUP BY category ORDER BY count DESC, category ASC`
       ),
     ]);

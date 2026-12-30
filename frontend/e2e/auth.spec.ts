@@ -179,6 +179,28 @@ test.describe('Authentication - Public Routes', () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true)
   })
 
+  test('home page at desktop width: every link opens a real page, and the language switch changes the page', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await page.goto('/')
+    await page.waitForLoadState('networkidle')
+    await expect(page.locator('h1')).toHaveCount(1)
+    const enTitle = await page.locator('h1').textContent()
+    // every address on the home, header to footer, opens a page (a sign-in page for a member area), never "no such page"
+    const hrefs = await page.$$eval('a[href^="/"]', as => [...new Set(as.map(a => a.getAttribute('href') || ''))].filter(h => h && !h.startsWith('/#')))
+    expect(hrefs.length).toBeGreaterThan(10)
+    for (const href of hrefs) {
+      await page.goto(href.split('#')[0])
+      await page.waitForLoadState('domcontentloaded')
+      await expect(page.locator('.route-problem'), `the home link ${href} opens "no such page"`).toHaveCount(0)
+    }
+    await page.goto('/')
+    await page.waitForLoadState('networkidle')
+    await page.locator('select').first().selectOption('hi')
+    await expect(page.locator('html')).toHaveAttribute('lang', 'hi')
+    await expect(page.locator('h1')).not.toHaveText(enTitle || '')
+    await page.locator('select').first().selectOption('en')
+  })
+
   test('public marketplace browse loads without login', async ({ page }) => {
     await page.goto('/browse-marketplace')
     await page.waitForLoadState('domcontentloaded')

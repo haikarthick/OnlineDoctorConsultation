@@ -2,7 +2,7 @@ import type { PublicHome } from '../../services/api/modules/homePage'
 
 /**
  * What the public home page advertises, in ONE list (home-page-ledger HP-028): each capability names the screen it opens after
- * sign-up and, when it depends on one, the feature switch that must be on. `homeContent.test.ts` checks every route still exists
+ * sign-up and, when it depends on one, the feature switch that must be on. `pages/Home.test.tsx` checks every route still exists
  * in App.tsx, so the home page can never advertise a screen that is gone. Text lives in home.json (six languages).
  */
 export type FeatureFlag = keyof PublicHome['features']
@@ -84,7 +84,7 @@ export const SOCIAL_NAMES: Record<string, string> = {
 export const FALLBACK_HOME: PublicHome = {
   brand: { name: 'waytovet', legalName: '', address: '', city: '', state: '', cin: '', gstin: '', email: '', phone: '', website: '', grievanceName: '', grievanceEmail: '', social: {} },
   features: { grooming: false, practice: false, publicPages: false, payments: false, nutrition: false, farmRecords: false, whatsapp: false, sms: false, methane: false, devices: false, messaging: false, paymentsLive: false },
-  stats: {}, testimonials: [], directoryMin: 3,
+  stats: {}, testimonials: [],
 }
 
 /** A capability is shown when it needs no switch or its switch is on. */

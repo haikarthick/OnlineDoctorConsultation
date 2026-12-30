@@ -221,15 +221,20 @@ export function TestimonialsSection({ home }: P) {
   )
 }
 
-export function FaqSection() {
+// An answer only mentions grooming prices or clinic plans while that part of the app is switched on (HP-033).
+const FAQ_EXTRAS = [['grooming', 'grooming'], ['practice', 'practice']] as const
+
+export function FaqSection({ home }: P) {
   const { t } = useTranslation()
-  const items = t('home.faq.items', { returnObjects: true }) as Array<{ q: string; a: string }>
+  const items = t('home.faq.items', { returnObjects: true }) as Array<{ q: string; a: string; grooming?: string; practice?: string }>
   return (
     <section className="hp-section" aria-labelledby="hp-faq-title">
       <div className="hp-wrap hp-narrow">
         <h2 id="hp-faq-title">{t('home.faq.title')}</h2>
         {(Array.isArray(items) ? items : []).map(f => (
-          <details key={f.q} className="hp-faq"><summary>{f.q}</summary><p>{f.a}</p></details>
+          <details key={f.q} className="hp-faq"><summary>{f.q}</summary>
+            <p>{[f.a, ...FAQ_EXTRAS.filter(([field, flag]) => f[field] && home.features[flag]).map(([field]) => f[field])].join(' ')}</p>
+          </details>
         ))}
       </div>
     </section>

@@ -28,7 +28,7 @@
 :where(.home-page) .hp-nav a, :where(.home-page) .hp-menu nav a { color: var(--hp-text); text-decoration: none; font-weight: 500; }
 :where(.home-page) .hp-bar-end { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 :where(.home-page) .hp-lang { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; }
-:where(.home-page) .hp-lang select { min-height: 40px; max-width: 120px; border: 1px solid var(--hp-line); border-radius: var(--radius, 8px); background: #fff; color: var(--hp-ink); font: inherit; padding: 4px 6px; }
+:where(.home-page) .hp-lang select { min-height: 44px; max-width: 120px; border: 1px solid var(--hp-line); border-radius: var(--radius, 8px); background: #fff; color: var(--hp-ink); font: inherit; padding: 4px 6px; }
 :where(.home-page) .hp-menu-btn { min-width: 44px; min-height: 44px; border: 1px solid var(--hp-line); border-radius: var(--radius, 8px); background: #fff; font-size: 1.2rem; color: var(--hp-ink); cursor: pointer; }
 :where(.home-page) .hp-menu { border-top: 1px solid var(--hp-line); padding: 8px 16px 16px; display: flex; flex-direction: column; gap: 4px; }
 :where(.home-page) .hp-menu nav { display: flex; flex-direction: column; }
@@ -111,7 +111,7 @@
 :where(.home-page) .hp-footer a { color: #fff; }
 :where(.home-page) .hp-footer h2 { color: #fff; font-size: 1rem; margin-top: 8px; }
 :where(.home-page) .hp-footer ul { list-style: none; margin: 0; padding: 0; }
-:where(.home-page) .hp-footer li a { display: inline-flex; align-items: center; min-height: 40px; }
+:where(.home-page) .hp-footer li a { display: inline-flex; align-items: center; min-height: 44px; }
 :where(.home-page) .hp-footer address { font-style: normal; }
 :where(.home-page) .hp-footer .hp-lang select { background: var(--hp-ink); color: #fff; border-color: #4b5563; }
 :where(.home-page) .hp-footer-grid { display: grid; gap: 20px; }

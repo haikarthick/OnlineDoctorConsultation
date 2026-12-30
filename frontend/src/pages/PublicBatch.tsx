@@ -3,6 +3,7 @@ import { useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import apiService from '../services/api'
 import { userMessage } from '../utils/userMessage'
+import { WayToVetLogo } from '../components/WayToVetLogo'
 import { BatchPublicCard, type PublicBatch as Batch } from '../components/supplyChain/BatchPublicCard'
 import '../components/supplyChain/batchShare.css'
 
@@ -24,6 +25,8 @@ const PublicBatch: React.FC = () => {
 
   return (
     <main className="batch-page">
+      {/* someone who scanned the code can always reach the home page (HP-025) */}
+      <a className="batch-home" href="/"><WayToVetLogo size={22} variant="full" title={t('common.brand')} /></a>
       {batch ? <BatchPublicCard batch={batch} />
         : error ? <p role="status">{userMessage(error, 'supplyChain.public.failed')}</p>
           : <p role="status">{t('recordActions.loading')}</p>}

@@ -1144,6 +1144,7 @@
     "DT_TWIN_NOT_FOUND": "We could not find that digital twin on this farm, so nothing was run. Reload the page and choose a twin from the list.",
     "DT_PLAN_NOT_FOUND": "That plan is no longer on this farm. Reload the page to see the current list.",
     "AU_SIGNED_OUT": "You are not signed in, or your sign-in has ended, so this was not done. Sign in and try again.",
-    "AU_CHECK_FAILED": "We could not check your sign-in just now, so nothing was done. Please try again in a moment."
+    "AU_CHECK_FAILED": "We could not check your sign-in just now, so nothing was done. Please try again in a moment.",
+    "ADM_BRAND_SETTING": "The company details are changed in one place, Admin > Home page and brand, so nothing was changed here. Change them there and the home page, letterhead and invoices all update together."
   }
 }
