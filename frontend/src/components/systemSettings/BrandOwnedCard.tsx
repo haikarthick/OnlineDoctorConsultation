@@ -6,7 +6,7 @@ import React from 'react'
  * `BRAND_OWNED_KEYS` in backend/src/services/AdminOptions.ts, which refuses any other way of saving them.
  * Admin-only screens are English-only (CLAUDE.md), so no locale keys.
  */
-const OWNED = new Set([
+export const BRAND_OWNED_KEYS: ReadonlySet<string> = new Set([
   'prescription.clinicName', 'cert.clinicName', 'prescription.clinicAddress', 'cert.clinicAddress',
   'prescription.clinicEmail', 'cert.clinicEmail', 'prescription.clinicPhone', 'cert.clinicPhone',
   'prescription.clinicWebsite', 'cert.clinicWebsite', 'prescription.registrationNumber', 'cert.registrationNumber',
@@ -14,7 +14,7 @@ const OWNED = new Set([
 ])
 
 export const isBrandOwnedKey = (key: string): boolean =>
-  key.startsWith('brand.') || key.startsWith('home.') || OWNED.has(key)
+  key.startsWith('brand.') || key.startsWith('home.') || BRAND_OWNED_KEYS.has(key)
 
 interface Props {
   fields: Array<{ key: string; label: string; value: string }>

@@ -12529,6 +12529,17 @@ async function http(method, url, body, token, extra) {
           check(back.status === 200, `putting the home options back failed (HTTP ${back.status}: ${msgOf(back).slice(0, 100)})`);
         }
 
+        // The company details change only on the company screen: the general settings save refuses them in words, nothing changes.
+        journey('HP-030 the general settings save refuses a company detail in words and changes nothing');
+        const addrBefore = sqlQ(`SELECT value FROM ${SCHEMA}.system_settings WHERE key = 'prescription.clinicAddress'`)[0]?.value;
+        for (const key of ['prescription.clinicAddress', 'tax.platformGstin', 'brand.cin']) {
+          const r = await http('PUT', `${apiBase}/admin/settings`, { key, value: 'Typed in the wrong place' }, adminTok);
+          check(r.status === 400 && codeOf(r) === 'ADM_BRAND_SETTING' && plain(r) && /Home page and brand/.test(msgOf(r)),
+            `saving ${key} on the general settings was not refused in words (HTTP ${r.status} ${codeOf(r)}: ${msgOf(r).slice(0, 120)})`);
+        }
+        const addrAfter = sqlQ(`SELECT value FROM ${SCHEMA}.system_settings WHERE key = 'prescription.clinicAddress'`)[0]?.value;
+        check(addrAfter === addrBefore, `the refused save still changed the letterhead address (${JSON.stringify(addrBefore)} -> ${JSON.stringify(addrAfter)})`);
+
         // ═══ 7. /health no longer counts accounts (HP-029) ═══
         journey('HP-029 GET /health carries no user count');
         const hl = await http('GET', `${apiBase}/health`);

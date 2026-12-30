@@ -18191,3 +18191,39 @@
 </details>
 
 ---
+
+## 2026-12-30 04:10 · `aba2c5a2` · OTHER
+
+**Commit:** fix(home, brand): company details edited in one place only; one live count; FAQ and copy follow the switches; public pages link home  
+**Author:** haikarthick  
+**Categories:** MIGRATION · SERVICE · UTILS · UI · i18n · MEMORY  
+**Memory:** ✅ Memory updated
+
+<details>
+<summary>Files changed (39)</summary>
+
+  - backend/migrations/165_brand_single_source.sql
+  - backend/src/services/AdminOptions.ts
+  - backend/src/services/AdminService.ts
+  - backend/src/services/HomePageService.ts
+  - backend/src/services/MarketplaceService.ts
+  - backend/src/utils/database/seed/phase1GeneralSafetyNets.ts
+  - backend/tests/unit/AdminService.test.ts
+  - backend/tests/unit/HomePageService.test.ts
+  - docs/modules/home-page-ledger.md
+  - docs/modules/master-plan.md
+  - frontend/e2e/admin.spec.ts
+  - frontend/e2e/auth.spec.ts
+  - frontend/src/components/home/HomeSections.tsx
+  - frontend/src/components/home/homeContent.ts
+  - frontend/src/components/supplyChain/batchShare.css
+  - frontend/src/components/systemSettings/BrandOwnedCard.tsx
+  - frontend/src/locales/en/modules/home.json
+  - frontend/src/locales/en/modules/serverMessages.json
+  - frontend/src/locales/hi/modules/home.json
+  - frontend/src/locales/hi/modules/serverMessages.json
+  - ... and 19 more
+
+</details>
+
+---
