@@ -18248,3 +18248,39 @@
 </details>
 
 ---
+
+## 2026-12-30 11:00 · `fed73353` · OTHER
+
+**Commit:** feat(vets, wildlife, campaigns, seo): only registration-checked vets are public and bookable; protected wildlife refused by law; medicine campaigns write the withdrawal hold; robots/sitemap/hreflang; home first paint and gzip  
+**Author:** haikarthick  
+**Categories:** CONFIG · MIGRATION · TOOLING · API · SERVICE · UTILS · DB-SCHEMA · UI · AUTH/PERM · i18n · BUILD · MEMORY · DEPLOY  
+**Memory:** ✅ Memory updated
+
+<details>
+<summary>Files changed (146)</summary>
+
+  - .github/workflows/ci-cd.yml
+  - .github/workflows/setup-demo-env.yml
+  - .github/workflows/uptime-monitor.yml
+  - backend/.env.example
+  - backend/migrations/167_protected_wildlife.sql
+  - backend/migrations/168_campaign_withdrawal.sql
+  - backend/scripts/runtime-verify.js
+  - backend/src/app.ts
+  - backend/src/config/index.ts
+  - backend/src/controllers/ConsultationController.ts
+  - backend/src/controllers/VetProfileController.ts
+  - backend/src/index.ts
+  - backend/src/middleware/gzipStatic.ts
+  - backend/src/middleware/validation/enterprise.ts
+  - backend/src/middleware/validation/marketplace.ts
+  - backend/src/routes/catalog-and-roles.routes.ts
+  - backend/src/routes/hospital-staff-invites.routes.ts
+  - backend/src/routes/index.ts
+  - backend/src/routes/seo.routes.ts
+  - backend/src/services/AdminOptions.ts
+  - ... and 126 more
+
+</details>
+
+---
