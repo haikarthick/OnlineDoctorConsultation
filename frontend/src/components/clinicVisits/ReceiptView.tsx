@@ -48,7 +48,10 @@ const ReceiptView: React.FC<Props> = ({ receipt: r, onClose, onChanged }) => {
     `${t('clinicVisits.total')}: ${formatCurrency(r.total)}`,
     r.due > 0 ? `${t('clinicVisits.due')}: ${formatCurrency(r.due)}` : t('clinicVisits.paidFull'),
     ...r.medicines.flatMap(m => (m.withdrawal?.applies ? [
-      m.withdrawal.milkUntil ? t('clinicVisits.milkUntil', { name: m.name, date: formatDate(m.withdrawal.milkUntil) }) : '',
+      // HP-045: a "not for milking or laying animals" line has no end date (audit 2026-12-31: never a 9999 date in the shared text)
+      m.withdrawal.milkOpen !== undefined
+        ? (m.withdrawal.milkClearedOn && m.withdrawal.milkUntil ? t('clinicVisits.milkUntil', { name: m.name, date: formatDate(m.withdrawal.milkUntil) }) : t('clinicVisits.milkHeldOpen', { name: m.name }))
+        : m.withdrawal.milkUntil ? t('clinicVisits.milkUntil', { name: m.name, date: formatDate(m.withdrawal.milkUntil) }) : '',
       m.withdrawal.meatUntil ? t('clinicVisits.meatUntil', { name: m.name, date: formatDate(m.withdrawal.meatUntil) }) : '',
     ] : [])),
     r.nextVisitDate ? t('clinicVisits.nextVisitOn', { date: formatDate(r.nextVisitDate) }) : '',

@@ -15,6 +15,9 @@ import { userMessage, serverErrorCode } from '../../utils/userMessage'
 import { BottomSheet } from '../../components/mobile/BottomSheet'
 import { RxLineWithdrawal, type RxLineWithdrawalData } from '../../components/prescription/RxLineWithdrawal'
 import { DateQuick, localIsoDate } from '../../components/mobile/DateQuick'
+import ClearHoldSheet from '../../components/treatments/ClearHoldSheet'
+import { useMasterData } from '../../context/MasterDataContext'
+import { openHoldReadyToClear } from '../../utils/withdrawal'
 interface PrescriptionsProps {
   onNavigate: (path: string) => void
 }
@@ -31,6 +34,16 @@ interface PrescriptionItem {
   animalClass?: string
   medications: { name: string; dosage: string; frequency: string; duration: string; route?: string; instructions?: string }[]
   withdrawalLines?: RxLineWithdrawalData[]
+  groupName?: string
+  groupSpecies?: string
+  /** HP-050: the first day the open milk / egg hold may be cleared (last dose + the admin minimum). */
+  milkClearFrom?: string
+  /** False when the vet's access to the animal has ended (the clear route would refuse). */
+  milkMayClear?: boolean
+  /** HP-050: who cleared the open hold, and on which vet's word (listed for the vet who wrote it). */
+  milkHoldClearedOn?: string | null
+  milkClearedByName?: string | null
+  milkClearVetName?: string | null
   instructions?: string
   validUntil?: string
   isActive: boolean
@@ -58,6 +71,17 @@ const Prescriptions: React.FC<PrescriptionsProps> = ({ onNavigate }) => {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [deactivating, setDeactivating] = useState<string | null>(null)
+  const { farmMaster } = useMasterData()
+  const produceOfSpecies = (code?: string): 'milk' | 'eggs' | 'both' => {
+    const sp = farmMaster.species.find(s => s.code === code)
+    return sp?.producesMilk && !sp.producesEggs ? 'milk' : sp?.producesEggs && !sp.producesMilk ? 'eggs' : 'both'
+  }
+  // The server waits for the longest marked line's last dose, so the button does too (never a button that always refuses).
+  const openHoldReady = (rx: PrescriptionItem) => rx.milkMayClear !== false && openHoldReadyToClear(rx.withdrawalLines, localIsoDate(), rx.milkClearFrom)
+  const openHoldNoAccess = (rx: PrescriptionItem) => rx.milkMayClear === false
+  const openHoldWaits = (rx: PrescriptionItem) => !!rx.milkClearFrom && rx.milkClearFrom > localIsoDate() && !openHoldReady(rx)
+  // HP-050: the prescribing vet clears a "not for milking or laying animals" hold from here once they say it is safe.
+  const [clearingRx, setClearingRx] = useState<PrescriptionItem | null>(null)
   const [searchTerm, setSearchTerm] = useState('')
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all')
   // Print view state
@@ -197,6 +221,13 @@ const Prescriptions: React.FC<PrescriptionsProps> = ({ onNavigate }) => {
           onClose={() => { setPrintData(null); setPrintTemplate(null) }}
         />
       )}
+
+      <ClearHoldSheet
+        target={clearingRx ? { medicine: clearingRx.medications.filter((_, i) => clearingRx.withdrawalLines?.[i]?.milkOpen).map(m => m.name).join(', '), name: clearingRx.animalName || clearingRx.groupName || '', produce: produceOfSpecies(clearingRx.animalSpecies || clearingRx.groupSpecies) } : null}
+        defaultVetName={[user?.firstName, user?.lastName].filter(Boolean).join(' ')}
+        asVet
+        onClose={() => setClearingRx(null)}
+        onConfirm={async ev => { if (!clearingRx) return; await apiService.clearPrescriptionMilkHold(clearingRx.id, ev); setClearingRx(null); void loadPrescriptions() }} />
 
       <BottomSheet open={!!askLastDose} title={t('withdrawal.cancelTitle')} onClose={() => setAskLastDose(null)}>
         <p className="wd-hint">{t('serverMessages.WD_CANCEL_ASK_LAST_DOSE')}</p>
@@ -340,6 +371,20 @@ const Prescriptions: React.FC<PrescriptionsProps> = ({ onNavigate }) => {
                         onClick={() => onNavigate(isVet || isAdmin ? `/doctor/consultation-room/${rx.consultationId}` : `/video-consultation/${rx.consultationId}`)}>
                         {t('prescriptions.viewConsultation')}
                       </button>
+                    )}
+                    {(isVet || isAdmin) && openHoldReady(rx) && (
+                      <button type="button" className="btn btn-outline si-45f0a758" data-testid="rx-clear-milk-hold" onClick={() => setClearingRx(rx)} {...viewOnlyLock()}>
+                        {t('withdrawal.clearMilkHold')}
+                      </button>
+                    )}
+                    {rx.milkHoldClearedOn && (rx.milkClearedByName || rx.milkClearVetName) && (
+                      <p className="wd-hint" data-testid="rx-cleared-by">{[rx.milkClearedByName && t('withdrawal.clearedBy', { name: rx.milkClearedByName }), rx.milkClearVetName && t('withdrawal.clearedVet', { vet: rx.milkClearVetName })].filter(Boolean).join(', ')}</p>
+                    )}
+                    {isVet && openHoldNoAccess(rx) && (
+                      <p className="wd-hint" role="note" data-testid="rx-clear-no-access">{t('withdrawal.clearVetNoAccess')}</p>
+                    )}
+                    {(isVet || isAdmin) && !openHoldNoAccess(rx) && openHoldWaits(rx) && (
+                      <p className="wd-hint" role="note" data-testid="rx-clear-from">{t('withdrawal.clearFrom', { date: formatDate(rx.milkClearFrom as string) })}</p>
                     )}
                     {(isVet || isAdmin) && rx.isActive && (
                       <button

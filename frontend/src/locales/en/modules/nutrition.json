@@ -684,7 +684,8 @@
       "herdNotCounted": "These totals are for the {{count}} animals in milk. The other {{other}} (dry cows, heifers, calves) are not included - keep them in their own group to feed them right.",
       "priceUp": "Feed prices have gone up: this ration would now cost {{now}} a day instead of {{was}} ({{pct}}% more). Tap \"Change ration\" to work it out again at today's prices.",
       "priceDown": "Feed prices have come down: this ration would now cost {{now}} a day instead of {{was}} ({{pct}}% less). Tap \"Change ration\" to work it out again at today's prices.",
-      "fatFromRecords": "Using the milk tests of the last 30 days: {{fat}}% fat. Type a number to change it."
+      "fatFromRecords": "Using the milk tests of the last 30 days: {{fat}}% fat. Type a number to change it.",
+      "withdrawalOpen": "Medicine withdrawal: do not use the {{what}} until the hold is cleared on your vet's word."
     },
     "group": {
       "title": "Today's feed",

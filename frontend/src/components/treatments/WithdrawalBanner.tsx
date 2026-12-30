@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
-import type { WithdrawalStatus } from '../../utils/withdrawal'
+import { isOpenHold, type WithdrawalStatus } from '../../utils/withdrawal'
 
 /** Short date in the person's language: "12 Dec". */
 export function shortDate(iso: string, lang: string): string {
@@ -36,17 +36,18 @@ export const WithdrawalBanner: React.FC<{ animalId?: string; groupId?: string }>
     </div>
   )
   if (!s || !s.active) return null
+  const what = t(`withdrawal.produce.${s.produce || 'both'}`)
   const lead = (s.items || []).find(i => i.milkUntil === s.milkUntil || i.meatUntil === s.meatUntil)
   return (
     <div className="alert alert-error wd-banner" role="status">
       <strong>⚠️ {t('withdrawal.bannerTitle')}</strong>
-      {s.milkUntil && <p>{t('withdrawal.holdMilk', { date: shortDate(s.milkUntil, i18n.language) })}</p>}
+      {s.milkUntil && <p>{isOpenHold(s.milkUntil) ? t('withdrawal.holdMilkOpen', { what }) : t('withdrawal.holdMilk', { date: shortDate(s.milkUntil, i18n.language) })}</p>}
       {s.meatUntil && <p>{t('withdrawal.holdMeat', { date: shortDate(s.meatUntil, i18n.language) })}</p>}
       {lead?.medicine && <p className="wd-hint">{t('withdrawal.because', { medicine: lead.medicine })}</p>}
       {(s.members || []).length > 0 && (
         <ul className="wd-list">
           {(s.members || []).map(m => (
-            <li key={m.animalId} className="wd-hint">{t('withdrawal.memberLine', { name: m.name })}{m.milkUntil ? ` · ${t('withdrawal.milkThrough', { date: shortDate(m.milkUntil, i18n.language) })}` : ''}{m.meatUntil ? ` · ${t('withdrawal.meatThrough', { date: shortDate(m.meatUntil, i18n.language) })}` : ''}</li>
+            <li key={m.animalId} className="wd-hint">{t('withdrawal.memberLine', { name: m.name })}{m.milkUntil ? ` · ${isOpenHold(m.milkUntil) ? t('withdrawal.milkHeldOpen', { what }) : t('withdrawal.milkThrough', { date: shortDate(m.milkUntil, i18n.language) })}` : ''}{m.meatUntil ? ` · ${t('withdrawal.meatThrough', { date: shortDate(m.meatUntil, i18n.language) })}` : ''}</li>
           ))}
         </ul>
       )}

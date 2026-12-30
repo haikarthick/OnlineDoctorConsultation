@@ -677,6 +677,8 @@
     "currentAnimals": "Animals now",
     "maxCapacity": "Space for animals",
     "growthPerMonth": "Change in animals per month",
-    "wildlifeRegistrationNo": "Registration number (PARIVESH)"
+    "wildlifeRegistrationNo": "Registration number (PARIVESH)",
+    "notForMilkOrEggs": "Not for animals giving milk or eggs",
+    "vetName": "Vet who advised"
   }
 }

@@ -335,6 +335,11 @@ export class BatchManagementService {
     if (!blockingMeat && !blockingMilk) return;
     const what = blockingMeat ? 'meat' : 'milk or eggs';
     const until = blockingMeat ? status.meatUntil : status.milkUntil;
+    if (!blockingMeat && status.milkOpen) {
+      throw new ValidationError(
+        `This ${subject.groupId ? 'group' : 'animal'} was given a medicine that is not for animals giving milk or eggs, and its hold has not been cleared, so this cannot go ahead yet. ` +
+        `Ask your vet; once they say it is safe, the farm owner, a manager or your vet clears the hold under Daily Records > Medicines and withdrawal.`, undefined, 'FMG_UNDER_WITHDRAWAL_OPEN');
+    }
     throw new ValidationError(
       `This ${subject.groupId ? 'group' : 'animal'} is under a ${what} withdrawal until ${until}, so this cannot go ahead yet. ` +
       `Treated animals must not enter the food chain before the withdrawal ends. Try again after that date, or ask your vet.`, undefined, 'FMG_UNDER_WITHDRAWAL', { until: String(until) }

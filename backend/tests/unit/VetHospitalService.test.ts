@@ -91,7 +91,7 @@ describe('VetHospitalService', () => {
 
   describe('addDoctor', () => {
     it('should add a doctor to a hospital', async () => {
-      const doctorRow = { id: 'd1', hospital_id: 'h1', doctor_id: 'doc1', hospital_role: 'staff', is_active: true };
+      const doctorRow = { id: 'd1', hospital_id: 'h1', doctor_id: 'doc1', hospital_role: 'staff', is_active: true, role: 'veterinarian', checked: true };
       (database.query as jest.Mock).mockResolvedValue({ rows: [doctorRow] });
       const result = await vetHospitalService.addDoctor('h1', { doctorId: 'doc1' });
       expect(result).toBeDefined();

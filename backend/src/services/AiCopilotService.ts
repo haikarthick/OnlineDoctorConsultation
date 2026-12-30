@@ -194,7 +194,7 @@ class AiCopilotService {
         pool.query(
           // A prescription's medicines are a JSON list on the row itself (not columns), and it points at
           // the animal directly or through its consultation.
-          `SELECT p.medications, p.instructions, p.is_active, p.valid_until, p.created_at,
+          `SELECT p.medications, p.instructions, p.is_active, p.valid_until, p.created_at, p.milk_hold_cleared_on::text AS milk_cleared_on,
                   a.name AS animal_name
            FROM prescriptions p
            LEFT JOIN consultations c ON p.consultation_id = c.id
@@ -259,7 +259,8 @@ class AiCopilotService {
         ),
         // 11. What the farm gave on its own, without a vet (with the label's withdrawal days)
         pool.query(
-          `SELECT s.medicine_name, s.treatment_days, s.withdrawal_milk_days, s.withdrawal_meat_days, s.started_on, s.is_active, a.name AS animal_name
+          `SELECT s.medicine_name, s.treatment_days, s.withdrawal_milk_days, s.withdrawal_meat_days, s.started_on, s.is_active, a.name AS animal_name,
+                  (s.milk_hold_open AND s.milk_hold_cleared_on IS NULL) AS milk_open
            FROM self_treatments s
            JOIN animals a ON a.id = s.animal_id
            WHERE s.animal_id = ANY($1)
@@ -287,7 +288,8 @@ class AiCopilotService {
       // 5. Prescriptions - full history
       if (rxRes.rows.length > 0) {
         const grouped = this.groupByAnimal(this.capPerAnimal(rxRes.rows, perAnimal), (p: any) =>
-          `[${new Date(p.created_at).toLocaleDateString()}] ${(Array.isArray(p.medications) ? p.medications : []).map((m: any) => [m.name, m.dosage, m.frequency, m.duration && `for ${m.duration}`].filter(Boolean).join(' ')).join('; ') || 'medication'} (${p.is_active ? 'active' : 'ended'})${p.instructions ? ` - ${p.instructions.substring(0, 100)}` : ''}`
+          `[${new Date(p.created_at).toLocaleDateString()}] ${(Array.isArray(p.medications) ? p.medications : []).map((m: any) => [m.name, m.dosage, m.frequency, m.duration && `for ${m.duration}`,
+            m.notForMilkOrEggs === true && (p.milk_cleared_on ? `(not for milking or laying animals; milk / eggs held until cleared on ${p.milk_cleared_on})` : '(not for milking or laying animals; milk / eggs held with no end date until a vet says it is safe)')].filter(Boolean).join(' ')).join('; ') || 'medication'} (${p.is_active ? 'active' : 'ended'})${p.instructions ? ` - ${p.instructions.substring(0, 100)}` : ''}`
         );
         sections.push(`## Complete Prescription History (${rxRes.rows.length} records)\n${grouped}`);
       }
@@ -295,7 +297,7 @@ class AiCopilotService {
       // 5b. Treatments the farm gave without a vet
       if (selfRxRes.rows.length > 0) {
         const grouped = this.groupByAnimal(this.capPerAnimal(selfRxRes.rows, perAnimal), (p: any) =>
-          `[${new Date(p.started_on).toLocaleDateString()}] ${p.medicine_name} for ${p.treatment_days} day(s), given by the farm (label withdrawal: milk ${p.withdrawal_milk_days} d, meat ${p.withdrawal_meat_days} d)`
+          `[${new Date(p.started_on).toLocaleDateString()}] ${p.medicine_name} for ${p.treatment_days} day(s), given by the farm (label withdrawal: ${p.milk_open ? 'milk and eggs held until cleared (not for milking or laying animals)' : `milk ${p.withdrawal_milk_days} d`}, meat ${p.withdrawal_meat_days} d)`
         );
         sections.push(`## Treatments Given By The Farm Without A Vet (${selfRxRes.rows.length} records)\n${grouped}`);
       }

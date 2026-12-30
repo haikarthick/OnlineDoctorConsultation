@@ -5,6 +5,7 @@ import { asyncHandler } from '../utils/errorHandler';
 import database from '../utils/database';
 import logger from '../utils/logger';
 import { resolveNetworkAccess } from '../middleware/networkAccess';
+import { labelDaysDiffer } from '../services/withdrawal/withdrawalMath';
 
 const router = Router();
 
@@ -113,7 +114,6 @@ async function withLineMatches(pharmacyId: string, rows: any[]): Promise<any[]> 
        FROM pharmacy_line_matches lm JOIN pharmacy_medications pm ON pm.id = lm.med_id
       WHERE lm.pharmacy_id = $1`, [pharmacyId]);
   const byKey = new Map<string, any>(m.rows.map((r: any) => [r.line_key, r]));
-  const differ = (a: unknown, b: unknown) => a != null && b != null && Number(a) !== Number(b);
   return rows.map(r => ({
     ...r,
     medications: (Array.isArray(r.medications) ? r.medications : []).map((l: any) => {
@@ -124,7 +124,7 @@ async function withLineMatches(pharmacyId: string, rows: any[]): Promise<any[]> 
         stockMatch: {
           medId: hit.id, name: hit.name, kind: hit.product_kind,
           withdrawalMilkDays: hit.withdrawal_milk_days, withdrawalMeatDays: hit.withdrawal_meat_days,
-          differs: differ(hit.withdrawal_milk_days, l?.withdrawalMilkDays) || differ(hit.withdrawal_meat_days, l?.withdrawalMeatDays),
+          differs: labelDaysDiffer({ milkDays: hit.withdrawal_milk_days, meatDays: hit.withdrawal_meat_days }, l),
         },
       };
     }),

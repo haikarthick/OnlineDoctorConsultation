@@ -10634,3 +10634,36 @@ DO $$ BEGIN
 END $$;
 ALTER TABLE self_treatments ADD COLUMN IF NOT EXISTS campaign_id UUID REFERENCES treatment_campaigns(id) ON DELETE SET NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS uq_self_treatments_campaign ON self_treatments(campaign_id) WHERE campaign_id IS NOT NULL;
+
+-- ===== migration 169_milk_hold_open.sql =====
+-- 169: a "not for milking or laying animals" medicine given anyway holds milk and eggs back with no end date (HP-041, WP-18).
+-- A campaign marked not_for_milk_or_eggs writes its group hold with milk_hold_open: milk and eggs of the group stay held
+-- back (every milk, egg and product check reads it through WithdrawalService) until a person of the farm clears it on the
+-- vet's word; who cleared it and on which day is kept. Meat follows the label's days as before. Idempotent, never names a
+-- schema. Mirrored at the end of docker/init.sql.
+ALTER TABLE treatment_campaigns ADD COLUMN IF NOT EXISTS not_for_milk_or_eggs BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE self_treatments ADD COLUMN IF NOT EXISTS milk_hold_open BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE self_treatments ADD COLUMN IF NOT EXISTS milk_hold_cleared_on DATE;
+ALTER TABLE self_treatments ADD COLUMN IF NOT EXISTS milk_hold_cleared_by UUID REFERENCES users(id) ON DELETE SET NULL;
+-- Evidence a dairy or an inspector asks for: the vet whose word it was and a note (a milk test result), both optional.
+ALTER TABLE self_treatments ADD COLUMN IF NOT EXISTS milk_hold_vet_name VARCHAR(120);
+ALTER TABLE self_treatments ADD COLUMN IF NOT EXISTS milk_hold_clear_note VARCHAR(500);
+
+-- ===== migration 170_prescription_open_hold.sql =====
+-- 170: a vet's prescription line marked "not for milking or laying animals" holds milk and eggs back with no end date (HP-045),
+-- cleared once per prescription on the vet's word by the farm owner, a manager, the farm vet or the prescribing vet (HP-049,
+-- HP-050), with the same evidence as a farmer's own entry (migration 169). The weekly reminder for an open hold (HP-046) waits
+-- this many days, editable on Admin > Farm advice & rules. Idempotent, never names a schema. Mirrored at the end of docker/init.sql.
+ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS milk_hold_cleared_on DATE;
+ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS milk_hold_cleared_by UUID REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS milk_hold_vet_name VARCHAR(120);
+ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS milk_hold_clear_note VARCHAR(500);
+
+INSERT INTO system_settings (key, value, category, description) VALUES
+  ('farm.withdrawal.open_hold_reminder_days', '7', 'farm',
+   'Milk and eggs held with no end date ("not for milking or laying animals"): the farm owner, managers and farm vet are reminded this many days after the last dose, and again every this many days until the hold is cleared.'),
+  ('farm.withdrawal.open_hold_min_milk_days', '7', 'farm',
+   'Milk held with no end date: never cleared sooner than this many days after the last dose (EU cascade minimum; no Indian figure is published).'),
+  ('farm.withdrawal.open_hold_min_egg_days', '10', 'farm',
+   'Eggs held with no end date: never cleared sooner than this many days after the last dose (EU cascade minimum; no Indian figure is published).')
+ON CONFLICT (key) DO NOTHING;

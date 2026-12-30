@@ -94,7 +94,7 @@ class VetHospitalController {
     if (!doctorId) throw new ValidationError('doctorId is required', undefined, 'GEN_MISSING');
     const member = await VetHospitalService.addDoctor(req.params.id, {
       doctorId, departmentId, hospitalRole, title, employmentType, isPrimaryHospital, consultationFee
-    });
+    }, req.userRole);
     res.status(201).json({ success: true, data: member });
   }
 

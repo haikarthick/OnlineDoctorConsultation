@@ -127,6 +127,7 @@ export interface HospitalDoctor {
   licenseNumber?: string
   yearsOfExperience?: number
   vetProfileRating?: number
+  registrationChecked?: boolean
 }
 
 export interface HospitalService {

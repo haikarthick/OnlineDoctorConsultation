@@ -87,7 +87,9 @@
       "addExisting": "Add Existing",
       "emptyState": "No staff added yet",
       "accepting": "Accepting",
-      "notAccepting": "Not Accepting"
+      "notAccepting": "Not Accepting",
+      "notCheckedBadge": "Registration not checked yet",
+      "notCheckedHelp": "Families cannot find or book this vet until our team has checked their registration. Ask them to add their veterinary council registration number in Settings."
     },
     "departments": {
       "title": "Departments",
@@ -158,7 +160,17 @@
       "serviceHint": "e.g. Abdominal ultrasound",
       "vetSearchHint": "Search by name or specialisation…",
       "vetSearchLoading": "Finding vets…",
-      "titleHint": "Dr., Prof."
+      "titleHint": "Dr., Prof.",
+      "checkedOnlyNote": "Only vets whose registration our team has checked are listed here. Can't find a vet? Ask them to add their veterinary council registration number in Settings; they appear here once our team has checked it.",
+      "noVetsYet": "No vets with a checked registration are available to add yet.",
+      "noMatch": "No vet matches your search. Try another name or clear the filter.",
+      "loadFailed": "The list of vets could not be loaded just now. Check your internet connection, then close this window and open it again.",
+      "showing": "Showing {{shown}} of {{total}} vets",
+      "alreadyAdded": "({{count}} already added)",
+      "yearsExp": "{{count}} yrs experience",
+      "available": "Available",
+      "unavailable": "Not available",
+      "notChecked": "Registration not checked"
     },
     "toasts": {
       "doctorUpdated": "Doctor updated ✓",

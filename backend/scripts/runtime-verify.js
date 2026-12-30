@@ -9032,9 +9032,44 @@ async function http(method, url, body, token, extra) {
             }
             check(dead === 0 && n() === 1, `VPR-096: recheck reminders ${dead} for a dead animal, ${n()} for a live one`);
           }
+          // HP-035 (owner 2026-12-30): a clinic owner cannot add a vet whose registration is not checked; told why and what to do
+          {
+            sql(`UPDATE vet_profiles SET is_verified = false WHERE user_id = '${otherVet.id}';`);
+            const early = await http('POST', `${apiBase}/vet-hospitals/${H}/doctors`, { doctorId: otherVet.id, hospitalRole: 'staff' }, ownerVet.token);
+            const wrote = Number(rows(`SELECT COUNT(*) AS n FROM ${S}.hospital_doctors WHERE hospital_id = '${H}' AND doctor_id = '${otherVet.id}' AND is_active`)[0]?.n);
+            const notVet = await http('POST', `${apiBase}/vet-hospitals/${H}/doctors`, { doctorId: petOwner.id, hospitalRole: 'staff' }, ownerVet.token);
+            check(early.status === 400 && early.json?.error?.code === 'HSP_VET_NOT_CHECKED' && /registration/i.test(early.json?.error?.message || '') && wrote === 0
+              && notVet.status === 400 && notVet.json?.error?.code === 'HSP_NOT_A_VET',
+              `HP-035: clinic added an unchecked vet ${brief(early)} (${wrote} row(s)); a pet owner as doctor ${brief(notVet)}`);
+            // HP-043: the refusal says why and what to do next in plain words, never a code or a database error
+            const plainMsg = (m) => m.length >= 25 && !/status code|\b[45]\d\d\b|stack|error:|undefined|violates|relation/i.test(m) && !/\b[A-Z]{2,}(_[A-Z]+)+\b/.test(m);
+            check(plainMsg(msgOf(early)) && /Settings/.test(msgOf(early)) && /Nothing was changed/i.test(msgOf(early)),
+              `HP-043: the unchecked-vet refusal does not say what to do next in plain words: '${msgOf(early)}'`);
+            check(plainMsg(msgOf(notVet)) && /Nothing was changed/i.test(msgOf(notVet)), `HP-043: the not-a-vet refusal is not plain words: '${msgOf(notVet)}'`);
+            const noOwnerRows = Number(rows(`SELECT COUNT(*) AS n FROM ${S}.hospital_doctors WHERE hospital_id = '${H}' AND doctor_id = '${petOwner.id}'`)[0]?.n);
+            check(noOwnerRows === 0, `HP-043: the refused pet owner was still written as a doctor (${noOwnerRows} row(s))`);
+            // HP-043: the admin may add any vet; the clinic owner's Team list then says this one's registration is not checked yet
+            const adminAdd = await http('POST', `${apiBase}/vet-hospitals/${H}/doctors`, { doctorId: otherVet.id, hospitalRole: 'staff' }, admin.token);
+            check(adminAdd.status === 201, `HP-043: the admin could not add an unchecked vet to the clinic: ${brief(adminAdd)}`);
+            const team = await http('GET', `${apiBase}/vet-hospitals/${H}/doctors`, null, ownerVet.token);
+            const unchecked = (team.json?.data || []).find((d) => d.doctorId === otherVet.id);
+            check(team.status === 200 && unchecked && unchecked.registrationChecked === false,
+              `HP-043: the clinic owner's team list does not say the admin-added vet is not checked: ${brief(team)} ${JSON.stringify(unchecked || null).slice(0, 200)}`);
+            // one source: every listed vet's "checked" is the registration check recorded on their profile
+            for (const d of (team.json?.data || [])) {
+              const db = rows(`SELECT COALESCE(is_verified, false) AS v FROM ${S}.vet_profiles WHERE user_id = '${d.doctorId}'`)[0]?.v === true;
+              check(d.registrationChecked === db, `HP-043: the team list says registrationChecked ${d.registrationChecked} for ${d.doctorId}, the profile says ${db}`);
+            }
+            const undo = await http('DELETE', `${apiBase}/vet-hospitals/${H}/doctors/${otherVet.id}`, null, ownerVet.token);
+            check(undo.status === 200, `HP-043: removing the admin-added vet again: ${brief(undo)}`);
+            sql(`UPDATE vet_profiles SET is_verified = true WHERE user_id = '${otherVet.id}';`);
+          }
           // VPR-029: a vet the clinic owner removes loses the clinic's patients and records at once
           {
             const added = await http('POST', `${apiBase}/vet-hospitals/${H}/doctors`, { doctorId: otherVet.id, hospitalRole: 'staff' }, ownerVet.token);
+            const listed = await http('GET', `${apiBase}/vet-hospitals/${H}/doctors`, null, ownerVet.token);
+            const row = (listed.json?.data || []).find((d) => d.doctorId === otherVet.id);
+            check(row?.registrationChecked === true, `HP-035: the clinic's doctor list does not say the registration is checked: ${JSON.stringify(row || null).slice(0, 200)}`);
             const before = await http('GET', `${apiBase}/hospitals/${H}/past-patients`, null, otherVet.token);
             const removed = await http('DELETE', `${apiBase}/vet-hospitals/${H}/doctors/${otherVet.id}`, null, ownerVet.token);
             const after = await http('GET', `${apiBase}/hospitals/${H}/past-patients`, null, otherVet.token);
@@ -13066,6 +13101,11 @@ async function http(method, url, body, token, extra) {
         return { token: login.json?.data?.token, id: login.json?.data?.user?.id };
       };
       const holds = (cid) => q(`SELECT id, group_id, medicine_name, treatment_days, withdrawal_milk_days AS milk, withdrawal_meat_days AS meat, last_dose_on::text AS last, campaign_id, is_active FROM ${S}.self_treatments WHERE campaign_id = '${cid}'`);
+      // Domain review 2026-12-30: an open hold is never cleared sooner than the admin minimum after the last dose (default 7 days
+      // milk, 10 eggs). The HP-041 clear journeys below give their last dose only days ago, so after proving the refusal at the
+      // default (WD_HOLD_TOO_SOON) the admin sets the minimum to 1 day for them, through the admin screen's own route; the values
+      // are put back after the phase.
+      let wcMinRestore = null;
       try {
         const farmer = await signUp('farmer');
         const worker = await signUp('farmer');
@@ -13271,10 +13311,721 @@ async function http(method, url, body, token, extra) {
           const hh = holdRow(hoof);
           check(dh.status === 200 && hh.length === 1 && hh[0].milk === 2 && hh[0].meat === 0, `a hoof trimming with milk 2 days (meat empty) did not write one milk hold (${brief(dh)}, ${JSON.stringify(hh)})`);
         }
+
+        // ═══ HP-041 (2026-12-30, rules after the domain review): "not for milking or laying animals" given anyway - milk and eggs ═══
+        // held with no end date until the farm owner / manager / a vet / the admin clears it after the last dose; the cleared hold
+        // ends the day before clearing (never before the last dose), so produce of the held days stays held. A fresh dairy herd, so
+        // no other hold of the journeys above is on it: every milk answer below comes from the open hold only.
+        const OPEN = '9999-12-31';
+        const openHold = (id) => q(`SELECT id, milk_hold_open AS open, milk_hold_cleared_on::text AS cleared_on, milk_hold_cleared_by AS cleared_by, milk_hold_vet_name AS vet_name, milk_hold_clear_note AS clear_note, withdrawal_milk_days AS milk, withdrawal_meat_days AS meat, last_dose_on::text AS last, group_id FROM ${S}.self_treatments WHERE campaign_id = '${id}'`);
+        const ownRow = (id) => q(`SELECT id, milk_hold_open AS open, milk_hold_cleared_on::text AS cleared_on, milk_hold_cleared_by AS cleared_by, withdrawal_milk_days AS milk FROM ${S}.self_treatments WHERE id = '${id}'`)[0] || {};
+        const mkGroup = async (name, species, n) => {
+          const r = await http('POST', `${apiBase}/animal-groups`, { enterpriseId: E, name, groupType: 'herd', species, managementMode: 'batch', targetCount: n }, farmer.token);
+          const id = r.json?.data?.id || r.json?.data?.group?.id || q(`SELECT id FROM ${S}.animal_groups WHERE name = '${name}'`)[0]?.id;
+          if (id) sql(`UPDATE animal_groups SET current_count = ${n} WHERE id = '${id}';`);
+          return { id, r };
+        };
+        const og = await mkGroup(`Verify WC Open Herd ${stamp}`, 'Cattle', 20);
+        const openHerd = og.id;
+        if (!openHerd) throw new Error(`could not create the HP-041 dairy herd (${brief(og.r)})`);
+        const openName = `Verify Not For Milkers ${stamp}`;
+        const openMilk = { enterpriseId: E, groupId: openHerd, recordType: 'milk', session: 'am', quantity: 25 };
+        const wdOf = async (gid, tok) => { const r = await http('GET', `${apiBase}/animal-groups/${gid}/withdrawal`, null, tok); return { r, d: r.json?.data || {} }; };
+        const clearHold = (id, tok, body = {}) => http('POST', `${apiBase}/treatments/self/${id}/clear-milk-hold`, body, tok);
+        const lastDose = bizDay(-3);
+        const openMeat = bizDay(2); // last dose 3 days ago + 5 meat days
+        const admin = await signUp('farmer');
+        sql(`UPDATE users SET role = 'admin' WHERE id = '${admin.id}';`);
+        sql(`DELETE FROM user_roles WHERE user_id = '${admin.id}'; INSERT INTO user_roles (user_id, role, is_primary) VALUES ('${admin.id}', 'admin', true);`);
+        admin.token = (await http('POST', `${apiBase}/auth/login`, { email: q(`SELECT email FROM ${S}.users WHERE id = '${admin.id}'`)[0]?.email, password: 'Password1' })).json?.data?.token;
+        const minKeys = ['farm.withdrawal.open_hold_min_milk_days', 'farm.withdrawal.open_hold_min_egg_days'];
+        const minRows = q(`SELECT key, value FROM ${S}.system_settings WHERE key IN ('${minKeys.join("', '")}')`);
+        wcMinRestore = { token: admin.token, values: Object.fromEntries(minKeys.map(k => [k, minRows.find(r => r.key === k)?.value ?? null])) };
+        check(minRows.length === 2, `migration 170 should seed both open-hold minimum settings; found ${JSON.stringify(minRows)}`);
+
+        journey('HP-041 without "not for milking or laying animals" the milk days are still asked: meat days alone is refused in words, nothing saved');
+        const oc = await http('POST', `${apiBase}/campaigns`, { enterpriseId: E, groupId: openHerd, campaignType: 'deworming', name: openName, productUsed: openName, dosage: '5 ml', scheduledDate: today }, farmer.token);
+        const ocid = oc.json?.data?.id;
+        if (!check(oc.status === 201 && ocid, `the farmer could not plan the HP-041 campaign (${brief(oc)})`)) throw new Error('no HP-041 campaign');
+        const meatOnly = await http('PUT', `${apiBase}/campaigns/${ocid}`, { status: 'completed', completedCount: 20, withdrawalMeatDays: 5, treatmentDays: 1 }, farmer.token);
+        check(meatOnly.status === 400 && codeOf(meatOnly) === 'WD_CAMPAIGN_LABEL_DAYS' && plain(meatOnly), `finishing with meat days only and no "not for milking" choice was not refused in words (${brief(meatOnly)})`);
+        check(campRow(ocid).status === 'planned' && openHold(ocid).length === 0, `the refused finish still changed something: ${JSON.stringify(campRow(ocid))}, holds ${JSON.stringify(openHold(ocid))}`);
+
+        journey('HP-041 started with "not for milking or laying animals" and meat days only: an open hold; clearing while the campaign is still marked running is refused, naming the finish step (WD_HOLD_CAMPAIGN_RUNNING)');
+        const os = await http('PUT', `${apiBase}/campaigns/${ocid}`, { status: 'in_progress', notForMilkOrEggs: true, withdrawalMeatDays: 5, treatmentDays: 1 }, farmer.token);
+        check(os.status === 200 && os.json?.data?.status === 'in_progress' && os.json?.data?.notForMilkOrEggs === true, `starting with "not for milking or laying animals" and no milk days failed (${brief(os)})`);
+        let oh = openHold(ocid);
+        check(oh.length === 1 && oh[0].open === true && oh[0].cleared_on === null && oh[0].meat === 5 && oh[0].group_id === openHerd, `the started campaign should write one open hold (meat 5): ${JSON.stringify(oh)}`);
+        const openHoldId = oh[0]?.id;
+        if (!openHoldId) throw new Error('no HP-041 hold');
+        const running = await clearHold(openHoldId, farmer.token);
+        check(running.status === 409 && codeOf(running) === 'WD_HOLD_CAMPAIGN_RUNNING' && plain(running) && /Treatment campaigns/.test(msgOf(running)), `clearing while the campaign is still running: ${brief(running)} (expected WD_HOLD_CAMPAIGN_RUNNING in words, naming Treatment campaigns)`);
+        check(openHold(ocid)[0]?.cleared_on === null, 'the refused clear of a running campaign still cleared the hold');
+
+        journey('HP-041 finished with the last dose 3 days ago: still one open hold, last dose kept, no milk days asked');
+        const od = await http('PUT', `${apiBase}/campaigns/${ocid}`, { status: 'completed', completedCount: 20, lastDoseOn: lastDose }, farmer.token);
+        check(od.status === 200 && od.json?.data?.status === 'completed' && od.json?.data?.notForMilkOrEggs === true, `finishing the open-hold campaign failed (${brief(od)}, ${JSON.stringify(od.json?.data || {}).slice(0, 200)})`);
+        oh = openHold(ocid);
+        check(oh.length === 1 && oh[0].id === openHoldId && oh[0].open === true && oh[0].cleared_on === null && oh[0].last === lastDose && oh[0].meat === 5,
+          `expected the same one open hold, last dose ${lastDose}, meat 5: ${JSON.stringify(oh)}`);
+
+        journey('HP-041 the herd withdrawal says milk is held with no end date (9999-12-31, milkOpen, produce milk) for the farmer, the farm worker and the farm vet');
+        for (const [who, tok] of [['farmer', farmer.token], ['farm worker', worker.token], ['farm vet', farmVet.token]]) {
+          const { r, d } = await wdOf(openHerd, tok);
+          check(r.status === 200 && d.milkActive === true && d.milkUntil === OPEN && d.milkOpen === true && d.meatActive === true && d.meatUntil === openMeat,
+            `the ${who} reading the open-hold herd: HTTP ${r.status}, milkActive ${d.milkActive} milkUntil ${d.milkUntil} milkOpen ${d.milkOpen} meatUntil ${d.meatUntil} (expected ${OPEN} / open / ${openMeat})`);
+          check((d.items || []).some(i => i.medicine === openName && i.milkOpen === true), `the ${who}'s herd withdrawal does not list the medicine as an open milk hold (${JSON.stringify(d.items || []).slice(0, 200)})`);
+          if (d.produce !== undefined) check(d.produce === 'milk', `the ${who}'s herd withdrawal names the produce ${d.produce} for a cattle herd (expected milk)`);
+        }
+
+        journey('HP-041 milk from the herd is warned as held until cleared (params.open, produce milk), for the farmer and the farm worker; nothing saved unconfirmed');
+        for (const [who, tok] of [['farmer', farmer.token], ['farm worker', worker.token]]) {
+          const m = await http('POST', `${apiBase}/farm-records`, openMilk, tok);
+          const p = m.json?.error?.params || {};
+          check(m.status === 409 && codeOf(m) === 'WITHDRAWAL_CONFIRM' && p.open === true && p.what === 'milk' && p.produce === 'milk' && p.medicine === openName && plain(m) && !/9999/.test(msgOf(m)),
+            `the ${who}'s milk entry from the open-hold herd: ${brief(m)}, params ${JSON.stringify(p)} (expected WITHDRAWAL_CONFIRM, open true, produce milk, no 9999 date in words)`);
+        }
+        check(q(`SELECT COUNT(*)::int AS n FROM ${S}.farm_daily_records WHERE group_id = '${openHerd}' AND record_type = 'milk'`)[0]?.n === 0, 'an unconfirmed milk entry from the open-hold herd was saved');
+
+        journey('HP-041 the farm list shows the herd held back (open) and the due list never calls the milk hold "ending" (meat ending is listed)');
+        {
+          const tl = await http('GET', `${apiBase}/enterprises/${E}/treatments`, null, worker.token);
+          const uw = (tl.json?.data?.underWithdrawal || []).filter(x => x.groupId === openHerd);
+          const milkRow = uw.find(x => x.what === 'milk');
+          check(tl.status === 200 && milkRow && milkRow.open === true && milkRow.until === OPEN && milkRow.medicine === openName,
+            `the farm list (farm worker) does not show the herd's milk held open: HTTP ${tl.status}, ${JSON.stringify(uw).slice(0, 300)}`);
+          check(uw.some(x => x.what === 'meat' && x.open === false && x.until === openMeat), `the farm list does not show the herd's meat hold to ${openMeat}: ${JSON.stringify(uw).slice(0, 300)}`);
+          const due = await http('GET', `${apiBase}/farm-records/due?enterpriseId=${E}`, null, farmer.token);
+          const dueHerd = (due.json?.data?.items || []).filter(x => x.groupId === openHerd && x.kind === 'withdrawal_ending');
+          check(due.status === 200 && !dueHerd.some(x => x.detail === 'milk'), `the due list calls the open milk hold "ending": HTTP ${due.status}, ${JSON.stringify(dueHerd)}`);
+          check(dueHerd.some(x => x.detail === 'meat' && x.date === openMeat), `the due list does not list the herd's meat ending ${openMeat} (positive control): ${JSON.stringify(dueHerd)}`);
+        }
+
+        journey('HP-041 the farm worker clearing is refused WD_HOLD_CLEAR_ROLE; a stranger farmer and an unbooked vet are refused in words; nothing changes');
+        {
+          const wc = await clearHold(openHoldId, worker.token, { vetName: 'Dr Worker' });
+          check(wc.status === 403 && codeOf(wc) === 'WD_HOLD_CLEAR_ROLE' && plain(wc), `the farm worker clearing the hold: ${brief(wc)} (expected 403 WD_HOLD_CLEAR_ROLE in words)`);
+          for (const [who, tok] of [['stranger farmer', stranger.token], ['unbooked vet', unbookedVet.token]]) {
+            const c = await clearHold(openHoldId, tok);
+            check([403, 404].includes(c.status) && plain(c), `a ${who} clearing the farm's milk hold: ${brief(c)} (expected a refusal in words)`);
+          }
+          oh = openHold(ocid);
+          check(oh[0]?.cleared_on === null && oh[0]?.cleared_by === null && oh[0]?.vet_name === null, `a refused clear still changed the hold: ${JSON.stringify(oh)}`);
+          check((await wdOf(openHerd, farmer.token)).d.milkUntil === OPEN, 'after the refused clears the herd milk is no longer held open');
+        }
+
+        journey('HP-041 the farm owner clears with the vet\'s name and a note: kept; milk free from today, held through yesterday (a batch of those days still warned); meat still held');
+        const vetName = 'Dr Verify Rao';
+        const clearNote = 'Verify: vet said the milk is safe';
+        {
+          // The default minimum (7 days for milk) after a last dose 3 days ago: refused in words with the first day it may be cleared.
+          const soon = await clearHold(openHoldId, farmer.token, { vetName, note: clearNote });
+          const sp = soon.json?.error?.params || {};
+          const earliest = (() => { const d = new Date(`${lastDose}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 7); return d.toISOString().slice(0, 10); })();
+          check(soon.status === 409 && codeOf(soon) === 'WD_HOLD_TOO_SOON' && plain(soon) && Number(sp.days) === 7 && sp.date === earliest && msgOf(soon).includes(earliest) && /Nothing was changed/i.test(msgOf(soon)),
+            `the farm owner clearing 3 days after the last dose with the 7-day default minimum: ${brief(soon)}, params ${JSON.stringify(sp)} (expected WD_HOLD_TOO_SOON in words, days 7, from ${earliest})`);
+          check(openHold(ocid)[0]?.cleared_on === null, `the refused too-soon clear still cleared the hold: ${JSON.stringify(openHold(ocid))}`);
+          check((await wdOf(openHerd, worker.token)).d.milkUntil === OPEN, 'after the too-soon refusal the herd milk is no longer held open');
+          for (const k of minKeys) {
+            const set = await http('PUT', `${apiBase}/admin/settings`, { key: k, value: '1' }, admin.token);
+            check(set.status === 200, `the admin setting ${k} to 1 day for the journeys below: ${brief(set)}`);
+          }
+        }
+        const cl = await clearHold(openHoldId, farmer.token, { vetName, note: clearNote });
+        check(cl.status === 200 && cl.json?.success === true, `the farm owner could not clear the milk hold (${brief(cl)})`);
+        oh = openHold(ocid);
+        check(oh[0]?.cleared_on === today && oh[0]?.cleared_by === farmer.id && oh[0]?.vet_name === vetName && oh[0]?.clear_note === clearNote && oh[0]?.open === true,
+          `the clear did not keep who, the day, the vet's name and the note (expected ${farmer.id} on ${today}): ${JSON.stringify(oh)}`);
+        for (const [who, tok] of [['farmer', farmer.token], ['farm worker', worker.token], ['farm vet', farmVet.token]]) {
+          const { r, d } = await wdOf(openHerd, tok);
+          const item = (d.items || []).find(i => i.medicine === openName);
+          check(r.status === 200 && d.milkActive === false && !d.milkUntil && d.milkOpen === false && d.meatActive === true && d.meatUntil === openMeat,
+            `the ${who} after the clear: milkActive ${d.milkActive} milkUntil ${d.milkUntil} milkOpen ${d.milkOpen} meatUntil ${d.meatUntil} (expected milk free today, meat ${openMeat})`);
+          check(item && item.milkUntil === bizDay(-1) && item.milkOpen === false, `the ${who}'s cleared item should hold milk through the day before clearing (${bizDay(-1)}): ${JSON.stringify(item || null).slice(0, 220)}`);
+        }
+        const after = await http('POST', `${apiBase}/farm-records`, { ...openMilk, session: 'pm' }, worker.token);
+        check(after.status < 300, `after the clear the farm worker's milk entry is still stopped (${brief(after)})`);
+        {
+          const batch = (date) => http('POST', `${apiBase}/enterprises/${E}/supply-chain/batches`, { enterpriseId: E, batchNumber: `WC41-${date}-${seq++}`, productType: 'milk', sourceGroupId: openHerd, productionDate: date }, farmer.token);
+          const heldDay = await batch(bizDay(-2));
+          check(heldDay.status === 409 && codeOf(heldDay) === 'WITHDRAWAL_CONFIRM' && plain(heldDay), `a milk batch collected ${bizDay(-2)} (inside the held days) after the clear was not warned (${brief(heldDay)})`);
+          const freeDay = await batch(today);
+          check(freeDay.status === 201, `a milk batch collected today, after the clear, was not saved (${brief(freeDay)})`);
+          const tl = await http('GET', `${apiBase}/enterprises/${E}/treatments`, null, farmer.token);
+          const uw = (tl.json?.data?.underWithdrawal || []).filter(x => x.groupId === openHerd);
+          check(!uw.some(x => x.what === 'milk') && uw.some(x => x.what === 'meat' && x.until === openMeat), `after the clear the farm list still holds milk or lost the meat hold: ${JSON.stringify(uw).slice(0, 300)}`);
+        }
+
+        journey('HP-041 clearing again answers WD_NO_OPEN_HOLD in words and changes nothing');
+        const cl2 = await clearHold(openHoldId, farmVet.token);
+        check(cl2.status === 409 && codeOf(cl2) === 'WD_NO_OPEN_HOLD' && plain(cl2) && /Nothing was changed/i.test(msgOf(cl2)), `clearing a cleared hold again: ${brief(cl2)} (expected WD_NO_OPEN_HOLD in words)`);
+        check(openHold(ocid)[0]?.cleared_by === farmer.id && openHold(ocid)[0]?.cleared_on === today, `the second clear changed who or the day: ${JSON.stringify(openHold(ocid))}`);
+
+        journey('HP-041 a corrected meat day keeps the clear; a different last dose opens the hold again; the farm vet clears it');
+        {
+          const fixMeat = await http('PUT', `${apiBase}/campaigns/${ocid}`, { withdrawalMeatDays: 6 }, farmer.token);
+          oh = openHold(ocid);
+          check(fixMeat.status === 200 && oh[0]?.meat === 6 && oh[0]?.cleared_on === today, `correcting the meat days to 6: ${brief(fixMeat)}, hold ${JSON.stringify(oh)} (expected meat 6 and still cleared)`);
+          const newDose = await http('PUT', `${apiBase}/campaigns/${ocid}`, { lastDoseOn: bizDay(-2) }, farmer.token);
+          oh = openHold(ocid);
+          check(newDose.status === 200 && oh[0]?.last === bizDay(-2) && oh[0]?.cleared_on === null && oh[0]?.cleared_by === null,
+            `a new last dose (${bizDay(-2)}) did not open the cleared hold again: ${brief(newDose)}, hold ${JSON.stringify(oh)}`);
+          const { d } = await wdOf(openHerd, worker.token);
+          check(d.milkUntil === OPEN && d.milkOpen === true, `after the new last dose the herd's milk is not held open again (milkUntil ${d.milkUntil}, milkOpen ${d.milkOpen})`);
+          const vc = await clearHold(openHoldId, farmVet.token, { note: 'Verify: farm vet checked' });
+          check(vc.status === 200 && openHold(ocid)[0]?.cleared_by === farmVet.id, `the farm vet could not clear the reopened hold (${brief(vc)}, ${JSON.stringify(openHold(ocid))})`);
+        }
+
+        journey('HP-041 a farmer\'s own treatment marked "not for milking or laying animals" needs no milk days and holds milk open; a herd sale move is refused FMG_UNDER_WITHDRAWAL_OPEN with no date; the admin clears it');
+        {
+          const own = await mkGroup(`Verify WC Own Herd ${stamp}`, 'Cattle', 10);
+          if (check(own.id, `could not create the own-treatment herd (${brief(own.r)})`)) {
+            const ownName = `Verify Own Not For Milkers ${stamp}`;
+            const noFlag = await http('POST', `${apiBase}/enterprises/${E}/treatments`, { groupId: own.id, medicineName: ownName, treatmentDays: 1, withdrawalMeatDays: 0, startedOn: bizDay(-1) }, farmer.token);
+            check(noFlag.status === 400 && codeOf(noFlag) === 'WD_LABEL_DAYS_REQUIRED' && plain(noFlag), `the own treatment with no milk days and no flag was not refused in words (${brief(noFlag)})`);
+            const ot = await http('POST', `${apiBase}/enterprises/${E}/treatments`, { groupId: own.id, medicineName: ownName, treatmentDays: 1, withdrawalMeatDays: 0, startedOn: bizDay(-1), notForMilkOrEggs: true }, farmer.token);
+            const oid = ot.json?.data?.id;
+            check(ot.status === 201 && oid && ownRow(oid).open === true && ownRow(oid).cleared_on === null, `the own treatment with "not for milking" was not saved as an open hold (${brief(ot)}, ${JSON.stringify(oid ? ownRow(oid) : null)})`);
+            const ow = (await wdOf(own.id, worker.token)).d;
+            check(ow.milkUntil === OPEN && ow.milkOpen === true && !ow.meatActive, `the own-treatment herd's withdrawal (farm worker): milkUntil ${ow.milkUntil} milkOpen ${ow.milkOpen} meatActive ${ow.meatActive}`);
+            const mv = await http('POST', `${apiBase}/movements`, { enterpriseId: E, groupId: own.id, movementType: 'sale', animalCount: 2, reason: 'Verify sale' }, farmer.token);
+            check(mv.status === 400 && codeOf(mv) === 'FMG_UNDER_WITHDRAWAL_OPEN' && plain(mv) && !/\d{4}-\d{2}-\d{2}/.test(msgOf(mv)) && !/9999/.test(msgOf(mv)),
+              `moving the open-hold herd off the farm: ${brief(mv)} (expected FMG_UNDER_WITHDRAWAL_OPEN with no date)`);
+            if (oid) {
+              const ac = await clearHold(oid, admin.token, { vetName: 'Dr Verify Admin' });
+              check(admin.token && ac.status === 200 && ownRow(oid).cleared_by === admin.id && ownRow(oid).cleared_on === today, `the admin could not clear the own-treatment hold (${brief(ac)}, ${JSON.stringify(ownRow(oid))})`);
+              const mv2 = await http('POST', `${apiBase}/movements`, { enterpriseId: E, groupId: own.id, movementType: 'sale', animalCount: 2, reason: 'Verify sale' }, farmer.token);
+              check(!/^FMG_UNDER_WITHDRAWAL/.test(codeOf(mv2)), `after the clear the herd move is still refused for the withdrawal (${brief(mv2)})`);
+            }
+            // a course whose last dose is still ahead (started today, 3 days) cannot be cleared yet
+            const run = await http('POST', `${apiBase}/enterprises/${E}/treatments`, { groupId: own.id, medicineName: `${ownName} running`, treatmentDays: 3, withdrawalMeatDays: 0, startedOn: today, notForMilkOrEggs: true }, farmer.token);
+            const runId = run.json?.data?.id;
+            if (check(run.status === 201 && runId, `the running own treatment was not saved (${brief(run)})`)) {
+              const rc = await clearHold(runId, farmer.token);
+              check(rc.status === 409 && codeOf(rc) === 'WD_HOLD_COURSE_RUNNING' && plain(rc) && ownRow(runId).cleared_on === null, `clearing a course whose last dose is ahead: ${brief(rc)}, ${JSON.stringify(ownRow(runId))}`);
+            }
+          }
+        }
+
+        journey('HP-041 audit: the farm treatments answer says what each herd gives (produceBySubject) and who may clear (mayClearHold: owner and farm vet yes, worker no)');
+        {
+          const answers = {};
+          for (const [who, tok] of [['farmer', farmer.token], ['farm worker', worker.token], ['farm vet', farmVet.token]]) {
+            const r = await http('GET', `${apiBase}/enterprises/${E}/treatments`, null, tok);
+            answers[who] = r.json?.data || {};
+            check(r.status === 200, `the ${who} reading the farm treatments: ${brief(r)}`);
+          }
+          check(answers.farmer.mayClearHold === true && answers['farm vet'].mayClearHold === true && answers['farm worker'].mayClearHold === false,
+            `mayClearHold: farmer ${answers.farmer.mayClearHold}, farm vet ${answers['farm vet'].mayClearHold}, farm worker ${answers['farm worker'].mayClearHold} (expected true / true / false)`);
+          const pb = answers['farm worker'].produceBySubject || {};
+          check(pb[openHerd] === 'milk', `produceBySubject for the cattle herd is ${pb[openHerd]} (expected milk): ${JSON.stringify(pb).slice(0, 200)}`);
+          check(JSON.stringify(answers.farmer.produceBySubject || {}) === JSON.stringify(pb), 'the farmer and the farm worker get a different produceBySubject for the same farm');
+        }
+
+        journey('HP-041 audit: a changed last dose on a farmer\'s own cleared open hold opens it again (vet name and note gone); the same day keeps the clear');
+        {
+          const reo = await mkGroup(`Verify WC Reopen Herd ${stamp}`, 'Cattle', 8);
+          if (check(reo.id, `could not create the reopen herd (${brief(reo.r)})`)) {
+            const t = await http('POST', `${apiBase}/enterprises/${E}/treatments`, { groupId: reo.id, medicineName: `Verify Reopen ${stamp}`, treatmentDays: 2, withdrawalMeatDays: 0, startedOn: bizDay(-4), notForMilkOrEggs: true }, farmer.token);
+            const tid = t.json?.data?.id;
+            if (check(t.status === 201 && tid, `the own treatment for the reopen herd was not saved (${brief(t)})`)) {
+              const full = () => q(`SELECT milk_hold_cleared_on::text AS cleared_on, milk_hold_cleared_by AS cleared_by, milk_hold_vet_name AS vet_name, milk_hold_clear_note AS note, last_dose_on::text AS last FROM ${S}.self_treatments WHERE id = '${tid}'`)[0] || {};
+              const c1 = await clearHold(tid, farmer.token, { vetName: 'Dr Verify Reopen', note: 'Verify note' });
+              check(c1.status === 200 && full().cleared_on === today && full().vet_name === 'Dr Verify Reopen', `the first clear of the own hold: ${brief(c1)}, ${JSON.stringify(full())}`);
+              const same = await http('PATCH', `${apiBase}/treatments/self/${tid}/course`, { lastDoseOn: bizDay(-3) }, farmer.token);
+              // the course was 2 days from 4 days ago: its own last day is 3 days ago, but last_dose_on was empty, so this is a change
+              const afterFirst = full();
+              check(same.status === 200 && afterFirst.last === bizDay(-3), `recording the last dose (${bizDay(-3)}): ${brief(same)}, ${JSON.stringify(afterFirst)}`);
+              if (afterFirst.cleared_on === null) {
+                const c2 = await clearHold(tid, farmer.token, { vetName: 'Dr Verify Reopen' });
+                check(c2.status === 200 && full().cleared_on === today, `clearing again after the first last-dose entry: ${brief(c2)}, ${JSON.stringify(full())}`);
+              }
+              const again = await http('PATCH', `${apiBase}/treatments/self/${tid}/course`, { lastDoseOn: bizDay(-3) }, farmer.token);
+              check(again.status === 200 && full().cleared_on === today, `saving the SAME last dose again reopened the cleared hold: ${brief(again)}, ${JSON.stringify(full())}`);
+              const moved = await http('PATCH', `${apiBase}/treatments/self/${tid}/course`, { lastDoseOn: bizDay(-2) }, farmer.token);
+              const fm = full();
+              check(moved.status === 200 && fm.last === bizDay(-2) && fm.cleared_on === null && fm.cleared_by === null && fm.vet_name === null && fm.note === null,
+                `a changed last dose (${bizDay(-2)}) did not open the cleared own hold again: ${brief(moved)}, ${JSON.stringify(fm)}`);
+              const d = (await wdOf(reo.id, worker.token)).d;
+              check(d.milkUntil === OPEN && d.milkOpen === true, `after the changed last dose the farm worker does not read the herd held open (milkUntil ${d.milkUntil}, milkOpen ${d.milkOpen})`);
+            }
+          }
+        }
+
+        journey('HP-041 audit: a cancelled campaign\'s open hold can be cleared (running: refused WD_HOLD_CAMPAIGN_RUNNING; cancelled: cleared)');
+        {
+          const cg = await mkGroup(`Verify WC Cancel Herd ${stamp}`, 'Cattle', 6);
+          if (check(cg.id, `could not create the cancel herd (${brief(cg.r)})`)) {
+            const cc = await http('POST', `${apiBase}/campaigns`, { enterpriseId: E, groupId: cg.id, campaignType: 'deworming', name: `Verify cancel ${stamp}`, productUsed: `Verify cancel ${stamp}`, scheduledDate: today }, farmer.token);
+            const ccid = cc.json?.data?.id;
+            const st = ccid ? await http('PUT', `${apiBase}/campaigns/${ccid}`, { status: 'in_progress', notForMilkOrEggs: true, withdrawalMeatDays: 0, treatmentDays: 1 }, farmer.token) : { status: 0, json: null };
+            const ch = ccid ? openHold(ccid) : [];
+            if (check(st.status === 200 && ch.length === 1 && ch[0].open === true, `starting the campaign to cancel: ${brief(st)}, ${JSON.stringify(ch)}`)) {
+              const r1 = await clearHold(ch[0].id, farmer.token);
+              check(r1.status === 409 && codeOf(r1) === 'WD_HOLD_CAMPAIGN_RUNNING', `clearing the running campaign's hold: ${brief(r1)} (expected WD_HOLD_CAMPAIGN_RUNNING)`);
+              const cancel = await http('PUT', `${apiBase}/campaigns/${ccid}`, { status: 'cancelled' }, farmer.token);
+              check(cancel.status === 200 && campRow(ccid).status === 'cancelled', `cancelling the campaign: ${brief(cancel)}, ${JSON.stringify(campRow(ccid))}`);
+              const still = openHold(ccid);
+              check(still.length === 1 && still[0].open === true && still[0].cleared_on === null, `after cancelling, the open hold should still be there (a dose was given): ${JSON.stringify(still)}`);
+              // The campaign started today with one day, so its last dose is today: inside even the 1-day minimum set above. This
+              // journey is about the cancelled status, so its one dose is dated two days ago (as if cancelled after that dose).
+              sql(`UPDATE self_treatments SET started_on = '${bizDay(-2)}', last_dose_on = '${bizDay(-2)}' WHERE id = '${ch[0].id}';`);
+              const r2 = await clearHold(ch[0].id, farmer.token, { vetName: 'Dr Verify Cancel' });
+              const after = openHold(ccid);
+              check(r2.status === 200 && after[0]?.cleared_on === today && after[0]?.cleared_by === farmer.id, `clearing the cancelled campaign's hold: ${brief(r2)}, ${JSON.stringify(after)}`);
+            }
+          }
+        }
+
+        journey('HP-041 audit: a farmer\'s own "not for milking" mark on a pig herd (no milk, no eggs) is stored not open, meat days kept; produceBySubject says none');
+        {
+          const op = await mkGroup(`Verify WC Own Pigs ${stamp}`, 'Pig', 12);
+          if (check(op.id, `could not create the own-treatment pig herd (${brief(op.r)})`)) {
+            const t = await http('POST', `${apiBase}/enterprises/${E}/treatments`, { groupId: op.id, medicineName: `Verify Own Pig ${stamp}`, treatmentDays: 1, withdrawalMeatDays: 7, startedOn: today, notForMilkOrEggs: true }, farmer.token);
+            const tid = t.json?.data?.id;
+            const row = tid ? q(`SELECT milk_hold_open AS open, withdrawal_milk_days AS milk, withdrawal_meat_days AS meat FROM ${S}.self_treatments WHERE id = '${tid}'`)[0] : null;
+            check(t.status === 201 && row && row.open === false && row.meat === 7 && row.milk === 0, `the own pig treatment marked "not for milking": ${brief(t)}, row ${JSON.stringify(row)} (expected open false, milk 0, meat 7)`);
+            const d = (await wdOf(op.id, worker.token)).d;
+            check(d.milkActive === false && d.milkOpen === false && d.meatUntil === bizDay(7), `the own pig herd's withdrawal: milkActive ${d.milkActive} milkOpen ${d.milkOpen} meatUntil ${d.meatUntil} (expected meat ${bizDay(7)})`);
+            const pb = (await http('GET', `${apiBase}/enterprises/${E}/treatments`, null, farmer.token)).json?.data?.produceBySubject || {};
+            check(pb[op.id] === 'none', `produceBySubject for the pig herd is ${pb[op.id]} (expected none)`);
+          }
+        }
+
+        journey('HP-041 a pig group (no milk, no eggs) marked "not for milking or laying animals" gets an ordinary meat hold, milk_hold_open false; clearing it says there is none');
+        {
+          const pg = await mkGroup(`Verify WC Pigs ${stamp}`, 'Pig', 15);
+          const pigs = pg.id;
+          if (check(pigs, `could not create the pig group (${brief(pg.r)})`)) {
+            const pc = await http('POST', `${apiBase}/campaigns`, { enterpriseId: E, groupId: pigs, campaignType: 'deworming', name: `Verify pig dewormer ${stamp}`, productUsed: `Verify pig dewormer ${stamp}`, scheduledDate: today }, farmer.token);
+            const pcid = pc.json?.data?.id;
+            const pd = pcid ? await http('PUT', `${apiBase}/campaigns/${pcid}`, { status: 'completed', completedCount: 15, notForMilkOrEggs: true, withdrawalMeatDays: 5 }, farmer.token) : { status: 0, json: null };
+            const ph = pcid ? openHold(pcid) : [];
+            check(pd.status === 200 && ph.length === 1 && ph[0].open === false && ph[0].meat === 5, `the pig campaign: ${brief(pd)}, hold ${JSON.stringify(ph)}, campaign row ${JSON.stringify(pcid ? q(`SELECT not_for_milk_or_eggs AS flag, withdrawal_milk_days AS milk, withdrawal_meat_days AS meat, status FROM ${S}.treatment_campaigns WHERE id = '${pcid}'`)[0] : null)} (expected one hold, milk_hold_open false, meat 5)`);
+            const pw = (await wdOf(pigs, worker.token)).d;
+            check(pw.milkActive === false && pw.milkOpen === false && pw.meatUntil === bizDay(5), `the pig group's withdrawal: milkActive ${pw.milkActive} milkOpen ${pw.milkOpen} meatUntil ${pw.meatUntil}`);
+            if (ph[0]) {
+              const pcl = await clearHold(ph[0].id, farmer.token);
+              check(pcl.status === 409 && codeOf(pcl) === 'WD_NO_OPEN_HOLD' && plain(pcl), `clearing the pig hold (none open): ${brief(pcl)}`);
+            }
+          }
+        }
       } catch (e) { problems.push(`[${current}] PHASE 6wc threw: ${String(e.stack || e.message).slice(0, 600)}`); }
+      if (wcMinRestore) {
+        for (const [k, v] of Object.entries(wcMinRestore.values)) {
+          if (v === null) { sql(`DELETE FROM system_settings WHERE key = '${k}';`); continue; }
+          const back = await http('PUT', `${apiBase}/admin/settings`, { key: k, value: String(v) }, wcMinRestore.token);
+          if (back.status !== 200) problems.push(`[restore] putting ${k} back to ${v} failed (${brief(back)})`);
+        }
+      }
       if (problems.length) fail(`PHASE 6wc: ${problems.length} campaign withdrawal check(s) failed.`, problems);
       else ok('label days required in words, one hold per campaign, farm team reads it, milk and sale warned, correction updates, delete keeps the hold, strangers refused in words');
       log(`\n   PHASE 6wc journeys:\n     ${summary.join('\n     ')}`);
+    }
+
+    // ── PHASE 6wp: a vet's prescription line "not for animals giving milk or eggs for people" (HP-045, HP-046, HP-048, HP-049, HP-050) ──
+    // The farm vet and a booked vet write a herd / cow prescription whose line is marked "not for milking or laying animals" with
+    // the label's meat days only. The milk / eggs are held with no end date (the 9999-12-31 sentinel, never shown) for everyone on
+    // the farm, the mark is dropped for a bull, a broiler batch and a pig herd (master data), a clear is refused while the dose is
+    // still given and before the admin minimum (WD_HOLD_TOO_SOON says from which day), by a worker (WD_HOLD_CLEAR_ROLE), by a
+    // stranger and an unbooked vet, and by a vet whose appointment ended; the manager and the prescribing vet clear it and the
+    // farm's history shows who, the vet's name and the note; a changed last dose opens it again. The weekly reminder job (run as
+    // the scheduler runs it) reminds the owner, managers and farm vet once, never a worker, never for a dry group or a heifer,
+    // never with a placeholder date. The browser spec e2e/withdrawal-open-hold.spec.ts gets its accounts through HOLD_FIXTURES.
+    if (serverHealthy && port) {
+      step('PHASE 6wp Prescription open milk / egg hold (HP-045/046/048/049/050): held until cleared, cleared on the vet\'s word after the minimum, weekly reminder');
+      const apiBase = `http://127.0.0.1:${port}/api/v1`;
+      const problems = [];
+      const summary = [];
+      let current = 'setup';
+      const journey = (name) => { current = name; summary.push(name); };
+      const check = (c, m) => { if (!c) problems.push(`[${current}] ${m}`); return !!c; };
+      const msgOf = (r) => r.json?.message || r.json?.error?.message || (typeof r.json?.error === 'string' ? r.json.error : '') || '';
+      const codeOf = (r) => r.json?.error?.code || r.json?.code || '';
+      const plain = (r) => { const m = msgOf(r); return m.length >= 25 && !/status code|\b[45]\d\d\b|stack|error:|undefined/i.test(m) && !/\b[A-Z]{2,}(_[A-Z]+)+\b/.test(m); };
+      const brief = (r) => `HTTP ${r.status} ${codeOf(r) || '-'}: ${msgOf(r).slice(0, 160)}`;
+      const S = SCHEMA;
+      const sql = (s) => psql('verifydb', `SET search_path TO ${S}, public; ${s}`);
+      const q = (s) => psqlJson('verifydb', s);
+      const OPEN = '9999-12-31';
+      const stamp = Date.now();
+      let seq = (Math.floor(stamp / 1000) % 100000000) + 61300;
+      // The business day in India time, as every other withdrawal phase counts it (the server's businessToday()).
+      const today = bizDay(0);
+      const day = (n) => { const d = new Date(`${today}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+      const signUp = async (role, first = 'Wp') => {
+        const email = `verify.wp.${role}.${stamp}.${seq}@example.com`;
+        const body = { firstName: first, lastName: 'Verify', email, phone: `7${String(seq++).padStart(9, '0')}`, password: 'Password1', confirmPassword: 'Password1', role, acceptTerms: true };
+        if (role === 'veterinarian') body.licenseNumber = `VERIFY-WP-${seq}`;
+        const reg = await http('POST', `${apiBase}/auth/register`, body);
+        if (role === 'veterinarian') sql(`UPDATE users SET account_status = 'active', is_active = true WHERE email = '${email}'; UPDATE vet_profiles SET is_verified = true WHERE user_id IN (SELECT id FROM users WHERE email = '${email}') AND COALESCE(license_number, '') <> '';`);
+        const login = await http('POST', `${apiBase}/auth/login`, { email, password: 'Password1' });
+        if (!login.json?.data?.token) throw new Error(`sign-up of a ${role} made no account: register ${reg.status} ${JSON.stringify(reg.json || {}).slice(0, 200)}`);
+        return { email, password: 'Password1', token: login.json.data.token, id: login.json.data.user?.id, name: `${first} Verify` };
+      };
+      // One job, run the way the scheduler runs it, in a child process on this database (never the live server's timers).
+      const runJob = (modPath, call, args = []) => new Promise((resolve) => {
+        const jobFile = path.join(DATA_DIR, `wp_job_${call}_${Date.now()}.js`);
+        fs.writeFileSync(jobFile, [
+          `const path = require('path'); const d = process.argv[2];`,
+          `(async () => { const db = require(path.join(d, 'utils', 'database')).default; await db.connect();`,
+          `const svc = require(path.join(d, ${JSON.stringify(modPath)})).default;`,
+          `const n = await svc[${JSON.stringify(call)}](...${JSON.stringify(args)}); await new Promise((r) => setTimeout(r, 1500)); console.log('JOBRESULT=' + JSON.stringify(n === undefined ? null : n)); process.exit(0); })().catch((e) => { console.log('JOBERR ' + e.message); process.exit(1); });`,
+        ].join('\n'));
+        const p = spawn(process.execPath, [jobFile, path.join(BACKEND, 'dist')], { cwd: BACKEND, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...globalThis.__serverEnv, SEED_ON_STARTUP: 'false' } });
+        let out = ''; p.stdout.on('data', (d) => { out += d.toString(); }); p.stderr.on('data', (d) => { out += d.toString(); });
+        const t = setTimeout(() => killTree(p), 120000);
+        p.on('close', (code) => { clearTimeout(t); const m = out.match(/JOBRESULT=(.*)/); resolve({ code, result: m ? m[1].trim() : null, err: (out.match(/JOBERR .*/) || [''])[0], out }); });
+      });
+      let restoreMin = null;
+      try {
+        const farmer = await signUp('farmer', 'Wpowner');
+        const manager = await signUp('farmer', 'Wpmanager');
+        const worker = await signUp('farmer', 'Wpworker');
+        const farmVet = await signUp('veterinarian', 'Wpfarmvet');
+        const bookedVet = await signUp('veterinarian', 'Wpbooked');
+        const stranger = await signUp('farmer', 'Wpstranger');
+        const unbookedVet = await signUp('veterinarian', 'Wpunbooked');
+        const admin = await signUp('farmer', 'Wpadmin');
+        sql(`UPDATE users SET role = 'admin' WHERE id = '${admin.id}'; DELETE FROM user_roles WHERE user_id = '${admin.id}'; INSERT INTO user_roles (user_id, role, is_primary) VALUES ('${admin.id}', 'admin', true);`);
+        admin.token = (await http('POST', `${apiBase}/auth/login`, { email: admin.email, password: 'Password1' })).json?.data?.token;
+        if (!admin.token) throw new Error('the admin could not sign in again after the role change');
+        const E = require('crypto').randomUUID();
+        const farmName = `Verify WP Dairy ${stamp}`;
+        sql(`INSERT INTO enterprises (id, name, enterprise_type, owner_id) VALUES ('${E}', '${farmName}', 'dairy', '${farmer.id}');
+             INSERT INTO enterprise_members (enterprise_id, user_id, role) VALUES ('${E}', '${manager.id}', 'manager'), ('${E}', '${worker.id}', 'worker'), ('${E}', '${farmVet.id}', 'farm_vet');`);
+        const mkGroup = async (label, species, groupType, n) => {
+          const name = `Verify WP ${label} ${stamp}`;
+          const r = await http('POST', `${apiBase}/animal-groups`, { enterpriseId: E, name, groupType, species, managementMode: 'batch', targetCount: n }, farmer.token);
+          const id = r.json?.data?.id || r.json?.data?.group?.id || q(`SELECT id FROM ${S}.animal_groups WHERE name = '${name}'`)[0]?.id;
+          if (!id) throw new Error(`could not create the group ${name} (${brief(r)})`);
+          sql(`UPDATE animal_groups SET current_count = ${n} WHERE id = '${id}';`);
+          return { id, name };
+        };
+        const mkAnimal = async (label, gender, extraSql = '') => {
+          const name = `Verify WP ${label} ${stamp}`;
+          const r = await http('POST', `${apiBase}/animals`, { name, species: 'Cattle', gender, dateOfBirth: '2020-03-01' }, farmer.token);
+          const id = r.json?.data?.id || r.json?.data?.animal?.id || q(`SELECT id FROM ${S}.animals WHERE name = '${name}'`)[0]?.id;
+          if (!id) throw new Error(`could not create the animal ${name} (${brief(r)})`);
+          sql(`UPDATE animals SET enterprise_id = '${E}' ${extraSql} WHERE id = '${id}';`);
+          return { id, name };
+        };
+        const line = (name, extra = {}) => ({ name, dosage: '10 ml', frequency: 'Once daily', kind: 'medicine', treatmentDays: 1, withdrawalMeatDays: 5, notForMilkOrEggs: true, ...extra });
+        const prescribe = (tok, subject, lines, startOn) => http('POST', `${apiBase}/prescriptions`, { petOwnerId: farmer.id, ...subject, diagnosis: 'Verify mastitis', instructions: '', courseStartOn: startOn, medications: lines }, tok);
+        const rxRow = (id) => q(`SELECT medications, last_dose_on::text AS last, milk_hold_cleared_on::text AS cleared_on, milk_hold_cleared_by AS cleared_by, milk_hold_vet_name AS vet_name, milk_hold_clear_note AS note FROM ${S}.prescriptions WHERE id = '${id}'`)[0] || null;
+        const wdOf = async (subject, tok) => {
+          const r = await http('GET', subject.group ? `${apiBase}/animal-groups/${subject.group}/withdrawal` : `${apiBase}/animals/${subject.animal}/withdrawal`, null, tok);
+          return { r, d: r.json?.data || {} };
+        };
+        const clearRx = (id, tok, body = {}) => http('POST', `${apiBase}/treatments/prescriptions/${id}/clear-milk-hold`, body, tok);
+        const team = [['farm owner', farmer.token], ['manager', manager.token], ['farm worker', worker.token], ['farm vet', farmVet.token]];
+
+        const herd = await mkGroup('Herd', 'Cattle', 'herd', 20);
+        const med = `Verify WP NotForMilkers ${stamp}`;
+
+        // ═══ HP-045: the mark on the prescription line ═══
+        journey('HP-045 the farm vet marks a herd line "not for milking or laying" with no meat days: refused in words (RX_LABEL_DAYS_REQUIRED), nothing saved');
+        const before = q(`SELECT COUNT(*)::int AS n FROM ${S}.prescriptions WHERE group_id = '${herd.id}'`)[0]?.n;
+        const noMeat = await prescribe(farmVet.token, { groupId: herd.id }, [line(med, { withdrawalMeatDays: undefined })], day(-3));
+        check(noMeat.status === 400 && codeOf(noMeat) === 'RX_LABEL_DAYS_REQUIRED' && plain(noMeat) && /Not for milking or laying animals/i.test(msgOf(noMeat)),
+          `a marked line with no meat days: ${brief(noMeat)} (expected RX_LABEL_DAYS_REQUIRED naming the third choice in words)`);
+        check(q(`SELECT COUNT(*)::int AS n FROM ${S}.prescriptions WHERE group_id = '${herd.id}'`)[0]?.n === before, 'the refused prescription was still saved');
+
+        journey('HP-045 the farm vet marks the herd line with meat 5 days, last dose 3 days ago: stored with the mark and NO milk days');
+        const rxA = await prescribe(farmVet.token, { groupId: herd.id }, [line(med, { withdrawalMilkDays: 4 })], day(-3));
+        const rxAId = rxA.json?.data?.id;
+        if (!check(rxA.status === 201 && rxAId, `the farm vet's marked herd prescription: ${brief(rxA)}`)) throw new Error('no marked prescription');
+        {
+          const l = (rxRow(rxAId)?.medications || [])[0] || {};
+          check(l.notForMilkOrEggs === true && l.withdrawalMilkDays === undefined && l.withdrawalMeatDays === 5,
+            `the stored line should carry the mark, no milk days (even though 4 were sent) and meat 5: ${JSON.stringify(l)}`);
+        }
+
+        journey('HP-045 the herd milk is held with no end date (milkOpen) and meat to last dose + 5, for the owner, manager, worker and farm vet (one answer)');
+        const meatUntilA = day(2);
+        for (const [who, tok] of team) {
+          const { r, d } = await wdOf({ group: herd.id }, tok);
+          check(r.status === 200 && d.milkActive === true && d.milkUntil === OPEN && d.milkOpen === true && d.meatUntil === meatUntilA,
+            `the ${who} reading the herd: HTTP ${r.status}, milkUntil ${d.milkUntil} milkOpen ${d.milkOpen} meatUntil ${d.meatUntil} (expected ${OPEN} / open / ${meatUntilA})`);
+          check((d.items || []).some(i => i.medicine === med && i.milkOpen === true && i.source === 'prescription'), `the ${who}'s herd items do not name the prescription's open hold: ${JSON.stringify(d.items || []).slice(0, 240)}`);
+        }
+
+        journey('HP-045 the farm treatments list shows the open prescription hold with its last dose; the due list never calls it "ending"; milk entry warned in words without a date');
+        {
+          const tl = await http('GET', `${apiBase}/enterprises/${E}/treatments`, null, worker.token);
+          const row = (tl.json?.data?.underWithdrawal || []).find(x => x.groupId === herd.id && x.what === 'milk');
+          check(tl.status === 200 && row && row.open === true && row.until === OPEN && row.source === 'prescription' && row.sourceId === rxAId && row.lastDose === day(-3) && row.produce === 'milk',
+            `the farm list (worker) for the herd's milk: HTTP ${tl.status}, ${JSON.stringify(row || null)} (expected open, prescription ${rxAId}, lastDose ${day(-3)}, produce milk)`);
+          const due = await http('GET', `${apiBase}/farm-records/due?enterpriseId=${E}`, null, farmer.token);
+          const items = (due.json?.data?.items || []).filter(x => x.groupId === herd.id && x.kind === 'withdrawal_ending');
+          check(due.status === 200 && !items.some(x => x.detail === 'milk'), `the due list calls the open milk hold "ending": ${JSON.stringify(items)}`);
+          for (const [who, tok] of [['farm owner', farmer.token], ['farm worker', worker.token]]) {
+            const m = await http('POST', `${apiBase}/farm-records`, { enterpriseId: E, groupId: herd.id, recordType: 'milk', session: 'am', quantity: 30 }, tok);
+            const p = m.json?.error?.params || {};
+            check(m.status === 409 && codeOf(m) === 'WITHDRAWAL_CONFIRM' && p.open === true && p.medicine === med && plain(m) && !/9999/.test(msgOf(m)),
+              `the ${who}'s milk entry from the held herd: ${brief(m)}, params ${JSON.stringify(p)}`);
+          }
+          const notes = q(`SELECT message, metadata->>'type' AS type, metadata->'i18n'->'body'->>'code' AS code FROM ${S}.notifications WHERE user_id = '${farmer.id}' AND metadata->>'prescriptionId' = '${rxAId}'`);
+          check(notes.length === 1 && notes[0].type === 'withdrawal_started' && /^NOTIF_WD_MILK_OPEN/.test(notes[0].code || '') && !/9999/.test(notes[0].message || ''),
+            `the farm owner's "treated" notice for the marked prescription: ${JSON.stringify(notes)} (expected one withdrawal_started, NOTIF_WD_MILK_OPEN*, no 9999)`);
+        }
+
+        journey('HP-045 the mark is dropped by master data: a bull, a bull group, a broiler batch and a pig herd get no open hold (milk days 0); a heifer group and a cow keep it');
+        {
+          const bull = await mkAnimal('Bull', 'male');
+          const cow = await mkAnimal('Cow', 'female', `, last_birth_date = '${day(-100)}'`);
+          const bullGroup = await mkGroup('Bulls', 'Cattle', 'bulls', 3);
+          const broilers = await mkGroup('Broilers', 'Chicken', 'broilers', 450);
+          const pigs = await mkGroup('Pigs', 'Pig', 'herd', 10);
+          const heifers = await mkGroup('Heifers', 'Cattle', 'heifers', 6);
+          const cases = [
+            ['bull', { animalId: bull.id }, { animal: bull.id }, false], ['bull group', { groupId: bullGroup.id }, { group: bullGroup.id }, false],
+            ['broiler batch', { groupId: broilers.id }, { group: broilers.id }, false], ['pig herd', { groupId: pigs.id }, { group: pigs.id }, false],
+            ['heifer group', { groupId: heifers.id }, { group: heifers.id }, true], ['milking cow', { animalId: cow.id }, { animal: cow.id }, true],
+          ];
+          for (const [who, subject, wdSubject, keeps] of cases) {
+            const r = await prescribe(farmVet.token, subject, [line(`${med} ${who}`)], day(-1));
+            const id = r.json?.data?.id;
+            if (!check(r.status === 201 && id, `prescribing for the ${who}: ${brief(r)}`)) continue;
+            const l = (rxRow(id)?.medications || [])[0] || {};
+            const { d } = await wdOf(wdSubject, worker.token);
+            if (keeps) {
+              check(l.notForMilkOrEggs === true && l.withdrawalMilkDays === undefined && d.milkOpen === true && d.milkUntil === OPEN, `the ${who} should keep the mark and be held open: line ${JSON.stringify(l)}, milkUntil ${d.milkUntil} milkOpen ${d.milkOpen}`);
+            } else {
+              check(l.notForMilkOrEggs === undefined && l.withdrawalMilkDays === 0 && l.withdrawalMeatDays === 5 && d.milkOpen !== true && d.milkUntil !== OPEN && d.meatUntil === day(4),
+                `the ${who} gives no milk or eggs: the mark should be dropped, milk 0, meat 5 kept: line ${JSON.stringify(l)}, milkUntil ${d.milkUntil} milkOpen ${d.milkOpen} meatUntil ${d.meatUntil}`);
+            }
+          }
+        }
+
+        // ═══ HP-049: clearing a prescription's open hold ═══
+        journey('HP-049 a course still being given (3 days from today) cannot be cleared: WD_HOLD_COURSE_RUNNING in words, nothing kept');
+        const runHerd = await mkGroup('Running', 'Cattle', 'herd', 8);
+        {
+          const r = await prescribe(farmVet.token, { groupId: runHerd.id }, [line(`${med} running`, { treatmentDays: 3 })], today);
+          const id = r.json?.data?.id;
+          if (check(r.status === 201 && id, `the running prescription: ${brief(r)}`)) {
+            const c = await clearRx(id, farmer.token);
+            check(c.status === 409 && codeOf(c) === 'WD_HOLD_COURSE_RUNNING' && plain(c) && rxRow(id)?.cleared_on === null, `clearing a course whose last dose is ahead: ${brief(c)}, row ${JSON.stringify(rxRow(id))}`);
+          }
+        }
+
+        journey('HP-049 three days after the last dose, before the admin minimum (7 days for milk): WD_HOLD_TOO_SOON in words naming the day it may be cleared; nothing changed');
+        {
+          const c = await clearRx(rxAId, farmer.token, { vetName: 'Dr Too Soon' });
+          const p = c.json?.error?.params || {};
+          check(c.status === 409 && codeOf(c) === 'WD_HOLD_TOO_SOON' && plain(c) && Number(p.days) === 7 && p.date === day(4) && msgOf(c).includes(day(4)) && /Nothing was changed/i.test(msgOf(c)),
+            `clearing 3 days after the last dose: ${brief(c)}, params ${JSON.stringify(p)} (expected WD_HOLD_TOO_SOON, 7 days, from ${day(4)})`);
+          check(rxRow(rxAId)?.cleared_on === null && rxRow(rxAId)?.vet_name === null, `the refused too-soon clear still changed the prescription: ${JSON.stringify(rxRow(rxAId))}`);
+        }
+
+        journey('HP-049 a laying flock (eggs) uses the egg minimum (10 days): 8 days after the last dose is refused from day +2');
+        const layers = await mkGroup('Layers', 'Chicken', 'layers', 300);
+        let rxLayId = null;
+        {
+          const r = await prescribe(farmVet.token, { groupId: layers.id }, [line(`${med} layers`)], day(-8));
+          rxLayId = r.json?.data?.id;
+          if (check(r.status === 201 && rxLayId, `the layers prescription: ${brief(r)}`)) {
+            const { d } = await wdOf({ group: layers.id }, worker.token);
+            check(d.milkUntil === OPEN && d.milkOpen === true, `the laying flock should have its eggs held open: milkUntil ${d.milkUntil} milkOpen ${d.milkOpen}`);
+            const c = await clearRx(rxLayId, manager.token);
+            const p = c.json?.error?.params || {};
+            check(c.status === 409 && codeOf(c) === 'WD_HOLD_TOO_SOON' && plain(c) && Number(p.days) === 10 && p.date === day(2), `clearing the layers 8 days after the last dose: ${brief(c)}, params ${JSON.stringify(p)} (expected 10 days, from ${day(2)})`);
+          }
+        }
+
+        journey('HP-049 H15: a stranger farmer and an unbooked vet are refused in words; the farm worker gets WD_HOLD_CLEAR_ROLE; nothing changes');
+        {
+          for (const [who, tok] of [['stranger farmer', stranger.token], ['unbooked vet', unbookedVet.token]]) {
+            const c = await clearRx(rxAId, tok, { vetName: 'Dr Nobody' });
+            check([403, 404].includes(c.status) && plain(c) && codeOf(c) !== 'WD_HOLD_TOO_SOON', `a ${who} clearing the farm's prescription hold: ${brief(c)} (expected a refusal in words before any hold rule)`);
+            const corr = await http('PATCH', `${apiBase}/treatments/prescriptions/${rxAId}/course`, { lastDoseOn: day(-10) }, tok);
+            check([403, 404].includes(corr.status) && plain(corr), `a ${who} correcting the prescription's last dose: ${brief(corr)}`);
+            const w = await wdOf({ group: herd.id }, tok);
+            check([403, 404].includes(w.r.status) && plain(w.r), `a ${who} reading the herd's withdrawal: ${brief(w.r)}`);
+          }
+          const wc = await clearRx(rxAId, worker.token, { vetName: 'Dr Worker' });
+          check(wc.status === 403 && codeOf(wc) === 'WD_HOLD_CLEAR_ROLE' && plain(wc), `the farm worker clearing: ${brief(wc)} (expected WD_HOLD_CLEAR_ROLE in words)`);
+          const row = rxRow(rxAId);
+          check(row?.cleared_on === null && row?.cleared_by === null && row?.last === null, `a refused clear or correction changed the prescription: ${JSON.stringify(row)}`);
+          const mc = (await http('GET', `${apiBase}/enterprises/${E}/treatments`, null, worker.token)).json?.data?.mayClearHold;
+          const mm = (await http('GET', `${apiBase}/enterprises/${E}/treatments`, null, manager.token)).json?.data?.mayClearHold;
+          check(mc === false && mm === true, `mayClearHold: worker ${mc}, manager ${mm} (expected false / true)`);
+        }
+
+        // ═══ HP-046: the weekly reminder (before any clear, with the default 7 days) ═══
+        journey('HP-046 the reminder job: a herd 9 days after its last dose reminds the owner, manager and farm vet once (not the worker); 3 days after, a dry group and a heifer that never calved get none');
+        const remHerd = await mkGroup('Remind', 'Cattle', 'herd', 12);
+        const dryGroup = await mkGroup('Dry', 'Cattle', 'dry', 5);
+        const heifer = await mkAnimal('Heifer', 'female');
+        const calved = await mkAnimal('Calved', 'female', `, last_birth_date = '${day(-90)}'`);
+        const remMed = `${med} remind`;
+        const rxRem = {};
+        for (const [k, subject] of [['herd', { groupId: remHerd.id }], ['dry', { groupId: dryGroup.id }], ['heifer', { animalId: heifer.id }], ['calved', { animalId: calved.id }]]) {
+          const r = await prescribe(farmVet.token, subject, [line(`${remMed} ${k}`)], day(-9));
+          rxRem[k] = r.json?.data?.id;
+          check(r.status === 201 && rxRem[k], `the ${k} reminder prescription: ${brief(r)}`);
+        }
+        {
+          const key = (id) => `wd-open:${id}`;
+          const notesFor = (user, id) => q(`SELECT title, message, metadata->>'type' AS type, metadata->'i18n'->'body'->>'code' AS code, metadata->'i18n'->'body'->'params'->>'since' AS since FROM ${S}.notifications WHERE user_id = '${user}' AND metadata->>'dedupeKey' = '${key(id)}'`);
+          const job = await runJob('services/FarmDueNotifier', 'remindOpenHolds', [E]);
+          check(job.code === 0, `FarmDueNotifier.remindOpenHolds failed: ${job.err || job.out.slice(-400)}`);
+          for (const [who, u] of [['farm owner', farmer], ['manager', manager], ['farm vet', farmVet]]) {
+            const n = notesFor(u.id, remHerd.id);
+            check(n.length === 1 && n[0].type === 'withdrawal_open_hold' && n[0].title === `Still held: ${remHerd.name}` && n[0].code === 'NOTIF_WD_OPEN_REMIND_MILK' && n[0].since === day(-9)
+              && n[0].message.includes(day(-9)) && n[0].message.includes(`${remMed} herd`) && !/9999/.test(n[0].message),
+              `the ${who}'s reminder for the herd 9 days after the last dose: ${JSON.stringify(n)} (expected one withdrawal_open_hold, milk, since ${day(-9)}, no 9999)`);
+            const cn = notesFor(u.id, calved.id);
+            check(cn.length === 1 && cn[0].type === 'withdrawal_open_hold', `the ${who}'s reminder for the cow that calved and is in milk: ${JSON.stringify(cn)}`);
+          }
+          check(notesFor(worker.id, remHerd.id).length === 0, 'the farm worker (who cannot clear) was reminded');
+          for (const [what, id] of [['herd 3 days after its last dose', herd.id], ['dry cow group', dryGroup.id], ['heifer that never calved', heifer.id]]) {
+            check(notesFor(farmer.id, id).length === 0, `the farm owner was reminded about the ${what}: ${JSON.stringify(notesFor(farmer.id, id))}`);
+          }
+          const job2 = await runJob('services/FarmDueNotifier', 'remindOpenHolds', [E]);
+          check(job2.code === 0 && notesFor(farmer.id, remHerd.id).length === 1 && notesFor(manager.id, remHerd.id).length === 1,
+            `running the job again the same day sent a second reminder (owner ${notesFor(farmer.id, remHerd.id).length}, manager ${notesFor(manager.id, remHerd.id).length}; job ${job2.result} ${job2.err})`);
+          // the farm owner reads it through the notifications screen's own route, with what the tap needs (HP-048)
+          const list = await http('GET', `${apiBase}/notifications?limit=100`, null, farmer.token);
+          const items = list.json?.data?.items || list.json?.data?.notifications || (Array.isArray(list.json?.data) ? list.json.data : []);
+          const mine = items.find(x => (x.metadata?.dedupeKey) === key(remHerd.id));
+          check(list.status === 200 && mine && mine.metadata?.type === 'withdrawal_open_hold' && mine.metadata?.groupId === remHerd.id && mine.metadata?.enterpriseId === E && !mine.metadata?.withdrawalId,
+            `the farm owner's notifications list: HTTP ${list.status}, reminder ${JSON.stringify(mine || null).slice(0, 300)} (expected metadata.type withdrawal_open_hold, groupId, enterpriseId, no withdrawalId)`);
+        }
+
+        // ═══ HP-049 continued: the admin minimum, the manager's clear, the history, reopening ═══
+        journey('HP-049 the admin minimum is an admin option: out of limits refused in words; set to 3 days, the manager clears with the vet\'s name and a note');
+        {
+          const keyMilk = 'farm.withdrawal.open_hold_min_milk_days';
+          const orig = q(`SELECT value FROM ${S}.system_settings WHERE key = '${keyMilk}'`)[0]?.value ?? null;
+          restoreMin = { key: keyMilk, value: orig, token: admin.token };
+          const bad = await http('PUT', `${apiBase}/admin/settings`, { key: keyMilk, value: '0' }, admin.token);
+          check(bad.status === 400 && plain(bad), `the admin setting the milk minimum to 0 days: ${brief(bad)} (expected a refusal in words)`);
+          const set = await http('PUT', `${apiBase}/admin/settings`, { key: keyMilk, value: '3' }, admin.token);
+          check(set.status === 200, `the admin setting the milk minimum to 3 days: ${brief(set)}`);
+          const c = await clearRx(rxAId, manager.token, { vetName: 'Dr Verify Iyer', note: 'Verify: milk test negative' });
+          check(c.status === 200 && c.json?.data?.milkOpen === false && c.json?.data?.milkActive === false, `the manager clearing 3 days after the last dose with a 3-day minimum: ${brief(c)}, answer ${JSON.stringify(c.json?.data || {}).slice(0, 200)}`);
+          const row = rxRow(rxAId);
+          check(row?.cleared_on === today && row?.cleared_by === manager.id && row?.vet_name === 'Dr Verify Iyer' && row?.note === 'Verify: milk test negative',
+            `the clear did not keep the day, who, the vet's name and the note: ${JSON.stringify(row)}`);
+        }
+
+        journey('HP-049 after the clear: milk free today for every farm role (held through yesterday), meat still held; the history shows who, the vet and the note to the owner, worker and farm vet');
+        for (const [who, tok] of team) {
+          const { d } = await wdOf({ group: herd.id }, tok);
+          const item = (d.items || []).find(i => i.medicine === med);
+          check(d.milkActive === false && d.milkOpen === false && d.meatUntil === meatUntilA && item && item.milkUntil === day(-1),
+            `the ${who} after the clear: milkActive ${d.milkActive} milkOpen ${d.milkOpen} meatUntil ${d.meatUntil}, item ${JSON.stringify(item || null).slice(0, 200)} (expected milk through ${day(-1)}, meat ${meatUntilA})`);
+          const h = await http('GET', `${apiBase}/enterprises/${E}/treatments`, null, tok);
+          const hi = (h.json?.data?.history || []).find(x => x.sourceId === rxAId);
+          check(h.status === 200 && hi && hi.clearedByName === 'Wpmanager Verify' && hi.clearVetName === 'Dr Verify Iyer' && hi.clearNote === 'Verify: milk test negative' && hi.produce === 'milk' && hi.milkClearedOn === today,
+            `the ${who}'s treatment history for the cleared prescription: ${JSON.stringify(hi || null).slice(0, 320)}`);
+        }
+        {
+          const m = await http('POST', `${apiBase}/farm-records`, { enterpriseId: E, groupId: herd.id, recordType: 'milk', session: 'pm', quantity: 30 }, worker.token);
+          check(m.status < 300, `after the clear the worker's milk entry is still stopped: ${brief(m)}`);
+          const again = await clearRx(rxAId, farmVet.token);
+          check(again.status === 409 && codeOf(again) === 'WD_NO_OPEN_HOLD' && plain(again) && rxRow(rxAId)?.cleared_by === manager.id, `clearing again: ${brief(again)} (expected WD_NO_OPEN_HOLD in words, nothing changed)`);
+        }
+
+        journey('HP-049 the same last dose keeps the clear; a changed last dose opens the hold again (who, vet and note gone) for the farm team');
+        {
+          const same = await http('PATCH', `${apiBase}/treatments/prescriptions/${rxAId}/course`, { lastDoseOn: day(-3) }, farmer.token);
+          // last_dose_on was empty (as prescribed), so writing the prescribed day is a change too: accept either, then test "same again"
+          if (rxRow(rxAId)?.cleared_on === null) {
+            const c = await clearRx(rxAId, farmer.token, { vetName: 'Dr Verify Iyer' });
+            check(c.status === 200, `clearing again after the first last-dose entry: ${brief(c)}`);
+          }
+          const same2 = await http('PATCH', `${apiBase}/treatments/prescriptions/${rxAId}/course`, { lastDoseOn: day(-3) }, farmer.token);
+          check(same.status === 200 && same2.status === 200 && rxRow(rxAId)?.cleared_on === today, `saving the same last dose again reopened the hold: ${brief(same2)}, ${JSON.stringify(rxRow(rxAId))}`);
+          const moved = await http('PATCH', `${apiBase}/treatments/prescriptions/${rxAId}/course`, { lastDoseOn: day(-2) }, farmer.token);
+          const row = rxRow(rxAId);
+          check(moved.status === 200 && row?.last === day(-2) && row?.cleared_on === null && row?.cleared_by === null && row?.vet_name === null && row?.note === null,
+            `a changed last dose (${day(-2)}) did not open the cleared hold again: ${brief(moved)}, ${JSON.stringify(row)}`);
+          for (const [who, tok] of team) {
+            const { d } = await wdOf({ group: herd.id }, tok);
+            check(d.milkUntil === OPEN && d.milkOpen === true, `the ${who} after the changed last dose: milkUntil ${d.milkUntil} milkOpen ${d.milkOpen} (expected held open again)`);
+          }
+        }
+
+        // ═══ HP-050: the prescribing vet's own list and clear ═══
+        journey('HP-050 a booked vet writes a marked cow prescription; their own Prescriptions list shows it held until cleared, then cleared on the day after they clear it with their own name');
+        const bookedCow = await mkAnimal('Booked Cow', 'female', `, last_birth_date = '${day(-60)}'`);
+        sql(`INSERT INTO bookings (pet_owner_id, veterinarian_id, animal_id, enterprise_id, scheduled_date, time_slot_start, time_slot_end, status) VALUES ('${farmer.id}', '${bookedVet.id}', '${bookedCow.id}', '${E}', app_today(), '09:00', '23:59', 'confirmed');`);
+        const vetMed = `${med} booked`;
+        let rxVetId = null;
+        {
+          const r = await prescribe(bookedVet.token, { animalId: bookedCow.id }, [line(vetMed)], day(-8));
+          rxVetId = r.json?.data?.id;
+          if (check(r.status === 201 && rxVetId, `the booked vet's marked cow prescription: ${brief(r)}`)) {
+            const mineOf = async () => {
+              const l = await http('GET', `${apiBase}/prescriptions/me?limit=100`, null, bookedVet.token);
+              const list = l.json?.data?.items || (Array.isArray(l.json?.data) ? l.json.data : []);
+              return { l, rx: list.find(x => x.id === rxVetId) };
+            };
+            const { l, rx } = await mineOf();
+            const w = rx?.withdrawalLines?.[0] || {};
+            check(l.status === 200 && rx && w.milkOpen === true && !w.milkClearedOn && w.lastDose === day(-8) && w.milkDays === 0,
+              `the vet's own list for the marked line: HTTP ${l.status}, ${JSON.stringify(w)} (expected milkOpen, not cleared, lastDose ${day(-8)}, milkDays 0)`);
+            const c = await clearRx(rxVetId, bookedVet.token, { vetName: bookedVet.name });
+            check(c.status === 200, `the booked vet clearing their own prescription's hold 8 days after the last dose: ${brief(c)}`);
+            const row = rxRow(rxVetId);
+            check(row?.cleared_by === bookedVet.id && row?.vet_name === bookedVet.name && row?.cleared_on === today, `the vet's clear did not keep the vet as who and as the vet's word: ${JSON.stringify(row)}`);
+            const after = (await mineOf()).rx?.withdrawalLines?.[0] || {};
+            check(after.milkClearedOn === today && after.milkOpen === false, `the vet's own list after clearing: ${JSON.stringify(after)} (expected cleared on ${today})`);
+            const h = (await http('GET', `${apiBase}/enterprises/${E}/treatments`, null, farmer.token)).json?.data?.history || [];
+            const hi = h.find(x => x.sourceId === rxVetId);
+            check(hi && hi.clearedByName === bookedVet.name && hi.clearVetName === bookedVet.name, `the farm's history after the vet's clear: ${JSON.stringify(hi || null).slice(0, 260)}`);
+            const { d } = await wdOf({ animal: bookedCow.id }, farmer.token);
+            check(d.milkOpen === false && d.milkActive === false, `the farm owner still reads the cow held after the vet cleared it: ${JSON.stringify({ milkUntil: d.milkUntil, milkOpen: d.milkOpen })}`);
+          }
+        }
+
+        journey('HP-050 once the vet\'s appointment has ended, their clear is refused by the record gate in words (RECORD_ACCESS_DENIED) and nothing changes');
+        let rxEndedId = null;
+        {
+          const r = await prescribe(bookedVet.token, { animalId: bookedCow.id }, [line(`${vetMed} two`)], day(-9));
+          rxEndedId = r.json?.data?.id;
+          if (check(r.status === 201 && rxEndedId, `the booked vet's second marked prescription: ${brief(r)}`)) {
+            sql(`UPDATE bookings SET status = 'cancelled' WHERE veterinarian_id = '${bookedVet.id}' AND animal_id = '${bookedCow.id}';`);
+            const c = await clearRx(rxEndedId, bookedVet.token, { vetName: bookedVet.name });
+            check(c.status === 403 && codeOf(c) === 'RECORD_ACCESS_DENIED' && plain(c), `the vet whose appointment ended clearing: ${brief(c)} (expected RECORD_ACCESS_DENIED in words)`);
+            check(rxRow(rxEndedId)?.cleared_on === null, `the refused vet still cleared the hold: ${JSON.stringify(rxRow(rxEndedId))}`);
+            const own = await clearRx(rxEndedId, farmer.token, { vetName: bookedVet.name });
+            check(own.status === 200 && rxRow(rxEndedId)?.cleared_by === farmer.id, `the farm owner clearing it on the vet's word instead: ${brief(own)}`);
+          }
+        }
+
+        // the browser spec (e2e/withdrawal-open-hold.spec.ts): a fresh ready hold for the farm vet, a fresh one for the vet whose access ends
+        {
+          const bHerd = await mkGroup('Browser', 'Cattle', 'herd', 9);
+          const bMed = `Verify WP Browser ${stamp}`;
+          const r1 = await prescribe(farmVet.token, { groupId: bHerd.id }, [line(bMed)], day(-9));
+          const endedCow = await mkAnimal('Ended Cow', 'female', `, last_birth_date = '${day(-60)}'`);
+          sql(`INSERT INTO bookings (pet_owner_id, veterinarian_id, animal_id, enterprise_id, scheduled_date, time_slot_start, time_slot_end, status) VALUES ('${farmer.id}', '${bookedVet.id}', '${endedCow.id}', '${E}', app_today(), '09:30', '23:59', 'confirmed');`);
+          const eMed = `Verify WP Ended ${stamp}`;
+          const r2 = await prescribe(bookedVet.token, { animalId: endedCow.id }, [line(eMed)], day(-9));
+          sql(`UPDATE bookings SET status = 'cancelled' WHERE veterinarian_id = '${bookedVet.id}' AND animal_id = '${endedCow.id}';`);
+          if (check(r1.status === 201 && r2.status === 201, `the browser fixtures could not be made: ${brief(r1)} / ${brief(r2)}`)) {
+            globalThis.__holdFixtures = {
+              farmer: { email: farmer.email, password: 'Password1' }, farmVet: { email: farmVet.email, password: 'Password1', name: farmVet.name },
+              bookedVet: { email: bookedVet.email, password: 'Password1' }, farmName, reminderTitle: `Still held: ${remHerd.name}`,
+              readyRx: { id: r1.json.data.id, medicine: bMed }, endedRx: { id: r2.json.data.id, medicine: eMed }, herdName: herd.name,
+            };
+          }
+        }
+      } catch (e) { problems.push(`[${current}] PHASE 6wp threw: ${String(e.stack || e.message).slice(0, 600)}`); }
+      if (restoreMin) {
+        if (restoreMin.value === null) sql(`DELETE FROM system_settings WHERE key = '${restoreMin.key}';`);
+        else {
+          const back = await http('PUT', `${apiBase}/admin/settings`, { key: restoreMin.key, value: String(restoreMin.value) }, restoreMin.token);
+          if (back.status !== 200) problems.push(`[restore] putting ${restoreMin.key} back to ${restoreMin.value} failed (${brief(back)})`);
+        }
+      }
+      if (problems.length) fail(`PHASE 6wp: ${problems.length} prescription open-hold check(s) failed.`, problems);
+      else ok('marked line held until cleared for the whole farm, dropped where no milk or eggs, cleared only after the dose and the minimum by owner/manager/vet, history kept, reopened on a new last dose, weekly reminder once, strangers refused in words');
+      log(`\n   PHASE 6wp journeys:\n     ${summary.join('\n     ')}`);
     }
 
     // ── PHASE 6seo: robots.txt and sitemap.xml come from the database and list only the company website (HP-017, GR-03) ──
@@ -13618,7 +14369,7 @@ async function http(method, url, body, token, extra) {
           await runAsync(process.execPath, [cli, 'test', ...(process.env.VERIFY_E2E_GREP ? ['--grep', process.env.VERIFY_E2E_GREP] : FULL ? [] : ['--grep', '@critical']), '--reporter', 'list,json', '--retries=0', `--workers=${process.env.VERIFY_E2E_WORKERS || 1}`], {
             cwd: FRONTEND,
             timeout: e2eTimeout,
-            env: { ...process.env, PLAYWRIGHT_JSON_OUTPUT_NAME: path.join(FRONTEND, 'test-results', 'last-run.json'), E2E_BASE_URL: `http://127.0.0.1:${port}`, CI: '1', SWEEP_ACCOUNTS: JSON.stringify(sweepAccounts), NUTRI_FIXTURES: JSON.stringify(globalThis.__nutriFixtures || null), ACCESS_FIXTURES: JSON.stringify(accessFixtures) },
+            env: { ...process.env, PLAYWRIGHT_JSON_OUTPUT_NAME: path.join(FRONTEND, 'test-results', 'last-run.json'), E2E_BASE_URL: `http://127.0.0.1:${port}`, CI: '1', SWEEP_ACCOUNTS: JSON.stringify(sweepAccounts), NUTRI_FIXTURES: JSON.stringify(globalThis.__nutriFixtures || null), ACCESS_FIXTURES: JSON.stringify(accessFixtures), HOLD_FIXTURES: JSON.stringify(globalThis.__holdFixtures || null) },
           });
           ok('registration, shell render, i18n, password toggle, whole-app sweep');
           if (sweepPrepIssue) fail('PHASE 7: ' + sweepPrepIssue);

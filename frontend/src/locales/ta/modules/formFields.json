@@ -677,6 +677,8 @@
     "currentAnimals": "இப்போதைய விலங்குகள்",
     "maxCapacity": "விலங்குகளுக்கான இடம்",
     "growthPerMonth": "மாதத்திற்கு விலங்குகளில் மாற்றம்",
-    "wildlifeRegistrationNo": "பதிவு எண் (பரிவேஷ்)"
+    "wildlifeRegistrationNo": "பதிவு எண் (பரிவேஷ்)",
+    "notForMilkOrEggs": "பால் அல்லது முட்டை தரும் விலங்குகளுக்கு அல்ல",
+    "vetName": "ஆலோசனை கூறிய மருத்துவர்"
   }
 }

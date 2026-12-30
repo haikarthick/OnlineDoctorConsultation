@@ -116,7 +116,8 @@
       "onRound": "This receipt is for the round at {{village}}.",
       "onCamp": "This receipt is for the camp at {{village}}.",
       "flockHint": "For a flock, write the number of birds as the quantity."
-    }
+    },
+    "milkHeldOpen": "{{name}}: do not sell or use the milk or eggs until your vet says it is safe again"
   },
   "reportable": {
     "title": "{{disease}} must be reported",

@@ -184,7 +184,10 @@
       "headCountTreated": "Head treated",
       "affectedCount": "Affected",
       "mortalityCount": "Deaths",
-      "eventDate": "Date of event"
+      "eventDate": "Date of event",
+      "medsNotesOnly": "Medicines written here are a note on this record only: they do not hold back milk, eggs or meat. To keep the withdrawal, record the medicine where it is counted.",
+      "medsRecordFarm": "Record it in Daily records",
+      "medsWritePrescription": "Write a prescription"
     },
     "confirm": {
       "archiveRecord": "Archive this record?"
@@ -836,7 +839,11 @@
       "hoursHint": "If the label gives hours (for example 60 hours), divide by 24 and round up: 60 hours is 3 days. If it says \"not for milking or laying animals\", do not give it to them; ask your vet.",
       "optionalHint": "Most vaccine and hoof-care products need no waiting days. Type the days only if the label gives them (for example \"do not slaughter within 21 days\"); then the milk, eggs and meat of these animals are held back as after any treatment.",
       "milkOnlyDays": "Milk waiting days",
-      "eggDays": "Egg waiting days"
+      "eggDays": "Egg waiting days",
+      "notForMilk": "The label says not for animals giving milk for people (it gives no milk days)",
+      "notForEggs": "The label says not for birds laying eggs for people (it gives no egg days)",
+      "notForMilkOrEggs": "The label says not for animals giving milk or eggs for people (it gives no milk / egg days)",
+      "heldOpenHint": "Milk and eggs from this group are held back with no end date, also through calving. Every milk, egg and sale entry warns until the farm owner, a manager or your vet clears the hold under Daily Records > Medicines and withdrawal, once your vet says it is safe. Call your vet before using any. Meat still follows the label's days below."
     },
     "toasts": {
       "updated": "Campaign updated",

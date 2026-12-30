@@ -370,7 +370,7 @@
     "RX_APPOINTMENT_MISMATCH": "This appointment is not for the animal or group you chose, so nothing was saved. Open the prescription from the right appointment.",
     "RX_GROUP_NOT_BOOKED": "You can prescribe for a herd only when you are booked or in consultation for it, or you are the farm vet. Ask the farm owner to book you, or to add you to the farm as farm vet.",
     "RX_TREATMENT_DAYS_REQUIRED": "{{label}}: enter how many days the treatment lasts.",
-    "RX_LABEL_DAYS_REQUIRED": "{{label}}: enter the milk / egg days and the meat days from the product label, or choose \"None\". The farm needs this to know when milk and meat are safe.",
+    "RX_LABEL_DAYS_REQUIRED": "{{label}}: enter the milk / egg days and the meat days from the product label, or choose \"None\", or tick \"not for animals giving milk or eggs\" and enter the meat days. The farm needs this to know when milk and meat are safe.",
     "RX_START_INVALID": "The course start day is not a valid date.",
     "RX_START_RANGE": "The course start day must be within the last 30 days or the next 14 days.",
     "PH_KIND_INVALID": "Choose medicine, diet or supplement as the product kind.",
@@ -502,6 +502,8 @@
     "NOTIF_WD_MILK_MEAT": "{{name}} was treated - hold back milk and eggs through {{milk}}, meat through {{meat}}. Open Daily records to see what is under withdrawal.",
     "NOTIF_WD_MILK": "{{name}} was treated - hold back milk and eggs through {{milk}}. Open Daily records to see what is under withdrawal.",
     "NOTIF_WD_MEAT": "{{name}} was treated - hold back meat through {{meat}}. Open Daily records to see what is under withdrawal.",
+    "NOTIF_WD_MILK_OPEN": "{{name}} was treated - hold back milk and eggs until the hold is cleared on your vet's word. Open Daily records to see what is under withdrawal.",
+    "NOTIF_WD_MILK_OPEN_MEAT": "{{name}} was treated - hold back milk and eggs until the hold is cleared on your vet's word, and meat through {{meat}}. Open Daily records to see what is under withdrawal.",
     "NOTIF_WI_TITLE": "{{patient}} accepted your invitation",
     "NOTIF_WI_BODY": "{{patient}} accepted the invitation to {{network}}. You can now ask to enrol {{pet}}; they will be asked to approve sharing.",
     "NOTIF_TRANSFER_TITLE": "{{name}} moved to {{to}}",
@@ -1157,6 +1159,19 @@
     "ADM_WILDLIFE_NAME": "This name is protected wildlife under India's Wild Life (Protection) Act, so it cannot be added to the lists. Nothing was saved.",
     "AN_WILDLIFE_NOTICE_TITLE": "Protected wildlife in your animals",
     "AN_WILDLIFE_NOTICE_BODY": "An animal you recorded is protected wildlife under India's Wild Life (Protection) Act. It cannot be kept as a pet or farm animal or sold. Please tell your state forest department (range office); a vet can help until they take it into care.",
-    "MP_WILDLIFE_REGISTRATION": "This animal must be registered under India's Living Animal Species (Reporting and Registration) Rules 2024 before it can be sold. Type its registration number from the PARIVESH certificate, then publish the listing. Nothing was saved."
+    "MP_WILDLIFE_REGISTRATION": "This animal must be registered under India's Living Animal Species (Reporting and Registration) Rules 2024 before it can be sold. Type its registration number from the PARIVESH certificate, then publish the listing. Nothing was saved.",
+    "HSP_VET_NOT_CHECKED": "This vet's registration has not been checked by our team yet, so they cannot be added to your clinic. Ask them to add their veterinary council registration number in Settings; once our team has checked it, they appear in this list. Nothing was changed.",
+    "HSP_NOT_A_VET": "This person does not have a vet account, so they cannot be added as a doctor. Choose a vet from the list, or invite them by e-mail so they can register as a vet. Nothing was changed.",
+    "WD_NO_OPEN_HOLD": "This milk and egg hold was already cleared, or this treatment has none. Nothing was changed.",
+    "WD_HOLD_COURSE_RUNNING": "The medicine is still being given, so the milk and egg hold cannot be cleared yet. Clear it after the last dose, when your vet says it is safe. Nothing was changed.",
+    "WD_HOLD_CLEAR_ROLE": "Only the farm owner, a manager or a vet can clear this hold, because it decides whether the milk and eggs may be sold. Ask the farm owner or your vet. Nothing was changed.",
+    "FMG_UNDER_WITHDRAWAL_OPEN": "These animals were given a medicine that is not for animals giving milk or eggs, and the hold has not been cleared, so this cannot go ahead yet. Ask your vet; once they say it is safe, the farm owner, a manager or your vet clears the hold under Daily Records > Medicines and withdrawal.",
+    "NOTIF_DEVICE_WITHDRAWAL_BODY_OPEN": "{{device}} recorded milk from an animal given a medicine that is not for milking animals; its milk is held until the hold is cleared on your vet's word. Do not sell this milk. Open Daily records to see it.",
+    "NOTIF_WD_OPEN_REMIND_TITLE": "Still held: {{name}}",
+    "NOTIF_WD_OPEN_REMIND_MILK": "{{name}}: milk still held - the last dose of {{medicine}} was on {{since}}, and its label gives no safe day for milk. Ask your vet whether it is safe again; then clear the hold in Daily records.",
+    "NOTIF_WD_OPEN_REMIND_EGGS": "{{name}}: eggs still held - the last dose of {{medicine}} was on {{since}}, and its label gives no safe day for eggs. Ask your vet whether it is safe again; then clear the hold in Daily records.",
+    "NOTIF_WD_OPEN_REMIND_BOTH": "{{name}}: milk and eggs still held - the last dose of {{medicine}} was on {{since}}, and its label gives no safe day for milk and eggs. Ask your vet whether it is safe again; then clear the hold in Daily records.",
+    "WD_HOLD_TOO_SOON": "This medicine has no safe day for milk or eggs on its label, so the hold stays at least {{days}} days after the last dose. It can be cleared from {{date}}, when your vet says it is safe - a residue test of the milk or eggs is the surest check. Nothing was changed.",
+    "WD_HOLD_CAMPAIGN_RUNNING": "This hold comes from a medicine campaign that is still marked as running, so it cannot be cleared yet. Mark the campaign finished on Treatment campaigns first; then clear the hold here when your vet says it is safe. Nothing was changed."
   }
 }

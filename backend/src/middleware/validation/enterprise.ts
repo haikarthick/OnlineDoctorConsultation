@@ -110,6 +110,8 @@ export const createCampaignSchema = Joi.object({
   treatmentDays: Joi.number().integer().min(1).max(365).optional().allow(null),
   withdrawalMilkDays: Joi.number().integer().min(0).max(365).optional().allow(null),
   withdrawalMeatDays: Joi.number().integer().min(0).max(365).optional().allow(null),
+  // HP-041: the label says "not for animals giving milk or eggs for people" and it was given anyway.
+  notForMilkOrEggs: Joi.boolean().optional(),
 });
 
 export const updateCampaignSchema = createCampaignSchema.fork(

@@ -178,12 +178,12 @@ class ClinicVisitService {
       database.query(`SELECT kind, description, quantity::float8 AS quantity, unit_price::float8 AS "unitPrice", amount::float8 AS amount, tax_rate::float8 AS "taxRate" FROM clinic_visit_lines WHERE visit_id = $1 ORDER BY position`, [visitId]),
       database.query(`SELECT p.kind, p.amount::float8 AS amount, p.mode, p.reason, p.recorded_at AS "recordedAt", u.first_name AS "recordedBy" FROM clinic_visit_payments p LEFT JOIN users u ON u.id = p.recorded_by WHERE p.visit_id = $1 ORDER BY p.recorded_at, p.id`, [visitId]),
       database.query(
-        `SELECT p.medications, p.last_dose_on::text AS "lastDoseOn", COALESCE(p.course_start_on, ((p.created_at AT TIME ZONE 'UTC') AT TIME ZONE app_timezone())::date)::text AS start
+        `SELECT p.medications, p.last_dose_on::text AS "lastDoseOn", p.milk_hold_cleared_on::text AS "milkHoldClearedOn", COALESCE(p.course_start_on, ((p.created_at AT TIME ZONE 'UTC') AT TIME ZONE app_timezone())::date)::text AS start
            FROM prescriptions p WHERE p.animal_id = $1 AND p.practice_id = $2 AND p.is_active = true
             AND ((p.created_at AT TIME ZONE 'UTC') AT TIME ZONE app_timezone())::date = $3::date ORDER BY p.created_at`, [r.animalId, r.hospitalId, r.visitDate]),
     ]);
     const medicines = rx.rows.flatMap((p: any) => (Array.isArray(p.medications) ? p.medications : []).map((l: any) => ({
-      name: l.name, dosage: l.dosage, frequency: l.frequency, duration: l.duration, route: l.route, withdrawal: lineWithdrawal(l, p.start, p.lastDoseOn || null),
+      name: l.name, dosage: l.dosage, frequency: l.frequency, duration: l.duration, route: l.route, withdrawal: lineWithdrawal(l, p.start, p.lastDoseOn || null, p.milkHoldClearedOn || null),
     })));
     return { ...r, lines: lines.rows, payments: payments.rows, medicines };
   }

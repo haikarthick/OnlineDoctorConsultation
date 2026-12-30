@@ -677,6 +677,8 @@
     "currentAnimals": "अभी के पशु",
     "maxCapacity": "पशुओं के लिए जगह",
     "growthPerMonth": "प्रति माह पशुओं में बदलाव",
-    "wildlifeRegistrationNo": "पंजीकरण संख्या (परिवेश)"
+    "wildlifeRegistrationNo": "पंजीकरण संख्या (परिवेश)",
+    "notForMilkOrEggs": "दूध या अंडे देने वाले जानवरों के लिए नहीं",
+    "vetName": "सलाह देने वाले पशु चिकित्सक"
   }
 }

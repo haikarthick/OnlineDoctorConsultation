@@ -11,6 +11,9 @@ export interface RxLineWithdrawalData {
   meatDays: number
   milkUntil: string | null
   meatUntil: string | null
+  /** HP-045: a "not for milking or laying animals" line - held until cleared (milkClearedOn once it was). */
+  milkOpen?: boolean
+  milkClearedOn?: string | null
 }
 
 /**
@@ -21,11 +24,13 @@ export const RxLineWithdrawal: React.FC<{ w?: RxLineWithdrawalData | null; class
   const { t, i18n } = useTranslation()
   if (!w || !w.applies) return null
   const d = (iso: string) => shortDate(iso, i18n.language)
-  const none = w.milkDays === 0 && w.meatDays === 0
+  const marked = w.milkOpen !== undefined
+  const none = !marked && w.milkDays === 0 && w.meatDays === 0
   return (
     <div className={className || 'wd-rxline'}>
       {w.treatmentDays ? <span>{t('withdrawal.rxTreatment', { count: w.treatmentDays })}{w.lastDose ? ` · ${t('withdrawal.rxLastDose', { date: d(w.lastDose) })}` : ''}</span> : null}
       {none && <span> · {t('withdrawal.rxNone')}</span>}
+      {marked && <span data-testid="rx-milk-open"> · {w.milkClearedOn ? t('withdrawal.rxMilkCleared', { date: d(w.milkClearedOn) }) : t('withdrawal.rxMilkOpen')}</span>}
       {w.milkDays > 0 && w.milkUntil && <span> · {t('withdrawal.rxMilk', { count: w.milkDays, date: d(w.milkUntil) })}</span>}
       {w.meatDays > 0 && w.meatUntil && <span> · {t('withdrawal.rxMeat', { count: w.meatDays, date: d(w.meatUntil) })}</span>}
     </div>

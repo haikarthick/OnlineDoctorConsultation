@@ -134,6 +134,8 @@ const medicationSchema = Joi.object({
   withdrawalMilkDays: Joi.number().integer().min(0).max(365).optional(),
   withdrawalMeatDays: Joi.number().integer().min(0).max(365).optional(),
   withdrawalNone: Joi.boolean().optional(),
+  // HP-045: the label says "not for animals giving milk or eggs for people" (no milk / egg days); the meat days are still given.
+  notForMilkOrEggs: Joi.boolean().optional(),
 });
 
 export const createPrescriptionSchema = Joi.object({

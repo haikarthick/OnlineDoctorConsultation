@@ -14,6 +14,7 @@ import { StepForm, type FormStep } from '../components/mobile/StepForm'
 import { useSaveAction } from '../hooks/useSaveAction'
 import { useMyFarmRole } from '../hooks/useMyFarmRole'
 import { userMessage } from '../utils/userMessage'
+import { mayGiveMilkOrEggs } from '../utils/withdrawal'
 
 /** The kinds the database accepts (treatment_campaigns.campaign_type). */
 /** Kinds that give a medicine, so the label's waiting days are asked (HP-034; server: TreatmentCampaignService.MEDICINE_CAMPAIGNS). */
@@ -33,11 +34,12 @@ interface CampaignForm {
   name: string; campaignType: string; groupId: string; scheduledDate: string; productUsed: string; dosage: string
   targetCount: string; status: string; completedCount: string; description: string; notes: string
   treatmentDays: string; withdrawalMilkDays: string; withdrawalMeatDays: string; lastDoseOn: string
+  notForMilkOrEggs: boolean
 }
 const emptyForm = (): CampaignForm => ({
   name: '', campaignType: 'vaccination', groupId: '', scheduledDate: '', productUsed: '', dosage: '',
   targetCount: '', status: 'planned', completedCount: '', description: '', notes: '',
-  treatmentDays: '1', withdrawalMilkDays: '', withdrawalMeatDays: '', lastDoseOn: '',
+  treatmentDays: '1', withdrawalMilkDays: '', withdrawalMeatDays: '', lastDoseOn: '', notForMilkOrEggs: false,
 })
 const barStep = (done: number, total: number) => Math.min(20, Math.max(0, Math.round((done / Math.max(1, total)) * 20)))
 
@@ -48,7 +50,7 @@ const TreatmentCampaigns: React.FC = () => {
   const [enterprises, setEnterprises] = useState<Enterprise[]>([])
   const [selectedEnterpriseId, setSelectedEnterpriseId] = useState('')
   const [campaigns, setCampaigns] = useState<TreatmentCampaign[]>([])
-  const [groups, setGroups] = useState<{ id: string; name: string; currentCount?: number; species?: string }[]>([])
+  const [groups, setGroups] = useState<{ id: string; name: string; currentCount?: number; species?: string; groupType?: string; managementMode?: string }[]>([])
   const { farmMaster } = useMasterData()
   const [loading, setLoading] = useState(false)
   const [showForm, setShowForm] = useState(false)
@@ -82,7 +84,7 @@ const TreatmentCampaigns: React.FC = () => {
         apiService.listAnimalGroups(selectedEnterpriseId, { limit: 200 }),
       ])
       setCampaigns(campRes.data?.items || [])
-      setGroups((groupRes.data?.items || []).map((g: any) => ({ id: g.id, name: g.name, currentCount: g.currentCount, species: g.species })))
+      setGroups((groupRes.data?.items || []).map((g: any) => ({ id: g.id, name: g.name, currentCount: g.currentCount, species: g.species, groupType: g.groupType, managementMode: g.managementMode })))
     } catch (err: any) {
       setCampaigns([])
       setError(userMessage(err, 'treatmentCampaigns.loadFailed'))
@@ -106,8 +108,11 @@ const TreatmentCampaigns: React.FC = () => {
       const days = (v: string) => (v !== '' && !Number.isNaN(parseInt(v, 10)) ? parseInt(v, 10) : null)
       payload.treatmentDays = days(form.treatmentDays) ?? 1
       // A group that gives no milk or eggs is never asked for those days: none to hold back.
-      payload.withdrawalMilkDays = noMilkOrEggs ? 0 : days(form.withdrawalMilkDays)
+      // HP-041: "not for milking or laying animals" given anyway - milk and eggs are held until cleared, so no days are asked.
+      const heldOpen = !noMilkOrEggs && form.notForMilkOrEggs
+      payload.withdrawalMilkDays = noMilkOrEggs || heldOpen ? 0 : days(form.withdrawalMilkDays)
       payload.withdrawalMeatDays = days(form.withdrawalMeatDays)
+      payload.notForMilkOrEggs = heldOpen
     }
     if (editing) {
       await apiService.updateCampaign(editing.id, {
@@ -131,6 +136,7 @@ const TreatmentCampaigns: React.FC = () => {
       withdrawalMilkDays: c.withdrawalMilkDays != null ? String(c.withdrawalMilkDays) : '',
       withdrawalMeatDays: c.withdrawalMeatDays != null ? String(c.withdrawalMeatDays) : '',
       lastDoseOn: c.lastDoseOn ? c.lastDoseOn.slice(0, 10) : '',
+      notForMilkOrEggs: c.notForMilkOrEggs === true,
     })
     setShowForm(true)
   }
@@ -164,11 +170,13 @@ const TreatmentCampaigns: React.FC = () => {
   const groupSpecies = farmMaster.species.find(sp => sp.code === chosenGroup?.species)
   const produce: 'milk' | 'eggs' | 'both' | 'none' = !groupSpecies ? 'both'
     : groupSpecies.producesMilk && groupSpecies.producesEggs ? 'both' : groupSpecies.producesMilk ? 'milk' : groupSpecies.producesEggs ? 'eggs' : 'none'
-  const noMilkOrEggs = produce === 'none'
+  // HP-041 (audit 2026-12-31): the stage decides too, as on the server - a broiler batch or a bullock herd gives neither
+  const noMilkOrEggs = produce === 'none' || (!!chosenGroup && !mayGiveMilkOrEggs(farmMaster, { isGroup: true, species: chosenGroup.species, groupType: chosenGroup.groupType, groupMode: chosenGroup.managementMode }))
   // Like the server (WithdrawalService.isFoodProducing): only a food animal's group must carry the label's days; a dog or
   // horse group may be finished without them. An unknown species is asked, as the server would ask.
   const foodGroup = groupSpecies?.isFoodProducing !== false
-  const labelDaysMissing = givesMedicine && !!form.groupId && foodGroup && ((!noMilkOrEggs && form.withdrawalMilkDays === '') || form.withdrawalMeatDays === '')
+  const milkHeldOpen = !noMilkOrEggs && form.notForMilkOrEggs
+  const labelDaysMissing = givesMedicine && !!form.groupId && foodGroup && ((!noMilkOrEggs && !milkHeldOpen && form.withdrawalMilkDays === '') || form.withdrawalMeatDays === '')
   const steps: FormStep[] = [
     {
       id: 'what', title: t('treatmentCampaigns.steps.what'),
@@ -224,7 +232,14 @@ const TreatmentCampaigns: React.FC = () => {
               <p className="camp-hint">{t(mayGiveMedicine ? 'treatmentCampaigns.modal.optionalHint' : 'treatmentCampaigns.modal.labelHint')}</p>
               <p className="camp-hint">{t('treatmentCampaigns.modal.hoursHint')}</p>
               <NumberStepper label={t('treatmentCampaigns.modal.treatmentDays')} value={form.treatmentDays} onChange={v => set('treatmentDays', v)} integer min={1} />
-              {!noMilkOrEggs && (
+              {!noMilkOrEggs && foodGroup && (
+                <label className="camp-check" data-testid="camp-not-for-milk">
+                  <input type="checkbox" checked={form.notForMilkOrEggs} onChange={e => set('notForMilkOrEggs', e.target.checked)} />{' '}
+                  {t(produce === 'milk' ? 'treatmentCampaigns.modal.notForMilk' : produce === 'eggs' ? 'treatmentCampaigns.modal.notForEggs' : 'treatmentCampaigns.modal.notForMilkOrEggs')}
+                </label>
+              )}
+              {milkHeldOpen && <p className="camp-hint is-warning" role="status" data-testid="camp-held-open">{t('treatmentCampaigns.modal.heldOpenHint')}</p>}
+              {!noMilkOrEggs && !milkHeldOpen && (
                 <NumberStepper label={t(produce === 'milk' ? 'treatmentCampaigns.modal.milkOnlyDays' : produce === 'eggs' ? 'treatmentCampaigns.modal.eggDays' : 'treatmentCampaigns.modal.milkDays')}
                   value={form.withdrawalMilkDays} onChange={v => set('withdrawalMilkDays', v)} integer min={0} />
               )}

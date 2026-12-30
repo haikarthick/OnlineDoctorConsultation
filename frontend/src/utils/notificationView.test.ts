@@ -25,3 +25,12 @@ describe('notificationView', () => {
     expect(dayKey('garbage', now)).toBe('earlier')
   })
 })
+
+describe('HP-048 a farm withdrawal notice opens Daily records, never the Wallet', () => {
+  it.each(['withdrawal_started', 'withdrawal_ending', 'withdrawal_open_hold', 'device_withdrawal'])('%s', type => {
+    expect(notificationTarget({ id: 'n1', metadata: { type, prescriptionId: 'rx1' } } as any)).toBe('/farm-records')
+  })
+  it('a payout withdrawal still opens the Wallet', () => {
+    expect(notificationTarget({ id: 'n2', metadata: { type: 'wallet_withdrawal_paid', withdrawalId: 'w1' } } as any)).toBe('/wallet')
+  })
+})

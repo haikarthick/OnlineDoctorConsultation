@@ -864,6 +864,9 @@ class MedicalRecordService {
         queries.push(database.query(`
           SELECT p.id, p.medications, p.instructions, p.created_at as date, p.is_active,
                  COALESCE(p.course_start_on, ((p.created_at AT TIME ZONE 'UTC') AT TIME ZONE app_timezone())::date)::text AS course_start, p.last_dose_on::text AS last_dose_on,
+                 p.milk_hold_cleared_on::text AS milk_cleared_on,
+                 (SELECT CASE WHEN ms.produces_milk AND NOT ms.produces_eggs THEN 'milk' WHEN ms.produces_eggs AND NOT ms.produces_milk THEN 'eggs' ELSE 'both' END
+                    FROM animals pa LEFT JOIN master_species ms ON ms.code = pa.species WHERE pa.id = p.animal_id) AS produce,
                  COALESCE(u.first_name || ' ' || u.last_name, '') as "createdByName"
           FROM prescriptions p LEFT JOIN users u ON u.id = p.veterinarian_id
           WHERE p.animal_id = $1${dateClause} ORDER BY p.created_at DESC LIMIT $2
@@ -880,6 +883,9 @@ class MedicalRecordService {
         queries.push(database.query(`
           SELECT s.id, s.medicine_name, s.treatment_days, s.started_on as date, s.is_active,
                  s.started_on::text AS course_start, s.last_dose_on::text AS last_dose_on, s.withdrawal_milk_days, s.withdrawal_meat_days,
+                 s.milk_hold_open AS milk_open, s.milk_hold_cleared_on::text AS milk_cleared_on,
+                 (SELECT CASE WHEN ms.produces_milk AND NOT ms.produces_eggs THEN 'milk' WHEN ms.produces_eggs AND NOT ms.produces_milk THEN 'eggs' ELSE 'both' END
+                    FROM animals pa LEFT JOIN master_species ms ON ms.code = pa.species WHERE pa.id = s.animal_id) AS produce,
                  COALESCE(u.first_name || ' ' || u.last_name, '') as "createdByName"
           FROM self_treatments s LEFT JOIN users u ON u.id = s.entered_by
           WHERE s.animal_id = $1${dateClause} ORDER BY s.started_on DESC LIMIT $2
@@ -980,7 +986,9 @@ class MedicalRecordService {
                 description: r.instructions || '', date: r.date,
                 status: r.is_active ? 'active' : 'expired', createdByName: r.createdByName,
                 // What this prescription holds back, from the one withdrawal sum (WDR-015); nothing for a pet or a diet
-                withdrawal: heldBack((Array.isArray(r.medications) ? r.medications : []).map((m: any) => lineWithdrawal(m, String(r.course_start).slice(0, 10), r.last_dose_on ? String(r.last_dose_on).slice(0, 10) : null))),
+                withdrawal: heldBack((Array.isArray(r.medications) ? r.medications : []).map((m: any) => lineWithdrawal(m, String(r.course_start).slice(0, 10), r.last_dose_on ? String(r.last_dose_on).slice(0, 10) : null, r.milk_cleared_on || null))),
+                // HP-045: a "not for milking or laying" line says milk, eggs or both by what this animal gives
+                ...((Array.isArray(r.medications) ? r.medications : []).some((m: any) => m?.notForMilkOrEggs === true) ? { produce: r.produce || 'both' } : {}),
               });
               break;
             }
@@ -989,7 +997,9 @@ class MedicalRecordService {
                 id: r.id, type: 'self_treatment', title: `Treated by the farm: ${r.medicine_name}`,
                 description: `${r.treatment_days} day${Number(r.treatment_days) === 1 ? '' : 's'}`, date: r.date,
                 status: r.is_active ? 'active' : 'expired', createdByName: r.createdByName,
-                withdrawal: heldBack([(() => { const i = itemFor({ source: 'self', sourceId: String(r.id), medicine: String(r.medicine_name), kind: 'medicine', startedOn: String(r.course_start).slice(0, 10), treatmentDays: Number(r.treatment_days) || 1, lastDoseOn: r.last_dose_on ? String(r.last_dose_on).slice(0, 10) : null, milkDays: Number(r.withdrawal_milk_days) || 0, meatDays: Number(r.withdrawal_meat_days) || 0 }); return { applies: true, treatmentDays: null, lastDose: i.lastDose, milkDays: 0, meatDays: 0, milkUntil: i.milkUntil, meatUntil: i.meatUntil }; })()]),
+                withdrawal: heldBack([(() => { const i = itemFor({ source: 'self', sourceId: String(r.id), medicine: String(r.medicine_name), kind: 'medicine', startedOn: String(r.course_start).slice(0, 10), treatmentDays: Number(r.treatment_days) || 1, lastDoseOn: r.last_dose_on ? String(r.last_dose_on).slice(0, 10) : null, milkDays: Number(r.withdrawal_milk_days) || 0, meatDays: Number(r.withdrawal_meat_days) || 0, milkOpen: r.milk_open === true, milkClearedOn: r.milk_cleared_on ? String(r.milk_cleared_on).slice(0, 10) : null }); return { applies: true, treatmentDays: null, lastDose: i.lastDose, milkDays: 0, meatDays: 0, milkUntil: i.milkUntil, meatUntil: i.meatUntil }; })()]),
+                // HP-041: the timeline says milk, eggs or both by what this animal gives (audit 2026-12-30)
+                ...(r.milk_open === true ? { produce: r.produce || 'both' } : {}),
               });
               break;
             case 'weight':

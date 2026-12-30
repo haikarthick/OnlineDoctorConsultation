@@ -3810,6 +3810,10 @@ button.record-due-row { cursor: pointer; }
 .camp-hint { margin: 0; font-size: 13px; color: var(--gray-600); }
 .camp-withdrawal { border: 1px solid var(--warning); border-radius: var(--radius); padding: 12px; margin: 0 0 14px; background: var(--warning-light); display: flex; flex-direction: column; gap: 10px; }
 .camp-withdrawal legend { font-weight: 600; padding: 0 4px; }
+/* HP-041: "not for milking or laying animals" - a big tap target; the hint says milk and eggs wait until cleared */
+.camp-check { display: flex; align-items: flex-start; gap: 8px; min-height: var(--tap-min); font-weight: 600; }
+.camp-check input { width: 22px; height: 22px; flex: none; margin-top: 2px; }
+.camp-hint.is-warning { color: #92400e; font-weight: 600; }
 .camp-sheet-action { width: 100%; min-height: var(--tap-min); margin-top: 12px; }
 .camp-progress-0 { width: 0%; }
 .camp-progress-1 { width: 5%; }

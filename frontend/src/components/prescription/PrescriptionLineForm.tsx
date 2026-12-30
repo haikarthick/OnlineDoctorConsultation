@@ -9,11 +9,14 @@ import WeightDoseHelper from './WeightDoseHelper'
 export interface RecentLine {
   name: string; kind: string; dosage: string; frequency: string
   treatmentDays: number | null; withdrawalMilkDays: number | null; withdrawalMeatDays: number | null
+  notForMilkOrEggs?: boolean
 }
 
 interface Props {
   /** A food-producing animal or herd: the label's treatment days and milk / egg and meat withdrawal days are required. */
   foodProducing: boolean
+  /** HP-045: the animal or herd gives milk or eggs (master data), so "not for milking or laying animals" may be chosen. */
+  givesMilkOrEggs?: boolean
   /** The vet's OWN recent medicines (their data, never a list from the platform). */
   recent: RecentLine[]
   /** A line to start from, e.g. one from the consultation link. */
@@ -32,19 +35,21 @@ const num = (v: string): number | undefined => (v.trim() === '' || !/^\d+$/.test
  * dose: the vet types the product and, for a food-producing animal, the label's treatment days and withdrawal days (or
  * "none"). Their own recent medicines fill the form in one tap, label days included.
  */
-export const PrescriptionLineForm: React.FC<Props> = ({ foodProducing, recent, start, onAdd, weight }) => {
+export const PrescriptionLineForm: React.FC<Props> = ({ foodProducing, givesMilkOrEggs = false, recent, start, onAdd, weight }) => {
   const { t } = useTranslation()
   const [line, setLine] = useState<PrescriptionLine>(() => ({ ...empty(), ...(start || {}) }))
   const [days, setDays] = useState(start?.treatmentDays ? String(start.treatmentDays) : '')
   const [milk, setMilk] = useState(start?.withdrawalMilkDays !== undefined ? String(start.withdrawalMilkDays) : '')
   const [meat, setMeat] = useState(start?.withdrawalMeatDays !== undefined ? String(start.withdrawalMeatDays) : '')
   const [none, setNone] = useState(!!start?.withdrawalNone)
+  const [notForMilk, setNotForMilk] = useState(!!start?.notForMilkOrEggs)
   const [error, setError] = useState('')
   // WDR-008: numbers higher than any usual label are asked about once before they are accepted
   const [unusualOk, setUnusualOk] = useState(false)
 
   const kind = line.kind || 'medicine'
   const needsLabel = foodProducing && (kind === 'medicine' || kind === 'medicated_feed')
+  const markedNotForMilk = notForMilk && givesMilkOrEggs && needsLabel
   const names = useMemo(() => recent.map(r => r.name), [recent])
   const antibiotic = classifyMedicine(line.name, useAntimicrobials())
 
@@ -54,7 +59,8 @@ export const PrescriptionLineForm: React.FC<Props> = ({ foodProducing, recent, s
     const sawLabel = r.withdrawalMilkDays !== null && r.withdrawalMeatDays !== null
     setMilk(r.withdrawalMilkDays !== null ? String(r.withdrawalMilkDays) : '')
     setMeat(r.withdrawalMeatDays !== null ? String(r.withdrawalMeatDays) : '')
-    setNone(sawLabel && r.withdrawalMilkDays === 0 && r.withdrawalMeatDays === 0)
+    setNotForMilk(r.notForMilkOrEggs === true)
+    setNone(r.notForMilkOrEggs !== true && sawLabel && r.withdrawalMilkDays === 0 && r.withdrawalMeatDays === 0)
     setError('')
   }
 
@@ -73,7 +79,14 @@ export const PrescriptionLineForm: React.FC<Props> = ({ foodProducing, recent, s
     if (needsLabel) {
       if (!d) { setError(t('withdrawal.errorDays')); return }
       if (none) { out.withdrawalNone = true; out.withdrawalMilkDays = 0; out.withdrawalMeatDays = 0 }
-      else {
+      else if (markedNotForMilk) {
+        // HP-045: no milk / egg days on such a label - held until cleared; the meat days are still the label's.
+        const e = num(meat)
+        if (e === undefined) { setError(t('withdrawal.errorWithdrawal')); return }
+        // Domain review 2026-12-30: such a label often gives no meat day either - 0 is asked about once.
+        if (e === 0 && !unusualOk) { setError(t('withdrawal.confirmZeroMeat')); setUnusualOk(true); return }
+        out.notForMilkOrEggs = true; out.withdrawalMeatDays = e; delete out.withdrawalMilkDays
+      } else {
         const m = num(milk); const e = num(meat)
         if (m === undefined || e === undefined) { setError(t('withdrawal.errorWithdrawal')); return }
         out.withdrawalMilkDays = m; out.withdrawalMeatDays = e
@@ -86,7 +99,7 @@ export const PrescriptionLineForm: React.FC<Props> = ({ foodProducing, recent, s
       return
     }
     onAdd(out)
-    setLine(empty()); setDays(''); setMilk(''); setMeat(''); setNone(false); setError(''); setUnusualOk(false)
+    setLine(empty()); setDays(''); setMilk(''); setMeat(''); setNone(false); setNotForMilk(false); setError(''); setUnusualOk(false)
   }
 
   return (
@@ -131,7 +144,7 @@ export const PrescriptionLineForm: React.FC<Props> = ({ foodProducing, recent, s
           <div className="wd-two">
             <label className="wd-field">
               <span>{t('withdrawal.milkDays')}</span>
-              <input className="form-input" inputMode="numeric" disabled={none} value={none ? '0' : milk} onChange={e => { setMilk(e.target.value.replace(/\D/g, '').slice(0, 3)); setUnusualOk(false) }} />
+              <input className="form-input" inputMode="numeric" disabled={none || markedNotForMilk} value={none ? '0' : markedNotForMilk ? '' : milk} onChange={e => { setMilk(e.target.value.replace(/\D/g, '').slice(0, 3)); setUnusualOk(false) }} />
             </label>
             <label className="wd-field">
               <span>{t('withdrawal.meatDays')}</span>
@@ -139,8 +152,14 @@ export const PrescriptionLineForm: React.FC<Props> = ({ foodProducing, recent, s
             </label>
           </div>
           <label className="wd-none">
-            <input type="checkbox" checked={none} onChange={e => setNone(e.target.checked)} /> {t('withdrawal.none')}
+            <input type="checkbox" checked={none} onChange={e => { setNone(e.target.checked); if (e.target.checked) setNotForMilk(false) }} /> {t('withdrawal.none')}
           </label>
+          {givesMilkOrEggs && (
+            <label className="wd-none" data-testid="rx-not-for-milk">
+              <input type="checkbox" checked={notForMilk} onChange={e => { setNotForMilk(e.target.checked); if (e.target.checked) setNone(false) }} /> {t('withdrawal.selfNotForMilk')}
+            </label>
+          )}
+          {markedNotForMilk && <p className="wd-hint" role="status">{t('withdrawal.rxNotForMilkHint')}</p>}
         </fieldset>
       )}
       {error && <p className="wd-error" role="alert">{error}</p>}

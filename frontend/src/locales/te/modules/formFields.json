@@ -677,6 +677,8 @@
     "currentAnimals": "ఇప్పటి జంతువులు",
     "maxCapacity": "జంతువులకు స్థలం",
     "growthPerMonth": "నెలకు జంతువులలో మార్పు",
-    "wildlifeRegistrationNo": "నమోదు సంఖ్య (పరివేష్)"
+    "wildlifeRegistrationNo": "నమోదు సంఖ్య (పరివేష్)",
+    "notForMilkOrEggs": "పాలు లేదా గుడ్లు ఇచ్చే జంతువులకు కాదు",
+    "vetName": "సలహా ఇచ్చిన పశువైద్యులు"
   }
 }

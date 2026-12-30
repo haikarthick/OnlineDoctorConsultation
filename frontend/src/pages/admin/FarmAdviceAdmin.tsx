@@ -33,6 +33,12 @@ const RULES: Array<{ key: string; kind: 'number' | 'onoff'; min?: number; max?: 
     what: 'The same, in the damp months of the farm\'s state (set below). Never more than the dry-month days: a larger number is read as the dry-month days.' },
   { key: 'farm.feed.mould_check_pause_days', kind: 'number', min: 1, max: 14, title: 'Stored feed mould caution: rest after "dry, no mould"',
     what: 'After the farmer taps "I checked the oldest bags: dry, no mould", the caution rests for this many days and then asks again (in the damp months never longer than the damp-month days). A look cannot clear the poison, so the feed entry keeps its one-line reminder meanwhile.' },
+  { key: 'farm.withdrawal.open_hold_reminder_days', kind: 'number', min: 1, max: 30, title: 'Milk / egg hold with no end date: remind every (days)',
+    what: 'A medicine marked "not for milking or laying animals" holds milk and eggs back until someone clears it on the vet\'s word. The farm owner, managers and farm vet are reminded this many days after the last dose, and again every this many days, until it is cleared (not while the animal is dry or has never calved).' },
+  { key: 'farm.withdrawal.open_hold_min_milk_days', kind: 'number', min: 1, max: 60, title: 'Milk hold with no end date: earliest clear (days after the last dose)',
+    what: 'Such a label gives no safe day for milk, so nobody can clear the hold sooner than this. Default 7, the EU minimum for medicines used outside their label; no Indian figure is published. Ask a vet before lowering it.' },
+  { key: 'farm.withdrawal.open_hold_min_egg_days', kind: 'number', min: 1, max: 60, title: 'Egg hold with no end date: earliest clear (days after the last dose)',
+    what: 'The same for eggs. Default 10, the EU minimum for medicines used outside their label.' },
 ]
 const ruleId = (key: string) => key.replace(/^farm\./, '').replace(/\./g, '_')
 

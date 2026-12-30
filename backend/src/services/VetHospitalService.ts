@@ -6,6 +6,10 @@ import { DatabaseError, NotFoundError, ForbiddenError, ConflictError, Validation
 import logger from '../utils/logger';
 import HospitalDocumentService from './HospitalDocumentService';
 import AnimalService from './AnimalService';
+import { VET_CHECKED_SQL } from './VetProfileService';
+
+export const VET_NOT_A_VET_MESSAGE = 'This person does not have a vet account, so they cannot be added as a doctor. Choose a vet from the list, or invite them by e-mail so they can register as a vet. Nothing was changed.';
+export const VET_NOT_CHECKED_FOR_CLINIC_MESSAGE = "This vet's registration has not been checked by our team yet, so they cannot be added to your clinic. Ask them to add their veterinary council registration number in Settings; once our team has checked it, they appear in this list. Nothing was changed.";
 
 // ─── Interfaces ─────────────────────────────────────────────
 
@@ -112,6 +116,7 @@ export interface HospitalDoctor {
   licenseNumber?: string;
   yearsOfExperience?: number;
   vetProfileRating?: number;
+  registrationChecked?: boolean;
 }
 
 export interface HospitalService {
@@ -657,11 +662,27 @@ export class VetHospitalService {
   async addDoctor(hospitalId: string, data: {
     doctorId: string; departmentId?: string; hospitalRole?: string; title?: string;
     employmentType?: string; isPrimaryHospital?: boolean; consultationFee?: number;
-  }): Promise<HospitalDoctor> {
+  }, requestingRole?: string): Promise<HospitalDoctor> {
     // Verify doctor is a veterinarian
-    const vet = await database.query(`SELECT role FROM users WHERE id = $1 AND role = 'veterinarian'`, [data.doctorId]);
-    if (!vet.rows[0]) throw new DatabaseError('User is not a veterinarian');
+    const vet = await database.query(
+      `SELECT u.role, COALESCE(${VET_CHECKED_SQL('vp')}, false) AS checked
+         FROM users u LEFT JOIN vet_profiles vp ON vp.user_id = u.id
+        WHERE u.id = $1 AND u.role = 'veterinarian'`, [data.doctorId]);
+    if (!vet.rows[0]) throw new ValidationError(VET_NOT_A_VET_MESSAGE, undefined, 'HSP_NOT_A_VET');
+    // HP-043 (owner 2026-12-30): a clinic adds only vets whose registration our team has checked; the admin may add any.
+    // Network hospitals are change-protected and keep their own rule (owner approval needed), so this is clinics only.
+    if (requestingRole !== 'admin' && !vet.rows[0].checked) {
+      const h = await database.query(`SELECT COALESCE(is_network_branch, false) AS net FROM vet_hospitals WHERE id = $1`, [hospitalId]);
+      if (h.rows[0]?.net) return this.insertDoctor(hospitalId, data);
+      throw new ValidationError(VET_NOT_CHECKED_FOR_CLINIC_MESSAGE, undefined, 'HSP_VET_NOT_CHECKED');
+    }
+    return this.insertDoctor(hospitalId, data);
+  }
 
+  private async insertDoctor(hospitalId: string, data: {
+    doctorId: string; departmentId?: string; hospitalRole?: string; title?: string;
+    employmentType?: string; isPrimaryHospital?: boolean; consultationFee?: number;
+  }): Promise<HospitalDoctor> {
     const id = uuidv4();
     const result = await database.query(
       `INSERT INTO hospital_doctors (id, hospital_id, doctor_id, department_id, hospital_role, title,
@@ -731,7 +752,7 @@ export class VetHospitalService {
               u.email AS doctor_email,
               u.avatar_url AS profile_image,
               vp.specializations, vp.license_number, vp.years_of_experience,
-              vp.rating AS vet_profile_rating,
+              vp.rating AS vet_profile_rating, COALESCE(${VET_CHECKED_SQL('vp')}, false) AS registration_checked,
               dept.name AS department_name
        FROM hospital_doctors hd
        JOIN users u ON hd.doctor_id = u.id
@@ -986,6 +1007,7 @@ export class VetHospitalService {
       profileImage: row.profile_image, licenseNumber: row.license_number,
       yearsOfExperience: row.years_of_experience,
       vetProfileRating: row.vet_profile_rating ? parseFloat(row.vet_profile_rating) : undefined,
+      registrationChecked: row.registration_checked === undefined ? undefined : !!row.registration_checked,
     };
   }
 

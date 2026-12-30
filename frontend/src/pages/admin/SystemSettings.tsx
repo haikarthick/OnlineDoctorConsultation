@@ -67,6 +67,9 @@ const MANAGED_KEYS = new Set([
   'farm.feed.mould_days',
   'farm.feed.mould_damp_days',
   'farm.feed.mould_check_pause_days',
+  'farm.withdrawal.open_hold_reminder_days',
+  'farm.withdrawal.open_hold_min_milk_days',
+  'farm.withdrawal.open_hold_min_egg_days',
 ])
 
 // Feature switches and grooming rules have their own cards (Features, Grooming rules; backend services/AdminOptions.ts).

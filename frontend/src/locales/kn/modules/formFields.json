@@ -677,6 +677,8 @@
     "currentAnimals": "ಈಗಿನ ಪ್ರಾಣಿಗಳು",
     "maxCapacity": "ಪ್ರಾಣಿಗಳಿಗೆ ಸ್ಥಳ",
     "growthPerMonth": "ತಿಂಗಳಿಗೆ ಪ್ರಾಣಿಗಳಲ್ಲಿ ಬದಲಾವಣೆ",
-    "wildlifeRegistrationNo": "ನೋಂದಣಿ ಸಂಖ್ಯೆ (ಪರಿವೇಶ್)"
+    "wildlifeRegistrationNo": "ನೋಂದಣಿ ಸಂಖ್ಯೆ (ಪರಿವೇಶ್)",
+    "notForMilkOrEggs": "ಹಾಲು ಅಥವಾ ಮೊಟ್ಟೆ ನೀಡುವ ಪ್ರಾಣಿಗಳಿಗೆ ಅಲ್ಲ",
+    "vetName": "ಸಲಹೆ ನೀಡಿದ ಪಶುವೈದ್ಯರು"
   }
 }

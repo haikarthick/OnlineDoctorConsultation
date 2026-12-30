@@ -48,6 +48,9 @@ export function notificationTarget(n: AppNotification): string | null {
     return '/nutrition'
   }
   if (kind === 'farm_due') return '/farm-records'
+  // Milk / egg / meat withdrawal on a farm (HP-048): Daily records, where the hold is shown and cleared - never the Wallet,
+  // whose payout withdrawals share the word.
+  if (kind === 'withdrawal_started' || kind === 'withdrawal_ending' || kind === 'withdrawal_open_hold' || kind === 'device_withdrawal') return '/farm-records'
   if (kind === 'clinic_visit' && m.animalId && m.hospitalId) return `/animals?visit=${m.hospitalId}&animal=${m.animalId}`
   if (kind === 'desk_tomorrow') return '/hospital-workflow'
   if (kind === 'recheck') return '/book-consultation'

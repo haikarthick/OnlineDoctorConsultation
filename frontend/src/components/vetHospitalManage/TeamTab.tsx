@@ -77,6 +77,13 @@ const TeamTab: React.FC<Props> = ({ t, ownerId, doctors, departments, staff, inv
                   </span>
                 )}
                 {paused && <span className="badge badge-pending" role="status">{t('vetHospitalManage.team.accountPaused')}</span>}
+                {/* HP-043: say why families cannot book this vet yet and what the vet does about it */}
+                {doctor && doctor.registrationChecked === false && (
+                  <span className="vh-team-meta" role="note" data-testid="vet-not-checked">
+                    <span className="badge badge-pending">{t('vetHospitalManage.doctors.notCheckedBadge')}</span>{' '}
+                    {t('vetHospitalManage.doctors.notCheckedHelp')}
+                  </span>
+                )}
               </div>
               <div className="vh-team-actions">
                 {doctor && <button type="button" className="btn-secondary" onClick={() => onEditDoctor(doctor)}>{t('common.edit')}</button>}

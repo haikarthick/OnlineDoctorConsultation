@@ -19,6 +19,7 @@ export interface ReviewLine {
   withdrawalMilkDays?: number
   withdrawalMeatDays?: number
   withdrawalNone?: boolean
+  notForMilkOrEggs?: boolean
   stockMatch?: StockMatch
 }
 
@@ -70,7 +71,9 @@ export default function PrescriptionLineMatch({ line, pharmacyId }: { line: Revi
       <div className="pharm-line-facts">
         {kind !== 'medicine' && <span className="pharm-badge">{t(`pharmacy.catalog.kind_${kind}`)}</span>}
         {line.treatmentDays ? <span className="pharm-badge">{t('pharmacy.review.lineTreatment', { count: line.treatmentDays })}</span> : null}
-        {kind === 'medicine' && (line.withdrawalNone
+        {kind === 'medicine' && (line.notForMilkOrEggs
+          ? <span className="pharm-badge" data-testid="pharm-not-for-milk">{t('withdrawal.lineSummaryOpen', { meat: days(line.withdrawalMeatDays) })}</span>
+          : line.withdrawalNone
           ? <span className="pharm-badge">{t('pharmacy.review.lineVetNone')}</span>
           : vetGaveDays
             ? <span className="pharm-badge">{t('pharmacy.review.lineVetLabel', { milk: days(line.withdrawalMilkDays), meat: days(line.withdrawalMeatDays) })}</span>

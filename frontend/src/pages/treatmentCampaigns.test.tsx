@@ -7,7 +7,8 @@ vi.mock('react-i18next', () => ({ useTranslation: () => ({ t }) }))
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u1', role: 'farmer' } }) }))
 vi.mock('../context/SettingsContext', () => ({ useSettings: () => ({ formatDate: (d: string) => `D:${String(d).slice(0, 10)}` }) }))
 const farmSpecies: any[] = []
-vi.mock('../context/MasterDataContext', () => ({ useMasterData: () => ({ farmMaster: { species: farmSpecies } }) }))
+const farmGroupTypes: any[] = []
+vi.mock('../context/MasterDataContext', () => ({ useMasterData: () => ({ farmMaster: { species: farmSpecies, groupTypes: farmGroupTypes, classes: [] } }) }))
 
 const create = vi.fn()
 const update = vi.fn()
@@ -20,6 +21,7 @@ vi.mock('../services/api', () => ({ default: new Proxy({}, { get: (_t, k: string
 beforeEach(() => {
   vi.clearAllMocks()
   farmSpecies.splice(0, farmSpecies.length)
+  farmGroupTypes.splice(0, farmGroupTypes.length)
   api.listEnterprises.mockResolvedValue({ data: { items: [{ id: 'f1', name: 'Farm', ownerId: 'u1' }] } })
   api.listCampaigns.mockResolvedValue({ data: { items: [
     { id: 'c1', name: 'FMD round', campaignType: 'vaccination', status: 'in_progress', groupName: 'Herd A', productUsed: 'FMD vaccine', dosage: '2 ml', targetCount: 40, completedCount: 10, scheduledDate: '2026-11-20' },
@@ -104,6 +106,34 @@ describe('TreatmentCampaigns', () => {
       expect(box.textContent).not.toContain('treatmentCampaigns.modal.milk')
       expect(box.textContent).not.toContain('treatmentCampaigns.modal.eggDays')
       expect(box.textContent).toContain('treatmentCampaigns.modal.meatDays')
+    })
+
+    it('HP-041: "not for milking or laying animals" replaces the milk days with a hold until cleared and is sent to the server', async () => {
+      await openWithdrawal('treatment', 'g3')
+      const tick = (await screen.findByTestId('camp-not-for-milk')).querySelector('input') as HTMLInputElement
+      expect(screen.getByTestId('camp-not-for-milk').textContent).toContain('treatmentCampaigns.modal.notForMilk')
+      fireEvent.click(tick)
+      expect(screen.getByTestId('camp-held-open').textContent).toContain('treatmentCampaigns.modal.heldOpenHint')
+      expect(screen.getByTestId('camp-withdrawal').textContent).not.toContain('treatmentCampaigns.modal.milkOnlyDays')
+      fireEvent.click(screen.getByRole('button', { name: /mobileUi.step.next/ }))
+      fireEvent.click(screen.getByRole('button', { name: 'treatmentCampaigns.modal.createBtn' }))
+      await waitFor(() => expect(create).toHaveBeenCalled())
+      expect(create.mock.calls[0][0]).toMatchObject({ groupId: 'g3', notForMilkOrEggs: true, withdrawalMilkDays: 0 })
+    })
+
+    it('HP-041: a layer flock is asked about laying birds; a kennel is never asked', async () => {
+      await openWithdrawal('deworming', 'g1')
+      expect((await screen.findByTestId('camp-not-for-milk')).textContent).toContain('treatmentCampaigns.modal.notForEggs')
+      fireEvent.change(screen.getByLabelText('treatmentCampaigns.modal.group'), { target: { value: 'g2' } })
+      expect(screen.queryByTestId('camp-not-for-milk')).toBeNull()
+    })
+
+    it('HP-041 audit 2026-12-31: a broiler batch is never asked about laying birds (the stage decides, as on the server)', async () => {
+      farmGroupTypes.push({ speciesCode: 'chicken', farmSegment: null, value: 'broilers', managementMode: 'batch', suggestedClass: null, yieldsMilk: false, yieldsEggs: false, sortOrder: 1 })
+      api.listAnimalGroups.mockResolvedValue({ data: { items: [{ id: 'g4', name: 'Broilers', currentCount: 900, species: 'chicken', groupType: 'broilers', managementMode: 'batch' }] } })
+      await openWithdrawal('deworming', 'g4')
+      expect((await screen.findByTestId('camp-withdrawal')).textContent).not.toContain('treatmentCampaigns.modal.notForEggs')
+      expect(screen.queryByTestId('camp-not-for-milk')).toBeNull()
     })
 
     it('a vaccination or hoof trimming asks the days as optional; a weighing does not ask them', async () => {

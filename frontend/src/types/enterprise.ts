@@ -201,6 +201,8 @@ export interface TreatmentCampaign {
   treatmentDays?: number | null
   withdrawalMilkDays?: number | null
   withdrawalMeatDays?: number | null
+  /** HP-041: "not for animals giving milk or eggs for people" given anyway: milk and eggs held until cleared. */
+  notForMilkOrEggs?: boolean
   lastDoseOn?: string | null
   createdAt: string
   updatedAt: string

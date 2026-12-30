@@ -11,6 +11,7 @@ import { SubjectSummary } from '../../components/shared/SubjectSummary'
 import { GroupSummary, groupFromConsultation, type ConsultationGroup } from '../../components/shared/GroupSummary'
 import { Medication } from '../../types'
 import PrescriptionLineForm, { type RecentLine } from '../../components/prescription/PrescriptionLineForm'
+import { mayGiveMilkOrEggs } from '../../utils/withdrawal'
 import { DateQuick, localIsoDate } from '../../components/mobile/DateQuick'
 import '../../styles/modules.css'
 
@@ -199,6 +200,10 @@ const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({ consultationId,
     || [...animals, ...ownerAnimals].find(a => a.id === (selectedAnimalId || consultationAnimalId || urlAnimalId))?.species
     || null
   const foodProducing = farmMaster.species.find(sp => sp.code === subjectSpecies)?.isFoodProducing === true
+  // HP-045: "not for milking or laying animals" is offered only for a species that gives milk or eggs (master data, never a name).
+  const givesMilkOrEggs = !!subjectSpecies && mayGiveMilkOrEggs(farmMaster, consultationGroup && !summaryAnimal
+    ? { isGroup: true, species: subjectSpecies, groupType: consultationGroup.groupType, groupMode: consultationGroup.groupManagementMode }
+    : { isGroup: false, species: subjectSpecies, gender: summaryAnimal?.gender, animalClass: summaryAnimal?.animalClass })
 
   const removeMedication = (index: number) => {
     setMedications(medications.filter((_, i) => i !== index))
@@ -506,7 +511,9 @@ const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({ consultationId,
                     <p className="si-65fb0667">
                       {med.dosage} • {med.frequency} • {med.duration || t('prescriptionWriter.ui.asNeeded')}
                     </p>
-                    {(med.withdrawalMilkDays !== undefined || med.withdrawalNone) && (
+                    {med.notForMilkOrEggs ? (
+                      <p className="wd-hint">{t('withdrawal.lineSummaryOpen', { meat: med.withdrawalMeatDays ?? 0 })}</p>
+                    ) : (med.withdrawalMilkDays !== undefined || med.withdrawalNone) && (
                       <p className="wd-hint">{t('withdrawal.lineSummary', { milk: med.withdrawalMilkDays ?? 0, meat: med.withdrawalMeatDays ?? 0 })}</p>
                     )}
                     {med.instructions && (
@@ -521,7 +528,7 @@ const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({ consultationId,
                 </FormField>
 
                 {summaryAnimalId && <AntibioticHistory animalId={summaryAnimalId} />}
-                <PrescriptionLineForm foodProducing={foodProducing} recent={recentLines} weight={weight} onAdd={line => setMedications(m => [...m, line as Medication])} />
+                <PrescriptionLineForm foodProducing={foodProducing} givesMilkOrEggs={givesMilkOrEggs} recent={recentLines} weight={weight} onAdd={line => setMedications(m => [...m, line as Medication])} />
               </div>
             </div>
           </div>

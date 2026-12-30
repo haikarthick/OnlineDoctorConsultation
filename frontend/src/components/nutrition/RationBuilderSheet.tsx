@@ -12,6 +12,7 @@ import { NumberStepper, parseStepperValue } from '../mobile/NumberStepper'
 import { SaveState } from '../mobile/SaveState'
 import { formatAmount, type Food, type NutritionModel } from './nutritionShared'
 import { NearPrice } from '../places/NearPrice'
+import { isOpenHold } from '../../utils/withdrawal'
 
 interface Chosen { ingredientId: string; label: string; price: string; maxKg: string }
 
@@ -220,7 +221,7 @@ export const RationBuilderSheet: React.FC<Props> = ({ target, onClose, onSaved }
               <p key={`${c.feed}-${c.code}`} className="nutri-note is-warning">{t('nutrition.ration.caution', { feed: c.feed, note: t(c.labelKey || `nutrition.unsafe.${c.code}`, { defaultValue: c.label }) })}</p>
             ))}
             {(preview.withdrawals || []).map((w: any) => (
-              <p key={w.what} className="nutri-note is-warning">{t('nutrition.ration.withdrawal', { what: t(`nutrition.ration.withdrawalWhat.${w.what}`), date: new Date(w.until).toLocaleDateString(i18n.language) })}</p>
+              <p key={w.what} className="nutri-note is-warning">{isOpenHold(w.until) ? t('nutrition.ration.withdrawalOpen', { what: t(`nutrition.ration.withdrawalWhat.${w.what}`) }) : t('nutrition.ration.withdrawal', { what: t(`nutrition.ration.withdrawalWhat.${w.what}`), date: new Date(w.until).toLocaleDateString(i18n.language) })}</p>
             ))}
             {(preview.medicatedFeed || []).map((m: any) => (
               <p key={m.medicine} className="nutri-note is-warning">{t('nutrition.ration.medicatedFeed', { medicine: m.medicine, date: new Date(m.lastDose).toLocaleDateString(i18n.language), count: m.daysLeft })}</p>
