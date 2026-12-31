@@ -530,7 +530,7 @@ test.describe('Auto-Discovered - /settings/close-account', () => {
   test('should load /settings/close-account without crash', async ({ browser }) => {
     const context = await browser.newContext()
     const page = await context.newPage()
-    await loginAs(page, 'farmer')
+    await loginAs(page, 'farmer1')
     await page.goto('/settings/close-account')
     await page.waitForLoadState('domcontentloaded')
     await expect(page).not.toHaveURL(/\/login/)

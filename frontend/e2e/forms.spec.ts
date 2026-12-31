@@ -154,15 +154,16 @@ test.describe('Form Validation - Animal Form', () => {
     await page.getByRole('button', { name: /register animal/i }).click()
     const next = page.locator('.step-form-next')
     await expect(next).toBeVisible()
-    // Without an animal and a name the form cannot go on, and it says why
-    await expect(next).toBeDisabled()
+    // The button is never dead (FRM-001/020): without an animal and a name, pressing it stays on the step and says why
     await page.locator('.step-form .choice-chip', { hasText: /dog/i }).first().click()
-    await expect(next).toBeDisabled()
     await expect(page.locator('.step-form-blocked')).toContainText(/name/i)
+    await next.click()
+    await expect(page.locator('.step-form-blocked.is-attempted')).toBeVisible()
+    await expect(page.locator('#animal-name')).toBeVisible()
     // Still on the animals page, nothing was saved
     await expect(page).toHaveURL(/\/animals/)
     await page.fill('#animal-name', 'Validation Pup')
-    await expect(next).toBeEnabled()
+    await expect(page.locator('.step-form-blocked')).toHaveCount(0)
   })
 })
 

@@ -187,6 +187,9 @@ async function audit(page: Page, phone: boolean, wantEnglish: boolean): Promise<
       const cs = getComputedStyle(el); const h = el as HTMLElement
       if (!(cs.overflowX === 'hidden' || cs.overflowX === 'clip' || cs.overflow === 'hidden' || cs.textOverflow === 'ellipsis')) return
       if (!vis(el) || !(h.innerText || '').trim()) return
+      // A screen-reader-only label (forms.css .ff-sr, the usual 1x1 clipped box) is hidden on purpose:
+      // nobody sees it cut off, a screen reader reads all of it.
+      if (h.clientWidth <= 1 && h.clientHeight <= 1) return
       if (h.scrollWidth > h.clientWidth + 1 && h.clientWidth > 0) out.clipped.push(`${sel(el)} (text is ${h.scrollWidth}px in a ${h.clientWidth}px box)`)
     })
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
