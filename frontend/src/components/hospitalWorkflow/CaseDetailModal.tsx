@@ -4,6 +4,7 @@ import { STAGES, STAGE_ICONS } from './hospitalWorkflowShared'
 import { RowActions } from '../mobile/RowActions'
 import RxSummaryList from '../prescription/RxSummaryList'
 import WithdrawalBanner from '../treatments/WithdrawalBanner'
+import { ProtectedWildlifeNote } from '../shared/ProtectedWildlifeNote'
 
 interface CaseDetailModalProps {
   selectedCase: any
@@ -75,6 +76,8 @@ export default function CaseDetailModal({ selectedCase, setSelectedCase, caseMed
             <div className="si-933bc6a9">
               {/* WDR-055: milk / eggs or meat held back right now - the same banner the farm and the vet see */}
               {caseMedicalSummary.animal?.id && <WithdrawalBanner animalId={caseMedicalSummary.animal.id} />}
+              {/* HP-042: protected wildlife - tell the range office, hand over after treatment */}
+              {caseMedicalSummary.animal && <ProtectedWildlifeNote species={caseMedicalSummary.animal.species} breed={caseMedicalSummary.animal.breed} />}
               {/* Allergies */}
               {caseMedicalSummary.allergies?.length > 0 && (
                 <div className="si-170de209">

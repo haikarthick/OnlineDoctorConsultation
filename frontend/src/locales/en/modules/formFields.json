@@ -679,6 +679,9 @@
     "growthPerMonth": "Change in animals per month",
     "wildlifeRegistrationNo": "Registration number (PARIVESH)",
     "notForMilkOrEggs": "Not for animals giving milk or eggs",
-    "vetName": "Vet who advised"
+    "vetName": "Vet who advised",
+    "body": "Text",
+    "id": "Item",
+    "locale": "Language"
   }
 }

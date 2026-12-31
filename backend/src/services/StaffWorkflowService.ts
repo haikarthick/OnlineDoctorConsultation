@@ -105,7 +105,7 @@ class StaffWorkflowService {
       database.query(`
         SELECT p.id, p.instructions, p.medications, p.created_at, p.valid_until, p.is_active, p.diagnosis, p.network_id,
           COALESCE(p.course_start_on, ((p.created_at AT TIME ZONE 'UTC') AT TIME ZONE app_timezone())::date)::text AS course_start,
-          p.last_dose_on::text AS last_dose_on,
+          p.last_dose_on::text AS last_dose_on, p.milk_hold_cleared_on::text AS milk_hold_cleared_on,
           u.first_name AS vet_first_name, u.last_name AS vet_last_name
         FROM prescriptions p
         LEFT JOIN users u ON u.id = p.veterinarian_id
@@ -128,7 +128,9 @@ class StaffWorkflowService {
       recentPrescriptions: prescriptions.rows.map((p: any) => {
         const meds = typeof p.medications === 'string' ? (() => { try { return JSON.parse(p.medications); } catch { return []; } })() : p.medications;
         const lines = Array.isArray(meds) ? meds : [];
-        return { ...p, medications: lines, withdrawalLines: lines.map((l: any) => lineWithdrawal(l, String(p.course_start).slice(0, 10), p.last_dose_on ? String(p.last_dose_on).slice(0, 10) : null)) };
+        return { ...p, medications: lines, withdrawalLines: lines.map((l: any) => lineWithdrawal(l, String(p.course_start).slice(0, 10), p.last_dose_on ? String(p.last_dose_on).slice(0, 10) : null,
+          // HP-051: an open milk / egg hold reads as cleared on its day once the farm or vet cleared it, as on every other screen
+          p.milk_hold_cleared_on ? String(p.milk_hold_cleared_on).slice(0, 10) : null)) };
       }),
       recentVaccinations: vaccinations.rows,
       allergies: allergies.rows,

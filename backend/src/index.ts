@@ -8,7 +8,7 @@ import database from './utils/database';
 import cacheManager from './utils/cacheManager';
 import { initSocketIO } from './utils/socketIO';
 import { startScheduler } from './utils/scheduler';
-import WildlifeRule from './services/WildlifeRule';
+import WildlifeRule, { loadAdminOtherNames } from './services/WildlifeRule';
 import { fixDemoPasswords } from './utils/fixDemoPasswords';
 import VaccineScheduleService from './services/VaccineScheduleService';
 import { loadBusinessTimeZone } from './utils/businessDate';
@@ -130,13 +130,17 @@ const startServer = async () => {
 
     startScheduler();
 
-    // HP-038: owners who already had a protected wild animal recorded are told once.
-    WildlifeRule.noticeExistingKeepers().catch((err: any) =>
-      logger.warn('[Wildlife] keeper notice failed', { error: err.message })
-    );
-    WildlifeRule.closeListingsUnderOtherNames().catch((err: any) =>
-      logger.warn('[Wildlife] closing listings under other names failed', { error: err.message })
-    );
+    // The admin's changes to the other names of protected wildlife (migration 171) first, then HP-038: owners who already
+    // had a protected wild animal recorded are told once, and listings under another name of one are closed.
+    loadAdminOtherNames().catch((err: any) => logger.warn('[Wildlife] admin names not loaded, built-in list in use', { error: err.message }))
+      .finally(() => {
+        WildlifeRule.noticeExistingKeepers().catch((err: any) =>
+          logger.warn('[Wildlife] keeper notice failed', { error: err.message })
+        );
+        WildlifeRule.closeListingsUnderOtherNames().catch((err: any) =>
+          logger.warn('[Wildlife] closing listings under other names failed', { error: err.message })
+        );
+      });
 
     VaccineScheduleService.runDailyReminderJob().catch((err: any) =>
       logger.warn('[VaccineSchedule] Initial reminder job failed', { error: err.message })

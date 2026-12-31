@@ -1,4 +1,5 @@
 import type { TFunction } from 'i18next'
+import { ProtectedWildlifeNote } from '../shared/ProtectedWildlifeNote'
 
 interface QueueListProps {
   queue: any[]
@@ -46,6 +47,8 @@ export default function QueueList({ queue, queueStatusFilter, t, speciesLabel, f
           </div>
           <div className="si-42eae7d1">
             <div className="si-b2cfcbec">{q.animal_name || t('hospitalWorkflow.unknownPatient')} <span className="si-db3602ae">({speciesLabel(q.animal_species, t)}{q.animal_breed ? ` - ${q.animal_breed}` : ''})</span></div>
+            {/* HP-042: the queue row has its own Discharge button - a rescued wild animal goes to the forest department */}
+            <ProtectedWildlifeNote species={q.animal_species} breed={q.animal_breed} />
             <div className="si-4801fc30">{t('hospitalWorkflow.owner')}: {q.owner_unknown ? t('hospitalWorkflow.ownerUnknown') : `${q.owner_first_name || ''} ${q.owner_last_name || ''}`}
               {q.owner_unknown && onOwnerDetails && <>{' '}<button type="button" className="cd-action" onClick={() => onOwnerDetails(q)}>{t('hospitalWorkflow.addOwner')}</button></>}
               {!q.owner_unknown && q.owner_desk_family && onFamilyNumbers && <>{' '}<button type="button" className="cd-action" onClick={() => onFamilyNumbers(q)}>{t('familyNumbers.desk.open')}</button></>}

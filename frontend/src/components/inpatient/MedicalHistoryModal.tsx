@@ -4,6 +4,7 @@ import { parseJsonbArray } from './inpatientShared'
 import { appLocale } from '../../utils/appLocale'
 import RxSummaryList from '../prescription/RxSummaryList'
 import WithdrawalBanner from '../treatments/WithdrawalBanner'
+import { ProtectedWildlifeNote } from '../shared/ProtectedWildlifeNote'
 
 // ─── Animal's medical summary: allergies, recent records, prescriptions, vaccinations ───
 export const MedicalHistoryModal: React.FC<{
@@ -40,6 +41,8 @@ export const MedicalHistoryModal: React.FC<{
 
             {/* WDR-055: milk / eggs or meat held back right now - the same banner the farm and the vet see */}
             {medicalHistory.animal?.id && <WithdrawalBanner animalId={medicalHistory.animal.id} />}
+            {/* HP-042: protected wildlife - tell the range office, hand over after treatment */}
+            {medicalHistory.animal && <ProtectedWildlifeNote species={medicalHistory.animal.species} breed={medicalHistory.animal.breed} />}
 
             {/* Allergies */}
             {medicalHistory.allergies?.length > 0 && (

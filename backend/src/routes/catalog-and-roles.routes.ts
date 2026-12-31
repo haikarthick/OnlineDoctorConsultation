@@ -35,7 +35,9 @@ import {
   createMasterMarketplaceCategorySchema, updateMasterMarketplaceCategorySchema,
   createMasterMarketplaceConditionSchema, updateMasterMarketplaceConditionSchema,
   createMasterDistrictSchema, updateMasterPlaceSchema, createMedicineRuleSchema, updateMedicineRuleSchema, createAntimicrobialSchema, updateAntimicrobialSchema, createReportableDiseaseSchema, updateReportableDiseaseSchema,
+  wildlifeNoteSchema, wildlifeOtherNameSchema, wildlifeHoldSchema,
 } from '../middleware/validation';
+import WildlifeAdminService from '../services/WildlifeAdminService';
 import PlacesService from '../services/farm/PlacesService';
 import { businessToday } from '../utils/businessDate';
 import { requireClinicDoctor, requireStandaloneDesk, requireStandaloneOnly } from '../middleware/clinicDesk';
@@ -189,7 +191,8 @@ router.get('/master-data/species', asyncHandler(async (_req: Request, res: Respo
 }));
 // HP-038: the names that mean protected wildlife, so a record screen can say what to do with a rescued one.
 router.get('/master-data/wildlife', asyncHandler(async (_req: Request, res: Response) => {
-  res.json({ success: true, data: { names: await WildlifeRule.names() } });
+  // note: the admin's wording per language (Admin > Master Data > Protected wildlife); a missing language uses the screen's own
+  res.json({ success: true, data: { names: await WildlifeRule.names(), note: await WildlifeAdminService.publicNote() } });
 }));
 router.get('/master-data/breeds', asyncHandler(async (req: Request, res: Response) => {
   res.json({ success: true, data: await MasterDataService.listBreeds(req.query.speciesId as string | undefined, true) });
@@ -246,6 +249,23 @@ router.put('/admin/master-data/antimicrobials/:id', authMiddleware, roleMiddlewa
 }));
 
 // ─── Admin: diseases that must be reported (VPR-134) ───
+// Admin > Master Data > Protected wildlife (owner 2026-12-31): the record note's wording, which species and breeds the law
+// protects, and the other names people type for one. No animal id: master data only.
+router.get('/admin/master-data/wildlife', authMiddleware, roleMiddleware(['admin']), asyncHandler(async (_req: Request, res: Response) => {
+  res.json({ success: true, data: await WildlifeAdminService.adminView() });
+}));
+router.put('/admin/master-data/wildlife/note', authMiddleware, roleMiddleware(['admin']), validateBody(wildlifeNoteSchema), asyncHandler(async (req: AuthRequest, res: Response) => {
+  await WildlifeAdminService.saveNote(req.body.locale, req.body.title, req.body.body, req.userId!);
+  res.json({ success: true });
+}));
+router.put('/admin/master-data/wildlife/names', authMiddleware, roleMiddleware(['admin']), validateBody(wildlifeOtherNameSchema), asyncHandler(async (req: AuthRequest, res: Response) => {
+  await WildlifeAdminService.setOtherName(req.body.name, req.body.reason, req.body.active, req.userId!);
+  res.json({ success: true });
+}));
+router.put('/admin/master-data/wildlife/hold', authMiddleware, roleMiddleware(['admin']), validateBody(wildlifeHoldSchema), asyncHandler(async (req: AuthRequest, res: Response) => {
+  const data = await WildlifeAdminService.setHold(req.body.kind, req.body.id, req.body.reason || null, req.body.note || null, req.userId!);
+  res.json({ success: true, data });
+}));
 router.get('/admin/master-data/reportable-diseases', authMiddleware, roleMiddleware(['admin']), asyncHandler(async (_req: Request, res: Response) => {
   res.json({ success: true, data: await ReportableDiseaseService.list(false) });
 }));

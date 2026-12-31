@@ -14239,6 +14239,405 @@ async function http(method, url, body, token, extra) {
       log(`\n   PHASE 6seo journeys:\n     ${summary.join('\n     ')}`);
     }
 
+    // ── PHASE 6wl: the admin changes protected wildlife without a code change (HP-053); network views read a cleared open hold (HP-051) ──
+    // Owner 2026-12-31: "i want this to be in admin features to change later". Admin > Master Data > Protected wildlife: the note's
+    // words per language (an empty language keeps the built-in sentence), the other names people type (add one with its law, switch a
+    // built-in one off) and which species / breeds the law protects (protect with the law; lift with a written reason, left off).
+    // Every non-admin is refused in words; every owner is refused the protected animal at once; the public answer every record screen
+    // reads (GET /master-data/wildlife) carries the admin's words and names. Runs after PHASE 6seo because every admin change sends the
+    // one-time keeper notice that 6seo observes at a server start. HP-051: a network hospital's case / inpatient summary reads a
+    // prescription's open milk hold as cleared on its day once the farm cleared it, the same day every other view shows.
+    // Everything changed here is put back: the note row, the two names, the test species.
+    if (serverHealthy && port) {
+      step('PHASE 6wl Protected wildlife from the admin (HP-053) and the network summary reading a cleared hold (HP-051)');
+      const apiBase = `http://127.0.0.1:${port}/api/v1`;
+      const problems = [];
+      const summary = [];
+      const notes = [];
+      let current = 'setup';
+      const journey = (name) => { current = name; summary.push(name); };
+      const check = (c, m) => { if (!c) problems.push(`[${current}] ${m}`); return !!c; };
+      const msgOf = (r) => r.json?.message || r.json?.error?.message || (typeof r.json?.error === 'string' ? r.json.error : '') || '';
+      const codeOf = (r) => r.json?.error?.code || r.json?.code || '';
+      const plain = (r) => { const m = msgOf(r); return m.length >= 25 && !/status code|\b[45]\d\d\b|stack|error:|undefined/i.test(m) && !/\b[A-Z]{2,}(_[A-Z]+)+\b/.test(m); };
+      const brief = (r) => `HTTP ${r.status} ${codeOf(r) || '-'}: ${msgOf(r).slice(0, 160)}`;
+      // The platform's one form refusal (TEC-02, utils/formRefusal.ts): FORM_CHECK / FORM_MISSING naming the field to fix, words with no code.
+      const formRefused = (r, field) => r.status === 400 && ['FORM_CHECK', 'FORM_MISSING'].includes(codeOf(r)) && String(r.json?.error?.params?.fields || '').split('|').includes(field)
+        && msgOf(r).length >= 12 && !/\b[A-Z]{2,}(_[A-Z]+)+\b|status code|undefined/.test(msgOf(r));
+      const S = SCHEMA;
+      const sql = (s) => psql('verifydb', `SET search_path TO ${S}, public; ${s}`);
+      const q = (s) => psqlJson('verifydb', s);
+      const count = (s) => Number(q(s)[0]?.n);
+      const stamp = Date.now();
+      let seq = (Math.floor(stamp / 1000) % 100000000) + 97700;
+      const today = bizDay(0);
+      const day = (n) => { const d = new Date(`${today}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+      const signUp = async (role, { dbRole, first = 'Wl' } = {}) => {
+        const email = `verify.wl.${role}.${stamp}.${seq}@example.com`;
+        const body = { firstName: first, lastName: 'Verify', email, phone: `6${String(seq++).padStart(9, '0')}`, password: 'Password1', confirmPassword: 'Password1', role, acceptTerms: true };
+        if (role === 'veterinarian') body.licenseNumber = `VERIFY-WL-${seq}`;
+        const reg = await http('POST', `${apiBase}/auth/register`, body);
+        if (role === 'veterinarian') sql(`UPDATE users SET account_status = 'active', is_active = true WHERE email = '${email}'; UPDATE vet_profiles SET is_verified = true WHERE user_id IN (SELECT id FROM users WHERE email = '${email}');`);
+        if (dbRole) sql(`UPDATE users SET role = '${dbRole}', account_status = 'active', is_active = true WHERE email = '${email}';
+                         DELETE FROM user_roles WHERE user_id = (SELECT id FROM users WHERE email = '${email}');
+                         INSERT INTO user_roles (user_id, role, is_primary) SELECT id, '${dbRole}', true FROM users WHERE email = '${email}';`);
+        const login = await http('POST', `${apiBase}/auth/login`, { email, password: 'Password1' });
+        if (!login.json?.data?.token) throw new Error(`sign-up of a ${dbRole || role} made no account: register ${reg.status} ${JSON.stringify(reg.json || {}).slice(0, 200)}`);
+        return { email, token: login.json.data.token, id: login.json.data.user?.id };
+      };
+      const pub = async (tok) => { const r = await http('GET', `${apiBase}/master-data/wildlife`, null, tok); return { r, names: r.json?.data?.names || [], note: r.json?.data?.note || {} }; };
+      const addAnimal = (tok, name, species, breed) => http('POST', `${apiBase}/animals`, { name, species, ...(breed ? { breed } : {}), gender: 'male' }, tok);
+      const animalsNamed = (n) => count(`SELECT COUNT(*)::int AS n FROM ${S}.animals WHERE name = '${n.replace(/'/g, "''")}'`);
+      let restoreNames = false;
+      let testSpecies = null;
+      const madeAnimals = [];
+      let auditProc = null;
+      let peacockRestore = null;
+      // Peacock back exactly as migration 167 left it: its own law, every name the lift switched off on again, the name rows as they were.
+      const restorePeacock = async () => {
+        if (!peacockRestore || peacockRestore.done) return;
+        peacockRestore.done = true;
+        const tok = (await http('POST', `${apiBase}/auth/login`, { email: 'admin@vetcare.com', password: 'Admin@123' })).json?.data?.token;
+        const { pea, namesOff, namesRowsBefore } = peacockRestore;
+        const re = await http('PUT', `${apiBase}/admin/master-data/wildlife/hold`, { kind: 'species', id: pea.id, reason: pea.legal_hold }, tok);
+        if (re.status !== 200) problems.push(`[restore] re-protecting Peacock with its own law: ${brief(re)}`);
+        for (const n of namesOff) {
+          const on = await http('PUT', `${apiBase}/admin/master-data/wildlife/names`, { name: n, active: true }, tok);
+          if (on.status !== 200) problems.push(`[restore] switching "${n}" back on: ${brief(on)}`);
+        }
+        const extra = namesOff.filter(n => !namesRowsBefore.includes(n));
+        if (extra.length) sql(`DELETE FROM wildlife_other_names WHERE name IN (${extra.map(n => `'${n.replace(/'/g, "''")}'`).join(', ')});`);
+      };
+      try {
+        const adminTok = (await http('POST', `${apiBase}/auth/login`, { email: 'admin@vetcare.com', password: 'Admin@123' })).json?.data?.token;
+        const farmer = await signUp('farmer');
+        const owner = await signUp('pet_owner');
+        const vet = await signUp('veterinarian');
+        const staff = await signUp('pet_owner', { dbRole: 'hospital_staff', first: 'Wlstaff' });
+        if (!adminTok) throw new Error('the seeded admin could not sign in');
+
+        // ═══ HP-053 1. only the admin reaches the wildlife admin doors ═══
+        journey('HP-053 a farmer, a pet owner, a vet and hospital staff are refused in words at GET and every PUT of /admin/master-data/wildlife; nothing changes');
+        {
+          const noteRows = () => count(`SELECT COUNT(*)::int AS n FROM ${S}.wildlife_note_text`);
+          const nameRows = () => count(`SELECT COUNT(*)::int AS n FROM ${S}.wildlife_other_names`);
+          const before = [noteRows(), nameRows()];
+          const anySp = q(`SELECT id FROM ${S}.master_species WHERE legal_hold IS NULL AND code = 'Dog'`)[0]?.id;
+          const doors = [
+            ['GET', '/admin/master-data/wildlife', null],
+            ['PUT', '/admin/master-data/wildlife/note', { locale: 'en', title: 'Taken over', body: 'A non-admin wrote this' }],
+            ['PUT', '/admin/master-data/wildlife/names', { name: 'Verify Intruder Bird', reason: 'Schedule I intruder law text', active: true }],
+            ['PUT', '/admin/master-data/wildlife/hold', { kind: 'species', id: anySp, reason: 'Schedule I intruder law text' }],
+          ];
+          for (const [who, tok] of [['farmer', farmer.token], ['pet owner', owner.token], ['vet', vet.token], ['hospital staff', staff.token]]) {
+            for (const [m, p, body] of doors) {
+              const r = await http(m, `${apiBase}${p}`, body, tok);
+              check(r.status === 403 && plain(r) && !JSON.stringify(r.json?.data || '').includes('otherNames'), `a ${who} at ${m} ${p}: ${brief(r)} (expected a refusal in plain words)`);
+            }
+          }
+          check(noteRows() === before[0] && nameRows() === before[1], `a refused non-admin still wrote: note rows ${before[0]} -> ${noteRows()}, name rows ${before[1]} -> ${nameRows()}`);
+          check(q(`SELECT legal_hold FROM ${S}.master_species WHERE id = '${anySp}'`)[0]?.legal_hold === null, 'a refused non-admin protected the Dog species');
+          const none = await http('GET', `${apiBase}/admin/master-data/wildlife`, null, null);
+          check(none.status === 401 && !JSON.stringify(none.json || {}).includes('otherNames'), `no sign-in at the admin wildlife door: HTTP ${none.status}`);
+          const adm = await http('GET', `${apiBase}/admin/master-data/wildlife`, null, adminTok);
+          const d = adm.json?.data || {};
+          check(adm.status === 200 && Array.isArray(d.note) && d.note.length === 6 && Array.isArray(d.otherNames) && d.otherNames.some(n => n.name === 'mor' && n.builtIn === true && n.active === true)
+            && (d.species || []).some(s => s.code === 'Peacock' && s.legalHold), `the admin's wildlife view: HTTP ${adm.status}, note ${JSON.stringify(d.note || null).slice(0, 80)}, mor ${JSON.stringify((d.otherNames || []).find(n => n.name === 'mor') || null)}`);
+        }
+
+        // ═══ HP-053 2. the note's words per language ═══
+        journey('HP-053 the admin writes the Tamil note: the public answer every record screen reads carries it for a visitor, a vet and hospital staff; English keeps the built-in sentence');
+        const taTitle = `Verify wildlife note title ${stamp}`;
+        const taBody = `Verify: call the range office before discharge ${stamp}`;
+        {
+          const bad = await http('PUT', `${apiBase}/admin/master-data/wildlife/note`, { locale: 'fr', title: 'x', body: 'y' }, adminTok);
+          check(formRefused(bad, 'locale') && count(`SELECT COUNT(*)::int AS n FROM ${S}.wildlife_note_text WHERE locale = 'fr'`) === 0, `a note in a language the app does not have: ${brief(bad)} (expected a form refusal in words)`);
+          const r = await http('PUT', `${apiBase}/admin/master-data/wildlife/note`, { locale: 'ta', title: taTitle, body: taBody }, adminTok);
+          check(r.status === 200, `the admin saving the Tamil note: ${brief(r)}`);
+          for (const [who, tok] of [['visitor', null], ['vet', vet.token], ['hospital staff', staff.token], ['pet owner', owner.token]]) {
+            const p = await pub(tok);
+            check(p.r.status === 200 && p.note.ta?.title === taTitle && p.note.ta?.body === taBody, `the ${who} reading /master-data/wildlife: HTTP ${p.r.status}, note.ta ${JSON.stringify(p.note.ta || null)}`);
+            check(!('en' in p.note), `the ${who}'s note has an English entry nobody wrote: ${JSON.stringify(p.note.en)}`);
+          }
+          const adm = await http('GET', `${apiBase}/admin/master-data/wildlife`, null, adminTok);
+          const ta = (adm.json?.data?.note || []).find(n => n.locale === 'ta');
+          check(ta?.title === taTitle && ta?.body === taBody && !!ta?.updatedAt, `the admin screen does not show the same Tamil words back: ${JSON.stringify(ta || null)}`);
+        }
+        journey('HP-053 saving the Tamil note empty puts the built-in sentence back: note.ta is gone for everyone');
+        {
+          const r = await http('PUT', `${apiBase}/admin/master-data/wildlife/note`, { locale: 'ta', title: '', body: '' }, adminTok);
+          check(r.status === 200, `the admin emptying the Tamil note: ${brief(r)}`);
+          for (const [who, tok] of [['visitor', null], ['hospital staff', staff.token]]) {
+            const p = await pub(tok);
+            check(p.r.status === 200 && !('ta' in p.note), `after emptying, the ${who} still reads note.ta ${JSON.stringify(p.note.ta)}`);
+          }
+          check(count(`SELECT COUNT(*)::int AS n FROM ${S}.wildlife_note_text WHERE locale = 'ta'`) === 0, 'the emptied Tamil note row is still stored');
+        }
+
+        // ═══ HP-053 3. other names ═══
+        journey('HP-053 adding a name without its law (ADM_WILDLIFE_REASON_NEEDED) or a shared word "Mixed" (ADM_WILDLIFE_NAME_TOO_COMMON) is refused in words; nothing saved');
+        restoreNames = true;
+        {
+          const r1 = await http('PUT', `${apiBase}/admin/master-data/wildlife/names`, { name: 'Indian Pitta', active: true }, adminTok);
+          check(r1.status === 400 && codeOf(r1) === 'ADM_WILDLIFE_REASON_NEEDED' && plain(r1) && /Nothing was saved/i.test(msgOf(r1)), `a new name with no law: ${brief(r1)}`);
+          const r1b = await http('PUT', `${apiBase}/admin/master-data/wildlife/names`, { name: 'Indian Pitta', reason: '   ', active: true }, adminTok);
+          check(r1b.status === 400 && codeOf(r1b) === 'ADM_WILDLIFE_REASON_NEEDED', `a new name with only spaces as its law: ${brief(r1b)}`);
+          const r2 = await http('PUT', `${apiBase}/admin/master-data/wildlife/names`, { name: 'Mixed', reason: 'Schedule I test law text', active: true }, adminTok);
+          check(r2.status === 400 && codeOf(r2) === 'ADM_WILDLIFE_NAME_TOO_COMMON' && plain(r2), `the shared word "Mixed": ${brief(r2)}`);
+          check(count(`SELECT COUNT(*)::int AS n FROM ${S}.wildlife_other_names WHERE name IN ('indian pitta', 'mixed')`) === 0, 'a refused name was still stored');
+          check(!(await pub(null)).names.includes('indian pitta'), 'a refused name is in the public list');
+        }
+        journey('HP-053 the admin adds "Indian Pitta" with its law: a farmer and a pet owner adding Bird / "Indian pitta" are refused in words at once; the public list and admin view name it');
+        {
+          const r = await http('PUT', `${apiBase}/admin/master-data/wildlife/names`, { name: 'Indian Pitta', reason: 'Schedule I test law text', active: true }, adminTok);
+          check(r.status === 200, `the admin adding Indian Pitta: ${brief(r)}`);
+          const row = q(`SELECT name, reason, is_active FROM ${S}.wildlife_other_names WHERE name = 'indian pitta'`)[0];
+          check(row && row.reason === 'Schedule I test law text' && row.is_active === true, `the stored name: ${JSON.stringify(row || null)} (expected the lower-case key with its law)`);
+          for (const [who, tok, breed] of [['farmer', farmer.token, 'Indian pitta'], ['pet owner', owner.token, 'indian-pitta']]) {
+            const name = `WL pitta ${who} ${stamp}`;
+            const a = await addAnimal(tok, name, 'Bird', breed);
+            check(a.status === 400 && codeOf(a) === 'AN_PROTECTED_WILDLIFE' && plain(a), `a ${who} adding Bird / "${breed}" after the admin protected it: ${brief(a)}`);
+            check(animalsNamed(name) === 0, `the refused ${who}'s pitta was still saved`);
+          }
+          const p = await pub(vet.token);
+          check(p.names.includes('indian pitta'), `the public list the record note reads does not include "indian pitta" (${p.names.length} names)`);
+          const adm = await http('GET', `${apiBase}/admin/master-data/wildlife`, null, adminTok);
+          const n = (adm.json?.data?.otherNames || []).find(x => x.name === 'indian pitta');
+          check(n && n.builtIn === false && n.active === true && n.reason === 'Schedule I test law text', `the admin view of the new name: ${JSON.stringify(n || null)}`);
+          const title = `WL pitta for sale ${stamp}`;
+          const l = await http('POST', `${apiBase}/marketplace/listings`, { title, description: 'runtime verification of the admin wildlife names', category: 'animal', listingType: 'fixed_price', price: 900, quantity: 1, unit: 'head', species: 'Bird', breed: 'Indian Pitta', contactPhone: '9876543210', state: 'Kerala', district: 'Thrissur', pincode: '680001', welfareAttestation: true, termsAccepted: true }, farmer.token);
+          check(l.status === 400 && plain(l) && count(`SELECT COUNT(*)::int AS n FROM ${S}.marketplace_listings WHERE title = '${title}'`) === 0, `offering an Indian pitta in Buy & Sell: ${brief(l)}`);
+          if (l.status === 400 && codeOf(l) !== 'AN_PROTECTED_WILDLIFE') notes.push(`the Indian pitta listing was refused by ${codeOf(l) || '-'}, not the wildlife rule`);
+        }
+        journey('HP-053 the admin switches the built-in "mor" off: it leaves the public list and Bird / "mor" may be added; switched on again it is refused again');
+        {
+          const off = await http('PUT', `${apiBase}/admin/master-data/wildlife/names`, { name: 'mor', active: false }, adminTok);
+          check(off.status === 200, `the admin switching "mor" off: ${brief(off)}`);
+          check(!(await pub(null)).names.includes('mor'), 'after switching it off "mor" is still in the public list');
+          const name = `WL mor off ${stamp}`;
+          const a = await addAnimal(farmer.token, name, 'Bird', 'mor');
+          if (check(a.status === 201 && a.json?.data?.id, `a farmer adding Bird / "mor" after the admin switched the name off: ${brief(a)}`)) madeAnimals.push(a.json.data.id);
+          // the old record goes before "mor" is switched on again, so no keeper notice is sent for a test animal
+          if (madeAnimals.length) sql(`DELETE FROM animals WHERE id IN (${madeAnimals.map(i => `'${i}'`).join(', ')});`);
+          madeAnimals.length = 0;
+          const on = await http('PUT', `${apiBase}/admin/master-data/wildlife/names`, { name: 'mor', active: true }, adminTok);
+          check(on.status === 200, `the admin switching the built-in "mor" back on with no law typed (its built-in law stands): ${brief(on)}`);
+          check((await pub(null)).names.includes('mor'), 'after switching it back on "mor" is not in the public list');
+          const name2 = `WL mor on ${stamp}`;
+          const b = await addAnimal(owner.token, name2, 'Bird', 'mor');
+          check(b.status === 400 && codeOf(b) === 'AN_PROTECTED_WILDLIFE' && animalsNamed(name2) === 0, `a pet owner adding Bird / "mor" after it was switched on again: ${brief(b)}`);
+        }
+
+        // ═══ HP-053 4. protecting and lifting a species / breed ═══
+        journey('HP-053 the admin protects an ordinary species with its law: switched off, off sale, its breed protected, open listing closed; a farmer and a pet owner are refused; the restore toggle is refused');
+        const spCode = `VrWild${String(stamp % 10000000).replace(/\d/g, d => 'abcdefghij'[Number(d)])}`;
+        let brId = null;
+        {
+          const sp = await http('POST', `${apiBase}/admin/master-data/species`, { code: spCode, label: `Verify wild ${spCode}`, isFoodProducing: false, isMarketplaceEligible: true }, adminTok);
+          testSpecies = sp.json?.data?.id || q(`SELECT id FROM ${S}.master_species WHERE code = '${spCode}'`)[0]?.id || null;
+          if (!testSpecies) throw new Error(`the admin could not add the test species (${brief(sp)})`);
+          const br = await http('POST', `${apiBase}/admin/master-data/breeds`, { speciesId: testSpecies, name: `Verify wild line ${spCode}` }, adminTok);
+          brId = br.json?.data?.id || q(`SELECT id FROM ${S}.master_breeds WHERE species_id = '${testSpecies}'`)[0]?.id || null;
+          check(!!brId, `the admin could not add a breed to the test species (${brief(br)})`);
+          sql(`UPDATE master_species SET is_marketplace_eligible = true WHERE id = '${testSpecies}';`);
+          const before = await addAnimal(farmer.token, `WL before hold ${stamp}`, spCode);
+          if (check(before.status === 201 && before.json?.data?.id, `a farmer adding the ordinary test species before any protection: ${brief(before)}`)) madeAnimals.push(before.json.data.id);
+          const L = require('crypto').randomUUID();
+          sql(`INSERT INTO marketplace_listings (id, seller_id, title, category, listing_type, price, status, species) VALUES ('${L}', '${farmer.id}', 'WL open listing ${stamp}', 'animal', 'fixed_price', 1000, 'active', '${spCode}');`);
+          const tooShortLaw = await http('PUT', `${apiBase}/admin/master-data/wildlife/hold`, { kind: 'species', id: testSpecies, reason: 'Law' }, adminTok);
+          check(formRefused(tooShortLaw, 'reason'), `protecting with a three-letter law: ${brief(tooShortLaw)} (expected a form refusal)`);
+          check(q(`SELECT legal_hold FROM ${S}.master_species WHERE id = '${testSpecies}'`)[0]?.legal_hold === null, 'the refused protection still changed the species');
+          const r = await http('PUT', `${apiBase}/admin/master-data/wildlife/hold`, { kind: 'species', id: testSpecies, reason: 'Schedule I test law text' }, adminTok);
+          check(r.status === 200, `the admin protecting the test species: ${brief(r)}`);
+          const s = q(`SELECT legal_hold, is_active, is_marketplace_eligible FROM ${S}.master_species WHERE id = '${testSpecies}'`)[0] || {};
+          check(s.legal_hold === 'Schedule I test law text' && s.is_active === false && s.is_marketplace_eligible === false, `the protected species row: ${JSON.stringify(s)}`);
+          const b = q(`SELECT legal_hold, is_active FROM ${S}.master_breeds WHERE id = '${brId}'`)[0] || {};
+          check(b.legal_hold === 'Schedule I test law text' && b.is_active === false, `the protected species' breed: ${JSON.stringify(b)}`);
+          const lr = q(`SELECT status, rejection_reason FROM ${S}.marketplace_listings WHERE id = '${L}'`)[0] || {};
+          check(lr.status === 'rejected' && lr.rejection_reason === "This animal is protected wildlife under India's Wild Life (Protection) Act, so it cannot be offered for sale. The listing was closed.", `the open listing of the now-protected species (expected the migration 167 sentence, now passed as a parameter): ${JSON.stringify(lr)}`);
+          sql(`DELETE FROM marketplace_listings WHERE id = '${L}';`);
+          for (const [who, tok] of [['farmer', farmer.token], ['pet owner', owner.token]]) {
+            const name = `WL held ${who} ${stamp}`;
+            const a = await addAnimal(tok, name, spCode);
+            check(a.status === 400 && codeOf(a) === 'AN_PROTECTED_WILDLIFE' && plain(a) && animalsNamed(name) === 0, `a ${who} adding the protected species: ${brief(a)}`);
+          }
+          const p = await pub(staff.token);
+          check(p.names.includes(spCode.toLowerCase()), `the public list does not name the newly protected species ${spCode.toLowerCase()} for hospital staff`);
+          const rest = await http('PATCH', `${apiBase}/admin/master-data/species/${testSpecies}/restore`, {}, adminTok);
+          check(rest.status === 400 && codeOf(rest) === 'ADM_WILDLIFE_PROTECTED' && plain(rest), `the admin switching the protected species back on: ${brief(rest)}`);
+          check(q(`SELECT is_active FROM ${S}.master_species WHERE id = '${testSpecies}'`)[0]?.is_active === false, 'the refused restore switched the species on');
+        }
+        journey('HP-053 lifting: a breed of a protected species is refused (ADM_WILDLIFE_SPECIES_HELD); a lift with a short reason is refused; a written reason lifts it and leaves it off; then the restore works');
+        {
+          const brLift = await http('PUT', `${apiBase}/admin/master-data/wildlife/hold`, { kind: 'breed', id: brId, reason: null, note: 'Lifted by the verify run because it is a test' }, adminTok);
+          check(brLift.status === 409 && codeOf(brLift) === 'ADM_WILDLIFE_SPECIES_HELD' && plain(brLift), `lifting the breed of a protected species: ${brief(brLift)}`);
+          check(!!q(`SELECT legal_hold FROM ${S}.master_breeds WHERE id = '${brId}'`)[0]?.legal_hold, 'the refused breed lift still cleared the breed');
+          const short = await http('PUT', `${apiBase}/admin/master-data/wildlife/hold`, { kind: 'species', id: testSpecies, reason: null, note: 'short' }, adminTok);
+          check(formRefused(short, 'note'), `lifting with the note "short": ${brief(short)} (expected a form refusal in words)`);
+          const noNote = await http('PUT', `${apiBase}/admin/master-data/wildlife/hold`, { kind: 'species', id: testSpecies, reason: null }, adminTok);
+          check(formRefused(noNote, 'note'), `lifting with no note at all: ${brief(noNote)}`);
+          check(q(`SELECT legal_hold FROM ${S}.master_species WHERE id = '${testSpecies}'`)[0]?.legal_hold === 'Schedule I test law text', 'a refused lift still cleared the species');
+          if (!/10|ten/i.test(msgOf(short))) notes.push(`FINDING (usability, H18): lifting with a 5-letter reason answers "${msgOf(short)}" - the server needs at least 10 characters (wildlifeHoldSchema note min 10, reason min 10) and neither the answer nor the WildlifeTab lift / protect field hint says so`);
+          const missing = await http('PUT', `${apiBase}/admin/master-data/wildlife/hold`, { kind: 'species', id: require('crypto').randomUUID(), reason: 'Schedule I test law text' }, adminTok);
+          check(missing.status === 404 && codeOf(missing) === 'ADM_WILDLIFE_NOT_FOUND' && plain(missing), `protecting a species that does not exist: ${brief(missing)}`);
+          const lift = await http('PUT', `${apiBase}/admin/master-data/wildlife/hold`, { kind: 'species', id: testSpecies, reason: null, note: 'Not protected: added by the verify run as a test species' }, adminTok);
+          check(lift.status === 200, `lifting with a written reason: ${brief(lift)}`);
+          const s = q(`SELECT legal_hold, is_active FROM ${S}.master_species WHERE id = '${testSpecies}'`)[0] || {};
+          check(s.legal_hold === null && s.is_active === false, `after the lift the species should be unprotected and still off: ${JSON.stringify(s)}`);
+          const b = q(`SELECT legal_hold FROM ${S}.master_breeds WHERE id = '${brId}'`)[0] || {};
+          check(b.legal_hold === null, `after lifting the species its breed is still protected: ${JSON.stringify(b)}`);
+          check(!(await pub(null)).names.includes(spCode.toLowerCase()), 'after the lift the public list still names the species');
+          const rest = await http('PATCH', `${apiBase}/admin/master-data/species/${testSpecies}/restore`, {}, adminTok);
+          check(rest.status === 200 && q(`SELECT is_active FROM ${S}.master_species WHERE id = '${testSpecies}'`)[0]?.is_active === true, `the admin restore after the lift: ${brief(rest)}`);
+          const after = await addAnimal(farmer.token, `WL after lift ${stamp}`, spCode);
+          if (check(after.status === 201 && after.json?.data?.id, `a farmer adding the species after the lift and restore: ${brief(after)}`)) madeAnimals.push(after.json.data.id);
+          const aud = q(`SELECT action, new_values FROM ${S}.audit_logs WHERE entity_id = '${testSpecies}' AND action IN ('wildlife_protect', 'wildlife_lift') ORDER BY created_at`);
+          const auditOn = String((globalThis.__serverEnv || {}).FEATURE_AUDIT_LOGGING || '') === 'true';
+          if (auditOn) check(aud.length === 2 && aud[1].new_values?.note === 'Not protected: added by the verify run as a test species', `the audit log of protect + lift: ${JSON.stringify(aud)}`);
+          else notes.push(`FEATURE_AUDIT_LOGGING is not 'true' on the main verify server: ${aud.length} audit row(s) for protect/lift there (checked on a second server below)`);
+        }
+        journey('HP-053 the lift reason is kept in the audit log (a second server with FEATURE_AUDIT_LOGGING=true on the same database)');
+        {
+          const portA = await freePort();
+          let logA = '';
+          auditProc = spawn(process.execPath, [distEntry], { cwd: BACKEND, windowsHide: true, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'], env: { ...globalThis.__serverEnv, SEED_ON_STARTUP: 'false', PORT: String(portA), FEATURE_AUDIT_LOGGING: 'true' } });
+          auditProc.stdout.on('data', d => { logA += d.toString(); });
+          auditProc.stderr.on('data', d => { logA += d.toString(); });
+          let up = false;
+          for (let i = 0; i < 180 && !up; i++) { try { up = (await fetch(`http://127.0.0.1:${portA}/api/v1/health`)).status === 200; } catch { /* booting */ } if (!up) await sleep(1000); }
+          if (!check(up, `the audit server never started: ${logA.split('\n').slice(-5).join(' | ').slice(0, 300)}`)) throw new Error('no audit server');
+          const apiA = `http://127.0.0.1:${portA}/api/v1`;
+          const tokA = (await http('POST', `${apiA}/auth/login`, { email: 'admin@vetcare.com', password: 'Admin@123' })).json?.data?.token;
+          const p1 = await http('PUT', `${apiA}/admin/master-data/wildlife/hold`, { kind: 'species', id: testSpecies, reason: 'Schedule I audit test law text' }, tokA);
+          const why = 'Audit check: lifted by the verify run, test species only';
+          const p2 = await http('PUT', `${apiA}/admin/master-data/wildlife/hold`, { kind: 'species', id: testSpecies, reason: null, note: why }, tokA);
+          check(p1.status === 200 && p2.status === 200, `protect / lift on the audit server: ${brief(p1)} / ${brief(p2)}`);
+          const aud = q(`SELECT action, user_id, old_values, new_values FROM ${S}.audit_logs WHERE entity_id = '${testSpecies}' AND action IN ('wildlife_protect', 'wildlife_lift') ORDER BY created_at`);
+          const prot = aud.find(a => a.action === 'wildlife_protect' && a.new_values?.legalHold === 'Schedule I audit test law text');
+          const lifted = aud.find(a => a.action === 'wildlife_lift' && a.new_values?.note === why);
+          check(!!prot && !!lifted && lifted.old_values?.legalHold === 'Schedule I audit test law text' && !!lifted.user_id, `the audit log rows: ${JSON.stringify(aud).slice(0, 400)} (expected wildlife_protect with the law and wildlife_lift with the written reason and the old law)`);
+          const s = q(`SELECT legal_hold, is_active FROM ${S}.master_species WHERE id = '${testSpecies}'`)[0] || {};
+          check(s.legal_hold === null && s.is_active === false, `after the audit-server lift: ${JSON.stringify(s)}`);
+          serverLog += logA.split('\n').filter(l => /does not exist|syntax error|invalid input syntax|Audit log failed/i.test(l)).join('\n');
+          killTree(auditProc); auditProc = null;
+        }
+
+        journey('HP-053 lifting the built-in Peacock switches off its own names only: "peacock" leaves the list and is no longer refused, "peafowl" and "mor" still are; then put back exactly');
+        {
+          const pea = q(`SELECT id, legal_hold, is_active, is_marketplace_eligible FROM ${S}.master_species WHERE code = 'Peacock'`)[0];
+          if (!check(pea && pea.legal_hold, `the seeded Peacock species is missing or not protected: ${JSON.stringify(pea || null)}`)) throw new Error('no protected Peacock');
+          const peaBreedsBefore = q(`SELECT id, name, legal_hold, is_active FROM ${S}.master_breeds WHERE species_id = '${pea.id}' ORDER BY id`);
+          const namesRowsBefore = q(`SELECT name FROM ${S}.wildlife_other_names`).map(r => r.name);
+          peacockRestore = { pea, peaBreedsBefore, namesOff: [], namesRowsBefore };
+          const lift = await http('PUT', `${apiBase}/admin/master-data/wildlife/hold`, { kind: 'species', id: pea.id, reason: null, note: 'Verify run: lifting the built-in Peacock, put back at once' }, adminTok);
+          const off = lift.json?.data?.namesOff || [];
+          const still = lift.json?.data?.stillRefused || [];
+          peacockRestore.namesOff = off;
+          check(lift.status === 200 && off.includes('peacock') && still.includes('peafowl') && still.includes('mor') && !still.includes('peacock'),
+            `lifting Peacock: ${brief(lift)}, namesOff ${JSON.stringify(off)}, stillRefused ${JSON.stringify(still).slice(0, 200)} (expected peacock off; peafowl and mor still refused)`);
+          const s = q(`SELECT legal_hold, is_active FROM ${S}.master_species WHERE id = '${pea.id}'`)[0] || {};
+          check(s.legal_hold === null && s.is_active === false, `Peacock after the lift should be unprotected and still off: ${JSON.stringify(s)}`);
+          const p = await pub(staff.token);
+          check(!p.names.includes('peacock') && p.names.includes('peafowl') && p.names.includes('mor'), `the public list after the lift: peacock ${p.names.includes('peacock')}, peafowl ${p.names.includes('peafowl')}, mor ${p.names.includes('mor')} (expected false / true / true)`);
+          const nameP = `WL lifted peacock ${stamp}`;
+          const a = await addAnimal(farmer.token, nameP, 'Peacock');
+          check(codeOf(a) !== 'AN_PROTECTED_WILDLIFE', `a farmer adding species Peacock after the lift is still refused as protected wildlife: ${brief(a)}`);
+          if (a.status === 201 && a.json?.data?.id) { notes.push('after lifting Peacock (still switched off) a farmer could add species "Peacock": 201'); sql(`DELETE FROM animals WHERE id = '${a.json.data.id}';`); }
+          else notes.push(`after lifting Peacock a farmer adding species "Peacock" got ${brief(a)} (not the wildlife refusal)`);
+          const nameF = `WL peafowl still ${stamp}`;
+          const b = await addAnimal(farmer.token, nameF, 'Bird', 'peafowl');
+          check(b.status === 400 && codeOf(b) === 'AN_PROTECTED_WILDLIFE' && plain(b) && animalsNamed(nameF) === 0, `a farmer adding Bird / "peafowl" after Peacock was lifted: ${brief(b)} (expected still AN_PROTECTED_WILDLIFE)`);
+          const aud = q(`SELECT new_values FROM ${S}.audit_logs WHERE entity_id = '${pea.id}' AND action = 'wildlife_lift' ORDER BY created_at DESC LIMIT 1`)[0];
+          if (aud) check(Array.isArray(aud.new_values?.namesOff) && aud.new_values.namesOff.includes('peacock'), `the lift's audit row does not list the names switched off: ${JSON.stringify(aud.new_values)}`);
+          // put back: the same law, every name switched off on again, the name rows as they were
+          await restorePeacock();
+          const p2 = await pub(null);
+          check(p2.names.includes('peacock') && p2.names.includes('peafowl'), `after putting Peacock back the public list: peacock ${p2.names.includes('peacock')}, peafowl ${p2.names.includes('peafowl')}`);
+          const s2 = q(`SELECT legal_hold, is_active, is_marketplace_eligible FROM ${S}.master_species WHERE id = '${pea.id}'`)[0] || {};
+          check(s2.legal_hold === pea.legal_hold && s2.is_active === pea.is_active && s2.is_marketplace_eligible === pea.is_marketplace_eligible, `Peacock after the restore ${JSON.stringify(s2)} differs from before ${JSON.stringify(pea)}`);
+          const peaBreedsAfter = q(`SELECT id, name, legal_hold, is_active FROM ${S}.master_breeds WHERE species_id = '${pea.id}' ORDER BY id`);
+          check(JSON.stringify(peaBreedsAfter) === JSON.stringify(peaBreedsBefore), `Peacock breeds after the restore differ: before ${JSON.stringify(peaBreedsBefore).slice(0, 200)} after ${JSON.stringify(peaBreedsAfter).slice(0, 200)}`);
+          const again = await addAnimal(farmer.token, `WL peacock again ${stamp}`, 'Peacock');
+          check(a.status !== undefined && again.status === 400 && codeOf(again) === 'AN_PROTECTED_WILDLIFE', `after the restore a farmer adding Peacock: ${brief(again)} (expected AN_PROTECTED_WILDLIFE again)`);
+        }
+
+        // ═══ HP-051: the network summary reads a cleared prescription hold ═══
+        journey('HP-051 a cow of a network patient with a "not for milking" line: hospital staff and a network vet read it held, then cleared on the day after the farm owner clears it; the owner\'s banner says the same');
+        {
+          const farmVet = await signUp('veterinarian', { first: 'Wlfarmvet' });
+          const netVet = await signUp('veterinarian', { first: 'Wlnetvet' });
+          const unbookedVet = await signUp('veterinarian', { first: 'Wlunbooked' });
+          const stranger = await signUp('farmer', { first: 'Wlstranger' });
+          const E = require('crypto').randomUUID(); const NET = require('crypto').randomUUID();
+          sql(`INSERT INTO enterprises (id, name, enterprise_type, owner_id) VALUES ('${E}', 'Verify WL Dairy ${stamp}', 'dairy', '${farmer.id}');
+               INSERT INTO enterprise_members (enterprise_id, user_id, role) VALUES ('${E}', '${farmVet.id}', 'farm_vet');
+               INSERT INTO hospital_networks (id, name) VALUES ('${NET}', 'Verify WL Network ${stamp}');
+               INSERT INTO hospital_network_members (network_id, user_id, network_role) VALUES ('${NET}', '${staff.id}', 'hospital_staff'), ('${NET}', '${netVet.id}', 'hospital_staff');`);
+          const cowName = `Verify WL Cow ${stamp}`;
+          const c = await http('POST', `${apiBase}/animals`, { name: cowName, species: 'Cattle', gender: 'female', dateOfBirth: '2020-03-01' }, farmer.token);
+          const cow = c.json?.data?.id || q(`SELECT id FROM ${S}.animals WHERE name = '${cowName}'`)[0]?.id;
+          if (!cow) throw new Error(`could not add the cow (${brief(c)})`);
+          sql(`UPDATE animals SET enterprise_id = '${E}', last_birth_date = '${day(-100)}' WHERE id = '${cow}';
+               INSERT INTO animal_care_contexts (animal_id, network_id, visibility, is_active, enrollment_status) VALUES ('${cow}', '${NET}', 'network_only', true, 'active');`);
+          const med = `Verify WL NotForMilkers ${stamp}`;
+          const rx = await http('POST', `${apiBase}/prescriptions`, { petOwnerId: farmer.id, animalId: cow, diagnosis: 'Verify mastitis', instructions: '', courseStartOn: day(-10),
+            medications: [{ name: med, dosage: '10 ml', frequency: 'Once daily', kind: 'medicine', treatmentDays: 1, withdrawalMeatDays: 5, notForMilkOrEggs: true }] }, farmVet.token);
+          const rxId = rx.json?.data?.id;
+          if (!check(rx.status === 201 && rxId, `the farm vet's marked prescription for the cow: ${brief(rx)}`)) throw new Error('no prescription');
+          const lineOf = async (tok) => {
+            const r = await http('GET', `${apiBase}/workflow/animals/${cow}/medical-summary`, null, tok);
+            const p = (r.json?.data?.recentPrescriptions || []).find(x => x.id === rxId);
+            return { r, w: p?.withdrawalLines?.[0] || null };
+          };
+          for (const [who, tok] of [['hospital staff', staff.token], ['network vet', netVet.token]]) {
+            const { r, w } = await lineOf(tok);
+            check(r.status === 200 && w && w.applies === true && w.milkOpen === true && w.milkClearedOn === null && w.meatDays === 5,
+              `the ${who}'s case summary before the clear: ${brief(r)}, line ${JSON.stringify(w)} (expected held: milkOpen true, milkClearedOn null)`);
+          }
+          for (const [who, tok] of [['stranger farmer', stranger.token], ['unbooked vet', unbookedVet.token]]) {
+            const r = await http('GET', `${apiBase}/workflow/animals/${cow}/medical-summary`, null, tok);
+            check(r.status >= 400 && r.status < 500 && plain(r) && !JSON.stringify(r.json || {}).includes(med), `a ${who} reading the network cow's case summary: ${brief(r)} (expected a refusal in words, no medicine)`);
+          }
+          const staffClear = await http('POST', `${apiBase}/treatments/prescriptions/${rxId}/clear-milk-hold`, { vetName: 'Dr Staff' }, unbookedVet.token);
+          check(staffClear.status >= 400 && staffClear.status < 500 && plain(staffClear), `an unbooked vet clearing the hold: ${brief(staffClear)}`);
+          const cl = await http('POST', `${apiBase}/treatments/prescriptions/${rxId}/clear-milk-hold`, { vetName: 'Dr Verify WL', note: 'Milk test clear, vet says safe' }, farmer.token);
+          check(cl.status === 200, `the farm owner clearing the hold 10 days after the last dose: ${brief(cl)}`);
+          const stored = q(`SELECT milk_hold_cleared_on::text AS d FROM ${S}.prescriptions WHERE id = '${rxId}'`)[0]?.d;
+          check(stored === today, `the stored clear day is ${stored}, expected ${today}`);
+          for (const [who, tok] of [['hospital staff', staff.token], ['network vet', netVet.token], ['farm vet', farmVet.token]]) {
+            const { r, w } = await lineOf(tok);
+            check(r.status === 200 && w && w.milkClearedOn === stored && w.milkOpen === false, `the ${who}'s case summary after the clear: ${brief(r)}, line ${JSON.stringify(w)} (expected milkClearedOn ${stored}, milkOpen false)`);
+          }
+          const wd = await http('GET', `${apiBase}/animals/${cow}/withdrawal`, null, farmer.token);
+          const d = wd.json?.data || {};
+          check(wd.status === 200 && d.milkOpen !== true && d.milkUntil !== '9999-12-31', `the owner's hold banner after the clear disagrees with the network summary: HTTP ${wd.status}, milkUntil ${d.milkUntil} milkOpen ${d.milkOpen}`);
+          const item = (d.items || []).find(i => i.medicine === med);
+          if (item) check(item.milkOpen !== true && (item.milkClearedOn === undefined || item.milkClearedOn === stored), `the owner's banner item: ${JSON.stringify(item).slice(0, 200)}`);
+        }
+      } catch (e) { problems.push(`[${current}] PHASE 6wl threw: ${String(e.stack || e.message).slice(0, 600)}`); }
+      if (auditProc) { killTree(auditProc); auditProc = null; }
+      try { await restorePeacock(); } catch (e) { problems.push(`[restore] Peacock could not be put back: ${String(e.message).slice(0, 200)}`); }
+      // put back: the two names, the test animals and the test species
+      try {
+        if (restoreNames) {
+          const adminTok = (await http('POST', `${apiBase}/auth/login`, { email: 'admin@vetcare.com', password: 'Admin@123' })).json?.data?.token;
+          await http('PUT', `${apiBase}/admin/master-data/wildlife/names`, { name: 'Indian Pitta', reason: 'Schedule I test law text', active: false }, adminTok);
+          await http('PUT', `${apiBase}/admin/master-data/wildlife/names`, { name: 'mor', active: true }, adminTok);
+          sql(`DELETE FROM wildlife_other_names WHERE name IN ('indian pitta', 'mor'); DELETE FROM wildlife_note_text WHERE locale = 'ta' AND title LIKE 'Verify wildlife note title %';`);
+          const names = (await pub(null)).names;
+          if (!names.includes('mor') || names.includes('indian pitta')) problems.push(`[restore] the public list after the restore: mor ${names.includes('mor')}, indian pitta ${names.includes('indian pitta')}`);
+        }
+        if (testSpecies) {
+          const code = q(`SELECT code FROM ${S}.master_species WHERE id = '${testSpecies}'`)[0]?.code;
+          if (code) sql(`DELETE FROM animals WHERE species = '${code}'; DELETE FROM marketplace_listings WHERE species = '${code}'; DELETE FROM master_breeds WHERE species_id = '${testSpecies}'; DELETE FROM master_species WHERE id = '${testSpecies}';`);
+        }
+      } catch (e) { problems.push(`[restore] PHASE 6wl could not put things back: ${String(e.stderr || e.message).slice(0, 300)}`); }
+      if (notes.length) log(`   PHASE 6wl notes:\n     - ${notes.join('\n     - ')}`);
+      if (problems.length) fail(`PHASE 6wl: ${problems.length} admin wildlife / network hold check(s) failed.`, problems);
+      else ok('only the admin changes protected wildlife; the note, names and holds reach every screen at once; lifting keeps its reason in the audit log; the network summary reads a cleared hold as cleared on its day');
+      log(`\n   PHASE 6wl journeys:\n     ${summary.join('\n     ')}`);
+    }
+
     // ── PHASE 7: the browser ──
     let sweepAccounts = [];
     let sweepPrepIssue = '';

@@ -18303,3 +18303,39 @@
 </details>
 
 ---
+
+## 2026-12-30 21:47 · `964b60cb` · OTHER
+
+**Commit:** feat(withdrawal, clinic): open milk/egg hold end to end - vet prescriptions, clear with evidence, admin minimum days, reminders; clinics add only checked vets  
+**Author:** haikarthick  
+**Categories:** MIGRATION · TOOLING · API · SERVICE · DB-SCHEMA · UI · i18n · MEMORY  
+**Memory:** ✅ Memory updated
+
+<details>
+<summary>Files changed (106)</summary>
+
+  - backend/migrations/169_milk_hold_open.sql
+  - backend/migrations/170_prescription_open_hold.sql
+  - backend/scripts/runtime-verify.js
+  - backend/src/controllers/VetHospitalController.ts
+  - backend/src/generated/notificationText.json
+  - backend/src/middleware/validation/consultations.ts
+  - backend/src/middleware/validation/enterprise.ts
+  - backend/src/routes/pharmacy.routes.ts
+  - backend/src/routes/treatments.routes.ts
+  - backend/src/services/AiCopilotService.ts
+  - backend/src/services/BatchManagementService.ts
+  - backend/src/services/ClinicVisitService.ts
+  - backend/src/services/FarmDueNotifier.ts
+  - backend/src/services/MedicalRecordService.ts
+  - backend/src/services/PrescriptionService.ts
+  - backend/src/services/TreatmentCampaignService.ts
+  - backend/src/services/VetHospitalService.ts
+  - backend/src/services/farm/DeviceService.ts
+  - backend/src/services/farm/FarmRules.ts
+  - backend/src/services/withdrawal/WithdrawalService.ts
+  - ... and 86 more
+
+</details>
+
+---

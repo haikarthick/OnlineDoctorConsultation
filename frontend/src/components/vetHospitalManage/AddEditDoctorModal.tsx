@@ -4,6 +4,7 @@ import type { TFunction } from 'i18next'
 import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, chosen, numberBetween, type FormSchema } from '../../forms'
 import type { HospitalDepartment, HospitalDoctor } from '../../types'
 import { EMPLOYMENT_TYPES } from './vetHospitalManageShared'
+import '../places/farmData.css'
 
 interface DoctorForm { doctorId: string; hospitalRole: string; employmentType: string; departmentId: string; title: string; consultationFee: string; isPrimaryHospital: boolean }
 
@@ -19,6 +20,8 @@ interface Props {
   setVetSearch: (v: string) => void
   allVets: any[]
   vetSearchLoading: boolean
+  /** HP-044: the vet list could not be loaded - said in words, not shown as an empty list */
+  vetLoadFailed?: boolean
   selectedVetName: string
   setSelectedVetName: (v: string) => void
   specFilter: string
@@ -34,7 +37,7 @@ interface Props {
 
 const AddEditDoctorModal: React.FC<Props> = ({ roles,
   t, show, editDoctor, doctorForm, setDoctorForm, modalMsg, vetSearch, setVetSearch, allVets,
-  vetSearchLoading, selectedVetName, setSelectedVetName, specFilter, setSpecFilter, filteredVets,
+  vetSearchLoading, vetLoadFailed = false, selectedVetName, setSelectedVetName, specFilter, setSpecFilter, filteredVets,
   allSpecializations, existingDoctorIdsCount, departments, currency, onClose, onSubmit,
 }) => {
   const schema: FormSchema = {
@@ -65,6 +68,8 @@ const AddEditDoctorModal: React.FC<Props> = ({ roles,
                 </div>
               ) : (
                 <>
+                  {/* HP-044 (owner 2026-12-30): every restriction says why and what to do - only checked vets are listed */}
+                  <p className="fd-hint" data-testid="add-vet-checked-only">{t('vetHospitalManage.modal.checkedOnlyNote')}</p>
                   <input
                     value={vetSearch}
                     onChange={e => setVetSearch(e.target.value)}
@@ -74,7 +79,7 @@ const AddEditDoctorModal: React.FC<Props> = ({ roles,
                   />
                   {allSpecializations.length > 0 && (
                     <div className="si-8d41d654">
-                      <button type="button" onClick={() => setSpecFilter('')} className={`vh-spec-filter-btn${specFilter === '' ? ' is-active' : ''}`}>All</button>
+                      <button type="button" onClick={() => setSpecFilter('')} className={`vh-spec-filter-btn${specFilter === '' ? ' is-active' : ''}`}>{t('common.all')}</button>
                       {allSpecializations.slice(0, 8).map(s => (
                         <button type="button" key={s} onClick={() => setSpecFilter(specFilter === s ? '' : s)} className={`vh-spec-filter-btn${specFilter === s ? ' is-active' : ''}`}>{s}</button>
                       ))}
@@ -83,8 +88,9 @@ const AddEditDoctorModal: React.FC<Props> = ({ roles,
                   <div className="si-d252a329">
                     {vetSearchLoading && <div className="si-61ce8c47">{t('vetHospitalManage.modal.vetSearchLoading')}</div>}
                     {!vetSearchLoading && filteredVets.length === 0 && (
-                      <div className="si-61ce8c47">
-                        {allVets.length === 0 ? 'No veterinarians registered in the system' : 'No matching veterinarians'}
+                      <div className="si-61ce8c47" data-testid="add-vet-empty" role={vetLoadFailed ? 'alert' : undefined}>
+                        {vetLoadFailed ? t('vetHospitalManage.modal.loadFailed')
+                          : allVets.length === 0 ? t('vetHospitalManage.modal.noVetsYet') : t('vetHospitalManage.modal.noMatch')}
                       </div>
                     )}
                     {!vetSearchLoading && filteredVets.map((v: any) => (
@@ -108,14 +114,16 @@ const AddEditDoctorModal: React.FC<Props> = ({ roles,
                         </div>
                         <div className="si-d052cd20">
                           {v.rating > 0 && <div className="si-7c2973e6">⭐ {Number(v.rating).toFixed(1)}</div>}
-                          {v.yearsOfExperience > 0 && <div className="si-26b03e6b">{v.yearsOfExperience} yrs exp</div>}
-                          <div className={`vh-availability-text${v.isAvailable ? ' is-available' : ' is-unavailable'}`}>{v.isAvailable ? '● Available' : '○ Unavailable'}</div>
+                          {v.yearsOfExperience > 0 && <div className="si-26b03e6b">{t('vetHospitalManage.modal.yearsExp', { count: v.yearsOfExperience })}</div>}
+                          <div className={`vh-availability-text${v.isAvailable ? ' is-available' : ' is-unavailable'}`}>{v.isAvailable ? `● ${t('vetHospitalManage.modal.available')}` : `○ ${t('vetHospitalManage.modal.unavailable')}`}</div>
+                          {/* only the admin is shown unchecked vets; the list says which ones (isVerified is the check, VET_CHECKED_SQL) */}
+                          {!v.isVerified && <div className="fd-tag" data-testid="add-vet-not-checked">{t('vetHospitalManage.modal.notChecked')}</div>}
                         </div>
                       </div>
                     ))}
                   </div>
                   {!vetSearchLoading && allVets.length > 0 && (
-                    <div className="si-0610a7ce">Showing {filteredVets.length} of {allVets.length} veterinarians{existingDoctorIdsCount > 0 ? ` (${existingDoctorIdsCount} already added)` : ''}</div>
+                    <div className="si-0610a7ce">{t('vetHospitalManage.modal.showing', { shown: filteredVets.length, total: allVets.length })}{existingDoctorIdsCount > 0 ? ` ${t('vetHospitalManage.modal.alreadyAdded', { count: existingDoctorIdsCount })}` : ''}</div>
                   )}
                 </>
               )}

@@ -1151,7 +1151,7 @@
     "BK_VET_NOT_CHECKED": "This vet's registration has not been checked by our team yet, so they cannot be booked. Choose another vet; this vet appears in Find a vet once the check is done.",
     "MD_VET_NOT_CHECKED": "This vet's page is not open yet, because our team has not checked their registration. Choose another vet in Find a vet.",
     "AN_PROTECTED_WILDLIFE": "This animal is protected wildlife under India's Wild Life (Protection) Act, so it cannot be kept as a pet or farm animal or offered for sale here. If you have found an injured or orphaned one, do not keep or release it yourself: a vet can give first aid, and your state forest department (range office) will take it into care.",
-    "ADM_WILDLIFE_PROTECTED": "This is protected wildlife, so it stays switched off and cannot be sold. Nothing was changed.",
+    "ADM_WILDLIFE_PROTECTED": "This is protected wildlife, so it stays switched off and cannot be sold. To change that, lift its protection in Master Data > Protected wildlife first. Nothing was changed.",
     "WD_CAMPAIGN_LABEL_DAYS": "Enter the milk / egg and the meat withdrawal days from the medicine label before starting or finishing this campaign, so the milk, eggs and meat of these animals are held back. Enter 0 if the label says none. Nothing was saved.",
     "AN_PROTECTED_WILDLIFE_YOUNG": "This animal is protected wildlife, so its young cannot be added here as new animals. Record the birth without adding the young, and tell your state forest department (range office).",
     "WD_CAMPAIGN_NEEDS_GROUP": "Choose the group this medicine is given to before starting or finishing the campaign, so the milk, eggs and meat of the treated animals are held back for the label's days. Nothing was saved.",
@@ -1172,6 +1172,10 @@
     "NOTIF_WD_OPEN_REMIND_EGGS": "{{name}}: eggs still held - the last dose of {{medicine}} was on {{since}}, and its label gives no safe day for eggs. Ask your vet whether it is safe again; then clear the hold in Daily records.",
     "NOTIF_WD_OPEN_REMIND_BOTH": "{{name}}: milk and eggs still held - the last dose of {{medicine}} was on {{since}}, and its label gives no safe day for milk and eggs. Ask your vet whether it is safe again; then clear the hold in Daily records.",
     "WD_HOLD_TOO_SOON": "This medicine has no safe day for milk or eggs on its label, so the hold stays at least {{days}} days after the last dose. It can be cleared from {{date}}, when your vet says it is safe - a residue test of the milk or eggs is the surest check. Nothing was changed.",
-    "WD_HOLD_CAMPAIGN_RUNNING": "This hold comes from a medicine campaign that is still marked as running, so it cannot be cleared yet. Mark the campaign finished on Treatment campaigns first; then clear the hold here when your vet says it is safe. Nothing was changed."
+    "WD_HOLD_CAMPAIGN_RUNNING": "This hold comes from a medicine campaign that is still marked as running, so it cannot be cleared yet. Mark the campaign finished on Treatment campaigns first; then clear the hold here when your vet says it is safe. Nothing was changed.",
+    "ADM_WILDLIFE_NAME_TOO_COMMON": "This word is shared by many ordinary breeds (such as Mixed or Other), so it cannot mark protected wildlife. Type the animal's own name. Nothing was saved.",
+    "ADM_WILDLIFE_REASON_NEEDED": "Say which law protects this animal (for example \"Schedule I of the Wild Life (Protection) Act 1972\"), so the lists and the audit log show why it is protected. Nothing was saved.",
+    "ADM_WILDLIFE_SPECIES_HELD": "The whole species is protected, so this breed stays protected with it. Lift the protection on the species first. Nothing was changed.",
+    "ADM_WILDLIFE_NOT_FOUND": "This species or breed is no longer in the lists. Reload the page and try again. Nothing was changed."
   }
 }

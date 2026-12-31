@@ -196,3 +196,22 @@ export const updateAntimicrobialSchema = Joi.object({ ...antimicrobial, isActive
 const reportableDisease = { otherNames: medicineRule.otherNames, spreadsToPeople: Joi.boolean().required() };
 export const createReportableDiseaseSchema = Joi.object({ name: Joi.string().trim().min(2).max(120).required(), ...reportableDisease });
 export const updateReportableDiseaseSchema = Joi.object({ ...reportableDisease, isActive: Joi.boolean().required() });
+
+// Admin > Master Data > Protected wildlife (migration 171, WildlifeAdminService)
+export const wildlifeNoteSchema = Joi.object({
+  locale: Joi.string().valid('en', 'hi', 'kn', 'ml', 'ta', 'te').required(),
+  title: Joi.string().trim().max(120).allow('', null),
+  body: Joi.string().trim().max(1000).allow('', null),
+});
+export const wildlifeOtherNameSchema = Joi.object({
+  name: Joi.string().trim().min(2).max(80).required(),
+  reason: Joi.string().trim().max(300).allow('', null),
+  active: Joi.boolean().required(),
+});
+export const wildlifeHoldSchema = Joi.object({
+  kind: Joi.string().valid('species', 'breed').required(),
+  id: Joi.string().uuid().required(),
+  // the law that protects it; empty lifts the protection, which then needs a note saying why
+  reason: Joi.string().trim().min(10).max(300).allow('', null),
+  note: Joi.when('reason', { is: Joi.string().min(1), then: Joi.string().trim().max(500).allow('', null), otherwise: Joi.string().trim().min(10).max(500).required() }),
+});

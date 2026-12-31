@@ -12,10 +12,11 @@ import MedicineRulesTab from './masterData/MedicineRulesTab'
 import AntimicrobialsTab from './masterData/AntimicrobialsTab'
 import ReportableDiseasesTab from './masterData/ReportableDiseasesTab'
 import PracticeTypesTab from './masterData/PracticeTypesTab'
+import WildlifeTab from './masterData/WildlifeTab'
 import { BIRTH_EVENT_TERMS, FARM_SEGMENTS, LOCALE_LABEL_FIELDS, LocaleLabelCols, WATER_TYPES } from './masterData/farmMasterShared'
 
 import { userMessage } from '../../utils/userMessage'
-type TabKey = 'species' | 'breeds' | 'classes' | 'groupTypes' | 'recordTypes' | 'categories' | 'conditions' | 'places' | 'medicines' | 'antibiotics' | 'diseases' | 'practiceTypes'
+type TabKey = 'species' | 'breeds' | 'classes' | 'groupTypes' | 'recordTypes' | 'categories' | 'conditions' | 'places' | 'medicines' | 'antibiotics' | 'diseases' | 'practiceTypes' | 'wildlife'
 
 interface SpeciesRow {
   id: string; code: string; label: string; labelKey: string | null;
@@ -59,7 +60,7 @@ const MasterDataManagement: React.FC = () => {
   // "?tab=places" (the link from Admin > Farm advice & rules) opens that tab directly.
   const [searchParams] = useSearchParams()
   const asked = searchParams.get('tab')
-  const [tab, setTab] = useState<TabKey>(asked === 'places' ? 'places' : 'species')
+  const [tab, setTab] = useState<TabKey>(asked === 'places' ? 'places' : asked === 'wildlife' ? 'wildlife' : 'species')
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
   const [loading, setLoading] = useState(false)
@@ -259,12 +260,13 @@ const MasterDataManagement: React.FC = () => {
     { key: 'antibiotics', label: 'Antibiotics', icon: '🧫' },
     { key: 'diseases', label: 'Reportable diseases', icon: '📣' },
     { key: 'practiceTypes', label: 'Practice types', icon: '🏥' },
+    { key: 'wildlife', label: 'Protected wildlife', icon: '🦚' },
   ]
 
   const needsSpeciesScope = tab === 'breeds' || tab === 'classes'
   const isFarmTab = tab === 'groupTypes' || tab === 'recordTypes'
   /** Tabs that load and show their own rows (not the shared table below). */
-  const ownTab = isFarmTab || tab === 'places' || tab === 'medicines' || tab === 'antibiotics' || tab === 'diseases' || tab === 'practiceTypes'
+  const ownTab = isFarmTab || tab === 'places' || tab === 'medicines' || tab === 'antibiotics' || tab === 'diseases' || tab === 'practiceTypes' || tab === 'wildlife'
 
   return (
     <div className="module-page master-data-page">
@@ -306,6 +308,7 @@ const MasterDataManagement: React.FC = () => {
       {tab === 'antibiotics' && <AntimicrobialsTab onError={setError} onSuccess={setSuccess} clearMessages={clearMessages} />}
       {tab === 'diseases' && <ReportableDiseasesTab onError={setError} onSuccess={setSuccess} clearMessages={clearMessages} />}
       {tab === 'practiceTypes' && <PracticeTypesTab onError={setError} onSuccess={setSuccess} clearMessages={clearMessages} />}
+      {tab === 'wildlife' && <WildlifeTab onError={setError} onSuccess={setSuccess} clearMessages={clearMessages} />}
 
       {!ownTab && (
       <div className="md-toolbar md-toolbar-top">
@@ -352,7 +355,9 @@ const MasterDataManagement: React.FC = () => {
                     : <span className={`module-badge ${row.isActive ? 'badge-success' : 'badge-error'}`}>{row.isActive ? t('common.active') : t('common.inactive')}</span>}</td>
                   <td>
                     <button className="module-btn small" onClick={() => openEdit(row)}>{t('common.edit')}</button>
-                    {!row.legalHold && <button className="module-btn small" onClick={() => toggleArchive(row)}>{row.isActive ? t('common.deactivate') : t('masterData.reactivate', 'Reactivate')}</button>}
+                    {row.legalHold
+                      ? <button className="module-btn small" data-testid="md-open-wildlife" title="Protected by law: change it in Protected wildlife" onClick={() => { clearMessages(); setTab('wildlife') }}>Protected wildlife</button>
+                      : <button className="module-btn small" onClick={() => toggleArchive(row)}>{row.isActive ? t('common.deactivate') : t('masterData.reactivate', 'Reactivate')}</button>}
                     <button className="module-btn small" onClick={() => remove(row)}>{t('common.delete')}</button>
                   </td>
                 </tr>
@@ -366,7 +371,9 @@ const MasterDataManagement: React.FC = () => {
                     : <span className={`module-badge ${row.isActive ? 'badge-success' : 'badge-error'}`}>{row.isActive ? t('common.active') : t('common.inactive')}</span>}</td>
                   <td>
                     <button className="module-btn small" onClick={() => openEdit(row)}>{t('common.edit')}</button>
-                    {!row.legalHold && <button className="module-btn small" onClick={() => toggleArchive(row)}>{row.isActive ? t('common.deactivate') : t('masterData.reactivate', 'Reactivate')}</button>}
+                    {row.legalHold
+                      ? <button className="module-btn small" data-testid="md-open-wildlife" title="Protected by law: change it in Protected wildlife" onClick={() => { clearMessages(); setTab('wildlife') }}>Protected wildlife</button>
+                      : <button className="module-btn small" onClick={() => toggleArchive(row)}>{row.isActive ? t('common.deactivate') : t('masterData.reactivate', 'Reactivate')}</button>}
                     <button className="module-btn small" onClick={() => remove(row)}>{t('common.delete')}</button>
                   </td>
                 </tr>

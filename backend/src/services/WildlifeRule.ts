@@ -28,7 +28,7 @@ const SNAKE = 'native Indian snake, protected under the Wild Life (Protection) A
  * colour form and the word in each app language. Matched against the whole species or breed text, never a part of
  * it, so "Peacock cichlid" (an aquarium fish) stays allowed while "Indian Ringneck" or "mor" does not.
  */
-const OTHER_NAMES: Record<string, string> = Object.fromEntries(([
+export const BUILT_IN_OTHER_NAMES: Record<string, string> = Object.fromEntries(([
   [PEAFOWL, ['peacock', 'peafowl', 'peahen', 'peachick', 'indian peafowl', 'green peafowl', 'white peacock', 'white peafowl', 'mor', 'mayil',
     'nemali', 'navilu', 'मोर', 'மயில்', 'నెమలి', 'ನವಿಲು', 'മയിൽ']],
   [MYNA, ['mynah', 'myna', 'maina', 'hill myna', 'hill mynah', 'common myna', 'bank myna', 'pahari maina', 'मैना', 'மைனா', 'మైనా', 'ಮೈನಾ', 'മൈന']],
@@ -44,7 +44,32 @@ const OTHER_NAMES: Record<string, string> = Object.fromEntries(([
     'russells viper', 'krait', 'sand boa', 'red sand boa']],
 ] as Array<[string, string[]]>).flatMap(([why, names]) => names.map(n => [norm(n), why] as [string, string])));
 
-const GENERIC_BREEDS = new Set(['mixed', 'other', 'unknown', 'cross', 'crossbred', 'crossbreed', 'cross breed', 'local', 'desi', 'nondescript', 'non descript', 'not known']);
+/**
+ * The list in use: the built-in names above with the admin's changes (Admin > Master Data > Protected wildlife,
+ * wildlife_other_names, migration 171) - a name the admin added, and a built-in one switched off. Read into memory at
+ * server start and again after every admin change (WildlifeAdminService), so a check never waits on the database.
+ */
+let OTHER_NAMES: Record<string, string> = { ...BUILT_IN_OTHER_NAMES };
+
+/** The list in use now (built-in plus the admin's changes). */
+export const currentOtherNames = (): Readonly<Record<string, string>> => OTHER_NAMES;
+
+/** The same spelling rule every check uses (lower case, one space for spaces, - and _). */
+export const wildlifeNameKey = (v: unknown) => norm(clean(v));
+
+export async function loadAdminOtherNames(): Promise<void> {
+  const r = await database.query(`SELECT name, reason, is_active FROM wildlife_other_names`);
+  const map: Record<string, string> = { ...BUILT_IN_OTHER_NAMES };
+  for (const row of r?.rows || []) {
+    const n = norm(String(row.name || ''));
+    if (!n) continue;
+    if (row.is_active) map[n] = String(row.reason || map[n] || 'protected under the Wild Life (Protection) Act 1972');
+    else delete map[n];
+  }
+  OTHER_NAMES = map;
+}
+
+export const GENERIC_BREEDS = new Set(['mixed', 'other', 'unknown', 'cross', 'crossbred', 'crossbreed', 'cross breed', 'local', 'desi', 'nondescript', 'non descript', 'not known']);
 
 /** The legal reason when the typed species or breed is another name for a held animal. */
 export function otherNameHold(...texts: unknown[]): string | null {

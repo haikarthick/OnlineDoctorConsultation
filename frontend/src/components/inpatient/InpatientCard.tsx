@@ -2,6 +2,7 @@ import React from 'react'
 import type { TFunction } from 'i18next'
 import { STATUS_COLORS, parseJsonbArray } from './inpatientShared'
 import { RowActions } from '../mobile/RowActions'
+import { ProtectedWildlifeNote } from '../shared/ProtectedWildlifeNote'
 
 // ─── Single inpatient card: status, room, last vitals, medical history + status-transition actions ───
 export const InpatientCard: React.FC<{
@@ -28,6 +29,8 @@ export const InpatientCard: React.FC<{
         <div>
           <div className="si-9dd702ba">{p.animal_name}</div>
           <div className="si-4801fc30">{speciesLabel(p.animal_species, t)}{p.animal_breed ? ` - ${p.animal_breed}` : ''}{p.animal_weight ? ` • ${p.animal_weight}kg` : ''}</div>
+          {/* HP-042: a rescued wild animal is handed to the forest department, never discharged to the finder */}
+          <ProtectedWildlifeNote species={p.animal_species} breed={p.animal_breed} />
           <div className="si-db3602ae">{t('inpatientManagement.owner')}: {p.owner_first_name} {p.owner_last_name}{p.owner_account_closed ? ` • ${t('hospitalWorkflow.ownerClosed')}` : p.owner_phone ? ` • ${p.owner_phone}` : ''}</div>
           {p.enterpriseName && (
             <div className="si-e893254c">

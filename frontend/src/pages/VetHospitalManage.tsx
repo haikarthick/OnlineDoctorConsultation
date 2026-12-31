@@ -68,6 +68,7 @@ const VetHospitalManage: React.FC = () => {
   const [vetSearch, setVetSearch] = useState('')
   const [allVets, setAllVets] = useState<any[]>([])
   const [vetSearchLoading, setVetSearchLoading] = useState(false)
+  const [vetLoadFailed, setVetLoadFailed] = useState(false)
   const [selectedVetName, setSelectedVetName] = useState('')
   const [specFilter, setSpecFilter] = useState('')
   // Per-modal feedback message (shared - only one modal open at a time)
@@ -305,13 +306,14 @@ const VetHospitalManage: React.FC = () => {
   useEffect(() => {
     if (!showAddDoctor || editDoctor) return
     setVetSearchLoading(true)
+    setVetLoadFailed(false)
     ;(async () => {
       try {
         // HP-035: Find a vet lists only checked vets; the admin adding a doctor to a clinic still sees every vet.
         const res = await apiService.listVets({ limit: 100, ...(user?.role === 'admin' ? { includeUnchecked: 'true' } : {}) })
         const vets = res?.data?.vets || res?.vets || (Array.isArray(res?.data) ? res.data : [])
         setAllVets(vets)
-      } catch { setAllVets([]) }
+      } catch { setAllVets([]); setVetLoadFailed(true) }
       finally { setVetSearchLoading(false) }
     })()
   }, [showAddDoctor, editDoctor, user?.role])
@@ -680,7 +682,7 @@ const VetHospitalManage: React.FC = () => {
       />
 
       <AddEditDoctorModal roles={cardRoles} t={t} show={showAddDoctor} editDoctor={editDoctor} doctorForm={doctorForm} setDoctorForm={setDoctorForm}
-        modalMsg={modalMsg} vetSearch={vetSearch} setVetSearch={setVetSearch} allVets={allVets} vetSearchLoading={vetSearchLoading}
+        modalMsg={modalMsg} vetSearch={vetSearch} setVetSearch={setVetSearch} allVets={allVets} vetSearchLoading={vetSearchLoading} vetLoadFailed={vetLoadFailed}
         selectedVetName={selectedVetName} setSelectedVetName={setSelectedVetName} specFilter={specFilter} setSpecFilter={setSpecFilter}
         filteredVets={filteredVets} allSpecializations={allSpecializations} existingDoctorIdsCount={existingDoctorIds.size}
         departments={departments} currency={settings.currency} onClose={closeDocModal} onSubmit={handleDoctorSubmit}

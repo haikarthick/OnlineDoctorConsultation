@@ -246,3 +246,27 @@ describe('StaffWorkflowService', () => {
     });
   });
 });
+
+// HP-051 (owner approved 2026-12-31): a network case or inpatient view reads a prescription's open milk / egg hold as cleared
+// on its day once it was cleared, the same as every other prescription view.
+describe('HP-051 network case views read the cleared open hold', () => {
+  it('selects milk_hold_cleared_on and passes it to the line sum', async () => {
+    const dbq = database.query as jest.Mock;
+    dbq.mockReset();
+    const line = { name: 'Oxytetracycline LA', kind: 'medicine', notForMilkOrEggs: true, withdrawalMeatDays: 28 };
+    dbq.mockImplementation(async (sql: string) => {
+      if (/FROM prescriptions p/.test(sql)) {
+        return { rows: [
+          { id: 'rx-1', medications: [line], course_start: '2026-12-01', last_dose_on: '2026-12-03', milk_hold_cleared_on: '2026-12-20' },
+          { id: 'rx-2', medications: [line], course_start: '2026-12-01', last_dose_on: '2026-12-03', milk_hold_cleared_on: null },
+        ] };
+      }
+      return { rows: [] };
+    });
+    const out: any = await staffWorkflowService.getAnimalMedicalSummary('animal-1');
+    const rxSql = dbq.mock.calls.map((c: any[]) => String(c[0])).find((s: string) => /FROM prescriptions p/.test(s));
+    expect(rxSql).toMatch(/p\.milk_hold_cleared_on::text AS milk_hold_cleared_on/);
+    expect(out.recentPrescriptions[0].withdrawalLines[0]).toMatchObject({ milkOpen: false, milkClearedOn: '2026-12-20' });
+    expect(out.recentPrescriptions[1].withdrawalLines[0]).toMatchObject({ milkOpen: true, milkClearedOn: null });
+  });
+});

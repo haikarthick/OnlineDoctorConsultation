@@ -317,11 +317,11 @@ async function assertUnused(query: string, params: any[], entityLabel: string): 
   }
 }
 
-/** A species or breed the law protects (legal_hold, HP-035) stays off: it is never switched back on or made sellable. */
+/** A species or breed the law protects (legal_hold, HP-035) stays off and unsellable until the admin lifts it (WildlifeAdminService). */
 async function assertNoLegalHold(table: 'master_species' | 'master_breeds', id: string): Promise<void> {
   const r = await database.query(`SELECT legal_hold FROM ${table} WHERE id = $1`, [id]);
   if (r.rows[0]?.legal_hold) {
-    throw new ValidationError(`This is protected wildlife (${r.rows[0].legal_hold}), so it stays switched off and cannot be sold. Nothing was changed.`, undefined, 'ADM_WILDLIFE_PROTECTED');
+    throw new ValidationError(`This is protected wildlife (${r.rows[0].legal_hold}), so it stays switched off and cannot be sold. To change that, lift its protection in Master Data > Protected wildlife first. Nothing was changed.`, undefined, 'ADM_WILDLIFE_PROTECTED');
   }
 }
 
