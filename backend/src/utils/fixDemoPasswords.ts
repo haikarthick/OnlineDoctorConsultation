@@ -190,7 +190,10 @@ ON CONFLICT (id) DO NOTHING;
       // Full seed data already exists - but check if hospital network demo data is missing
       try {
         const { rows: hnRows } = await database.query(
-          `SELECT COUNT(*)::int AS cnt FROM hospital_network_members WHERE network_id = 'hn000000-0000-0000-0000-000000000001'`
+          // The demo network's id in docker/seed-demo-data.sql ("DemoVetGroup"); the old 'hn000000-...' was not a valid uuid,
+          // so this check failed on every start and the network demo data was never re-seeded when missing.
+          `SELECT COUNT(*)::int AS cnt FROM hospital_network_members WHERE network_id = $1`,
+          ['dbf6f0de-0000-0000-0000-000000000001']
         );
         if (hnRows[0].cnt < 3) {
           logger.info('Hospital network demo data missing - seeding network data...');

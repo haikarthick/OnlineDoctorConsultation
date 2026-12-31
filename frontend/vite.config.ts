@@ -59,6 +59,11 @@ export default defineConfig(({ command }) => ({
   },
   server: {
     port: 5173,
+    // Tests only: resolveFarmProfile.parity.test.ts reads the backend copy of the farm-profile
+    // engine as text to prove both copies match. Vite 7 refuses files outside the frontend
+    // folder (the dev-server file-access fix), so the test run - and only the test run - may
+    // also read that one backend folder. The dev server keeps Vite's default.
+    ...(process.env.VITEST ? { fs: { allow: ['.', '../backend/src/services/farmProfile'] } } : {}),
     proxy: {
       '/api': {
         target: 'http://localhost:3000',

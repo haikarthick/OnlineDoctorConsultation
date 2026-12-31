@@ -92,7 +92,13 @@ class PostgresDatabase {
       const client = await this.pool.connect();
       const result = await client.query('SELECT NOW()');
       client.release();
-      logger.info(`PostgreSQL connected successfully at ${config.database.host}:${config.database.port}/${config.database.database}`, {
+      // Name the database actually used: with DATABASE_URL the separate host/port/name settings are not read, so they said
+      // "localhost" on Render. Only host, port and name are shown - never the user or password in the URL.
+      let where = `${config.database.host}:${config.database.port}/${config.database.database}`;
+      if (config.database.connectionString) {
+        try { const u = new URL(config.database.connectionString); where = `${u.hostname}:${u.port || 5432}${u.pathname}`; } catch { where = 'DATABASE_URL'; }
+      }
+      logger.info(`PostgreSQL connected successfully at ${where}`, {
         serverTime: result.rows[0].now,
       });
 

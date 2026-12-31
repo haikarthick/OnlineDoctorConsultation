@@ -210,7 +210,7 @@ const Referrals: React.FC<{ onNavigate?: (path: string) => void }> = ({ onNaviga
           expiresAt={checkout.expiresAt}
           defaultUseWallet={true}
           onSuccess={() => { setCheckout(null); setMessage(t('referrals.accepted')); load() }}
-          onCancel={() => { setCheckout(null); onNavigate && onNavigate('/consultations') }}
+          onCancel={() => { setCheckout(null); onNavigate?.('/consultations') }}
         />
       </div>
     )

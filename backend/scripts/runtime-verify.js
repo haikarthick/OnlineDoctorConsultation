@@ -536,6 +536,27 @@ async function http(method, url, body, token, extra) {
       else ok();
     }
 
+    // ── PHASE 2b: the mandatory platform seed, run the way render-start.sh runs it ──
+    // render-start.sh sends docker/seeds/01_platform_required.sql as ONE query, so one bad statement rolls the whole
+    // file back - the admin account included - and the deploy log shows only a warning. It once wrote to a column that
+    // does not exist (role_permissions.is_granted). Run it here on the fresh schema, check what it must create, then
+    // roll back so nothing after this sees different data.
+    if (!failed) {
+      step('PHASE 2b Platform required seed (docker/seeds/01_platform_required.sql) applies on a new database');
+      const seedFile = path.join(ROOT, 'docker', 'seeds', '01_platform_required.sql');
+      try {
+        psql('verifydb', `BEGIN;\nSET search_path TO ${SCHEMA}, public;\n${fs.readFileSync(seedFile, 'utf8')}\n`
+          + `DO $$ BEGIN\n`
+          + `  IF NOT EXISTS (SELECT 1 FROM users WHERE id = 'a0000000-0000-0000-0000-000000000001' AND role = 'admin') THEN RAISE EXCEPTION 'the platform admin account was not created'; END IF;\n`
+          + `  IF NOT EXISTS (SELECT 1 FROM system_settings WHERE key = 'booking.patientNoShowRescheduleLimit') THEN RAISE EXCEPTION 'booking.patientNoShowRescheduleLimit was not created'; END IF;\n`
+          + `END $$;\nROLLBACK;\n`);
+        ok('admin account and required setting created; rolled back');
+      } catch (e) {
+        fail('docker/seeds/01_platform_required.sql fails on a new database (render-start.sh would skip ALL of it).',
+          [String(e.stderr || e.message).split('\n').filter(Boolean)[0] || 'failed']);
+      }
+    }
+
     // ── PHASE 3/4/5: snapshot → boot → drift ──
     let baseline = null;
     let port = null;

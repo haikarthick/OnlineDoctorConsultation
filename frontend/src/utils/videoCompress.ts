@@ -95,7 +95,7 @@ export async function compressVideo(file: File, onProgress?: (fraction: number) 
       onProgress?.(Math.min(1, video.currentTime / duration))
       raf = requestAnimationFrame(draw)
     }
-    video.onended = () => { try { recorder.state !== 'inactive' && recorder.stop() } catch { /* already stopped */ } }
+    video.onended = () => { try { if (recorder.state !== 'inactive') recorder.stop() } catch { /* already stopped */ } }
 
     recorder.start(1000)
     await audioCtx.resume().catch(() => undefined)

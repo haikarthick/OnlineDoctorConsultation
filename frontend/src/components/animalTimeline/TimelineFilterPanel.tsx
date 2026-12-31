@@ -34,7 +34,7 @@ const TimelineFilterPanel: React.FC<TimelineFilterPanelProps> = ({
         return (
           <label key={cat.key} className={`tl-fp-check ${isActive ? 'checked' : ''}`}>
             <input type="checkbox" checked={isActive} onChange={() => {
-              setActiveFilters(prev => { const n = new Set(prev); isActive ? n.delete(cat.key) : n.add(cat.key); return n })
+              setActiveFilters(prev => { const n = new Set(prev); if (isActive) n.delete(cat.key); else n.add(cat.key); return n })
             }} />
             <span className="tl-fp-check-icon">{cat.icon}</span>
             <span className="tl-fp-check-label">{cat.label}</span>

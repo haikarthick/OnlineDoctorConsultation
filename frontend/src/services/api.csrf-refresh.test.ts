@@ -31,7 +31,7 @@ import axios from 'axios'
 describe('api.ts - auth refresh + CSRF retry interceptors', () => {
   let responseErrorHandler: (error: any) => Promise<any>
   let requestHandler: (config: any) => any
-  let locationHrefSetter: ReturnType<typeof vi.fn>
+  let locationHrefSetter: ReturnType<typeof vi.fn<(v: string) => void>>
 
   beforeEach(async () => {
     vi.resetModules()
@@ -44,7 +44,7 @@ describe('api.ts - auth refresh + CSRF retry interceptors', () => {
 
     // window.location.href is read-only in jsdom by default; stub it so the
     // logout-redirect branch doesn't throw or actually navigate.
-    locationHrefSetter = vi.fn()
+    locationHrefSetter = vi.fn<(v: string) => void>()
     delete (window as any).location
     window.location = { ...window.location, set href(v: string) { locationHrefSetter(v) }, get href() { return '' } } as any
 

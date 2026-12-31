@@ -32,10 +32,14 @@ const FIVE_MINUTES = 5 * 60 * 1000;
 export function startScheduler(): void {
   logger.info('Scheduler starting...');
 
-  // Run once immediately on startup (catches overnight drift if server was down)
-  runExpiryCheck();
-  runMissedBookingsCheck();
-  runPharmacyStockAlerts();
+  // Run once soon after startup (catches overnight drift if the server was down). The first runs are spread out -
+  // 30 s after boot, then one every 20 s - instead of all at once: on a just-started server seven jobs firing together
+  // with the first sign-ins made every query slow (1-1.6 s "Slow query detected" in the deploy log).
+  let startupSlot = 0;
+  const soon = (job: () => unknown) => { setTimeout(() => { void job(); }, 30_000 + 20_000 * startupSlot++); };
+  soon(runExpiryCheck);
+  soon(runMissedBookingsCheck);
+  soon(runPharmacyStockAlerts);
 
   // Daily email digest of hidden technical errors (no-op unless OPS_ALERT_EMAIL is set)
   setInterval(() => { void runErrorDigest() }, ONE_HOUR);
@@ -46,7 +50,7 @@ export function startScheduler(): void {
 
   // Farm daily records: tell the owner and managers what is coming up (births, vaccinations, withdrawals).
   // A no-op while farm.records.enabled is off; one note per person per farm per day.
-  runFarmDueReminders();
+  soon(runFarmDueReminders);
   setInterval(runFarmDueReminders, SIX_HOURS);
 
   // Farm devices (NUT-243): a milk meter or feed scale that has gone quiet is noted to the owner and managers, once a day.
@@ -83,15 +87,15 @@ export function startScheduler(): void {
   setInterval(runGroomingAcceptanceExpiry, 60 * 1000);
 
   // Grooming module: mature provider earnings clearing → available (hourly + on boot)
-  runGroomingEarningsMaturity();
+  soon(runGroomingEarningsMaturity);
   setInterval(runGroomingEarningsMaturity, ONE_HOUR);
 
   // Payment module: reconcile stuck 'pending' payments against the gateway (daily + on boot)
-  runPaymentReconciliation();
+  soon(runPaymentReconciliation);
   setInterval(runPaymentReconciliation, TWENTY_FOUR_HOURS);
 
   // Payment module: mature doctor earnings clearing → available (hourly + on boot)
-  runEarningsMaturity();
+  soon(runEarningsMaturity);
   setInterval(runEarningsMaturity, ONE_HOUR);
 
   // Payment module: expire un-actioned referral offers → auto refund (hourly)

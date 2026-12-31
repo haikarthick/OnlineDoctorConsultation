@@ -286,14 +286,14 @@ const Marketplace: React.FC = () => {
   const toggleFavorite = async (listingId: string) => {
     const isFav = favoriteIds.has(listingId)
     // Optimistic update
-    setFavoriteIds(prev => { const n = new Set(prev); isFav ? n.delete(listingId) : n.add(listingId); return n })
+    setFavoriteIds(prev => { const n = new Set(prev); if (isFav) n.delete(listingId); else n.add(listingId); return n })
     try {
       if (isFav) await apiService.removeMarketplaceFavorite(listingId)
       else await apiService.addMarketplaceFavorite(listingId)
       if (tab === 'favorites') fetchFavorites()
     } catch (e: any) {
       // Revert on failure
-      setFavoriteIds(prev => { const n = new Set(prev); isFav ? n.add(listingId) : n.delete(listingId); return n })
+      setFavoriteIds(prev => { const n = new Set(prev); if (isFav) n.add(listingId); else n.delete(listingId); return n })
       setError(userMessage(e))
     }
   }

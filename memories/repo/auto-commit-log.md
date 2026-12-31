@@ -18339,3 +18339,62 @@
 </details>
 
 ---
+
+## 2026-12-31 04:19 · `83f15fbc` · OTHER
+
+**Commit:** feat(wildlife, network): protected wildlife edited from admin; wildlife note on hospital screens; Add-vet window explains checked vets; network case views read a cleared open hold  
+**Author:** haikarthick  
+**Categories:** MIGRATION · TOOLING · API · SERVICE · DB-SCHEMA · UI · i18n · MEMORY  
+**Memory:** ✅ Memory updated
+
+<details>
+<summary>Files changed (42)</summary>
+
+  - backend/migrations/171_wildlife_admin.sql
+  - backend/scripts/runtime-verify.js
+  - backend/src/index.ts
+  - backend/src/middleware/validation/masterData.ts
+  - backend/src/routes/catalog-and-roles.routes.ts
+  - backend/src/services/MasterDataService.ts
+  - backend/src/services/StaffWorkflowService.ts
+  - backend/src/services/WildlifeAdminService.ts
+  - backend/src/services/WildlifeRule.ts
+  - backend/tests/unit/StaffWorkflowService.test.ts
+  - backend/tests/unit/wildlifeAdmin.test.ts
+  - docker/init.sql
+  - docs/modules/home-page-ledger.md
+  - docs/modules/ledgers.lock.json
+  - docs/modules/master-plan.md
+  - frontend/src/components/hospitalWorkflow/CaseDetailModal.tsx
+  - frontend/src/components/hospitalWorkflow/QueueList.tsx
+  - frontend/src/components/inpatient/InpatientCard.tsx
+  - frontend/src/components/inpatient/MedicalHistoryModal.tsx
+  - frontend/src/components/inpatient/__tests__/hospitalWildlifeNote.test.tsx
+  - ... and 22 more
+
+</details>
+
+---
+
+## 2026-12-31 10:27 · `afc4e356` · OTHER
+
+**Commit:** fix(go-live): full browser suite green - profile fields labelled for screen readers; browser tests follow never-dead buttons, the family-number box, the booking header Back and farms without locations  
+**Author:** haikarthick  
+**Categories:** UI  
+**Memory:** ⚠️  Memory NOT updated in this commit
+
+<details>
+<summary>Files changed (8)</summary>
+
+  - docs/modules/master-plan.md
+  - frontend/e2e/auto-discovered.spec.ts
+  - frontend/e2e/forms.spec.ts
+  - frontend/e2e/maps.spec.ts
+  - frontend/e2e/modals-forms.spec.ts
+  - frontend/e2e/nutrition-devices.spec.ts
+  - frontend/e2e/pet-owner.spec.ts
+  - frontend/src/components/settings/ProfileSection.tsx
+
+</details>
+
+---
