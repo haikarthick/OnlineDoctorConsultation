@@ -8640,7 +8640,9 @@ async function http(method, url, body, token, extra) {
             coded('the existing vet accepting with a password that is not theirs', await accept({ token: tok, password: 'WrongPass99' }), 'HSP_INVITE_PASSWORD_WRONG');
             check(docRows(H, existingVet.id) === 0, 'a hospital_doctors row exists after the wrong password');
             check(inviteStatus(tok) === 'pending', `the invite should stay pending after a wrong password, got '${inviteStatus(tok)}'`);
-            coded('accepting with a too-short password', await accept({ token: tok, password: 'short' }), 'HSP_PASSWORD_SHORT');
+            // An existing account is asked for ITS password, so a too-short one is simply not theirs (CPW-005: no second password rule here).
+            coded('the existing vet accepting with a too-short password', await accept({ token: tok, password: 'short' }), 'HSP_INVITE_PASSWORD_WRONG');
+            check(docRows(H, existingVet.id) === 0 && inviteStatus(tok) === 'pending', 'a too-short password joined the clinic or used up the invite');
             const ok = await accept({ token: tok, password: 'Password1' });
             check(ok.status === 200 && ok.json?.success === true, `the existing vet accepting with their own password: HTTP ${ok.status} ${msgOf(ok).slice(0, 140)}`);
             check(ok.json?.data?.pendingApproval === false, `an approved vet joining must not be pending approval, got pendingApproval=${JSON.stringify(ok.json?.data?.pendingApproval)}`);
@@ -14657,6 +14659,411 @@ async function http(method, url, body, token, extra) {
       if (problems.length) fail(`PHASE 6wl: ${problems.length} admin wildlife / network hold check(s) failed.`, problems);
       else ok('only the admin changes protected wildlife; the note, names and holds reach every screen at once; lifting keeps its reason in the audit log; the network summary reads a cleared hold as cleared on its day');
       log(`\n   PHASE 6wl journeys:\n     ${summary.join('\n     ')}`);
+    }
+
+    // ── PHASE 6cp: Change password for every role (WP-24, docs/modules/change-password-ledger.md CPW-001..029) ──
+    // Every kind of account changes its own password in Settings > Security (POST /auth/change-password): a wrong current password,
+    // the same one, a weak one and a missing one are each refused on their field and leave the old password working; a change ends
+    // every other device (its access token at the next request, its refresh token at /auth/refresh), keeps this device signed in
+    // with the pair the reply carries, writes the audit row (never the password) and tells the person (in-app + email, SMS for a
+    // phone-only account). Five wrong tries lock every "type your password" screen for 15 minutes. An admin acting or viewing as
+    // the person, and a paused account, are refused. The admin reset refuses the admin's own row and ends the person's sessions;
+    // the reset link does too. Shared demo accounts are refused on a site that reseeds them; starter passwords on a live site (a
+    // second server started with NODE_ENV=production). No real email or SMS: providers are blank (email log-only, SMS not set up).
+    if (serverHealthy && port) {
+      step('PHASE 6cp Change password (CPW-001..029): every role, nothing changed on a refusal, other devices signed out, lockout, admin reset, reset link');
+      const apiBase = `http://127.0.0.1:${port}/api/v1`;
+      const problems = [];
+      const summary = [];
+      const notes = [];
+      let current = 'setup';
+      const journey = (name) => { current = name; summary.push(name); };
+      const check = (c, m) => { if (!c) problems.push(`[${current}] ${m}`); return !!c; };
+      const msgOf = (r) => r.json?.message || r.json?.error?.message || (typeof r.json?.error === 'string' ? r.json.error : '') || '';
+      const codeOf = (r) => r.json?.error?.code || r.json?.code || '';
+      const plain = (r) => { const m = msgOf(r); return m.length >= 20 && !/status code|\b[45]\d\d\b|stack|error:|undefined/i.test(m) && !/\b[A-Z]{2,}(_[A-Z]+)+\b/.test(m); };
+      const brief = (r) => `HTTP ${r.status} ${codeOf(r) || '-'}: ${msgOf(r).slice(0, 140)}`;
+      const S = SCHEMA;
+      const sql = (s) => psql('verifydb', `SET search_path TO ${S}, public; ${s}`);
+      const q = (s) => psqlJson('verifydb', s);
+      const count = (s) => Number(q(s)[0]?.n);
+      const stamp = Date.now();
+      let seq = (Math.floor(stamp / 1000) % 100000000) + 98100;
+      const PW = 'Password1';
+      let liveProc = null;
+      const login = (who, password) => http('POST', `${apiBase}/auth/login`, { email: who, password });
+      const signsIn = async (who, password, base = apiBase) => { const r = await http('POST', `${base}/auth/login`, { email: who, password }); return r.status === 200 && !!r.json?.data?.token; };
+      const change = (tok, body, base = apiBase) => http('POST', `${base}/auth/change-password`, body, tok);
+      const refresh = (rt) => http('POST', `${apiBase}/auth/refresh`, { refreshToken: rt });
+      const profile = (tok) => http('GET', `${apiBase}/auth/profile`, null, tok);
+      const failedChecks = (id) => count(`SELECT COUNT(*)::int AS n FROM ${S}.audit_logs WHERE user_id = '${id}' AND action = 'user.password_check_failed'`);
+      const noticeCount = (id, code) => count(`SELECT COUNT(*)::int AS n FROM ${S}.notifications WHERE user_id = '${id}' AND metadata->'i18n'->'body'->>'code' = '${code}'`);
+      // A token carries its time in whole seconds: a sign-in made in the same second as the change is not "before" it. Devices that
+      // signed in earlier are what the person means by "my other phone", so the journeys wait past the second first.
+      const pastTheSecond = () => sleep(1100);
+      const signUp = async (role, { dbRole, first = 'Cpw', extra = {} } = {}) => {
+        const email = `verify.cp.${dbRole || role}.${stamp}.${seq}@example.com`;
+        const phone = `7${String(seq++).padStart(9, '0')}`;
+        const body = { firstName: first, lastName: 'Verify', email, phone, password: PW, confirmPassword: PW, role, acceptTerms: true, ...extra };
+        if (role === 'veterinarian') body.licenseNumber = `VERIFY-CP-${seq}`;
+        const reg = await http('POST', `${apiBase}/auth/register`, body);
+        // Vets, corporate admins and groomers wait for the platform team's check; this journey is about the password, so they are let in.
+        if (['veterinarian', 'corporate_admin', 'groomer'].includes(role)) sql(`UPDATE users SET account_status = 'active', is_active = true WHERE email = '${email}'; UPDATE vet_profiles SET is_verified = true WHERE user_id IN (SELECT id FROM users WHERE email = '${email}');`);
+        if (dbRole) sql(`UPDATE users SET role = '${dbRole}', account_status = 'active', is_active = true WHERE email = '${email}';
+                         DELETE FROM user_roles WHERE user_id = (SELECT id FROM users WHERE email = '${email}');
+                         INSERT INTO user_roles (user_id, role, is_primary) SELECT id, '${dbRole}', true FROM users WHERE email = '${email}';`);
+        const l = await login(email, PW);
+        if (!l.json?.data?.token) throw new Error(`sign-up of a ${dbRole || role} made no account: register ${reg.status} ${JSON.stringify(reg.json || {}).slice(0, 200)}; login ${brief(l)}`);
+        return { email, phone, token: l.json.data.token, refreshToken: l.json.data.refreshToken, id: l.json.data.user?.id, role: dbRole || role };
+      };
+      try {
+        const adminA = await signUp('pet_owner', { dbRole: 'admin', first: 'Cpadmin' });
+        const kinds = [
+          ['pet owner', 'pet_owner'], ['farmer', 'farmer'], ['vet', 'veterinarian'], ['groomer', 'groomer'], ['corporate admin', 'corporate_admin'],
+          ['clinic staff', 'pet_owner', 'hospital_staff'], ['pharmacist', 'pet_owner', 'pharmacist'], ['support', 'pet_owner', 'support'], ['admin', 'pet_owner', 'admin'],
+        ];
+        const people = [];
+        for (const [label, role, dbRole] of kinds) people.push({ label, ...(await signUp(role, { dbRole })) });
+
+        // 1-2. Every refusal is on its field, in words, never a sign-out (never 401), and the old password still signs in.
+        journey('CPW-003/005/006/022 wrong current, same, weak, missing current: each refused in words on its field, nothing changed, for every kind of account');
+        for (const p of people) {
+          const NEW = `Fresh${seq++}Pass`;
+          const wrong = await change(p.token, { currentPassword: 'Not-my-pass1', newPassword: NEW, confirmPassword: NEW });
+          const same = await change(p.token, { currentPassword: PW, newPassword: PW, confirmPassword: PW });
+          const short = await change(p.token, { currentPassword: PW, newPassword: 'Ab1', confirmPassword: 'Ab1' });
+          const mix = await change(p.token, { currentPassword: PW, newPassword: 'alllowercase1', confirmPassword: 'alllowercase1' });
+          const missing = await change(p.token, { newPassword: NEW, confirmPassword: NEW });
+          const empty = await change(p.token, { currentPassword: '', newPassword: NEW });
+          check(wrong.status === 400 && codeOf(wrong) === 'AU_PW_CURRENT_WRONG' && plain(wrong), `${p.label}: a wrong current password -> ${brief(wrong)} (expected 400 AU_PW_CURRENT_WRONG in words, never 401)`);
+          check(same.status === 400 && codeOf(same) === 'AU_PW_SAME' && plain(same), `${p.label}: the same password again -> ${brief(same)} (expected 400 AU_PW_SAME)`);
+          check(short.status === 400 && codeOf(short) === 'VAL_PASSWORD_SHORT' && plain(short), `${p.label}: a 3-character password -> ${brief(short)} (expected 400 VAL_PASSWORD_SHORT)`);
+          check(mix.status === 400 && codeOf(mix) === 'VAL_PASSWORD_MIX' && plain(mix), `${p.label}: a password with no capital -> ${brief(mix)} (expected 400 VAL_PASSWORD_MIX)`);
+          check(missing.status === 400 && codeOf(missing) === 'AU_PW_CURRENT_MISSING' && plain(missing), `${p.label}: no current password -> ${brief(missing)} (expected 400 AU_PW_CURRENT_MISSING)`);
+          check(empty.status === 400 && codeOf(empty) === 'AU_PW_CURRENT_MISSING', `${p.label}: an empty current password -> ${brief(empty)} (expected 400 AU_PW_CURRENT_MISSING)`);
+          check(await signsIn(p.email, PW), `${p.label}: after the refusals the old password no longer signs in`);
+          check(!(await signsIn(p.email, NEW)), `${p.label}: a refused new password signs in`);
+          check((await profile(p.token)).status === 200, `${p.label}: a refusal signed this device out`);
+          check(failedChecks(p.id) === 1, `${p.label}: ${failedChecks(p.id)} "wrong password" audit rows after one wrong current password (expected exactly 1; the rule refusals are not password checks)`);
+          const failDetails = q(`SELECT details::text AS d FROM ${S}.audit_logs WHERE user_id = '${p.id}' AND action = 'user.password_check_failed'`).map(r => r.d).join(' ');
+          check(!failDetails.includes('Not-my-pass1'), `${p.label}: the wrong password typed is stored in the audit log: ${failDetails.slice(0, 160)}`);
+        }
+
+        // 3. Success: this device goes on with the reply's pair, every earlier sign-in (here and on the second phone) ends.
+        journey('CPW-002/009/013/015/025 success for every kind of account: second phone signed out at its next request and at refresh, reply token works, new password signs in, old does not, audit row without the password, notice written');
+        const petOwner = people[0];
+        sql(`UPDATE users SET email_notifications = false WHERE id = '${petOwner.id}';`);
+        for (const p of people) {
+          const NEW = `Changed${seq++}Pw`;
+          const second = await login(p.email, PW);
+          const tokB = second.json?.data?.token;
+          const rtB = second.json?.data?.refreshToken;
+          const summaryBefore = p === petOwner ? await http('GET', `${apiBase}/admin/compliance/user-data/${p.id}`, null, adminA.token) : null;
+          await pastTheSecond();
+          const done = await change(p.token, { currentPassword: PW, newPassword: NEW, confirmPassword: NEW });
+          const tok = done.json?.data?.token;
+          const rt = done.json?.data?.refreshToken;
+          if (!check(done.status === 200 && tok && rt && plain(done), `${p.label}: the change -> ${brief(done)} (expected 200 with a token and refresh token for this device)`)) continue;
+          const rFirst = await refresh(rt);
+          check(rFirst.status === 200 && !!rFirst.json?.data?.token, `${p.label}: the refresh token the reply carried does not renew (${brief(rFirst)})`);
+          const bNext = await profile(tokB);
+          const bRefresh = await refresh(rtB);
+          const aOld = await profile(p.token);
+          const aOldRefresh = await refresh(p.refreshToken);
+          const aNew = await profile(tok);
+          check(bNext.status === 401, `${p.label}: the second phone's earlier sign-in still works after the change (${brief(bNext)})`);
+          check(bRefresh.status === 401 && !bRefresh.json?.data?.token, `${p.label}: the second phone's refresh token still makes a new sign-in (${brief(bRefresh)})`);
+          check(aOld.status === 401 && aOldRefresh.status === 401, `${p.label}: this device's sign-in from before the change still works (access ${aOld.status}, refresh ${aOldRefresh.status})`);
+          check(aNew.status === 200, `${p.label}: the token the reply carried does not work (${brief(aNew)})`);
+          // The other phone's client answers its 401 by trying its old refresh token (frontend services/api/core.ts). That must not
+          // sign out the device that just changed the password (CPW-009: "this device continues").
+          const rNew = await refresh(rFirst.json?.data?.refreshToken);
+          check(rNew.status === 200 && !!rNew.json?.data?.token, `${p.label}: after the other phone tried its old refresh token, this device's renewed sign-in no longer renews (${brief(rNew)}): the device that changed the password is signed out too`);
+          check(await signsIn(p.email, NEW), `${p.label}: the new password does not sign in`);
+          check(!(await signsIn(p.email, PW)), `${p.label}: the old password still signs in after the change`);
+          check(count(`SELECT COUNT(*)::int AS n FROM ${S}.audit_logs WHERE user_id = '${p.id}' AND action = 'user.password_changed'`) === 1, `${p.label}: no single 'user.password_changed' audit row`);
+          const allDetails = q(`SELECT COALESCE(details::text, '') AS d FROM ${S}.audit_logs WHERE user_id = '${p.id}' OR entity_id::text = '${p.id}'`).map(r => r.d).join(' ');
+          check(!allDetails.includes(NEW) && !allDetails.includes(PW), `${p.label}: an audit row holds a password: ${allDetails.slice(0, 200)}`);
+          check(!serverLog.includes(NEW), `${p.label}: the server log holds the new password`);
+          check(noticeCount(p.id, 'NOTIF_PASSWORD_CHANGED_BODY') === 1, `${p.label}: ${noticeCount(p.id, 'NOTIF_PASSWORD_CHANGED_BODY')} notices with NOTIF_PASSWORD_CHANGED_BODY (expected 1)`);
+          const link = q(`SELECT metadata->>'link' AS l FROM ${S}.notifications WHERE user_id = '${p.id}' AND metadata->'i18n'->'body'->>'code' = 'NOTIF_PASSWORD_CHANGED_BODY' LIMIT 1`)[0]?.l;
+          check(link === '/settings#security', `${p.label}: the notice links to ${link} (expected /settings#security)`);
+          p.password = NEW; p.token = tok; p.refreshToken = rNew.json?.data?.refreshToken || rFirst.json?.data?.refreshToken || rt;
+          if (p === petOwner) {
+            const after = await http('GET', `${apiBase}/admin/compliance/user-data/${p.id}`, null, adminA.token);
+            const b = Number(summaryBefore?.json?.data?.activeSessions ?? summaryBefore?.json?.activeSessions);
+            const a = Number(after.json?.data?.activeSessions ?? after.json?.activeSessions);
+            check(summaryBefore.status === 200 && after.status === 200 && b >= 2 && a === 2, `CPW-025: the admin's data summary counts ${b} active sessions before the change and ${a} after (expected >= 2, then exactly 2: the one this device renewed and the sign-in the check above made with the new password) (${brief(after)})`);
+          }
+        }
+        // The email goes whatever the preference (the pet owner switched email notices off). Email is log-only in this run.
+        await sleep(1500);
+        if (!serverLog.includes('[EMAIL-LOG]')) notes.push('the server log has no [EMAIL-LOG] lines at all in this run, so the email of the notice could not be observed (unit test notificationEmail.test.ts covers it)');
+        else check(serverLog.split('\n').some(l => l.includes('[EMAIL-LOG]') && l.includes(petOwner.email) && /password/i.test(l)), `CPW-013: no email about the password change was logged for the pet owner who switched email notices off (${petOwner.email})`);
+
+        // 3b. Live connections (CPW-009): a change ends every live connection of the account at once, so a device that only
+        // listens (or a stolen session) stops getting live messages; the old sign-in cannot join again, the new one can.
+        journey('CPW-009 live connections: a change drops every live connection at once; the old sign-in is refused a live room, the reply token gets one');
+        try {
+          const ioc = require(path.join(ROOT, 'frontend', 'node_modules', 'socket.io-client'));
+          const connect = ioc.io || ioc.default || ioc;
+          const sk = await signUp('pet_owner');
+          const socks = [];
+          const open = (token) => new Promise((resolve) => {
+            const s0 = connect(`http://127.0.0.1:${port}`, { path: '/ws', transports: ['websocket'], reconnection: false, forceNew: true });
+            socks.push(s0); s0.events = [];
+            s0.on('disconnect', (why) => s0.events.push(`disconnect:${why}`));
+            const timer = setTimeout(() => resolve({ s0, result: 'timeout' }), 15000);
+            s0.on('connect', () => s0.emit('authenticate', token));
+            s0.on('authenticated', () => { clearTimeout(timer); resolve({ s0, result: 'authenticated' }); });
+            s0.on('auth_error', () => { clearTimeout(timer); resolve({ s0, result: 'auth_error' }); });
+            s0.on('connect_error', () => { clearTimeout(timer); resolve({ s0, result: 'connect_error' }); });
+          });
+          try {
+            const other = await open(sk.token);
+            if (check(other.result === 'authenticated', `the other phone's live connection did not sign in before the change (${other.result})`)) {
+              await pastTheSecond();
+              const NEWS = `Socket${seq++}Pw`;
+              const done = await change(sk.token, { currentPassword: PW, newPassword: NEWS, confirmPassword: NEWS });
+              const newTok = done.json?.data?.token;
+              check(done.status === 200 && !!newTok, `the change for the socket journey -> ${brief(done)}`);
+              await sleep(1500);
+              check(other.s0.events.includes('disconnect:io server disconnect'), `CPW-009: the other phone's live connection is still open after the change (${JSON.stringify(other.s0.events)}): it keeps getting live messages`);
+              const again = await open(sk.token);
+              check(again.result === 'auth_error', `CPW-009: the old sign-in joined a live room again after the change (${again.result})`);
+              if (newTok) {
+                const fresh = await open(newTok);
+                check(fresh.result === 'authenticated', `CPW-009: this device's new sign-in could not open a live connection after the change (${fresh.result})`);
+              }
+            }
+          } finally { for (const s0 of socks) s0.close(); }
+        } catch (e) { check(false, `the live-connection journey threw: ${String(e.message).slice(0, 200)}`); }
+
+        // 4. Lockout: five wrong in 15 minutes lock every "type your password" screen, even with the right one.
+        journey('CPW-004/029 five wrong current passwords lock the change for 15 minutes, even with the right one; closing the account and erasure share the lock; nothing changed');
+        const locked = await signUp('farmer');
+        const NEWL = `Locked${seq++}Pw`;
+        const wrongs = [];
+        for (let i = 0; i < 5; i++) wrongs.push(await change(locked.token, { currentPassword: `Wrong${i}pass`, newPassword: NEWL }));
+        check(wrongs.every(r => r.status === 400 && codeOf(r) === 'AU_PW_CURRENT_WRONG'), `the five wrong tries: ${wrongs.map(brief).join(' | ').slice(0, 300)}`);
+        const sixth = await change(locked.token, { currentPassword: PW, newPassword: NEWL });
+        check(sixth.status === 429 && codeOf(sixth) === 'AU_PW_LOCKED' && Number(sixth.json?.error?.params?.minutes) === 15 && plain(sixth) && /15/.test(msgOf(sixth)), `the 6th try with the RIGHT password -> ${brief(sixth)} params ${JSON.stringify(sixth.json?.error?.params)} (expected 429 AU_PW_LOCKED, minutes 15, said in words)`);
+        const closeLocked = await http('POST', `${apiBase}/auth/account/close`, { password: PW }, locked.token);
+        check(closeLocked.status === 429 && codeOf(closeLocked) === 'AU_PW_LOCKED', `closing the account with the right password while locked -> ${brief(closeLocked)} (expected 429 AU_PW_LOCKED: one lock for every password check)`);
+        const eraseLocked = await http('POST', `${apiBase}/auth/account/erasure`, { password: PW }, locked.token);
+        if (codeOf(eraseLocked) === 'AU_ERASE_SELF_OFF') notes.push('erasure self-request is switched off in this run, so the erasure lock was not reached');
+        else check(eraseLocked.status === 429 && codeOf(eraseLocked) === 'AU_PW_LOCKED', `asking for erasure with the right password while locked -> ${brief(eraseLocked)} (expected 429 AU_PW_LOCKED)`);
+        const st = q(`SELECT account_status AS s FROM ${S}.users WHERE id = '${locked.id}'`)[0]?.s;
+        check(st === 'active' && await signsIn(locked.email, PW) && !(await signsIn(locked.email, NEWL)), `while locked something changed: status ${st}, old password signs in ${await signsIn(locked.email, PW)}`);
+        check(count(`SELECT COUNT(*)::int AS n FROM ${S}.erasure_requests WHERE user_id = '${locked.id}'`) === 0, 'an erasure request was made while locked');
+        // after 15 minutes (the rows moved back in time) the lock is gone
+        sql(`UPDATE audit_logs SET timestamp = timestamp - INTERVAL '16 minutes' WHERE user_id = '${locked.id}' AND action = 'user.password_check_failed';`);
+        const afterLock = await change(locked.token, { currentPassword: PW, newPassword: NEWL });
+        check(afterLock.status === 200, `15 minutes later the right password is still refused: ${brief(afterLock)}`);
+        // The lock is shared the other way too: wrong passwords on "Close account" lock the change.
+        const closer = await signUp('pet_owner');
+        for (let i = 0; i < 5; i++) await http('POST', `${apiBase}/auth/account/close`, { password: `Wrong${i}pass` }, closer.token);
+        const closerChange = await change(closer.token, { currentPassword: PW, newPassword: `Closer${seq++}Pw` });
+        check(closerChange.status === 429 && codeOf(closerChange) === 'AU_PW_LOCKED', `five wrong passwords on Close account, then Change password with the right one -> ${brief(closerChange)} (expected 429 AU_PW_LOCKED)`);
+        check(q(`SELECT account_status AS s FROM ${S}.users WHERE id = '${closer.id}'`)[0]?.s === 'active' && await signsIn(closer.email, PW), 'the account was closed or its password changed by wrong tries');
+        // CPW-029 names the admin access start too: five wrong current passwords lock it as well.
+        const adminL = await signUp('pet_owner', { dbRole: 'admin', first: 'Cplock' });
+        for (let i = 0; i < 5; i++) await change(adminL.token, { currentPassword: `Wrong${i}pass`, newPassword: `Adminl${seq++}Pw` });
+        const accessAfter = await http('POST', `${apiBase}/admin/access/start`, { personId: closer.id, mode: 'view', category: 'asked_by_phone', reason: 'The person phoned support and asked for help with the records', password: PW }, adminL.token);
+        check(accessAfter.status >= 400 && ['AU_PW_LOCKED', 'ADM_ACCESS_LOCKED'].includes(codeOf(accessAfter)), `CPW-029: after five wrong current passwords the admin's "open a person's account" (which also asks for the password) still starts with the right one: ${brief(accessAfter)} (expected the shared lock)`);
+        if (accessAfter.json?.data?.token) await http('POST', `${apiBase}/access/end`, {}, accessAfter.json.data.token);
+
+        // 5. Admin acting / viewing as the person: refused, nothing changed.
+        journey('CPW-016 an admin acting as the person is refused (AU_ACT_AS_DENIED), viewing as the person is refused (AU_VIEW_ONLY); nothing changed');
+        const target = await signUp('pet_owner', { first: 'Cptarget' });
+        const startAs = (mode) => http('POST', `${apiBase}/admin/access/start`, { personId: target.id, mode, category: 'asked_by_phone', reason: 'The person phoned support and asked for help with the records', password: PW }, adminA.token);
+        const act = await startAs('act');
+        const aTok = act.json?.data?.token;
+        if (check(act.status === 200 && aTok, `the admin could not start acting as the person: ${brief(act)}`)) {
+          const r = await change(aTok, { currentPassword: PW, newPassword: 'Actedfor1pw', confirmPassword: 'Actedfor1pw' });
+          check(r.status === 403 && codeOf(r) === 'AU_ACT_AS_DENIED' && plain(r), `change password while acting as the person -> ${brief(r)} (expected 403 AU_ACT_AS_DENIED in words)`);
+          await http('POST', `${apiBase}/access/end`, {}, aTok);
+        }
+        const view = await startAs('view');
+        const vTok = view.json?.data?.token;
+        if (check(view.status === 200 && vTok, `the admin could not start viewing as the person: ${brief(view)}`)) {
+          const r = await change(vTok, { currentPassword: PW, newPassword: 'Viewedfor1pw', confirmPassword: 'Viewedfor1pw' });
+          check(r.status === 403 && codeOf(r) === 'AU_VIEW_ONLY' && plain(r), `change password while viewing as the person -> ${brief(r)} (expected 403 AU_VIEW_ONLY in words)`);
+          await http('POST', `${apiBase}/access/end`, {}, vTok);
+        }
+        check(await signsIn(target.email, PW) && failedChecks(target.id) === 0 && noticeCount(target.id, 'NOTIF_PASSWORD_CHANGED_BODY') === 0, 'the person\'s password changed (or was checked) during the admin\'s session');
+
+        // 6. Paused and closed accounts: the gate answers first.
+        journey('CPW-017 a frozen, suspended or closed account is refused in words by the gate; nothing changed');
+        for (const status of ['frozen', 'suspended', 'archived']) {
+          const p = await signUp('veterinarian', { first: 'Cppaused' });
+          sql(`UPDATE users SET account_status = '${status}' WHERE id = '${p.id}';`);
+          const r = await change(p.token, { currentPassword: PW, newPassword: 'Paused1pass', confirmPassword: 'Paused1pass' });
+          const want = status === 'archived' ? 'AU_ACCOUNT_ARCHIVED' : 'AU_ACCOUNT_PAUSED';
+          check(r.status === 403 && codeOf(r) === want && plain(r), `a ${status} account -> ${brief(r)} (expected 403 ${want} in words)`);
+          sql(`UPDATE users SET account_status = 'active' WHERE id = '${p.id}';`);
+          check(await signsIn(p.email, PW) && !(await signsIn(p.email, 'Paused1pass')), `a ${status} account's password changed`);
+        }
+
+        // 7. Admin reset: the admin's own row refused, the one rule, the person signed out and told.
+        journey('CPW-005/011/012/013 admin reset: own account refused (ADM_RESET_OWN), weak refused (VAL_PASSWORD_*), unknown person in words; the person\'s earlier sign-in and refresh end, they are told');
+        const reset = (id, newPassword, tok = adminA.token) => http('POST', `${apiBase}/admin/users/${id}/reset-password`, { newPassword }, tok);
+        const own = await reset(adminA.id, 'Ownreset1pw');
+        check(own.status === 400 && codeOf(own) === 'ADM_RESET_OWN' && plain(own) && /Settings/.test(msgOf(own)), `the admin resetting their own password -> ${brief(own)} (expected 400 ADM_RESET_OWN pointing to Settings)`);
+        check(await signsIn(adminA.email, PW), 'the admin\'s own password changed through the reset');
+        const person = await signUp('farmer', { first: 'Cpreset' });
+        const weakShort = await reset(person.id, 'short1A');
+        const weakMix = await reset(person.id, 'nouppercase1');
+        check(weakShort.status === 400 && codeOf(weakShort) === 'VAL_PASSWORD_SHORT' && weakMix.status === 400 && codeOf(weakMix) === 'VAL_PASSWORD_MIX', `a weak reset password: ${brief(weakShort)} | ${brief(weakMix)} (expected VAL_PASSWORD_SHORT, VAL_PASSWORD_MIX - the one rule)`);
+        const nobody = await reset(require('crypto').randomUUID(), 'Nobody1pass');
+        check(nobody.status === 404 && codeOf(nobody) === 'ADM_USER_NOT_FOUND', `reset for a person who does not exist -> ${brief(nobody)} (expected 404 ADM_USER_NOT_FOUND in words)`);
+        const notAdmin = await reset(person.id, 'Notadmin1pw', petOwner.token);
+        check(notAdmin.status === 403 && plain(notAdmin), `a pet owner calling the admin reset -> ${brief(notAdmin)} (expected 403 in words)`);
+        check(await signsIn(person.email, PW), 'a refused reset changed the person\'s password');
+        const pSecond = await login(person.email, PW);
+        await pastTheSecond();
+        const done = await reset(person.id, 'Support1pass');
+        check(done.status === 200, `the admin reset -> ${brief(done)}`);
+        const pAcc = await profile(person.token);
+        const pRef1 = await refresh(person.refreshToken);
+        const pRef2 = await refresh(pSecond.json?.data?.refreshToken);
+        check(pAcc.status === 401 && pRef1.status === 401 && pRef2.status === 401, `after the admin reset the person's earlier sign-ins still work: access ${pAcc.status}, refresh ${pRef1.status} / ${pRef2.status} (expected 401 each)`);
+        check(await signsIn(person.email, 'Support1pass') && !(await signsIn(person.email, PW)), 'after the admin reset the new password does not sign in, or the old one still does');
+        check(noticeCount(person.id, 'NOTIF_PASSWORD_RESET_BY_ADMIN_BODY') === 1, `the person has ${noticeCount(person.id, 'NOTIF_PASSWORD_RESET_BY_ADMIN_BODY')} NOTIF_PASSWORD_RESET_BY_ADMIN_BODY notices (expected 1)`);
+        const resetAudit = q(`SELECT COALESCE(details::text, '') AS d FROM ${S}.audit_logs WHERE action = 'user.password_reset' AND entity_id::text = '${person.id}'`);
+        check(resetAudit.length === 1 && !resetAudit[0].d.includes('Support1pass'), `the admin reset audit row: ${JSON.stringify(resetAudit).slice(0, 160)} (expected one, without the password)`);
+
+        // 8. The reset link (forgot password) ends every earlier session, refresh tokens too (the CPW-010 defect).
+        journey('CPW-010 the reset link ends every earlier sign-in, refresh tokens too; Sign out all devices ends the other phone\'s refresh; a refresh made before sessions_revoked_at is refused');
+        const forgot = await signUp('pet_owner', { first: 'Cpforgot' });
+        await pastTheSecond();
+        const raw = require('crypto').randomBytes(32).toString('hex');
+        const hash = require('crypto').createHash('sha256').update(raw).digest('hex');
+        sql(`INSERT INTO password_reset_tokens (user_id, token_hash, expires_at) VALUES ('${forgot.id}', '${hash}', NOW() + INTERVAL '1 hour');`);
+        const csrf = (await http('GET', `${apiBase}/csrf-token`)).json?.csrfToken;
+        const page = { Cookie: `__csrf=${csrf}`, 'x-csrf-token': csrf };
+        const linkWeak = await http('POST', `${apiBase}/auth/reset-password`, { token: raw, newPassword: 'weakweak' }, null, page);
+        check(linkWeak.status === 400 && /^VAL_PASSWORD_/.test(codeOf(linkWeak)), `the reset link with a weak password -> ${brief(linkWeak)} (expected 400 VAL_PASSWORD_*)`);
+        const linkOk = await http('POST', `${apiBase}/auth/reset-password`, { token: raw, newPassword: 'Linkreset1pw' }, null, page);
+        check(linkOk.status === 200, `the reset link -> ${brief(linkOk)}`);
+        const fRef = await refresh(forgot.refreshToken);
+        const fAcc = await profile(forgot.token);
+        check(fRef.status === 401 && !fRef.json?.data?.token, `after the reset link the earlier refresh token still makes a new sign-in (${brief(fRef)})`);
+        check(fAcc.status === 401, `after the reset link the earlier access token still works (${brief(fAcc)})`);
+        check(await signsIn(forgot.email, 'Linkreset1pw') && !(await signsIn(forgot.email, PW)), 'after the reset link the new password does not sign in, or the old one does');
+        // Sign out all devices: the same one function
+        const all = await signUp('farmer', { first: 'Cpall' });
+        const allB = await login(all.email, PW);
+        await pastTheSecond();
+        const lo = await http('POST', `${apiBase}/auth/logout-all`, {}, all.token);
+        const allBRef = await refresh(allB.json?.data?.refreshToken);
+        check(lo.status === 200 && allBRef.status === 401, `Sign out all devices ${brief(lo)}; the other phone's refresh afterwards ${brief(allBRef)} (expected 401)`);
+        // Any older writer that only sets sessions_revoked_at (not revoking tokens) is still honoured at refresh.
+        const legacy = await signUp('pet_owner', { first: 'Cplegacy' });
+        await pastTheSecond();
+        sql(`UPDATE users SET sessions_revoked_at = NOW() WHERE id = '${legacy.id}';`);
+        const legRef = await refresh(legacy.refreshToken);
+        check(legRef.status === 401, `a refresh token made before sessions_revoked_at (tokens not revoked) still renews: ${brief(legRef)}`);
+
+        // 9. One account, several roles: one password.
+        journey('CPW-028 a vet who is also on a farm team and holds an extra role changes once; the new password opens every role\'s screens');
+        const mvet = await signUp('veterinarian', { first: 'Cpmulti' });
+        const farmOwner = await signUp('farmer', { first: 'Cpfarm' });
+        const E = require('crypto').randomUUID();
+        sql(`INSERT INTO enterprises (id, name, enterprise_type, owner_id) VALUES ('${E}', 'Verify CP Farm ${stamp}', 'dairy', '${farmOwner.id}');
+             INSERT INTO enterprise_members (enterprise_id, user_id, role) VALUES ('${E}', '${mvet.id}', 'farm_vet');
+             INSERT INTO user_roles (user_id, role, is_primary) VALUES ('${mvet.id}', 'groomer', false) ON CONFLICT DO NOTHING;`);
+        const mDone = await change(mvet.token, { currentPassword: PW, newPassword: 'Multirole1pw', confirmPassword: 'Multirole1pw' });
+        check(mDone.status === 200, `the multi-role vet's change -> ${brief(mDone)}`);
+        const mLogin = await login(mvet.email, 'Multirole1pw');
+        const mTok = mLogin.json?.data?.token;
+        const mFarm = await http('GET', `${apiBase}/enterprises`, null, mTok);
+        const mPerms = await http('GET', `${apiBase}/permissions/my`, null, mTok);
+        check(mLogin.status === 200 && mLogin.json?.data?.user?.role === 'veterinarian' && mFarm.status === 200 && JSON.stringify(mFarm.json?.data || {}).includes(E) && mPerms.status === 200, `with the new password: sign-in ${brief(mLogin)} role ${mLogin.json?.data?.user?.role}, farm workspace ${brief(mFarm)}, permissions ${brief(mPerms)}`);
+        check(!(await signsIn(mvet.email, PW)), 'the multi-role vet\'s old password still signs in');
+        check(count(`SELECT COUNT(DISTINCT password_hash)::int AS n FROM ${S}.users WHERE id = '${mvet.id}'`) === 1, 'more than one password record for one person');
+
+        // 10. Phone-only account (farm team invite with no email): in-app notice in the phone wording and an SMS row, never a real send.
+        journey('CPW-013/014 a phone-only account (placeholder email) gets the _PHONE notice and an sms_log row for password_changed, never a real send; admin reset tells it the same way');
+        const phoneOnly = await signUp('farmer', { first: 'Cpphone' });
+        const placeholder = `m91${phoneOnly.phone}@phone.waytovet.invalid`;
+        sql(`UPDATE users SET email = '${placeholder}' WHERE id = '${phoneOnly.id}';`);
+        const smsBefore = count(`SELECT COUNT(*)::int AS n FROM ${S}.sms_log WHERE template = 'password_changed'`);
+        const phDone = await change(phoneOnly.token, { currentPassword: PW, newPassword: 'Phoneonly1pw', confirmPassword: 'Phoneonly1pw' });
+        check(phDone.status === 200, `the phone-only account's change -> ${brief(phDone)}`);
+        const smsRows = q(`SELECT provider, status FROM ${S}.sms_log WHERE template = 'password_changed' ORDER BY created_at DESC LIMIT 1`);
+        const smsAfter = count(`SELECT COUNT(*)::int AS n FROM ${S}.sms_log WHERE template = 'password_changed'`);
+        check(noticeCount(phoneOnly.id, 'NOTIF_PASSWORD_CHANGED_BODY_PHONE') === 1 && noticeCount(phoneOnly.id, 'NOTIF_PASSWORD_CHANGED_BODY') === 0, `phone-only notices: _PHONE ${noticeCount(phoneOnly.id, 'NOTIF_PASSWORD_CHANGED_BODY_PHONE')}, email wording ${noticeCount(phoneOnly.id, 'NOTIF_PASSWORD_CHANGED_BODY')} (expected 1 and 0)`);
+        check(smsAfter === smsBefore + 1 && smsRows[0] && smsRows[0].status !== 'sent', `sms_log password_changed ${smsBefore} -> ${smsAfter}, last ${JSON.stringify(smsRows[0])} (expected one more row, never 'sent')`);
+        notes.push(`phone-only SMS row: provider ${smsRows[0]?.provider}, status ${smsRows[0]?.status}`);
+        check(await signsIn(phoneOnly.phone, 'Phoneonly1pw'), 'the phone-only account cannot sign in by its number with the new password');
+        check(!serverLog.split('\n').some(l => l.includes('[EMAIL-LOG]') && l.includes(placeholder)), 'an email was written for the placeholder address');
+        const phReset = await reset(phoneOnly.id, 'Phonereset1pw');
+        check(phReset.status === 200 && noticeCount(phoneOnly.id, 'NOTIF_PASSWORD_RESET_BY_ADMIN_BODY_PHONE') === 1, `admin reset of the phone-only account ${brief(phReset)}; _PHONE reset notices ${noticeCount(phoneOnly.id, 'NOTIF_PASSWORD_RESET_BY_ADMIN_BODY_PHONE')} (expected 1)`);
+        check(count(`SELECT COUNT(*)::int AS n FROM ${S}.sms_log WHERE template = 'password_changed'`) === smsAfter + 1, 'the admin reset of the phone-only account wrote no SMS row');
+
+        // 11. Shared demo accounts on a site that reseeds them (this run: SEED_ON_STARTUP=true).
+        journey('CPW-020 shared demo accounts are refused in words (AU_PW_DEMO) and still sign in with the demo password');
+        for (const [who, pw] of [['dr.james.carter@vetcare.com', 'Demo@123'], ['emily.davis@example.com', 'Demo@123'], ['admin@vetcare.com', 'Admin@123']]) {
+          const l = await login(who, pw);
+          if (!check(l.status === 200, `the demo account ${who} does not sign in: ${brief(l)}`)) continue;
+          const r = await change(l.json.data.token, { currentPassword: pw, newPassword: 'Demochange1pw', confirmPassword: 'Demochange1pw' });
+          check(r.status === 403 && codeOf(r) === 'AU_PW_DEMO' && plain(r), `${who}: change -> ${brief(r)} (expected 403 AU_PW_DEMO in words)`);
+          check(await signsIn(who, pw) && !(await signsIn(who, 'Demochange1pw')), `${who}: the demo password changed`);
+          if (l.json?.data?.refreshToken) await http('POST', `${apiBase}/auth/logout`, { refreshToken: l.json.data.refreshToken }, l.json.data.token);
+        }
+
+        // 12. CPW-026: the family-number notice points at the section.
+        journey('CPW-026 the "your family number was changed" notice links straight to Settings > Security');
+        const num = await signUp('pet_owner', { first: 'Cpnumber' });
+        const numChange = await http('PUT', `${apiBase}/auth/profile`, { phone: `9${String(seq++).padStart(9, '0')}` }, num.token);
+        const numLink = q(`SELECT metadata->>'link' AS l FROM ${S}.notifications WHERE user_id = '${num.id}' AND metadata->'i18n'->'body'->>'code' = 'NOTIF_NUMBER_CHANGED_BODY' LIMIT 1`)[0]?.l;
+        check(numChange.status === 200 && numLink === '/settings#security', `number change ${brief(numChange)}; the notice that says "change your password" links to ${numLink} (expected /settings#security)`);
+
+        // 13. CPW-007: a live site (NODE_ENV=production, no demo reseed) refuses the starter passwords as a NEW password everywhere.
+        journey('CPW-007 on a live site the starter passwords are refused as a new password: register, change, admin reset, reset link (VAL_PASSWORD_STARTER)');
+        const portL = await freePort();
+        let logL = '';
+        liveProc = spawn(process.execPath, [distEntry], { cwd: BACKEND, windowsHide: true, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'],
+          env: { ...globalThis.__serverEnv, SEED_ON_STARTUP: 'false', DEMO_SEED_ENABLED: 'false', NODE_ENV: 'production', PORT: String(portL), JWT_SECRET: `verify-live-site-${stamp}-${require('crypto').randomBytes(12).toString('hex')}` } });
+        liveProc.stdout.on('data', d => { logL += d.toString(); });
+        liveProc.stderr.on('data', d => { logL += d.toString(); });
+        let upL = false;
+        for (let i = 0; i < 180 && !upL; i++) { try { upL = (await fetch(`http://127.0.0.1:${portL}/api/v1/health`)).status === 200; } catch { /* booting */ } if (!upL) await sleep(1000); }
+        if (check(upL, `the live-site server never started: ${logL.split('\n').slice(-6).join(' | ').slice(0, 400)}`)) {
+          const live = `http://127.0.0.1:${portL}/api/v1`;
+          const email = `verify.cp.live.${stamp}@example.com`;
+          const regStarter = await http('POST', `${live}/auth/register`, { firstName: 'Cplive', lastName: 'Verify', email, phone: `7${String(seq++).padStart(9, '0')}`, password: 'Demo@123', confirmPassword: 'Demo@123', role: 'pet_owner', acceptTerms: true });
+          check(regStarter.status === 400 && codeOf(regStarter) === 'VAL_PASSWORD_STARTER' && plain(regStarter), `register with Demo@123 on a live site -> ${brief(regStarter)} (expected 400 VAL_PASSWORD_STARTER)`);
+          await http('POST', `${live}/auth/register`, { firstName: 'Cplive', lastName: 'Verify', email, phone: `7${String(seq++).padStart(9, '0')}`, password: PW, confirmPassword: PW, role: 'pet_owner', acceptTerms: true });
+          const lu = await http('POST', `${live}/auth/login`, { email, password: PW });
+          const luTok = lu.json?.data?.token;
+          if (check(lu.status === 200 && luTok, `the live-site account cannot sign in: ${brief(lu)}`)) {
+            for (const starter of ['Admin@123', 'Demo@123']) {
+              const r = await change(luTok, { currentPassword: PW, newPassword: starter, confirmPassword: starter }, live);
+              check(r.status === 400 && codeOf(r) === 'VAL_PASSWORD_STARTER' && plain(r), `change to ${starter} on a live site -> ${brief(r)} (expected 400 VAL_PASSWORD_STARTER)`);
+            }
+            check(await signsIn(email, PW, live), 'a refused starter password changed the live-site account');
+          }
+          const la = await http('POST', `${live}/auth/login`, { email: adminA.email, password: PW });
+          const luId = q(`SELECT id FROM ${S}.users WHERE email = '${email}'`)[0]?.id;
+          const ar = await http('POST', `${live}/admin/users/${luId}/reset-password`, { newPassword: 'Demo@123' }, la.json?.data?.token);
+          check(ar.status === 400 && codeOf(ar) === 'VAL_PASSWORD_STARTER', `admin reset to Demo@123 on a live site -> ${brief(ar)} (expected 400 VAL_PASSWORD_STARTER)`);
+          const raw2 = require('crypto').randomBytes(32).toString('hex');
+          sql(`INSERT INTO password_reset_tokens (user_id, token_hash, expires_at) VALUES ('${luId}', '${require('crypto').createHash('sha256').update(raw2).digest('hex')}', NOW() + INTERVAL '1 hour');`);
+          const csrfL = (await http('GET', `${live}/csrf-token`)).json?.csrfToken;
+          const lr = await http('POST', `${live}/auth/reset-password`, { token: raw2, newPassword: 'Admin@123' }, null, { Cookie: `__csrf=${csrfL}`, 'x-csrf-token': csrfL });
+          check(lr.status === 400 && codeOf(lr) === 'VAL_PASSWORD_STARTER', `reset link to Admin@123 on a live site -> ${brief(lr)} (expected 400 VAL_PASSWORD_STARTER)`);
+          check(await signsIn(email, PW, live), 'a refused starter password changed the live-site account (admin reset / reset link)');
+        }
+        serverLog += logL.split('\n').filter(l => /does not exist|syntax error|invalid input syntax|operator does not exist/i.test(l)).join('\n');
+        killTree(liveProc); liveProc = null;
+      } catch (e) { problems.push(`[${current}] PHASE 6cp threw: ${String(e.stack || e.message).slice(0, 600)}`); }
+      if (liveProc) { killTree(liveProc); liveProc = null; }
+      if (notes.length) log(`   PHASE 6cp notes:\n     - ${notes.join('\n     - ')}`);
+      if (problems.length) fail(`PHASE 6cp: ${problems.length} change password check(s) failed.`, problems);
+      else ok('every kind of account: refusals in words on their field with nothing changed; a change signs out every other device (access and refresh), this one goes on; audit without the password; notices (phone-only by SMS row); one lockout for every password check; act-as / view-as / paused refused; admin reset and reset link end sessions; demo and starter passwords refused');
+      log(`\n   PHASE 6cp journeys:\n     ${summary.join('\n     ')}`);
     }
 
     // ── PHASE 7: the browser ──

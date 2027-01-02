@@ -1,5 +1,6 @@
 import Joi from 'joi';
 import { normalizePhone } from '../../services/sms/phone';
+import { newPasswordRule } from '../../services/auth/passwordPolicy';
 
 // ─── Auth ────────────────────────────────────────────────────
 export const registerSchema = Joi.object({
@@ -22,11 +23,8 @@ export const registerSchema = Joi.object({
     'any.invalid': 'Please enter a valid mobile number, for example 98765 43210.',
     'any.required': 'Mobile number is required',
   }),
-  password: Joi.string().min(8).max(128).required().pattern(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/).messages({
-    'string.min': 'Password must be at least 8 characters',
-    'string.pattern.base': 'Password must contain at least one uppercase letter, one lowercase letter, and one number',
-    'any.required': 'Password is required',
-  }),
+  // The one password rule (services/auth/passwordPolicy.ts, CPW-005).
+  password: newPasswordRule('Password is required'),
   role: Joi.string().valid('pet_owner', 'farmer', 'veterinarian', 'corporate_admin', 'groomer').default('pet_owner').messages({
     'any.only': 'Role must be one of: pet_owner, farmer, veterinarian, corporate_admin, groomer',
   }),
@@ -110,13 +108,16 @@ export const resetPasswordSchema = Joi.object({
     'string.hex': 'Invalid or malformed reset token',
     'any.required': 'Reset token is required',
   }),
-  newPassword: Joi.string().min(8).max(128).required()
-    .pattern(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/)
-    .messages({
-      'string.min': 'Password must be at least 8 characters',
-      'string.pattern.base': 'Password must contain at least one uppercase letter, one lowercase letter, and one number',
-      'any.required': 'New password is required',
-    }),
+  newPassword: newPasswordRule('New password is required'),
+});
+
+// Change password (CPW-002): the current one (checked in PasswordChangeService, never here) and the new one under the one rule.
+export const changePasswordSchema = Joi.object({
+  currentPassword: Joi.string().max(256).required().messages({
+    'any.required': 'Type your current password.', 'string.empty': 'Type your current password.',
+  }),
+  newPassword: newPasswordRule('Choose a new password.'),
+  confirmPassword: Joi.any().strip(),
 });
 
 // FRM-024: the Register page's anonymous measuring events (RegistrationFunnelService). Field NAMES only, never values.

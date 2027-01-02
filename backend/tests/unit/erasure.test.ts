@@ -6,6 +6,12 @@ jest.mock('../../src/services/PracticeRules', () => ({ __esModule: true, practic
 jest.mock('../../src/services/AccountClosureService', () => ({ __esModule: true, default: { blockers: jest.fn() } }));
 jest.mock('../../src/services/AccountStatusService', () => ({ __esModule: true, default: { archive: jest.fn().mockResolvedValue({}), log: jest.fn().mockResolvedValue(undefined) } }));
 jest.mock('../../src/utils/security', () => ({ SecurityUtils: { comparePassword: jest.fn() } }));
+// The one password check with its lockout (CPW-029) is tested on its own (changePassword.test.ts); here it answers like the password compare.
+jest.mock('../../src/services/auth/PasswordChangeService', () => ({ __esModule: true, default: { checkOwnPassword: jest.fn(async (_u: string, pw: unknown, _p: string, wrong: { code: string; message: string }) => {
+  const { SecurityUtils } = jest.requireMock('../../src/utils/security');
+  if (!pw || !(await SecurityUtils.comparePassword(pw, 'h'))) { const { ValidationError } = jest.requireActual('../../src/utils/errors'); throw new ValidationError(wrong.message, undefined, wrong.code); }
+  return {};
+}) } }));
 
 import database from '../../src/utils/database';
 import EmailService from '../../src/services/EmailService';

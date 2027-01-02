@@ -27,6 +27,10 @@ const DEMO_USERS = [
   { id: 'e0000000-0000-0000-0000-000000000099', email: 'pharmacist@vetcare.com',       password: 'Demo@123',   firstName: 'Priya',  lastName: 'Mehta',         role: 'pharmacist',      phone: '+91-98765-00099', uniqueId: 'PHM-001' },
 ];
 
+const DEMO_IDS = new Set(DEMO_USERS.map(u => u.id));
+/** One of the shared demo accounts whose password is put back at every start (Change password refuses them, CPW-020). */
+export const isDemoAccountId = (userId: string) => DEMO_IDS.has(userId);
+
 export async function fixDemoPasswords(): Promise<void> {
   try {
     // 1. Ensure demo users exist with correct passwords AND correct IDs

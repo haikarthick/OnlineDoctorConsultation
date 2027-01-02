@@ -29,6 +29,8 @@ export const RULE_CODES: Record<string, string> = {
   'Password must contain at least one uppercase letter, one lowercase letter, and one number': 'VAL_PASSWORD_MIX',
   'Password must be at least 8 characters.': 'VAL_PASSWORD_SHORT',
   'Password must contain at least one uppercase letter, one lowercase letter, and one number.': 'VAL_PASSWORD_MIX',
+  'That password is published with the software, so anyone could know it. Choose a different password.': 'VAL_PASSWORD_STARTER',
+  'Type your current password.': 'AU_PW_CURRENT_MISSING',
   'Role must be one of: pet_owner, farmer, veterinarian, corporate_admin, groomer': 'VAL_ROLE',
   'You must accept the Terms of Service and Privacy Policy to register': 'VAL_TERMS',
   'You must accept the Terms of Service and Privacy Policy to create your account': 'VAL_TERMS',

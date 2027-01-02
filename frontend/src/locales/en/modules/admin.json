@@ -100,7 +100,6 @@
     "resetPasswordLabel": "New Password",
     "resetPasswordBtn": "Reset Password",
     "resetPasswordSuccess": "Password reset successfully",
-    "resetPasswordMin": "Minimum 8 characters required",
     "vetRoleHint": "Assigning the veterinarian role creates a doctor profile. Add a license number to mark them verified, or leave blank to provision an unverified (but visible) profile."
   },
   "permissionManagement": {
@@ -276,14 +275,8 @@
     },
     "security": {
       "title": "Security",
-      "changePassword": "Change Password",
-      "changePasswordDesc": "Update your password regularly for better security",
-      "twoFactor": "Two-Factor Authentication",
-      "twoFactorDesc": "Add an extra layer of security to your account",
-      "enable2FA": "Enable 2FA",
-      "activeSessions": "Active Sessions",
-      "activeSessionsDesc": "Manage your active login sessions",
-      "viewSessions": "View Sessions"
+      "changePassword": "Change password",
+      "changePasswordDesc": "Change the password you sign in with. Every other phone and browser is signed out; you stay signed in here."
     },
     "dangerZone": {
       "title": "Danger Zone",

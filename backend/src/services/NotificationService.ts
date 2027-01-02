@@ -54,13 +54,15 @@ export class NotificationService {
   private async dispatchEmail(id: string, userId: string, title: string, message: string, type: string, metadata?: Record<string, any>) {
     // Not to an account a desk made until its family claims it: the address was typed by someone else, and nothing
     // about their animals goes there but the claim link itself.
+    // A security notice (a password changed) goes whatever the person's email preference and is never held back as a repeat (CPW-013).
+    const security = metadata?.security === true;
     const userResult = await database.query(
       `SELECT email, first_name as "firstName", language FROM users
-        WHERE id = $1 AND is_active = true AND email_notifications IS NOT FALSE AND desk_unclaimed IS NOT TRUE`, [userId]);
+        WHERE id = $1 AND is_active = true AND ($2::boolean OR email_notifications IS NOT FALSE) AND desk_unclaimed IS NOT TRUE`, [userId, security]);
     const user = userResult?.rows?.[0];
     if (!user?.email) return;
     // The same words about the same thing are emailed once a month, however often the screen is reminded.
-    const already = await database.query(
+    const already = security ? { rows: [] as unknown[] } : await database.query(
       `SELECT 1 FROM notifications WHERE user_id = $1 AND type = $2 AND title = $3 AND message = $4 AND id <> $5
           AND metadata::jsonb IS NOT DISTINCT FROM $6::jsonb AND created_at > NOW() - INTERVAL '30 days' LIMIT 1`,
       [userId, type, title, message, id, metadata ? JSON.stringify(metadata) : null]);

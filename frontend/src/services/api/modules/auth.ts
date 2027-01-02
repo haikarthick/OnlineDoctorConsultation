@@ -9,6 +9,11 @@ export const authApi = {
     try { await sharedClient.post('/auth/registration-events', data) } catch { /* measuring is best-effort */ }
   },
 
+  /** Change my own password (CPW-002): every other device is signed out; the reply carries this device's fresh sign-in. */
+  async changePassword(currentPassword: string, newPassword: string) {
+    return (await sharedClient.post('/auth/change-password', { currentPassword, newPassword })).data
+  },
+
   /** Signs this person out on every phone and browser, this one included. */
   async logoutAll() {
     return (await sharedClient.post('/auth/logout-all', {})).data

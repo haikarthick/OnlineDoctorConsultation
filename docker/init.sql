@@ -10695,3 +10695,10 @@ CREATE TABLE IF NOT EXISTS wildlife_other_names (
   updated_at TIMESTAMP NOT NULL DEFAULT NOW()
 );
 CREATE UNIQUE INDEX IF NOT EXISTS uq_wildlife_other_names_name ON wildlife_other_names (name);
+
+-- 172: Change password (CPW-013). A person who signed up by phone only has no email, so they are told by SMS that their password
+-- changed (sent only when the admin has SMS on). Admin-editable in Admin > SMS settings, like the family-number message.
+INSERT INTO system_settings (key, value, category, description) VALUES
+  ('sms.template.password_changed.id',   '', 'sms', 'DLT-approved template / MSG91 flow id for the message sent when the password of a phone-only account is changed.'),
+  ('sms.template.password_changed.text', 'The password of your WayToVet account was changed on {when}. If you did not do this, contact WayToVet support straight away.', 'sms', 'Message text (Twilio) - must match the DLT-approved template. Variables: {when}.')
+ON CONFLICT (key) DO NOTHING;

@@ -1,3 +1,4 @@
+import { PASSWORD_RULES } from '../../forms'
 import React, { useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSettings } from '../../context/SettingsContext'
@@ -106,6 +107,7 @@ const UserManagement: React.FC<UserManagementProps> = ({ onNavigate }) => {
 
   // Reset password modal (C7)
   const [showResetPasswordModal, setShowResetPasswordModal] = useState<User | null>(null)
+  const [resetPasswordError, setResetPasswordError] = useState('')
   const [signOutUser, setSignOutUser] = useState<User | null>(null)
   const [policyUser, setPolicyUser] = useState<User | null>(null)
   const [resetPasswordValue, setResetPasswordValue] = useState('')
@@ -408,14 +410,15 @@ const UserManagement: React.FC<UserManagementProps> = ({ onNavigate }) => {
   }
 
   const handleResetPassword = async () => {
-    if (!showResetPasswordModal || !resetPasswordValue) return
-    if (resetPasswordValue.length < 8) {
-      setActionError(t('userManagement.resetPasswordMin'))
+    if (!showResetPasswordModal) return
+    // The one password rule, the same as the server's (CPW-005). Admin screen: English only. Refusals show inside the window.
+    if (!PASSWORD_RULES.every(r => r.test(resetPasswordValue))) {
+      setResetPasswordError('The new password needs at least 8 characters, with a capital letter, a small letter and a number. Nothing was changed.')
       return
     }
     try {
       setResetPasswordSaving(true)
-      setActionError('')
+      setResetPasswordError('')
       await apiService.adminResetUserPassword(showResetPasswordModal.id, resetPasswordValue)
       setResetPasswordMsg(t('userManagement.resetPasswordSuccess'))
       setResetPasswordValue('')
@@ -424,7 +427,7 @@ const UserManagement: React.FC<UserManagementProps> = ({ onNavigate }) => {
         setResetPasswordMsg('')
       }, 2000)
     } catch (err: any) {
-      setActionError(userMessage(err))
+      setResetPasswordError(userMessage(err))
     } finally {
       setResetPasswordSaving(false)
     }
@@ -606,7 +609,7 @@ const UserManagement: React.FC<UserManagementProps> = ({ onNavigate }) => {
           onOpenRoleModal={(u) => { setShowRoleModal(u); setNewRole(''); setRoleVetLicense(''); setRoleVetFee('') }}
           onOpenVetProfile={openVetProfile}
           onOpenSecondaryRoles={openSecondaryRoles}
-          onOpenResetPassword={(u) => { setShowResetPasswordModal(u); setResetPasswordValue(''); setResetPasswordMsg('') }}
+          onOpenResetPassword={(u) => { setShowResetPasswordModal(u); setResetPasswordValue(''); setResetPasswordMsg(''); setResetPasswordError('') }}
           onOpenSignOut={setSignOutUser}
           onOpenPolicies={setPolicyUser}
           onApproveRegistration={handleApproveRegistration}
@@ -725,6 +728,7 @@ const UserManagement: React.FC<UserManagementProps> = ({ onNavigate }) => {
           resetPasswordValue={resetPasswordValue}
           setResetPasswordValue={setResetPasswordValue}
           resetPasswordSaving={resetPasswordSaving}
+          resetPasswordError={resetPasswordError}
           onConfirm={handleResetPassword}
         />
       </>)}

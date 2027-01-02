@@ -4128,3 +4128,8 @@ button.record-due-row { cursor: pointer; }
     font-size: max(16px, 1em) !important;
   }
 }
+
+/* Settings > Security (CPW-001): Change password and Sign out all devices side by side, wrapping on a phone; the "changed" line spans the row. */
+.settings-security-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 12px; }
+.settings-security-actions .cpw { display: contents; }
+.settings-security-actions .success-message { flex-basis: 100%; margin: 0; }

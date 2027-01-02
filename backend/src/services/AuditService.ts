@@ -178,9 +178,9 @@ export class AuditService {
          GROUP BY app_date(created_at) ORDER BY date`
       );
 
-      // Active sessions count
+      // Active sessions: sign-ins that can still be renewed. refresh_tokens is the one session table (CPW-025); `sessions` is never written.
       const activeSessions = await database.query(
-        `SELECT COUNT(*) as count FROM sessions WHERE expires_at > NOW()`
+        `SELECT COUNT(DISTINCT user_id) as count FROM refresh_tokens WHERE revoked_at IS NULL AND expires_at > NOW()`
       );
 
       // User count
@@ -308,7 +308,7 @@ export class AuditService {
         `SELECT COUNT(*) as count FROM audit_logs WHERE user_id = $1`, [userId]
       );
       const sessions = await database.query(
-        `SELECT COUNT(*) as count FROM sessions WHERE user_id = $1`, [userId]
+        `SELECT COUNT(*) as count FROM refresh_tokens WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > NOW()`, [userId]
       );
       const lastLogin = await database.query(
         `SELECT created_at FROM audit_logs WHERE user_id = $1 AND action LIKE '%login%'
@@ -328,11 +328,6 @@ export class AuditService {
       logger.error('Error generating user data summary', { error, userId });
       return {};
     }
-  }
-
-  /** Revoke all sessions for a user (force logout) */
-  async revokeUserSessions(userId: string): Promise<void> {
-    await database.query(`DELETE FROM sessions WHERE user_id = $1`, [userId]);
   }
 }
 

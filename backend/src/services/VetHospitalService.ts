@@ -7,6 +7,8 @@ import logger from '../utils/logger';
 import HospitalDocumentService from './HospitalDocumentService';
 import AnimalService from './AnimalService';
 import { VET_CHECKED_SQL } from './VetProfileService';
+import { assertNewPassword } from './auth/passwordPolicy';
+import PasswordChangeService from './auth/PasswordChangeService';
 
 export const VET_NOT_A_VET_MESSAGE = 'This person does not have a vet account, so they cannot be added as a doctor. Choose a vet from the list, or invite them by e-mail so they can register as a vet. Nothing was changed.';
 export const VET_NOT_CHECKED_FOR_CLINIC_MESSAGE = "This vet's registration has not been checked by our team yet, so they cannot be added to your clinic. Ask them to add their veterinary council registration number in Settings; once our team has checked it, they appear in this list. Nothing was changed.";
@@ -1271,12 +1273,10 @@ export class VetHospitalService {
           'This invitation is for a veterinarian, but this email already belongs to a different kind of account, so nothing was changed. If you are a veterinarian, ask for a role change in Settings, Role & Account Type (an admin checks your registration), then open this invitation again. Otherwise ask the clinic to invite another email.',
           undefined, 'HSP_INVITE_NOT_VET');
       }
-      const ok = u.password_hash ? await bcrypt.compare(password, u.password_hash) : false;
-      if (!ok) {
-        throw new ValidationError(
-          'That is not the password of your existing waytovet account, so you have not joined yet. Enter the password you sign in with, or use Forgot password on the sign-in page.',
-          undefined, 'HSP_INVITE_PASSWORD_WRONG');
-      }
+      // The one password check with the one lockout (CPW-029), counted on that account.
+      await PasswordChangeService.checkOwnPassword(u.id, password, 'clinic_join', {
+        message: 'That is not the password of your existing waytovet account, so you have not joined yet. Enter the password you sign in with, or use Forgot password on the sign-in page.',
+        code: 'HSP_INVITE_PASSWORD_WRONG' }, {}, { password_hash: u.password_hash });
       userId = u.id;
       pendingApproval = u.account_status === 'pending_approval';
       accountStatus = u.account_status || 'active';
@@ -1290,6 +1290,7 @@ export class VetHospitalService {
       if (acceptTerms !== true) {
         throw new ValidationError('Please accept the Terms of Service and Privacy Policy to continue.', undefined, 'HSP_INVITE_TERMS');
       }
+      assertNewPassword(password); // a new account: the one password rule (CPW-005)
       newAccount = { passwordHash: await bcrypt.hash(password, 12), license: license.slice(0, 100) };
       userId = uuidv4();
       pendingApproval = true;
@@ -1345,6 +1346,7 @@ export class VetHospitalService {
     const lastName = String(person?.lastName || invite.last_name || '').trim().slice(0, 100);
     const phone = String(person?.phone || invite.phone || '').trim().slice(0, 20);
     const phoneE164 = await (await import('./UserService')).default.phoneForStorage(phone);
+    assertNewPassword(password); // the one password rule (CPW-005)
     const bcrypt = await import('bcryptjs');
     const passwordHash = await bcrypt.hash(password, 12);
     const userId = uuidv4();

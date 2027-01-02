@@ -17,6 +17,7 @@ import ConsultationFeeSection from '../components/settings/ConsultationFeeSectio
 import ClinicAvailabilitySection from '../components/settings/ClinicAvailabilitySection'
 import MyClinicsSection from '../components/settings/MyClinicsSection'
 import PrivacyDataSection from '../components/settings/PrivacyDataSection'
+import SecuritySection from '../components/settings/SecuritySection'
 import RoleAndAccountSection from '../components/settings/RoleAndAccountSection'
 
 import { userMessage } from '../utils/userMessage'
@@ -351,6 +352,8 @@ const Settings: React.FC = () => {
           />
 
           {(user?.role === 'pet_owner' || user?.role === 'farmer') && <FamilyNumbersPanel mainPhone={user?.phone} />}
+
+          <SecuritySection />
 
           {isVet && vetLoadError && (
             <div className="cd-note is-error" role="alert">

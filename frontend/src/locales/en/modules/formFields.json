@@ -682,6 +682,7 @@
     "vetName": "Vet who advised",
     "body": "Text",
     "id": "Item",
-    "locale": "Language"
+    "locale": "Language",
+    "currentPassword": "Current password"
   }
 }

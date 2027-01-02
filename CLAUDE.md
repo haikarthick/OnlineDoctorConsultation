@@ -186,6 +186,7 @@ its 40-item case **before** coding it (feature-delivery Phase 2).
 - `docs/modules/orphans-ledger.md` + `orphans-fix-plan.md` - routes, client methods and columns with no screen or reader (2026-11-24 audit, 193 rows) and the order to fix them; nothing ships without its screen and a reader.
 - `docs/modules/independent-vet-gap-analysis.md` - solo vet / small clinic outside a network (2026-12-16): capabilities, ranked gaps, industry comparison; analysis only; owner answered IV-D1..D7 2026-12-16, follow-ups IV-D8..D12 open (patient two-layer rule, linking existing animals, practice-owned stock, subscription shape, VCI legal check).
 - `docs/GROWTH_PLAN.md` - organic growth (SEO, AI answers, WhatsApp sharing, engagement), v2 2026-12-29 (search, social, AI assistants, legal-before-promotion): plan only, owner decisions D3-D16 open; no paid ads, no doorway/mass pages, vet-reviewed health content only.
+- `docs/LEARN_PLAN.md` - Learn (blog + vet-reviewed guides as ONE content system, `/learn`), plan 2027-01-02: ledger `blog-ledger.md`, packages WP-25..30, owner decisions OG-12; needs GR-04 (server-rendered public pages) first.
 - `docs/modules/digital-twin.md` - farm Digital Twin: every farm number from real records or "not recorded yet", plans say where each input came from.
 - `docs/modules/farm-profile.md` — farm profile engine: one resolver decides which fields, records
   and events apply per species/class/group type; never branch on a species name in code.

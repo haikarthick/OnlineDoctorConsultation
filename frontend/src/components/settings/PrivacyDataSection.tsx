@@ -1,5 +1,4 @@
 import React from 'react'
-import { SignOutAllDevices } from './SignOutAllDevices'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
@@ -52,8 +51,6 @@ const PrivacyDataSection: React.FC<PrivacyDataSectionProps> = ({ dataSummary, da
           )}
         </div>
       )}
-
-      <SignOutAllDevices />
 
       <AccessHistorySection />
 

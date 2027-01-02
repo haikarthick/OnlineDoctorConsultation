@@ -54,7 +54,19 @@ describe('notification email', () => {
     await new Promise(r => setImmediate(r));
     await sent();
     expect(send).not.toHaveBeenCalled();
-    expect(query.mock.calls[1][0]).toMatch(/email_notifications IS NOT FALSE AND desk_unclaimed IS NOT TRUE/);
+    expect(query.mock.calls[1][0]).toMatch(/\(\$2::boolean OR email_notifications IS NOT FALSE\) AND desk_unclaimed IS NOT TRUE/);
+    expect(query.mock.calls[1][1]).toEqual(['u', false]);
+  });
+
+  // CPW-013: a security notice (the password changed) goes whatever the email preference, and is never held back as a repeat.
+  it('sends a security notice whatever the preference, and never holds it back as a repeat', async () => {
+    query.mockResolvedValueOnce({ rows: [{ id: 'n' }] }).mockResolvedValueOnce({ rows: [{ email: 'a@b.in' }] });
+    await NotificationService.createNotification('u', 'system', 'Your password was changed', 'Body', 'in_app', { security: true });
+    await new Promise(r => setImmediate(r));
+    await sent();
+    expect(query.mock.calls[1][1]).toEqual(['u', true]);
+    expect(query).toHaveBeenCalledTimes(2); // no repeat lookup
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ to: 'a@b.in' }));
   });
 
   it('does not repeat the same email', async () => {

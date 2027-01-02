@@ -1,6 +1,6 @@
 import database from '../utils/database';
 import logger from '../utils/logger';
-import { SecurityUtils } from '../utils/security';
+import PasswordChangeService from './auth/PasswordChangeService';
 import { ConflictError, ForbiddenError, ValidationError } from '../utils/errors';
 import AccountStatusService from './AccountStatusService';
 import EmailService from './EmailService';
@@ -55,9 +55,9 @@ class AccountClosureService {
     if (!u) throw new ForbiddenError('Your account was not found.', 'FORBIDDEN');
     if (u.role === 'admin') throw new ForbiddenError('An administrator account cannot be closed from Settings.', 'AU_CLOSE_ADMIN');
     if (!password) throw new ValidationError('Type your password to close the account.', undefined, 'AU_CLOSE_WRONG_PASSWORD');
-    if (!(await SecurityUtils.comparePassword(String(password), u.password_hash))) {
-      throw new ValidationError('That password is not right. Nothing was changed.', undefined, 'AU_CLOSE_WRONG_PASSWORD');
-    }
+    // the one password check with the one lockout (CPW-029)
+    await PasswordChangeService.checkOwnPassword(userId, String(password), 'close_account',
+      { message: 'That password is not right. Nothing was changed.', code: 'AU_CLOSE_WRONG_PASSWORD' });
     const blockers = await this.blockers(userId);
     if (blockers.length > 0) {
       throw new ConflictError('Your account could not be closed yet because something is still open. Nothing was changed.', { blockers }, 'AU_CLOSE_BLOCKED');

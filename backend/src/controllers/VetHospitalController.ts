@@ -251,7 +251,8 @@ class VetHospitalController {
   async acceptInvite(req: AuthRequest, res: Response): Promise<void> {
     const { token, password, licenseNumber, acceptTerms } = req.body;
     if (!token || !password) throw new ValidationError('token and password are required', undefined, 'GEN_MISSING');
-    if (typeof password !== 'string' || password.length < 8) throw new ValidationError('Password must be at least 8 characters', undefined, 'HSP_PASSWORD_SHORT');
+    // No password rule here: the service applies the one rule to a new account and checks an existing account's own password (CPW-005).
+    if (typeof password !== 'string') throw new ValidationError('token and password are required', undefined, 'GEN_MISSING');
     const { firstName, lastName, phone } = req.body;
     const result = await VetHospitalService.acceptInvite(token, password, typeof licenseNumber === 'string' ? licenseNumber : undefined, acceptTerms === true,
       { firstName: typeof firstName === 'string' ? firstName : undefined, lastName: typeof lastName === 'string' ? lastName : undefined, phone: typeof phone === 'string' ? phone : undefined });

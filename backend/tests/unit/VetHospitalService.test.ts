@@ -1,4 +1,4 @@
-﻿import database from '../../src/utils/database';
+import database from '../../src/utils/database';
 import vetHospitalService from '../../src/services/VetHospitalService';
 
 jest.mock('../../src/utils/database');
@@ -248,7 +248,9 @@ describe('VetHospitalService', () => {
     it('an existing vet must give their own password; a wrong one joins nothing', async () => {
       setup({ id: 'u1', role: 'veterinarian', password_hash: await bcrypt.hash('Right#1234', 4), account_status: 'active' });
       await expect(vetHospitalService.acceptInvite('tok', 'Wrong#1234')).rejects.toMatchObject({ errorCode: 'HSP_INVITE_PASSWORD_WRONG' });
-      expect(writes()).toEqual([]);
+      // only the wrong try is recorded (the one password lockout, CPW-029); nothing about the clinic or the account is written
+      expect(writes().filter(s => !/INSERT INTO audit_logs/.test(s))).toEqual([]);
+      expect(writes().some(s => /INSERT INTO audit_logs/.test(s))).toBe(true);
     });
 
     it('an existing vet with the right password joins without any change to their account', async () => {

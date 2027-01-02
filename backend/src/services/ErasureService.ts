@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import database from '../utils/database';
 import logger from '../utils/logger';
 import { CodedError } from '../utils/errors';
-import { SecurityUtils } from '../utils/security';
+import PasswordChangeService from './auth/PasswordChangeService';
 import NotificationService from './NotificationService';
 import EmailService from './EmailService';
 import AccountClosureService from './AccountClosureService';
@@ -54,9 +54,8 @@ class ErasureService {
     if (!r.selfRequest) throw new CodedError(403, 'AU_ERASE_SELF_OFF', 'Erasure is not asked for here at the moment. Write to support from the Help page and say which email you use; they handle it.');
     const u = (await database.query(`SELECT role, password_hash FROM users WHERE id = $1`, [userId])).rows[0];
     if (!u || !ROLES.has(u.role)) throw new CodedError(403, 'AU_ERASE_ROLE', 'Erasure here is for pet owner and farmer accounts. A vet\'s or a clinic\'s records must keep who wrote them; write to support to talk it through.');
-    if (!password || !(await SecurityUtils.comparePassword(String(password), u.password_hash))) {
-      throw new CodedError(400, 'AU_CLOSE_WRONG_PASSWORD', 'That password is not right. Nothing was changed.');
-    }
+    // the one password check with the one lockout (CPW-029)
+    await PasswordChangeService.checkOwnPassword(userId, password, 'erasure', { message: 'That password is not right. Nothing was changed.', code: 'AU_CLOSE_WRONG_PASSWORD' });
     await this.refuseIfOpen(userId);
     const ins = await database.query(
       `INSERT INTO erasure_requests (user_id, source, reason, requested_by, due_at) VALUES ($1, 'self', $2, $1, NOW() + ($3::int * INTERVAL '1 day'))

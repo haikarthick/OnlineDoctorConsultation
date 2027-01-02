@@ -37,9 +37,14 @@ class AccessSessionService {
     const failures = Number((await database.query(
       `SELECT COUNT(*) AS n FROM admin_access_events WHERE admin_id = $1 AND kind = 'start_failed' AND at > NOW() - INTERVAL '${LOCK_MINUTES} minutes'`, [adminId])).rows[0]?.n || 0);
     if (failures >= LOCK_AFTER) throw new ForbiddenError(`Too many wrong passwords. Wait ${LOCK_MINUTES} minutes before opening an account again.`, 'ADM_ACCESS_LOCKED');
-    if (!(await SecurityUtils.comparePassword(String(input.password || ''), admin.password_hash))) {
-      await this.event(null, adminId, 'start_failed', null, null, null, input.ip);
-      throw new ValidationError('That password is not right. Nothing was started.', undefined, 'ADM_ACCESS_PASSWORD');
+    // The one password check with the one lockout (CPW-029): wrong tries here and on Change password count together.
+    const PasswordChangeService = (await import('./auth/PasswordChangeService')).default;
+    try {
+      await PasswordChangeService.checkOwnPassword(adminId, String(input.password || ''), 'admin_access',
+        { message: 'That password is not right. Nothing was started.', code: 'ADM_ACCESS_PASSWORD' }, { ip: input.ip });
+    } catch (e) {
+      if (e instanceof ValidationError) await this.event(null, adminId, 'start_failed', null, null, null, input.ip);
+      throw e;
     }
 
     const reason = String(input.reason || '').trim();

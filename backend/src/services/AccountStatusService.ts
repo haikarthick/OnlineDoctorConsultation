@@ -2,6 +2,7 @@ import database from '../utils/database';
 import logger from '../utils/logger';
 import { NotFoundError, ValidationError, ConflictError, ForbiddenError } from '../utils/errors';
 import { dropUserSockets } from '../utils/socketIO';
+import { endAllSessions } from './auth/endSessions';
 
 /**
  * ONE place that archives and restores an account and writes the status history (VPR-198, VPR-219, EN-16).
@@ -40,13 +41,14 @@ class AccountStatusService {
       if (cur.rows[0].role === 'admin') throw new ConflictError('An administrator account cannot be closed here.', undefined, 'ADM_CANNOT_ARCHIVE_ADMIN');
       const upd = await client.query(
         `UPDATE users SET account_status = 'archived', is_active = false, archived_at = NOW(), archived_by = $2, archive_reason = $3,
-                archived_prev_status = $4, sessions_revoked_at = NOW(), updated_at = NOW()
+                archived_prev_status = $4, updated_at = NOW()
           WHERE id = $1
           RETURNING id, email, first_name AS "firstName", last_name AS "lastName", role, account_status AS "accountStatus",
                     archived_at AS "archivedAt", archive_reason AS "archiveReason"`,
         [userId, byAdminId, why, from]
       );
-      await client.query(`DELETE FROM refresh_tokens WHERE user_id = $1`, [userId]).catch(() => undefined);
+      // Every sign-in ends the one way (CPW-010); the live connections drop after the commit below.
+      await endAllSessions(userId, { client });
       // The team's access stops with the account: a standalone clinic and the farms this person owns are paused (VPR-227, VPR-228).
       // Team rows are kept, so everything returns on restore. Network clinics are not touched here (network zone, owner approval).
       await client.query(

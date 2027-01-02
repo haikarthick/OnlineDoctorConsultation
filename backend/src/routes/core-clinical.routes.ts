@@ -35,8 +35,10 @@ import {
   createPrescriptionSchema,
   createAnimalSchema, updateAnimalSchema,
   updateVetProfileSchema,
-  forgotPasswordSchema, resetPasswordSchema, noteTemplateSchema, registrationEventSchema,
+  forgotPasswordSchema, resetPasswordSchema, noteTemplateSchema, registrationEventSchema, changePasswordSchema,
 } from '../middleware/validation';
+import PasswordChangeService from '../services/auth/PasswordChangeService';
+import { endAllSessions } from '../services/auth/endSessions';
 import RegistrationFunnelService from '../services/RegistrationFunnelService';
 import VetNoteTemplateService from '../services/VetNoteTemplateService';
 
@@ -54,6 +56,13 @@ router.post('/auth/refresh', validateBody(refreshTokenSchema), asyncHandler((req
 router.post('/auth/logout', validateBody(logoutSchema), asyncHandler((req: Request, res: Response) => AuthController.logout(req, res)));
 router.post('/auth/logout-all', authMiddleware, asyncHandler((req: Request, res: Response) => AuthController.logoutAll(req, res)));
 router.get('/auth/profile', authMiddleware, asyncHandler((req: Request, res: Response) => AuthController.getProfile(req, res)));
+// Change password (CPW-002): the signed-in person's OWN account only - the id is the token's, never one from the request. Every other
+// device is signed out; this one gets a fresh sign-in in the reply. An admin acting for someone is refused by the access gate.
+router.post('/auth/change-password', authMiddleware, validateBody(changePasswordSchema), asyncHandler(async (req: Request, res: Response) => {
+  const { currentPassword, newPassword } = req.body as { currentPassword: string; newPassword: string };
+  const data = await PasswordChangeService.change((req as AuthRequest).userId!, currentPassword, newPassword, { ip: req.ip, userAgent: req.get('user-agent') });
+  res.json({ success: true, message: 'Your password was changed. You were signed out on every other device.', data });
+}));
 
 // ─── Self-service Password Reset (public - no auth required) ─────────────────
 //
@@ -152,7 +161,7 @@ router.post('/auth/reset-password', validateBody(resetPasswordSchema), asyncHand
   const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
   const result = await db.query(
     `SELECT prt.id, prt.user_id, prt.expires_at, prt.used_at,
-            u.email, u.first_name AS "firstName", u.account_status
+            u.email, u.phone, u.first_name AS "firstName", u.account_status
      FROM password_reset_tokens prt
      JOIN users u ON u.id = prt.user_id
      WHERE prt.token_hash = $1`,
@@ -179,7 +188,9 @@ router.post('/auth/reset-password', validateBody(resetPasswordSchema), asyncHand
   const passwordHash = await bcrypt.hash(newPassword, 12);
 
   // Update password and mark token as used atomically
-  await db.query(`UPDATE users SET password_hash = $1, desk_unclaimed = false, sessions_revoked_at = NOW(), updated_at = NOW() WHERE id = $2`, [passwordHash, row.user_id]);
+  await db.query(`UPDATE users SET password_hash = $1, desk_unclaimed = false, updated_at = NOW() WHERE id = $2`, [passwordHash, row.user_id]);
+  // Signed out everywhere: refresh tokens too, not only the access-token cut-off (CPW-010).
+  await endAllSessions(row.user_id, { dropSockets: true });
   await db.query(`UPDATE password_reset_tokens SET used_at = NOW() WHERE id = $1`, [row.id]);
 
   // Audit log
@@ -190,6 +201,8 @@ router.post('/auth/reset-password', validateBody(resetPasswordSchema), asyncHand
     [auditId, row.user_id, row.user_id, JSON.stringify({ email: row.email, method: 'forgot_password_flow' })]
   );
 
+  // The person is told, like after every other password change (CPW-013); it never blocks the reset.
+  await PasswordChangeService.tellPasswordChanged({ id: row.user_id, email: row.email, phone: row.phone ?? null }, 'self');
   logger.info('Password reset completed (self-service)', { userId: row.user_id });
   return res.json({ success: true, message: 'Your password has been reset successfully. You can now log in.' });
 }));

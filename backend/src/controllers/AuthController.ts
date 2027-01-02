@@ -31,12 +31,11 @@ const ACCOUNT_STATUS_CODES: Record<string, string> = {
   pending_approval: 'AU_SIGNIN_PENDING', frozen: 'AU_SIGNIN_FROZEN', suspended: 'AU_SIGNIN_SUSPENDED', archived: 'AU_SIGNIN_CLOSED',
 };
 
-// Passwords published with the software (docker/seeds/01_platform_required.sql, the demo seed). On a live site - production
-// without the demo seed - an account still using one is refused, or anyone who read the code could sign in as the admin.
-const STARTER_PASSWORDS = new Set(['Admin@123', 'Demo@123']);
-export function isBlockedStarterPassword(password: string, env: NodeJS.ProcessEnv = process.env): boolean {
-  return env.NODE_ENV === 'production' && String(env.SEED_ON_STARTUP).toLowerCase() !== 'true' && STARTER_PASSWORDS.has(password);
-}
+// Passwords published with the software: on a live site an account still using one is refused at sign-in, and no screen may
+// set one (the one password rule, services/auth/passwordPolicy.ts).
+export { isBlockedStarterPassword } from '../services/auth/passwordPolicy';
+import { isBlockedStarterPassword } from '../services/auth/passwordPolicy';
+import { endAllSessions } from '../services/auth/endSessions';
 
 async function runDemoSeedIfEnabled(): Promise<void> {
   if (process.env.NODE_ENV !== 'production' && process.env.DEMO_SEED_ENABLED === 'true') {
@@ -324,9 +323,8 @@ export class AuthController {
 
   /** Revoke all refresh tokens for the current user (logout all devices) */
   async logoutAll(req: AuthRequest, res: Response): Promise<void> {
-    const count = await RefreshTokenService.revokeAllForUser(req.userId!);
-    // Without this the other devices keep working until their access token runs out (migration 073, same rule as the admin button).
-    await database.query('UPDATE users SET sessions_revoked_at = NOW() WHERE id = $1', [req.userId]);
+    // The one "sign out everywhere" (CPW-010): refresh tokens and every access token issued before now.
+    const count = await endAllSessions(req.userId!, { dropSockets: true });
     logger.info('User logged out from all devices', { userId: req.userId, revokedCount: count });
     res.json({ success: true, message: `Revoked ${count} session(s)` });
   }

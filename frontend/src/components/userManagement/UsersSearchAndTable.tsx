@@ -2,6 +2,8 @@ import React from 'react'
 import { useTranslation } from 'react-i18next'
 import type { User } from './userManagementShared'
 import { getRoleBadge } from './userManagementShared'
+import { Link } from 'react-router-dom'
+import { useAuth } from '../../context/AuthContext'
 
 interface UsersSearchAndTableProps {
   search: string
@@ -37,6 +39,7 @@ const UsersSearchAndTable: React.FC<UsersSearchAndTableProps> = ({
   onApproveRegistration, onOpenRejectRegistration, onUnfreeze, onReactivate, onOpenFreeze, onOpenSuspend, onOpenArchive, onOpenRestore, onOpenAccess,
 }) => {
   const { t } = useTranslation()
+  const { user: me } = useAuth()
   return (
     <>
       <div className="search-filter-bar si-af65fe13">
@@ -121,10 +124,14 @@ const UsersSearchAndTable: React.FC<UsersSearchAndTableProps> = ({
                       )}
                       {/* Secondary roles */}
                       <button className="btn btn-sm btn-outline" onClick={() => onOpenSecondaryRoles(u)}>🔑 {t('userManagement.roles')}</button>
-                      {/* Reset password */}
-                      <button className="btn btn-sm btn-outline" onClick={() => onOpenResetPassword(u)}>
-                        🔒 {t('userManagement.resetPasswordBtn')}
-                      </button>
+                      {/* Reset password: never on the admin's own row - their own password is changed in Settings, with the current one (CPW-012) */}
+                      {u.id === me?.id
+                        ? <Link className="btn btn-sm btn-outline" to="/settings#security" title="Your own password is changed in Settings, where your current password is asked for.">🔒 Change my password</Link>
+                        : (
+                          <button className="btn btn-sm btn-outline" onClick={() => onOpenResetPassword(u)}>
+                            🔒 {t('userManagement.resetPasswordBtn')}
+                          </button>
+                        )}
                       <button className="btn btn-sm btn-outline" onClick={() => onOpenSignOut(u)}>🚪 {t('signOutEverywhere.button')}</button>
                       <button className="btn btn-sm btn-outline" onClick={() => onOpenPolicies(u)}>📜 {t('accountTools.policiesButton')}</button>
                       {u.role !== 'admin' && u.role !== 'corporate_admin' && (

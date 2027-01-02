@@ -15,6 +15,10 @@ import PermissionService from '../services/PermissionService';
 import HospitalNetworkController from '../controllers/HospitalNetworkController';
 import HospitalNetworkService from '../services/HospitalNetworkService';
 import WithdrawalService from '../services/withdrawal/WithdrawalService';
+import PasswordChangeService from '../services/auth/PasswordChangeService';
+import { endAllSessions } from '../services/auth/endSessions';
+import { assertNewPassword } from '../services/auth/passwordPolicy';
+import { ValidationError, NotFoundError } from '../utils/errors';
 import {
   changeUserRoleSchema, processRefundSchema, moderateReviewSchema, updateSystemSettingSchema,
   updatePermissionSchema, bulkUpdatePermissionsSchema, resetPermissionsSchema,
@@ -58,15 +62,17 @@ router.post('/admin/users/:id/reactivate', authMiddleware, roleMiddleware(['admi
 router.post('/admin/users/:id/reset-password', authMiddleware, roleMiddleware(['admin']), asyncHandler(async (req: Request, res: Response) => {
   const authReq = req as AuthRequest;
   const { newPassword } = req.body;
-  if (!newPassword || newPassword.length < 8) {
-    return res.status(400).json({ success: false, error: 'New password must be at least 8 characters' });
+  // An admin's own password is changed in Settings, with the current one (CPW-012).
+  if (req.params.id === authReq.userId) {
+    throw new ValidationError('This is your own account. Change your own password in Settings, Security, where your current password is asked for. Nothing was changed.', undefined, 'ADM_RESET_OWN');
   }
+  assertNewPassword(newPassword); // the one password rule (CPW-005)
   const bcrypt = require('bcryptjs');
   const hashedPassword = await bcrypt.hash(newPassword, 12);
 
-  const userCheck = await database.query(`SELECT id FROM users WHERE id = $1`, [req.params.id]);
+  const userCheck = await database.query(`SELECT id, email, phone FROM users WHERE id = $1`, [req.params.id]);
   if (userCheck.rows.length === 0) {
-    return res.status(404).json({ success: false, error: 'User not found' });
+    throw new NotFoundError('User', undefined, 'ADM_USER_NOT_FOUND');
   }
 
   await database.query(
@@ -81,8 +87,11 @@ router.post('/admin/users/:id/reset-password', authMiddleware, roleMiddleware(['
      VALUES ($1, $2, 'user.password_reset', 'user', $3, $4, NOW())`,
     [auditId, authReq.userId, req.params.id, JSON.stringify({ resetBy: authReq.userId })]
   );
+  // The person is signed out everywhere and told, in their language (CPW-011).
+  await endAllSessions(req.params.id, { dropSockets: true });
+  await PasswordChangeService.tellPasswordChanged(userCheck.rows[0], 'admin');
 
-  res.json({ success: true, message: 'Password reset successfully' });
+  res.json({ success: true, message: 'Password reset. The person was signed out on every device and told.' });
 }));
 
 // P4-HIGH1: Secondary role management (admin only)

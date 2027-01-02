@@ -169,6 +169,9 @@ const SmsSettings: React.FC = () => {
         <h3 className="sms-section-title">Family number changed: tell the old number</h3>
         {provider === 'msg91' && field('sms.template.number_changed.id', 'smsSettings.fields.templateId')}
         {provider === 'twilio' && field('sms.template.number_changed.text', 'smsSettings.fields.templateText', { multiline: true })}
+        <h3 className="sms-section-title">Password changed: tell a phone-only account</h3>
+        {provider === 'msg91' && field('sms.template.password_changed.id', 'smsSettings.fields.templateId')}
+        {provider === 'twilio' && field('sms.template.password_changed.text', 'smsSettings.fields.templateText', { multiline: true })}
       </section>
 
       <div className="sms-actions">

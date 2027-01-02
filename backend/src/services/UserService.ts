@@ -201,7 +201,7 @@ export class UserService {
       const params = { phone };
       await NotificationService.createNotification(userId, 'system', 'Your family number was changed',
         `The number you sign in with is now ${phone}. Your animals and records stay as they were. If you did not change it, open Settings and change your password.`,
-        'in_app', { email: true, link: '/settings', i18n: { title: { code: 'NOTIF_NUMBER_CHANGED_TITLE', params }, body: { code: 'NOTIF_NUMBER_CHANGED_BODY', params } } });
+        'in_app', { email: true, link: '/settings#security', i18n: { title: { code: 'NOTIF_NUMBER_CHANGED_TITLE', params }, body: { code: 'NOTIF_NUMBER_CHANGED_BODY', params } } });
       await SmsService.send({ to: oldE164, template: 'number_changed', vars: { phone } });
     } catch (err: any) {
       logger.warn('Could not tell the person about the number change', { userId, error: err?.message });
