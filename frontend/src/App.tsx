@@ -89,6 +89,20 @@ const FarmAdviceAdmin = lazy(() => import('./pages/admin/FarmAdviceAdmin'))
 const Home = lazy(() => import('./pages/Home'))
 const HomePageAdmin = lazy(() => import('./pages/admin/HomePageAdmin'))
 const NotFound = lazy(() => import('./pages/NotFound'))
+// Learn (docs/LEARN_PLAN.md): free to read; signed-in readers keep the app's own menu around it.
+const LearnHome = lazy(() => import('./pages/learn/LearnHome'))
+const LearnPost = lazy(() => import('./pages/learn/LearnPost'))
+const LearnSaved = lazy(() => import('./pages/learn/LearnSaved'))
+const LearnDesk = lazy(() => import('./pages/learn/LearnDesk'))
+const LearnEditor = lazy(() => import('./pages/learn/LearnEditor'))
+const LearnAdmin = lazy(() => import('./pages/admin/LearnAdmin'))
+
+/** A Learn page: inside the app shell when signed in, on its own (with the Learn top bar) for a visitor. */
+function LearnFrame({ children }: { children: React.ReactNode }) {
+  const { isAuthenticated, loading } = useAuth()
+  if (loading) return <PageLoader />
+  return isAuthenticated ? <AppLayout>{children}</AppLayout> : <>{children}</>
+}
 
 /** An address the app has no page for: say so (inside the app shell when signed in), never redirect silently. */
 function NotFoundRoute() {
@@ -308,6 +322,15 @@ function AppRoutes() {
       <Route path="/policies/:docType" element={<PolicyPage />} />
       <Route path="/b/:code" element={<PublicBatch />} />
       <Route path="/network/:id" element={<NetworkPublicProfile />} />
+      <Route path="/learn" element={<LearnFrame><LearnHome /></LearnFrame>} />
+      <Route path="/learn/search" element={<LearnFrame><LearnHome mode="search" /></LearnFrame>} />
+      <Route path="/learn/archive" element={<LearnFrame><LearnHome mode="archive" /></LearnFrame>} />
+      <Route path="/learn/category/:slug" element={<LearnFrame><LearnHome mode="category" /></LearnFrame>} />
+      <Route path="/learn/animals/:species" element={<LearnFrame><LearnHome mode="animal" /></LearnFrame>} />
+      <Route path="/learn/saved" element={<ProtectedRoute><AppLayout><LearnSaved /></AppLayout></ProtectedRoute>} />
+      <Route path="/learn/desk" element={<ProtectedRoute><AppLayout><LearnDesk /></AppLayout></ProtectedRoute>} />
+      <Route path="/learn/desk/:id" element={<ProtectedRoute><AppLayout><LearnEditor /></AppLayout></ProtectedRoute>} />
+      <Route path="/learn/:slug" element={<LearnFrame><LearnPost /></LearnFrame>} />
 
       {/* Protected pages (inside AppLayout) */}
       <Route path="/dashboard" element={<ProtectedRoute><AppLayout><Dashboard /></AppLayout></ProtectedRoute>} />
@@ -412,6 +435,7 @@ function AppRoutes() {
       <Route path="/admin/master-data" element={<RoleRoute path="/admin/master-data"><AppLayout><RoutedPage Component={MasterDataManagement} /></AppLayout></RoleRoute>} />
       <Route path="/admin/nutrition" element={<RoleRoute path="/admin/nutrition"><AppLayout><NutritionAdmin /></AppLayout></RoleRoute>} />
       <Route path="/admin/farm-advice" element={<RoleRoute path="/admin/farm-advice"><AppLayout><FarmAdviceAdmin /></AppLayout></RoleRoute>} />
+      <Route path="/admin/learn" element={<RoleRoute path="/admin/learn"><AppLayout><RoutedPage Component={LearnAdmin} /></AppLayout></RoleRoute>} />
       <Route path="/admin/home-page" element={<RoleRoute path="/admin/home-page"><AppLayout><RoutedPage Component={HomePageAdmin} /></AppLayout></RoleRoute>} />
       <Route path="/admin/certificate-settings" element={<RoleRoute path="/admin/certificate-settings"><AppLayout><RoutedPage Component={CertificateSettings} /></AppLayout></RoleRoute>} />
 

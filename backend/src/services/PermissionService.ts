@@ -50,6 +50,7 @@ export const PERMISSION_CATEGORIES = {
       'admin_nutrition',
       'admin_farm_advice',
       'admin_home_page',
+      'admin_learn',
       'admin_certificates',
       'dispute_management',
       'hospital_network_subscription',
@@ -378,6 +379,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, string[]> = {
     'admin_farm_advice',
     // Public home page, company and brand (home-page-ledger)
     'admin_home_page',
+    // Learn: categories, topics, people, reports (blog-ledger BLG-140..147)
+    'admin_learn',
     // Certificates admin
     'admin_certificates',
     // Hospital Network (full access)
@@ -530,6 +533,7 @@ export const PERMISSION_LABELS: Record<string, string> = {
   admin_nutrition: 'Nutrition Master Data',
   admin_farm_advice: 'Farm Advice & Rules',
   admin_home_page: 'Home Page & Brand',
+  admin_learn: 'Learn (articles and guides)',
   // Dispute Management
   dispute_management: 'Dispute Management',
   // Grooming & Spa

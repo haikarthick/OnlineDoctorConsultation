@@ -97,4 +97,14 @@ export const uploadVideo = multer({
   fileFilter: createFileFilter(VIDEO_MIMES, 'video'),
 });
 
+/**
+ * Learn videos (BLG-032): longer than a listing clip (the length limit is the admin's learn.videoMaxMinutes, checked after
+ * upload), so a larger pre-gate. Every Learn video lives on waytovet storage and plays in our own player.
+ */
+export const uploadLearnVideo = multer({
+  storage: memoryStorage,
+  limits: { fileSize: 100 * 1024 * 1024 }, // 100 MB
+  fileFilter: createFileFilter(VIDEO_MIMES, 'video'),
+});
+
 export { IMAGE_MIMES, DOCUMENT_MIMES, VIDEO_MIMES, ALL_ALLOWED };

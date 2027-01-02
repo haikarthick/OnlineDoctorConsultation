@@ -67,8 +67,15 @@ class PasswordChangeService {
     const hash = await SecurityUtils.hashPassword(newPassword);
     await database.query(`UPDATE users SET password_hash = $1, desk_unclaimed = false, updated_at = NOW() WHERE id = $2`, [hash, userId]);
     // Every other phone and browser is signed out; this one goes on with a fresh sign-in made after that moment.
-    await endAllSessions(userId, { dropSockets: true });
-    const token = SecurityUtils.generateToken({ userId: u.id, email: u.email, role: u.role });
+    let revokedAt: Date | null = null;
+    await endAllSessions(userId, { dropSockets: true, onRevokedAt: at => { revokedAt = at; } });
+    // The sign-out moment is the database's clock and the token's issue time is this server's: on a second boundary the server's
+    // clock can read a few milliseconds behind, which would stamp the fresh token a second before the sign-out and end it at once
+    // (seen in runtime-verify, CPW-009). So the new token is stamped no earlier than the sign-out second - every earlier token is
+    // still refused, exactly as before.
+    const cutAt = revokedAt as Date | null;
+    const iat = Math.max(Math.floor(Date.now() / 1000), cutAt ? Math.floor(cutAt.getTime() / 1000) : 0);
+    const token = SecurityUtils.generateToken({ userId: u.id, email: u.email, role: u.role, iat });
     const { rawToken: refreshToken } = await RefreshTokenService.createToken(u.id, undefined, { userAgent: meta.userAgent, ipAddress: meta.ip });
     await audit(userId, 'user.password_changed', { by: 'self' }, meta.ip, meta.userAgent);
     logger.info('Password changed by the account holder', { userId });

@@ -15066,6 +15066,245 @@ async function http(method, url, body, token, extra) {
       log(`\n   PHASE 6cp journeys:\n     ${summary.join('\n     ')}`);
     }
 
+    // ── PHASE 6lrn: Learn, the articles and guides (WP-25/26/28, docs/modules/blog-ledger.md) ──
+    // Anyone signed in writes after accepting the writer terms (owner D02); an editor or the admin publishes; a health post needs a
+    // checked vet's review of THIS version, or a checked-vet author, or the admin's "publish without vet review" tick, which the
+    // page then says (owner D18/D19). Everyone reads without signing in. A stranger cannot change someone else's post, links that
+    // run code or leave for //host are refused, media must be our own uploads, and switching Learn off answers in words.
+    // Translation is not exercised here: the verification server has no AI key, so publishing skips it (unit-tested with a mock).
+    if (serverHealthy && port) {
+      step('PHASE 6lrn Learn: terms, write, submit, publish (three ways for health), public read, stranger refused, unsafe links and outside media refused, switch off');
+      const apiBase = `http://127.0.0.1:${port}/api/v1`;
+      const problems = [];
+      const summary = [];
+      let current = 'setup';
+      const journey = (name) => { current = name; summary.push(name); };
+      const check = (c, m) => { if (!c) problems.push(`[${current}] ${m}`); return !!c; };
+      const msgOf = (r) => r.json?.message || r.json?.error?.message || (typeof r.json?.error === 'string' ? r.json.error : '') || '';
+      const codeOf = (r) => r.json?.error?.code || r.json?.code || '';
+      const plain = (r) => { const m = msgOf(r); return m.length >= 15 && !/status code|\b[45]\d\d\b|stack|error:|undefined|with id/i.test(m) && !/\b[A-Z]{2,}(_[A-Z]+)+\b/.test(m); };
+      const brief = (r) => `HTTP ${r.status} ${codeOf(r) || '-'}: ${msgOf(r).slice(0, 140)}`;
+      const S = SCHEMA;
+      const sql = (s) => psql('verifydb', `SET search_path TO ${S}, public; ${s}`);
+      const q = (s) => psqlJson('verifydb', s);
+      const stamp = Date.now();
+      let seq = (Math.floor(stamp / 1000) % 100000000) + 97300;
+      const PW = 'Password1';
+      const signUp = async (role, { dbRole, first = 'Lrn', checkedVet = false } = {}) => {
+        const email = `verify.lrn.${dbRole || role}.${stamp}.${seq}@example.com`;
+        const phone = `7${String(seq++).padStart(9, '0')}`;
+        const body = { firstName: first, lastName: 'Verify', email, phone, password: PW, confirmPassword: PW, role, acceptTerms: true };
+        if (role === 'veterinarian') body.licenseNumber = `VERIFY-LRN-${seq}`;
+        await http('POST', `${apiBase}/auth/register`, body);
+        if (role === 'veterinarian') sql(`UPDATE users SET account_status = 'active', is_active = true WHERE email = '${email}';
+                                          UPDATE vet_profiles SET is_verified = ${checkedVet ? 'true' : 'false'} WHERE user_id IN (SELECT id FROM users WHERE email = '${email}');`);
+        if (dbRole) sql(`UPDATE users SET role = '${dbRole}', account_status = 'active', is_active = true WHERE email = '${email}';
+                         DELETE FROM user_roles WHERE user_id = (SELECT id FROM users WHERE email = '${email}');
+                         INSERT INTO user_roles (user_id, role, is_primary) SELECT id, '${dbRole}', true FROM users WHERE email = '${email}';`);
+        const l = await http('POST', `${apiBase}/auth/login`, { email, password: PW });
+        if (!l.json?.data?.token) throw new Error(`sign-up of a ${dbRole || role} made no account: ${brief(l)}`);
+        return { email, token: l.json.data.token, id: l.json.data.user?.id };
+      };
+      const para = (id, text, href) => ({ id, type: 'paragraph', spans: [{ text, ...(href ? { href } : {}) }] });
+      const open = async (tok, id) => (await http('GET', `${apiBase}/learn/posts/${id}`, null, tok)).json?.data?.post || {};
+      const save = async (tok, id, patch) => { const p = await open(tok, id); return http('PUT', `${apiBase}/learn/posts/${id}`, { ...patch, revision: p.revision }, tok); };
+      const acceptTerms = (tok) => http('PUT', `${apiBase}/learn/me`, { acceptTerms: true, bylineMode: 'first_name_district', district: 'Salem' }, tok);
+      const publicPost = (lang, slug) => http('GET', `${apiBase}/public/learn/posts/${lang}/${slug}`);
+      const notices = (userId, code) => Number(q(`SELECT COUNT(*)::int AS n FROM ${S}.notifications WHERE user_id = '${userId}' AND metadata->'i18n'->'body'->>'code' = '${code}'`)[0]?.n);
+      try {
+        const cat = q(`SELECT id FROM ${S}.learn_categories WHERE slug = 'farm-business'`)[0]?.id;
+        const healthCat = q(`SELECT id FROM ${S}.learn_categories WHERE slug = 'animal-health'`)[0]?.id;
+        if (!cat || !healthCat) throw new Error('the Learn categories from migration 173 are missing');
+        const admin = await signUp('pet_owner', { dbRole: 'admin', first: 'Lrnadmin' });
+        const writer = await signUp('farmer', { first: 'Lrnwriter' });
+        const stranger = await signUp('farmer', { first: 'Lrnstranger' });
+        const vet = await signUp('veterinarian', { first: 'Lrnvet', checkedVet: true });
+
+        journey('BLG-001/002 the public pages answer without signing in');
+        const pc = await http('GET', `${apiBase}/public/learn/categories`);
+        check(pc.status === 200, `public categories -> ${brief(pc)}`);
+        const pl = await http('GET', `${apiBase}/public/learn/posts?lang=en`);
+        check(pl.status === 200, `public list -> ${brief(pl)}`);
+
+        journey('BLG-056/057 writing starts only after the writer terms, refused in words');
+        const early = await http('POST', `${apiBase}/learn/posts`, { postType: 'story', language: 'en', title: 'My first calf' }, writer.token);
+        check(early.status === 400 && codeOf(early) === 'LRN_TERMS_NEEDED' && plain(early), `write before terms -> ${brief(early)} (expected 400 LRN_TERMS_NEEDED in words)`);
+        const t1 = await acceptTerms(writer.token);
+        check(t1.status === 200, `accept terms -> ${brief(t1)}`);
+        const me = await http('GET', `${apiBase}/learn/me`, null, writer.token);
+        check(me.status === 200 && me.json?.data?.enabled === true, `learn/me after terms -> ${brief(me)}`);
+
+        journey('BLG-020/045/046 a farmer writes a story, sends it, the admin publishes it, anyone reads it, the writer is told');
+        const c1 = await http('POST', `${apiBase}/learn/posts`, { postType: 'story', language: 'en', title: `How we started our dairy ${stamp}` }, writer.token);
+        const storyId = c1.json?.data?.post?.id;
+        check(c1.status === 201 && !!storyId, `create story -> ${brief(c1)}`);
+        const s1 = await save(writer.token, storyId, {
+          summary: 'Three cows, one loan and what we learned in the first year of selling milk in our village.',
+          categoryId: cat, audience: 'farmer', body: [para('p1', 'We began with three cows and sold milk to our neighbours every morning.')],
+        });
+        check(s1.status === 200, `save story -> ${brief(s1)}`);
+        const stale = await http('PUT', `${apiBase}/learn/posts/${storyId}`, { title: 'An older page saves', revision: 0 }, writer.token);
+        check(stale.status === 409 && codeOf(stale) === 'LRN_STALE' && plain(stale), `save from an out-of-date page -> ${brief(stale)} (expected 409 LRN_STALE)`);
+        const sub = await http('POST', `${apiBase}/learn/posts/${storyId}/submit`, {}, writer.token);
+        check(sub.status === 200, `submit story -> ${brief(sub)}`);
+        const selfPub = await http('POST', `${apiBase}/learn/posts/${storyId}/publish`, {}, writer.token);
+        check([403].includes(selfPub.status) && codeOf(selfPub) === 'LRN_EDITOR_ONLY' && plain(selfPub), `writer publishes own post -> ${brief(selfPub)} (expected 403 LRN_EDITOR_ONLY in words)`);
+        const pub = await http('POST', `${apiBase}/learn/posts/${storyId}/publish`, {}, admin.token);
+        check(pub.status === 200 && pub.json?.data?.post?.status === 'published', `admin publishes story -> ${brief(pub)}`);
+        const slug = pub.json?.data?.post?.slug;
+        const read = await publicPost('en', slug);
+        check(read.status === 200 && read.json?.data?.kind === 'post' && /dairy/.test(read.json?.data?.post?.title || ''), `read the story signed out -> ${brief(read)}`);
+        check(notices(writer.id, 'NOTIF_LEARN_PUBLISHED_BODY') === 1, 'the writer was not told their post is live (NOTIF_LEARN_PUBLISHED_BODY)');
+        // A signed-out reader's page sends what the browser sends: the page-freshness (CSRF) cookie and the same value in the header.
+        const csrfTok = (await http('GET', `${apiBase}/csrf-token`)).json?.csrfToken;
+        const vote = await http('POST', `${apiBase}/public/learn/posts/${read.json?.data?.post?.id}/vote`, { helpful: true }, null, { Cookie: `__csrf=${csrfTok}`, 'x-csrf-token': csrfTok });
+        check(vote.status === 200, `a signed-out reader marks it helpful -> ${brief(vote)}`);
+
+        journey('BLG-155/028 a link that runs code or leaves for //host, and a picture not uploaded to waytovet, are refused in words; nothing saved');
+        const before = await open(writer.token, storyId);
+        for (const bad of ['javascript:alert(1)', '//evil.example/x', '/\\evil.example']) {
+          const r = await save(writer.token, storyId, { body: [para('p1', 'click', bad)] });
+          check(r.status === 400 && codeOf(r) === 'LRN_BODY_INVALID' && plain(r), `link ${bad} -> ${brief(r)} (expected 400 LRN_BODY_INVALID in words)`);
+        }
+        const foreign = await save(writer.token, storyId, { body: [{ id: 'i1', type: 'image', url: 'https://images.example.com/cow.jpg', alt: 'a cow' }] });
+        check(foreign.status === 400 && codeOf(foreign) === 'LRN_MEDIA_NOT_OURS' && plain(foreign), `outside picture -> ${brief(foreign)} (expected 400 LRN_MEDIA_NOT_OURS in words)`);
+        // A file that is on waytovet but was uploaded by someone else (say a record attachment) is refused too: a post cannot pin it.
+        sql(`INSERT INTO uploaded_files (storage_key, url, uploaded_by) VALUES ('verify/lrn-${stamp}.jpg', '/uploads/verify/lrn-${stamp}.jpg', '${stranger.id}')`);
+        const notMine = await save(writer.token, storyId, { body: [{ id: 'i2', type: 'image', url: `/uploads/verify/lrn-${stamp}.jpg`, alt: 'a cow at the gate' }] });
+        check(notMine.status === 400 && codeOf(notMine) === 'LRN_MEDIA_NOT_YOURS' && plain(notMine), `someone else's upload -> ${brief(notMine)} (expected 400 LRN_MEDIA_NOT_YOURS in words)`);
+        const after = await open(writer.token, storyId);
+        check(after.revision === before.revision, `a refused save changed the post (revision ${before.revision} -> ${after.revision})`);
+
+        journey('H15/BLG-046/060 a stranger cannot open, change or send someone else\'s draft; refused in words, never a sign-out');
+        await acceptTerms(stranger.token);
+        const c2 = await http('POST', `${apiBase}/learn/posts`, { postType: 'article', language: 'en', title: `Writer's unpublished draft ${stamp}` }, writer.token);
+        const draftId = c2.json?.data?.post?.id;
+        const sOpen = await http('GET', `${apiBase}/learn/posts/${draftId}`, null, stranger.token);
+        check([403, 404].includes(sOpen.status) && plain(sOpen), `stranger opens the draft -> ${brief(sOpen)} (expected 403/404 in words)`);
+        const sSave = await http('PUT', `${apiBase}/learn/posts/${draftId}`, { title: 'taken over', revision: 1 }, stranger.token);
+        check([403, 404].includes(sSave.status) && plain(sSave), `stranger saves the draft -> ${brief(sSave)} (expected 403/404 in words)`);
+        const sDel = await http('DELETE', `${apiBase}/learn/posts/${draftId}`, null, stranger.token);
+        check([403, 404].includes(sDel.status) && plain(sDel), `stranger deletes the draft -> ${brief(sDel)}`);
+        check(q(`SELECT title FROM ${S}.learn_posts WHERE id = '${draftId}'`)[0]?.title?.startsWith("Writer's unpublished draft"), 'a stranger changed or deleted the draft');
+        const unpub = await publicPost('en', 'writer-s-unpublished-draft');
+        check(unpub.status === 404 && plain(unpub), `a draft is not on the public site -> ${brief(unpub)}`);
+
+        journey('BLG-040/158 a farmer\'s health guide waits for a vet; the admin may publish it only with the tick, and the page says so');
+        const guideBody = [para('p1', 'Give 5 ml of the medicine twice a day for 3 days when the udder is hot.'), { id: 'c1', type: 'callout', kind: 'see_vet', text: 'Call a vet if the cow stops eating or the milk has blood.' }];
+        const c3 = await http('POST', `${apiBase}/learn/posts`, { postType: 'guide', language: 'en', title: `Caring for a cow with a hot udder ${stamp}` }, writer.token);
+        const guideId = c3.json?.data?.post?.id;
+        const s3 = await save(writer.token, guideId, {
+          summary: 'What to watch for in the first days of mastitis and when to call the vet.', categoryId: healthCat, audience: 'farmer', body: guideBody,
+          sources: [{ title: 'ICAR mastitis control guide', url: 'https://icar.org.in/' }],
+        });
+        check(s3.status === 200 && s3.json?.data?.post?.isHealth === true, `save guide (health) -> ${brief(s3)}; isHealth=${s3.json?.data?.post?.isHealth}`);
+        await http('POST', `${apiBase}/learn/posts/${guideId}/submit`, {}, writer.token);
+        const noTick = await http('POST', `${apiBase}/learn/posts/${guideId}/publish`, {}, admin.token);
+        check(noTick.status === 403 && codeOf(noTick) === 'LRN_NEEDS_VET_REVIEW' && plain(noTick), `admin publishes without the tick -> ${brief(noTick)} (expected LRN_NEEDS_VET_REVIEW in words)`);
+        const stillWaiting = await open(writer.token, guideId);
+        check(stillWaiting.status === 'in_review' && !stillWaiting.publishedAt, `after the refusal nothing changed -> status=${stillWaiting.status}`);
+        const tick = await http('POST', `${apiBase}/learn/posts/${guideId}/publish`, { withoutVetReview: true }, admin.token);
+        check(tick.status === 200 && tick.json?.data?.post?.status === 'published', `admin publishes with the tick -> ${brief(tick)}`);
+        const gRead = await publicPost('en', tick.json?.data?.post?.slug);
+        check(gRead.status === 200 && gRead.json?.data?.post?.notReviewed === true && gRead.json?.data?.post?.vetReviewed !== true, `the public guide must say "not reviewed by a vet" -> notReviewed=${gRead.json?.data?.post?.notReviewed}`);
+
+        journey('BLG-040 an article becomes health content by a medicine from Admin > Medicine rules, or by a disease tag; the writer cannot clear it');
+        const a1 = await http('POST', `${apiBase}/learn/posts`, { postType: 'article', language: 'en', title: `Vultures and our village ${stamp}` }, writer.token);
+        const a1Id = a1.json?.data?.post?.id;
+        const a1s = await save(writer.token, a1Id, { summary: 'Why the vultures came back to our village and what we stopped using.', categoryId: cat, audience: 'farmer',
+          body: [para('p1', 'We stopped using diclofenac after the vet explained what it does to vultures.')] });
+        check(a1s.status === 200 && a1s.json?.data?.post?.isHealth === true, `an article naming a banned medicine is health content -> isHealth=${a1s.json?.data?.post?.isHealth}`);
+        const a1o = (await http('GET', `${apiBase}/learn/posts/${a1Id}`, null, writer.token)).json?.data || {};
+        check(/diclofenac/i.test(a1o.healthWord || '') && (a1o.bannedNamed || []).some(b => /diclofenac/i.test(b.name)), `the editor names the word and warns about the banned medicine -> healthWord=${a1o.healthWord} banned=${JSON.stringify(a1o.bannedNamed)}`);
+        const disease = q(`SELECT id::text AS id FROM ${S}.reportable_diseases ORDER BY name LIMIT 1`)[0]?.id;
+        if (check(!!disease, 'no reportable disease in master data to tag')) {
+          const a2 = await http('POST', `${apiBase}/learn/posts`, { postType: 'article', language: 'en', title: `Our new shed roof ${stamp}` }, writer.token);
+          const a2Id = a2.json?.data?.post?.id;
+          const a2s = await save(writer.token, a2Id, { summary: 'How we built a cooler roof for the cow shed before the summer came.', categoryId: cat, audience: 'farmer',
+            body: [para('p1', 'We used coconut leaves over the tin sheets.')], tags: [{ kind: 'disease', refId: disease }] });
+          check(a2s.status === 200 && a2s.json?.data?.post?.isHealth === true, `an article with a disease tag is health content -> ${brief(a2s)} isHealth=${a2s.json?.data?.post?.isHealth}`);
+          const a3 = await save(writer.token, a2Id, { isHealth: false });
+          check(a3.json?.data?.post?.isHealth === true, 'the writer cleared the health flag');
+        }
+
+        journey('BLG-052/158 a checked vet reviews a farmer\'s health guide; after review it publishes without the tick and carries the vet\'s name');
+        const c4 = await http('POST', `${apiBase}/learn/posts`, { postType: 'guide', language: 'en', title: `Deworming calves on time ${stamp}` }, writer.token);
+        const g2 = c4.json?.data?.post?.id;
+        await save(writer.token, g2, { summary: 'When to deworm calves, how to weigh them first, and what the vet needs to know.', categoryId: healthCat, audience: 'farmer', body: guideBody, sources: [{ title: 'NDDB calf care', url: 'https://www.nddb.coop/' }] });
+        const sub2 = await http('POST', `${apiBase}/learn/posts/${g2}/submit`, { reviewerId: vet.id }, writer.token);
+        check(sub2.status === 200, `submit with a vet asked -> ${brief(sub2)}`);
+        check(notices(vet.id, 'NOTIF_LEARN_REVIEW_ASKED_BODY') === 1, 'the asked vet was not told (NOTIF_LEARN_REVIEW_ASKED_BODY)');
+        const rev = await http('POST', `${apiBase}/learn/posts/${g2}/vet-review`, {}, vet.token);
+        check(rev.status === 200, `the checked vet reviews -> ${brief(rev)}`);
+        const strangerRev = await http('POST', `${apiBase}/learn/posts/${g2}/vet-review`, {}, stranger.token);
+        // A farmer cannot even open someone else's post, so the refusal is the uniform "not there" (owner 2026-11-25), never a 403 that confirms it.
+        check(strangerRev.status === 404 && plain(strangerRev), `a farmer "reviews" health content -> ${brief(strangerRev)} (expected 404 in words)`);
+        const pub2 = await http('POST', `${apiBase}/learn/posts/${g2}/publish`, {}, admin.token);
+        check(pub2.status === 200 && pub2.json?.data?.post?.status === 'published', `publish after review -> ${brief(pub2)}`);
+        const r2 = await publicPost('en', pub2.json?.data?.post?.slug);
+        check(r2.json?.data?.post?.vetReviewed === true && r2.json?.data?.post?.notReviewed !== true, `reviewed guide shows the vet review -> vetReviewed=${r2.json?.data?.post?.vetReviewed}`);
+
+        journey('BLG-225 a checked vet\'s own health guide needs no second vet');
+        await acceptTerms(vet.token);
+        const c5 = await http('POST', `${apiBase}/learn/posts`, { postType: 'guide', language: 'en', title: `Heat stress in buffaloes ${stamp}` }, vet.token);
+        const g3 = c5.json?.data?.post?.id;
+        await save(vet.token, g3, { summary: 'Signs of heat stress in buffaloes in summer and the first steps to cool them.', categoryId: healthCat, audience: 'farmer', body: guideBody, sources: [{ title: 'IVRI heat stress note', url: 'https://ivri.nic.in/' }] });
+        await http('POST', `${apiBase}/learn/posts/${g3}/submit`, {}, vet.token);
+        const pub3 = await http('POST', `${apiBase}/learn/posts/${g3}/publish`, {}, admin.token);
+        check(pub3.status === 200 && pub3.json?.data?.post?.status === 'published', `publish a checked vet's own guide -> ${brief(pub3)}`);
+        const r3 = await publicPost('en', pub3.json?.data?.post?.slug);
+        check(r3.json?.data?.post?.authorIsVet === true && r3.json?.data?.post?.notReviewed !== true,
+          `a checked vet's own guide says "registration checked" and not "not reviewed" -> authorIsVet=${r3.json?.data?.post?.authorIsVet} notReviewed=${r3.json?.data?.post?.notReviewed}`);
+
+        journey('BLG-054 a scheduled post cannot be changed until the schedule is cancelled (it goes live as it was checked)');
+        const c6 = await http('POST', `${apiBase}/learn/posts`, { postType: 'story', language: 'en', title: `Our first paddy straw stack ${stamp}` }, writer.token);
+        const sId = c6.json?.data?.post?.id;
+        await save(writer.token, sId, { summary: 'How we stacked paddy straw before the rains and kept it dry for the whole year.', categoryId: cat, audience: 'farmer', body: [para('p1', 'We built the stack on stones so the bottom stayed dry.')] });
+        await http('POST', `${apiBase}/learn/posts/${sId}/submit`, {}, writer.token);
+        const sch = await http('POST', `${apiBase}/learn/posts/${sId}/publish`, { at: new Date(Date.now() + 7 * 86400000).toISOString() }, admin.token);
+        check(sch.status === 200 && sch.json?.data?.post?.status === 'scheduled', `schedule a post -> ${brief(sch)}`);
+        const lockedSave = await save(admin.token, sId, { summary: 'A changed summary after the post was scheduled to go live next week.' });
+        check(lockedSave.status === 409 && codeOf(lockedSave) === 'LRN_SCHEDULED_LOCKED' && plain(lockedSave), `change a scheduled post -> ${brief(lockedSave)} (expected 409 LRN_SCHEDULED_LOCKED in words)`);
+        const cancel = await http('POST', `${apiBase}/learn/posts/${sId}/cancel-schedule`, {}, admin.token);
+        check(cancel.status === 200 && cancel.json?.data?.post?.status === 'approved', `cancel the schedule -> ${brief(cancel)}`);
+
+        journey('BLG-048 a version kept by hand can be looked at and brought back');
+        const keep = await http('POST', `${apiBase}/learn/posts/${storyId}/versions`, { note: 'before I shortened it' }, writer.token);
+        check(keep.status === 200, `keep a version -> ${brief(keep)}`);
+        const revs = await http('GET', `${apiBase}/learn/posts/${storyId}/revisions`, null, writer.token);
+        const kept = (revs.json?.data?.revisions || []).find(r => r.note === 'before I shortened it');
+        check(!!kept, 'the kept version is not in the list');
+        if (kept) {
+          const look = await http('GET', `${apiBase}/learn/posts/${storyId}/revisions/${kept.id}`, null, writer.token);
+          check(look.status === 200 && Array.isArray(look.json?.data?.body), `look at a kept version -> ${brief(look)}`);
+          const sLook = await http('GET', `${apiBase}/learn/posts/${storyId}/revisions/${kept.id}`, null, stranger.token);
+          check([403, 404].includes(sLook.status), `a stranger looks at someone's versions -> ${brief(sLook)}`);
+        }
+
+        journey('BLG-001/060 switching Learn off answers in words, keeps drafts, and switching it on brings the pages back');
+        const rulesOk = await http('PUT', `${apiBase}/admin/learn-rules`, { changes: { 'learn.reReviewMonths': '12' } }, admin.token);
+        check(rulesOk.status === 200, `save Learn rules -> ${brief(rulesOk)}`);
+        const rulesBad = await http('PUT', `${apiBase}/admin/learn-rules`, { changes: { 'learn.reReviewMonths': '999' } }, admin.token);
+        check(rulesBad.status === 400 && plain(rulesBad), `a Learn rule out of range -> ${brief(rulesBad)} (expected 400 in words)`);
+        const rulesWriter = await http('PUT', `${apiBase}/admin/learn-rules`, { changes: { 'learn.reReviewMonths': '6' } }, writer.token);
+        check([403, 404].includes(rulesWriter.status), `a writer changes Learn rules -> ${brief(rulesWriter)}`);
+        const off = await http('PUT', `${apiBase}/admin/feature-switches`, { changes: { 'blog.enabled': 'false' } }, admin.token);
+        check(off.status === 200, `switch Learn off -> ${brief(off)}`);
+        const offRead = await publicPost('en', slug);
+        check(offRead.status === 404 && codeOf(offRead) === 'LRN_PAGE_NOT_FOUND' && plain(offRead), `a post while Learn is off -> ${brief(offRead)} (expected 404 LRN_PAGE_NOT_FOUND in words, at once)`);
+        const offWrite = await http('POST', `${apiBase}/learn/posts`, { postType: 'story', title: 'while off' }, writer.token);
+        check(offWrite.status >= 400 && plain(offWrite), `writing while Learn is off -> ${brief(offWrite)} (expected a refusal in words)`);
+        const on = await http('PUT', `${apiBase}/admin/feature-switches`, { changes: { 'blog.enabled': 'true' } }, admin.token);
+        check(on.status === 200 && (await publicPost('en', slug)).status === 200, `switch Learn back on -> ${brief(on)}`);
+        check(!!q(`SELECT id FROM ${S}.learn_posts WHERE id = '${draftId}'`)[0], 'switching Learn off lost a draft');
+      } catch (e) { problems.push(`[${current}] PHASE 6lrn threw: ${String(e.stack || e.message).slice(0, 600)}`); }
+      // Learn stays on for the browser sweep (PHASE 7): its pages are opened by every role there.
+      try { psql('verifydb', `DELETE FROM ${SCHEMA}.system_settings WHERE key = 'blog.enabled';`); } catch { /* the default is on */ }
+      if (problems.length) fail(`PHASE 6lrn: ${problems.length} Learn check(s) failed.`, problems);
+      else ok('Learn: terms first; write, send, publish and read signed out; the writer told; stale saves refused; unsafe links and outside media refused with nothing saved; strangers refused; health posts by vet review, checked-vet author or the admin tick (labelled); kept versions; switch off in words and back on');
+      log(`\n   PHASE 6lrn journeys:\n     ${summary.join('\n     ')}`);
+    }
+
     // ── PHASE 7: the browser ──
     let sweepAccounts = [];
     let sweepPrepIssue = '';

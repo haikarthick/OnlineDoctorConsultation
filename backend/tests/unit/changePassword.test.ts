@@ -123,6 +123,18 @@ describe('PasswordChangeService.change', () => {
     expect(SmsService.send).not.toHaveBeenCalled();
   });
 
+  it('the fresh sign-in is never stamped before the sign-out, even when the database clock is ahead (CPW-009)', async () => {
+    db();
+    // the database recorded the sign-out 1.5 s ahead of this server's clock: the old stamping gave a token a second "before" it
+    const ahead = new Date(Date.now() + 1500);
+    const base = query.getMockImplementation()!;
+    query.mockImplementation(async (sql: string, params?: unknown[]) =>
+      (/SET sessions_revoked_at = NOW\(\) WHERE id = \$1 RETURNING/.test(sql) ? (writes.push(sql), { rows: [{ sessions_revoked_at: ahead }], rowCount: 1 }) : base(sql, params)));
+    const out = await PasswordChangeService.change(USER, 'OldPass1', 'NewPass12');
+    const iat = JSON.parse(Buffer.from(out.token.split('.')[1], 'base64url').toString()).iat;
+    expect(iat).toBeGreaterThanOrEqual(Math.floor(ahead.getTime() / 1000));
+  });
+
   it('a phone-only account is told to contact support, by SMS too', async () => {
     db({ email: 'ph919876543210@farm.invalid' });
     await PasswordChangeService.change(USER, 'OldPass1', 'NewPass12');

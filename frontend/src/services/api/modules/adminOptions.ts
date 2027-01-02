@@ -14,4 +14,10 @@ export const adminOptionsApi = {
   async saveGroomingRules(changes: Record<string, string>) {
     return (await sharedClient.put('/admin/grooming-rules', { changes })).data
   },
+  async getLearnRules() {
+    return (await sharedClient.get('/admin/learn-rules')).data
+  },
+  async saveLearnRules(changes: Record<string, string>) {
+    return (await sharedClient.put('/admin/learn-rules', { changes })).data
+  },
 }

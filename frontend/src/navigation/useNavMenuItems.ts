@@ -5,6 +5,7 @@ import { usePermission, NAV_PERMISSION_MAP } from '../context/PermissionContext'
 import { useGroomingEnabled } from '../hooks/useGroomingEnabled'
 import { useFarmRecordsEnabled } from '../hooks/useFarmRecordsEnabled'
 import { useNutritionEnabled } from '../hooks/useNutritionEnabled'
+import { useLearnEnabled } from '../hooks/useLearnEnabled'
 import { useOnFarmTeam } from '../hooks/useOnFarmTeam'
 import { MenuItem, UserRole } from '../types'
 import { buildMenuItems } from './menuItems'
@@ -23,6 +24,7 @@ export function useNavMenuItems(): MenuItem[] {
   const { enabled: groomingEnabled } = useGroomingEnabled()
   const { enabled: farmRecordsEnabled } = useFarmRecordsEnabled(!!user)
   const { enabled: nutritionEnabled } = useNutritionEnabled(!!user)
+  const { enabled: learnEnabled } = useLearnEnabled(!!user)
   const { t } = useTranslation()
   // A vet whose only roles are clinical: are they on any farm? (VPR-105)
   const roles = user?.roles && user.roles.length > 0 ? user.roles : (user?.role ? [user.role] : [])
@@ -69,7 +71,11 @@ export function useNavMenuItems(): MenuItem[] {
       if ((item.id === 'nutrition' || item.id === 'admin-nutrition') && !nutritionEnabled) {
         return false
       }
+      // Learn (blog.enabled): the reading entry goes when an admin switches Learn off; Admin > Learn stays so it can be switched back.
+      if (item.id === 'learn' && !learnEnabled) {
+        return false
+      }
       return true
     })
-  }, [t, user, hasPermission, networks, groomingEnabled, farmRecordsEnabled, nutritionEnabled, vetOnly, onFarmTeam])
+  }, [t, user, hasPermission, networks, groomingEnabled, farmRecordsEnabled, nutritionEnabled, learnEnabled, vetOnly, onFarmTeam])
 }

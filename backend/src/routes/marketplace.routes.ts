@@ -10,7 +10,8 @@ import { emitRoleRefresh } from '../utils/socketIO';
 import AdminService from '../services/AdminService';
 import Tier4Controller from '../controllers/Tier4Controller';
 import { FileController } from '../controllers/FileController';
-import { uploadAny, uploadImage, uploadVideo } from '../middleware/upload';
+import { uploadAny, uploadImage, uploadVideo, uploadLearnVideo } from '../middleware/upload';
+import { learnNumber } from '../services/learn/learnSettings';
 import { getSchemaContractResult } from '../utils/database/schemaContract';
 import {
   createMarketplaceListingSchema, updateMarketplaceListingSchema, placeBidSchema, createMarketplaceOrderSchema,
@@ -295,6 +296,12 @@ router.post('/repair-schema', emergencyGate, async (_req, res) => {
 router.post('/files/upload', authMiddleware, uploadAny.single('file'), asyncHandler((req: Request, res: Response) => FileController.upload(req, res)));
 router.post('/files/upload-image', authMiddleware, uploadImage.single('file'), asyncHandler((req: Request, res: Response) => FileController.upload(req, res)));
 router.post('/files/upload-video', authMiddleware, uploadVideo.single('file'), asyncHandler((req: Request, res: Response) => FileController.uploadVideo(req, res)));
+// Learn videos: length limit from Admin > Learn (learn.videoMaxMinutes), stored in the learn folder (BLG-032, BLG-161).
+router.post('/files/upload-learn-video', authMiddleware, uploadLearnVideo.single('file'), asyncHandler(async (req: Request, res: Response) => {
+  req.body.folder = 'learn';
+  const minutes = await learnNumber('learn.videoMaxMinutes');
+  return FileController.uploadVideo(req, res, Math.max(1, minutes) * 60);
+}));
 router.delete('/files/*', authMiddleware, asyncHandler((req: Request, res: Response) => FileController.remove(req, res)));
 
 

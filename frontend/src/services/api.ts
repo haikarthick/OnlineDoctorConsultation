@@ -33,6 +33,7 @@ import { adminOptionsApi } from './api/modules/adminOptions'
 import { homePageApi } from './api/modules/homePage'
 import { clinicStockApi } from './api/modules/clinicStock'
 import { publicPagesApi } from './api/modules/publicPages'
+import { learnApi } from './api/modules/learn'
 import { familyNumbersApi } from './api/modules/familyNumbers'
 import { practiceLifecycleApi } from './api/modules/practiceLifecycle'
 import { privacyApi } from './api/modules/privacy'
@@ -74,6 +75,7 @@ export const apiService = {
   ...treatmentsApi,
   ...farmDataApi,
   ...publicPagesApi,
+  ...learnApi,
   ...familyNumbersApi,
   ...practiceLifecycleApi,
   ...privacyApi,

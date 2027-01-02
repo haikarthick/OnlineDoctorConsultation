@@ -9,10 +9,12 @@ import { dropUserSockets } from '../../utils/socketIO';
  * `dropSockets` also ends live connections at once, so a device that only listens stops getting live messages. Change password
  * drops them too: the device that changed it reconnects and signs in its connection with the new token (SocketContext.tsx).
  */
-export async function endAllSessions(userId: string, opts: { dropSockets?: boolean; client?: { query: (sql: string, params?: unknown[]) => Promise<any> } } = {}): Promise<number> {
+export async function endAllSessions(userId: string, opts: { dropSockets?: boolean; client?: { query: (sql: string, params?: unknown[]) => Promise<any> }; onRevokedAt?: (at: Date) => void } = {}): Promise<number> {
   const db = opts.client ?? database;
   const revoked = await db.query(`UPDATE refresh_tokens SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL`, [userId]);
-  await db.query(`UPDATE users SET sessions_revoked_at = NOW() WHERE id = $1`, [userId]);
+  const cut = await db.query(`UPDATE users SET sessions_revoked_at = NOW() WHERE id = $1 RETURNING sessions_revoked_at`, [userId]);
+  const at = cut?.rows?.[0]?.sessions_revoked_at;
+  if (at && opts.onRevokedAt) opts.onRevokedAt(new Date(at));
   if (opts.dropSockets) dropUserSockets(userId);
   return revoked?.rowCount || 0;
 }

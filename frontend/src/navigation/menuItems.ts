@@ -222,6 +222,8 @@ export function buildMenuItems(t: TFunction, user: User | null): MenuItem[] {
       roles: ['admin'], section: 'Administration' },
     { id: 'admin-home-page', label: 'Home Page & Brand', icon: '🏠', path: '/admin/home-page',
       roles: ['admin'], section: 'Administration' },
+    { id: 'admin-learn', label: 'Learn', icon: '📚', path: '/admin/learn',
+      roles: ['admin'], section: 'Administration' },
     { id: 'admin-certificate-settings', label: t('nav.certificateSettings'), icon: '📋', path: '/admin/certificate-settings',
       roles: ['admin'], section: 'Administration' },
     { id: 'admin-holidays', label: t('nav.doctorHolidays'), icon: '🎉', path: '/admin/holidays',
@@ -236,6 +238,10 @@ export function buildMenuItems(t: TFunction, user: User | null): MenuItem[] {
       roles: ['admin'], section: 'Hospital Networks' },
     { id: 'admin-network-subscriptions', label: 'Subscriptions', icon: '💳', path: '/admin/network-subscriptions',
       roles: ['admin'], section: 'Hospital Networks' },
+
+    // ── Learn: articles, guides and videos - every role reads and writes (docs/LEARN_PLAN.md) ──
+    { id: 'learn', label: t('nav.learn'), icon: '📚', path: '/learn',
+      roles: ['veterinarian', 'pet_owner', 'farmer', 'corporate_admin', 'hospital_staff', 'pharmacist', 'groomer', 'support', 'admin'], section: 'Preferences' },
 
     // ── Preferences (bottom) ──
     { id: 'settings', label: t('nav.settings'), icon: '⚙️', path: '/settings',

@@ -5,6 +5,7 @@ import PaymentModuleConfig from './payment/PaymentModuleConfig';
 import { invalidateNutritionConfig } from './nutrition/NutritionConfig';
 import { invalidateFarmRecordsConfig } from './farmRecords/FarmRecordsConfig';
 import { invalidatePublicPagesConfig } from './PublicPagesService';
+import { clearLearnSettingsCache } from './learn/learnSettings';
 
 /**
  * Admin > Settings > Features and Admin > Settings > Grooming rules (owner 2026-12-27: "enable all the features by default
@@ -42,6 +43,8 @@ export const FEATURE_SWITCHES: AdminOption[] = [
     help: 'Every vet outside a hospital network gets their own clinic record and the clinic screens (desk, stock, plans).' },
   { key: 'public_pages.enabled', kind: 'bool', def: 'true', group: 'Pets and clinics', label: 'Public vet and clinic pages',
     help: 'The pages anyone can open at /vet, /clinic and /vets. Each vet and clinic can still hide its own page.' },
+  { key: 'blog.enabled', kind: 'bool', def: 'true', group: 'Pets and clinics', label: 'Learn (articles, guides and videos)',
+    help: 'The free reading area at /learn and the writing desk. Off hides every Learn page and the menu entry; drafts and posts are kept.' },
   { key: 'farm.records.enabled', kind: 'bool', def: 'true', group: 'Farms', label: 'Farm daily records',
     help: 'Milk, eggs, feed, weights, breeding and health records on the farm screens.' },
   { key: 'farm.feed_draft.enabled', kind: 'bool', def: 'true', group: 'Farms', label: 'Fill the feed entry from a photo or voice note',
@@ -97,6 +100,16 @@ const URL_RE = /^https:\/\/[^\s/]+\.[^\s]{2,}$/i;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const urlOpt = (key: string, label: string, help: string): AdminOption =>
   ({ key, kind: 'text', def: '', max: 200, pattern: URL_RE, format: 'a full address starting with https://', group: 'Official profiles', label, help });
+
+/** Learn's rules (Admin > Settings > Learn rules); read by services/learn/learnSettings.ts. The switch itself is blog.enabled. */
+export const LEARN_RULES: AdminOption[] = [
+  { key: 'learn.videoMaxMinutes', kind: 'number', def: '10', min: 1, max: 60, group: 'Learn', label: 'Longest Learn video (minutes)',
+    help: 'A video longer than this is refused at upload, with a message saying the limit.' },
+  { key: 'learn.hubMinPosts', kind: 'number', def: '3', min: 1, max: 50, group: 'Learn', label: 'Posts a Learn category needs for its own page',
+    help: 'A category with fewer published posts is listed but gets no page of its own, so readers never land on an almost empty page.' },
+  { key: 'learn.reReviewMonths', kind: 'number', def: '12', min: 1, max: 60, group: 'Learn', label: 'Months before a health post is due for a fresh vet check',
+    help: 'After this, the page says the guide is due for a fresh check by a vet, until a vet checks it again.' },
+];
 
 /**
  * The company and brand (owner 2026-12-29, HP-018/019): ONE record that the public home page footer, the search engines'
@@ -227,6 +240,7 @@ export function forgetAdminOptionCaches(key: string): void {
   if (key.startsWith('nutrition.')) invalidateNutritionConfig();
   if (key === 'farm.records.enabled') invalidateFarmRecordsConfig();
   if (key === 'public_pages.enabled') invalidatePublicPagesConfig();
+  if (key === 'blog.enabled' || key.startsWith('learn.')) clearLearnSettingsCache();
   if (key.startsWith('brand.') || key.startsWith('home.') || /\.enabled$/.test(key)) homeCacheInvalidators.forEach(f => f());
 }
 /** The public home answer caches for a minute; it registers here so a save shows at once (no import cycle). */
@@ -301,6 +315,7 @@ function makeSet(list: AdminOption[], category: string, action: string, mirrors:
 
 export const featureSwitches = makeSet(FEATURE_SWITCHES, 'features', 'feature_switches_changed');
 export const groomingRules = makeSet(GROOMING_RULES, 'grooming', 'grooming_rules_changed');
+export const learnRules = makeSet(LEARN_RULES, 'learn', 'learn_rules_changed');
 export const brandSettings = makeSet(BRAND_OPTIONS, 'brand', 'brand_settings_changed', BRAND_MIRRORS);
 export const homeOptions = makeSet(HOME_OPTIONS, 'home', 'home_options_changed');
 

@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import Joi from 'joi';
 import { authMiddleware, roleMiddleware, validateBody } from '../middleware/auth';
 import { asyncHandler } from '../utils/errorHandler';
-import { featureSwitches, groomingRules } from '../services/AdminOptions';
+import { featureSwitches, groomingRules, learnRules } from '../services/AdminOptions';
 
 /**
  * Admin > Settings > Features and Grooming rules (owner 2026-12-27): every feature on by default, every one of them and the
@@ -27,6 +27,13 @@ router.get('/admin/grooming-rules', ...admin, asyncHandler(async (_req: Request,
 }));
 router.put('/admin/grooming-rules', ...admin, validateBody(changesSchema), asyncHandler(async (req: Request, res: Response) => {
   res.json({ success: true, data: await groomingRules.adminSave(req.body.changes, uid(req)) });
+}));
+
+router.get('/admin/learn-rules', ...admin, asyncHandler(async (_req: Request, res: Response) => {
+  res.json({ success: true, data: await learnRules.adminView() });
+}));
+router.put('/admin/learn-rules', ...admin, validateBody(changesSchema), asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await learnRules.adminSave(req.body.changes, uid(req)) });
 }));
 
 export default router;

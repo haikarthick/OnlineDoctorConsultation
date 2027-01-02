@@ -22,12 +22,12 @@ export class FileController {
    */
   static async upload(req: Request, res: Response) {
     if (!req.file) {
-      return res.status(400).json({ error: 'No file provided. Use field name "file".' });
+      return res.status(400).json({ error: { code: 'FILE_MISSING', message: 'No file arrived. Choose the file again and upload it.' } });
     }
 
     const folder = String(req.body.folder || 'general');
     if (!/^[a-z0-9_/-]{1,80}$/i.test(folder) || folder.includes('..')) {
-      return res.status(400).json({ error: 'Invalid folder name' });
+      return res.status(400).json({ error: { code: 'FILE_BAD_FOLDER', message: 'This file could not be stored. Reload the page and upload it again.' } });
     }
     const storedFile = await storage.save(req.file, folder);
 
@@ -64,19 +64,20 @@ export class FileController {
    * storage immediately and the request is rejected, so we never bill
    * storage/bandwidth credits for a rejected upload.
    */
-  static async uploadVideo(req: Request, res: Response) {
+  static async uploadVideo(req: Request, res: Response, maxSeconds: number = MAX_VIDEO_DURATION_SECONDS) {
     if (!req.file) {
-      return res.status(400).json({ error: { message: 'No file provided. Use field name "file".' } });
+      return res.status(400).json({ error: { code: 'FILE_MISSING', message: 'No file arrived. Choose the file again and upload it.' } });
     }
 
     const folder = String(req.body.folder || 'general');
     if (!/^[a-z0-9_/-]{1,80}$/i.test(folder) || folder.includes('..')) {
-      return res.status(400).json({ error: { message: 'Invalid folder name' } });
+      return res.status(400).json({ error: { code: 'FILE_BAD_FOLDER', message: 'This file could not be stored. Reload the page and upload it again.' } });
     }
 
     const storedFile = await storage.save(req.file, `${folder}/video`);
+    const MAX_VIDEO_DURATION_SECONDS_NOW = maxSeconds;
 
-    if (typeof storedFile.duration === 'number' && storedFile.duration > MAX_VIDEO_DURATION_SECONDS) {
+    if (typeof storedFile.duration === 'number' && storedFile.duration > MAX_VIDEO_DURATION_SECONDS_NOW) {
       const deleted = await storage.delete(storedFile.key);
       if (!deleted) {
         // storage.delete() already warn-logs the underlying error - this is a distinct,
@@ -86,12 +87,12 @@ export class FileController {
         logger.error(`Orphaned rejected video left in storage - delete failed for key=${storedFile.key}, duration=${storedFile.duration}s, uploadedBy=${(req as any).userId || 'anonymous'}`);
       }
       return res.status(400).json({
-        message: `Video is ${Math.round(storedFile.duration)}s - max allowed is ${MAX_VIDEO_DURATION_SECONDS}s.`,
+        message: `This video is ${Math.round(storedFile.duration)} seconds long; the longest allowed here is ${MAX_VIDEO_DURATION_SECONDS_NOW} seconds. Shorten it and upload it again.`,
         error: {
           code: 'VIDEO_TOO_LONG',
-          message: `Video is ${Math.round(storedFile.duration)}s - max allowed is ${MAX_VIDEO_DURATION_SECONDS}s.`,
-          maxSeconds: MAX_VIDEO_DURATION_SECONDS,
-          params: { seconds: Math.round(storedFile.duration), max: MAX_VIDEO_DURATION_SECONDS },
+          message: `This video is ${Math.round(storedFile.duration)} seconds long; the longest allowed here is ${MAX_VIDEO_DURATION_SECONDS_NOW} seconds. Shorten it and upload it again.`,
+          maxSeconds: MAX_VIDEO_DURATION_SECONDS_NOW,
+          params: { seconds: Math.round(storedFile.duration), max: MAX_VIDEO_DURATION_SECONDS_NOW },
         },
       });
     }

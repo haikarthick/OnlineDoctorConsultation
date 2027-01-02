@@ -18432,3 +18432,39 @@
 </details>
 
 ---
+
+## 2027-01-02 06:01 · `15474134` · OTHER
+
+**Commit:** feat(auth): change password for every role; plan(learn): Learn plan and owner decisions  
+**Author:** haikarthick  
+**Categories:** MIGRATION · TOOLING · API · SERVICE · UTILS · DB-SCHEMA · UI · AUTH/PERM · i18n · MEMORY  
+**Memory:** ✅ Memory updated
+
+<details>
+<summary>Files changed (78)</summary>
+
+  - CLAUDE.md
+  - backend/migrations/172_password_changed_sms.sql
+  - backend/scripts/runtime-verify.js
+  - backend/src/app.ts
+  - backend/src/controllers/AdminController.ts
+  - backend/src/controllers/AuthController.ts
+  - backend/src/controllers/VetHospitalController.ts
+  - backend/src/generated/notificationText.json
+  - backend/src/middleware/validation/auth.ts
+  - backend/src/routes/admin-and-permissions.routes.ts
+  - backend/src/routes/core-clinical.routes.ts
+  - backend/src/routes/farm-invitations.routes.ts
+  - backend/src/services/AccessSessionService.ts
+  - backend/src/services/AccountClosureService.ts
+  - backend/src/services/AccountStatusService.ts
+  - backend/src/services/AuditService.ts
+  - backend/src/services/ErasureService.ts
+  - backend/src/services/NotificationService.ts
+  - backend/src/services/RefreshTokenService.ts
+  - backend/src/services/UserService.ts
+  - ... and 58 more
+
+</details>
+
+---

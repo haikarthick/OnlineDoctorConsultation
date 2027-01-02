@@ -57,6 +57,9 @@ export function startScheduler(): void {
   setTimeout(runQuietDeviceCheck, FIFTEEN_MINUTES);
   setInterval(runQuietDeviceCheck, SIX_HOURS);
 
+  // Learn: posts scheduled for a date and time go live (claimed with SKIP LOCKED, so one post goes live once, BLG-054).
+  setInterval(runLearnScheduled, FIVE_MINUTES);
+
   // Clinic plans: a word a week before a plan or trial ends, and when it has ended
   setTimeout(runClinicPlanEndings, FIFTEEN_MINUTES);
   setInterval(runClinicPlanEndings, SIX_HOURS);
@@ -109,6 +112,18 @@ export function startScheduler(): void {
   setInterval(runUnattachedUploadSweep, TWENTY_FOUR_HOURS);
 
   logger.info('Scheduler started - expiry check every 24h, missed bookings every 15min, pharmacy stock alerts every 24h, weekly digest check every 1h, marketplace boost expiry every 1h, listing expiry every 6h, auction close every 5min, payment hold expiry every 5min, grooming hold expiry every 5min');
+}
+
+async function runLearnScheduled(): Promise<void> {
+  try {
+    const { isLearnEnabled } = await import('../services/learn/learnSettings');
+    if (!(await isLearnEnabled())) return;
+    const LearnPostService = (await import('../services/learn/LearnPostService')).default;
+    const n = await LearnPostService.publishDue();
+    if (n > 0) logger.info('Learn scheduled posts published', { published: n });
+  } catch (err: any) {
+    logger.error('Learn scheduled publishing failed', { error: err.message });
+  }
 }
 
 async function runClinicPlanEndings(): Promise<void> {

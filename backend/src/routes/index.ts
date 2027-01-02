@@ -34,6 +34,7 @@ import privacyErasureRoutes from './privacy-erasure.routes';
 import adminOptionsRoutes from './admin-options.routes';
 import homePageRoutes from './home-page.routes';
 import seoRoutes from './seo.routes';
+import learnRoutes from './learn.routes';
 
 const router = Router();
 
@@ -72,5 +73,6 @@ router.use(privacyErasureRoutes);
 router.use(adminOptionsRoutes);
 router.use(homePageRoutes);
 router.use(seoRoutes);
+router.use(learnRoutes);
 
 export default router;

@@ -39,6 +39,11 @@ const REFERENCES: Array<{ table: string; column: string; where?: string }> = [
   { table: 'grooming_report_card', column: 'after_photos' },
   { table: 'grooming_safety_escalations', column: 'photos' },
   { table: 'grooming_disputes', column: 'images' },
+  // Learn (BLG-037): the working copy and every kept version, so a picture in a published, archived or older version stays.
+  { table: 'learn_posts', column: 'cover_url' },
+  { table: 'learn_posts', column: 'body' },
+  { table: 'learn_post_revisions', column: 'cover_url' },
+  { table: 'learn_post_revisions', column: 'body' },
 ];
 
 class UploadedFileService {

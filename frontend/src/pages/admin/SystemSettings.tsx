@@ -74,12 +74,14 @@ const MANAGED_KEYS = new Set([
 
 // Feature switches and grooming rules have their own cards (Features, Grooming rules; backend services/AdminOptions.ts).
 const isOptionCardKey = (key: string) =>
-  key.startsWith('grooming.') || /^(payment|grooming|practice|public_pages|farm\.records|farm\.feed_draft|sustainability\.methane|nutrition(\.[a-z_]+)?)\.enabled$/.test(key)
+  key.startsWith('grooming.') || key.startsWith('learn.') || /^(payment|grooming|practice|public_pages|blog|farm\.records|farm\.feed_draft|sustainability\.methane|nutrition(\.[a-z_]+)?)\.enabled$/.test(key)
 
 const loadFeatures = () => apiService.getFeatureSwitches()
 const saveFeatures = (c: Record<string, string>) => apiService.saveFeatureSwitches(c)
 const loadGrooming = () => apiService.getGroomingRules()
 const saveGrooming = (c: Record<string, string>) => apiService.saveGroomingRules(c)
+const loadLearn = () => apiService.getLearnRules()
+const saveLearn = (c: Record<string, string>) => apiService.saveLearnRules(c)
 
 const SystemSettings: React.FC<SystemSettingsProps> = ({ onNavigate }) => {
   const { t } = useTranslation()
@@ -516,6 +518,7 @@ const SystemSettings: React.FC<SystemSettingsProps> = ({ onNavigate }) => {
   const showPaymentCard = matchesSearch('payment gateway mode provider url api key stripe demo test live')
   const showCancellationCard = matchesSearch('cancellation refund policy goodwill bonus patient doctor')
   const showFeaturesCard = matchesSearch('features feature switch on off enable disable module payments sms whatsapp grooming clinic public pages farm records feed photo voice device methane nutrition ai condition score vet summary')
+  const showLearnCard = matchesSearch('learn blog articles guides video minutes category page vet check re-review months')
   const showGroomingCard = matchesSearch('grooming spa rules commission gst sac invoice credit note hold accept cancellation refund wallet groomer pay share no-show tds settlement')
   const showPracticeCard = matchesSearch('clinics privacy clinic plan pay online credit commission earn invoice sale handover erasure delete')
 
@@ -693,6 +696,16 @@ const SystemSettings: React.FC<SystemSettingsProps> = ({ onNavigate }) => {
         savedNote="It applies everywhere within a minute."
         load={loadGrooming}
         save={saveGrooming}
+      />
+
+      <AdminOptionsCard
+        show={showLearnCard}
+        sectionId="learn"
+        title="Learn rules"
+        intro="Limits for Learn (articles, guides and videos). Switching Learn on or off is under Features. A change applies from now on; published posts stay as they are. Each change is kept in the audit log."
+        savedNote="It applies everywhere within a minute."
+        load={loadLearn}
+        save={saveLearn}
       />
 
       <EmailConfigCard

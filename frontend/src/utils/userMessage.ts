@@ -56,6 +56,12 @@ export function serverErrorCode(err: unknown): string | null {
   return typeof code === 'string' ? code : null
 }
 
+/** The structured details the server sent with a refusal (e.g. which parts are missing), for a screen that marks them; never shown as text. */
+export function serverErrorDetails(err: unknown): Record<string, unknown> | null {
+  const d = (err as any)?.response?.data?.error?.details
+  return d && typeof d === 'object' ? d : null
+}
+
 /** The plain values (names, dates) the server sent so the screen can say the same thing in the person's language. */
 export function serverErrorParams(err: unknown): Record<string, string | number | boolean | null> | null {
   const p = (err as any)?.response?.data?.error?.params
