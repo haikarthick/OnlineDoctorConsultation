@@ -18468,3 +18468,39 @@
 </details>
 
 ---
+
+## 2027-01-02 10:56 · `ae37f226` · OTHER
+
+**Commit:** feat(learn): Learn articles and guides end to end; fix(auth): fresh sign-in after a password change is never cut by a clock race  
+**Author:** haikarthick  
+**Categories:** MIGRATION · TOOLING · API · SERVICE · UTILS · DB-SCHEMA · AUTH/PERM · i18n · UI · MEMORY  
+**Memory:** ✅ Memory updated
+
+<details>
+<summary>Files changed (71)</summary>
+
+  - CLAUDE.md
+  - backend/migrations/173_learn.sql
+  - backend/scripts/runtime-verify.js
+  - backend/src/controllers/FileController.ts
+  - backend/src/generated/notificationText.json
+  - backend/src/middleware/upload.ts
+  - backend/src/routes/admin-options.routes.ts
+  - backend/src/routes/index.ts
+  - backend/src/routes/learn.routes.ts
+  - backend/src/routes/marketplace.routes.ts
+  - backend/src/services/AdminOptions.ts
+  - backend/src/services/PermissionService.ts
+  - backend/src/services/UploadedFileService.ts
+  - backend/src/services/auth/PasswordChangeService.ts
+  - backend/src/services/auth/endSessions.ts
+  - backend/src/services/learn/LearnAccessService.ts
+  - backend/src/services/learn/LearnAdminService.ts
+  - backend/src/services/learn/LearnPostService.ts
+  - backend/src/services/learn/LearnPublicService.ts
+  - backend/src/services/learn/LearnTranslationService.ts
+  - ... and 51 more
+
+</details>
+
+---
