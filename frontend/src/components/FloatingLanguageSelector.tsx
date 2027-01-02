@@ -6,7 +6,7 @@ import { supportedLanguages } from '../i18n'
 import './FloatingLanguageSelector.css'
 
 const FloatingLanguageSelector: React.FC = () => {
-  const { i18n } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { user } = useAuth()
   const location = useLocation()
   const [open, setOpen] = useState(false)
@@ -40,14 +40,14 @@ const FloatingLanguageSelector: React.FC = () => {
         onClick={() => setOpen(!open)}
         aria-expanded={open}
         aria-haspopup="listbox"
-        aria-label="Change language"
+        aria-label={t('languageSwitcher.ariaLabel')}
         title={current.nativeLabel}
       >
         <span className="floating-lang-flag">{current.flag}</span>
         <span className="floating-lang-code">{current.code.toUpperCase()}</span>
       </button>
       {open && (
-        <ul className="floating-lang-dropdown" role="listbox" aria-label="Select language">
+        <ul className="floating-lang-dropdown" role="listbox" aria-label={t('languageSwitcher.ariaLabel')}>
           {supportedLanguages.map(lang => (
             <li key={lang.code} role="option" aria-selected={lang.code === i18n.language}>
               <button

@@ -70,11 +70,11 @@ const AppointmentsTab: React.FC<Props> = ({ t, bookings, bookingsLoading, bookin
         </table>
         {bookingsTotal > 15 && (
           <div className="pagination si-216c99b7">
-            <button disabled={bookingsPage === 0} onClick={onPrevPage}>← Prev</button>
+            <button type="button" disabled={bookingsPage === 0} onClick={onPrevPage}>← {t('common.previous')}</button>
             <span className="si-24635ff2">
-              Page {bookingsPage + 1} of {Math.ceil(bookingsTotal / 15)}
+              {t('hospitalNetworks.audit.pageOf', { page: bookingsPage + 1, total: Math.ceil(bookingsTotal / 15) })}
             </span>
-            <button disabled={(bookingsPage + 1) * 15 >= bookingsTotal} onClick={onNextPage}>Next →</button>
+            <button type="button" disabled={(bookingsPage + 1) * 15 >= bookingsTotal} onClick={onNextPage}>{t('common.next')} →</button>
           </div>
         )}
       </>

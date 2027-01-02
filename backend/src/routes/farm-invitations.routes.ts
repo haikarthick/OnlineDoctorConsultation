@@ -3,6 +3,7 @@ import Joi from 'joi';
 import { authMiddleware, validateBody } from '../middleware/auth';
 import { asyncHandler } from '../utils/errorHandler';
 import FarmInvitationService from '../services/FarmInvitationService';
+import { newPasswordRule } from '../services/auth/passwordPolicy';
 
 // ═══════════════════════════════════════════════════════════════════
 // Farm team invitations (migration 048). The owner / managers invite by mobile number and/or email;
@@ -28,11 +29,7 @@ const registerSchema = Joi.object({
   firstName: Joi.string().trim().min(2).max(100).required().messages({ 'string.min': 'Please enter your first name.', 'any.required': 'Please enter your first name.' }),
   lastName: Joi.string().trim().min(1).max(100).required().messages({ 'any.required': 'Please enter your last name.' }),
   email: Joi.string().trim().email().max(255).allow('', null).optional().messages({ 'string.email': 'Please enter a valid email address, or leave it blank.' }),
-  password: Joi.string().min(8).max(128).required().pattern(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/).messages({
-    'string.min': 'Password must be at least 8 characters.',
-    'string.pattern.base': 'Password must contain at least one uppercase letter, one lowercase letter, and one number.',
-    'any.required': 'Please choose a password.',
-  }),
+  password: newPasswordRule('Please choose a password.'), // the one password rule (CPW-005)
 });
 
 // ── For the farm owner / managers ──

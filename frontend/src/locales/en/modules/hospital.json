@@ -67,7 +67,9 @@
       "services": "Services",
       "appointments": "Appointments",
       "documents": "Documents",
-      "settings": "Settings"
+      "settings": "Settings",
+      "past": "Past patients",
+      "team": "Team"
     },
     "overview": {
       "doctors": "Doctors",
@@ -85,7 +87,9 @@
       "addExisting": "Add Existing",
       "emptyState": "No staff added yet",
       "accepting": "Accepting",
-      "notAccepting": "Not Accepting"
+      "notAccepting": "Not Accepting",
+      "notCheckedBadge": "Registration not checked yet",
+      "notCheckedHelp": "Families cannot find or book this vet until our team has checked their registration. Ask them to add their veterinary council registration number in Settings."
     },
     "departments": {
       "title": "Departments",
@@ -148,7 +152,25 @@
       "maxPrice": "Max Price ({{currency}})",
       "duration": "Duration (minutes)",
       "requiresAppointment": "Requires appointment",
-      "code": "Code"
+      "code": "Code",
+      "codeHint": "e.g. CARDIO",
+      "description": "Description",
+      "specialHint": "Cardiology, Neurology",
+      "floorHint": "Floor 2, Block A",
+      "serviceHint": "e.g. Abdominal ultrasound",
+      "vetSearchHint": "Search by name or specialisation…",
+      "vetSearchLoading": "Finding vets…",
+      "titleHint": "Dr., Prof.",
+      "checkedOnlyNote": "Only vets whose registration our team has checked are listed here. Can't find a vet? Ask them to add their veterinary council registration number in Settings; they appear here once our team has checked it.",
+      "noVetsYet": "No vets with a checked registration are available to add yet.",
+      "noMatch": "No vet matches your search. Try another name or clear the filter.",
+      "loadFailed": "The list of vets could not be loaded just now. Check your internet connection, then close this window and open it again.",
+      "showing": "Showing {{shown}} of {{total}} vets",
+      "alreadyAdded": "({{count}} already added)",
+      "yearsExp": "{{count}} yrs experience",
+      "available": "Available",
+      "unavailable": "Not available",
+      "notChecked": "Registration not checked"
     },
     "toasts": {
       "doctorUpdated": "Doctor updated ✓",
@@ -177,7 +199,131 @@
     },
     "confirmRemoveDoctor": "Remove {{name}}?",
     "confirmDeleteDept": "Delete department \"{{name}}\"?",
-    "confirmDeleteService": "Delete service \"{{name}}\"?"
+    "confirmDeleteService": "Delete service \"{{name}}\"?",
+    "past": {
+      "hint": "Animals your clinic has written records for. You see only what your clinic wrote, and it stays with no end date.",
+      "search": "Animal name, ID or ear tag",
+      "empty": "Nothing yet. Animals appear here after someone at your clinic writes a record for them.",
+      "noMatch": "No past patient matches that. Check the spelling, or try the animal ID.",
+      "last": "Last record: {{date}}",
+      "view": "See our records",
+      "back": "Back to past patients",
+      "mistaken": "Marked as entered by mistake",
+      "loadFailed": "These records could not be loaded. Check your connection and try again.",
+      "prev": "Previous",
+      "next": "Next",
+      "kinds": {
+        "consultation": "Consultation",
+        "prescription": "Prescription",
+        "record": "Medical record",
+        "vaccination": "Vaccination",
+        "lab": "Lab result",
+        "certificate": "Certificate"
+      },
+      "quiet": "Not seen for a while",
+      "quietAll": "Show all patients",
+      "quietMonths": "No record for {{months}} months or more",
+      "quietNone": "No patient has been away that long.",
+      "export": "Download the patient list",
+      "exportFailed": "The patient list could not be downloaded. Check your connection and try again.",
+      "col": {
+        "name": "Name",
+        "species": "Species",
+        "tag": "Ear tag",
+        "chip": "Microchip",
+        "owner": "Owner",
+        "first": "First entry",
+        "last": "Last entry",
+        "entries": "Entries"
+      },
+      "merge": {
+        "ask": "Same animal as another record?",
+        "hint": "If this animal was registered twice, choose the other record. The owner is asked and decides; nothing is merged until they agree.",
+        "which": "The other record",
+        "reason": "Why you think so (optional)",
+        "send": "Ask the owner",
+        "cancel": "Cancel",
+        "pickFirst": "Choose the other record first.",
+        "sent": "The owner has been asked. When they agree, the two records become one and you will see it here.",
+        "failed": "The owner could not be asked just now. Nothing was sent. Try again in a moment."
+      }
+    },
+    "team": {
+      "staffTitle": "Clinic staff",
+      "staffNote": "Staff see the desk, queue and appointments. Clinical records stay with the vets.",
+      "noStaff": "No staff yet. Invite a receptionist or nurse with the Invite button.",
+      "invitePosition": "Position",
+      "removeConfirm": "Remove {{name}} from the clinic team? They keep their own account.",
+      "removed": "Removed from the team.",
+      "removeFailed": "This person was not removed, so they still have access. Please try again.",
+      "loadFailed": "The clinic staff list could not be loaded. Please reload the page.",
+      "positions": {
+        "veterinarian": "Veterinarian",
+        "surgeon": "Surgeon",
+        "nurse": "Nurse",
+        "technician": "Technician",
+        "receptionist": "Receptionist",
+        "intern": "Intern",
+        "radiologist": "Radiologist",
+        "lab_tech": "Lab technician",
+        "anesthesiologist": "Anesthesiologist",
+        "pharmacist": "Pharmacist",
+        "admin_staff": "Office staff"
+      },
+      "inviteSent": "Invitation sent by email. The person opens the link in the email and signs in with that address to accept. If it does not arrive, press Resend in the list.",
+      "resend": "Resend",
+      "pendingInvites": "Pending invitations",
+      "expires": "Expires {{date}}",
+      "copied": "Copied",
+      "copyLink": "Copy link",
+      "since": "Since {{date}}",
+      "accountPaused": "Account paused",
+      "changePosition": "Change position",
+      "positionChanged": "Position changed.",
+      "positionFailed": "The position could not be changed. Nothing was saved. Try again.",
+      "emailFailed": "The email could not be sent. Press Resend to try again.",
+      "resent": "Invitation sent again.",
+      "resendFailed": "The invitation was not sent again. Please try again in a moment.",
+      "myClinicsTitle": "Clinics I work at",
+      "myClinicsNote": "You can leave a clinic team here. Your own account and animals are not affected, and the clinic can invite you again later.",
+      "leave": "Leave",
+      "leaveConfirm": "Leave the team of {{name}}? You will lose access to its desk and queue.",
+      "left": "You left {{name}}.",
+      "leaveFailed": "You were not removed from the clinic team, so you still have access. Please try again in a moment.",
+      "owner": "Owner",
+      "search": "Search the team by name or email",
+      "noMatch": "Nobody on the team matches \"{{text}}\". Check the spelling or clear the search."
+    },
+    "docOpenFailed": "This document could not be opened. Check your connection and try again.",
+    "docs": {
+      "title": "Practice papers",
+      "intro": "Upload the papers this kind of practice needs. The practice opens to families once waytovet has checked and approved them. Only your practice's people and waytovet can open them.",
+      "approvedCount": "approved",
+      "optional": "optional",
+      "expiryNeeded": "Needs its expiry date",
+      "pending": "Being checked",
+      "approved": "Approved",
+      "rejected": "Not accepted",
+      "notUploaded": "Not uploaded",
+      "expires": "Expires",
+      "view": "Open",
+      "reason": "Why it was not accepted",
+      "reviewedBy": "Checked by {{name}}",
+      "expiryDate": "Expiry date",
+      "uploading": "Uploading…",
+      "reupload": "Upload again",
+      "upload": "Upload",
+      "expiryFirst": "Choose the expiry date printed on this paper first, then upload it.",
+      "types": {
+        "pan": "PAN card",
+        "gst": "GST certificate",
+        "aadhaar": "Aadhaar card (owner)",
+        "bank_account": "Bank account proof",
+        "vet_council": "Veterinary council registration",
+        "trade_license": "Trade licence",
+        "drug_license": "Drug licence"
+      }
+    }
   },
   "vetHospitalAdmin": {
     "title": "Vet Hospital Admin",
@@ -220,6 +366,7 @@
     "confirmVerify": "Confirm Verify"
   },
   "hospitalWorkflow": {
+    "animalSearchPlaceholder": "Type animal name, ID card number, owner name or microchip",
     "title": "Hospital Workflow",
     "subtitle": "Queue management, clinical workflow, and specialist referrals",
     "queueAndTriage": "Queue & Triage",
@@ -323,8 +470,8 @@
       "registerFailed": "Walk-in registration failed. Please try again.",
       "searchRequired": "Required: Type an animal name and select a patient from the dropdown to enable check-in.",
       "registerNewDesc": "Add a new walk-in patient to the hospital",
-      "ownerAddress": "Address",
-      "ownerAddressPlaceholder": "e.g., 123 Main St, City",
+      "ownerAddress": "Village or area",
+      "ownerAddressPlaceholder": "e.g., Rampur",
       "animalGender": "Gender",
       "selectGender": "Select gender...",
       "male": "Male",
@@ -357,11 +504,73 @@
       "customBreed": "Custom Breed Name",
       "customBreedPlaceholder": "Enter breed name",
       "animalEarTagId": "Ear Tag ID",
-      "animalEarTagPlaceholder": "e.g., ET-2024-001"
+      "animalEarTagPlaceholder": "e.g., ET-2024-001",
+      "noEmail": "They have no email address",
+      "emailNeeded": "Enter the family's email address: it is how they get their sign-in link, visit notices and reminders. If they have none, tick that box.",
+      "emergency": "Emergency: the owner can't be reached now",
+      "emergencyHint": "Treat first. Only the animal's name and species are needed now; add the owner's details from the queue when they arrive.",
+      "emergencyRequired": "Type the animal's name and choose its species."
     },
     "noAnimalsFound": "No animals found",
     "noHospitals": "No hospitals assigned",
-    "noHospitalsDesc": "You are not assigned to any hospital in this network yet"
+    "noHospitalsDesc": "You are not assigned to any hospital in this network yet",
+    "desk": {
+      "title": "Already registered on waytovet?",
+      "hint": "Search by the full mobile number, animal ID, ear tag or microchip.",
+      "label": "Mobile number, animal ID, ear tag, microchip, or \"name, village\"",
+      "search": "Find",
+      "none": "No animal found with that number. Register it as new below.",
+      "owner": "Owner: {{name}}",
+      "checkIn": "Check in",
+      "failed": "That did not work. Please try again.",
+      "scan": "Scan the family QR from a receipt"
+    },
+    "ownerClosed": "owner account closed",
+    "ownerUnknown": "owner not known yet",
+    "addOwner": "Add owner's details",
+    "confirmDischarge": "Discharge {{name}}? The patient leaves the queue and the visit is closed.",
+    "stages": {
+      "triage": "Triage",
+      "examination": "Examination",
+      "treatment": "Treatment",
+      "observation": "Observation",
+      "discharge": "Discharge"
+    },
+    "referralUi": {
+      "needVet": "⚠️ Search for and choose a vet before you can send this referral.",
+      "patient": "🔍 Patient (optional)",
+      "reasonPh": "e.g. Complex bone case that needs a specialist",
+      "needReason": "⚠️ Write why you are referring this animal.",
+      "specPh": "e.g. Heart, bones, surgery",
+      "required": "Required field"
+    },
+    "ui": {
+      "filtered": "Showing only:",
+      "caseNote": "📋 Follows each patient's clinical journey (triage → examination → treatment → observation → discharge). A case starts on its own when you press Start exam in Queue & triage."
+    },
+    "pickerUi": {
+      "owner": "Owner:",
+      "change": "✕ Change",
+      "search": "🔍 Find the patient (animal)",
+      "searching": "Searching..."
+    },
+    "triageUi": {
+      "title": "🏥 Triage - #{{n}} {{name}}",
+      "hint": "Choose how serious it is - the priority follows from it",
+      "derived": "Priority given automatically:",
+      "notesPh": "Symptoms seen, vital signs, why this level..."
+    },
+    "checkInUi": {
+      "reasonPh": "e.g. Vaccination, limping, skin rash...",
+      "required": "Required field"
+    },
+    "queueUi": {
+      "referred": "🔄 Referred from the network",
+      "checkedIn": "🕐 Checked in:"
+    },
+    "referralsUi": {
+      "fromTo": "From Dr. {{from}} → Dr. {{to}}"
+    }
   },
   "hospitalStaff": {
     "validatingInvite": "Validating your invite...",
@@ -500,7 +709,16 @@
     "vaccinations": "Vaccinations",
     "noMedicalHistory": "No medical history found for this patient",
     "noHospitals": "No Hospital Assigned",
-    "noHospitalsDesc": "You are not currently assigned to any hospital. Please contact your network administrator to get assigned to a branch hospital."
+    "noHospitalsDesc": "You are not currently assigned to any hospital. Please contact your network administrator to get assigned to a branch hospital.",
+    "confirmDischarge": "Discharge {{name}}? The stay is closed and the bed becomes free.",
+    "admitUi": {
+      "need": "Type the animal's or owner's name and choose the patient from the list before you can admit.",
+      "required": "Required field"
+    },
+    "ui": {
+      "referred": "🔄 Referred from the network",
+      "filtered": "🔍 Filter on"
+    }
   },
   "holidayManagement": {
     "saving": "Saving...",
@@ -627,6 +845,35 @@
     "noUpcomingHolidays": "You have no holidays coming up.",
     "myDaysOff": "My days off",
     "removeHoliday": "Remove this holiday",
-    "doctorDayOff": "This doctor is not available on this day. Choose another day or another doctor."
+    "doctorDayOff": "This doctor is not available on this day. Choose another day or another doctor.",
+    "loadFailed": "Your schedule could not be loaded, so it is not shown. Nothing has changed - families can still book your saved hours. Check your connection and tap Retry.",
+    "confirmRemoveOverride": "Remove this date change? Your usual hours apply on that day again.",
+    "confirmRemoveBlock": "Remove this blocked time? Families can book it again."
+  },
+  "practiceTypes": {
+    "solo_clinic": "Solo clinic",
+    "tele_practice": "Online-only practice",
+    "mobile_vet": "Mobile vet (farm visits)",
+    "clinic": "Clinic",
+    "multi_specialty": "Multi-specialty hospital",
+    "specialty": "Specialty hospital",
+    "emergency_center": "Emergency centre",
+    "teaching": "Teaching hospital",
+    "research": "Research centre",
+    "other": "Other",
+    "noAddressHint": "A practice of this kind has no fixed address. Families see only the town."
+  },
+  "vetHospitalProfile": {
+    "ui": {
+      "back": "Vet Hospitals",
+      "about": "About",
+      "facilities": "Facilities",
+      "specializations": "Specializations",
+      "contactHours": "Contact & Hours",
+      "noDepartments": "No departments listed yet",
+      "allDepartments": "All Departments",
+      "noDoctors": "No doctors in this selection",
+      "noServices": "No services listed yet"
+    }
   }
 }

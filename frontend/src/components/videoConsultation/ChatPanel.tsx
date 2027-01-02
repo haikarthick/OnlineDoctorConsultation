@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import { useSettings } from '../../context/SettingsContext'
 import { ChatMessage } from '../../types'
@@ -70,7 +71,7 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
           onChange={(e) => setNewMessage(e.target.value)}
           onKeyDown={(e) => e.key === 'Enter' && onSend()}
         />
-        <button className="chat-send-btn" onClick={onSend}>
+        <button className="chat-send-btn" onClick={onSend} {...viewOnlyLock()}>
           ➤
         </button>
       </div>

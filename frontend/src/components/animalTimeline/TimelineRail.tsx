@@ -1,4 +1,5 @@
 import React from 'react'
+import { useTranslation } from 'react-i18next'
 import { TimelineEvent, getEventConfig, severityColor } from './animalTimelineShared'
 
 interface TimelineRailProps {
@@ -25,7 +26,9 @@ const TimelineRail: React.FC<TimelineRailProps> = ({
   railRef, railHeight, railWidth, onRailMouseDown, onRailTouchStart, onRailTouchMove,
   ticks, msToX, filteredEvents, laneMap, railPadTop, laneHeight, formatEventDate,
   showHover, hideHover, setHoverEvent, setDrawerEvent,
-}) => (
+}) => {
+  const { t } = useTranslation()
+  return (
   <div
     className="tl-rail-wrap"
     ref={railRef}
@@ -49,7 +52,7 @@ const TimelineRail: React.FC<TimelineRailProps> = ({
       return (
         // eslint-disable-next-line react/forbid-dom-props -- today-line x-position is computed from drag/zoom state
         <div className="tl-today-line" style={{ ['--x' as string]: `${todayX}px` }}>
-          <span className="tl-today-label">Today</span>
+          <span className="tl-today-label">{t('timeline.ui.today')}</span>
         </div>
       )
     })()}
@@ -80,6 +83,7 @@ const TimelineRail: React.FC<TimelineRailProps> = ({
       )
     })}
   </div>
-)
+  )
+}
 
 export default TimelineRail

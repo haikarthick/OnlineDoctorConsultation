@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { viewOnlyLock } from '../hooks/useViewOnly'
 import { useNavigate } from 'react-router-dom'
 import apiService from '../services/api'
 import { useFormErrors, FormField, required, positiveNumber, type FormSchema } from '../forms'
@@ -175,6 +176,21 @@ const FeedInventory: React.FC = () => {
     }
   }
 
+  // ── NUT-260: "I checked the oldest bags: dry, no mould" ──
+  const [mouldBusy, setMouldBusy] = useState<string | null>(null)
+  const [mouldErr, setMouldErr] = useState<{ id: string; text: string } | null>(null)
+  const markLooksDry = async (f: FeedItem) => {
+    if (mouldBusy) return
+    setMouldBusy(f.id); setMouldErr(null)
+    try {
+      await apiService.markFeedMouldChecked(f.id)
+      setSuccessMsg(t('feedInventory.aflatoxin.checkedSaved'))
+      void fetchData()
+    } catch (err) {
+      setMouldErr({ id: f.id, text: userMessage(err, 'feedInventory.aflatoxin.checkFailed') })
+    } finally { setMouldBusy(null) }
+  }
+
   // ── Scan a bag ──
   const lookUpCode = async (code: string) => {
     if (!code.trim() || scanBusy) return
@@ -341,7 +357,7 @@ const FeedInventory: React.FC = () => {
               hint={t('feedInventory.restockPriceHint')} />
             {restockFeed && <NearPrice enterpriseId={selectedEnterpriseId} ingredientId={restockFeed.ingredientId} />}
             <SaveState status={restock.status} error={restock.error} offline={restock.offline} onRetry={restock.retry} />
-            <button type="button" className="btn btn-primary feed-sheet-action" disabled={restock.status === 'saving'} onClick={submitRestock}>{t('feedInventory.restock')}</button>
+            <button type="button" className="btn btn-primary feed-sheet-action" disabled={restock.status === 'saving'} onClick={submitRestock} {...viewOnlyLock()}>{t('feedInventory.restock')}</button>
           </BottomSheet>
 
           <BottomSheet open={scanOpen} title={t('barcode.scanBag')} onClose={() => setScanOpen(false)}>
@@ -360,7 +376,7 @@ const FeedInventory: React.FC = () => {
           <BottomSheet open={!!deleting} title={t('feedInventory.toasts.deleteConfirm')} onClose={() => { setDeleting(null); removeFeed.reset() }}>
             <p>{deleting?.feedName}</p>
             <SaveState status={removeFeed.status} error={removeFeed.error} offline={removeFeed.offline} onRetry={removeFeed.retry} />
-            <button type="button" className="btn btn-danger feed-sheet-action" disabled={removeFeed.status === 'saving'} onClick={submitDelete}>{t('common.delete')}</button>
+            <button type="button" className="btn btn-danger feed-sheet-action" disabled={removeFeed.status === 'saving'} onClick={submitDelete} {...viewOnlyLock()}>{t('common.delete')}</button>
           </BottomSheet>
 
           {tab === 'fodder' ? <div className="card full-width"><h3>{t('fodder.title')}</h3><FodderCalendar enterpriseId={selectedEnterpriseId} /></div>
@@ -388,6 +404,25 @@ const FeedInventory: React.FC = () => {
                         <div><dt>{t('feedInventory.headers.location')}</dt><dd>{f.storageLocation || '-'}</dd></div>
                       </dl>
                       {f.kgPerUnit === null && <p className="feed-hint is-warning">{t('feedInventory.needsKgPerUnit', { unit: unitLabel(f.unit) })}</p>}
+                      {!f.ingredientId && ['concentrate', 'grain', 'pellet'].includes(f.feedType) && (
+                        <p className="feed-hint">{t('feedInventory.aflatoxin.pickKind')}</p>
+                      )}
+                      {f.storageCaution && (f.storageCaution.checkedAt ? (
+                        <p className="feed-hint" role="note">
+                          {t('feedInventory.aflatoxin.checked', { date: formatDate(f.storageCaution.checkedAt), again: formatDate(f.storageCaution.checkAgainOn || f.storageCaution.checkedAt) })}
+                        </p>
+                      ) : (
+                        <div className="feed-mould">
+                          <p className="feed-hint is-warning" role="note">
+                            <strong>{t(f.storageCaution.humid ? 'feedInventory.aflatoxin.titleHumid' : 'feedInventory.aflatoxin.title', { days: f.storageCaution.daysHeld })}</strong>{' '}
+                            {t('feedInventory.aflatoxin.steps')}
+                          </p>
+                          <button type="button" className="btn btn-sm btn-secondary" disabled={mouldBusy === f.id} onClick={() => markLooksDry(f)} {...viewOnlyLock()}>
+                            {mouldBusy === f.id ? t('common.saving') : t('feedInventory.aflatoxin.looksDry')}
+                          </button>
+                          {mouldErr?.id === f.id && <p className="alert alert-error" role="alert">{mouldErr.text}</p>}
+                        </div>
+                      ))}
                       <div className="feed-card-actions">
                         <button className="btn btn-sm btn-primary" onClick={() => openRestock(f)}>{t('feedInventory.restock')}</button>
                         <button className="btn btn-sm btn-secondary" onClick={() => openEdit(f)}>{t('common.edit')}</button>

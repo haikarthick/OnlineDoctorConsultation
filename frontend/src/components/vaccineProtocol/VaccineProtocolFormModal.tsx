@@ -1,5 +1,5 @@
 import React from 'react'
-import { Protocol, SPECIES_OPTIONS, ROUTE_OPTIONS } from './vaccineProtocolShared'
+import { Protocol, SPECIES_OPTIONS, ROUTE_OPTIONS, routeLabel } from './vaccineProtocolShared'
 
 interface VaccineProtocolFormModalProps {
   editProtocol: Protocol | null
@@ -19,7 +19,7 @@ const VaccineProtocolFormModal: React.FC<VaccineProtocolFormModalProps> = ({
     <div className="vpa-modal" onClick={e => e.stopPropagation()}>
       <div className="vpa-modal-header">
         <h2>{editProtocol ? t('vaccineProtocol.editProtocol') : t('vaccineProtocol.addProtocol')}</h2>
-        <button className="vpa-close-btn" onClick={onClose}>×</button>
+        <button className="vpa-close-btn" onClick={onClose} aria-label={t('common.close')}>×</button>
       </div>
       <div className="vpa-modal-body">
         <div className="module-form">
@@ -48,6 +48,14 @@ const VaccineProtocolFormModal: React.FC<VaccineProtocolFormModalProps> = ({
                 </label>
               ))}
             </div>
+          </div>
+
+          <div className="module-form-group">
+            <label className="module-label" htmlFor="vpa-kind">Plan kind</label>
+            <select id="vpa-kind" className="module-input" value={formData.kind || 'vaccine'} onChange={e => setFormData(p => ({ ...p, kind: e.target.value as 'vaccine' | 'deworming' }))}>
+              <option value="vaccine">Vaccine</option>
+              <option value="deworming">Deworming (a young-animal plan stops at its maximum age)</option>
+            </select>
           </div>
 
           <div className="module-form-row module-form-row-3">
@@ -93,7 +101,7 @@ const VaccineProtocolFormModal: React.FC<VaccineProtocolFormModalProps> = ({
             <div className="module-form-group">
               <label className="module-label">{t('vaccineProtocol.form.route')}</label>
               <select className="module-input" value={formData.route || 'intramuscular'} onChange={e => setFormData(p => ({ ...p, route: e.target.value }))}>
-                {ROUTE_OPTIONS.map(r => <option key={r} value={r}>{r}</option>)}
+                {ROUTE_OPTIONS.map(r => <option key={r} value={r}>{routeLabel(r)}</option>)}
               </select>
             </div>
             <div className="module-form-group">

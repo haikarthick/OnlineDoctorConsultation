@@ -1,4 +1,6 @@
 import type { TFunction } from 'i18next'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
+import '../clinicDesk/clinicDesk.css'
 import { BookingRow, StatusBadge, MissedBadge, isExpiredPending, hasSlotEnded, canReschedule } from './consultationsShared'
 
 interface Props {
@@ -15,9 +17,12 @@ interface Props {
   patientNoShowRescheduleLimit: number
   actionLoading: string | null
   onConfirm: (id: string) => void
+  onComing: (id: string) => void
   onStartConsultation: (b: BookingRow) => void
   onOpenReschedule: (b: BookingRow) => void
   onCancel: (id: string) => void
+  /** open the checkout for an unpaid booking */
+  onPay?: (b: BookingRow) => void
   onMarkNoShow: (b: BookingRow) => void
   onOpenActionLog: (id: string) => void
 }
@@ -25,7 +30,7 @@ interface Props {
 const BookingCard = ({
   b, t, isVet, isPetOwner, isAdmin, fmt, formatSlotTime, isJoinable, joinWindowMinutes,
   maxReschedules, patientNoShowRescheduleLimit, actionLoading,
-  onConfirm, onStartConsultation, onOpenReschedule, onCancel, onMarkNoShow, onOpenActionLog,
+  onConfirm, onComing, onStartConsultation, onOpenReschedule, onCancel, onPay, onMarkNoShow, onOpenActionLog,
 }: Props) => (
   <div className="appt-card">
     {/* Card Header */}
@@ -98,6 +103,9 @@ const BookingCard = ({
           {isVet && t('consultations.confirmedMessages.vet')}
           {isAdmin && t('consultations.confirmedMessages.admin')}
         </div>
+      )}
+      {b.status === 'confirmed' && b.attendanceConfirmedAt && (
+        <p className="cd-coming">✓ {t(isPetOwner ? 'clinicDesk.youSaidComing' : 'clinicDesk.coming')}</p>
       )}
 
       {/* MISSED - distinguish pending→missed vs confirmed→missed */}
@@ -184,8 +192,11 @@ const BookingCard = ({
 
     {/* Card Actions */}
     <div className="appt-card-actions">
+      {isPetOwner && b.status === 'confirmed' && !b.attendanceConfirmedAt && !hasSlotEnded(b) && (
+        <button className="btn-small si-0e51a69a" disabled={actionLoading === b.id} onClick={() => onComing(b.id)}>{actionLoading === b.id ? '⏳' : t('clinicDesk.iAmComing')}</button>
+      )}
       {isVet && b.status === 'pending' && !isExpiredPending(b) && (
-        <button className="btn-small si-0e51a69a" disabled={actionLoading === b.id} onClick={() => onConfirm(b.id)}>{actionLoading === b.id ? '⏳' : t('consultations.actions.confirm')}</button>
+        <button className="btn-small si-0e51a69a" disabled={actionLoading === b.id} onClick={() => onConfirm(b.id)} {...viewOnlyLock()}>{actionLoading === b.id ? '⏳' : t('consultations.actions.confirm')}</button>
       )}
       {(isVet || isAdmin) && b.status === 'confirmed' && b.bookingType === 'video_call' && (
         isJoinable(b.scheduledDate, b.timeSlotStart, b.timeSlotEnd)
@@ -203,11 +214,17 @@ const BookingCard = ({
           {isExpiredPending(b) ? `⚠️ ${t('consultations.actions.reschedule')}` : `🔄 ${t('consultations.actions.reschedule')}`}
         </button>
       )}
-      {(b.status === 'pending' || b.status === 'confirmed') && (
+      {isPetOwner && b.status === 'payment_pending' && onPay && (
+        <>
+          <p className="si-ee604956">{t('consultations.payNowHint')}</p>
+          <button className="btn-small btn-primary" onClick={() => onPay(b)}>{t('consultations.actions.payNow')}</button>
+        </>
+      )}
+      {(b.status === 'payment_pending' || b.status === 'pending' || b.status === 'confirmed') && (
         <button className="btn-small si-b2f36fe7" onClick={() => onCancel(b.id)}>{t('consultations.actions.cancelBooking')}</button>
       )}
       {isAdmin && b.status === 'pending' && !isExpiredPending(b) && (
-        <button className="btn-small si-0e51a69a" disabled={actionLoading === b.id} onClick={() => onConfirm(b.id)}>{actionLoading === b.id ? '⏳' : t('consultations.actions.confirm')}</button>
+        <button className="btn-small si-0e51a69a" disabled={actionLoading === b.id} onClick={() => onConfirm(b.id)} {...viewOnlyLock()}>{actionLoading === b.id ? '⏳' : t('consultations.actions.confirm')}</button>
       )}
       {/* Patient no-show. Vet/admin only, and only once the slot has
           ended - the backend allows it earlier, so this is the guard
@@ -218,7 +235,7 @@ const BookingCard = ({
           className="btn-small btn-warning"
           onClick={() => onMarkNoShow(b)}
           title={t('consultations.noShow.tooltip')}
-        >
+         {...viewOnlyLock()}>
           🙋 {t('consultations.actions.markNoShow')}
         </button>
       )}

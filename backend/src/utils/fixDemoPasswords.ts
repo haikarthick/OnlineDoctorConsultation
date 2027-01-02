@@ -27,6 +27,10 @@ const DEMO_USERS = [
   { id: 'e0000000-0000-0000-0000-000000000099', email: 'pharmacist@vetcare.com',       password: 'Demo@123',   firstName: 'Priya',  lastName: 'Mehta',         role: 'pharmacist',      phone: '+91-98765-00099', uniqueId: 'PHM-001' },
 ];
 
+const DEMO_IDS = new Set(DEMO_USERS.map(u => u.id));
+/** One of the shared demo accounts whose password is put back at every start (Change password refuses them, CPW-020). */
+export const isDemoAccountId = (userId: string) => DEMO_IDS.has(userId);
+
 export async function fixDemoPasswords(): Promise<void> {
   try {
     // 1. Ensure demo users exist with correct passwords AND correct IDs
@@ -40,27 +44,11 @@ export async function fixDemoPasswords(): Promise<void> {
 
       if (rows.length > 0 && rows[0].id !== u.id) {
         // User exists with WRONG ID (e.g. registered via UI with random UUID).
-        // Delete dependent data and recreate with the correct hardcoded ID.
+        // Set aside under another address and switched off; nothing is physically deleted (VPR-017).
         const oldId = rows[0].id;
-        const depDeletes = [
-          'DELETE FROM notifications WHERE user_id = $1',
-          'DELETE FROM audit_logs WHERE user_id = $1',
-          'DELETE FROM reviews WHERE user_id = $1',
-          'DELETE FROM payments WHERE user_id = $1',
-          'DELETE FROM prescriptions WHERE prescribed_by = $1',
-          'DELETE FROM medical_records WHERE veterinarian_id = $1',
-          'DELETE FROM consultations WHERE pet_owner_id = $1 OR veterinarian_id = $1',
-          'DELETE FROM bookings WHERE pet_owner_id = $1 OR veterinarian_id = $1',
-          'DELETE FROM vet_schedules WHERE veterinarian_id = $1',
-          'DELETE FROM vet_profiles WHERE user_id = $1',
-          'DELETE FROM animals WHERE owner_id = $1',
-          'DELETE FROM enterprise_members WHERE user_id = $1',
-        ];
-        for (const sql of depDeletes) {
-          try { await database.query(sql, [oldId]); } catch (_e) { /* table may not exist */ }
-        }
-        await database.query('DELETE FROM users WHERE id = $1', [oldId]);
-        logger.info(`Deleted user ${u.email} with wrong ID ${oldId}, will recreate with ${u.id}`);
+        await database.query(
+          `UPDATE users SET email = 'retired+' || id || '@demo.invalid', unique_id = NULL, is_active = false WHERE id = $1`, [oldId]);
+        logger.info(`Set aside demo user with wrong ID ${oldId}, will recreate with ${u.id}`);
         // Fall through to create below
       }
 
@@ -105,20 +93,13 @@ export async function fixDemoPasswords(): Promise<void> {
       ];
       for (const ownerId of petOwnerIds) {
         const { rows: testAnimals } = await database.query(
-          `SELECT id, name FROM animals WHERE owner_id = $1 AND id::text NOT LIKE 'aa000000-%'`,
+          `SELECT id, name FROM animals WHERE owner_id = $1 AND is_active = true AND id::text NOT LIKE 'aa000000-%'`,
           [ownerId]
         );
         if (testAnimals.length > 0) {
           for (const animal of testAnimals) {
-            // Remove all dependent rows first to satisfy FK constraints
-            await database.query('DELETE FROM vaccine_schedule WHERE animal_id = $1', [animal.id]);
-            await database.query('DELETE FROM vaccination_records WHERE animal_id = $1', [animal.id]);
-            await database.query('DELETE FROM animal_vaccine_assignments WHERE animal_id = $1', [animal.id]);
-            await database.query('DELETE FROM vaccine_certificate_log WHERE animal_id = $1', [animal.id]);
-            await database.query('DELETE FROM medical_records WHERE animal_id = $1', [animal.id]);
-            await database.query('DELETE FROM bookings WHERE animal_id = $1', [animal.id]);
-            await database.query('DELETE FROM consultations WHERE animal_id = $1', [animal.id]);
-            await database.query('DELETE FROM animals WHERE id = $1', [animal.id]);
+            // Switched off, never deleted: nothing with history is physically removed (VPR-017).
+            await database.query('UPDATE animals SET is_active = false WHERE id = $1', [animal.id]);
           }
           logger.info(`Demo cleanup: removed ${testAnimals.length} non-seeded animal(s) for owner ${ownerId}: ${testAnimals.map((a: any) => a.name).join(', ')}`);
         }
@@ -213,7 +194,10 @@ ON CONFLICT (id) DO NOTHING;
       // Full seed data already exists - but check if hospital network demo data is missing
       try {
         const { rows: hnRows } = await database.query(
-          `SELECT COUNT(*)::int AS cnt FROM hospital_network_members WHERE network_id = 'hn000000-0000-0000-0000-000000000001'`
+          // The demo network's id in docker/seed-demo-data.sql ("DemoVetGroup"); the old 'hn000000-...' was not a valid uuid,
+          // so this check failed on every start and the network demo data was never re-seeded when missing.
+          `SELECT COUNT(*)::int AS cnt FROM hospital_network_members WHERE network_id = $1`,
+          ['dbf6f0de-0000-0000-0000-000000000001']
         );
         if (hnRows[0].cnt < 3) {
           logger.info('Hospital network demo data missing - seeding network data...');

@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import type { TFunction } from 'i18next'
 
 export interface PatientTransfersPanelProps {
@@ -50,7 +51,7 @@ const PatientTransfersPanel: React.FC<PatientTransfersPanelProps> = ({ transfers
                     </td>
                     <td>
                       {(t_item.status === 'pending' || t_item.status === 'accepted') && (
-                        <button className="module-btn small" onClick={() => onComplete(t_item)}>
+                        <button className="module-btn small" onClick={() => onComplete(t_item)} {...viewOnlyLock()}>
                           ✅ {t('hospitalNetworks.transfers.complete')}
                         </button>
                       )}

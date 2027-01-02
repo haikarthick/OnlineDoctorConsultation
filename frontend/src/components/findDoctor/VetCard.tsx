@@ -79,8 +79,8 @@ export default function VetCard({ vet, selectedDate, timeOfDay, formatCurrency, 
       {/* ── Badge row (top-right) ── */}
       <div className="si-5f623a02">
         {vet.isAvailable
-          ? <span className="si-bc5175b0">● Available</span>
-          : <span className="si-03c300cb">Unavailable</span>
+          ? <span className="si-bc5175b0">{t('findDoctor.card.available')}</span>
+          : <span className="si-03c300cb">{t('findDoctor.card.unavailable')}</span>
         }
         {hasSlots && (
           <span className="si-be418e92">
@@ -98,7 +98,7 @@ export default function VetCard({ vet, selectedDate, timeOfDay, formatCurrency, 
           Dr. {vet.firstName || ''} {vet.lastName || ''}
         </h3>
         <p className="si-21080d68">
-          {(vet.specializations || []).slice(0, 2).join(' · ') || 'General Veterinarian'}
+          {(vet.specializations || []).slice(0, 2).join(' · ') || t('findDoctor.card.general')}
         </p>
       </div>
 
@@ -113,15 +113,15 @@ export default function VetCard({ vet, selectedDate, timeOfDay, formatCurrency, 
         <div className="si-963f6cba">
           <div className="si-4b6b7fbc">
             <div className="si-91310d8f">{experience}</div>
-            <div className="si-85dee051">Yrs Exp</div>
+            <div className="si-85dee051">{t('findDoctor.card.yrsExp')}</div>
           </div>
           <div className="si-4b6b7fbc">
             <div className="si-609091ae">{vet.totalConsultations || 0}</div>
-            <div className="si-85dee051">Consults</div>
+            <div className="si-85dee051">{t('findDoctor.card.consults')}</div>
           </div>
           <div className="si-4b6b7fbc">
             <div className="si-9c2e9d7b">{formatCurrency(vet.consultationFee || 0)}</div>
-            <div className="si-85dee051">Per Session</div>
+            <div className="si-85dee051">{t('findDoctor.card.perSession')}</div>
           </div>
         </div>
 
@@ -134,12 +134,12 @@ export default function VetCard({ vet, selectedDate, timeOfDay, formatCurrency, 
           ))}
           {vet.acceptsEmergency && (
             <span className="si-41dff0f1">
-              🚨 Emergency
+              {t('findDoctor.card.emergency')}
             </span>
           )}
           {vet.isVerified && (
             <span className="si-97e68fb4">
-              ✓ Verified
+              {t('findDoctor.card.verified')}
             </span>
           )}
         </div>

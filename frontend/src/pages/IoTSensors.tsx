@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { viewOnlyLock } from '../hooks/useViewOnly'
 import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, chosen, isBlank, type FormSchema, type Rule } from '../forms'
 import apiService from '../services/api'
 import './ModulePage.css'
@@ -81,7 +82,7 @@ const IoTSensorPage: React.FC = () => {
         const items = res.data?.items || []
         setEnterprises(items)
         if (items.length === 1) setSelectedEnterpriseId(items[0].id)
-      } catch { setEnterprises([]) }
+      } catch (e: any) { setEnterprises([]); setError(userMessage(e, 'common.failedToLoad')) }
     }
     f()
   }, [])
@@ -96,7 +97,7 @@ const IoTSensorPage: React.FC = () => {
       ])
       setDashboard(dashRes.data || null)
       setSensors(sensorRes.data?.items || [])
-    } catch { /* silently fail */ }
+    } catch (e: any) { setError(userMessage(e, 'common.failedToLoad')) }
     finally { setLoading(false) }
   }
 
@@ -143,7 +144,7 @@ const IoTSensorPage: React.FC = () => {
     try {
       const res = await apiService.listSensorReadings(sensorId)
       setReadings(res.data?.items || [])
-    } catch { setReadings([]) }
+    } catch (e: any) { setReadings([]); setError(userMessage(e, 'common.failedToLoad')) }
   }
 
   // a feed scale needs its feed, a pond thermometer needs its pond; other kinds never show those fields
@@ -269,7 +270,7 @@ const IoTSensorPage: React.FC = () => {
               {dashboard.avgReadings24h?.length > 0 && (
                 <div className="card">
                   <h3>📈 {t('iotSensors.avgReadings24h')}</h3>
-                  <table className="data-table compact">
+                  <div className="data-table-container"><table className="data-table compact">
                     <thead><tr><th>{t('common.type')}</th><th>{t('iotSensors.avg')}</th><th>{t('iotSensors.min')}</th><th>{t('iotSensors.max')}</th><th>{t('iotSensors.tabs.readings')}</th></tr></thead>
                     <tbody>{dashboard.avgReadings24h.map((r: any, i: number) => (
                       <tr key={i}>
@@ -278,14 +279,14 @@ const IoTSensorPage: React.FC = () => {
                         <td>{(+r.max_val).toFixed(1)}</td><td>{r.readings}</td>
                       </tr>
                     ))}</tbody>
-                  </table>
+                  </table></div>
                 </div>
               )}
 
               {dashboard.recentAnomalies?.length > 0 && (
                 <div className="card full-width">
                   <h3>🚨 {t('iotSensors.recentAnomalies')}</h3>
-                  <table className="data-table">
+                  <div className="data-table-container"><table className="data-table">
                     <thead><tr><th>{t('iotSensors.sensor')}</th><th>{t('common.type')}</th><th>{t('iotSensors.value')}</th><th>{t('iotSensors.anomaly')}</th><th>{t('iotSensors.time')}</th></tr></thead>
                     <tbody>{dashboard.recentAnomalies.slice(0, 10).map((a: any, i: number) => (
                       <tr key={i} className="si-cbcacd9b">
@@ -295,7 +296,7 @@ const IoTSensorPage: React.FC = () => {
                         <td>{a.recorded_at ? new Date(a.recorded_at).toLocaleString(appLocale()) : '-'}</td>
                       </tr>
                     ))}</tbody>
-                  </table>
+                  </table></div>
                 </div>
               )}
 
@@ -411,7 +412,7 @@ const IoTSensorPage: React.FC = () => {
                   </div>
                   {isRecordDevice(formData.sensorType) && <p className="fd-hint">{t(formData.sensorType === 'pond_thermometer' ? 'devices.pondHint' : 'devices.recordsHint')}</p>}
                   <FormErrorSummary form={sensorChecks} />
-                  <button type="submit" className="btn-primary">{t('iotSensors.registerSensor')}</button>
+                  <button type="submit" className="btn-primary" {...viewOnlyLock()}>{t('iotSensors.registerSensor')}</button>
                 </form>
                 </div>
               )}
@@ -434,7 +435,7 @@ const IoTSensorPage: React.FC = () => {
                     <div className="form-group"><label>{t('iotSensors.unit')}</label><input value={readingForm.unit} onChange={e => setReadingForm({ ...readingForm, unit: e.target.value })} /></div>
                   </div>
                   <FormErrorSummary form={readingChecks} />
-                  <button type="submit" className="btn-primary">{t('iotSensors.recordReading')}</button>
+                  <button type="submit" className="btn-primary" {...viewOnlyLock()}>{t('iotSensors.recordReading')}</button>
                 </form>
               )}
 
@@ -458,7 +459,7 @@ const IoTSensorPage: React.FC = () => {
                           <div>{t('devices.measures', { what: (s as any).animal_name || (s as any).group_name || (s as any).feed_name || '-' })}{(s as any).feed_name && (s as any).group_name ? ` · ${(s as any).group_name}` : ''}</div>
                         )}
                         {(s as any).has_key && <div><span className="fd-tag fd-tag--device">{t('devices.connected')}</span></div>}
-                        {((s as any).last_reading_at || s.lastReadingAt) && <div>Last: {new Date((s as any).last_reading_at || s.lastReadingAt!).toLocaleString(appLocale())}</div>}
+                        {((s as any).last_reading_at || s.lastReadingAt) && <div>{t('iotSensors.ui.last')} {new Date((s as any).last_reading_at || s.lastReadingAt!).toLocaleString(appLocale())}</div>}
                       </div>
                       <div className="card-footer">
                         <button className="btn-sm" onClick={() => fetchReadings(s.id)}>{t('iotSensors.viewReadings')}</button>
@@ -488,21 +489,21 @@ const IoTSensorPage: React.FC = () => {
                   </select>
                 )}
               </div>
-              <table className="data-table">
+              <div className="data-table-container"><table className="data-table">
                 <thead><tr><th>{t('iotSensors.value')}</th><th>{t('iotSensors.unit')}</th><th>{t('iotSensors.anomaly')}</th><th>{t('common.type')}</th><th>{t('iotSensors.recordedAt')}</th></tr></thead>
                 <tbody>
                   {readings.map(r => (
                     <tr key={r.id} style={{ backgroundColor: (r.isAnomaly || (r as any).is_anomaly) ? 'rgba(239,68,68,0.05)' : undefined }}>
                       <td><strong>{(+r.value).toFixed(2)}</strong></td>
                       <td>{r.unit}</td>
-                      <td>{(r.isAnomaly || (r as any).is_anomaly) ? <span className="badge badge-critical">Yes</span> : '-'}</td>
+                      <td>{(r.isAnomaly || (r as any).is_anomaly) ? <span className="badge badge-critical">{t('iotSensors.ui.yes')}</span> : '-'}</td>
                       <td>{(r.anomalyType || (r as any).anomaly_type) || '-'}</td>
                       <td>{(r.recordedAt || (r as any).recorded_at) ? new Date(r.recordedAt || (r as any).recorded_at).toLocaleString(appLocale()) : '-'}</td>
                     </tr>
                   ))}
                   {!readings.length && <tr><td colSpan={5} className="empty-cell">{t('iotSensors.noReadings')}</td></tr>}
                 </tbody>
-              </table>
+              </table></div>
             </div>
           )}
         </>

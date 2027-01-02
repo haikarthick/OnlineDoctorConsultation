@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import type { TFunction } from 'i18next'
 import { NetworkMember, RoleBadge } from './hospitalNetworksShared'
 import { appLocale } from '../../utils/appLocale'
@@ -27,7 +28,7 @@ const StaffMembersPanel: React.FC<StaffMembersPanelProps> = ({
         <h3>{t('hospitalNetworks.detail.staff')}</h3>
         {(userNetworkRole === 'corporate_admin' || userNetworkRole === 'hospital_director' || userRole === 'admin') && (
           <div className="si-fe667bdf">
-            <button className="module-btn small" onClick={onInviteStaff}>
+            <button className="module-btn small" onClick={onInviteStaff} {...viewOnlyLock()}>
               ✉️ {t('hospitalNetworks.detail.inviteStaff')}
             </button>
             <button className="module-btn small primary" onClick={onAddMember}>
@@ -58,7 +59,7 @@ const StaffMembersPanel: React.FC<StaffMembersPanelProps> = ({
                   className="hn-remove-btn"
                   title={t('hospitalNetworks.mf.removeMember')}
                   onClick={() => onRemoveMember(m)}
-                >✕</button>
+                 {...viewOnlyLock()}>✕</button>
               </div>
             ))}
           </div>
@@ -90,7 +91,7 @@ const StaffMembersPanel: React.FC<StaffMembersPanelProps> = ({
                       className="hn-pending-invite-action revoke"
                       title={t('hospitalNetworks.detail.revokeInvite')}
                       onClick={() => onRevokeInvite(inv)}
-                    >✕ {t('common.revoke')}</button>
+                     {...viewOnlyLock()}>✕ {t('common.revoke')}</button>
                   </div>
                 </div>
               </div>

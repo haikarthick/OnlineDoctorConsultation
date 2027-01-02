@@ -29,6 +29,8 @@ const ManageSchedule: React.FC<ManageScheduleProps> = (_props) => {
   const [blockedSlots, setBlockedSlots] = useState<BlockedSlot[]>([])
   const [calendarDays, setCalendarDays] = useState<CalendarDay[]>([])
   const [loading, setLoading] = useState(true)
+  // E10: a failed load is said, never shown as an empty schedule the doctor might fill in again
+  const [loadError, setLoadError] = useState('')
   const [pageMsg, setPageMsg] = useState<{ text: string; isError: boolean } | null>(null)
 
   // Weekly schedule form
@@ -66,7 +68,10 @@ const ManageSchedule: React.FC<ManageScheduleProps> = (_props) => {
       setSchedules(schedRes.data || [])
       setOverrides(overRes.data || [])
       setBlockedSlots(blockRes.data || [])
-    } catch { /* ignore */ } finally { setLoading(false) }
+      setLoadError('')
+    } catch (err) {
+      setLoadError(userMessage(err, 'manageSchedule.loadFailed'))
+    } finally { setLoading(false) }
   }, [])
 
   useEffect(() => { loadAll() }, [loadAll])
@@ -154,6 +159,7 @@ const ManageSchedule: React.FC<ManageScheduleProps> = (_props) => {
   }
 
   const handleDeleteOverride = async (id: string) => {
+    if (!confirm(t('manageSchedule.confirmRemoveOverride'))) return
     try { await apiService.deleteDateOverride(id); loadAll(); loadCalendar(); msg(t('manageSchedule.overrideRemoved')) } catch { msg(t('manageSchedule.failedToRemove'), true) }
   }
 
@@ -172,6 +178,7 @@ const ManageSchedule: React.FC<ManageScheduleProps> = (_props) => {
   }
 
   const handleDeleteBlock = async (id: string) => {
+    if (!confirm(t('manageSchedule.confirmRemoveBlock'))) return
     try { await apiService.deleteBlockedSlot(id); loadAll(); msg(t('manageSchedule.blockRemoved')) } catch { msg(t('manageSchedule.failedToRemove'), true) }
   }
 
@@ -181,6 +188,17 @@ const ManageSchedule: React.FC<ManageScheduleProps> = (_props) => {
     return (
       <div className="module-page">
         <div className="loading-container"><div className="loading-spinner" /><p>{t('manageSchedule.loadingSchedule')}</p></div>
+      </div>
+    )
+  }
+
+  if (loadError) {
+    return (
+      <div className="module-page">
+        <div className="module-alert error" role="alert">
+          {loadError}{' '}
+          <button type="button" className="module-btn small" onClick={() => { void loadAll(); void loadCalendar() }}>{t('common.retry')}</button>
+        </div>
       </div>
     )
   }

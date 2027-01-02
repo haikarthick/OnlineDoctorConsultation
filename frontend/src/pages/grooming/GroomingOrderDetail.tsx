@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { useSettings } from '../../context/SettingsContext'
@@ -40,7 +41,8 @@ const GroomingOrderDetail: React.FC<Props> = ({ onNavigate, id }) => {
   useEffect(() => { load() }, [load])
 
   const flash = (m: string) => { setMsg(m); setTimeout(() => setMsg(''), 2500) }
-  const fail = (e: any) => setErr(userMessage(e))
+  // A sentence of our own is said as it is; a caught error goes through userMessage.
+  const fail = (e: any) => setErr(typeof e === 'string' ? e : userMessage(e))
 
   const saveIntake = async () => { try { setBusy(true); await apiService.saveGroomingIntake(id!, intake); flash(t('groomingDetail.intakeSaved')); load() } catch (e) { fail(e) } finally { setBusy(false) } }
   const setItem = async (itemId: string, status: string) => { try { await apiService.updateGroomingItem(id!, itemId, status); load() } catch (e) { fail(e) } }
@@ -49,7 +51,7 @@ const GroomingOrderDetail: React.FC<Props> = ({ onNavigate, id }) => {
   // P4: variable-price + ETA tracking
   const [varName, setVarName] = useState(''); const [varPrice, setVarPrice] = useState(''); const [varReason, setVarReason] = useState(''); const [eta, setEta] = useState('')
   const requestVariable = async () => {
-    if (!varName.trim() || !varPrice) { fail({ message: t('groomingVar.namePriceRequired') }); return }
+    if (!varName.trim() || !varPrice) { fail(t('groomingVar.namePriceRequired')); return }
     try { setBusy(true); await apiService.requestGroomingVariableItem(id!, { name: varName.trim(), price: Number(varPrice), reason: varReason || undefined }); setVarName(''); setVarPrice(''); setVarReason(''); flash(t('groomingVar.requested')); load() } catch (e) { fail(e) } finally { setBusy(false) }
   }
   const respondVariable = async (itemId: string, approve: boolean) => {
@@ -60,7 +62,7 @@ const GroomingOrderDetail: React.FC<Props> = ({ onNavigate, id }) => {
   }
   // P5: safety escalation
   const raiseEsc = async () => {
-    if (!escType.trim()) { fail({ message: t('groomingEsc.typeRequired') }); return }
+    if (!escType.trim()) { fail(t('groomingEsc.typeRequired')); return }
     try { setBusy(true); await apiService.raiseGroomingEscalation(id!, { issueType: escType.trim(), description: escDesc || undefined }); setEscType(''); setEscDesc(''); flash(t('groomingEsc.raised')); load() } catch (e) { fail(e) } finally { setBusy(false) }
   }
   const resolveEsc = async (escId: string, status: string) => {
@@ -116,7 +118,7 @@ const GroomingOrderDetail: React.FC<Props> = ({ onNavigate, id }) => {
               </div>
               {!isProvider && !['resolved', 'dismissed'].includes(e.status) && (
                 <div className="order-row-actions">
-                  <button className="btn btn-sm btn-primary" onClick={() => bookVetConsult(e.id)}>🩺 {t('groomingEsc.bookConsult')}</button>
+                  <button className="btn btn-sm btn-primary" onClick={() => bookVetConsult(e.id)} {...viewOnlyLock()}>🩺 {t('groomingEsc.bookConsult')}</button>
                   <button className="btn btn-sm btn-outline" disabled={busy} onClick={() => resolveEsc(e.id, 'resolved')}>{t('groomingEsc.markResolved')}</button>
                 </div>
               )}
@@ -221,7 +223,7 @@ const GroomingOrderDetail: React.FC<Props> = ({ onNavigate, id }) => {
             </div>
             <div className="module-form-group"><label className="module-label">{t('groomingDetail.scentNotes')}</label>
               <textarea className="module-input" rows={2} value={intake.scentNotes || ''} onChange={e => setIntake({ ...intake, scentNotes: e.target.value })} /></div>
-            <button className="module-btn primary" disabled={busy} onClick={saveIntake}>{t('groomingDetail.saveIntake')}</button>
+            <button className="module-btn primary" disabled={busy} onClick={saveIntake} {...viewOnlyLock()}>{t('groomingDetail.saveIntake')}</button>
           </>
         ) : order.intake ? (
           <div>
@@ -247,7 +249,7 @@ const GroomingOrderDetail: React.FC<Props> = ({ onNavigate, id }) => {
               <textarea className="module-input" rows={2} value={report.aftercareNotes || ''} onChange={e => setReport({ ...report, aftercareNotes: e.target.value })} /></div>
             <div className="module-form-group"><label className="module-label">{t('groomingDetail.productsUsed')}</label>
               <input className="module-input" value={report.productsUsed || ''} onChange={e => setReport({ ...report, productsUsed: e.target.value })} /></div>
-            <button className="module-btn primary" disabled={busy} onClick={submitReport}>✅ {t('groomingDetail.completeWithReport')}</button>
+            <button className="module-btn primary" disabled={busy} onClick={submitReport} {...viewOnlyLock()}>✅ {t('groomingDetail.completeWithReport')}</button>
           </>
         ) : order.reportCard ? (
           <div>

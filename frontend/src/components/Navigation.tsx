@@ -191,7 +191,7 @@ export const Navigation: React.FC<NavigationProps> = ({ onNavigate, currentPath 
       <nav
         id="nav-sidebar"
         className={`nav-sidebar ${isMobileMenuOpen ? 'nav-sidebar-open' : ''} ${isCollapsed ? 'nav-sidebar-collapsed' : ''}`}
-        aria-label="Main navigation"
+        aria-label={t('nav.aria.main')}
       >
         {/* Header with collapse toggle */}
         <div className="nav-header">
@@ -213,7 +213,7 @@ export const Navigation: React.FC<NavigationProps> = ({ onNavigate, currentPath 
         </div>
 
         {/* User Info */}
-        <div className="nav-user-section" aria-label="User profile" role="region">
+        <div className="nav-user-section" aria-label={t('nav.aria.profile')} role="region">
           <div className="nav-user-avatar" aria-hidden="true" title={`${user?.firstName} ${user?.lastName}`}>
             {user?.firstName?.charAt(0).toUpperCase() || 'U'}
           </div>
@@ -226,7 +226,7 @@ export const Navigation: React.FC<NavigationProps> = ({ onNavigate, currentPath 
         </div>
 
         {/* Menu Items - grouped by section */}
-        <div className="nav-menu" ref={navMenuRef} role="menubar" aria-label="Navigation menu">
+        <div className="nav-menu" ref={navMenuRef} role="menubar" aria-label={t('nav.aria.menu')}>
           {groupedMenuItems.map((group) => {
             const isMainSection = group.section === 'Main'
             const isPreferences = group.section === 'Preferences'
@@ -263,7 +263,7 @@ export const Navigation: React.FC<NavigationProps> = ({ onNavigate, currentPath 
                           className={`nav-menu-link ${isActive(item.path) ? 'nav-menu-active' : ''}`}
                           onClick={() => handleMenuClick(item.path)}
                           aria-current={isActive(item.path) ? 'page' : undefined}
-                          title={isCollapsed ? item.label : undefined}
+                          title={item.label}
                         >
                           <span className="nav-menu-icon" aria-hidden="true">{item.icon}</span>
                           {!isCollapsed && <span className="nav-menu-label">{item.label}</span>}

@@ -7,6 +7,7 @@ import '../../styles/modules.css'
 import './PatientConsent.css'
 import AnimalSidebar from '../../components/patientConsent/AnimalSidebar'
 import ConsentCard from '../../components/patientConsent/ConsentCard'
+import OpenedByList from '../../components/patientConsent/OpenedByList'
 import GrantConsentModal from '../../components/patientConsent/GrantConsentModal'
 import type { Animal, PatientConsent, ScopeType, ConsentFormState } from '../../components/patientConsent/patientConsentShared'
 import { DEFAULT_FORM, todayISO, tomorrowISO } from '../../components/patientConsent/patientConsentShared'
@@ -322,6 +323,7 @@ const PatientConsentPage: React.FC = () => {
                   ))}
                 </div>
               )}
+              <OpenedByList animalId={selectedAnimal.id} />
             </>
           )}
         </main>

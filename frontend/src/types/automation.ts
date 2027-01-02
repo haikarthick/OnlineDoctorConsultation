@@ -171,15 +171,50 @@ export interface SymptomAnalysisResult {
 }
 
 // ─── Digital Twin & Simulator ────────────────────────────────
+/** The farm as its own records describe it (backend services/digitalTwin/snapshot.ts). null = not recorded yet. */
+export interface FarmSnapshot {
+  asOf: string
+  headCount: number
+  individualAnimals: number
+  batchHead: number
+  bySpecies: { species: string; count: number }[]
+  groups: number
+  locations: number
+  capacity: number | null
+  team: number
+  workers: number
+  vaccinationRecords: number
+  vaccinatedHead: number
+  vaccinationCoverage: number | null
+  openHealthCases: number
+  milkLitresPerDay: number | null
+  milkDaysRecorded: number
+  feedKgPerDay: number | null
+  feedDaysRecorded: number
+  feedStockKg: number | null
+  feedDaysLeft: number | null
+  avgDailyGainKg: number | null
+  animalsWeighed: number
+  monthlyIncome: number | null
+  monthlyCost: number | null
+  financeMonths: number
+  netChangePerMonth: number | null
+  populationEvents: number
+}
+
+export type ScenarioType = 'disease_spread' | 'resource_optimization' | 'financial_forecast' | 'capacity_planning'
+
 export interface DigitalTwin {
   id: string
   enterpriseId: string
   name: string
   twinType: 'farm' | 'herd' | 'facility' | 'supply_chain'
-  description?: string
-  modelData: Record<string, any>
-  currentState: Record<string, any>
-  creatorName?: string
+  description?: string | null
+  currentState: Partial<FarmSnapshot>
+  syncStatus?: string | null
+  lastSyncedAt?: string | null
+  creatorName?: string | null
+  simulationCount?: number
   createdAt: string
   updatedAt: string
 }
@@ -189,14 +224,28 @@ export interface SimulationRun {
   twinId: string
   enterpriseId: string
   name: string
-  scenarioType: 'disease_spread' | 'resource_optimization' | 'financial_forecast' | 'capacity_planning'
-  parameters: Record<string, any>
-  inputState: Record<string, any>
-  resultData: { rows: any[]; summary: Record<string, any>; totalRows: number }
-  outcomeSummary: Record<string, any>
+  scenarioType: ScenarioType | string
+  parameters: Record<string, number>
+  inputState: Partial<FarmSnapshot>
+  /** Only on a single plan (not in lists). */
+  resultData?: {
+    rows: Record<string, number | boolean | null>[]
+    summary: Record<string, number | null>
+    totalRows: number
+    inputs?: Record<string, { value: number; source: 'records' | 'entered' | 'assumption' }>
+  }
+  outcomeSummary: Record<string, number | null>
   status: 'pending' | 'running' | 'completed' | 'failed'
-  durationMs?: number
-  twinName?: string
+  durationMs?: number | null
+  twinName?: string | null
   createdAt: string
+}
+
+export interface DigitalTwinDashboard {
+  summary: { totalTwins: number; totalSimulations: number }
+  byScenarioType: { scenarioType: string; total: number }[]
+  recentSimulations: SimulationRun[]
+  farmNow: FarmSnapshot
+  assumptions: Partial<Record<ScenarioType, Record<string, number>>>
 }
 

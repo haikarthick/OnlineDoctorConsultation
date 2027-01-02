@@ -1,3 +1,5 @@
+import { withLetterhead, templateFromSettings } from '../utils/letterhead'
+import { viewOnlyLock } from '../hooks/useViewOnly'
 import React, { useState, useEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '../context/AuthContext'
@@ -38,7 +40,7 @@ const CERT_TYPES = [
   'health_certificate', 'fitness_to_travel', 'rabies_vaccination', 'vaccination_record',
   'pre_travel', 'sterilization', 'treatment', 'animal_injury', 'post_mortem',
   'breeding_soundness', 'pregnancy_diagnosis', 'infertility_evaluation',
-  'fitness_for_sale', 'animal_valuation',
+  'fitness_for_sale', 'animal_valuation', 'death_certificate', 'euthanasia_certificate',
   // Farm/enterprise types
   'movement_permit', 'herd_health_certificate', 'slaughter_fitness', 'export_health_certificate',
 ]
@@ -127,17 +129,8 @@ const VetCertificates: React.FC<VetCertificatesProps> = ({ onNavigate }) => {
       ])
       const fullCert = certRes.data?.certificate || certRes.data
 
-      const tpl: CertificateTemplate = {
-        clinicName: tplMap.clinicName || 'waytovet Platform',
-        clinicAddress: tplMap.clinicAddress || '',
-        clinicPhone: tplMap.clinicPhone || '',
-        clinicEmail: tplMap.clinicEmail || '',
-        clinicWebsite: tplMap.clinicWebsite || '',
-        registrationNumber: tplMap.registrationNumber || '',
-        clinicLogo: tplMap.clinicLogo || '',
-        footerText: tplMap.footerText || '',
-      }
-      setPrintTemplate(tpl)
+      const tpl: CertificateTemplate = templateFromSettings(tplMap)
+      setPrintTemplate(withLetterhead(tpl, fullCert?.letterhead))
       setPrintData(fullCert)
     } catch {
       setError(t('vetCertificates.failedToPrint'))
@@ -176,7 +169,7 @@ const VetCertificates: React.FC<VetCertificatesProps> = ({ onNavigate }) => {
   }
 
   const handleDelete = async (cert: CertItem) => {
-    if (!window.confirm('Delete this draft certificate? This cannot be undone.')) return
+    if (!window.confirm(t('vetCertificates.ui.confirmDelete'))) return
     try {
       await apiService.deleteCertificate(cert.id)
       loadCertificates()
@@ -271,7 +264,7 @@ const VetCertificates: React.FC<VetCertificatesProps> = ({ onNavigate }) => {
           </div>
           {isFarmerOrAdmin && enterpriseOptions.length > 0 && (
             <div className="module-form-group">
-              <label className="module-label">🏢 Enterprise</label>
+              <label className="module-label">{t('vetCertificates.ui.enterpriseTab')}</label>
               <select
                 className="module-input"
                 value={enterpriseFilter}
@@ -290,7 +283,7 @@ const VetCertificates: React.FC<VetCertificatesProps> = ({ onNavigate }) => {
               <input
                 className="module-input"
                 type="text"
-                placeholder="Search by vet, owner, animal, cert #, Animal ID..."
+                placeholder={t('vetCertificates.ui.searchPh')}
                 value={searchTerm}
                 onChange={e => { setSearchTerm(e.target.value); setPage(0) }}
               />
@@ -320,7 +313,7 @@ const VetCertificates: React.FC<VetCertificatesProps> = ({ onNavigate }) => {
                   <th>{t('vetCertificates.certNumber')}</th>
                   <th>{t('vetCertificates.type')}</th>
                   <th>{t('vetCertificates.animal')}</th>
-                  {isFarmerOrAdmin && <th>Enterprise</th>}
+                  {isFarmerOrAdmin && <th>{t('vetCertificates.ui.enterprise')}</th>}
                   {(isAdmin || !isVet) && <th>{t('vetCertificates.vet')}</th>}
                   {(isAdmin || isVet) && <th>{t('vetCertificates.owner')}</th>}
                   <th>{t('vetCertificates.issuedDate')}</th>
@@ -422,7 +415,7 @@ const VetCertificates: React.FC<VetCertificatesProps> = ({ onNavigate }) => {
                             className="cert-action-btn delete"
                             onClick={() => handleDelete(cert)}
                             title={t('common.delete')}
-                          >
+                           {...viewOnlyLock()}>
                             <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8">
                               <path d="M3 6h14M8 6V4h4v2M5 6l1 11h8l1-11"/>
                             </svg>
@@ -460,17 +453,17 @@ const VetCertificates: React.FC<VetCertificatesProps> = ({ onNavigate }) => {
                 disabled={page === 0}
                 onClick={() => setPage(p => p - 1)}
               >
-                ← Prev
+                {t('vetCertificates.ui.prev')}
               </button>
               <span className="si-a84da03e">
-                Page {page + 1} / {totalPages}
+                {t('vetCertificates.ui.page', { n: page + 1, total: totalPages })}
               </span>
               <button
                 className="module-btn small"
                 disabled={page >= totalPages - 1}
                 onClick={() => setPage(p => p + 1)}
               >
-                Next →
+                {t('vetCertificates.ui.next')}
               </button>
             </div>
           )}
@@ -493,8 +486,8 @@ const VetCertificates: React.FC<VetCertificatesProps> = ({ onNavigate }) => {
           >
             <h3 className="si-24d15068">✅ {t('vetCertificates.issueCertificate')}</h3>
             <p className="si-cf672efd">
-              Issue <strong>{certTypeLabel(issueTarget.certificateType)}</strong> for <strong>{issueTarget.animalName || 'this animal'}</strong>?
-              A certificate number will be auto-generated.
+              {t('vetCertificates.ui.issueQ', { type: certTypeLabel(issueTarget.certificateType), animal: issueTarget.animalName || t('vetCertificates.ui.thisAnimal') })}
+              {t('vetCertificates.ui.autoNumber')}
             </p>
             <div className="si-6e89f197">
               <button className="module-btn" onClick={() => setIssueTarget(null)} disabled={issuing}>
@@ -531,7 +524,7 @@ const VetCertificates: React.FC<VetCertificatesProps> = ({ onNavigate }) => {
                   rows={3}
                   value={revokeReason}
                   onChange={e => setRevokeReason(e.target.value)}
-                  placeholder="Enter reason for revocation..."
+                  placeholder={t('vetCertificates.ui.revokePh')}
                   autoFocus
                 />
               )}
@@ -545,7 +538,7 @@ const VetCertificates: React.FC<VetCertificatesProps> = ({ onNavigate }) => {
                 onClick={() => { if (revokeForm.validate()) handleRevoke() }}
                 disabled={revoking}
                
-              >
+               {...viewOnlyLock()}>
                 {revoking ? t('common.saving') : `🚫 ${t('vetCertificates.revoke')}`}
               </button>
             </div>

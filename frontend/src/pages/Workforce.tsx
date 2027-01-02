@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { viewOnlyLock } from '../hooks/useViewOnly'
 import apiService from '../services/api'
 import './ModulePage.css'
 import { useScrollToForm } from '../hooks/useScrollToForm'
@@ -64,7 +65,7 @@ const WorkforcePage: React.FC = () => {
         const items = res.data?.items || []
         setEnterprises(items)
         if (items.length === 1) setSelectedEnterpriseId(items[0].id)
-      } catch { setEnterprises([]) }
+      } catch (e: any) { setEnterprises([]); setError(userMessage(e, 'common.failedToLoad')) }
     }
     f()
   }, [])
@@ -226,39 +227,39 @@ const WorkforcePage: React.FC = () => {
               {dashboard.topWorkers?.length > 0 && (
                 <div className="card">
                   <h3>🏆 {t('workforce.topWorkers')}</h3>
-                  <table className="data-table compact">
+                  <div className="data-table-container"><table className="data-table compact">
                     <thead><tr><th>{t('common.name')}</th><th>{t('common.completed')}</th><th>{t('common.active')}</th><th>{t('workforce.avgHours')}</th></tr></thead>
                     <tbody>{dashboard.topWorkers.map((w: any, i: number) => (
                       <tr key={i}><td>{w.name}</td><td><strong>{w.completed}</strong></td><td>{w.active}</td><td>{w.avg_hours ? (+w.avg_hours).toFixed(1) : '-'}</td></tr>
                     ))}</tbody>
-                  </table>
+                  </table></div>
                 </div>
               )}
 
               {dashboard.overdueTasks?.length > 0 && (
                 <div className="card full-width">
                   <h3>🚨 {t('workforce.overdueTasks')}</h3>
-                  <table className="data-table">
+                  <div className="data-table-container"><table className="data-table">
                     <thead><tr><th>{t('workforce.task')}</th><th>{t('workforce.assignedTo')}</th><th>{t('workforce.due')}</th><th>{t('workforce.priority')}</th></tr></thead>
                     <tbody>{dashboard.overdueTasks.map((ot: any, i: number) => (
                       <tr key={i}><td>{ot.title}</td><td>{ot.assigned_to_name || '-'}</td>
                         <td className="si-4fb20e94">{ot.due_date ? new Date(ot.due_date).toLocaleDateString(appLocale()) : '-'}</td>
                         <td><span className="badge" style={{ backgroundColor: PRIORITY_COLORS[ot.priority] }}>{ot.priority}</span></td></tr>
                     ))}</tbody>
-                  </table>
+                  </table></div>
                 </div>
               )}
 
               {dashboard.todayShifts?.length > 0 && (
                 <div className="card full-width">
                   <h3>📅 {t('workforce.stats.todayShifts')}</h3>
-                  <table className="data-table">
+                  <div className="data-table-container"><table className="data-table">
                     <thead><tr><th>{t('workforce.worker')}</th><th>{t('workforce.time')}</th><th>{t('workforce.role')}</th><th>{t('common.status')}</th></tr></thead>
                     <tbody>{dashboard.todayShifts.map((s: any, i: number) => (
                       <tr key={i}><td>{s.user_name}</td><td>{s.start_time} - {s.end_time}</td>
                         <td>{s.role_on_shift || '-'}</td><td><span className={`badge badge-${s.status}`}>{s.status}</span></td></tr>
                     ))}</tbody>
-                  </table>
+                  </table></div>
                 </div>
               )}
             </div>
@@ -299,7 +300,7 @@ const WorkforcePage: React.FC = () => {
                     <div className="form-group full-width"><label>{t('common.description')}</label><textarea value={formData.description} onChange={e => setFormData({ ...formData, description: e.target.value })} /></div>
                   </div>
                   <FormErrorSummary form={taskChecks} />
-                  <button type="submit" className="btn-primary">{t('workforce.createTask')}</button>
+                  <button type="submit" className="btn-primary" {...viewOnlyLock()}>{t('workforce.createTask')}</button>
                 </form>
                 </div>
               )}
@@ -321,8 +322,8 @@ const WorkforcePage: React.FC = () => {
                     </div>
                     <div className="card-footer">
                       {mayChange && <RowActions name={task.title} onDelete={() => setDeletingTask(task)} />}
-                      {task.status === 'pending' && <button className="btn-sm" onClick={() => handleUpdateStatus(task.id, 'in_progress')}>▶ {t('workforce.start')}</button>}
-                      {task.status === 'in_progress' && <button className="btn-sm btn-success" onClick={() => handleUpdateStatus(task.id, 'completed')}>✓ {t('workforce.complete')}</button>}
+                      {task.status === 'pending' && <button className="btn-sm" onClick={() => handleUpdateStatus(task.id, 'in_progress')} {...viewOnlyLock()}>▶ {t('workforce.start')}</button>}
+                      {task.status === 'in_progress' && <button className="btn-sm btn-success" onClick={() => handleUpdateStatus(task.id, 'completed')} {...viewOnlyLock()}>✓ {t('workforce.complete')}</button>}
                     </div>
                   </div>
                 ))}
@@ -357,11 +358,11 @@ const WorkforcePage: React.FC = () => {
                     <div className="form-group"><label>{t('common.notes')}</label><input value={shiftForm.notes} onChange={e => setShiftForm({ ...shiftForm, notes: e.target.value })} /></div>
                   </div>
                   <FormErrorSummary form={shiftChecks} />
-                  <button type="submit" className="btn-primary">{t('workforce.scheduleShift')}</button>
+                  <button type="submit" className="btn-primary" {...viewOnlyLock()}>{t('workforce.scheduleShift')}</button>
                 </form>
               )}
 
-              <table className="data-table">
+              <div className="data-table-container"><table className="data-table">
                 <thead><tr><th>{t('workforce.worker')}</th><th>{t('common.date')}</th><th>{t('workforce.form.startTime')}</th><th>{t('workforce.form.endTime')}</th><th>{t('workforce.role')}</th><th>{t('common.status')}</th><th>{t('common.actions')}</th></tr></thead>
                 <tbody>
                   {shifts.map(s => (
@@ -373,7 +374,7 @@ const WorkforcePage: React.FC = () => {
                       <td>{s.roleOnShift || (s as any).role_on_shift || '-'}</td>
                       <td><span className={`badge badge-${s.status}`}>{s.status}</span></td>
                       <td>
-                        {s.status === 'scheduled' && <button className="btn-sm" onClick={() => handleCheckIn(s.id)}>{t('workforce.checkIn')}</button>}
+                        {s.status === 'scheduled' && <button className="btn-sm" onClick={() => handleCheckIn(s.id)} {...viewOnlyLock()}>{t('workforce.checkIn')}</button>}
                         {s.status === 'active' && <button className="btn-sm btn-success" onClick={() => handleCheckOut(s.id)}>{t('workforce.checkOut')}</button>}
                         {mayChange && <RowActions name={`${s.userName || (s as any).user_name || ''} ${dateInput(pickField(s, 'shiftDate'))}`.trim()} onEdit={() => setEditingShift(s)} onDelete={() => setDeletingShift(s)} />}
                       </td>
@@ -381,7 +382,7 @@ const WorkforcePage: React.FC = () => {
                   ))}
                   {!shifts.length && <tr><td colSpan={7} className="empty-cell">{t('workforce.noShifts')}</td></tr>}
                 </tbody>
-              </table>
+              </table></div>
             </div>
           )}
         </>

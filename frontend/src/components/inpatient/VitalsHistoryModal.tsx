@@ -15,7 +15,7 @@ export const VitalsHistoryModal: React.FC<{
       <div className="si-8352c1ac" onClick={e => e.stopPropagation()}>
         <div className="si-101fd1d0">
           <h3 className="si-44087c4b">📈 {t('inpatientManagement.vitalsHistory')} - {patient.animal_name}</h3>
-          <button onClick={onClose} className="si-5e3e3c2e">✕</button>
+          <button onClick={onClose} className="si-5e3e3c2e" aria-label={t('common.close')}>✕</button>
         </div>
         {allVitals.length === 0 ? (
           <p className="si-82a22425">{t('inpatientManagement.noVitalsHistory')}</p>

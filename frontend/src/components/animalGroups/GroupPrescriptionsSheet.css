@@ -1,6 +1,6 @@
 :where(.gp-sheet) { display: flex; flex-direction: column; gap: 12px; }
 :where(.gp-list, .gp-meds) { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
-:where(.gp-card) { padding: 12px; border: 1px solid #e5e7eb; border-radius: 12px; background: #fff; overflow-wrap: anywhere; }
+:where(.gp-card) { padding: 12px; border: 1px solid #e5e7eb; border-radius: var(--radius-lg); background: #fff; overflow-wrap: anywhere; }
 :where(.gp-head) { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: center; }
 :where(.gp-muted) { color: #6b7280; font-size: 13px; }
 :where(.gp-hold) { color: #92400e; font-size: 13px; }

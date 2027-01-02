@@ -5,6 +5,7 @@ import { NotFoundError, DatabaseError } from '../../utils/errors';
 import { getGatewayForMode } from '../payment/gateways';
 import GroomingModuleConfig from './GroomingModuleConfig';
 import NotificationService from '../NotificationService';
+import { businessInstant } from '../../utils/businessDate';
 
 /**
  * Grooming cancellation, refund and compensation engine.
@@ -90,9 +91,7 @@ class GroomingRefundService {
 
   /** Hours from now until the appointment slot starts (negative once it has passed). */
   private hoursUntilAppointment(scheduledDate: any, timeSlotStart: string): number {
-    const d = new Date(scheduledDate);
-    const datePart = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    const appt = new Date(`${datePart}T${(timeSlotStart || '00:00')}:00`);
+    const appt = businessInstant(scheduledDate, timeSlotStart || '00:00'); // India time, not the server clock (L10)
     return (appt.getTime() - Date.now()) / (1000 * 60 * 60);
   }
 
@@ -172,7 +171,30 @@ class GroomingRefundService {
    * Returns null when there is nothing to refund (unpaid order), so callers can cancel freely
    * without special-casing. Never throws for policy reasons - a zero refund is a valid outcome.
    */
+  /**
+   * L9: one refund at a time per order. The gateway refund goes out before the ledger transaction (it cannot be
+   * rolled back), so two refunds started together - a cancel and an admin's dispute refund, or a double tap - could
+   * both send money. A lock on its own connection is held across the whole refund; the second waits, then reads the
+   * payment as the first left it (already refunded, or less left to refund).
+   */
+  private async oneRefundAtATime<T>(orderId: string, fn: () => Promise<T>): Promise<T> {
+    const client = await database.getPool().connect();
+    const key = `grooming-refund:${orderId}`;
+    try {
+      await client.query(`SELECT pg_advisory_lock(hashtext($1))`, [key]);
+      return await fn();
+    } finally {
+      try { await client.query(`SELECT pg_advisory_unlock(hashtext($1))`, [key]); } catch { /* released with the connection */ }
+      client.release();
+    }
+  }
+
   async refundForCancellation(orderId: string, canceller: GroomingCanceller, reason: string,
+    destination?: 'wallet' | 'gateway'): Promise<GroomingRefundOutcome | null> {
+    return this.oneRefundAtATime(orderId, () => this.refundForCancellationNow(orderId, canceller, reason, destination));
+  }
+
+  private async refundForCancellationNow(orderId: string, canceller: GroomingCanceller, reason: string,
     destination?: 'wallet' | 'gateway'): Promise<GroomingRefundOutcome | null> {
     const o = await this.loadPaidOrder(orderId);
     if (!o) return null;
@@ -375,6 +397,11 @@ class GroomingRefundService {
    * never return more than was collected. The provider's ledger is debited by the same amount.
    */
   async refundDiscretionary(orderId: string, amount: number, reason: string,
+    destination?: 'wallet' | 'gateway'): Promise<GroomingRefundOutcome | null> {
+    return this.oneRefundAtATime(orderId, () => this.refundDiscretionaryNow(orderId, amount, reason, destination));
+  }
+
+  private async refundDiscretionaryNow(orderId: string, amount: number, reason: string,
     destination?: 'wallet' | 'gateway'): Promise<GroomingRefundOutcome | null> {
     const o = await this.loadPaidOrder(orderId);
     if (!o) return null;

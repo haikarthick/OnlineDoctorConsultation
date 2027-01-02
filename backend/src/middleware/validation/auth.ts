@@ -1,5 +1,6 @@
 import Joi from 'joi';
 import { normalizePhone } from '../../services/sms/phone';
+import { newPasswordRule } from '../../services/auth/passwordPolicy';
 
 // ─── Auth ────────────────────────────────────────────────────
 export const registerSchema = Joi.object({
@@ -7,25 +8,23 @@ export const registerSchema = Joi.object({
     'string.email': 'Please provide a valid email address',
     'any.required': 'Email is required',
   }),
-  firstName: Joi.string().min(2).max(100).required().pattern(/^[a-zA-Z\s'-]+$/).messages({
+  // Names in any script, with initials ("K.") - the same rule the form applies (forms/rules.ts personName).
+  firstName: Joi.string().min(2).max(100).required().pattern(/^[\p{L}\p{M}\s'.-]+$/u).messages({
     'string.min': 'First name must be at least 2 characters',
     'string.pattern.base': 'First name can only contain letters, spaces, hyphens, and apostrophes',
     'any.required': 'First name is required',
   }),
-  lastName: Joi.string().min(2).max(100).required().pattern(/^[a-zA-Z\s'-]+$/).messages({
-    'string.min': 'Last name must be at least 2 characters',
-    'any.required': 'Last name is required',
+  // Optional (owner 2026-12-17): many people have no surname.
+  lastName: Joi.string().max(100).allow('').optional().pattern(/^[\p{L}\p{M}\s'.-]+$/u).messages({
+    'string.pattern.base': 'Last name can only contain letters, spaces, hyphens, and apostrophes',
   }),
   phone: Joi.string().required().pattern(/^\+?[\d\s()-]{7,20}$/).custom((value: string, helpers: any) => (normalizePhone(value) ? value : helpers.error('any.invalid'))).messages({
     'string.pattern.base': 'Please provide a valid mobile number',
     'any.invalid': 'Please enter a valid mobile number, for example 98765 43210.',
     'any.required': 'Mobile number is required',
   }),
-  password: Joi.string().min(8).max(128).required().pattern(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/).messages({
-    'string.min': 'Password must be at least 8 characters',
-    'string.pattern.base': 'Password must contain at least one uppercase letter, one lowercase letter, and one number',
-    'any.required': 'Password is required',
-  }),
+  // The one password rule (services/auth/passwordPolicy.ts, CPW-005).
+  password: newPasswordRule('Password is required'),
   role: Joi.string().valid('pet_owner', 'farmer', 'veterinarian', 'corporate_admin', 'groomer').default('pet_owner').messages({
     'any.only': 'Role must be one of: pet_owner, farmer, veterinarian, corporate_admin, groomer',
   }),
@@ -109,12 +108,23 @@ export const resetPasswordSchema = Joi.object({
     'string.hex': 'Invalid or malformed reset token',
     'any.required': 'Reset token is required',
   }),
-  newPassword: Joi.string().min(8).max(128).required()
-    .pattern(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/)
-    .messages({
-      'string.min': 'Password must be at least 8 characters',
-      'string.pattern.base': 'Password must contain at least one uppercase letter, one lowercase letter, and one number',
-      'any.required': 'New password is required',
-    }),
+  newPassword: newPasswordRule('New password is required'),
 });
 
+// Change password (CPW-002): the current one (checked in PasswordChangeService, never here) and the new one under the one rule.
+export const changePasswordSchema = Joi.object({
+  currentPassword: Joi.string().max(256).required().messages({
+    'any.required': 'Type your current password.', 'string.empty': 'Type your current password.',
+  }),
+  newPassword: newPasswordRule('Choose a new password.'),
+  confirmPassword: Joi.any().strip(),
+});
+
+// FRM-024: the Register page's anonymous measuring events (RegistrationFunnelService). Field NAMES only, never values.
+export const registrationEventSchema = Joi.object({
+  visitKey: Joi.string().pattern(/^[A-Za-z0-9-]{8,40}$/).required(),
+  event: Joi.string().valid('start', 'refused', 'finished').required(),
+  role: Joi.string().max(32).allow(null, '').optional(),
+  fields: Joi.array().items(Joi.string().max(32)).max(12).default([]),
+  source: Joi.string().valid('form', 'server').default('form'),
+});

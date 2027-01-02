@@ -2,6 +2,12 @@ import { sharedClient } from '../core'
 
 export const adminApi = {
   // ─── Admin ────────────────────────────────────────────────
+  /** FRM-024: registration starts against finishes and the field that fails most. */
+  async adminRegistrationFunnel(days = 30) {
+    const response = await sharedClient.get('/admin/registration-funnel', { params: { days } })
+    return response.data?.data
+  },
+
   async getAdminDashboard() {
     const response = await sharedClient.get('/admin/dashboard')
     return response.data
@@ -17,7 +23,7 @@ export const adminApi = {
     return response.data
   },
 
-  async adminListUsers(params?: { limit?: number; offset?: number; role?: string; search?: string; isActive?: string }) {
+  async adminListUsers(params?: { limit?: number; offset?: number; role?: string; search?: string; isActive?: string; accountStatus?: string }) {
     const response = await sharedClient.get('/admin/users', { params })
     return response.data
   },
@@ -46,8 +52,8 @@ export const adminApi = {
     return response.data
   },
 
-  async adminApproveUser(userId: string) {
-    const response = await sharedClient.post(`/admin/users/${userId}/approve`)
+  async adminApproveUser(userId: string, registerCouncil?: string) {
+    const response = await sharedClient.post(`/admin/users/${userId}/approve`, { registerCouncil })
     return response.data
   },
 
@@ -58,6 +64,53 @@ export const adminApi = {
 
   async adminFreezeUser(userId: string, reason: string) {
     const response = await sharedClient.post(`/admin/users/${userId}/freeze`, { reason })
+    return response.data
+  },
+
+  async adminArchiveUser(userId: string, reason: string) {
+    const response = await sharedClient.post(`/admin/users/${userId}/archive`, { reason })
+    return response.data
+  },
+
+  async adminRestoreUser(userId: string, reason: string) {
+    const response = await sharedClient.post(`/admin/users/${userId}/restore`, { reason })
+    return response.data
+  },
+
+  async adminUserStatusHistory(userId: string) {
+    const response = await sharedClient.get(`/admin/users/${userId}/status-history`)
+    return response.data
+  },
+
+  /** View as / act as (EN-16): start with a reason and the admin's own password again. */
+  async adminStartAccess(body: { personId: string; mode: 'view' | 'act'; category: string; reason: string; password: string; informedByPhone?: boolean }) {
+    const response = await sharedClient.post('/admin/access/start', body)
+    return response.data
+  },
+
+  /** The filtered access log as a CSV file (design 3.6). */
+  async adminAccessSessionsCsv(params?: { mode?: string; from?: string; to?: string }): Promise<Blob> {
+    const response = await sharedClient.get('/admin/access/sessions', { params: { ...params, format: 'csv' }, responseType: 'blob' })
+    return response.data
+  },
+
+  async adminAccessSessions(params?: { personId?: string; mode?: string; from?: string; to?: string; limit?: number; offset?: number }) {
+    const response = await sharedClient.get('/admin/access/sessions', { params })
+    return response.data
+  },
+
+  async adminEndAccessSession(sessionId: string) {
+    const response = await sharedClient.post(`/admin/access/sessions/${sessionId}/end`)
+    return response.data
+  },
+
+  async accessEnd() {
+    const response = await sharedClient.post('/access/end', {})
+    return response.data
+  },
+
+  async accessSession() {
+    const response = await sharedClient.get('/access/session')
     return response.data
   },
 
@@ -189,6 +242,11 @@ export const adminApi = {
   // ── HIPAA Compliance ──────────────────────────────────────
   async getComplianceDashboard() {
     const response = await sharedClient.get('/admin/compliance/dashboard')
+    return response.data
+  },
+
+  async getDeskActivity() {
+    const response = await sharedClient.get('/admin/compliance/desk-activity')
     return response.data
   },
 

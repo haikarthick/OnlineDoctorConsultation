@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import type { TFunction } from 'i18next'
 import { MarketplaceListing } from '../../types'
 import { cldCardImageProps } from '../../utils/media'
@@ -96,21 +97,21 @@ export const MyListingsTab: React.FC<{
                 <textarea className="module-input" rows={3} value={draft.description} onChange={e => setDraft(d => ({ ...d, description: e.target.value }))} />
                 <div className="mp-mine-actions">
                   <button type="button" className="module-btn" onClick={() => setEditingId(null)}>{t('marketplace.mine.cancel')}</button>
-                  <button type="button" className="module-btn primary" disabled={saving} onClick={() => save(l.id)}>{t('marketplace.engagement.save')}</button>
+                  <button type="button" className="module-btn primary" disabled={saving} onClick={() => save(l.id)} {...viewOnlyLock()}>{t('marketplace.engagement.save')}</button>
                 </div>
               </div>
             ) : confirmDeleteId === l.id ? (
               <div className="mp-mine-actions" role="alertdialog" aria-label={t('marketplace.mine.deleteConfirm')}>
                 <span className="mp-mine-confirm">{t('marketplace.mine.deleteConfirm')}</span>
                 <button type="button" className="module-btn" onClick={() => setConfirmDeleteId(null)}>{t('marketplace.mine.keep')}</button>
-                <button type="button" className="module-btn danger" onClick={() => { setConfirmDeleteId(null); onDelete(l.id) }}>{t('marketplace.mine.delete')}</button>
+                <button type="button" className="module-btn danger" onClick={() => { setConfirmDeleteId(null); onDelete(l.id) }} {...viewOnlyLock()}>{t('marketplace.mine.delete')}</button>
               </div>
             ) : (
               <div className="mp-mine-actions">
                 <button type="button" className="module-btn small" onClick={() => onView(l)}>{t('marketplace.mine.view')}</button>
                 <button type="button" className="module-btn small" onClick={() => toggleViews(l.id)}>👀 {t('marketplace.mine.whoViewed')}</button>
                 {isOpen && <button type="button" className="module-btn small" onClick={() => startEdit(l)}>{t('marketplace.mine.edit')}</button>}
-                {statusKey === 'active' && <button type="button" className="module-btn small primary" onClick={() => onMarkSold(l.id)}>{t('marketplace.mine.markSold')}</button>}
+                {statusKey === 'active' && <button type="button" className="module-btn small primary" onClick={() => onMarkSold(l.id)} {...viewOnlyLock()}>{t('marketplace.mine.markSold')}</button>}
                 {statusKey !== 'reserved' && <button type="button" className="module-btn small" onClick={() => { setConfirmDeleteId(l.id); setEditingId(null) }}>{t('marketplace.mine.delete')}</button>}
               </div>
             )}

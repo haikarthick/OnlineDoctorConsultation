@@ -84,7 +84,8 @@ export const createGroomingOrderSchema = Joi.object({
   animalId: uuid.optional().allow(null),
   locationId: uuid.optional().allow(null),
   serviceMode: Joi.string().valid('premises', 'mobile').optional(),
-  scheduledDate: Joi.date().required(),
+  // a calendar day as text (the slot check compares YYYY-MM-DD; Joi.date() would turn it into a Date and every booking failed)
+  scheduledDate: Joi.string().required().pattern(/^\d{4}-\d{2}-\d{2}$/),
   timeSlotStart: Joi.string().pattern(/^\d{2}:\d{2}/).required(),
   addons: Joi.array().items(Joi.object({
     name: shortText(200).required(),

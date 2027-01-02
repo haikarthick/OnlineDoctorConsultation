@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { BottomSheet } from '../mobile/BottomSheet'
@@ -50,7 +51,7 @@ export function DeleteRecordSheet({ record, label, subjectName, onClose, onDelet
           {error && <div className="ot-error" role="alert">{error}</div>}
           <div className="ot-actions">
             <button type="button" className="module-btn" onClick={onClose}>{t('common.cancel')}</button>
-            <button type="button" className="module-btn primary" disabled={busy} onClick={remove}>{t('deleteRecord.delete')}</button>
+            <button type="button" className="module-btn primary" disabled={busy} onClick={remove} {...viewOnlyLock()}>{t('deleteRecord.delete')}</button>
           </div>
         </div>
       )}

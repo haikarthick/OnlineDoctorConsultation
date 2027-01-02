@@ -7,6 +7,8 @@ export interface SelfTreatmentPayload {
   id?: string
   animalId?: string | null; groupId?: string | null; medicineName: string; treatmentDays: number
   withdrawalMilkDays: number; withdrawalMeatDays: number; startedOn?: string | null; note?: string | null
+  /** HP-041: the label says "not for animals giving milk or eggs for people" (no milk / egg days on it). */
+  notForMilkOrEggs?: boolean
 }
 
 export const treatmentsApi = {
@@ -31,6 +33,16 @@ export const treatmentsApi = {
   },
   async correctSelfTreatmentCourse(id: string, lastDoseOn: string | null) {
     const response = await sharedClient.patch(`/treatments/self/${id}/course`, { lastDoseOn })
+    return response.data
+  },
+  /** HP-041: clear a milk / egg hold that has no end date ("not for milking or laying animals"), on the vet's word. */
+  async clearMilkHold(id: string, evidence: { vetName?: string; note?: string } = {}) {
+    const response = await sharedClient.post(`/treatments/self/${id}/clear-milk-hold`, evidence)
+    return response.data
+  },
+  /** HP-049 / HP-050: the same clear for a hold that came from a vet's prescription (farm or the prescribing vet). */
+  async clearPrescriptionMilkHold(id: string, evidence: { vetName?: string; note?: string } = {}) {
+    const response = await sharedClient.post(`/treatments/prescriptions/${id}/clear-milk-hold`, evidence)
     return response.data
   },
   /** Medicated-feed courses still running for an animal or a herd. */

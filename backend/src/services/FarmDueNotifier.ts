@@ -5,6 +5,8 @@ import NotificationService from './NotificationService';
 import { isFarmRecordsEnabled } from './farmRecords/FarmRecordsConfig';
 import WithdrawalService from './withdrawal/WithdrawalService';
 import { businessToday } from '../utils/businessDate';
+import { farmRule } from './farm/FarmRules';
+import { daysBetween } from './withdrawal/withdrawalMath';
 
 /**
  * Daily reminder to the people who run a farm: what is coming up in the next few days (expected births,
@@ -19,6 +21,8 @@ const RECIPIENT_ROLES = ['owner', 'manager', 'supervisor'];
 
 const WORD: Record<DueItem['kind'], (i: DueItem) => string> = {
   birth_expected: i => `${i.name}: birth expected`,
+  pregnancy_check_due: i => `${i.name}: pregnancy check due`,
+  dry_off_due: i => `${i.name}: time to dry off before the birth`,
   vaccination_due: i => `${i.name}: ${i.detail || 'vaccination'} due`,
   withdrawal_ending: i => `${i.name}: ${i.detail || ''} withdrawal ends`.replace('  ', ' '),
 };
@@ -52,6 +56,73 @@ class FarmDueNotifier {
   }
 
   async runForFarm(enterpriseId: string, farmName: string): Promise<number> {
+    // HP-046: an open milk / egg hold has no end date, so it is never "ending" - it gets its own reminder instead.
+    const reminded = await this.remindOpenHolds(enterpriseId).catch((err: any) => {
+      logger.warn('Open hold reminder failed for a farm', { farmId: enterpriseId, error: err.message });
+      return 0;
+    });
+    return reminded + await this.runDue(enterpriseId, farmName);
+  }
+
+  /**
+   * HP-046: milk and eggs held with no end date ("not for milking or laying animals"). The farm owner and managers - the people
+   * who may clear it - are reminded the set number of days after the last dose and again every that many days, until it is
+   * cleared, so a hold is neither forgotten nor cleared without asking the vet. One note per animal or herd, never per line.
+   */
+  async remindOpenHolds(enterpriseId: string): Promise<number> {
+    const open = (await WithdrawalService.listForFarm(enterpriseId)).filter(o => o.what === 'milk' && o.open);
+    if (!open.length) return 0;
+    const every = await farmRule('farm.withdrawal.open_hold_reminder_days');
+    const today = businessToday();
+    // One per subject: the oldest last dose decides "held since".
+    const bySubject = new Map<string, typeof open[number]>();
+    for (const o of open) {
+      const id = o.groupId || o.animalId || '';
+      const had = bySubject.get(id);
+      if (!had || o.lastDose < had.lastDose) bySubject.set(id, o);
+    }
+    // Domain review 2026-12-30: no nagging while she is dry or has never calved (a heifer), or for a dry-cow or heifer group -
+    // the hold stays and matters when she calves; the reminder comes once she is giving milk again.
+    const ids = [...bySubject.keys()].filter(Boolean);
+    const notGiving = new Set<string>((await database.query(
+      `SELECT a.id FROM animals a JOIN master_species ms ON lower(ms.code) = lower(a.species)
+        WHERE a.id = ANY($1::uuid[]) AND ms.produces_milk = true AND COALESCE(ms.produces_eggs, false) = false
+          AND (a.last_birth_date IS NULL OR (a.dry_off_date IS NOT NULL AND a.dry_off_date >= a.last_birth_date))
+       UNION
+       SELECT g.id FROM animal_groups g JOIN master_species ms ON lower(ms.code) = lower(g.species)
+         JOIN LATERAL (SELECT t.* FROM master_group_types t WHERE t.value = g.group_type AND (t.species_id = ms.id OR (t.species_id IS NULL AND t.farm_segment = ms.farm_segment))
+                        ORDER BY (t.species_id IS NULL) LIMIT 1) gt ON true
+        WHERE g.id = ANY($1::uuid[]) AND NOT (gt.yields_milk OR gt.yields_eggs)`, [ids])).rows.map((r: any) => r.id));
+    // The people who may clear it: the owner, the managers and the farm's own vet (the person to ask).
+    const people = await database.query(
+      `SELECT e.owner_id AS user_id FROM enterprises e WHERE e.id = $1
+       UNION
+       SELECT em.user_id FROM enterprise_members em WHERE em.enterprise_id = $1 AND em.is_active = true AND em.role IN ('manager', 'farm_vet')`, [enterpriseId]);
+    let sent = 0;
+    for (const [subjectId, o] of bySubject) {
+      if (notGiving.has(subjectId)) continue;
+      if (daysBetween(o.lastDose, today) < every) continue;
+      const key = `wd-open:${subjectId}`;
+      const what = o.produce === 'milk' ? 'milk' : o.produce === 'eggs' ? 'eggs' : 'milk and eggs';
+      for (const p of people.rows) {
+        if (!p.user_id) continue;
+        // Not again within the set days, whatever the job's rhythm (a changed setting takes effect at once).
+        const seen = await database.query(
+          `SELECT 1 FROM notifications WHERE user_id = $1 AND metadata->>'dedupeKey' = $2 AND created_at > NOW() - ($3::int * INTERVAL '1 day') + INTERVAL '1 hour' LIMIT 1`,
+          [p.user_id, key, every]);
+        if (seen.rows.length) continue;
+        await NotificationService.createNotification(p.user_id, 'system', `Still held: ${o.name}`,
+          `${o.name}: ${what} still held - the last dose of ${o.medicine} was on ${o.lastDose}, and its label gives no safe day for ${what}. Ask your vet whether it is safe again; then clear the hold in Daily records.`, 'in_app',
+          { type: 'withdrawal_open_hold', enterpriseId, dedupeKey: key, ...(o.groupId ? { groupId: o.groupId } : { animalId: o.animalId }),
+            i18n: { title: { code: 'NOTIF_WD_OPEN_REMIND_TITLE', params: { name: o.name } },
+                    body: { code: o.produce === 'milk' ? 'NOTIF_WD_OPEN_REMIND_MILK' : o.produce === 'eggs' ? 'NOTIF_WD_OPEN_REMIND_EGGS' : 'NOTIF_WD_OPEN_REMIND_BOTH', params: { name: o.name, since: o.lastDose, medicine: o.medicine } } } });
+        sent++;
+      }
+    }
+    return sent;
+  }
+
+  private async runDue(enterpriseId: string, farmName: string): Promise<number> {
     const all = await FarmDueService.listForFarm(enterpriseId);
     // A withdrawal gets its own "ends tomorrow" reminder (once per course); the daily digest keeps births and vaccinations.
     const urgent = all.filter(i => i.inDays <= URGENT_WITHIN_DAYS && i.kind !== 'withdrawal_ending');

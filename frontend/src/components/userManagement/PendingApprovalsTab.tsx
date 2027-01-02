@@ -53,11 +53,13 @@ const PendingApprovalsTab: React.FC<PendingApprovalsTabProps> = ({
                   <td className="si-0a803082">
                     {pu.role === 'veterinarian' ? (
                       <div>
-                        {pu.licenseNumber && <div><strong>License:</strong> {pu.licenseNumber}</div>}
+                        {pu.licenseNumber ? <div><strong>License:</strong> {pu.licenseNumber}</div> : <div><strong>License:</strong> not given (no verified mark until it is checked)</div>}
+                        {pu.licenseCouncil && <div><strong>Council:</strong> {pu.licenseCouncil}</div>}
                         {pu.clinicName && <div><strong>Clinic:</strong> {pu.clinicName}</div>}
                         {pu.yearsOfExperience != null && <div><strong>Experience:</strong> {pu.yearsOfExperience} yrs</div>}
                         {pu.specializations?.length ? <div><strong>Specializations:</strong> {pu.specializations.join(', ')}</div> : null}
                         {pu.qualifications?.length ? <div><strong>Qualifications:</strong> {pu.qualifications.join(', ')}</div> : null}
+                        <div className="si-e70e9abd">On approval you record which council register you checked. Their own practice is made then (as a solo clinic, which they can change); its documents come to Vet hospitals, Document review.</div>
                       </div>
                     ) : (
                       <span className="si-e70e9abd">Corporate Admin account</span>

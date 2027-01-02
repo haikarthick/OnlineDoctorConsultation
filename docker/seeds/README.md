@@ -37,6 +37,9 @@ psql $DATABASE_URL -c "SET search_path TO vetcare_prod, public;"
 psql $DATABASE_URL -f docker/init.sql
 node backend/dist/utils/migrate.js
 psql $DATABASE_URL -f docker/seeds/01_platform_required.sql
+# The admin above has a starter password published with the software; the live site refuses it at sign-in.
+# Give the admin your real email and a new password (12+ characters) before anything else:
+ADMIN_EMAIL=you@yourdomain ADMIN_PASSWORD='...' DB_SCHEMA=vetcare_prod npm --prefix backend run admin:password
 # STOP HERE — do NOT run demo data in production
 ```
 

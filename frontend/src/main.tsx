@@ -6,6 +6,7 @@ import { ErrorBoundary } from './components/ErrorBoundary.tsx'
 import { registerServiceWorker, initInstallPrompt } from './pwa.ts'
 import { installStaleChunkRecovery, scheduleStaleChunkGuardRelease } from './utils/staleChunkRecovery'
 import { i18nInitialized } from './i18n'
+import { dropHomeFirstPaint } from './utils/homeFirstPaint'
 import './index.css'
 
 // Must run before anything can dynamically import a route chunk.
@@ -36,6 +37,9 @@ i18nInitialized.then(() => {
   // so a LATER deploy can recover in this same tab, without re-arming fast enough to let a
   // genuinely broken chunk reload-loop.
   scheduleStaleChunkGuardRelease()
+  // The HTML first paint of the home page belongs to "/" only; Home itself removes it when the live page paints (HP-021).
+  if (window.location.pathname !== '/') dropHomeFirstPaint()
+  window.setTimeout(dropHomeFirstPaint, 20000)
 
   ReactDOM.createRoot(document.getElementById('root')!).render(
     <React.StrictMode>

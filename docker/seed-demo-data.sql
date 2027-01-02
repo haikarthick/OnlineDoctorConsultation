@@ -114,12 +114,16 @@ INSERT INTO animals (id, owner_id, name, species, breed, date_of_birth, gender, 
   ('aa000000-0000-0000-0000-000000000012', 'f0000000-0000-0000-0000-000000000002', 'Bella',      'Goat',  'Saanen',            '2022-05-15', 'female',  65.0,'White',       'MCHP-GT-5001', false, 'Dairy goat. Milking 4L/day. Due for deworming.',             true, 'ANI-GOT-001'),
 -- New exotic/elite demo animals
   ('aa000000-0000-0000-0000-000000000013', 'c0000000-0000-0000-0000-000000000001', 'Rio',        'Parrot',  'African Grey',      '2021-06-10', 'male',    0.5, 'Grey/Red',    NULL,            false, 'Hand-tamed African Grey. Speaks 50+ words. Annual avian health check recommended.',  true, 'ANI-PAR-001'),
-  ('aa000000-0000-0000-0000-000000000014', 'c0000000-0000-0000-0000-000000000001', 'Shelly',     'Tortoise','Indian Star Tortoise','2019-03-22', 'female',  1.2, 'Brown/Yellow',NULL,            false, 'Indian Star Tortoise. UV-B lighting required. Herbivore diet.',                      true, 'ANI-TOR-001'),
+  ('aa000000-0000-0000-0000-000000000014', 'c0000000-0000-0000-0000-000000000001', 'Shelly',     'Tortoise','Sulcata',             '2019-03-22', 'female',  1.2, 'Brown/Yellow',NULL,            false, 'Sulcata tortoise (captive-bred). UV-B lighting required. Herbivore diet.',                      true, 'ANI-TOR-001'),
   ('aa000000-0000-0000-0000-000000000015', 'c0000000-0000-0000-0000-000000000002', 'Dragon',     'Arowana', 'Silver',            '2022-08-01', 'male',    2.8, 'Silver',      NULL,            false, 'Silver Arowana. 180L tank. Carnivore diet. Water temp 26-30C.',                      true, 'ANI-ARW-001'),
   ('aa000000-0000-0000-0000-000000000016', 'c0000000-0000-0000-0000-000000000001', 'Peanut',     'Hamster', 'Syrian (Golden)',   '2023-09-15', 'male',    0.15,'Golden',      NULL,            false, 'Syrian Hamster. Nocturnal. Needs exercise wheel and tunnels.',                        true, 'ANI-HAM-001'),
-  ('aa000000-0000-0000-0000-000000000017', 'f0000000-0000-0000-0000-000000000001', 'Raja',       'Peacock', 'Indian Peafowl (Blue)','2020-04-12','male',   5.0, 'Blue/Green',  NULL,            false, 'Indian Blue Peacock. Free-range on farm. Displays full plumage seasonally.',          true, 'ANI-PCK-001'),
+  ('aa000000-0000-0000-0000-000000000017', 'f0000000-0000-0000-0000-000000000001', 'Raja',       'Turkey',  'Bronze',              '2020-04-12','male',   9.0, 'Bronze',      NULL,            false, 'Bronze turkey tom. Free-range on farm.',          true, 'ANI-PCK-001'),
   ('aa000000-0000-0000-0000-000000000018', 'f0000000-0000-0000-0000-000000000001', 'Goliath',    'Emu',     'Australian Emu',    '2021-11-05', 'female', 52.0, 'Grey-Brown',  NULL,            false, 'Emu farm bird. Produces eggs and oil. Regular deworming schedule.',                  true, 'ANI-EMU-001')
 ON CONFLICT (id) DO NOTHING;
+-- HP-035: protected wildlife never in the demo (Wild Life (Protection) Act). An older demo database already has these two
+-- rows, which ON CONFLICT DO NOTHING keeps, so they are corrected here too.
+UPDATE animals SET breed = 'Sulcata', medical_notes = 'Sulcata tortoise (captive-bred). UV-B lighting required. Herbivore diet.' WHERE id = 'aa000000-0000-0000-0000-000000000014' AND breed = 'Indian Star Tortoise';
+UPDATE animals SET species = 'Turkey', breed = 'Bronze', weight = 9.0, color = 'Bronze', medical_notes = 'Bronze turkey tom. Free-range on farm.' WHERE id = 'aa000000-0000-0000-0000-000000000017' AND species = 'Peacock';
 
 -- ============================================================
 -- STEP 5: ENTERPRISES
@@ -722,18 +726,15 @@ INSERT INTO generated_reports (id, enterprise_id, name, report_type, format, par
 INSERT INTO digital_twins (id, enterprise_id, name, twin_type, description, model_data, current_state, created_by) VALUES
   ('a7000000-0000-0000-0000-000000000001', 'e0000000-0000-0000-0000-000000000001', 'Green Pastures Farm Twin', 'farm',
    'Digital replica of the entire dairy farm â€” barns, pastures, herd, equipment, and supply chain.',
-   '{"total_animals":59,"locations":6,"sensors":4,"active_campaigns":0}',
-   '{"herd_health":"at_risk","milk_production_L":18200,"feed_stock_days":18,"revenue_mtd":6100,"active_alerts":2}',
+   -- The twin's numbers are counted from the farm's own records when it is opened or a plan is run
+   -- (backend/src/services/digitalTwin/snapshot.ts); a seed never writes made-up figures into it.
+   '{"source":"farm_records"}',
+   '{}',
    'f0000000-0000-0000-0000-000000000001')
 ON CONFLICT (id) DO NOTHING;
 
-INSERT INTO simulation_runs (id, twin_id, enterprise_id, name, scenario_type, parameters, input_state, result_data, status, duration_ms, created_by) VALUES
-  (gen_random_uuid(), 'a7000000-0000-0000-0000-000000000001', 'e0000000-0000-0000-0000-000000000001',
-   'What-If: Improve Barn Ventilation', 'resource_optimization',
-   '{"action":"install_ventilation_fans","cost":4500,"expected_humidity_reduction":15}',
-   '{"current_humidity":89.5,"current_brd_risk":42}',
-   '{"rows":[{"metric":"humidity","before":89.5,"after":74.5},{"metric":"brd_risk","before":42,"after":18},{"metric":"milk_production_change","before":0,"after":5}],"summary":{"roi_months":8,"projected_savings_annual":6200},"totalRows":3}',
-   'completed', 245, 'f0000000-0000-0000-0000-000000000001');
+-- No seeded plan results: a plan's numbers come only from running it on the farm's records (Digital Twin > What if).
+-- (The earlier seeded "ventilation ROI" run was invented figures, and without ON CONFLICT it was added again on every re-seed.)
 
 -- ============================================================
 -- STEP 31: AI CHAT SESSIONS & MESSAGES

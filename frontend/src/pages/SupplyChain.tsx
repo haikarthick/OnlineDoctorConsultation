@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { viewOnlyLock } from '../hooks/useViewOnly'
 import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, chosen, positiveNumber, notBefore, numberBetween, type FormSchema } from '../forms'
 import apiService from '../services/api'
 import './ModulePage.css'
@@ -92,7 +93,7 @@ const SupplyChainPage: React.FC = () => {
       setDashboard(dashRes.data || null)
       setBatches(batchRes.data?.items || [])
       setEvents(eventRes.data?.items || [])
-    } catch { /* fail silently */ }
+    } catch (e: any) { setError(userMessage(e, 'common.failedToLoad')) }
     finally { setLoading(false) }
   }
 
@@ -240,13 +241,13 @@ const SupplyChainPage: React.FC = () => {
               {dashboard.expiringBatches?.length > 0 && (
                 <div className="card full-width">
                   <h3>⏰ {t('supplyChain.expiringSoon')}</h3>
-                  <table className="data-table">
+                  <div className="data-table-container"><table className="data-table">
                     <thead><tr><th>{t('supplyChain.batchNum')}</th><th>{t('supplyChain.product')}</th><th>{t('supplyChain.expiry')}</th><th>{t('supplyChain.qty')}</th></tr></thead>
                     <tbody>{dashboard.expiringBatches.map((b: any, i: number) => (
                       <tr key={i}><td>{b.batch_number}</td><td>{t(`supplyChain.products.${b.product_type}`, { defaultValue: b.product_type })}</td>
                         <td className="si-a80c554d">{b.expiry_date ? new Date(b.expiry_date).toLocaleDateString(appLocale()) : '-'}</td><td>{b.quantity} {b.unit}</td></tr>
                     ))}</tbody>
-                  </table>
+                  </table></div>
                 </div>
               )}
             </div>
@@ -291,12 +292,12 @@ const SupplyChainPage: React.FC = () => {
                   <BatchSourcePicker enterpriseId={selectedEnterpriseId} productType={formData.productType} value={source} onChange={setSource} />
                   <FormErrorSummary form={batchChecks} />
                   {error && <div className="alert alert-error" role="alert">{error}</div>}
-                  <button type="submit" className="btn-primary">{t('supplyChain.createBatch')}</button>
+                  <button type="submit" className="btn-primary" {...viewOnlyLock()}>{t('supplyChain.createBatch')}</button>
                 </form>
                 </div>
               )}
 
-              <table className="data-table">
+              <div className="data-table-container"><table className="data-table">
                 <thead><tr><th>{t('supplyChain.batchNum')}</th><th>{t('supplyChain.product')}</th><th>{t('supplyChain.qty')}</th><th>{t('supplyChain.grade')}</th><th>{t('common.status')}</th><th>{t('supplyChain.expiry')}</th><th>{t('common.actions')}</th></tr></thead>
                 <tbody>
                   {batches.map(b => (
@@ -316,7 +317,7 @@ const SupplyChainPage: React.FC = () => {
                   ))}
                   {!batches.length && <tr><td colSpan={7} className="empty-cell">{t('supplyChain.noBatches')}</td></tr>}
                 </tbody>
-              </table>
+              </table></div>
             </div>
           )}
 
@@ -361,7 +362,7 @@ const SupplyChainPage: React.FC = () => {
                     <div className="form-group full-width"><label>{t('common.description')}</label><textarea value={eventForm.description} onChange={e => setEventForm({ ...eventForm, description: e.target.value })} /></div>
                   </div>
                   <FormErrorSummary form={eventChecks} />
-                  <button type="submit" className="btn-primary">{t('supplyChain.logEvent')}</button>
+                  <button type="submit" className="btn-primary" {...viewOnlyLock()}>{t('supplyChain.logEvent')}</button>
                 </form>
               )}
 
@@ -424,7 +425,7 @@ const SupplyChainPage: React.FC = () => {
                 ) : null
               })()}
 
-              <table className="data-table">
+              <div className="data-table-container"><table className="data-table">
                 <thead><tr><th>{t('workforce.form.title')}</th><th>{t('common.type')}</th><th>{t('supplyChain.batch')}</th><th>{t('supplyChain.location')}</th><th>{t('supplyChain.verified')}</th><th>{t('common.date')}</th><th>{t('common.actions')}</th></tr></thead>
                 <tbody>
                   {events.map(ev => (
@@ -440,7 +441,7 @@ const SupplyChainPage: React.FC = () => {
                   ))}
                   {!events.length && <tr><td colSpan={7} className="empty-cell">{t('supplyChain.noEvents')}</td></tr>}
                 </tbody>
-              </table>
+              </table></div>
             </div>
           )}
 

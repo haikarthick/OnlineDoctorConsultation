@@ -1,5 +1,6 @@
 import React from 'react'
 import { TFunction } from 'i18next'
+import AuthorLine from '../shared/AuthorLine'
 import { EmptyState, RecordItemProps } from './medicalRecordsShared'
 import { MistakeAction, MistakeBadge } from '../recordCorrections/MistakeAction'
 
@@ -45,6 +46,7 @@ const VaccinationsTab: React.FC<Props> = ({ t, isVet, isAdmin, isFarmer, selecte
                   <div className="record-details">
                     <h4>{v.vaccineName} {v.vaccineType ? `(${v.vaccineType})` : ''}</h4>
                     <MistakeBadge entry={v} />
+                    <AuthorLine row={v} />
                     <p>{t('medicalRecords.vaccinationsTab.administered')} {fmtDate(v.dateAdministered)} {v.administeredByName ? `by ${v.administeredByName}` : ''}</p>
                     {v.dosage && <p className="text-muted">{t('medicalRecords.vaccinationsTab.dosage')} {v.dosage}</p>}
                     {v.batchNumber && <p className="text-muted">{t('medicalRecords.vaccinationsTab.batch')} {v.batchNumber} {v.manufacturer ? `| ${v.manufacturer}` : ''}</p>}

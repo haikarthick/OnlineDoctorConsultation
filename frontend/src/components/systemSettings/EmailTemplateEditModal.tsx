@@ -24,7 +24,7 @@ const EmailTemplateEditModal: React.FC<Props> = ({ editingTemplate, templateDraf
       <div className="module-card si-a118ca47">
         <div className="card-header si-9803f8d1">
           <h3>✏️ {t('emailTemplates.edit')}</h3>
-          <button className="module-btn" onClick={onClose}>✕</button>
+          <button className="module-btn" onClick={onClose} aria-label="Close">✕</button>
         </div>
         <div className="card-body">
           <FormField form={form} name="subject" groupClass="module-form-group" labelClassName="module-label" label={subjectLabel} required>

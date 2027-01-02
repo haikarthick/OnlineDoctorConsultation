@@ -1,4 +1,5 @@
 import type { Dispatch, SetStateAction } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import type { TFunction } from 'i18next'
 import AnimalSearchPicker from '../AnimalSearchPicker'
 import VetSearchPicker from '../VetSearchPicker'
@@ -40,7 +41,7 @@ export default function NewReferralModal({
   return (
     <div className="si-db8248e9" onClick={e => { if (e.target === e.currentTarget) close() }}>
       <div className="si-b011d727">
-        <button onClick={close} className="si-9142cad1">✕</button>
+        <button onClick={close} className="si-9142cad1" aria-label={t('common.close')}>✕</button>
         <h3 className="si-f522c581">🔀 {t('hospitalWorkflow.newSpecialistReferral')}</h3>
 
         {referralError && (
@@ -54,12 +55,12 @@ export default function NewReferralModal({
           <VetSearchPicker selectedVet={selectedToVet} onSelect={setSelectedToVet} required />
           {!selectedToVet && (
             <p className="si-7bdf7b77">
-              ⚠️ Required: Search and select a veterinarian to enable submission
+              {t('hospitalWorkflow.referralUi.needVet')}
             </p>
           )}
 
           {/* Patient - optional */}
-          <AnimalSearchPicker selectedAnimal={referralAnimal} onSelect={setReferralAnimal} label="🔍 Patient (optional)" hospitalId={hospitalId || undefined} />
+          <AnimalSearchPicker selectedAnimal={referralAnimal} onSelect={setReferralAnimal} label={t('hospitalWorkflow.referralUi.patient')} hospitalId={hospitalId || undefined} />
 
           {/* Reason - required */}
           <div>
@@ -67,14 +68,14 @@ export default function NewReferralModal({
               {t('hospitalWorkflow.reasonForReferral')} <span className="si-f84f41a5">*</span>
             </label>
             <input
-              placeholder="e.g., Complex orthopedic case requiring specialist evaluation"
+              placeholder={t('hospitalWorkflow.referralUi.reasonPh')}
               value={referralForm.reason}
               onChange={e => setReferralForm(f => ({ ...f, reason: e.target.value }))}
               className={`hw-referral-reason-input ${!referralForm.reason.trim() ? 'is-invalid' : ''}`}
             />
             {!referralForm.reason.trim() && (
               <p className="si-c4e6ca6a">
-                ⚠️ Required: Provide a reason for the referral
+                {t('hospitalWorkflow.referralUi.needReason')}
               </p>
             )}
           </div>
@@ -85,7 +86,7 @@ export default function NewReferralModal({
               {t('hospitalWorkflow.specialtyNeeded')} <span className="si-fe954780">(optional)</span>
             </label>
             <input
-              placeholder="e.g., Cardiology, Orthopedics, Surgery"
+              placeholder={t('hospitalWorkflow.referralUi.specPh')}
               value={referralForm.specialtyNeeded}
               onChange={e => setReferralForm(f => ({ ...f, specialtyNeeded: e.target.value }))}
               className="si-0c92c61f"
@@ -121,7 +122,7 @@ export default function NewReferralModal({
           </div>
 
           <p className="si-ada3b9d6">
-            <span className="si-f84f41a5">*</span> Required field
+            <span className="si-f84f41a5">*</span> {t('hospitalWorkflow.referralUi.required')}
           </p>
 
           <div className="si-8d13495b">
@@ -130,7 +131,7 @@ export default function NewReferralModal({
               onClick={handleCreateReferral}
               disabled={!selectedToVet || !referralForm.reason.trim() || referralSubmitting}
               className="hw-referral-submit-btn"
-            >
+             {...viewOnlyLock()}>
               {referralSubmitting ? '⏳ Creating...' : t('hospitalWorkflow.createReferral')}
             </button>
           </div>

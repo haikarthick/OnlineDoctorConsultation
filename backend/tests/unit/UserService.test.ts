@@ -150,7 +150,9 @@ describe('UserService - mobile number as a login identifier', () => {
     (database.query as jest.Mock).mockResolvedValue({ rows: [] });
     await UserService.getUserByIdentifier('tom@farm.com');
     const [sql, params] = (database.query as jest.Mock).mock.calls.pop();
-    expect(sql).toMatch(/FROM users WHERE email = \$1/);
+    // one account per email in any letter case (VPR-226 case 14): the oldest one wins
+    expect(sql).toMatch(/FROM users WHERE LOWER\(email\) = LOWER\(\$1\)/);
+    expect(sql).toMatch(/ORDER BY created_at, id LIMIT 1/);
     expect(params).toEqual(['tom@farm.com']);
   });
 
@@ -162,7 +164,18 @@ describe('UserService - mobile number as a login identifier', () => {
   it('a number already on another account is refused in words; the same account may keep its own', async () => {
     (database.query as jest.Mock).mockResolvedValue({ rows: [{ id: 'other' }] });
     await expect(UserService.phoneForStorage('98765 43210')).rejects.toThrow(/already registered/);
+    // the same account: its own login number, and nobody keeps it as a family contact number (VPR-045)
+    (database.query as jest.Mock).mockReset()
+      .mockResolvedValueOnce({ rows: [{ id: 'other' }] })
+      .mockResolvedValueOnce({ rows: [] });
     await expect(UserService.phoneForStorage('98765 43210', 'other')).resolves.toBe('+919876543210');
+  });
+
+  it("a number kept as another family's contact number is refused too (VPR-045)", async () => {
+    (database.query as jest.Mock).mockReset()
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{ user_id: 'family' }] });
+    await expect(UserService.phoneForStorage('98765 43210', 'me')).rejects.toThrow(/already registered/);
   });
 
   it('a blank number is simply none; an impossible one is a plain validation message', async () => {

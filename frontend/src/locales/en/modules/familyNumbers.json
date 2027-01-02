@@ -1,0 +1,47 @@
+{
+  "familyNumbers": {
+    "title": "Family numbers",
+    "hint": "Your sign-in number is the family's waytovet number. Add up to two other numbers of the family: a clinic can find your animals with any of them, but only the sign-in number signs in.",
+    "main": "Sign-in number",
+    "noMain": "No sign-in number yet",
+    "changeMain": "To change it, edit the phone number in your profile above. Your animals and records stay with this account, and the old number is told by SMS.",
+    "others": "Other numbers",
+    "none": "No other numbers yet.",
+    "loading": "Loading…",
+    "phone": "Mobile number",
+    "label": "Whose number (optional)",
+    "labelPlaceholder": "e.g. son, farm helper",
+    "add": "Add number",
+    "adding": "Adding…",
+    "remove": "Remove",
+    "removeOne": "Remove {{phone}}",
+    "added": "Number added. A clinic can now find your family with it.",
+    "removed": "Number removed.",
+    "full": "A family keeps up to {{max}} other numbers. Remove one to add another.",
+    "loadFailed": "Your family numbers could not be loaded. Check the connection and try again.",
+    "failed": "The number could not be saved. Try again.",
+    "retry": "Try again",
+    "merge": {
+      "title": "Join another account of your family",
+      "hint": "If your family made two waytovet accounts, join the other one to this one. Its animals, records and payments move here and the other account is closed. You need its sign-in details.",
+      "identifier": "The other account's email or mobile number",
+      "password": "The other account's password",
+      "confirm": "I understand the other account will be closed and everything in it moves to this account.",
+      "confirmNeeded": "Tick the box to confirm you want to join the accounts.",
+      "forgot": "Don't know the other password? Ask the support team to join the accounts for you.",
+      "submit": "Join the accounts",
+      "working": "Joining…",
+      "done": "Done. The other account's animals and records are now in this account ({{moved}} entries moved).",
+      "failed": "The accounts could not be joined. Nothing was changed. Try again."
+    },
+    "desk": {
+      "open": "Family numbers",
+      "title": "Family numbers: {{name}}",
+      "hint": "This family has not set up the app yet, so the desk keeps its numbers. Once they sign in, they manage them in Settings.",
+      "newMain": "New family number (sign-in)",
+      "newMainHint": "Use this when the family's number changed. All records stay with the family.",
+      "setMain": "Change family number",
+      "mainSaved": "The family number was changed. All records stay with the family."
+    }
+  }
+}

@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 
 export interface ReferralResponseModalProps {
   responseModal: { referral: any; action: 'accepted' | 'rejected' }
@@ -38,7 +39,7 @@ const ReferralResponseModal: React.FC<ReferralResponseModalProps> = ({
             className={`module-btn primary${responseModal.action === 'rejected' ? ' hn-btn-reject' : ''}`}
             disabled={respondingSubmitting}
             onClick={onConfirm}
-          >
+           {...viewOnlyLock()}>
             {respondingSubmitting ? `⏳ ${t('common.saving')}` :
              responseModal.action === 'accepted' ? `✓ ${t('networkReferrals.accept')}` : `✗ ${t('networkReferrals.reject')}`}
           </button>

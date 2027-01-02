@@ -228,7 +228,11 @@
       "photosStepDesc": "Start with photos or a short video. Buyers look at these first.",
       "draftRestored": "Your unfinished listing was restored.",
       "startOver": "Start over",
-      "preparingVideo": "Making the video smaller so it uploads faster... {{percent}}%. Please keep this screen open."
+      "preparingVideo": "Making the video smaller so it uploads faster... {{percent}}%. Please keep this screen open.",
+      "autoName": "Name: {{value}}",
+      "autoBreed": "Breed: {{value}}",
+      "autoColor": "Colour: {{value}}",
+      "autoNeutered": "Neutered/spayed: yes"
     },
     "detail": {
       "backToListings": "← Back to listings",
@@ -264,7 +268,8 @@
       "whatsapp": "WhatsApp",
       "whatsappText": "Hi, I am interested in your listing: {{title}}",
       "phoneMaskedHint": "Tap Call or WhatsApp to see the full number. The seller is told that you looked.",
-      "noPhone": "The seller has not added a phone number. Send them a message instead."
+      "noPhone": "The seller has not added a phone number. Send them a message instead.",
+      "bidAmountRequired": "Enter your bid amount first. It must be more than 0."
     },
     "card": {
       "hotDeal": "🔥 HOT DEAL",
@@ -688,6 +693,12 @@
       "messages": "Messages",
       "me": "My Activity",
       "admin": "Admin"
+    },
+    "busy": "Working...",
+    "wildlifeRegistration": {
+      "label": "Registration number (PARIVESH)",
+      "placeholder": "As printed on the registration certificate",
+      "hint": "This exotic animal must be registered under the Living Animal Species (Reporting and Registration) Rules 2024 before it is sold. Buyers see this number."
     }
   },
   "publicMarketplace": {

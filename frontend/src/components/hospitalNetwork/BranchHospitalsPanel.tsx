@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import type { TFunction } from 'i18next'
 import { NetworkHospital } from './hospitalNetworksShared'
 
@@ -23,7 +24,7 @@ const BranchHospitalsPanel: React.FC<BranchHospitalsPanelProps> = ({
         <h3>{t('hospitalNetworks.detail.hospitals')}</h3>
         <div className="hn-panel-actions">
           {networkId && <a className="module-btn small" href={`/network/${networkId}`} target="_blank" rel="noopener noreferrer">{t('networkProfile.viewPublic')}</a>}
-          {onAttachHospital && <button type="button" className="module-btn small" onClick={onAttachHospital}>{t('attachHospital.button')}</button>}
+          {onAttachHospital && <button type="button" className="module-btn small" onClick={onAttachHospital} {...viewOnlyLock()}>{t('attachHospital.button')}</button>}
           <button type="button" className="module-btn small primary" onClick={onAddBranch}>
             + Add Branch Hospital
           </button>
@@ -63,7 +64,7 @@ const BranchHospitalsPanel: React.FC<BranchHospitalsPanelProps> = ({
                       title={t('hospitalNetworks.mf.removeBranch')}
                       onClick={() => onDeleteBranch(h)}
                       className="si-19b6a27c"
-                    >🗑️</button>}
+                     {...viewOnlyLock()}>🗑️</button>}
                   </div>
                 )}
               </div>

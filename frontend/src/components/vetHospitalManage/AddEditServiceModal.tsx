@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import type { TFunction } from 'i18next'
 import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, numberBetween, type FormSchema } from '../../forms'
 import type { HospitalService } from '../../types'
@@ -31,14 +32,14 @@ const AddEditServiceModal: React.FC<Props> = ({ t, show, editService, serviceFor
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal-content si-197ba518" onClick={e => e.stopPropagation()}>
-        <button className="modal-close" onClick={onClose}>✕</button>
+        <button type="button" className="modal-close" onClick={onClose} aria-label={t('common.close')}>✕</button>
         <h2>{editService ? t('vetHospitalManage.modal.editService') : t('vetHospitalManage.modal.addService')}</h2>
         <form onSubmit={submit} noValidate className="vh-form">
           <RequiredLegend />
           {modalMsg && <div className={`modal-alert ${modalMsg.isError ? 'error' : 'success'}`}>{modalMsg.text}</div>}
           <div className="form-row">
             <FormField form={form} name="serviceName" label={t('vetHospitalManage.modal.serviceName')} required>
-              {p => <input {...p} value={serviceForm.serviceName} onChange={e => setServiceForm(f => ({ ...f, serviceName: e.target.value }))} placeholder="e.g. Abdominal Ultrasound" />}
+              {p => <input {...p} value={serviceForm.serviceName} onChange={e => setServiceForm(f => ({ ...f, serviceName: e.target.value }))} placeholder={t('vetHospitalManage.modal.serviceHint')} />}
             </FormField>
             <div className="form-group">
               <label>{t('vetHospitalManage.modal.category')}</label>
@@ -48,7 +49,7 @@ const AddEditServiceModal: React.FC<Props> = ({ t, show, editService, serviceFor
             </div>
           </div>
           <div className="form-group">
-            <label>Description</label>
+            <label>{t('vetHospitalManage.modal.description')}</label>
             <textarea rows={2} value={serviceForm.description} onChange={e => setServiceForm(f => ({ ...f, description: e.target.value }))} />
           </div>
           <div className="form-row">
@@ -69,7 +70,7 @@ const AddEditServiceModal: React.FC<Props> = ({ t, show, editService, serviceFor
           <FormErrorSummary form={form} />
           <div className="form-actions">
             <button type="button" className="btn-secondary" onClick={onClose}>{t('common.cancel')}</button>
-            <button type="submit" className="btn-primary">{editService ? t('vetHospitalManage.settings.saveBtn') : t('vetHospitalManage.modal.createService')}</button>
+            <button type="submit" className="btn-primary" {...viewOnlyLock()}>{editService ? t('vetHospitalManage.settings.saveBtn') : t('vetHospitalManage.modal.createService')}</button>
           </div>
         </form>
       </div>

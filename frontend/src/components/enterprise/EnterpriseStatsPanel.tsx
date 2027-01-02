@@ -12,28 +12,28 @@ export const EnterpriseStatsPanel: React.FC<{
 }> = ({ enterprise, stats, speciesLabel, t }) => {
   return (
     <div className="si-78b34307">
-      <h3 className="si-7f683059">{enterprise.name} - Overview</h3>
+      <h3 className="si-7f683059">{t('enterpriseManagement.stats.overview', { name: enterprise.name })}</h3>
       <div className="si-b2577ace">
         <div className="si-6e899795">
           <div className="si-7729e24e">{stats.totalAnimals}</div>
-          <div className="si-93f5e4c5">Animals</div>
+          <div className="si-93f5e4c5">{t('enterpriseManagement.stats.animals')}</div>
         </div>
         <div className="si-6e899795">
           <div className="si-7729e24e">{stats.totalGroups}</div>
-          <div className="si-93f5e4c5">Groups</div>
+          <div className="si-93f5e4c5">{t('enterpriseManagement.stats.groups')}</div>
         </div>
         <div className="si-6e899795">
           <div className="si-7729e24e">{stats.totalLocations}</div>
-          <div className="si-93f5e4c5">Locations</div>
+          <div className="si-93f5e4c5">{t('enterpriseManagement.stats.locations')}</div>
         </div>
         <div className="si-6e899795">
           <div className="si-7729e24e">{stats.totalMembers}</div>
-          <div className="si-93f5e4c5">Members</div>
+          <div className="si-93f5e4c5">{t('enterpriseManagement.stats.members')}</div>
         </div>
       </div>
       {stats.animalsBySpecies.length > 0 && (
         <div className="si-216c99b7">
-          <h4 className="si-305f3e0a">Animals by Species</h4>
+          <h4 className="si-305f3e0a">{t('enterpriseManagement.stats.bySpecies')}</h4>
           {stats.animalsBySpecies.map(s => (
             <div key={s.species} className="si-4721f179">
               <span>{speciesLabel(s.species, t)}</span>
@@ -44,12 +44,12 @@ export const EnterpriseStatsPanel: React.FC<{
       )}
       {enterprise.licenseNumber && (
         <div className="si-c9622f6f">
-          📋 License: {enterprise.licenseNumber}
+          {t('enterpriseManagement.stats.license')} {enterprise.licenseNumber}
         </div>
       )}
       {enterprise.regulatoryId && (
         <div className="si-62bd76f7">
-          🏛️ Regulatory ID: {enterprise.regulatoryId}
+          {t('enterpriseManagement.stats.regId')} {enterprise.regulatoryId}
         </div>
       )}
       {enterprise.gpsLatitude && enterprise.gpsLongitude && (

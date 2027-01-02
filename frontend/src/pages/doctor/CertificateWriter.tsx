@@ -1,3 +1,5 @@
+import { withLetterhead, templateFromSettings } from '../../utils/letterhead'
+import { vetHospitalApi } from '../../services/api/vetHospitalApi'
 import React, { useState, useEffect, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '../../context/AuthContext'
@@ -347,18 +349,11 @@ const CertificateWriter: React.FC<CertificateWriterProps> = ({ onNavigate }) => 
   // ── Build preview ──
   const handlePreview = async () => {
     try {
-      const tplMap = await apiService.getCertificateTemplate()
-      const tpl: CertificateTemplate = {
-        clinicName: tplMap.clinicName || 'waytovet Platform',
-        clinicAddress: tplMap.clinicAddress || '',
-        clinicPhone: tplMap.clinicPhone || '',
-        clinicEmail: tplMap.clinicEmail || '',
-        clinicWebsite: tplMap.clinicWebsite || '',
-        registrationNumber: tplMap.registrationNumber || '',
-        clinicLogo: tplMap.clinicLogo || '',
-        footerText: tplMap.footerText || '',
-      }
-      setPreviewTemplate(tpl)
+      // not saved yet, so there is no certificate to ask: the paper will carry the vet's own practice
+      const [tplMap, mine] = await Promise.all([apiService.getCertificateTemplate(), vetHospitalApi.listMyHospitals().catch(() => [])])
+      const own = mine.find(h => h.ownerId === user?.id && !h.isNetworkBranch)
+      const tpl: CertificateTemplate = templateFromSettings(tplMap)
+      setPreviewTemplate(withLetterhead(tpl, own && { ...own, address: [own.address, own.city, own.state, own.postalCode].filter(Boolean).join(', ') }))
 
       const selectedAnimalObj = animals.find(a => a.id === selectedAnimalId)
       const preview: CertificatePrintData = {

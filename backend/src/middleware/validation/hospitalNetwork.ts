@@ -73,12 +73,15 @@ export const createNetworkPlanSchema = Joi.object({
   description: Joi.string().max(1000).optional().allow('', null),
   max_seats: Joi.number().integer().min(1).optional().allow(null),
   max_hospitals: Joi.number().integer().min(1).optional().allow(null),
+  audience: Joi.string().valid('network', 'clinic'),
+  whatsapp_monthly: Joi.number().integer().min(0).max(1000000).allow(null),
+  trial_days: Joi.number().integer().min(0).max(365),
   price_monthly: Joi.number().min(0).optional().allow(null),
   price_annually: Joi.number().min(0).optional().allow(null),
-  currency: Joi.string().max(10).default('INR'),
+  currency: Joi.string().max(10),
   features: Joi.object().optional().allow(null),
-  is_published: Joi.boolean().default(false),
-  sort_order: Joi.number().integer().min(0).default(0),
+  is_published: Joi.boolean(),
+  sort_order: Joi.number().integer().min(0),
 });
 
 export const updateNetworkPlanSchema = createNetworkPlanSchema.fork(
@@ -120,7 +123,7 @@ export const updatePricingSettingsSchema = Joi.object({
 export const acceptStaffInviteSchema = Joi.object({
   token: Joi.string().min(20).required(),
   first_name: Joi.string().max(100).required(),
-  last_name: Joi.string().max(100).required(),
+  last_name: Joi.string().max(100).allow('').default(''),
   phone: Joi.string().max(20).allow('', null).optional(),
   password: Joi.string().min(8).required(),
   // §17.2: invited users must consent personally

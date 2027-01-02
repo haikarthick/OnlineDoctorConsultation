@@ -100,7 +100,6 @@
     "resetPasswordLabel": "New Password",
     "resetPasswordBtn": "Reset Password",
     "resetPasswordSuccess": "Password reset successfully",
-    "resetPasswordMin": "Minimum 8 characters required",
     "vetRoleHint": "Assigning the veterinarian role creates a doctor profile. Add a license number to mark them verified, or leave blank to provision an unverified (but visible) profile."
   },
   "permissionManagement": {
@@ -276,14 +275,8 @@
     },
     "security": {
       "title": "Security",
-      "changePassword": "Change Password",
-      "changePasswordDesc": "Update your password regularly for better security",
-      "twoFactor": "Two-Factor Authentication",
-      "twoFactorDesc": "Add an extra layer of security to your account",
-      "enable2FA": "Enable 2FA",
-      "activeSessions": "Active Sessions",
-      "activeSessionsDesc": "Manage your active login sessions",
-      "viewSessions": "View Sessions"
+      "changePassword": "Change password",
+      "changePasswordDesc": "Change the password you sign in with. Every other phone and browser is signed out; you stay signed in here."
     },
     "dangerZone": {
       "title": "Danger Zone",
@@ -326,7 +319,8 @@
       "hoursStart": "Hours Start",
       "hoursEnd": "Hours End",
       "availableForConsultations": "Available for Consultations",
-      "acceptEmergency": "Accept Emergency Cases"
+      "acceptEmergency": "Accept Emergency Cases",
+      "hoursInSchedule": "Set the days and hours people can book you in My Schedule"
     },
     "privacy": {
       "title": "🔐 Privacy & Data",
@@ -411,7 +405,10 @@
       "title": "Offer grooming & spa services",
       "desc": "Register a grooming business and start taking bookings. This is added to your existing account. You keep your current role and everything in it.",
       "btn": "Register my business"
-    }
+    },
+    "village": "Village or area",
+    "villageHint": "Helps your clinic find you when you do not remember a number.",
+    "vetLoadFailed": "Your vet profile could not be loaded, so it is hidden to keep your saved details safe. Check your connection and try again."
   },
   "disputeManagement": {
     "title": "Dispute Management",

@@ -170,6 +170,10 @@ const HospitalNetworks: React.FC = () => {
   const [transfers, setTransfers] = useState<any[]>([])
   const [showStartTransfer, setShowStartTransfer] = useState(false)
   const [transferNotice, setTransferNotice] = useState<{ kind: 'success' | 'error'; text: string } | null>(null)
+  // E2/E3: the leave tab says what happened - a refused request, a failed decision, a list that did not load
+  const [leaveNotice, setLeaveNotice] = useState<{ kind: 'success' | 'error'; text: string } | null>(null)
+  const [leaveFormError, setLeaveFormError] = useState('')
+  const [leaveBusy, setLeaveBusy] = useState(false)
 
   // Onboarding checklist state
   const [showOnboarding, setShowOnboarding] = useState(false)
@@ -416,7 +420,7 @@ const HospitalNetworks: React.FC = () => {
       const res = await apiService.listLeaveRequests(selectedNetwork.id)
       setLeaveRequests(res.data?.data?.rows || res.data?.rows || res.data?.data || [])
     } catch (err: any) {
-      console.error('Failed to load leave requests:', err?.message)
+      setLeaveNotice({ kind: 'error', text: userMessage(err, 'hospitalNetworks.leave.loadFailed') })
     }
   }
 
@@ -628,7 +632,7 @@ const HospitalNetworks: React.FC = () => {
 
   const handleRemoveMember = async (member: NetworkMember) => {
     if (!selectedNetwork) return
-    if (!window.confirm(`Remove ${member.userName ?? 'this member'} from the network?`)) return
+    if (!window.confirm(t('hospitalNetworks.ui.removeConfirm', { name: member.userName ?? t('hospitalNetworks.ui.thisMember') }))) return
     try {
       await apiService.removeNetworkMember(selectedNetwork.id, member.userId)
       setSuccessMsg('Member removed.')
@@ -749,32 +753,47 @@ const HospitalNetworks: React.FC = () => {
     ev.preventDefault()
     if (!selectedNetwork) return
     const fd = new FormData(ev.currentTarget)
+    if (leaveBusy) return
+    setLeaveBusy(true)
+    setLeaveFormError('')
     try {
       await apiService.createLeaveRequest(selectedNetwork.id, {
-        leave_type: fd.get('leave_type'),
-        start_date: fd.get('start_date'),
-        end_date: fd.get('end_date'),
-        reason: fd.get('reason'),
+        leaveType: fd.get('leave_type'),
+        startDate: fd.get('start_date'),
+        endDate: fd.get('end_date'),
+        reason: fd.get('reason') || undefined,
       })
       setShowLeaveModal(false)
+      setLeaveNotice({ kind: 'success', text: t('hospitalNetworks.leave.sent') })
       loadLeaveRequests()
-    } catch (err: any) { console.error(err) }
+    } catch (err: any) {
+      setLeaveFormError(userMessage(err, 'hospitalNetworks.leave.sendFailed'))
+    } finally {
+      setLeaveBusy(false)
+    }
   }
 
   const handleApproveLeave = async (lr: any) => {
     if (!selectedNetwork) return
     try {
       await apiService.updateLeaveRequest(selectedNetwork.id, lr.id, { status: 'approved' })
+      setLeaveNotice({ kind: 'success', text: t('hospitalNetworks.leave.approved', { name: lr.userName || '' }) })
       loadLeaveRequests()
-    } catch (err: any) { console.error(err) }
+    } catch (err: any) {
+      setLeaveNotice({ kind: 'error', text: userMessage(err, 'hospitalNetworks.leave.decideFailed') })
+    }
   }
 
-  const handleRejectLeave = async (lr: any) => {
+  const handleRejectLeave = async (lr: any, reason: string) => {
     if (!selectedNetwork) return
     try {
-      await apiService.updateLeaveRequest(selectedNetwork.id, lr.id, { status: 'rejected', rejectionReason: 'Declined by admin' })
+      // the reason is the decider's own words, in their language; it may be left empty
+      await apiService.updateLeaveRequest(selectedNetwork.id, lr.id, { status: 'rejected', rejectionReason: reason.trim() || undefined })
+      setLeaveNotice({ kind: 'success', text: t('hospitalNetworks.leave.declined', { name: lr.userName || '' }) })
       loadLeaveRequests()
-    } catch (err: any) { console.error(err) }
+    } catch (err: any) {
+      setLeaveNotice({ kind: 'error', text: userMessage(err, 'hospitalNetworks.leave.decideFailed') })
+    }
   }
 
   const handleCompleteTransfer = async (transfer: any) => {
@@ -858,7 +877,7 @@ const HospitalNetworks: React.FC = () => {
       <div className="module-header">
         <div>
           <h1>{t('hospitalNetworks.title')}</h1>
-          <p className="hn-subtitle">Manage enterprise hospital groups, members, and compliance.</p>
+          <p className="hn-subtitle">{t('hospitalNetworks.ui.subtitle')}</p>
         </div>
         <div className="hn-header-actions">
           {activeTab === 'networks' && (user?.role === 'admin' || user?.role === 'corporate_admin') && (
@@ -1249,8 +1268,12 @@ const HospitalNetworks: React.FC = () => {
         <LeaveManagementTab
           leaveRequests={leaveRequests}
           showLeaveModal={showLeaveModal}
-          onOpenLeaveModal={() => setShowLeaveModal(true)}
+          onOpenLeaveModal={() => { setLeaveFormError(''); setShowLeaveModal(true) }}
           onCloseLeaveModal={() => setShowLeaveModal(false)}
+          notice={leaveNotice}
+          onDismissNotice={() => setLeaveNotice(null)}
+          formError={leaveFormError}
+          busy={leaveBusy}
           onSubmitLeaveRequest={handleCreateLeaveRequest}
           onApproveLeave={handleApproveLeave}
           onRejectLeave={handleRejectLeave}

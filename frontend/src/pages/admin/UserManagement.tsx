@@ -1,3 +1,4 @@
+import { PASSWORD_RULES } from '../../forms'
 import React, { useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSettings } from '../../context/SettingsContext'
@@ -15,6 +16,11 @@ import VetProfileModal from '../../components/userManagement/VetProfileModal'
 import SecondaryRolesModal from '../../components/userManagement/SecondaryRolesModal'
 import FreezeAccountModal from '../../components/userManagement/FreezeAccountModal'
 import SuspendAccountModal from '../../components/userManagement/SuspendAccountModal'
+import ArchiveAccountModal from '../../components/userManagement/ArchiveAccountModal'
+import AccessStartModal from '../../components/userManagement/AccessStartModal'
+import AccessLogTab from '../../components/userManagement/AccessLogTab'
+import MergeAccountsTab from '../../components/userManagement/MergeAccountsTab'
+import ErasureRequestsTab from '../../components/userManagement/ErasureRequestsTab'
 import ResetPasswordModal from '../../components/userManagement/ResetPasswordModal'
 import { SignOutEverywhereSheet } from '../../components/userManagement/SignOutEverywhereSheet'
 import { PolicyAcceptancesSheet } from '../../components/userManagement/PolicyAcceptancesSheet'
@@ -24,6 +30,22 @@ interface UserManagementProps {
   onNavigate: (path: string) => void
 }
 
+const OPEN_WORDS: Record<string, string> = {
+  wallet_balance: 'money in the wallet', payout_pending: 'a payout waiting', earnings_unsettled: 'earnings not yet settled',
+  payments_open: 'payments in progress', bookings_upcoming: 'upcoming appointments', marketplace_orders: 'open Buy & Sell orders',
+  marketplace_bids: 'open Buy & Sell bids', grooming_orders: 'open grooming bookings', clinic_doctors: 'clinic doctors',
+  clinic_team: 'clinic staff', farm_team: 'a farm team',
+}
+/** Plain lines for the admin: what the close left open (the person's own list) and what it paused. */
+function closeSummary(u: { firstName?: string; lastName?: string; email?: string }, a?: { open?: { kind: string; count: number }[]; clinics?: { name: string; staffCount: number }[]; farms?: { name: string; teamCount: number }[] }): string[] {
+  const who = [u.firstName, u.lastName].filter(Boolean).join(' ') || u.email || 'The account'
+  const lines = [`${who}'s account is closed.`]
+  for (const o of a?.open || []) lines.push(`Still open: ${OPEN_WORDS[o.kind] || o.kind.replace(/_/g, ' ')} (${o.count}). Settle it before the money or the booking is lost.`)
+  for (const c of a?.clinics || []) lines.push(`Clinic "${c.name}" is paused with ${c.staffCount} staff; they get back in if the account is restored.`)
+  for (const f of a?.farms || []) lines.push(`Farm "${f.name}" is paused with ${f.teamCount} team member${f.teamCount === 1 ? '' : 's'}; they get back in if the account is restored.`)
+  return lines
+}
+
 const UserManagement: React.FC<UserManagementProps> = ({ onNavigate }) => {
   const { t } = useTranslation()
   const { formatDate, formatCurrency } = useSettings()
@@ -31,6 +53,9 @@ const UserManagement: React.FC<UserManagementProps> = ({ onNavigate }) => {
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState('')
   const [roleFilter, setRoleFilter] = useState('')
+  const [statusFilter, setStatusFilter] = useState('')
+  const [accessTarget, setAccessTarget] = useState<{ user: User; mode: 'view' | 'act' } | null>(null)
+  const [archiveTarget, setArchiveTarget] = useState<{ user: User; mode: 'archive' | 'restore' } | null>(null)
   const [processing, setProcessing] = useState<string | null>(null)
   const [showRoleModal, setShowRoleModal] = useState<User | null>(null)
   const [newRole, setNewRole] = useState('')
@@ -60,7 +85,7 @@ const UserManagement: React.FC<UserManagementProps> = ({ onNavigate }) => {
   const [rejectRegistrationReason, setRejectRegistrationReason] = useState('')
 
   // Role Change Requests tab
-  const [activeTab, setActiveTab] = useState<'users' | 'pending' | 'requests'>('users')
+  const [activeTab, setActiveTab] = useState<'users' | 'pending' | 'requests' | 'access' | 'merge' | 'erasure'>('users')
   const [roleRequests, setRoleRequests] = useState<any[]>([])
   const [requestsFilter, setRequestsFilter] = useState<'pending' | 'approved' | 'rejected'>('pending')
   const [requestsLoading, setRequestsLoading] = useState(false)
@@ -69,6 +94,10 @@ const UserManagement: React.FC<UserManagementProps> = ({ onNavigate }) => {
   const [requestProcessing, setRequestProcessing] = useState<string | null>(null)
   const [requestMsg, setRequestMsg] = useState('')
   const [actionError, setActionError] = useState('')
+  // What a close left open or paused, shown to the admin right after it (design 2.6; admin screen, English only)
+  const [closeNotice, setCloseNotice] = useState<string[]>([])
+  const [usersTotal, setUsersTotal] = useState(0)
+  const [loadingMore, setLoadingMore] = useState(false)
 
   // Secondary roles modal (P4-HIGH1)
   const [showSecondaryRolesModal, setShowSecondaryRolesModal] = useState<User | null>(null)
@@ -78,6 +107,7 @@ const UserManagement: React.FC<UserManagementProps> = ({ onNavigate }) => {
 
   // Reset password modal (C7)
   const [showResetPasswordModal, setShowResetPasswordModal] = useState<User | null>(null)
+  const [resetPasswordError, setResetPasswordError] = useState('')
   const [signOutUser, setSignOutUser] = useState<User | null>(null)
   const [policyUser, setPolicyUser] = useState<User | null>(null)
   const [resetPasswordValue, setResetPasswordValue] = useState('')
@@ -89,7 +119,7 @@ const UserManagement: React.FC<UserManagementProps> = ({ onNavigate }) => {
 
   useEffect(() => {
     loadUsers()
-  }, [search, roleFilter])
+  }, [search, roleFilter, statusFilter])
 
   useEffect(() => {
     if (activeTab === 'requests') loadRoleRequests()
@@ -109,10 +139,28 @@ const UserManagement: React.FC<UserManagementProps> = ({ onNavigate }) => {
     }
   }
 
-  const handleApproveRegistration = async (userId: string) => {
+  // A vet is approved with the register the admin checked the number on (VPR-009).
+  const [vetCheck, setVetCheck] = useState<{ id: string; kind: 'user' | 'role' } | null>(null)
+  const [council, setCouncil] = useState('')
+  const [councilError, setCouncilError] = useState('')
+  const askCouncil = (id: string, kind: 'user' | 'role') => { setCouncil(''); setCouncilError(''); setVetCheck({ id, kind }) }
+  const confirmVetCheck = () => {
+    if (council.trim().length < 3) { setCouncilError('Name the council register you checked the number on.'); return }
+    const target = vetCheck!
+    setVetCheck(null)
+    if (target.kind === 'user') approveRegistration(target.id, council.trim())
+    else approveRequest(target.id, council.trim())
+  }
+  const handleApproveRegistration = (userId: string) => {
+    const u = [...pendingUsers, ...users].find((x: any) => x.id === userId)
+    if (u?.role === 'veterinarian') askCouncil(userId, 'user')
+    else approveRegistration(userId)
+  }
+
+  const approveRegistration = async (userId: string, registerCouncil?: string) => {
     try {
       setProcessing(userId)
-      await apiService.adminApproveUser(userId)
+      await apiService.adminApproveUser(userId, registerCouncil)
       setPendingMsg('Account approved and user notified.')
       loadPendingUsers()
       loadUsers()
@@ -147,6 +195,26 @@ const UserManagement: React.FC<UserManagementProps> = ({ onNavigate }) => {
       setUsers(prev => prev.map(u => u.id === showFreezeModal.id ? { ...u, accountStatus: 'frozen', isActive: false, freezeReason: actionReason } : u))
       setShowFreezeModal(null)
       setActionReason('')
+    } catch (err: any) {
+      setActionError(userMessage(err))
+    } finally {
+      setProcessing(null)
+    }
+  }
+
+  const handleArchiveConfirm = async () => {
+    if (!archiveTarget || !actionReason.trim()) return
+    const { user: target, mode } = archiveTarget
+    try {
+      setProcessing(target.id)
+      setCloseNotice([])
+      if (mode === 'archive') {
+        const res = await apiService.adminArchiveUser(target.id, actionReason)
+        setCloseNotice(closeSummary(target, res?.data?.affects))
+      } else await apiService.adminRestoreUser(target.id, actionReason)
+      setArchiveTarget(null)
+      setActionReason('')
+      loadUsers()
     } catch (err: any) {
       setActionError(userMessage(err))
     } finally {
@@ -208,10 +276,15 @@ const UserManagement: React.FC<UserManagementProps> = ({ onNavigate }) => {
     }
   }
 
-  const handleApproveRequest = async (id: string) => {
+  const handleApproveRequest = (id: string) => {
+    if (roleRequests.find((r: any) => r.id === id)?.requestedRole === 'veterinarian' || roleRequests.find((r: any) => r.id === id)?.requested_role === 'veterinarian') askCouncil(id, 'role')
+    else approveRequest(id)
+  }
+
+  const approveRequest = async (id: string, registerCouncil?: string) => {
     try {
       setRequestProcessing(id)
-      await apiService.adminApproveRoleChangeRequest(id)
+      await apiService.adminApproveRoleChangeRequest(id, registerCouncil)
       setRequestMsg(t('adminRoleRequests.approveSuccess'))
       loadRoleRequests()
     } catch (err: any) {
@@ -239,15 +312,32 @@ const UserManagement: React.FC<UserManagementProps> = ({ onNavigate }) => {
     }
   }
 
+  // One page of 50 at a time; the subtitle says how many match in all, and "Show more" reaches the rest (section 8 case 3).
+  const PAGE = 50
   const loadUsers = async () => {
     try {
       setLoading(true)
-      const result = await apiService.adminListUsers({ search, role: roleFilter || undefined })
-      setUsers(result.data?.items || (Array.isArray(result.data) ? result.data : []))
+      const result = await apiService.adminListUsers({ search, role: roleFilter || undefined, accountStatus: statusFilter || undefined, limit: PAGE, offset: 0 })
+      const items = result.data?.items || (Array.isArray(result.data) ? result.data : [])
+      setUsers(items)
+      setUsersTotal(Number(result.data?.total ?? items.length))
     } catch (err: any) {
-      console.error('Failed to load users:', err?.message)
+      setActionError(userMessage(err))
     } finally {
       setLoading(false)
+    }
+  }
+  const loadMoreUsers = async () => {
+    try {
+      setLoadingMore(true)
+      const result = await apiService.adminListUsers({ search, role: roleFilter || undefined, accountStatus: statusFilter || undefined, limit: PAGE, offset: users.length })
+      const more = result.data?.items || []
+      setUsers(prev => [...prev, ...more.filter((m: User) => !prev.some(p => p.id === m.id))])
+      setUsersTotal(Number(result.data?.total ?? usersTotal))
+    } catch (err: any) {
+      setActionError(userMessage(err))
+    } finally {
+      setLoadingMore(false)
     }
   }
   useAutoRefresh('users', loadUsers)
@@ -320,14 +410,15 @@ const UserManagement: React.FC<UserManagementProps> = ({ onNavigate }) => {
   }
 
   const handleResetPassword = async () => {
-    if (!showResetPasswordModal || !resetPasswordValue) return
-    if (resetPasswordValue.length < 8) {
-      setActionError(t('userManagement.resetPasswordMin'))
+    if (!showResetPasswordModal) return
+    // The one password rule, the same as the server's (CPW-005). Admin screen: English only. Refusals show inside the window.
+    if (!PASSWORD_RULES.every(r => r.test(resetPasswordValue))) {
+      setResetPasswordError('The new password needs at least 8 characters, with a capital letter, a small letter and a number. Nothing was changed.')
       return
     }
     try {
       setResetPasswordSaving(true)
-      setActionError('')
+      setResetPasswordError('')
       await apiService.adminResetUserPassword(showResetPasswordModal.id, resetPasswordValue)
       setResetPasswordMsg(t('userManagement.resetPasswordSuccess'))
       setResetPasswordValue('')
@@ -336,7 +427,7 @@ const UserManagement: React.FC<UserManagementProps> = ({ onNavigate }) => {
         setResetPasswordMsg('')
       }, 2000)
     } catch (err: any) {
-      setActionError(userMessage(err))
+      setResetPasswordError(userMessage(err))
     } finally {
       setResetPasswordSaving(false)
     }
@@ -360,12 +451,11 @@ const UserManagement: React.FC<UserManagementProps> = ({ onNavigate }) => {
         clinicAddress: p.clinicAddress || '',
         licenseNumber: p.licenseNumber || '',
         yearsOfExperience: p.yearsOfExperience?.toString() || '',
-        availableDays: p.availableDays || '',
-        availableHoursStart: p.availableHoursStart || '',
-        availableHoursEnd: p.availableHoursEnd || '',
         isAvailable: p.isAvailable ?? true,
         acceptsEmergency: p.acceptsEmergency ?? false,
         profileImage: p.profileImage || '',
+        registerCouncil: '',
+        checkedOn: p.isVerified && p.licenseCouncil ? p.licenseCouncil : '',
       })
     } catch {
       // No vet profile - form stays empty
@@ -395,11 +485,9 @@ const UserManagement: React.FC<UserManagementProps> = ({ onNavigate }) => {
         languages: vetForm.languages.split(',').map(s => s.trim()).filter(Boolean),
         clinicName: vetForm.clinicName,
         clinicAddress: vetForm.clinicAddress,
+        ...(vetForm.registerCouncil?.trim() ? { registerCouncil: vetForm.registerCouncil.trim() } : {}),
         licenseNumber: vetForm.licenseNumber,
         yearsOfExperience: parseInt(vetForm.yearsOfExperience) || 0,
-        availableDays: vetForm.availableDays,
-        availableHoursStart: vetForm.availableHoursStart,
-        availableHoursEnd: vetForm.availableHoursEnd,
         isAvailable: vetForm.isAvailable,
         acceptsEmergency: vetForm.acceptsEmergency,
         profileImage: vetForm.profileImage,
@@ -419,13 +507,19 @@ const UserManagement: React.FC<UserManagementProps> = ({ onNavigate }) => {
       <div className="page-header">
         <div>
           <h1>{t('userManagement.title')}</h1>
-          <p className="page-subtitle">{t('userManagement.subtitle', { count: users.length })}</p>
+          <p className="page-subtitle">{t('userManagement.subtitle', { count: Math.max(usersTotal, users.length) })}</p>
         </div>
         <div className="page-header-actions">
           <button className="btn btn-outline" onClick={() => onNavigate('/admin/dashboard')}>← {t('userManagement.dashboard')}</button>
         </div>
       </div>
 
+      {closeNotice.length > 0 && (
+        <div className="module-alert success" role="status">
+          <div>{closeNotice.map(line => <div key={line}>{line}</div>)}</div>
+          <button type="button" onClick={() => setCloseNotice([])} className="si-2188ebb7" aria-label="Dismiss">✕</button>
+        </div>
+      )}
       {actionError && (
         <div className="module-alert error si-101fd1d0">
           <span>⚠️ {actionError}</span>
@@ -443,6 +537,15 @@ const UserManagement: React.FC<UserManagementProps> = ({ onNavigate }) => {
         </button>
         <button className={`module-tab${activeTab === 'requests' ? ' active' : ''}`} onClick={() => setActiveTab('requests')}>
           🔄 {t('adminRoleRequests.title')}
+        </button>
+        <button className={`module-tab${activeTab === 'access' ? ' active' : ''}`} onClick={() => setActiveTab('access')}>
+          🔐 Access log
+        </button>
+        <button className={`module-tab${activeTab === 'merge' ? ' active' : ''}`} onClick={() => setActiveTab('merge')}>
+          🔗 Join accounts
+        </button>
+        <button className={`module-tab${activeTab === 'erasure' ? ' active' : ''}`} onClick={() => setActiveTab('erasure')}>
+          🧹 Erasure requests
         </button>
       </div>
 
@@ -486,6 +589,10 @@ const UserManagement: React.FC<UserManagementProps> = ({ onNavigate }) => {
         />
       )}
 
+      {activeTab === 'access' && <AccessLogTab />}
+      {activeTab === 'merge' && <MergeAccountsTab />}
+      {activeTab === 'erasure' && <ErasureRequestsTab />}
+
       {/* ── Users Tab ── */}
       {activeTab === 'users' && (<>
         <UsersSearchAndTable
@@ -493,6 +600,8 @@ const UserManagement: React.FC<UserManagementProps> = ({ onNavigate }) => {
           setSearch={setSearch}
           roleFilter={roleFilter}
           setRoleFilter={setRoleFilter}
+          statusFilter={statusFilter}
+          setStatusFilter={setStatusFilter}
           loading={loading}
           users={users}
           processing={processing}
@@ -500,7 +609,7 @@ const UserManagement: React.FC<UserManagementProps> = ({ onNavigate }) => {
           onOpenRoleModal={(u) => { setShowRoleModal(u); setNewRole(''); setRoleVetLicense(''); setRoleVetFee('') }}
           onOpenVetProfile={openVetProfile}
           onOpenSecondaryRoles={openSecondaryRoles}
-          onOpenResetPassword={(u) => { setShowResetPasswordModal(u); setResetPasswordValue(''); setResetPasswordMsg('') }}
+          onOpenResetPassword={(u) => { setShowResetPasswordModal(u); setResetPasswordValue(''); setResetPasswordMsg(''); setResetPasswordError('') }}
           onOpenSignOut={setSignOutUser}
           onOpenPolicies={setPolicyUser}
           onApproveRegistration={handleApproveRegistration}
@@ -509,10 +618,37 @@ const UserManagement: React.FC<UserManagementProps> = ({ onNavigate }) => {
           onReactivate={handleReactivateUser}
           onOpenFreeze={(u) => { setShowFreezeModal(u); setActionReason('') }}
           onOpenSuspend={(u) => { setShowSuspendModal(u); setActionReason('') }}
+          onOpenArchive={(u) => { setArchiveTarget({ user: u, mode: 'archive' }); setActionReason('') }}
+          onOpenRestore={(u) => { setArchiveTarget({ user: u, mode: 'restore' }); setActionReason('') }}
+          onOpenAccess={(u, mode) => setAccessTarget({ user: u, mode })}
         />
+        {!loading && users.length < usersTotal && (
+          <div className="chip-row">
+            <button type="button" className="btn btn-outline" disabled={loadingMore} onClick={loadMoreUsers}>
+              {loadingMore ? 'Loading...' : `Show more (${users.length} of ${usersTotal})`}
+            </button>
+          </div>
+        )}
 
         <SignOutEverywhereSheet user={signOutUser} onClose={() => setSignOutUser(null)} />
         <PolicyAcceptancesSheet user={policyUser} onClose={() => setPolicyUser(null)} />
+
+        {vetCheck && (
+          <div className="modal-overlay" onClick={() => setVetCheck(null)}>
+            <div className="modal-content" onClick={e => e.stopPropagation()}>
+              <h2>Approve vet</h2>
+              <p>Check the registration number on the council's register, then name that register.</p>
+              <div className="module-form-group">
+                <label className="module-label" htmlFor="vet-council">Council register checked *</label>
+                <input id="vet-council" className="module-input" required maxLength={150} aria-invalid={!!councilError} placeholder="e.g. Karnataka Veterinary Council"
+                  value={council} onChange={e => { setCouncil(e.target.value); setCouncilError('') }} />
+                {councilError && <p className="module-hint" role="alert">{councilError}</p>}
+              </div>
+              <button className="btn-secondary" onClick={() => setVetCheck(null)}>Cancel</button>{' '}
+              <button className="btn-primary" onClick={confirmVetCheck}>Checked - approve</button>
+            </div>
+          </div>
+        )}
 
         <RoleChangeModal
           showRoleModal={showRoleModal}
@@ -573,6 +709,18 @@ const UserManagement: React.FC<UserManagementProps> = ({ onNavigate }) => {
           onConfirm={handleSuspendUser}
         />
 
+        <AccessStartModal user={accessTarget?.user || null} mode={accessTarget?.mode || 'view'} onClose={() => setAccessTarget(null)} />
+
+        <ArchiveAccountModal
+          mode={archiveTarget?.mode || 'archive'}
+          user={archiveTarget?.user || null}
+          onClose={() => setArchiveTarget(null)}
+          actionReason={actionReason}
+          setActionReason={setActionReason}
+          processing={processing}
+          onConfirm={handleArchiveConfirm}
+        />
+
         <ResetPasswordModal
           showResetPasswordModal={showResetPasswordModal}
           setShowResetPasswordModal={setShowResetPasswordModal}
@@ -580,6 +728,7 @@ const UserManagement: React.FC<UserManagementProps> = ({ onNavigate }) => {
           resetPasswordValue={resetPasswordValue}
           setResetPasswordValue={setResetPasswordValue}
           resetPasswordSaving={resetPasswordSaving}
+          resetPasswordError={resetPasswordError}
           onConfirm={handleResetPassword}
         />
       </>)}

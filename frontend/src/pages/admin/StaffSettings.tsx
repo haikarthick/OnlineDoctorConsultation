@@ -3,11 +3,12 @@ import { useTranslation } from 'react-i18next'
 import { vetHospitalApi } from '../../services/api/vetHospitalApi'
 import apiService from '../../services/api'
 import SearchSelect, { SearchSelectOption } from '../../components/SearchSelect'
+import { userMessage } from '../../utils/userMessage'
 
+// the positions the database accepts (staff_positions.position)
 const POSITIONS = [
-  'veterinarian', 'senior_veterinarian', 'vet_technician', 'vet_nurse',
-  'receptionist', 'lab_technician', 'radiology_tech', 'surgeon',
-  'anesthesiologist', 'pharmacist', 'kennel_attendant', 'hospital_admin',
+  'veterinarian', 'surgeon', 'nurse', 'technician', 'receptionist', 'intern',
+  'radiologist', 'lab_tech', 'anesthesiologist', 'pharmacist', 'admin_staff',
 ] as const
 
 const DEPARTMENTS = [
@@ -17,9 +18,8 @@ const DEPARTMENTS = [
 ] as const
 
 const POSITION_ICONS: Record<string, string> = {
-  veterinarian: '👨‍⚕️', senior_veterinarian: '🏅', vet_technician: '🔬', vet_nurse: '👩‍⚕️',
-  receptionist: '🖥️', lab_technician: '🧪', radiology_tech: '📡', surgeon: '🔪',
-  anesthesiologist: '💉', pharmacist: '💊', kennel_attendant: '🐾', hospital_admin: '📊',
+  veterinarian: '👨‍⚕️', surgeon: '🔪', nurse: '👩‍⚕️', technician: '🔬', receptionist: '🖥️', intern: '🎓',
+  radiologist: '📡', lab_tech: '🧪', anesthesiologist: '💉', pharmacist: '💊', admin_staff: '📊',
 }
 
 export default function StaffSettings() {
@@ -27,14 +27,16 @@ export default function StaffSettings() {
   const [hospitalId, setHospitalId] = useState('')
   const [hospitals, setHospitals] = useState<any[]>([])
   const [staff, setStaff] = useState<any[]>([])
+  const [pageError, setPageError] = useState('')
   const [loading, setLoading] = useState(true)
   const [showAdd, setShowAdd] = useState(false)
   const [editId, setEditId] = useState<string | null>(null)
   const [filter, setFilter] = useState('')
 
-  const [form, setForm] = useState({ userId: '', position: 'vet_technician', department: '', notes: '' })
+  const [form, setForm] = useState({ userId: '', position: 'receptionist', department: '', notes: '' })
   const [editForm, setEditForm] = useState({ position: '', department: '', notes: '', isActive: true })
   const [userLabel, setUserLabel] = useState('')
+  const [addError, setAddError] = useState('')
 
   useEffect(() => {
     (async () => {
@@ -42,7 +44,7 @@ export default function StaffSettings() {
         const list = await vetHospitalApi.listMyHospitals()
         setHospitals(list || [])
         if (list.length > 0) setHospitalId(list[0].id)
-      } catch { /* empty */ }
+      } catch (e) { setPageError(userMessage(e, undefined, 'The hospitals could not be loaded, so none can be chosen. Reload the page to try again.')) }
     })()
   }, [])
 
@@ -52,7 +54,7 @@ export default function StaffSettings() {
     try {
       const res = await apiService.listStaffPositions(hospitalId)
       setStaff(res.data || [])
-    } catch { /* empty */ }
+    } catch (e) { setPageError(userMessage(e, undefined, 'The staff list could not be loaded, so it may look empty. Nobody was removed. Reload the page to try again.')) }
     setLoading(false)
   }, [hospitalId])
 
@@ -61,12 +63,13 @@ export default function StaffSettings() {
   async function handleAdd() {
     if (!hospitalId || !form.userId) return
     try {
+      setAddError('')
       await apiService.addStaffPosition(hospitalId, form)
       setShowAdd(false)
-      setForm({ userId: '', position: 'vet_technician', department: '', notes: '' })
+      setForm({ userId: '', position: 'receptionist', department: '', notes: '' })
       setUserLabel('')
       loadStaff()
-    } catch { /* empty */ }
+    } catch (err) { setAddError(userMessage(err)) }
   }
 
   async function handleUpdate() {
@@ -75,7 +78,7 @@ export default function StaffSettings() {
       await apiService.updateStaffPosition(editId, editForm)
       setEditId(null)
       loadStaff()
-    } catch { /* empty */ }
+    } catch (e) { setPageError(userMessage(e, undefined, 'The change was not saved. Check your connection and save again.')) }
   }
 
   async function handleRemove(id: string) {
@@ -83,7 +86,7 @@ export default function StaffSettings() {
     try {
       await apiService.removeStaffPosition(id)
       loadStaff()
-    } catch { /* empty */ }
+    } catch (e) { setPageError(userMessage(e, undefined, 'This person was not removed. Check your connection and try again.')) }
   }
 
   const filteredStaff = staff.filter(s => {
@@ -106,6 +109,7 @@ export default function StaffSettings() {
 
   return (
     <div className="module-page si-5cec5e87">
+      {pageError && (<div className="alert alert-error" role="alert">{pageError} <button type="button" className="btn btn-secondary btn-sm" onClick={() => setPageError('')}>Dismiss</button></div>)}
       <div className="si-a307e2db">
         <div>
           <h1 className="si-1bc3a9fe">👥 {t('staffSettings.title')}</h1>
@@ -214,6 +218,7 @@ export default function StaffSettings() {
                 {DEPARTMENTS.map(d => <option key={d} value={d}>{d}</option>)}
               </select>
               <textarea placeholder={t('staffSettings.notesPlaceholder')} value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} rows={2} className="si-361ccde4" />
+              {addError && <p role="alert">{addError}</p>}
               <div className="si-f0412db6">
                 <button onClick={() => { setShowAdd(false); setUserLabel('') }} className="si-978a1643">{t('staffSettings.cancel')}</button>
                 <button onClick={handleAdd} className="si-880bdf60">{t('staffSettings.add')}</button>

@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import type { TFunction } from 'i18next'
 import { useFormErrors, FormField, required, type FormSchema } from '../../forms'
 
@@ -20,7 +21,7 @@ const DocumentReviewModal: React.FC<Props> = ({ t, reviewForm, setReviewForm, mo
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal-content si-3196bd33" onClick={e => e.stopPropagation()}>
-        <button className="modal-close" onClick={onClose}>✕</button>
+        <button type="button" className="modal-close" onClick={onClose} aria-label={t('common.close')}>✕</button>
         <h2 className="si-33c1a83e">
           {reviewForm.status === 'approved' ? '✓ Approve Document' : '✗ Reject Document'}
         </h2>
@@ -49,7 +50,7 @@ const DocumentReviewModal: React.FC<Props> = ({ t, reviewForm, setReviewForm, mo
             type="button"
             className={reviewForm.status === 'approved' ? 'btn-primary' : 'btn-danger'}
             onClick={() => { if (form.validate()) onSubmit() }}
-          >
+           {...viewOnlyLock()}>
             {reviewForm.status === 'approved' ? 'Approve' : 'Reject'}
           </button>
         </div>

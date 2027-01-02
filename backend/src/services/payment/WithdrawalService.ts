@@ -3,6 +3,7 @@ import database from '../../utils/database';
 import logger from '../../utils/logger';
 import { ValidationError, NotFoundError, ForbiddenError, DatabaseError } from '../../utils/errors';
 import PaymentModuleConfig from './PaymentModuleConfig';
+import AccountStatusService from '../AccountStatusService';
 import NotificationService from '../NotificationService';
 
 /**
@@ -79,9 +80,11 @@ class WithdrawalService {
         [withdrawalId, doctorId, available, tdsRate, tdsAmount, netPaid]
       );
       await client.query(
+        // Only the rows summed above (L14): an earning that became available a moment later, or a penalty written
+        // meanwhile, is not swept into a withdrawal whose amount never counted it.
         `UPDATE doctor_earnings SET status = 'locked', withdrawal_id = $1, updated_at = NOW()
-         WHERE doctor_id = $2 AND status = 'available'`,
-        [withdrawalId, doctorId]
+         WHERE doctor_id = $2 AND status = 'available' AND id = ANY($3::uuid[])`,
+        [withdrawalId, doctorId, rows.rows.map((r: any) => r.id)]
       );
       await client.query('COMMIT');
       logger.info('Withdrawal requested', { withdrawalId, doctorId, amount: available });
@@ -151,6 +154,7 @@ class WithdrawalService {
   }
 
   async adminApprove(withdrawalId: string, adminId: string, note?: string): Promise<void> {
+    await AccountStatusService.refuseIfClosed('withdrawal_requests', withdrawalId);
     const res = await database.query(
       `UPDATE withdrawal_requests SET status = 'approved', reviewed_by = $1, reviewed_at = NOW(),
               admin_note = COALESCE($2, admin_note), updated_at = NOW()
@@ -159,7 +163,8 @@ class WithdrawalService {
     );
     if (res.rows.length === 0) throw new ValidationError('Only pending requests can be approved.', undefined, 'ADM_STEP_NOT_ALLOWED');
     await this.notifyDoctor(res.rows[0].doctor_id, 'Withdrawal Approved',
-      'Your withdrawal request has been approved and will be settled shortly.');
+      'Your withdrawal request has been approved and will be settled shortly.',
+      { title: { code: 'NOTIF_PAY_WD_APPROVED_TITLE' }, body: { code: 'NOTIF_PAY_WD_APPROVED_BODY' } });
   }
 
   async adminReject(withdrawalId: string, adminId: string, reason: string): Promise<void> {
@@ -172,11 +177,13 @@ class WithdrawalService {
     if (res.rows.length === 0) throw new ValidationError('Only pending or approved requests can be rejected.', undefined, 'ADM_STEP_NOT_ALLOWED');
     await this.unlockRows(withdrawalId);
     await this.notifyDoctor(res.rows[0].doctor_id, 'Withdrawal Rejected',
-      `Your withdrawal request was rejected: ${reason}. The amount is back in your available balance.`);
+      `Your withdrawal request was rejected: ${reason}. The amount is back in your available balance.`,
+      { title: { code: 'NOTIF_PAY_WD_REJECTED_TITLE' }, body: { code: 'NOTIF_PAY_WD_REJECTED_BODY', params: { reason } } });
   }
 
   /** Settle: bank/UPI transfer done outside the app; UTR recorded here. */
   async adminSettle(withdrawalId: string, adminId: string, utrReference: string, note?: string): Promise<void> {
+    await AccountStatusService.refuseIfClosed('withdrawal_requests', withdrawalId);
     const res = await database.query(
       `UPDATE withdrawal_requests SET status = 'settled', settled_by = $1, settled_at = NOW(),
               utr_reference = $2, admin_note = COALESCE($3, admin_note), updated_at = NOW()
@@ -189,7 +196,8 @@ class WithdrawalService {
       [withdrawalId]
     );
     await this.notifyDoctor(res.rows[0].doctor_id, 'Withdrawal Settled',
-      `Your withdrawal has been settled (ref: ${utrReference}). Net amount paid: ${res.rows[0].net_paid_amount}.`);
+      `Your withdrawal has been settled (ref: ${utrReference}). Net amount paid: ${res.rows[0].net_paid_amount}.`,
+      { title: { code: 'NOTIF_PAY_WD_SETTLED_TITLE' }, body: { code: 'NOTIF_PAY_WD_SETTLED_BODY', params: { ref: utrReference, amount: String(res.rows[0].net_paid_amount) } } });
     // §7: commission invoice for this settlement (non-blocking, idempotent)
     try {
       const InvoiceService = (await import('./InvoiceService')).default;
@@ -238,7 +246,8 @@ class WithdrawalService {
       await client.query('COMMIT');
       logger.info('Discretionary payout settled', { withdrawalId, doctorId, adminId, amount: available });
       await this.notifyDoctor(doctorId, 'Payout Settled',
-        `The platform has settled your earnings of ${available} (net ${netPaid} after TDS, ref: ${utrReference}).`);
+        `The platform has settled your earnings of ${available} (net ${netPaid} after TDS, ref: ${utrReference}).`,
+        { title: { code: 'NOTIF_PAY_PAYOUT_TITLE' }, body: { code: 'NOTIF_PAY_PAYOUT_BODY', params: { amount: String(available), net: String(netPaid), ref: utrReference } } });
       // §7: commission invoice for this settlement (non-blocking, idempotent)
       try {
         const InvoiceService = (await import('./InvoiceService')).default;
@@ -320,9 +329,10 @@ class WithdrawalService {
     );
   }
 
-  private async notifyDoctor(doctorId: string, title: string, message: string): Promise<void> {
+  /** The English sentence is the fallback; i18n lets the inbox and the email say the same thing in the vet's own language (VPR-164). */
+  private async notifyDoctor(doctorId: string, title: string, message: string, i18n?: Record<string, unknown>): Promise<void> {
     try {
-      await NotificationService.createNotification(doctorId, 'payment', title, message, 'all', {});
+      await NotificationService.createNotification(doctorId, 'payment', title, message, 'all', i18n ? { i18n } : {});
     } catch { /* non-blocking */ }
   }
 }

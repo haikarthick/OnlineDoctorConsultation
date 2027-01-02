@@ -37,7 +37,7 @@ const BulkImportModal: React.FC<Props> = ({
 }) => (
   <div className="edit-form-overlay" onClick={onClose}>
     <div className="edit-form-panel edit-form-modal si-be8d250d" onClick={e => e.stopPropagation()}>
-      <button className="edit-form-close" onClick={onClose} aria-label="Close">✕</button>
+      <button className="edit-form-close" onClick={onClose} aria-label={t('animals.ui.close')}>✕</button>
       <h2>📥 {t('animals.bulkImport')}</h2>
       <p className="si-31e8dd17">{t('animals.csvHeaders')}</p>
 

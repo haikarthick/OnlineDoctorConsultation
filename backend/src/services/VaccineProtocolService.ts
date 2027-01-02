@@ -2,10 +2,25 @@ import database from '../utils/database';
 import logger from '../utils/logger';
 import { businessToday } from '../utils/businessDate';
 
+/** A date as YYYY-MM-DD, whether pg gave a Date (DATE column, local midnight) or a string. */
+function isoDay(v: unknown): string {
+  if (!v) return '';
+  if (v instanceof Date) return Number.isNaN(v.getTime()) ? '' : `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, '0')}-${String(v.getDate()).padStart(2, '0')}`;
+  const m = /^(\d{4}-\d{2}-\d{2})/.exec(String(v));
+  return m ? m[1] : '';
+}
+
 // ─── Interfaces ──────────────────────────────────────────────────────────────
+
+/** VPR-097: deworming runs on the same plan engine as vaccines (one source of due dates and reminders). */
+export type ProtocolKind = 'vaccine' | 'deworming';
+export const protocolKind = (v: unknown): ProtocolKind => (v === 'deworming' ? 'deworming' : 'vaccine');
 
 export interface VaccineProtocol {
   id: string;
+  kind: ProtocolKind;
+  afterBite?: boolean;
+  doseDays?: number[] | null;
   name: string;
   disease: string;
   species: string[];
@@ -48,6 +63,7 @@ export interface VaccineProtocolChange {
 }
 
 export interface CreateProtocolInput {
+  kind?: ProtocolKind;
   name: string;
   disease: string;
   species: string[];
@@ -87,6 +103,10 @@ export interface AddProtocolChangeInput {
 function mapRow(row: any): VaccineProtocol {
   return {
     id: row.id,
+    kind: protocolKind(row.kind),
+    // VPR-135: an after-bite plan starts on the bite date (its own action), never from the age list
+    afterBite: row.after_bite === true,
+    doseDays: Array.isArray(row.dose_days) ? row.dose_days : null,
     name: row.name,
     disease: row.disease,
     species: row.species || [],
@@ -190,7 +210,7 @@ class VaccineProtocolService {
   ): Promise<VaccineProtocol[]> {
     let query = `
       SELECT * FROM vaccine_protocols
-      WHERE is_active = true
+      WHERE is_active = true AND after_bite IS NOT TRUE -- an after-bite plan is never suggested by age (VPR-135)
         AND $1 = ANY(species)
         AND (applicable_gender = 'all' OR applicable_gender = $2)
     `;
@@ -219,8 +239,8 @@ class VaccineProtocolService {
         name, disease, species, applicable_gender, min_age_weeks, max_age_weeks,
         vaccine_category, is_zoonotic, initial_dose_age_weeks, booster_interval_days,
         series_dose_count, series_interval_days, route, dosage_ml, site,
-        regulatory_body, regulatory_standard, seasonal_window, country, notes, created_by
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)
+        regulatory_body, regulatory_standard, seasonal_window, country, notes, created_by, kind
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)
       RETURNING *`,
       [
         input.name, input.disease, input.species || [],
@@ -238,6 +258,7 @@ class VaccineProtocolService {
         input.seasonalWindow ?? null,
         input.country || 'ALL',
         input.notes ?? null, input.createdBy ?? null,
+        protocolKind(input.kind),
       ]
     );
     return mapRow(result.rows[0]);
@@ -265,8 +286,9 @@ class VaccineProtocolService {
       seriesIntervalDays: 'series_interval_days', route: 'route',
       dosageMl: 'dosage_ml', site: 'site', regulatoryBody: 'regulatory_body',
       regulatoryStandard: 'regulatory_standard', seasonalWindow: 'seasonal_window',
-      country: 'country', notes: 'notes',
+      country: 'country', notes: 'notes', kind: 'kind',
     };
+    if (input.kind !== undefined) input = { ...input, kind: protocolKind(input.kind) };
 
     for (const [key, col] of Object.entries(fieldMap)) {
       if (key in input && (input as any)[key] !== undefined) {
@@ -379,7 +401,7 @@ class VaccineProtocolService {
   async getAnimalAssignments(animalId: string): Promise<any[]> {
     const result = await database.query(
       `SELECT ava.*, vp.name AS protocol_name, vp.disease, vp.vaccine_category,
-              vp.booster_interval_days, vp.is_zoonotic, vp.species
+              vp.booster_interval_days, vp.is_zoonotic, vp.species, vp.kind
        FROM animal_vaccine_assignments ava
        JOIN vaccine_protocols vp ON vp.id = ava.protocol_id
        WHERE ava.animal_id = $1
@@ -491,13 +513,16 @@ class VaccineProtocolService {
          FROM animal_groups WHERE id = $1`, [groupId]
       ),
       database.query(
-        `SELECT id, cycle_number, status, placed_at, closed_at, head_count
+        // group_cycles keeps the placement as started_at / ended_at / placed_count (the passport used to ask for columns
+        // that do not exist, so every group passport failed to load)
+        `SELECT id, cycle_number, status, started_at::text AS placed_at, ended_at::text AS closed_at, placed_count AS head_count,
+                COALESCE(age_at_placement_days, 0) AS age_at_placement_days
          FROM group_cycles WHERE group_id = $1 ORDER BY cycle_number DESC LIMIT 1`, [groupId]
       ),
       database.query(
         `SELECT vaccine_name, vaccine_type AS vaccine_type, dosage, batch_number, manufacturer,
                 date_administered, next_due_date, head_count_treated, cycle_id, campaign_id,
-                site_of_administration, administered_by, created_at
+                site_of_administration, administered_by, created_at, protocol_id
          FROM vaccination_records
          WHERE group_id = $1 AND entered_by_mistake_at IS NULL
          ORDER BY date_administered ASC`, [groupId]
@@ -571,6 +596,40 @@ class VaccineProtocolService {
       } : null,
       vaccines,
       totalApplications: vaxRes.rows.length,
+      plan: await this.flockPlan(group.species, cycle, vaxRes.rows),
+    };
+  }
+
+  /**
+   * VPR-135: the flock's plan. A batch (broilers, layers, a new lot of kids) has one hatch or birth day - its placement day
+   * less its age when placed - so every age plan for its species becomes dated doses from that day, and each is done once the batch's own record for that plan (or one with the
+   * same vaccine name) exists in this cycle. A herd with no batch cycle has no single age: the screen says so instead of
+   * inventing dates. After-bite plans never appear here.
+   */
+  // given days go through isoDay (top of file): a DATE column comes from pg as a JS Date, and String() of it is "Wed Dec 23 ...", never a day
+  private async flockPlan(species: string, cycle: any, records: any[]): Promise<{ basis: 'cycle' | 'noCycle'; doses: any[] }> {
+    if (!cycle?.id || !cycle.placed_at || cycle.status === 'closed') return { basis: 'noCycle', doses: [] };
+    const doses = (await database.query(
+      `SELECT p.id AS "protocolId", p.name, p.disease, p.kind, p.route, n::int AS "doseNumber",
+              ($2::date - $3::int + p.initial_dose_age_weeks * 7 + (n - 1) * COALESCE(p.series_interval_days, 0))::text AS "dueDate",
+              app_today()::text AS today
+         FROM vaccine_protocols p
+         CROSS JOIN LATERAL generate_series(1, GREATEST(COALESCE(p.series_dose_count, 1), 1)) n
+        WHERE p.is_active = true AND p.after_bite IS NOT TRUE AND p.initial_dose_age_weeks IS NOT NULL
+          AND LOWER($1) = ANY(SELECT LOWER(s) FROM unnest(p.species) s)
+        ORDER BY 7, p.name, n`, [species || '', cycle.placed_at, Number(cycle.age_at_placement_days) || 0])).rows;
+    const mine = records.filter((r) => r.cycle_id === cycle.id);
+    return {
+      basis: 'cycle',
+      doses: doses.map((d: any) => {
+        const given = mine
+          .filter((r) => r.protocol_id === d.protocolId || (!r.protocol_id && String(r.vaccine_name || '').trim().toLowerCase() === String(d.name).toLowerCase()))
+          .map((r) => isoDay(r.date_administered)).filter(Boolean).sort();
+        const givenOn = given[d.doseNumber - 1] || null;
+        const soon = new Date(`${d.today}T00:00:00Z`); soon.setUTCDate(soon.getUTCDate() + 3);
+        const status = givenOn ? 'done' : d.dueDate < d.today ? 'overdue' : d.dueDate <= soon.toISOString().slice(0, 10) ? 'due' : 'upcoming';
+        return { protocolId: d.protocolId, name: d.name, disease: d.disease, kind: d.kind, route: d.route, doseNumber: d.doseNumber, dueDate: d.dueDate, status, givenOn };
+      }),
     };
   }
 }

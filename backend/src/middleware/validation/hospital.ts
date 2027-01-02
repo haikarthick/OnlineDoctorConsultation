@@ -2,7 +2,7 @@ import Joi from 'joi';
 import { uuid, requiredUuid, shortText, longText, positiveInt, positiveNumber } from './core';
 
 // ─── Vet Hospital ─────────────────────────────────────────────
-const hospitalTypeValues = ['multi_specialty','specialty','clinic','emergency_center','mobile_vet','research','teaching','other'];
+// the practice type is checked against the master list (PracticeTypeService, VPR-021), not a list repeated here
 const hospitalRoleValues = ['owner','medical_director','department_head','consultant','resident','intern','staff','visiting'];
 const employmentTypeValues = ['full_time','part_time','contract','visiting','honorary'];
 const serviceCategoryValues = ['consultation','diagnostics','surgery','vaccination','dental','grooming','boarding','emergency','rehabilitation','nutrition','reproduction','other'];
@@ -10,7 +10,7 @@ const serviceCategoryValues = ['consultation','diagnostics','surgery','vaccinati
 export const createHospitalSchema = Joi.object({
   name: Joi.string().min(2).max(255).required().messages({ 'any.required': 'Hospital name is required' }),
   tagline: Joi.string().max(500).optional().allow('', null),
-  hospitalType: Joi.string().valid(...hospitalTypeValues).required().messages({ 'any.required': 'Hospital type is required' }),
+  hospitalType: Joi.string().pattern(/^[a-z_]{2,50}$/).required().messages({ 'any.required': 'Hospital type is required' }),
   registrationNumber: shortText(100).optional().allow('', null),
   accreditationBody: shortText(100).optional().allow('', null),
   accreditationNumber: shortText(100).optional().allow('', null),
@@ -19,7 +19,7 @@ export const createHospitalSchema = Joi.object({
   address: longText(500).optional().allow('', null),
   city: shortText(100).optional().allow('', null),
   state: shortText(100).optional().allow('', null),
-  country: shortText(100).default('US'),
+  country: shortText(100).default('IN'),
   postalCode: shortText(20).optional().allow('', null),
   gpsLatitude: Joi.number().min(-90).max(90).optional().allow(null),
   gpsLongitude: Joi.number().min(-180).max(180).optional().allow(null),
@@ -27,7 +27,10 @@ export const createHospitalSchema = Joi.object({
   emergencyPhone: Joi.string().max(30).optional().allow('', null),
   email: Joi.string().email().optional().allow('', null),
   website: Joi.string().uri().optional().allow('', null),
-  logoUrl: Joi.string().uri().optional().allow('', null),
+  // a picture uploaded in the app is a path on this server; a link is accepted too
+  logoUrl: Joi.string().max(500).pattern(/^(https?:\/\/|\/)/).optional().allow('', null),
+  gstin: Joi.string().trim().uppercase().pattern(/^\d{2}[A-Z]{5}\d{4}[A-Z][0-9A-Z]Z[0-9A-Z]$/).optional().allow('', null)
+    .messages({ 'string.pattern.base': 'The GST number has 15 characters, for example 32ABCDE1234F1Z5' }),
   coverImageUrl: Joi.string().uri().optional().allow('', null),
   establishedYear: Joi.number().integer().min(1800).max(new Date().getFullYear()).optional().allow(null),
   totalBeds: positiveInt.optional().default(0),
@@ -89,7 +92,7 @@ export const createHospitalServiceSchema = Joi.object({
   description: longText().optional().allow('', null),
   priceMin: positiveNumber.optional().allow(null),
   priceMax: positiveNumber.optional().allow(null),
-  currency: shortText(10).default('USD'),
+  currency: shortText(10).default('INR'),
   durationMinutes: positiveInt.optional().allow(null),
   requiresAppointment: Joi.boolean().default(true),
 });
@@ -101,6 +104,8 @@ export const updateHospitalServiceSchema = createHospitalServiceSchema
 
 export const verifyHospitalSchema = Joi.object({
   verified: Joi.boolean().required(),
+  reason: Joi.string().trim().min(5).max(500).required().messages({
+    'any.required': 'Give the reason for changing this clinic\'s verification.', 'string.min': 'Give the reason in a few words.', 'string.empty': 'Give the reason for changing this clinic\'s verification.' }),
 });
 
 // ─── Hospital Documents ───────────────────────────────────────

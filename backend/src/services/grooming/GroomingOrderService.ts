@@ -1,6 +1,7 @@
 import database from '../../utils/database';
 import logger from '../../utils/logger';
-import { NotFoundError, ValidationError, ForbiddenError } from '../../utils/errors';
+import { NotFoundError, ValidationError, ForbiddenError, ConflictError } from '../../utils/errors';
+import { businessDate, businessMinutesNow } from '../../utils/businessDate';
 import GroomingModuleConfig from './GroomingModuleConfig';
 import GroomingProviderService from './GroomingProviderService';
 import GroomingScheduleService from './GroomingScheduleService';
@@ -41,6 +42,18 @@ function genOrderNumber(): string {
   return `GRM-${y}-${rand}`;
 }
 
+
+/** Has the slot started, in business time? `date` comes from Postgres as a Date at local midnight, or as text. */
+export function groomingSlotStarted(date: unknown, timeStart: unknown): boolean {
+  const d = date instanceof Date
+    ? `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+    : String(date || '').slice(0, 10);
+  const today = businessDate();
+  if (d < today) return true;
+  if (d > today) return false;
+  const [h, m] = String(timeStart || '').split(':').map(Number);
+  return (h * 60 + (m || 0)) <= businessMinutesNow();
+}
 class GroomingOrderService {
   /** Owner of the order, or staff of its provider. */
   private async resolveOrderAccess(userId: string, orderId: string): Promise<{ order: any; isOwner: boolean; providerRole: string | null }> {
@@ -78,14 +91,26 @@ class GroomingOrderService {
     // customer could book 03:00 on a day the salon is shut, and two customers could hold the
     // same station at the same minute. The UI reads getAvailability(), but the UI can be stale
     // or bypassed, so this server-side check is the one that actually decides.
-    const durationMinutes = await GroomingScheduleService.assertSlotBookable(
+    // L13: the check and the insert run under one lock per groomer and day, so two families cannot both pass the
+    // check for the last free place - the second waits, then sees the first one's booking. (The check is
+    // repeated inside the lock just before the insert, below.)
+    let durationMinutes = await GroomingScheduleService.assertSlotBookable(
       data.providerId, data.scheduledDate, data.timeSlotStart,
       { serviceId: data.serviceId, locationId: data.locationId || null });
 
     // ── Pricing (all ex-tax service value, then tax passthrough) ──
     const serviceValue = Number(svc.base_price) || 0;
-    const addons: Array<{ name: string; price: number }> = Array.isArray(data.addons)
-      ? data.addons.map((x: any) => ({ name: String(x.name || 'Add-on'), price: Number(x.price) || 0 })) : [];
+    // Extras are priced from the provider's own list for this service, never from what the customer sends.
+    const addons: Array<{ name: string; price: number }> = [];
+    if (Array.isArray(data.addons) && data.addons.length) {
+      const offered = await database.query(`SELECT name, price FROM grooming_service_addons WHERE service_id = $1 AND is_active = true`, [data.serviceId]);
+      const byName = new Map<string, number>(offered.rows.map((r: any) => [String(r.name).trim().toLowerCase(), Number(r.price) || 0]));
+      for (const x of data.addons) {
+        const key = String(x?.name || '').trim().toLowerCase();
+        if (!byName.has(key)) throw new ValidationError(`"${String(x?.name || '')}" is not an extra this groomer offers with this service any more. Remove it and book again.`, undefined, 'GR_SERVICE_UNAVAILABLE');
+        addons.push({ name: String(x.name).trim(), price: byName.get(key)! });
+      }
+    }
     const addonsTotal = addons.reduce((s, x) => s + x.price, 0);
     const gross = serviceValue + addonsTotal;
     const taxPct = Number(svc.tax_percent) || 0;
@@ -102,7 +127,12 @@ class GroomingOrderService {
     // Slot-hold window - an unpaid order past this is released by the grooming expiry job.
     const holdMinutes = await GroomingModuleConfig.getHoldMinutes();
 
-    const result = await database.query(
+    const result = await database.transaction(async (client: any) => {
+      await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`grooming-slot:${data.providerId}:${data.scheduledDate}`]);
+      durationMinutes = await GroomingScheduleService.assertSlotBookable(
+        data.providerId, data.scheduledDate, data.timeSlotStart,
+        { serviceId: data.serviceId, locationId: data.locationId || null });
+      return client.query(
       `INSERT INTO grooming_orders
          (order_number, pet_owner_id, animal_id, provider_id, location_id, primary_service_id, service_mode,
           scheduled_date, time_slot_start, time_slot_end, duration_minutes,
@@ -118,6 +148,7 @@ class GroomingOrderService {
        serviceValue, addonsTotal,
        taxTotal, grandTotal, depositDue, currency, commissionPct, commissionAmount,
        data.handlingNotes || null, data.ownerNotes || null, String(holdMinutes)]);
+    });
     const orderId = result.rows[0].id;
 
     // Line items
@@ -407,9 +438,18 @@ class GroomingOrderService {
       throw new ValidationError(
         `This order still has ${Number(order.balanceDue).toFixed(2)} outstanding. Collect the balance before completing it.`, undefined, 'GR_BALANCE_DUE', { amount: Number(order.balanceDue).toFixed(2) });
     }
-    await database.query(
-      `UPDATE grooming_orders SET status = $2, updated_at = NOW()${stampCompleted ? ', completed_at = NOW()' : ''} WHERE id = $1`,
-      [orderId, toStatus]);
+    // A family cannot be marked as not coming before their appointment has started (launch audit L11): that
+    // would keep their money for a visit that had not happened yet. Business time (India), not the server clock.
+    if (toStatus === 'no_show' && !groomingSlotStarted(order.scheduledDate, order.timeSlotStart)) {
+      throw new ValidationError('The appointment has not started yet, so the family cannot be marked as not coming. Try again after the start time.', undefined, 'GR_NO_SHOW_EARLY');
+    }
+    // The status guard stops two people moving the same order at once (e.g. a no-show and a check-in).
+    const moved = await database.query(
+      `UPDATE grooming_orders SET status = $2, updated_at = NOW()${stampCompleted ? ', completed_at = NOW()' : ''} WHERE id = $1 AND status = $3`,
+      [orderId, toStatus, order.status]);
+    if (moved.rowCount === 0) {
+      throw new ConflictError('This order was changed a moment ago. Refresh to see where it stands.', undefined, 'GR_ORDER_CHANGED');
+    }
     await this.addHistory(orderId, order.status, toStatus, userId, note);
 
     // A no-show closes the money side too: no refund to the customer, but the provider is

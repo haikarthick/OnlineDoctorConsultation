@@ -158,10 +158,10 @@ router.get('/health', async (_req, res) => {
     );
     const usersExists = tableCheck.rows[0]?.users_exists;
     if (usersExists) {
-      const countCheck = await database.query('SELECT COUNT(*)::int AS cnt FROM users');
+      // the table is readable; how many accounts there are is not anyone's business (home-page-ledger HP-029)
+      await database.query('SELECT 1 FROM users LIMIT 1');
       checks.schema = schema;
       checks.usersTable = 'ok';
-      checks.userCount = countCheck.rows[0]?.cnt ?? 0;
     } else {
       checks.schema = schema;
       checks.usersTable = 'missing';

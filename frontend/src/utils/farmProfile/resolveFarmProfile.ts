@@ -32,6 +32,8 @@ export interface FarmRange { min?: number; max?: number }
 export interface FarmSpecies {
   code: string;
   farmSegment: FarmSegment;
+  /** Milk, eggs or meat from this species is used as food, so withdrawal rules apply. */
+  isFoodProducing?: boolean;
   hasEarTag: boolean;
   defaultManagementMode: ManagementMode;
   producesMilk: boolean;

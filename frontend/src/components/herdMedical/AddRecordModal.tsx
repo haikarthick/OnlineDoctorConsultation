@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { useFormErrors, FormErrorSummary, RequiredLegend, required, type FormSchema } from '../../forms'
@@ -84,10 +85,19 @@ const AddRecordModal: React.FC<AddRecordModalProps> = ({ recordForm, setRecordFo
             <div className="si-6acd75e8"><label className="hm-field-label">{t('herdMedical.modal.medications')}</label><input type="text" className="search-input si-7d984748" value={recordForm.medications} onChange={e => setRecordForm(f => ({ ...f, medications: e.target.value }))} placeholder={t('herdMedical.modal.medicationsPlaceholder')} /></div>
             <div className="si-6acd75e8"><label className="hm-field-label">{t('herdMedical.modal.followUpDate')}</label><input type="date" className="search-input si-7d984748" value={recordForm.followUpDate} onChange={e => setRecordForm(f => ({ ...f, followUpDate: e.target.value }))} /></div>
           </div>
+          {/* HP-052: one place counts a medicine's withdrawal (a prescription line or the farm's own treatment entry); this field is a note */}
+          {recordForm.medications.trim() !== '' && (
+            <p className="wd-hint" role="note" data-testid="herd-med-notes-only">
+              {t('herdMedical.modal.medsNotesOnly')}{' '}
+              {isVet
+                ? <a href={`/doctor/prescriptions/new?${recordForm.subjectType === 'group' && recordForm.groupId ? `groupId=${encodeURIComponent(recordForm.groupId)}` : `animalId=${encodeURIComponent(recordForm.animalId || '')}`}`}>{t('herdMedical.modal.medsWritePrescription')}</a>
+                : <a href="/farm-records">{t('herdMedical.modal.medsRecordFarm')}</a>}
+            </p>
+          )}
           <FormErrorSummary form={form} />
           <div className="si-66181d73">
             <button type="button" className="btn btn-secondary" onClick={onClose}>{t('common.cancel')}</button>
-            <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? t('herdMedical.modal.saving') : t('herdMedical.modal.createRecord')}</button>
+            <button type="submit" className="btn btn-primary" disabled={saving} {...viewOnlyLock()}>{saving ? t('herdMedical.modal.saving') : t('herdMedical.modal.createRecord')}</button>
           </div>
         </form>
       </div>

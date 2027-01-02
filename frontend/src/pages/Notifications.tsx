@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { viewOnlyLock } from '../hooks/useViewOnly'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { apiService } from '../services/api'
@@ -90,7 +91,7 @@ export default function Notifications() {
           <button type="button" className="btn-secondary" aria-pressed={onlyUnread} onClick={() => setOnlyUnread(v => !v)}>
             {onlyUnread ? t('notifications.showAll') : t('notifications.showUnread')}
           </button>
-          <button type="button" className="btn-primary" disabled={unread === 0} onClick={markAll}>{t('notifications.markAllRead')}</button>
+          <button type="button" className="btn-primary" disabled={unread === 0} onClick={markAll} {...viewOnlyLock()}>{t('notifications.markAllRead')}</button>
         </div>
       </div>
 

@@ -107,6 +107,11 @@
       "low": "Low",
       "high": "High",
       "emergency": "Emergency"
+    },
+    "ui": {
+      "conf": "Confidence: {{n}}%",
+      "newChat": "+ New chat",
+      "msgs": "{{n}} messages · {{type}}"
     }
   },
   "diseasePrediction": {
@@ -169,50 +174,24 @@
     "createOutbreakZone": "Create Outbreak Zone",
     "outbreakZoneMap": "Outbreak Zone Map",
     "started": "Started",
-    "noOutbreaks": "No outbreak zones reported"
-  },
-  "digitalTwin": {
-    "pageTitle": "🔮 Digital Twin & Simulator",
-    "subtitle": "Virtual farm models with scenario simulation and predictive analysis",
-    "selectEnterprise": "Select Enterprise",
-    "tabs": {
-      "dashboard": "📊 Dashboard",
-      "twins": "🏗️ Digital Twins",
-      "simulate": "🧪 Simulate"
-    },
-    "stats": {
-      "digitalTwins": "Digital Twins",
-      "simulationsRun": "Simulations Run",
-      "scenarioTypes": "Scenario Types Used",
-      "recentSimulations": "Recent Simulations"
-    },
-    "emptyDashboard": "Select an enterprise to view dashboard",
-    "createTwin": "+ Create Twin",
-    "createTwinModal": "Create Digital Twin",
-    "twinName": "Name",
-    "twinType": "Type",
-    "twinDescription": "Description",
-    "emptyTwins": "No digital twins yet",
-    "newSimulation": "+ New Simulation",
-    "runSimulation": "Run Simulation",
-    "simName": "Simulation name",
-    "selectTwin": "Select twin...",
-    "scenarioType": "Scenario Type",
-    "runBtn": "▸ Run Simulation",
-    "results": "Results:",
-    "emptySimulations": "No simulations yet. Create a digital twin first, then run simulations.",
-    "twinCreated": "Digital twin created!",
-    "simulationCompleted": "Simulation completed!",
-    "selectForDashboard": "Select an enterprise to view the dashboard",
-    "recentSimulations": "Recent Simulations",
-    "twin": "Twin",
-    "scenario": "Scenario",
-    "duration": "Duration",
-    "createDigitalTwin": "Create Digital Twin",
-    "create": "Create",
-    "noTwins": "No digital twins created yet",
-    "parameters": "Parameters",
-    "noSimulations": "No simulations run yet"
+    "noOutbreaks": "No outbreak zones reported",
+    "ui": {
+      "riskPh": "e.g. overcrowding, poor ventilation",
+      "actionsPh": "e.g. isolate sick animals, improve ventilation",
+      "clickOutbreak": "💡 Tap the map below to set the centre of the outbreak",
+      "low": "Low",
+      "medium": "Medium",
+      "high": "High",
+      "critical": "Critical",
+      "mapOrType": "Tap the map or type",
+      "outbreakLegend": "{{count}} outbreak zones · circle size shows the spread, colour shows how serious",
+      "affected": "Affected:",
+      "atRisk": "· At risk:",
+      "radius": "Radius:",
+      "status": "Status:",
+      "newOutbreakZone": "New outbreak zone",
+      "newOutbreakCenter": "New outbreak centre"
+    }
   },
   "iotSensors": {
     "pageTitle": "📡 IoT Sensor Integration Dashboard",
@@ -256,7 +235,11 @@
     "noSensors": "No sensors registered yet",
     "recordedAt": "Recorded At",
     "noReadings": "No readings recorded yet",
-    "selectEnterprise": "Select Enterprise"
+    "selectEnterprise": "Select Enterprise",
+    "ui": {
+      "last": "Last reading:",
+      "yes": "Yes"
+    }
   },
   "healthAnalytics": {
     "pageTitle": "🏥 Health Analytics",
@@ -440,7 +423,33 @@
     "points": "Points",
     "distanceKm": "Distance (km)",
     "lat": "Lat",
-    "lng": "Lng"
+    "lng": "Lng",
+    "ui": {
+      "mapLegend": "Zones are shown as circles, recent events as markers",
+      "radiusM": "{{n}} m radius",
+      "restrictedZone": "🚫 Restricted zone",
+      "events": "Events:",
+      "zone": "Zone:",
+      "clickZone": "💡 Tap the map below to set the centre of the zone",
+      "zoneNamePh": "e.g. North pasture",
+      "mapOrType": "Tap the map or type",
+      "zonesCount": "{{count}} zones · tap the map to set a new zone centre",
+      "restricted": "🚫 Restricted",
+      "entry": "· 🔔 Entry",
+      "exit": "· 🔕 Exit",
+      "newZoneCenter": "New zone centre",
+      "entryAlerts": "🔔 Entry alerts",
+      "exitAlerts": "🔕 Exit alerts",
+      "clickEvent": "💡 Tap the map below to set where the event happened",
+      "searchAnimal": "Search an animal by name...",
+      "tapEvent": "· tap the map to set the event location",
+      "newEventLocation": "New event location",
+      "heatLegend": "{{count}} data points · warmer colours mean more activity",
+      "start": "Start",
+      "latestPosition": "Latest position",
+      "trailTable": "📋 Trail points ({{count}})",
+      "radiusUnit": " m radius"
+    }
   },
   "reportBuilder": {
     "pageTitle": "📊 Report Builder & Export Center",
@@ -493,7 +502,17 @@
     "noReports": "No reports generated yet",
     "selectReport": "Select a report to view",
     "reportType": "Report Type",
-    "noTemplates": "No templates created yet"
+    "noTemplates": "No templates created yet",
+    "ui": {
+      "noData": "This report has no rows for the period you chose. Try a longer period.",
+      "failed": "This report could not be built. Please try again; if it keeps failing, choose another template.",
+      "rows": "Rows:",
+      "period": "Period:",
+      "date": "Date:",
+      "namePh": "Left empty, a name is given automatically",
+      "generated": "Generated:",
+      "system": "Built-in"
+    }
   },
   "sustainability": {
     "pageTitle": "🌱 Sustainability & Carbon",
@@ -606,6 +625,13 @@
       "addRecords": "Open Daily records",
       "how": "Worked out from the last 28 days of feed and milk you recorded, using the IPCC 2019 method: the share of feed energy that becomes methane depends on the animal (for example goats 5.5%, sheep 6.7%, cows 6.0 to 6.5% by how much milk they give). It is an estimate, not a measurement.",
       "sharedLeftOut": "{{kg}} kg of feed was recorded for the whole farm, which also has other kinds of animals, so it is not counted. Record feed for each animal or group to count it."
+    },
+    "ui": {
+      "target": "Target: {{date}} · {{type}}",
+      "metricPh": "e.g. Monthly CO₂ from livestock",
+      "goalPh": "e.g. Cut carbon emissions by 30% in two years",
+      "targetType": "Target: {{date}} · Type: {{type}}",
+      "perHead": "{{n}} kg CO₂e per animal per year"
     }
   },
   "wellnessPortal": {
@@ -676,6 +702,11 @@
       "overweight": "Overweight",
       "obese": "Obese",
       "unknown": "Not weighed yet"
+    },
+    "ph": {
+      "reco": "e.g. More exercise, book a teeth cleaning",
+      "risk": "e.g. Vaccinations overdue, plaque on teeth",
+      "reminder": "e.g. Yearly vaccination due"
     }
   }
 }

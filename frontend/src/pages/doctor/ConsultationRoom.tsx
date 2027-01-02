@@ -10,6 +10,7 @@ import EndedSessionView from '../../components/consultationRoom/EndedSessionView
 import ChatPanel from '../../components/consultationRoom/ChatPanel'
 import MedicalHistoryPanel from '../../components/consultationRoom/MedicalHistoryPanel'
 import NotesPanel from '../../components/consultationRoom/NotesPanel'
+import { type ClinicalForm, emptyClinical, clinicalFromConsultation, clinicalPayload, hasClinical } from '../../components/consultationRoom/consultationRoomShared'
 import PrescribePanel from '../../components/consultationRoom/PrescribePanel'
 import { groupFromConsultation, type ConsultationGroup } from '../../components/shared/GroupSummary'
 import ReferralModal, { ReferralFormState } from '../../components/consultationRoom/ReferralModal'
@@ -38,6 +39,7 @@ const ConsultationRoom: React.FC<ConsultationRoomProps> = ({ consultationId, onN
   // Consultation notes
   const [notes, setNotes] = useState('')
   const [diagnosis, setDiagnosis] = useState('')
+  const [clinical, setClinical] = useState<ClinicalForm>(emptyClinical)
   const [savingNotes, setSavingNotes] = useState(false)
   const [notesSaved, setNotesSaved] = useState(false)
   const [consultationStatus, setConsultationStatus] = useState<string>('scheduled')
@@ -60,6 +62,8 @@ const ConsultationRoom: React.FC<ConsultationRoomProps> = ({ consultationId, onN
   const [medicalRecords, setMedicalRecords] = useState<any[]>([])
   const [vaccinations, setVaccinations] = useState<any[]>([])
   const [allergies, setAllergies] = useState<any[]>([])
+  // history sections that could not be read: never shown as "none" (a failed allergy read is not "no known allergies")
+  const [historyFailed, setHistoryFailed] = useState<string[]>([])
   const [labResults, setLabResults] = useState<any[]>([])
   const [historyLoading, setHistoryLoading] = useState(false)
   const [historyLoaded, setHistoryLoaded] = useState(false)
@@ -302,6 +306,7 @@ const ConsultationRoom: React.FC<ConsultationRoomProps> = ({ consultationId, onN
             setConsultationStatus('completed')
             if (consult.diagnosis) setDiagnosis(consult.diagnosis)
             if (consult.notes) setNotes(consult.notes)
+            setClinical(clinicalFromConsultation(consult))
             // Create a synthetic ended session to trigger the ended view
             setSession({ id: '', consultationId: conId, status: 'ended', roomId: '', hostUserId: '', participantUserId: '', duration: consult.duration || 0 } as VideoSession)
             setLoading(false)
@@ -339,6 +344,7 @@ const ConsultationRoom: React.FC<ConsultationRoomProps> = ({ consultationId, onN
       if (res.data) {
         if (res.data.diagnosis) setDiagnosis(res.data.diagnosis)
         if (res.data.notes) setNotes(res.data.notes)
+        setClinical(clinicalFromConsultation(res.data))
         if (res.data.status) setConsultationStatus(res.data.status)
         // Load medical history if there's an animal associated
         const animalId = res.data.animalId || res.data.animal_id
@@ -367,13 +373,16 @@ const ConsultationRoom: React.FC<ConsultationRoomProps> = ({ consultationId, onN
     if (historyLoaded || historyLoading) return
     try {
       setHistoryLoading(true)
+      const failed: string[] = []
+      const orEmpty = (section: string) => () => { failed.push(section); return { data: { items: [] } } }
       const [animalRes, recordsRes, vaccsRes, allergiesRes, labRes] = await Promise.all([
         apiService.getAnimal(animalId).catch(() => null),
-        apiService.listMedicalRecords({ animalId, limit: 20 }).catch(() => ({ data: { items: [] } })),
-        apiService.listVaccinations(animalId, { limit: 20 }).catch(() => ({ data: { items: [] } })),
-        apiService.listAllergies(animalId).catch(() => ({ data: { items: [] } })),
-        apiService.listLabResults(animalId, { limit: 20 }).catch(() => ({ data: { items: [] } }))
+        apiService.listMedicalRecords({ animalId, limit: 20 }).catch(orEmpty('records')),
+        apiService.listVaccinations(animalId, { limit: 20 }).catch(orEmpty('vaccinations')),
+        apiService.listAllergies(animalId).catch(orEmpty('allergies')),
+        apiService.listLabResults(animalId, { limit: 20 }).catch(orEmpty('labResults'))
       ])
+      setHistoryFailed(failed)
       if (animalRes?.data) setAnimalInfo(animalRes.data)
       setMedicalRecords(recordsRes?.data?.items || recordsRes?.data?.records || (Array.isArray(recordsRes?.data) ? recordsRes.data : []))
       // An entry marked "entered by mistake" is history: the vet must never act on it (a false allergy, a dose that was never given).
@@ -614,12 +623,13 @@ setNewMessage(text)
   }
 
   const handleSaveNotes = async () => {
-    if (!diagnosis.trim() && !notes.trim()) return
+    if (!diagnosis.trim() && !notes.trim() && !hasClinical(clinical)) return
     try {
       setSavingNotes(true)
       await apiService.updateConsultation(conId, {
         diagnosis: diagnosis || undefined,
-        notes: notes || undefined
+        notes: notes || undefined,
+        clinicalNotes: clinicalPayload(clinical)
       })
       setNotesSaved(true)
       setTimeout(() => setNotesSaved(false), 3000)
@@ -634,11 +644,12 @@ setError(t('consultationRoom.failedToSaveNotes') + ': ' + (userMessage(err)))
     if (!window.confirm(t('consultationRoom.confirmComplete'))) return
     try {
       // Save notes first
-      if (diagnosis.trim() || notes.trim()) {
+      if (diagnosis.trim() || notes.trim() || hasClinical(clinical)) {
         await apiService.updateConsultation(conId, {
           status: 'completed',
           diagnosis: diagnosis || undefined,
-          notes: notes || undefined
+          notes: notes || undefined,
+          clinicalNotes: clinicalPayload(clinical)
         })
       } else {
         await apiService.updateConsultation(conId, { status: 'completed' })
@@ -709,7 +720,7 @@ setError(t('consultationRoom.failedToSaveNotes') + ': ' + (userMessage(err)))
             className="module-btn si-89f878b4"
             onClick={() => setShowReferralModal(true)}
           >
-            🔄 Refer to Network Hospital
+            {t('consultationRoom.ui.refer')}
           </button>
           {session?.status === 'active' && (
             <button className="btn btn-danger si-afc65bbc" onClick={handleEndCall}>
@@ -784,6 +795,7 @@ setError(t('consultationRoom.failedToSaveNotes') + ': ' + (userMessage(err)))
               vaccinations={vaccinations}
               medicalRecords={medicalRecords}
               labResults={labResults}
+              failed={historyFailed}
             />
           )}
 
@@ -793,6 +805,8 @@ setError(t('consultationRoom.failedToSaveNotes') + ': ' + (userMessage(err)))
               onChangeDiagnosis={setDiagnosis}
               notes={notes}
               onChangeNotes={setNotes}
+              clinical={clinical}
+              onChangeClinical={setClinical}
               savingNotes={savingNotes}
               notesSaved={notesSaved}
               onSave={handleSaveNotes}

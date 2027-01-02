@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { BottomSheet } from '../mobile/BottomSheet'
@@ -86,7 +87,7 @@ export const InviteMemberModal: React.FC<{
           {error && <div className="alert alert-error" role="alert">{error}</div>}
           <div className="team-invite-actions">
             <button type="button" className="btn btn-secondary" onClick={onClose}>{t('farmTeam.cancel')}</button>
-            <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? t('farmTeam.sending') : t('farmTeam.send')}</button>
+            <button type="submit" className="btn btn-primary" disabled={busy} {...viewOnlyLock()}>{busy ? t('farmTeam.sending') : t('farmTeam.send')}</button>
           </div>
         </form>
       )}

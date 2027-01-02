@@ -6,6 +6,7 @@ import { useFarmProfile } from '../../hooks/useFarmProfile'
 import { breedingStatusLabelKey } from '../../constants/breedingStatus'
 import { asNumber, daysUntil, doseWarnings, lactationState } from '../../utils/farmProfile/animalFacts'
 import { calculateAge, classOrGenderLabel } from '../animals/animalsShared'
+import { ProtectedWildlifeNote } from './ProtectedWildlifeNote'
 
 /**
  * What a vet - or anyone else looking at an animal - needs to know at a glance: who it is, how old,
@@ -110,6 +111,7 @@ export const SubjectSummary: React.FC<SubjectSummaryProps> = ({ animal, emphasis
         <strong className="subject-summary-name">{animal.name || '-'}</strong>
         {animal.uniqueId && <span className="subject-summary-id">{animal.uniqueId}</span>}
       </div>
+      <ProtectedWildlifeNote species={animal.species} breed={animal.breed} />
       {identity && <div className="subject-summary-line">{identity}</div>}
       {facts.length > 0 && (
         <ul className="subject-summary-facts">

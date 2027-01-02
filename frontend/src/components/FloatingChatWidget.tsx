@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react'
+import { viewOnlyLock } from '../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import ReactMarkdown from 'react-markdown'
 import apiService from '../services/api'
@@ -182,7 +183,7 @@ const FloatingChatWidget: React.FC = () => {
   // Floating bubble
   if (!open) {
     return (
-      <button className="chat-widget-bubble" onClick={handleOpen} title={t('chat.aiBuddyHelper')}>
+      <button className="chat-widget-bubble" onClick={handleOpen} title={t('chat.aiBuddyHelper')} aria-label={t('chat.aiBuddyHelper')}>
         <span className="chat-widget-bubble-icon">🐕</span>
         <span className="chat-widget-badge" />
       </button>
@@ -209,7 +210,7 @@ const FloatingChatWidget: React.FC = () => {
       {error && (
         <div className="chat-widget-error">
           {error}
-          <button onClick={() => { setError(''); ensureSession() }} title="Retry">🔄</button>
+          <button onClick={() => { setError(''); ensureSession() }} title={t('chat.ui.retry')}>🔄</button>
           <button onClick={() => setError('')}>✕</button>
         </div>
       )}
@@ -233,7 +234,7 @@ const FloatingChatWidget: React.FC = () => {
             </p>
             <div className="chat-widget-prompts">
               {suggestedPrompts.map(p => (
-                <button key={p} className="chat-widget-prompt-btn" onClick={() => handleSend(p)}>
+                <button key={p} className="chat-widget-prompt-btn" onClick={() => handleSend(p)} {...viewOnlyLock()}>
                   {p}
                 </button>
               ))}
@@ -295,8 +296,8 @@ const FloatingChatWidget: React.FC = () => {
           className="chat-widget-send"
           onClick={() => handleSend()}
           disabled={!input.trim() || sending || initializing}
-          title="Send"
-        >
+          title={t('chat.ui.send')}
+         {...viewOnlyLock()}>
           ➤
         </button>
       </div>

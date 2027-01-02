@@ -53,7 +53,19 @@ async function revealMap(page: import('@playwright/test').Page, path: string) {
   }
   switch (path) {
     case '/enterprises': await press(/map view/i); break
-    case '/locations': await pickFarm(); await press(/^\W*map$/i); break
+    case '/locations': {
+      await pickFarm(); await press(/^\W*map$/i)
+      // A farm with no locations rightly shows "No Locations Yet" instead of a map. An admin lands on whichever farm sorts
+      // first (often one an earlier journey made, with no locations), so move to the first farm that has some.
+      const select = page.locator('.layout-content select').first()
+      const values = await select.locator('option').evaluateAll(o => (o as HTMLOptionElement[]).map(x => x.value).filter(Boolean))
+      for (const v of values) {
+        if (await page.locator('.leaflet-container').first().waitFor({ state: 'visible', timeout: 2_000 }).then(() => true, () => false)) break
+        await select.selectOption(v)
+        await page.waitForLoadState('networkidle')
+      }
+      break
+    }
     case '/geospatial': await pickFarm(); await press(/heatmap/i); break
     case '/disease-prediction': await pickFarm(); await press(/outbreak/i); break
     case '/supply-chain': await pickFarm(); await press(/traceability events/i); await press(/log event/i); break

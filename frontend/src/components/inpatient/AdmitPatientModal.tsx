@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import type { TFunction } from 'i18next'
 import AnimalSearchPicker from '../AnimalSearchPicker'
 import { ADMISSION_TYPES } from './inpatientShared'
@@ -33,7 +34,7 @@ export const AdmitPatientModal: React.FC<{
         {/* Header */}
         <div className="si-fe2d5bfb">
           <h3 className="si-949cd24d">🛏️ {t('inpatientManagement.admitPatient')}</h3>
-          <button onClick={onClose} className="si-b1489b52">✕</button>
+          <button onClick={onClose} className="si-b1489b52" aria-label={t('common.close')}>✕</button>
         </div>
 
         {/* API Error Banner */}
@@ -51,7 +52,7 @@ export const AdmitPatientModal: React.FC<{
             {!admitAnimal && (
               <div className="si-ca69dd8f">
                 <span>⚠️</span>
-                <span><strong>Required:</strong> Type an animal name or owner name and select a patient from the dropdown to enable submission.</span>
+                <span>{t('inpatientManagement.admitUi.need')}</span>
               </div>
             )}
           </div>
@@ -110,7 +111,7 @@ export const AdmitPatientModal: React.FC<{
 
           {/* Required fields legend */}
           <div className="si-db3602ae">
-            <span className="si-f84f41a5">*</span> Required field
+            <span className="si-f84f41a5">*</span> {t('inpatientManagement.admitUi.required')}
           </div>
 
           {/* Action Buttons */}
@@ -123,7 +124,7 @@ export const AdmitPatientModal: React.FC<{
               disabled={!admitAnimal || admitSubmitting}
               title={!admitAnimal ? 'Select a patient from the search above to enable this button' : ''}
               className="btn-admit-submit"
-            >
+             {...viewOnlyLock()}>
               {admitSubmitting ? '⏳ Admitting...' : `🛏️ ${t('inpatientManagement.admitPatient')}`}
             </button>
           </div>

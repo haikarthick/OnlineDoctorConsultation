@@ -5,8 +5,11 @@ export interface User {
   lastName: string
   role: string
   isActive: boolean
-  accountStatus: 'active' | 'pending_approval' | 'frozen' | 'suspended'
+  accountStatus: 'active' | 'pending_approval' | 'frozen' | 'suspended' | 'archived'
   freezeReason?: string
+  archivedAt?: string
+  archivedByName?: string | null
+  archiveReason?: string
   createdAt: string
 }
 
@@ -18,6 +21,7 @@ export interface PendingUser {
   role: string
   createdAt: string
   licenseNumber?: string
+  licenseCouncil?: string | null
   yearsOfExperience?: number
   specializations?: string[]
   qualifications?: string[]
@@ -26,6 +30,8 @@ export interface PendingUser {
 }
 
 export interface VetProfileData {
+  registerCouncil?: string
+  checkedOn?: string
   consultationFee: string
   bio: string
   specializations: string
@@ -35,9 +41,6 @@ export interface VetProfileData {
   clinicAddress: string
   licenseNumber: string
   yearsOfExperience: string
-  availableDays: string
-  availableHoursStart: string
-  availableHoursEnd: string
   isAvailable: boolean
   acceptsEmergency: boolean
   profileImage: string
@@ -46,7 +49,7 @@ export interface VetProfileData {
 export const EMPTY_VET_FORM: VetProfileData = {
   consultationFee: '', bio: '', specializations: '', qualifications: '', languages: '',
   clinicName: '', clinicAddress: '', licenseNumber: '', yearsOfExperience: '',
-  availableDays: '', availableHoursStart: '', availableHoursEnd: '',
+  
   isAvailable: true, acceptsEmergency: false, profileImage: '',
 }
 

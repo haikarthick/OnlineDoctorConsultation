@@ -55,6 +55,24 @@ export function requireAnimal(source: 'params:animalId' | 'params:id' | 'query:a
   };
 }
 
+/**
+ * An animal that has died is read-only (VPR-057): nothing new is planned for it or given to it. What a death still needs stays open: a diagnosis,
+ * laboratory report, picture or other note from the post-mortem ('post-mortem'), a certificate, an addendum, and "entered by mistake". Goes AFTER the
+ * access gate, so it never tells a stranger anything.
+ */
+const AFTER_DEATH = ['diagnosis', 'lab_report', 'imaging', 'other'];
+export function refuseIfDeceased(keep?: 'post-mortem') {
+  return async (req: AuthRequest, res: Response, next: NextFunction) => {
+    const animalId = req.params.animalId || req.body?.animalId;
+    if (typeof animalId !== 'string' || !/^[0-9a-f-]{36}$/i.test(animalId)) return next();
+    if (keep === 'post-mortem' && AFTER_DEATH.includes(req.body?.recordType)) return next();
+    const r = await database.query(`SELECT 1 FROM animals WHERE id = $1 AND status = 'deceased'`, [animalId]);
+    if (!r?.rows?.length) return next();
+    const message = 'This animal is recorded as deceased, so nothing new was added. Its records are kept and can still be read. If this is wrong, the owner can correct the status on the animal\'s page.';
+    return res.status(409).json({ success: false, message, error: { message, code: 'AN_DECEASED' } });
+  };
+}
+
 export function requireRecordAccess(table: RecordTable, idParam = 'id') {
   const cols = RECORD_TABLES[table];
   return async (req: AuthRequest, res: Response, next: NextFunction) => {

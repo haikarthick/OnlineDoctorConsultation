@@ -7,6 +7,7 @@ import { useAutoRefresh } from '../../hooks/useAutoRefresh'
 
 import { userMessage } from '../../utils/userMessage'
 import { appLocale } from '../../utils/appLocale'
+import { usePharmacistLock, PHARMACIST_ONLY_ID } from './usePharmacistLock'
 interface Prescription {
   id: string
   pet_name: string
@@ -63,6 +64,7 @@ export default function DispensingWorkflow({ pharmacyId, mode, onRefresh }: Prop
   const statusText = (s: string) => s === 'rejected' ? t('prescriptions.pharmacy.decisionRejected')
     : s === 'needs_clarification' ? t('prescriptions.pharmacy.decisionClarify')
       : s === 'approved_for_dispensing' ? t('prescriptions.pharmacy.decisionApproved') : t('pharmacy.pendingReview')
+  const { lock, isPharmacist, reason } = usePharmacistLock()
   const show = (back: boolean) => { if (back !== sentBack) { setLoading(true); setItems([]); setSentBack(back) } }
 
   return (
@@ -71,6 +73,7 @@ export default function DispensingWorkflow({ pharmacyId, mode, onRefresh }: Prop
         <div className="pharmacy-card-header">
           <h3>{mode === 'review' ? '📋' : '✅'} {title}</h3>
         </div>
+        {!isPharmacist && <p id={PHARMACIST_ONLY_ID} className="alert alert-info">{reason}</p>}
         {mode === 'review' && (
           <div className="module-tabs" role="group" aria-label={title}>
             <button type="button" className={`module-tab${sentBack ? '' : ' active'}`} aria-pressed={!sentBack} onClick={() => show(false)}>{t('pharmacy.review.viewWaiting')}</button>
@@ -106,7 +109,7 @@ export default function DispensingWorkflow({ pharmacyId, mode, onRefresh }: Prop
                     <td>{rx.created_at ? new Date(rx.created_at).toLocaleDateString(appLocale()) : '-'}</td>
                     <td><span className={`pharm-badge ${rx.review_status === 'pending_review' ? 'pending' : 'approved'}`}>{statusText(rx.review_status)}</span></td>
                     <td>
-                      <button className="module-btn small primary" onClick={() => setTarget(rx)}>
+                      <button type="button" className="module-btn small primary" onClick={() => setTarget(rx)} {...lock}>
                         {actionLabel}
                       </button>
                     </td>

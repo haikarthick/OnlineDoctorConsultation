@@ -26,6 +26,8 @@ export default function InpatientManagement() {
   const [patients, setPatients] = useState<any[]>([])
   const [dashboard, setDashboard] = useState<any>(null)
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
+  const [historyError, setHistoryError] = useState('')
   const [showAdmit, setShowAdmit] = useState(false)
   const [showVitals, setShowVitals] = useState<any>(null)
   const [vitalsError, setVitalsError] = useState('')
@@ -60,7 +62,7 @@ export default function InpatientManagement() {
         const list = await vetHospitalApi.listMyHospitals()
         setHospitals(list || [])
         if (list.length > 0) setHospitalId(list[0].id)
-      } catch { /* empty */ }
+      } catch (err) { setLoadError(userMessage(err, 'common.failedToLoad')) }
     })()
   }, [])
 
@@ -74,7 +76,8 @@ export default function InpatientManagement() {
       ])
       setPatients(p.data || [])
       setDashboard(d.data || null)
-    } catch { /* empty */ }
+      setLoadError('')
+    } catch (err) { setLoadError(userMessage(err)) }
     setLoading(false)
   }, [hospitalId, statusFilter])
 
@@ -110,9 +113,10 @@ export default function InpatientManagement() {
 
   async function handleStatusChange(id: string, status: string) {
     try {
+      setLoadError('')
       await apiService.updateInpatientStatus(id, status)
       loadData()
-    } catch { /* empty */ }
+    } catch (err) { setLoadError(userMessage(err, 'common.failedToSave')) }
   }
 
   function closeVitalsModal() {
@@ -152,15 +156,17 @@ export default function InpatientManagement() {
     setViewHistory(patient)
     setLoadingHistory(true)
     setMedicalHistory(null)
+    setHistoryError('')
     try {
       const res = await apiService.getAnimalMedicalSummary(patient.animal_id)
       setMedicalHistory(res.data || null)
-    } catch { /* empty */ }
+    } catch (err) { setHistoryError(userMessage(err, 'common.failedToLoad')) }
     setLoadingHistory(false)
   }
 
   return (
     <div className="module-page si-5cec5e87">
+      {loadError && <div className="card" role="alert">{loadError}</div>}
       <div className="si-a307e2db">
         <div>
           <h1 className="si-1bc3a9fe">🛏️ {t('inpatientManagement.title')}</h1>
@@ -266,6 +272,7 @@ export default function InpatientManagement() {
           patient={viewHistory}
           medicalHistory={medicalHistory}
           loadingHistory={loadingHistory}
+          historyError={historyError}
           t={t}
           formatDateTime={formatDateTime}
           speciesLabel={speciesLabel}

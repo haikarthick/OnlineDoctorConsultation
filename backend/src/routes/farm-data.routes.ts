@@ -1,4 +1,5 @@
 import { Router, Request, Response } from 'express';
+import AntimicrobialService from '../services/AntimicrobialService';
 import { authMiddleware, roleMiddleware, validateBody } from '../middleware/auth';
 import { requireFarm, requireFarmRecord } from '../middleware/recordAccess';
 import { fodderEntrySchema, districtAdviceSchema, districtAdviceUpdateSchema, deviceReadingSchema } from '../middleware/validation';
@@ -33,6 +34,11 @@ router.get('/enterprises/:enterpriseId/feed/by-barcode', authMiddleware, require
   const code = cleanBarcode(req.query.code);
   const feed = code ? await FeedInventoryService.findByBarcode(req.params.enterpriseId, code) : null;
   res.json({ success: true, data: { code, feed } });
+}));
+
+// VPR-072: the farm's antibiotic use in the last 12 months, for anyone who can read the farm
+router.get('/enterprises/:enterpriseId/antibiotics', authMiddleware, requireFarm(), asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await AntimicrobialService.farmYear(req.params.enterpriseId) });
 }));
 
 router.get('/enterprises/:enterpriseId/fodder-calendar', authMiddleware, requireFarm(), asyncHandler(async (req: Request, res: Response) => {

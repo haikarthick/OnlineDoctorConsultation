@@ -1,8 +1,10 @@
+import BodyMeasurementService from '../services/BodyMeasurementService';
 import { Response } from 'express';
 import AnimalAccessService, { ANIMAL_NO_ACCESS_MESSAGE } from '../services/AnimalAccessService';
 import { v4 as uuidv4 } from 'uuid';
 import { AuthRequest } from '../middleware/auth';
 import ConsultationService from '../services/ConsultationService';
+import VetProfileService from '../services/VetProfileService';
 import database from '../utils/database';
 import { ValidationError, NotFoundError, ForbiddenError, CodedError } from '../utils/errors';
 import logger from '../utils/logger';
@@ -19,6 +21,15 @@ export const CONSULTATION_FINISHED_MESSAGE =
   'This consultation is finished, so it cannot be reopened or moved to another animal. For a follow-up, ask for a new appointment.';
 export const DOCTOR_CHOICE_MESSAGE =
   "Only the animal's owner or farm team can choose another doctor for it, so nothing was created. Ask the owner to book that doctor.";
+
+/** VPR-131: the booking's kind decides the consultation's kind; no booking is a video consultation, as before. */
+export function consultationTypeOf(bookingType?: string | null): string {
+  switch (bookingType) {
+    case 'video_call': return 'video';
+    case 'in_person': case 'phone': case 'chat': case 'farm_visit': case 'herd_consultation': return bookingType;
+    default: return 'video';
+  }
+}
 
 export class ConsultationController {
   /**
@@ -57,9 +68,9 @@ export class ConsultationController {
       // H15: a booking opens a consultation only for the two people on it, and an animal typed into the request must be one
       // the caller can already work with. Checked BEFORE the dedup below, which returns an existing consultation.
       const isAdmin = req.userRole === 'admin';
-      let booked: { animal_id: string | null; group_id: string | null; pet_owner_id: string; veterinarian_id: string; status: string; updated_at?: string | Date } | null = null;
+      let booked: { animal_id: string | null; group_id: string | null; pet_owner_id: string; veterinarian_id: string; status: string; updated_at?: string | Date; booking_type?: string | null } | null = null;
       if (bookingId) {
-        const b = await database.query('SELECT animal_id, group_id, pet_owner_id, veterinarian_id, status, updated_at FROM bookings WHERE id = $1', [bookingId]);
+        const b = await database.query('SELECT animal_id, group_id, pet_owner_id, veterinarian_id, status, updated_at, booking_type FROM bookings WHERE id = $1', [bookingId]);
         const row = b.rows[0];
         if (!isAdmin && (!row || (row.pet_owner_id !== req.userId && row.veterinarian_id !== req.userId))) {
           throw new ForbiddenError('We could not find that appointment among yours, so no consultation was opened. Open it from your appointments list.', 'CONSULT_APPT_NOT_FOUND');
@@ -91,6 +102,11 @@ export class ConsultationController {
       if (!booked && animalId && !isAdmin && vetId !== req.userId
         && !(await AnimalAccessService.mayBookFor({ userId: req.userId!, role: req.userRole, roles: req.userRoles }, animalId))) {
         throw new ForbiddenError(DOCTOR_CHOICE_MESSAGE, 'DOCTOR_CHOICE_OWNER_ONLY');
+      }
+      // HP-035: without an appointment, a family starts a consultation only with a vet whose registration is checked,
+      // unless that vet has already seen them (a follow-up with the vet they had keeps working).
+      if (!booked && !isAdmin && vetId !== req.userId && !(await VetProfileService.hasSeen(vetId, patientId))) {
+        await VetProfileService.assertBookable(vetId);
       }
 
       // === DEDUP LAYER 1: Booking-level dedup (check both booking link and consultations.booking_id) ===
@@ -210,7 +226,9 @@ export class ConsultationController {
       const consultation = await ConsultationService.createConsultation(
         patientId,
         vetId,
-        { animalType, symptomDescription, scheduledAt, animalId: subjectAnimalId, groupId, bookingId, createdBy: req.userId }
+        { animalType, symptomDescription, scheduledAt, animalId: subjectAnimalId, groupId, bookingId, createdBy: req.userId,
+          // VPR-131: the consultation is the kind of visit that was booked (a farm visit stays a farm visit in the history)
+          consultationType: consultationTypeOf(booked?.booking_type) }
       );
 
       // Link the booking to this consultation
@@ -279,9 +297,30 @@ export class ConsultationController {
           }
         }
       }
+      // VPR-130: the diagnosis and the clinical notes are the consultation's vet's to write (or an admin's), never the owner's.
+      if (req.userRole !== 'admin' && req.userId !== consultation.veterinarianId
+        && (changes.clinicalNotes !== undefined || changes.diagnosis !== undefined || changes.notes !== undefined || changes.prescription !== undefined)) {
+        throw new ForbiddenError('Only the vet of this consultation writes its diagnosis and notes. If something in them looks wrong, tell the vet in the chat.', 'MD_CONSULT_NOTES_VET_ONLY');
+      }
       if (changes.status === 'completed' && consultation.status !== 'completed') changes.completedAt = changes.completedAt || new Date();
 
       const updated = await ConsultationService.updateConsultation(id, changes);
+      const cn = changes.clinicalNotes;
+      const subjectAnimal = (updated as any).animalId || (consultation as any).animalId;
+      if (cn && subjectAnimal && (cn.weightKg !== undefined || cn.bodyConditionScore !== undefined)) {
+        // One reading per consultation: saving the notes again corrects it instead of adding a second one.
+        await database.query(`DELETE FROM weight_history WHERE source = 'medical_record' AND source_id = $1 AND animal_id = $2`, [id, subjectAnimal]);
+        if (cn.weightKg || cn.bodyConditionScore) {
+          await BodyMeasurementService.record({
+            animalId: subjectAnimal, weight: cn.weightKg || null, unit: 'kg', bodyConditionScore: cn.bodyConditionScore || null,
+            source: 'medical_record', sourceId: id, recordedBy: req.userId || null, notes: 'Consultation',
+          });
+        }
+      }
+      if (cn) {
+        const m = (await database.query(`SELECT weight, body_condition_score FROM weight_history WHERE source = 'medical_record' AND source_id = $1 ORDER BY recorded_at DESC LIMIT 1`, [id])).rows[0];
+        (updated as any).clinicalNotes = { ...((updated as any).clinicalNotes || {}), weightKg: m?.weight != null ? Number(m.weight) : null, bodyConditionScore: m?.body_condition_score != null ? Number(m.body_condition_score) : null };
+      }
 
       // When consultation is completed, also update the linked booking status
       if (req.body.status === 'completed') {

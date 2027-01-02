@@ -1,4 +1,5 @@
 import type { Dispatch, SetStateAction } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import type { TFunction } from 'i18next'
 import AnimalSearchPicker from '../AnimalSearchPicker'
 import { PRIORITIES } from './hospitalWorkflowShared'
@@ -46,7 +47,7 @@ export default function NewCaseModal({ showNewCase, setShowNewCase, caseAnimal, 
           </div>
           <div className="si-8d13495b">
             <button onClick={() => { setShowNewCase(false); setCaseAnimal(null) }} className="si-978a1643">{t('hospitalWorkflow.cancel')}</button>
-            <button onClick={handleCreateCase} disabled={!caseAnimal} className="hw-create-case-btn">{t('hospitalWorkflow.createCase')}</button>
+            <button onClick={handleCreateCase} disabled={!caseAnimal} className="hw-create-case-btn" {...viewOnlyLock()}>{t('hospitalWorkflow.createCase')}</button>
           </div>
         </div>
       </div>

@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, email, mobile, type FormSchema } from '../../forms'
 import { WalkInInviteForm } from './hospitalNetworksShared'
 
@@ -81,7 +82,7 @@ const WalkInInviteModal: React.FC<WalkInInviteModalProps> = ({
               <FormErrorSummary form={form} />
               <div className="hn-modal-actions">
                 <button type="button" className="module-btn" onClick={onClose}>{t('common.cancel')}</button>
-                <button type="submit" className="module-btn primary" disabled={inviteLoading}>
+                <button type="submit" className="module-btn primary" disabled={inviteLoading} {...viewOnlyLock()}>
                   {inviteLoading ? t('common.saving') : t('hospitalNetworks.patients.inviteSend')}
                 </button>
               </div>

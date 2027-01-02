@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { focusField } from '../../forms/useFormErrors'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 
 export interface FormStep {
   id: string
@@ -74,7 +75,7 @@ export const StepForm: React.FC<StepFormProps> = ({ steps, current, onStepChange
             const firstBlocked = steps.findIndex((s, i) => i <= index && !!s.blockedReason)
             if (firstBlocked >= 0) { if (firstBlocked !== index) onStepChange(firstBlocked); refuse(steps[firstBlocked]); return }
             onSubmit()
-          }} disabled={busy}>
+          }} disabled={busy} {...viewOnlyLock()}>
             {saveNowLabel}
           </button>
         )}
@@ -82,7 +83,8 @@ export const StepForm: React.FC<StepFormProps> = ({ steps, current, onStepChange
           {index > 0
             ? <button type="button" className="step-form-back" onClick={() => onStepChange(index - 1)} disabled={busy}>{t('mobileUi.step.back')}</button>
             : onCancel && <button type="button" className="step-form-back" onClick={onCancel} disabled={busy}>{t('common.cancel')}</button>}
-          <button type="submit" className="step-form-next" disabled={busy} aria-describedby={blocked ? `${step.id}-blocked` : undefined}>
+          {/* Next still pages through the steps in a view session; only the last step's save is locked (VPR-226 case 34) */}
+          <button type="submit" className="step-form-next" disabled={busy} aria-describedby={blocked ? `${step.id}-blocked` : undefined} {...(isLast ? viewOnlyLock() : {})}>
             {isLast ? submitLabel : t('mobileUi.step.next')}
           </button>
         </div>

@@ -41,7 +41,8 @@
       "view": "📋 View",
       "review": "⭐ Review",
       "details": "📋 Details",
-      "markNoShow": "Mark no-show"
+      "markNoShow": "Mark no-show",
+      "payNow": "Pay now"
     },
     "emptyAppointments": "No upcoming appointments",
     "appointmentHint": "Appointments requiring your attention will appear here",
@@ -178,7 +179,8 @@
       "tooltip": "The patient did not attend this appointment",
       "forBooking": "{{animal}}, {{date}} at {{time}}",
       "confirm": "Confirm no-show"
-    }
+    },
+    "payNowHint": "Not paid yet. The doctor sees this appointment once it is paid; unpaid times are released after a short while."
   },
   "consultationRoom": {
     "title": "Consultation Room",
@@ -273,7 +275,57 @@
       "treated_one": "{{count}} treated",
       "treated_other": "{{count}} treated"
     },
-    "referralNeedsAnimal": "A referral is for one animal, but this appointment was booked without an animal. Ask the owner to add the animal and book again, then refer from that appointment."
+    "referralNeedsAnimal": "A referral is for one animal, but this appointment was booked without an animal. Ask the owner to add the animal and book again, then refer from that appointment.",
+    "soap": {
+      "subjective": "What the owner reports (S)",
+      "subjectiveHint": "History: since when, eating, drinking, what was given at home",
+      "objective": "Examination (O)",
+      "objectiveHint": "What you found on examination",
+      "assessment": "Assessment / diagnosis (A)",
+      "plan": "Plan (P)",
+      "planHint": "Treatment, tests, advice and when to come back",
+      "otherNotes": "Other notes",
+      "temperature": "Temperature (°C)",
+      "heartRate": "Heart rate (/min)",
+      "respiratoryRate": "Breathing rate (/min)",
+      "mucousMembranes": "Mucous membranes",
+      "notChecked": "Not checked",
+      "weight": "Weight (kg)",
+      "bodyCondition": "Body condition (1-9)",
+      "weightHint": "Weight and body condition go into the animal's weight history, which the owner and the food plan also use.",
+      "useTemplate": "Start from a template",
+      "chooseTemplate": "Choose a template",
+      "saveAsTemplate": "Save as my template",
+      "templateName": "Template name",
+      "saveTemplate": "Save template",
+      "manageTemplates": "My templates",
+      "deleteTemplateNamed": "Delete template {{name}}",
+      "templateApplied": "Template \"{{name}}\" filled the empty parts. Check them before you save.",
+      "templateSaved": "Template \"{{name}}\" is saved.",
+      "templateDeleted": "Template \"{{name}}\" is deleted.",
+      "templateSaveFailed": "The template was not saved. Check your connection and try again.",
+      "templateDeleteFailed": "The template was not deleted. Check your connection and try again.",
+      "mm": {
+        "pink": "Pink",
+        "pale": "Pale",
+        "congested": "Congested",
+        "cyanotic": "Bluish",
+        "icteric": "Yellow"
+      }
+    },
+    "historyIncomplete": "Some of this animal's history could not be loaded: {{sections}}. Do not treat what is shown as complete; reload the page before prescribing.",
+    "allergiesUnknown": "Allergies could not be loaded. They may exist: reload before prescribing.",
+    "historySection": {
+      "records": "records",
+      "vaccinations": "vaccinations",
+      "allergies": "allergies",
+      "labResults": "lab results"
+    },
+    "connectionFailed": "The video could not connect. The chat below still works. Check your internet, then tap Reconnect.",
+    "reconnect": "Reconnect",
+    "ui": {
+      "refer": "🔄 Refer to Network Hospital"
+    }
   },
   "consultationManagement": {
     "title": "Consultation Management",
@@ -355,7 +407,9 @@
     "shareScreen": "Share screen",
     "startRecording": "Start recording",
     "stopRecording": "Stop recording",
-    "endCallTitle": "End call"
+    "endCallTitle": "End call",
+    "connectionFailed": "The video could not connect. The chat below still works. Check your internet, then tap Reconnect.",
+    "reconnect": "Reconnect"
   },
   "bookConsultation": {
     "title": "Book a Consultation",
@@ -445,7 +499,21 @@
     "reasonTooShort": "Reason for visit must be at least 3 characters",
     "noPetsRegistered": "No pets registered yet",
     "addPet": "Register a Pet",
-    "noPetsHint": "Add your pet first to link it to this consultation"
+    "noPetsHint": "Add your pet first to link it to this consultation",
+    "farmLoadFailed": "The herds and animals of this farm could not be loaded. Check your connection and choose the farm again.",
+    "slotsLoadFailed": "The free times could not be loaded, so none are shown. This does not mean the day is full. Check your connection and try again.",
+    "ui": {
+      "preselected": "ℹ️ Already chosen:",
+      "animal": "Animal:",
+      "farm": "Farm:",
+      "group": "→ Group:",
+      "canChange": "(You can change this below if needed)",
+      "certPurpose": "Certificate needed (optional)",
+      "regular": "Regular consultation (no certificate)",
+      "general": "General veterinarian",
+      "continue": "Continue →",
+      "selection": "📋 Chosen:"
+    }
   },
   "myBookings": {
     "title": "My Bookings",
@@ -542,7 +610,23 @@
     "certificateFilter": "Certificate Services",
     "allCertificates": "All Certificate Types",
     "failedToLoad": "Failed to load veterinarians. Please try again.",
-    "filterOptionsLoadFailed": "Failed to load filter options (specializations/languages)"
+    "filterOptionsLoadFailed": "Failed to load filter options (specializations/languages)",
+    "card": {
+      "available": "● Available",
+      "unavailable": "Not available",
+      "general": "General veterinarian",
+      "yrsExp": "Years' experience",
+      "consults": "Consultations",
+      "perSession": "Per session",
+      "emergency": "🚨 Emergency",
+      "verified": "✓ Verified"
+    },
+    "ui": {
+      "availableOn": "Showing vets free on",
+      "browse": "Browse {{n}} qualified vets - search by name, speciality, language and more",
+      "retry": "Try again",
+      "time": "🕐 Time:"
+    }
   },
   "doctorReviews": {
     "title": "My Reviews",
@@ -598,7 +682,11 @@
     "isPublicDesc": "Public reviews help other pet owners make informed decisions",
     "helpRequired": "Please select a rating and write at least 10 characters to submit",
     "submittedFor": "Your review for {{name}} has been submitted.",
-    "helpCommunity": "Thank you for helping the waytovet community!"
+    "helpCommunity": "Thank you for helping the waytovet community!",
+    "ui": {
+      "yourVet": "Your vet",
+      "general": "General practice"
+    }
   },
   "reviewModeration": {
     "title": "Review Moderation",
@@ -669,7 +757,18 @@
     "noReviews": "No reviews yet. Be the first to review after a consultation!",
     "doctorResponse": "Doctor's Response",
     "loadMoreReviews": "Load More Reviews",
-    "failedToLoad": "Failed to load veterinarian profile"
+    "failedToLoad": "Failed to load veterinarian profile",
+    "hoursUsual": "These are the usual weekly hours. Booking shows the times that are actually free.",
+    "available": "Available",
+    "ui": {
+      "noVet": "We could not tell which vet to show. Go back to Find a vet and choose one.",
+      "general": "General veterinarian",
+      "verified": "✓ Verified",
+      "emergency": "🚨 Emergency",
+      "guaranteed": "✅ Guaranteed",
+      "reliable": "{{n}}% reliable",
+      "bookWith": "📅 Book a consultation with Dr. {{name}}"
+    }
   },
   "vetEarnings": {
     "title": "My Earnings",
@@ -761,6 +860,7 @@
     "afterNote": "After booking, the doctor will review your request. You'll get a notification once your appointment is confirmed.",
     "editDetails": "Edit details",
     "booking": "Booking...",
-    "confirmBtn": "Confirm appointment"
+    "confirmBtn": "Confirm appointment",
+    "petsLoadFailed": "Your animals could not be loaded, so you cannot choose which one this visit is for. Check your connection and tap Retry before booking."
   }
 }

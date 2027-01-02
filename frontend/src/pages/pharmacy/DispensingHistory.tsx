@@ -7,6 +7,7 @@ import { useAutoRefresh } from '../../hooks/useAutoRefresh'
 import DispensingReceiptView, { DispensingReceiptData } from '../../components/pharmacy/DispensingReceiptView'
 
 import { userMessage } from '../../utils/userMessage'
+import { usePharmacistLock, PHARMACIST_ONLY_ID } from './usePharmacistLock'
 interface DispensingRecord {
   id: string
   prescription_id: string
@@ -57,6 +58,7 @@ export default function DispensingHistory({ pharmacyId }: Props) {
   const [error, setError] = useState('')
   const [filterStatus, setFilterStatus] = useState('all')
   const [updatingId, setUpdatingId] = useState<string | null>(null)
+  const { lock, isPharmacist, reason } = usePharmacistLock()
   const [receipt, setReceipt] = useState<DispensingReceiptData | null>(null)
 
   const load = useCallback(async () => {
@@ -122,6 +124,7 @@ export default function DispensingHistory({ pharmacyId }: Props) {
         <div className="pharmacy-card-header">
           <h3>📜 {t('pharmacy.history.title')}</h3>
         </div>
+        {!isPharmacist && <p id={PHARMACIST_ONLY_ID} className="alert alert-info">{reason}</p>}
 
         {error && <div className="pharm-error">⚠️ {error} <button type="button" onClick={() => setError('')} className="si-540cb98a">✕</button></div>}
 
@@ -203,21 +206,21 @@ export default function DispensingHistory({ pharmacyId }: Props) {
                           {r.dispensing_status === 'pending' && (
                             <button type="button" className="module-btn small"
                               disabled={updatingId === r.id}
-                              onClick={() => updateStatus(r.id, 'prepared')}>
+                              onClick={() => updateStatus(r.id, 'prepared')} {...lock}>
                               {t('pharmacy.history.markPrepared')}
                             </button>
                           )}
                           {r.dispensing_status === 'prepared' && (
                             <button type="button" className="module-btn small primary"
                               disabled={updatingId === r.id}
-                              onClick={() => updateStatus(r.id, 'handed_over')}>
+                              onClick={() => updateStatus(r.id, 'handed_over')} {...lock}>
                               {t('pharmacy.history.markHandedOver')}
                             </button>
                           )}
                           {r.dispensing_status === 'handed_over' && r.dispensing_method === 'home_delivery' && (
                             <button type="button" className="module-btn small primary"
                               disabled={updatingId === r.id}
-                              onClick={() => updateStatus(r.id, 'delivered')}>
+                              onClick={() => updateStatus(r.id, 'delivered')} {...lock}>
                               {t('pharmacy.history.markDelivered')}
                             </button>
                           )}

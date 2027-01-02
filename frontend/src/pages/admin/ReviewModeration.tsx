@@ -138,6 +138,7 @@ const ReviewModeration: React.FC<ReviewModerationProps> = ({ onNavigate }) => {
                       <strong>{(review as any).reviewerFirstName ? `${(review as any).reviewerFirstName} ${(review as any).reviewerLastName}` : (review as any).petOwnerName || t('reviewModeration.petOwner')}</strong>
                       <span className="si-e70e9abd">→</span>
                       <strong>{review.vetName || t('reviewModeration.vet')}</strong>
+                      {(review as any).clinicName && <span>Clinic visit: {(review as any).clinicName}</span>}
                       <span>
                         {[1, 2, 3, 4, 5].map(s => (
                           <span key={s} style={{ fontSize: 14, color: s <= review.rating ? '#f59e0b' : '#d1d5db' }}>★</span>

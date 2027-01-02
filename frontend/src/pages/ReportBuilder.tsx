@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { viewOnlyLock } from '../hooks/useViewOnly'
 import apiService from '../services/api'
 import './ModulePage.css'
 import { Enterprise, ReportTemplate, GeneratedReport } from '../types'
@@ -58,7 +59,7 @@ const ReportBuilderPage: React.FC = () => {
         const items = res.data?.items || []
         setEnterprises(items)
         if (items.length === 1) setSelectedEnterpriseId(items[0].id)
-      } catch { setEnterprises([]) }
+      } catch (e: any) { setEnterprises([]); setError(userMessage(e, 'common.failedToLoad')) }
     }
     f()
   }, [])
@@ -73,7 +74,7 @@ const ReportBuilderPage: React.FC = () => {
       ])
       setTemplates(tplRes.data?.items || [])
       setReports(repRes.data?.items || [])
-    } catch { /* silently fail */ }
+    } catch (e: any) { setError(userMessage(e, 'common.failedToLoad')) }
     finally { setLoading(false) }
   }
 
@@ -138,7 +139,7 @@ const ReportBuilderPage: React.FC = () => {
 
   const renderReportData = (report: GeneratedReport) => {
     const data = report.resultData || (report as any).result_data
-    if (!data || data.error) return <div className="alert alert-error">{data?.error || 'No data'}</div>
+    if (!data || data.error) return <div className="alert alert-error">{data?.error ? t('reportBuilder.ui.failed') : t('reportBuilder.ui.noData')}</div>
 
     const rows = data.rows || []
     if (!rows.length) return <div className="empty-state">{t('reportBuilder.noDataRows')}</div>
@@ -147,19 +148,19 @@ const ReportBuilderPage: React.FC = () => {
     return (
       <div>
         <div className="card-stats si-1cb81cae">
-          <div>Rows: <strong>{data.totalRows || rows.length}</strong></div>
-          {data.period && <div>Period: <strong>{data.period}</strong></div>}
-          {data.reportDate && <div>Date: <strong>{new Date(data.reportDate).toLocaleDateString(appLocale())}</strong></div>}
+          <div>{t('reportBuilder.ui.rows')} <strong>{data.totalRows || rows.length}</strong></div>
+          {data.period && <div>{t('reportBuilder.ui.period')} <strong>{data.period}</strong></div>}
+          {data.reportDate && <div>{t('reportBuilder.ui.date')} <strong>{new Date(data.reportDate).toLocaleDateString(appLocale())}</strong></div>}
         </div>
         <div className="si-9aa6c55f">
-          <table className="data-table">
+          <div className="data-table-container"><table className="data-table">
             <thead><tr>{columns.map(c => <th key={c}>{c.replace(/_/g, ' ')}</th>)}</tr></thead>
             <tbody>
               {rows.map((row: any, i: number) => (
                 <tr key={i}>{columns.map(c => <td key={c}>{typeof row[c] === 'number' ? (+row[c]).toLocaleString(appLocale(), { maximumFractionDigits: 2 }) : String(row[c] ?? '-')}</td>)}</tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         </div>
       </div>
     )
@@ -214,7 +215,7 @@ const ReportBuilderPage: React.FC = () => {
 
               <form className="module-form si-70453e1a" onSubmit={handleGenerate} noValidate>
                 <div className="form-grid">
-                  <div className="form-group"><label>{t('reportBuilder.reportName')}</label><input value={genForm.name} onChange={e => setGenForm({ ...genForm, name: e.target.value })} placeholder="Auto-generated if empty" /></div>
+                  <div className="form-group"><label>{t('reportBuilder.reportName')}</label><input value={genForm.name} onChange={e => setGenForm({ ...genForm, name: e.target.value })} placeholder={t('reportBuilder.ui.namePh')} /></div>
                   <div className="form-group"><label>{t('reportBuilder.format')}</label>
                     <select value={genForm.format} onChange={e => setGenForm({ ...genForm, format: e.target.value })}>
                       <option value="json">JSON</option><option value="csv">CSV</option><option value="pdf">PDF</option>
@@ -228,7 +229,7 @@ const ReportBuilderPage: React.FC = () => {
                   </FormField>
                 </div>
                 <FormErrorSummary form={genChecks} />
-                <button type="submit" className="btn-primary" disabled={generating}>
+                <button type="submit" className="btn-primary" disabled={generating} {...viewOnlyLock()}>
                   {generating ? `⏳ ${t('reportBuilder.generating')}` : `🚀 ${t('reportBuilder.tabs.generate')}`}
                 </button>
               </form>
@@ -237,7 +238,7 @@ const ReportBuilderPage: React.FC = () => {
 
           {tab === 'history' && (
             <div>
-              <table className="data-table">
+              <div className="data-table-container"><table className="data-table">
                 <thead><tr><th>{t('common.name')}</th><th>{t('common.type')}</th><th>{t('reportBuilder.format')}</th><th>{t('reportBuilder.rows')}</th><th>{t('reportBuilder.generated')}</th><th>{t('common.actions')}</th></tr></thead>
                 <tbody>
                   {reports.map(r => (
@@ -249,13 +250,13 @@ const ReportBuilderPage: React.FC = () => {
                       <td>{(r.generatedAt || (r as any).generated_at) ? new Date(r.generatedAt || (r as any).generated_at).toLocaleString(appLocale()) : '-'}</td>
                       <td>
                         <button className="btn-sm" onClick={() => handleViewReport(r.id)}>{t('common.view')}</button>
-                        <button className="btn-sm btn-danger si-fd5a3e17" onClick={() => handleDeleteReport(r.id)}>{t('common.delete')}</button>
+                        <button className="btn-sm btn-danger si-fd5a3e17" onClick={() => handleDeleteReport(r.id)} {...viewOnlyLock()}>{t('common.delete')}</button>
                       </td>
                     </tr>
                   ))}
                   {!reports.length && <tr><td colSpan={6} className="empty-cell">{t('reportBuilder.noReports')}</td></tr>}
                 </tbody>
-              </table>
+              </table></div>
             </div>
           )}
 
@@ -268,7 +269,7 @@ const ReportBuilderPage: React.FC = () => {
                     <div className="card-meta">
                       <span className="badge">{typeInfo(selectedReport.reportType || (selectedReport as any).report_type)?.label || selectedReport.reportType}</span>
                       <span className="badge">{selectedReport.format?.toUpperCase()}</span>
-                      <span>Generated: {(selectedReport.generatedAt || (selectedReport as any).generated_at) ? new Date(selectedReport.generatedAt || (selectedReport as any).generated_at).toLocaleString(appLocale()) : '-'}</span>
+                      <span>{t('reportBuilder.ui.generated')} {(selectedReport.generatedAt || (selectedReport as any).generated_at) ? new Date(selectedReport.generatedAt || (selectedReport as any).generated_at).toLocaleString(appLocale()) : '-'}</span>
                     </div>
                   </div>
                   {renderReportData(selectedReport)}
@@ -302,7 +303,7 @@ const ReportBuilderPage: React.FC = () => {
                     <div className="form-group full-width"><label>{t('common.description')}</label><textarea value={templateForm.description} onChange={e => setTemplateForm({ ...templateForm, description: e.target.value })} /></div>
                   </div>
                   <FormErrorSummary form={tplChecks} />
-                  <button type="submit" className="btn-primary">{t('reportBuilder.createTemplate')}</button>
+                  <button type="submit" className="btn-primary" {...viewOnlyLock()}>{t('reportBuilder.createTemplate')}</button>
                 </form>
               )}
 
@@ -312,7 +313,7 @@ const ReportBuilderPage: React.FC = () => {
                     <h3>{tpl.name}</h3>
                     <div className="card-meta">
                       <span className="badge">{typeInfo(tpl.reportType || (tpl as any).report_type)?.label || tpl.reportType || (tpl as any).report_type}</span>
-                      {(tpl.isSystem || (tpl as any).is_system) && <span className="badge badge-system">System</span>}
+                      {(tpl.isSystem || (tpl as any).is_system) && <span className="badge badge-system">{t('reportBuilder.ui.system')}</span>}
                     </div>
                     {tpl.description && <p className="card-note">{tpl.description}</p>}
                     {mayChange && !(tpl.isSystem || (tpl as any).is_system) && (

@@ -34,6 +34,13 @@ export function useWebRTC(
   const mountedRef = useRef(true)
   const startedRef = useRef(false)
 
+  // E16: a call that cannot connect says so instead of "connecting" for ever. 45 s covers a slow mobile network.
+  useEffect(() => {
+    if (connectionState !== 'connecting') return
+    const timer = setTimeout(() => { if (mountedRef.current) setConnectionState(s => (s === 'connecting' ? 'failed' : s)) }, 45_000)
+    return () => clearTimeout(timer)
+  }, [connectionState])
+
   // Cleanup helper
   const cleanup = useCallback(() => {
     if (pollRef.current) { clearInterval(pollRef.current); pollRef.current = null }
@@ -147,6 +154,7 @@ export function useWebRTC(
           await apiService.sendSignal(sessionId, 'offer', JSON.stringify(offer))
         } catch (err) {
           console.error('WebRTC offer creation failed', err)
+          setConnectionState('failed')
         }
         startPolling(pc)
       })()

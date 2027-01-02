@@ -1,16 +1,21 @@
 import React from 'react'
-import { SignOutAllDevices } from './SignOutAllDevices'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router-dom'
+import { useAuth } from '../../context/AuthContext'
+import AccessHistorySection from './AccessHistorySection'
 
 interface PrivacyDataSectionProps {
   dataSummary: any
   dataLoading: boolean
+  /** Why the summary could not be shown, in words */
+  error?: string
   onLoadSummary: () => void
   formatDateTime: (date: string) => string
 }
 
-const PrivacyDataSection: React.FC<PrivacyDataSectionProps> = ({ dataSummary, dataLoading, onLoadSummary, formatDateTime }) => {
+const PrivacyDataSection: React.FC<PrivacyDataSectionProps> = ({ dataSummary, dataLoading, onLoadSummary, formatDateTime, error }) => {
   const { t } = useTranslation()
+  const { user } = useAuth()
   return (
     <div className="settings-section">
       <h2>{t('settings.privacy.title')}</h2>
@@ -18,6 +23,7 @@ const PrivacyDataSection: React.FC<PrivacyDataSectionProps> = ({ dataSummary, da
         {t('settings.privacy.description')}
       </p>
 
+      {error && <p className="cd-note is-error" role="alert">{error}</p>}
       {!dataSummary ? (
         <button className="btn btn-outline" onClick={onLoadSummary} disabled={dataLoading}>
           {dataLoading ? t('settings.privacy.loading') : t('settings.privacy.viewDataSummary')}
@@ -46,7 +52,15 @@ const PrivacyDataSection: React.FC<PrivacyDataSectionProps> = ({ dataSummary, da
         </div>
       )}
 
-      <SignOutAllDevices />
+      <AccessHistorySection />
+
+      {user?.role !== 'admin' && (
+        <div className="si-4c7fdb19">
+          <h4 className="si-9449bd55">{t('accountArchive.title')}</h4>
+          <p>{t('accountArchive.settingsHelp')}</p>
+          <Link className="btn btn-outline" to="/settings/close-account">{t('accountArchive.settingsLink')}</Link>
+        </div>
+      )}
 
       <div className="si-4c7fdb19">
         <h4 className="si-9449bd55">{t('settings.privacy.dataRightsTitle')}</h4>

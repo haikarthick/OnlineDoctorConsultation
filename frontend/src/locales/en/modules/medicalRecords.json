@@ -149,7 +149,15 @@
       "selectSubtitle": "Choose a pet from the dropdown above to view its complete medical timeline",
       "emptyTitle": "No medical history",
       "emptySubtitle": "Medical events will appear here as records are created",
-      "by": "By:"
+      "by": "By:",
+      "consultKind": {
+        "video": "Video consultation",
+        "chat": "Chat consultation",
+        "phone": "Phone consultation",
+        "in_person": "Clinic visit",
+        "farm_visit": "Farm visit",
+        "herd_consultation": "Herd consultation"
+      }
     },
     "hospitalVisitsTab": {
       "selectPet": "Select a pet",
@@ -157,7 +165,22 @@
       "emptyTitle": "No hospital visits",
       "emptyHint": "Hospital queue visits and inpatient admissions will appear here",
       "queueVisits": "Queue / Walk-in Visits",
-      "inpatientAdmissions": "Inpatient Admissions"
+      "inpatientAdmissions": "Inpatient Admissions",
+      "ui": {
+        "case": "Case:",
+        "dr": "👨‍⚕️ Dr.",
+        "caseStage": "📊 Case:",
+        "triage": "📝 Triage:",
+        "out": "Discharged:",
+        "vitals": "{{count}} vital signs recorded",
+        "date": "Date",
+        "type": "Type",
+        "fromVet": "From vet",
+        "toVet": "To vet / hospital",
+        "reason": "Reason",
+        "priority": "Priority",
+        "status": "Status"
+      }
     },
     "recordsTab": {
       "selectPet": "Select a pet",
@@ -232,7 +255,8 @@
       "resultPlaceholder": "Test result...",
       "normalRangePlaceholder": "e.g., 5.5-8.5",
       "unitPlaceholder": "e.g., mg/dL, mmol/L...",
-      "interpretationPlaceholder": "Clinical interpretation..."
+      "interpretationPlaceholder": "Clinical interpretation...",
+      "batchExpiry": "Batch expiry date"
     },
     "recordTypes": {
       "diagnosis": "Diagnosis",
@@ -265,7 +289,13 @@
     "unifiedReferrals": "Referral History",
     "platformReferral": "Platform Referral",
     "networkReferral": "Network Referral",
-    "referralLinked": "Linked referral"
+    "referralLinked": "Linked referral",
+    "ui": {
+      "all": "All animals",
+      "view": "Open →",
+      "quintal": "quintal (100 kg)",
+      "unknownFarm": "Farm without a name"
+    }
   },
   "medicalRecordManagement": {
     "title": "Medical Record Management",
@@ -387,7 +417,15 @@
     },
     "noAnimalsTitle": "No Animals Found",
     "noAnimalsHint": "Add an animal to view its health timeline",
-    "addAnimal": "Add Animal"
+    "addAnimal": "Add Animal",
+    "loadFailed": "This history could not be loaded, so nothing is shown - that does not mean there is no history. Check your connection and tap Retry.",
+    "ui": {
+      "noAnimals": "No animals yet",
+      "filters": "▼ Filters",
+      "showing": "Showing:",
+      "span": "· {{days}} days · {{items}} items",
+      "today": "Today"
+    }
   },
   "certificateWriter": {
     "title": "New Veterinary Certificate",
@@ -463,7 +501,66 @@
     "searchOwner": "Search owner by name or email...",
     "enterprise": "Link to Enterprise (Farm)",
     "noEnterprise": "No Enterprise / Standalone",
-    "stepOneIncomplete": "Step 1 is not complete (certificate type, owner and animal or group). Press Back twice and finish step 1."
+    "stepOneIncomplete": "Step 1 is not complete (certificate type, owner and animal or group). Press Back twice and finish step 1.",
+    "dateOfDeath": "Date of death",
+    "causeOfDeath": "Cause of death",
+    "deathHint": "When you issue this certificate the animal is marked as deceased, its reminders stop, and the owner is told.",
+    "ui": {
+      "vaccineName": "Vaccine name",
+      "vaccineNamePh": "e.g. Rabies",
+      "batchNo": "Batch no.",
+      "batchNoPh": "Batch number",
+      "manufacturer": "Manufacturer",
+      "dateGiven": "Date given",
+      "nextDue": "Next due",
+      "remove": "Remove",
+      "addVaccine": "+ Add vaccine",
+      "countryPh": "e.g. United Kingdom",
+      "airlinePh": "e.g. IndiGo, Air India",
+      "select": "- Select -",
+      "sound": "Sound",
+      "questionable": "Questionable",
+      "unsound": "Unsound",
+      "pregnant": "Pregnant",
+      "notPregnant": "Not pregnant",
+      "undetermined": "Not determined",
+      "pregnancyPh": "e.g. 6 weeks",
+      "valuationPh": "e.g. Market value based on breed and age",
+      "fromPh": "e.g. Farm name, village, district",
+      "toPh": "e.g. Slaughterhouse, export port, market",
+      "vehiclePh": "e.g. TN 01 AB 1234",
+      "driverPh": "Driver / transporter name",
+      "selectPurpose": "- Select purpose -",
+      "sale": "Sale",
+      "slaughter": "Slaughter",
+      "export": "Export",
+      "breeding": "Breeding",
+      "treatment": "Treatment / veterinary care",
+      "exhibition": "Exhibition / show",
+      "other": "Other",
+      "groupPh": "e.g. Block A cattle, Pen 3 sheep",
+      "headCountPh": "Total number of animals",
+      "selectSpecies": "- Select species -",
+      "cattle": "Cattle / bovine",
+      "sheep": "Sheep",
+      "goat": "Goat",
+      "pig": "Pig",
+      "poultry": "Poultry",
+      "horse": "Horse",
+      "mixedSpecies": "Mixed species",
+      "dairy": "Dairy",
+      "meat": "Meat",
+      "breedingStock": "Breeding stock",
+      "draft": "Draught / work animals",
+      "mixedPurpose": "Mixed purpose",
+      "conclusionPh": "Assessment or diagnostic conclusion...",
+      "treatmentsPh": "Describe the treatments or procedures done...",
+      "recommendationsPh": "Advice after this certificate...",
+      "notesPh": "Any other notes...",
+      "petGeneral": "🐾 Pet / general",
+      "farmAnimal": "🐄 Farm",
+      "none": "- None -"
+    }
   },
   "certificateSettings": {
     "title": "Certificate Template Settings",
@@ -533,7 +630,21 @@
     "draft": "DRAFT",
     "revoked": "REVOKED",
     "active": "CERTIFIED",
-    "expired": "EXPIRED"
+    "expired": "EXPIRED",
+    "generated": "Generated",
+    "checkHint": "Check this certificate at",
+    "checkCode": "Check code",
+    "checkQrAlt": "QR code to check this certificate",
+    "vaccTable": {
+      "vaccine": "Vaccine",
+      "batch": "Batch no.",
+      "given": "Date given",
+      "nextDue": "Next due",
+      "maker": "Manufacturer"
+    },
+    "ui": {
+      "revokeReason": "Reason for withdrawal"
+    }
   },
   "certificates": {
     "title": "Health Certificates",
@@ -603,7 +714,22 @@
       "movement_permit": "Animal Movement Permit",
       "herd_health_certificate": "Herd Health Certificate",
       "slaughter_fitness": "Fitness for Slaughter Certificate",
-      "export_health_certificate": "Export Health Certificate"
+      "export_health_certificate": "Export Health Certificate",
+      "death_certificate": "Death certificate",
+      "euthanasia_certificate": "Euthanasia certificate"
+    },
+    "ui": {
+      "confirmDelete": "Delete this draft certificate? This cannot be undone.",
+      "enterpriseTab": "🏢 Farm",
+      "searchPh": "Search by vet, owner, animal, certificate no. or animal ID...",
+      "enterprise": "Farm",
+      "prev": "← Previous",
+      "page": "Page {{n}} of {{total}}",
+      "next": "Next →",
+      "issueQ": "Issue the {{type}} for {{animal}}?",
+      "thisAnimal": "this animal",
+      "autoNumber": "A certificate number is given automatically.",
+      "revokePh": "Why is this certificate withdrawn?"
     }
   },
   "prescriptions": {
@@ -664,6 +790,10 @@
       "notesLabel": "Notes",
       "nextStep": "You can write a corrected prescription, or call the pharmacy to talk it through.",
       "reviewLoadFailed": "We could not open the pharmacist's note just now. Check the signal and try again."
+    },
+    "single": "Prescription",
+    "ui": {
+      "dr": "👨‍⚕️ Dr. {{name}}"
     }
   },
   "prescriptionWriter": {
@@ -712,7 +842,30 @@
     "errorAnimalRequired": "Choose the animal this prescription is for first.",
     "ownerHasNoAnimals": "This owner has no animal on the platform yet. Ask them to add the animal first, then write the prescription.",
     "courseStart": "The course starts on",
-    "courseStartHint": "Starts today unless you choose another day. It decides when milk and meat can go again."
+    "courseStartHint": "Starts today unless you choose another day. It decides when milk and meat can go again.",
+    "antibioticClass": "Antibiotic: {{drugClass}}.",
+    "antibioticHigh": "{{name}} is a {{drugClass}}, one of the antibiotics that matter most for people. Use it only when nothing else will work.",
+    "antibioticHighFood": "{{name}} is a {{drugClass}}, one of the antibiotics that matter most for people, and this animal is kept for milk, meat or eggs. Use it only when a test or the case shows nothing else will work, and write why in the notes.",
+    "antibioticYear": "Antibiotics this animal had in the last 12 months ({{count}}). * matters most for people.",
+    "byWeight": {
+      "open": "Work out the dose from the weight ({{kg}} kg)",
+      "title": "Dose by weight",
+      "weight": "Latest weight {{kg}} kg, taken {{date}}.",
+      "weightOld": "The latest weight, {{kg}} kg, is {{days}} days old ({{date}}). Weigh the animal again before dosing if it may have changed.",
+      "perKg": "mg per kg (from the label)",
+      "perMl": "Strength, mg per ml (optional)",
+      "resultMl": "{{mg}} mg = {{ml}} ml",
+      "resultMg": "{{mg}} mg",
+      "use": "Use as the dose",
+      "notNumber": "Type the mg per kg as a number, for example 2.5.",
+      "check": "Only arithmetic: check the dose against the label before you add the line."
+    },
+    "antibioticCheckFailed": "This animal's antibiotics from the last year could not be loaded. Check its medical records before adding another antibiotic, or tap Retry.",
+    "searchPatient": "Type the owner's name to find them",
+    "patientsLoadFailed": "Your clients could not be loaded, so none can be chosen. Check your connection and open this page again.",
+    "ui": {
+      "asNeeded": "As needed"
+    }
   },
   "prescriptionPrint": {
     "previewTitle": "Prescription Preview",
@@ -861,6 +1014,24 @@
     },
     "errors": {
       "loadFailed": "Failed to load vaccination data"
+    },
+    "print": {
+      "name": "Name",
+      "animalId": "Animal ID",
+      "breed": "Breed",
+      "gender": "Gender",
+      "vaccine": "Vaccine",
+      "current": "Current",
+      "overall": "Overall compliance",
+      "generatedOn": "Generated on {{when}}",
+      "familyNumber": "Family number",
+      "familyQrHint": "Show this at the clinic: scanning it finds your animals."
+    },
+    "deworming": "Deworming",
+    "vaccines": "Vaccines",
+    "ui": {
+      "copyId": "waytovet ID - tap to copy",
+      "title": "Vaccination passport"
     }
   },
   "vaccineProtocol": {

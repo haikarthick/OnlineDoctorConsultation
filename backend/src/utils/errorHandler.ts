@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import logger from './logger';
 import { AppError } from './errors';
 import { recordSystemError } from '../services/ErrorAlertService';
+import { CodedError } from './errors';
 
 export const errorHandler = (
   err: Error | AppError,
@@ -13,6 +14,14 @@ export const errorHandler = (
   const path = req.path;
   const method = req.method;
   const requestId = req.headers['x-request-id'] || 'unknown';
+
+  // E17: the upload library's own refusals (file too big, too many files) are the person's to fix, said in words.
+  if ((err as any)?.name === 'MulterError') {
+    const tooBig = (err as any).code === 'LIMIT_FILE_SIZE';
+    err = tooBig
+      ? new CodedError(413, 'GEN_FILE_TOO_LARGE', 'This file is too big to add. Choose a smaller one: photos up to 5 MB, documents up to 20 MB, videos up to 50 MB.')
+      : new CodedError(400, 'GEN_FILE_REJECTED', 'This file could not be added. Add one file at a time, using the button on the screen.');
+  }
 
   if (err instanceof AppError) {
     logger.warn('Application Error', {

@@ -1,3 +1,4 @@
+import { newAnimalId } from '../../animalId';
 import { Pool } from 'pg';
 import logger from '../../logger';
 
@@ -10,24 +11,26 @@ export async function phase1GeneralSafetyNets(pool: Pool): Promise<void> {
       { key: 'display.dateFormat', value: 'MMM d, yyyy', category: 'display', description: 'Date display format' },
       { key: 'consultation.joinWindowMinutes', value: '5', category: 'consultation', description: 'Minutes before scheduled time when Join/Start button becomes available' },
       { key: 'booking.maxReschedules', value: '1', category: 'booking', description: 'Maximum times a user can reschedule before doctor acceptance (0 = unlimited)' },
+      { key: 'marketplace.maxOpenReservations', value: '5', category: 'marketplace', description: 'Most open reservations one buyer may hold at once in Buy and Sell (1 or more)' },
       { key: 'payment.currency', value: 'INR', category: 'payment', description: 'Platform currency code (e.g. USD, INR, EUR, GBP)' },
-      // Prescription template defaults
-      { key: 'prescription.clinicName', value: 'waytovet Platform', category: 'prescription', description: 'Clinic / platform name shown on prescription letterhead' },
+      // Prescription template defaults. S15 (owner 2026-12-29): nothing made up. The company details are the owner's
+      // (Treasure Mount, migration 163); the phone is left for the admin, and an empty field is left off the paper.
+      { key: 'prescription.clinicName', value: 'waytovet', category: 'prescription', description: 'Clinic / platform name shown on prescription letterhead' },
       { key: 'prescription.clinicTagline', value: 'Compassionate Care for Your Animals', category: 'prescription', description: 'Tagline shown below clinic name on prescriptions' },
-      { key: 'prescription.clinicAddress', value: '123 Veterinary Avenue, Chennai, Tamil Nadu 600001, India', category: 'prescription', description: 'Full clinic address for prescription footer' },
-      { key: 'prescription.clinicPhone', value: '+91 44 1234 5678', category: 'prescription', description: 'Phone number printed on prescriptions' },
-      { key: 'prescription.clinicEmail', value: 'care@vetcareplatform.com', category: 'prescription', description: 'Email address printed on prescriptions' },
-      { key: 'prescription.clinicWebsite', value: 'www.vetcareplatform.com', category: 'prescription', description: 'Website URL printed on prescriptions' },
-      { key: 'prescription.registrationNumber', value: 'VET-REG-2024-001', category: 'prescription', description: 'Platform/clinic registration or license number' },
+      { key: 'prescription.clinicAddress', value: 'Chennai, Tamil Nadu, India', category: 'prescription', description: 'Full clinic address for prescription footer' },
+      { key: 'prescription.clinicPhone', value: '', category: 'prescription', description: 'Phone number printed on prescriptions' },
+      { key: 'prescription.clinicEmail', value: 'contacttreasuremount@gmail.com', category: 'prescription', description: 'Email address printed on prescriptions' },
+      { key: 'prescription.clinicWebsite', value: 'https://waytovet.com', category: 'prescription', description: 'Website URL printed on prescriptions' },
+      { key: 'prescription.registrationNumber', value: 'Treasure Mount · CIN U46101TN2025OPC176006 · GSTIN 33AALCT5038P1ZS', category: 'prescription', description: 'Platform/clinic registration or license number' },
       { key: 'prescription.clinicLogo', value: '', category: 'prescription', description: 'Logo URL or base64 for prescription letterhead (leave blank to use default icon)' },
       { key: 'prescription.footerText', value: 'This prescription is digitally generated and valid until the date specified. Contact the prescribing veterinarian for queries.', category: 'prescription', description: 'Disclaimer text in prescription footer' },
       // Certificate template defaults
-      { key: 'cert.clinicName', value: 'waytovet Platform', category: 'cert', description: 'Clinic / platform name shown on certificate letterhead' },
-      { key: 'cert.clinicAddress', value: '123 Veterinary Avenue, Chennai, Tamil Nadu 600001, India', category: 'cert', description: 'Full clinic address for certificate letterhead' },
-      { key: 'cert.clinicPhone', value: '+91 44 1234 5678', category: 'cert', description: 'Phone number printed on certificates' },
-      { key: 'cert.clinicEmail', value: 'care@vetcareplatform.com', category: 'cert', description: 'Email address printed on certificates' },
-      { key: 'cert.clinicWebsite', value: 'www.vetcareplatform.com', category: 'cert', description: 'Website URL printed on certificates' },
-      { key: 'cert.registrationNumber', value: 'VET-REG-2024-001', category: 'cert', description: 'Official registration / license number for certificates' },
+      { key: 'cert.clinicName', value: 'waytovet', category: 'cert', description: 'Clinic / platform name shown on certificate letterhead' },
+      { key: 'cert.clinicAddress', value: 'Chennai, Tamil Nadu, India', category: 'cert', description: 'Full clinic address for certificate letterhead' },
+      { key: 'cert.clinicPhone', value: '', category: 'cert', description: 'Phone number printed on certificates' },
+      { key: 'cert.clinicEmail', value: 'contacttreasuremount@gmail.com', category: 'cert', description: 'Email address printed on certificates' },
+      { key: 'cert.clinicWebsite', value: 'https://waytovet.com', category: 'cert', description: 'Website URL printed on certificates' },
+      { key: 'cert.registrationNumber', value: 'Treasure Mount · CIN U46101TN2025OPC176006 · GSTIN 33AALCT5038P1ZS', category: 'cert', description: 'Official registration / license number for certificates' },
       { key: 'cert.clinicLogo', value: '', category: 'cert', description: 'Logo URL or base64 for certificate letterhead (leave blank to use default icon)' },
       { key: 'cert.footerText', value: 'This certificate is officially issued by a licensed veterinarian and is valid as stated. For queries, contact the issuing veterinarian.', category: 'cert', description: 'Disclaimer text at the bottom of every certificate' },
       { key: 'cert.signatureRequired', value: 'false', category: 'cert', description: 'If true, vets must upload a signature before a certificate can be issued' },
@@ -99,7 +102,7 @@ export async function phase1GeneralSafetyNets(pool: Pool): Promise<void> {
           'pre_travel','sterilization','treatment','animal_injury','post_mortem',
           'breeding_soundness','pregnancy_diagnosis','infertility_evaluation',
           'fitness_for_sale','animal_valuation',
-          'movement_permit','herd_health_certificate','slaughter_fitness','export_health_certificate'
+          'movement_permit','herd_health_certificate','slaughter_fitness','export_health_certificate','death_certificate','euthanasia_certificate'
         ))
     `).catch((e: any) => {
       logger.warn('Could not update vet_certificates_certificate_type_check constraint', { error: e.message });
@@ -188,7 +191,7 @@ export async function phase1GeneralSafetyNets(pool: Pool): Promise<void> {
     ).catch(() => {});
     await pool.query(
       `ALTER TABLE users ADD CONSTRAINT users_account_status_check
-       CHECK (account_status IN ('active','pending_approval','frozen','suspended'))`
+       CHECK (account_status IN ('active','pending_approval','frozen','suspended','archived'))`
     ).catch(() => {});
     await pool.query(
       `ALTER TABLE users ADD COLUMN IF NOT EXISTS freeze_reason TEXT`
@@ -223,9 +226,9 @@ export async function phase1GeneralSafetyNets(pool: Pool): Promise<void> {
 
     // C1: Prevent double-booking race condition via unique partial index
     await pool.query(`
-      CREATE UNIQUE INDEX IF NOT EXISTS idx_bookings_vet_slot_unique
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_bookings_vet_slot_open
         ON bookings(veterinarian_id, scheduled_date, time_slot_start)
-        WHERE status NOT IN ('cancelled', 'missed')
+        WHERE status NOT IN ('cancelled', 'missed', 'rescheduled', 'payment_expired', 'referred')
     `).catch(() => {});
 
     // Ensure network_patient_id_sequences table exists (race-safe per-network patient ID generation)
@@ -239,47 +242,21 @@ export async function phase1GeneralSafetyNets(pool: Pool): Promise<void> {
       )
     `).catch(() => {});
 
-    // Backfill VC-IDs for existing animals that have NULL or non-VC-format unique_id
+    // Animals with no ID (or a stray value) get one. Both the current format and the older VC- IDs are kept.
     try {
-      const speciesCodeMap: Record<string, string> = {
-        dog: 'DOG', canine: 'DOG',
-        cat: 'CAT', feline: 'CAT',
-        rabbit: 'RAB',
-        bird: 'BRD',
-        reptile: 'REP',
-        cow: 'COW', cattle: 'COW', bovine: 'COW',
-        sheep: 'SHP', ovine: 'SHP',
-        pig: 'PIG', swine: 'PIG', porcine: 'PIG',
-        chicken: 'CHK', poultry: 'CHK',
-        horse: 'HRS', equine: 'HRS',
-        goat: 'GOT', caprine: 'GOT',
-      };
       const noIdRes = await pool.query(
-        `SELECT id, species, EXTRACT(YEAR FROM created_at)::int AS yr
-         FROM animals
-         WHERE unique_id IS NULL OR unique_id !~ '^VC-[A-Z]+-[0-9]{2}-[0-9]{6}$'
+        `SELECT id FROM animals
+         WHERE unique_id IS NULL OR unique_id !~ '^([1-9][0-9]{3}-[0-9]{4}|VC-[A-Z]+-[0-9]{2}-[0-9]{6})$'
          ORDER BY created_at`
       );
       for (const row of noIdRes.rows) {
-        const code = speciesCodeMap[(row.species || '').toLowerCase().trim()] || 'OTH';
-        const yr = row.yr % 100;
-        const seqRes = await pool.query(
-          `INSERT INTO animal_id_sequences (species, year, last_seq)
-           VALUES ($1, $2, 1)
-           ON CONFLICT (species, year) DO UPDATE
-             SET last_seq = animal_id_sequences.last_seq + 1
-           RETURNING last_seq`,
-          [code, yr]
-        );
-        const seq = seqRes.rows[0].last_seq as number;
-        const uid = `VC-${code}-${yr.toString().padStart(2, '0')}-${seq.toString().padStart(6, '0')}`;
-        await pool.query(`UPDATE animals SET unique_id = $1 WHERE id = $2`, [uid, row.id]);
+        await pool.query(`UPDATE animals SET unique_id = $1 WHERE id = $2`, [newAnimalId(), row.id]);
       }
       if (noIdRes.rows.length > 0) {
-        logger.info(`Backfilled VC-IDs for ${noIdRes.rows.length} animal(s)`);
+        logger.info(`Backfilled IDs for ${noIdRes.rows.length} animal(s)`);
       }
     } catch (backfillErr: any) {
-      logger.warn('Animal VC-ID backfill skipped', { error: backfillErr.message });
+      logger.warn('Animal ID backfill skipped', { error: backfillErr.message });
     }
 
 }

@@ -27,6 +27,7 @@ class FarmProfileService {
       species: species.map(s => ({
         code: s.code,
         farmSegment: s.farmSegment as FarmSegment,
+        isFoodProducing: s.isFoodProducing,
         hasEarTag: s.hasEarTag,
         defaultManagementMode: s.defaultManagementMode as ManagementMode,
         producesMilk: s.producesMilk,

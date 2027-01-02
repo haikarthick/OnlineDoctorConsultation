@@ -1,4 +1,6 @@
 import React from 'react'
+import { useViewOnly } from '../../hooks/useViewOnly'
+import { formatEarTag, formatMicrochip } from '../../utils/animalTag'
 import type { TFunction } from 'i18next'
 import type { AnimalClassTerm } from '../../constants/speciesBreeds'
 import { classOrGenderLabel, calculateAge, type AnimalData } from './animalsShared'
@@ -33,6 +35,7 @@ const AnimalCard: React.FC<Props> = ({
   onViewDetails, onEdit, onDelete, onDownloadPassport, passportLoading
 }) => {
   const age = calculateAge(t, animal.dateOfBirth)
+  const lock = useViewOnly()
   const insured = animal.insuranceProvider && animal.insurancePolicyNumber
   const insExpired = Boolean(animal.insuranceExpiry && new Date(animal.insuranceExpiry) < new Date())
 
@@ -94,8 +97,8 @@ const AnimalCard: React.FC<Props> = ({
         {(animal.microchipId || animal.earTagId || animal.registrationNumber) && (
           <div className="si-96553843">
             <div className="si-c3f28cd6">{t('animals.cardLabels.identification')}</div>
-            {animal.microchipId && <div className="si-91a28c8c">{t('animals.cardLabels.microchip')} <span className="si-2c506e3b">{animal.microchipId}</span></div>}
-            {animal.earTagId && <div className="si-91a28c8c">{t('animals.cardLabels.earTag')} <span className="si-2c506e3b">{animal.earTagId}</span></div>}
+            {animal.microchipId && <div className="si-91a28c8c">{t('animals.cardLabels.microchip')} <span className="si-2c506e3b">{formatMicrochip(animal.microchipId)}</span></div>}
+            {animal.earTagId && <div className="si-91a28c8c">{t('animals.cardLabels.earTag')} <span className="si-2c506e3b">{formatEarTag(animal.earTagId)}</span></div>}
             {animal.registrationNumber && <div className="si-91a28c8c">{t('animals.cardLabels.regNumber')} <span className="si-2c506e3b">{animal.registrationNumber}</span></div>}
           </div>
         )}
@@ -120,14 +123,14 @@ const AnimalCard: React.FC<Props> = ({
         {canManageAnimals && (
           <>
             <button className="btn-small si-f8147336"
-              onClick={() => onEdit(animal)}>{t('animals.cardActions.edit')}</button>
+              onClick={() => onEdit(animal)} {...lock}>{t('animals.cardActions.edit')}</button>
             <button className="btn-small si-415f0ec0"
-              onClick={() => onDelete(animal.id)}>🗑️</button>
+              onClick={() => onDelete(animal.id)} {...lock}>🗑️</button>
           </>
         )}
         {isPetOwner && (
           <button className="btn-small si-a0f947bf"
-            onClick={() => navigate(`/book-consultation?animalId=${animal.id}`)}>{t('animals.actions.bookConsultation')}</button>
+            onClick={() => navigate(`/book-consultation?animalId=${animal.id}`)} {...lock}>{t('animals.actions.bookConsultation')}</button>
         )}
         <button
           className="btn-small si-14989fd1"

@@ -214,6 +214,11 @@ class Tier2Controller {
     res.json({ data: await feedInventoryService.restock(req.params.id, req.body, (req as any).userId) });
   }
 
+  async markFeedMouldChecked(req: Request, res: Response) {
+    if (!await ensureFeedAccess(req, res, req.params.id)) return;
+    res.json({ data: await feedInventoryService.markMouldChecked(req.params.id) });
+  }
+
   async deleteFeed(req: Request, res: Response) {
     if (!await ensureFeedAccess(req, res, req.params.id)) return;
     await feedInventoryService.deleteFeed(req.params.id);

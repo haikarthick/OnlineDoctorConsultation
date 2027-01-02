@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, type FormSchema, type Rule } from '../../forms'
 import client from '../../services/api/client'
@@ -260,7 +261,7 @@ export default function DispensingModal({ prescription, pharmacyId, onClose, onD
       <div className="pharm-modal si-b86380be" onClick={e => e.stopPropagation()}>
         <div className="pharm-modal-header">
           <h2>💊 {t('pharmacy.dispense.title')}</h2>
-          <button type="button" className="pharm-modal-close" onClick={onClose}>✕</button>
+          <button type="button" className="pharm-modal-close" onClick={onClose} aria-label={t('common.close')}>✕</button>
         </div>
 
         {/* Patient summary */}
@@ -413,7 +414,7 @@ export default function DispensingModal({ prescription, pharmacyId, onClose, onD
                 type="submit"
                 className="module-btn primary"
                 disabled={saving}
-              >
+               {...viewOnlyLock()}>
                 {saving ? `⏳ ${t('common.saving')}` : `💊 ${t('pharmacy.dispense.confirm')}`}
               </button>
             </div>

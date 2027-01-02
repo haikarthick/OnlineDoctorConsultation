@@ -61,11 +61,13 @@ test.describe('Pet Owner - Animal Management', () => {
       await addBtn.first().click()
       await page.waitForTimeout(500)
 
-      // The animal form is a step form: its Next / Save button stays disabled until the required fields are filled, so an empty form
-      // cannot be submitted (that disabled button IS the validation).
+      // The animal form is a step form whose Next button is never dead (FRM-001/020): pressing it on an empty form stays on the
+      // step and turns the reason into an alert, so nothing is submitted.
       const submitBtn = page.locator('button[type="submit"], button:has-text("Save"), button:has-text("Submit"), button:has-text("Create")').first()
       if (await submitBtn.count() > 0) {
-        await expect(submitBtn).toBeDisabled()
+        await submitBtn.click()
+        await expect(page.locator('.step-form-blocked.is-attempted')).toBeVisible()
+        await expect(page).toHaveURL(/\/animals/)
       }
     }
   })

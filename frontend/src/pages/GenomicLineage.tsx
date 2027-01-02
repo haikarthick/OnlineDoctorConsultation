@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { viewOnlyLock } from '../hooks/useViewOnly'
 import apiService from '../services/api'
 import './ModulePage.css'
 import { useScrollToForm } from '../hooks/useScrollToForm'
@@ -66,7 +67,7 @@ const GenomicLineagePage: React.FC = () => {
         const items = res.data?.items || []
         setEnterprises(items)
         if (items.length === 1) setSelectedEnterpriseId(items[0].id)
-      } catch { setEnterprises([]) }
+      } catch (e: any) { setEnterprises([]); setError(userMessage(e, 'common.failedToLoad')) }
       finally { setFarmsLoaded(true) }
     }
     f()
@@ -84,7 +85,7 @@ const GenomicLineagePage: React.FC = () => {
       setProfiles(profRes.data?.items || [])
       setPairs(pairRes.data?.items || [])
       setDashboard(dashRes.data || null)
-    } catch { /* fail silently */ }
+    } catch (e: any) { setError(userMessage(e, 'common.failedToLoad')) }
     finally { setLoading(false) }
   }
 
@@ -201,24 +202,24 @@ const GenomicLineagePage: React.FC = () => {
               {dashboard.bySpecies?.length > 0 && (
                 <div className="card full-width">
                   <h3>📊 {t('genomicLineage.diversityBySpecies')}</h3>
-                  <table className="data-table">
+                  <div className="data-table-container"><table className="data-table">
                     <thead><tr><th>{t('genomicLineage.species')}</th><th>{t('genomicLineage.count')}</th><th>{t('genomicLineage.avgInbreeding')}</th></tr></thead>
                     <tbody>{dashboard.bySpecies.map((s: any, i: number) => (
                       <tr key={i}><td>{speciesLabel(s.species, t)}</td><td>{s.count}</td><td>{(+s.avg_inbreeding).toFixed(4)}</td></tr>
                     ))}</tbody>
-                  </table>
+                  </table></div>
                 </div>
               )}
 
               {dashboard.highRiskInbreeding?.length > 0 && (
                 <div className="card full-width">
                   <h3>⚠️ {t('genomicLineage.highRiskAnimals')}</h3>
-                  <table className="data-table">
+                  <div className="data-table-container"><table className="data-table">
                     <thead><tr><th>{t('genomicLineage.animal')}</th><th>{t('genomicLineage.species')}</th><th>{t('genomicLineage.inbreedingCoeff')}</th></tr></thead>
                     <tbody>{dashboard.highRiskInbreeding.map((a: any, i: number) => (
                       <tr key={i}><td>{a.name}</td><td>{speciesLabel(a.species, t)}</td><td className="si-d36904fc">{(+a.inbreeding_coefficient).toFixed(4)}</td></tr>
                     ))}</tbody>
-                  </table>
+                  </table></div>
                 </div>
               )}
             </div>
@@ -254,12 +255,12 @@ const GenomicLineagePage: React.FC = () => {
                     <div className="form-group full-width"><label>{t('common.notes')}</label><textarea value={formData.notes} onChange={e => setFormData({ ...formData, notes: e.target.value })} /></div>
                   </div>
                   <FormErrorSummary form={profileChecks} />
-                  <button type="submit" className="btn-primary">{t('genomicLineage.createProfile')}</button>
+                  <button type="submit" className="btn-primary" {...viewOnlyLock()}>{t('genomicLineage.createProfile')}</button>
                 </form>
                 </div>
               )}
 
-              <table className="data-table">
+              <div className="data-table-container"><table className="data-table">
                 <thead><tr><th>{t('genomicLineage.animal')}</th><th>{t('genomicLineage.species')}</th><th>{t('genomicLineage.sire')}</th><th>{t('genomicLineage.dam')}</th><th>{t('genomicLineage.gen')}</th><th>{t('genomicLineage.inbreeding')}</th><th>{t('genomicLineage.purity')}</th><th>{t('common.actions')}</th></tr></thead>
                 <tbody>
                   {profiles.map(p => (
@@ -281,7 +282,7 @@ const GenomicLineagePage: React.FC = () => {
                   ))}
                   {!profiles.length && <tr><td colSpan={8} className="empty-cell">{t('genomicLineage.noProfiles')}</td></tr>}
                 </tbody>
-              </table>
+              </table></div>
             </div>
           )}
 
@@ -309,17 +310,17 @@ const GenomicLineagePage: React.FC = () => {
                     </FormField>
                     <div className="form-group"><label>{t('genomicLineage.recommendation')}</label>
                       <select value={pairForm.recommendation} onChange={e => setPairForm({ ...pairForm, recommendation: e.target.value })}>
-                        <option value="highly_recommended">Highly Recommended</option>
-                        <option value="recommended">Recommended</option>
-                        <option value="neutral">Neutral</option>
-                        <option value="not_recommended">Not Recommended</option>
-                        <option value="avoid">Avoid</option>
+                        <option value="highly_recommended">{t('genomicLineage.reco.high')}</option>
+                        <option value="recommended">{t('genomicLineage.reco.rec')}</option>
+                        <option value="neutral">{t('genomicLineage.reco.neutral')}</option>
+                        <option value="not_recommended">{t('genomicLineage.reco.not')}</option>
+                        <option value="avoid">{t('genomicLineage.reco.avoid')}</option>
                       </select>
                     </div>
                     <div className="form-group full-width"><label>{t('genomicLineage.reason')}</label><textarea value={pairForm.reason} onChange={e => setPairForm({ ...pairForm, reason: e.target.value })} /></div>
                   </div>
                   <FormErrorSummary form={pairChecks} />
-                  <button type="submit" className="btn-primary">{t('genomicLineage.createPair')}</button>
+                  <button type="submit" className="btn-primary" {...viewOnlyLock()}>{t('genomicLineage.createPair')}</button>
                 </form>
               )}
 

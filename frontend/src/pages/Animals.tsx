@@ -1,4 +1,10 @@
-﻿import React, { useState, useEffect, useMemo } from 'react'
+﻿import ClinicVisitNotice from '../components/animals/ClinicVisitNotice'
+import { useViewOnly } from '../hooks/useViewOnly'
+import MergeSuggestions from '../components/animals/MergeSuggestions'
+import { tagDigits } from '../utils/animalTag'
+import { escapeHtml as esc } from '../utils/escapeHtml'
+import { matchesAnimalId } from '../utils/animalId'
+import React, { useState, useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { useSpeciesCategories, useFarmProfile } from '../hooks/useFarmProfile'
@@ -16,6 +22,7 @@ import AnimalCard from '../components/animals/AnimalCard'
 import AnimalDetailModal from '../components/animals/AnimalDetailModal'
 import BulkImportModal from '../components/animals/BulkImportModal'
 import { FindByCardSheet } from '../components/animals/FindByCardSheet'
+import { ReceiveAnimalSheet } from '../components/animals/AnimalHandover'
 import { emptyAnimalFormData, animalToFormData, buildAnimalPayload, type AnimalData, type EnterpriseOption, type GroupOption } from '../components/animals/animalsShared'
 
 import { userMessage } from '../utils/userMessage'
@@ -23,7 +30,8 @@ import { parseCsvRows } from '../utils/parseCsv'
 import type { ImportProblem } from '../components/animals/BulkImportModal'
 import { appLocale } from '../utils/appLocale'
 const Animals: React.FC = () => {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const lock = useViewOnly()
   const { breedsForSpecies, breedLabel, classTermsForSpecies, findClassTerm, speciesIcon, earTagSpecies, speciesLabel, resolveLabel } = useMasterData()
   const speciesCategories = useSpeciesCategories()
 
@@ -31,6 +39,7 @@ const Animals: React.FC = () => {
   const { formatDate } = useSettings()
   const navigate = useNavigate()
   const [animals, setAnimals] = useState<AnimalData[]>([])
+  const [listError, setListError] = useState('')
   const [loading, setLoading] = useState(true)
   const [showForm, setShowForm] = useState(false)
   const formRef = useScrollToForm(showForm)
@@ -42,6 +51,7 @@ const Animals: React.FC = () => {
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const [searchTerm, setSearchTerm] = useState('')
   const [findByCardOpen, setFindByCardOpen] = useState(false)
+  const [receiveOpen, setReceiveOpen] = useState(false)
   const [speciesFilter, setSpeciesFilter] = useState('')
   const [enterpriseFilter, setEnterpriseFilter] = useState('')
   const [groupFilter, setGroupFilter] = useState('')
@@ -100,10 +110,18 @@ const Animals: React.FC = () => {
   const fetchAnimals = async () => {
     try {
       setLoading(true)
-      const params: Record<string, string> = {}
+      setListError('')
+      const params: { view?: string } = {}
       if (isVet && vetView === 'patients') params.view = 'patients'
-      const res = await apiService.listAnimals(params)
-      let animalList: AnimalData[] = res.data?.animals || []
+      // U3: the server answers 20 by default; a farmer or a clinic has more. Read page by page (200 each) up to 2,000.
+      let animalList: AnimalData[] = []
+      for (let offset = 0; offset < 2000; offset += 200) {
+        const res = await apiService.listAnimals({ ...params, limit: 200, offset })
+        const page: AnimalData[] = res.data?.animals || []
+        animalList = [...animalList, ...page]
+        const total = Number(res.data?.total) || 0
+        if (page.length < 200 || animalList.length >= total) break
+      }
 
       // For farmers, also load enterprise animals (not personally owned but part of their enterprise)
       if (isFarmer && enterpriseOptions.length > 0) {
@@ -119,8 +137,10 @@ const Animals: React.FC = () => {
 
       setAnimals(animalList)
 
-    } catch {
+    } catch (err) {
+      // U4: a failed load is not "you have no animals".
       setAnimals([])
+      setListError(userMessage(err, 'animals.loadFailed'))
     } finally {
       setLoading(false)
     }
@@ -223,8 +243,9 @@ const Animals: React.FC = () => {
   // Filter animals
   const filteredAnimals = animals.filter(a => {
     const matchSearch = !searchTerm || a.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (a.uniqueId || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+      matchesAnimalId(a.uniqueId, searchTerm) ||
       (a.earTagId || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (tagDigits(searchTerm).length >= 4 && tagDigits(`${a.earTagId || ''} ${a.microchipId || ''}`).includes(tagDigits(searchTerm))) ||
       (a.microchipId || '').toLowerCase().includes(searchTerm.toLowerCase())
     const matchSpecies = !speciesFilter || a.species === speciesFilter
         const matchEnterprise = !enterpriseFilter || a.enterpriseId === enterpriseFilter
@@ -239,11 +260,11 @@ const Animals: React.FC = () => {
     // opened after an async gap because they're no longer tied to the user gesture.
     const win = window.open('', '_blank')
     if (!win) {
-      alert('Pop-up blocked. Please allow pop-ups for this site to generate the Health Passport.')
+      setError(t('animals.toasts.popupBlocked'))
       return
     }
     // Show a loading placeholder immediately so the window isn't blank
-    win.document.write('<html><body style="font-family:Arial;padding:40px;text-align:center"><p>⏳ Generating Health Passport...</p></body></html>')
+    win.document.write(`<html><body style="font-family:Arial;padding:40px;text-align:center"><p>⏳ ${t('animals.toasts.passportGenerating')}</p></body></html>`)
 
     setPassportLoading(animal.id)
     try {
@@ -261,40 +282,44 @@ const Animals: React.FC = () => {
         .filter((v: any) => !(v?.enteredByMistakeAt || v?.entered_by_mistake_at))
       const records: any[] = medRes?.data?.data?.records || medRes?.data?.records || (Array.isArray(medRes?.data?.data) ? medRes.data.data : []) || []
 
+      // U20: the printed passport is in the person's language, species and sex as words, not codes.
+      const P = (k: string, o?: Record<string, unknown>) => esc(String(t(`animals.passportPrint.${k}`, o as any)))
+      const na = P('notRecorded')
+      const sexWord = animal.gender ? (i18n.exists(`animals.form.${animal.gender}`) ? String(t(`animals.form.${animal.gender}`)) : animal.gender) : ''
       const microchipHtml = animal.microchipId
-        ? '<div class="info-item"><span class="label">Microchip:</span> ' + animal.microchipId + '</div>'
+        ? '<div class="info-item"><span class="label">' + P('microchip') + ':</span> ' + esc(animal.microchipId) + '</div>'
         : ''
       const vaccRowsHtml = vaccinations.map((v: any) =>
-        '<tr><td>' + (v.vaccineName || v.vaccine_name || '') + '</td>' +
-        '<td>' + ((v.dateAdministered || v.date_administered || '').split('T')[0] || 'N/A') + '</td>' +
-        '<td>' + ((v.nextDueDate || v.next_due_date || '').split('T')[0] || 'N/A') + '</td>' +
-        '<td>' + (v.batchNumber || v.batch_number || 'N/A') + '</td></tr>'
+        '<tr><td>' + esc(v.vaccineName || v.vaccine_name || '') + '</td>' +
+        '<td>' + (esc((v.dateAdministered || v.date_administered || '').split('T')[0]) || na) + '</td>' +
+        '<td>' + (esc((v.nextDueDate || v.next_due_date || '').split('T')[0]) || na) + '</td>' +
+        '<td>' + (esc(v.batchNumber || v.batch_number || '') || na) + '</td></tr>'
       ).join('')
       // A failed fetch must never render as "none found" on a medical document -
       // an empty section has to mean "there are none", not "we could not ask".
       const couldNotLoad = (what: string) =>
-        '<p style="color:#b91c1c;font-weight:600">⚠ ' + what + ' could not be loaded - this section is incomplete. Do not treat it as a complete record.</p>'
+        '<p style="color:#b91c1c;font-weight:600">⚠ ' + P('couldNotLoad', { what }) + '</p>'
       const vaccHtml = vaccFailed
-        ? couldNotLoad('Vaccination history')
+        ? couldNotLoad(String(t('animals.passportPrint.vaccSection')))
         : vaccinations.length === 0
-        ? '<p style="color:#999">No vaccination records found</p>'
-        : '<table><thead><tr><th>Vaccine</th><th>Date Administered</th><th>Next Due</th><th>Batch</th></tr></thead><tbody>' + vaccRowsHtml + '</tbody></table>'
+        ? '<p style="color:#999">' + P('noVacc') + '</p>'
+        : '<table><thead><tr><th>' + P('vaccine') + '</th><th>' + P('dateGiven') + '</th><th>' + P('nextDue') + '</th><th>' + P('batch') + '</th></tr></thead><tbody>' + vaccRowsHtml + '</tbody></table>'
       const medRowsHtml = records.map((r: any) =>
-        '<tr><td>' + ((r.createdAt || r.created_at || '').split('T')[0] || 'N/A') + '</td>' +
-        '<td>' + (r.recordType || r.record_type || r.type || '') + '</td>' +
-        '<td>' + (r.title || '') + '</td>' +
-        '<td>' + (r.vetName || r.vet_name || 'N/A') + '</td></tr>'
+        '<tr><td>' + (esc((r.createdAt || r.created_at || '').split('T')[0]) || na) + '</td>' +
+        '<td>' + esc(r.recordType || r.record_type || r.type || '') + '</td>' +
+        '<td>' + esc(r.title || '') + '</td>' +
+        '<td>' + (esc(r.vetName || r.vet_name || '') || na) + '</td></tr>'
       ).join('')
       const medHtml = medFailed
-        ? couldNotLoad('Medical history')
+        ? couldNotLoad(String(t('animals.passportPrint.medSection')))
         : records.length === 0
-        ? '<p style="color:#999">No medical records found</p>'
-        : '<table><thead><tr><th>Date</th><th>Type</th><th>Title</th><th>Veterinarian</th></tr></thead><tbody>' + medRowsHtml + '</tbody></table>'
+        ? '<p style="color:#999">' + P('noMed') + '</p>'
+        : '<table><thead><tr><th>' + P('date') + '</th><th>' + P('type') + '</th><th>' + P('recordTitle') + '</th><th>' + P('vet') + '</th></tr></thead><tbody>' + medRowsHtml + '</tbody></table>'
 
       const html = `<!DOCTYPE html>
-<html>
+<html lang="${esc(i18n.language)}">
 <head>
-  <title>Health Passport - ${animal.name}</title>
+  <title>${P('title')} - ${esc(animal.name)}</title>
   <style>
     body { font-family: Arial, sans-serif; max-width: 800px; margin: 0 auto; padding: 20px; }
     h1 { color: #1a5276; border-bottom: 2px solid #1a5276; padding-bottom: 10px; }
@@ -309,21 +334,21 @@ const Animals: React.FC = () => {
   </style>
 </head>
 <body>
-  <h1>&#x1F43E; waytovet Health Passport</h1>
-  <p style="color:#666; margin:0;">Generated on ${new Date().toLocaleDateString(appLocale())}</p>
-  <h2>Animal Information</h2>
+  <h1>&#x1F43E; ${P('heading')}</h1>
+  <p style="color:#666; margin:0;">${P('generatedOn', { date: new Date().toLocaleDateString(appLocale()) })}</p>
+  <h2>${P('animalInfo')}</h2>
   <div class="info-grid">
-    <div class="info-item"><span class="label">Name:</span> ${animal.name}</div>
-    <div class="info-item"><span class="label">Species:</span> ${animal.species}</div>
-    <div class="info-item"><span class="label">Breed:</span> ${animal.breed || 'N/A'}</div>
-    <div class="info-item"><span class="label">Gender:</span> ${animal.gender || 'N/A'}</div>
-    <div class="info-item"><span class="label">DOB:</span> ${animal.dateOfBirth ? animal.dateOfBirth.split('T')[0] : 'N/A'}</div>
-    <div class="info-item"><span class="label">Weight:</span> ${animal.weight ? String(animal.weight) + ' kg' : 'N/A'}</div>
+    <div class="info-item"><span class="label">${P('name')}:</span> ${esc(animal.name)}</div>
+    <div class="info-item"><span class="label">${P('species')}:</span> ${esc(animal.species ? speciesLabel(animal.species, t) : '') || na}</div>
+    <div class="info-item"><span class="label">${P('breed')}:</span> ${esc(animal.breed || '') || na}</div>
+    <div class="info-item"><span class="label">${P('sex')}:</span> ${esc(sexWord) || na}</div>
+    <div class="info-item"><span class="label">${P('dob')}:</span> ${animal.dateOfBirth ? esc(animal.dateOfBirth.split('T')[0]) : na}</div>
+    <div class="info-item"><span class="label">${P('weight')}:</span> ${animal.weight ? esc(String(animal.weight) + ' kg') : na}</div>
     ${microchipHtml}
   </div>
-  <h2>Vaccination History (${vaccinations.length} records)</h2>
+  <h2>${P('vaccHeading', { count: vaccinations.length })}</h2>
   ${vaccHtml}
-  <h2>Medical Records (${records.length} records)</h2>
+  <h2>${P('medHeading', { count: records.length })}</h2>
   ${medHtml}
   <script>window.onload = function() { window.print(); };</script>
 </body>
@@ -334,7 +359,7 @@ const Animals: React.FC = () => {
       win.document.close()
     } catch (err) {
       console.error('Failed to generate health passport', err)
-      win.document.write('<html><body style="font-family:Arial;padding:40px"><p style="color:red">Failed to generate Health Passport. Please close this tab and try again.</p></body></html>')
+      win.document.write(`<html><body style="font-family:Arial;padding:40px"><p style="color:red">${esc(String(t('animals.passportPrint.failed')))}</p></body></html>`)
       win.document.close()
     } finally {
       setPassportLoading(null)
@@ -343,6 +368,7 @@ const Animals: React.FC = () => {
 
   return (
     <div className="module-page">
+      <ClinicVisitNotice />
       <div className="module-header">
         <div>
           <h1>{isFarmer ? '🐄' : '🐾'} {isVet ? (vetView === 'my-pets' ? t('animals.pageTitles.petOwner') : t('animals.pageTitles.vet')) : isAdmin ? t('animals.pageTitles.admin') : isFarmer ? t('animals.pageTitles.farmer') : t('animals.pageTitles.petOwner')}</h1>
@@ -356,13 +382,18 @@ const Animals: React.FC = () => {
               <button className="btn-small si-0a803082" onClick={downloadTemplate}>
                 ⬇️ {t('animals.downloadTemplate')}
               </button>
-              <button className="btn-small si-0a803082" onClick={() => { setShowBulkImport(true); setImportPreview([]); setImportResults(null); setImportError(''); setImportEnterpriseId(enterpriseFilter) }}>
+              <button className="btn-small si-0a803082" onClick={() => { setShowBulkImport(true); setImportPreview([]); setImportResults(null); setImportError(''); setImportEnterpriseId(enterpriseFilter) }} {...lock}>
                 📥 {t('animals.importCSV')}
               </button>
             </>
           )}
+          {(isPetOwner || isFarmer || (isVet && vetView === 'my-pets')) && (
+            <button className="btn-small si-0a803082" onClick={() => setReceiveOpen(true)} {...lock}>
+              🤝 {t('animals.handover.receiveOpen')}
+            </button>
+          )}
           {canManageAnimals && (
-            <button className="btn-primary" onClick={() => { resetForm(); setShowForm(!showForm) }}>
+            <button className="btn-primary" onClick={() => { resetForm(); setShowForm(!showForm) }} {...lock}>
               {showForm ? t('animals.actions.cancel') : t('animals.registerAnimal')}
             </button>
           )}
@@ -371,6 +402,9 @@ const Animals: React.FC = () => {
 
       {successMsg && <div className="si-3e658aef">{successMsg}</div>}
       {error && <div className="si-1bc255da">{error}</div>}
+      {(isPetOwner || isFarmer) && <MergeSuggestions onMerged={fetchAnimals} />}
+      <ReceiveAnimalSheet open={receiveOpen} onClose={() => setReceiveOpen(false)}
+        onReceived={name => { setSuccessMsg(t('animals.handover.received', { name })); void fetchAnimals() }} />
 
       {/* ─── Vet View Tabs ─────────────────────────────── */}
       {isVet && (
@@ -449,13 +483,18 @@ const Animals: React.FC = () => {
             <div className="loading-spinner" />
             <p className="si-c429ecf4">{t('animals.loading')}</p>
           </div>
+        ) : listError ? (
+          <div className="alert alert-error" role="alert">
+            {listError}{' '}
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => { void fetchAnimals() }}>{t('common.retry')}</button>
+          </div>
         ) : filteredAnimals.length === 0 ? (
           <div className="si-9fa8d292">
             <div className="si-86e06f73">🐾</div>
             <h3 className="si-e34d1325">{searchTerm || speciesFilter ? t('animals.emptySearch') : t('animals.emptyAnimals')}</h3>
             <p className="si-50edd4e9">{canManageAnimals ? t('animals.petOwnerCTA') : t('animals.adminCTA')}</p>
             {canManageAnimals && !showForm && (
-              <button className="btn-primary si-b0aee75b" onClick={() => { resetForm(); setShowForm(true) }}>{t('animals.registerAnimal')}</button>
+              <button className="btn-primary si-b0aee75b" onClick={() => { resetForm(); setShowForm(true) }} {...lock}>{t('animals.registerAnimal')}</button>
             )}
           </div>
         ) : (
@@ -496,6 +535,7 @@ const Animals: React.FC = () => {
           detailAnimal={detailAnimal}
           onClose={() => setDetailAnimal(null)}
           onEdit={(a) => { setDetailAnimal(null); openEditForm(a) }}
+          onChanged={() => { setDetailAnimal(null); fetchAnimals() }}
           canManageAnimals={canManageAnimals}
           t={t}
           speciesIcon={speciesIcon}

@@ -62,7 +62,7 @@ export function buildMenuItems(t: TFunction, user: User | null): MenuItem[] {
       roles: ['admin'], section: 'Grooming & Spa' },
 
     // ── Animals & Health ──
-    { id: 'animals', label: t(isPetOwner ? 'nav.myPets' : (user?.role === 'veterinarian' ? 'nav.myPets' : 'nav.myAnimals')),
+    { id: 'animals', label: t(isPetOwner ? 'nav.myPets' : (user?.role === 'veterinarian' ? 'nav.patients' : 'nav.myAnimals')),
       icon: (isPetOwner || user?.role === 'veterinarian') ? '🐾' : '🐄', path: '/animals',
       roles: ['pet_owner', 'farmer', 'veterinarian'], section: 'Animals & Health' },
     { id: 'medical', label: t('nav.medicalRecords'), icon: '📋', path: '/medical-records',
@@ -137,7 +137,7 @@ export function buildMenuItems(t: TFunction, user: User | null): MenuItem[] {
     { id: 'ai-copilot', label: t('nav.aiCopilot'), icon: '🤖', path: '/ai-copilot',
       roles: ['veterinarian', 'farmer', 'admin', 'pet_owner', 'corporate_admin'], section: 'Intelligence' },
     { id: 'digital-twin', label: t('nav.digitalTwin'), icon: '🔮', path: '/digital-twin',
-      roles: ['farmer', 'admin'], section: 'Intelligence' },
+      roles: ['farmer', 'admin', 'veterinarian'], section: 'Intelligence' },
     { id: 'sustainability', label: t('nav.sustainability'), icon: '🌱', path: '/sustainability',
       roles: ['farmer', 'admin'], section: 'Intelligence' },
     { id: 'wellness', label: t('nav.wellnessPortal'), icon: '💚', path: '/wellness',
@@ -150,9 +150,11 @@ export function buildMenuItems(t: TFunction, user: User | null): MenuItem[] {
       roles: ['pet_owner', 'farmer', 'veterinarian', 'admin', 'hospital_staff'], section: 'Vet Network' },
     { id: 'vet-hospitals-manage', label: t('nav.myHospital'), icon: '🏨', path: '/vet-hospitals/manage',
       roles: ['veterinarian'], section: 'Vet Network' },
-    { id: 'hospital-workflow', label: 'Hospital Workflow', icon: '🔄', path: '/hospital-workflow',
+    { id: 'hospital-workflow', label: t('hospitalWorkflow.title'), icon: '🔄', path: '/hospital-workflow',
       roles: ['veterinarian', 'admin', 'hospital_staff', 'corporate_admin'], section: 'Vet Network' },
-    { id: 'inpatient', label: 'Inpatient & Boarding', icon: '🛏️', path: '/inpatient',
+    { id: 'clinic-stock', label: t('clinicStock.tab'), icon: '💊', path: '/hospital-workflow?tab=stock',
+      roles: ['veterinarian', 'hospital_staff'], section: 'Vet Network' },
+    { id: 'inpatient', label: t('inpatientManagement.title'), icon: '🛏️', path: '/inpatient',
       roles: ['veterinarian', 'admin', 'hospital_staff', 'corporate_admin'], section: 'Vet Network' },
     { id: 'pharmacy', label: t('pharmacy.nav.title'), icon: '💊', path: '/pharmacy',
       roles: ['pharmacist', 'corporate_admin', 'admin'], section: 'Vet Network' },
@@ -218,6 +220,8 @@ export function buildMenuItems(t: TFunction, user: User | null): MenuItem[] {
       roles: ['admin'], section: 'Administration' },
     { id: 'admin-farm-advice', label: t('nav.farmAdvice'), icon: '🌾', path: '/admin/farm-advice',
       roles: ['admin'], section: 'Administration' },
+    { id: 'admin-home-page', label: 'Home Page & Brand', icon: '🏠', path: '/admin/home-page',
+      roles: ['admin'], section: 'Administration' },
     { id: 'admin-certificate-settings', label: t('nav.certificateSettings'), icon: '📋', path: '/admin/certificate-settings',
       roles: ['admin'], section: 'Administration' },
     { id: 'admin-holidays', label: t('nav.doctorHolidays'), icon: '🎉', path: '/admin/holidays',
@@ -230,11 +234,11 @@ export function buildMenuItems(t: TFunction, user: User | null): MenuItem[] {
       roles: ['admin'], section: 'Hospital Networks' },
     { id: 'admin-staff-settings', label: 'Staff & Positions', icon: '👥', path: '/admin/staff-settings',
       roles: ['admin'], section: 'Hospital Networks' },
-    { id: 'admin-network-subscriptions', label: 'Network Subscriptions', icon: '💳', path: '/admin/network-subscriptions',
+    { id: 'admin-network-subscriptions', label: 'Subscriptions', icon: '💳', path: '/admin/network-subscriptions',
       roles: ['admin'], section: 'Hospital Networks' },
 
     // ── Preferences (bottom) ──
     { id: 'settings', label: t('nav.settings'), icon: '⚙️', path: '/settings',
-      roles: ['veterinarian', 'pet_owner', 'farmer', 'corporate_admin', 'hospital_staff', 'pharmacist', 'groomer', 'support'], section: 'Preferences' }
+      roles: ['veterinarian', 'pet_owner', 'farmer', 'corporate_admin', 'hospital_staff', 'pharmacist', 'groomer', 'support', 'admin'], section: 'Preferences' }
   ]
 }

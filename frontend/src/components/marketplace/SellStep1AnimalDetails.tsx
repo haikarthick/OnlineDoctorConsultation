@@ -1,5 +1,8 @@
+import WildlifeHint from '../shared/WildlifeHint'
 import React from 'react'
 import type { TFunction } from 'i18next'
+import RegistrationHint from '../shared/RegistrationHint'
+import WildlifeRegistrationField from './WildlifeRegistrationField'
 
 export const SellStep1AnimalDetails: React.FC<{
   sellForm: Record<string, any>; sf: (key: string, value: any) => void; setSellForm: (updater: (f: Record<string, any>) => Record<string, any>) => void;
@@ -50,7 +53,10 @@ export const SellStep1AnimalDetails: React.FC<{
                 <input className="module-input" value={sellForm.breed} onChange={e => sf('breed', e.target.value)} placeholder={t('marketplace.sell.breedPlaceholder')} disabled={!sellForm.species} />
               )
             })()}
+            <WildlifeHint species={sellForm.species} />
+            <RegistrationHint species={sellForm.species} breed={sellForm.breed} />
           </div>
+          <WildlifeRegistrationField species={sellForm.species} breed={sellForm.breed} value={sellForm.wildlifeRegistrationNo || ''} onChange={v => sf('wildlifeRegistrationNo', v)} />
         </div>
       </div>
       <div className="mp-form-section">

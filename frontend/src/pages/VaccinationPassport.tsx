@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react'
+import { escapeHtml as esc } from '../utils/escapeHtml'
 import { useAuth } from '../context/AuthContext'
 import { useSettings } from '../context/SettingsContext'
 import apiService from '../services/api'
@@ -19,6 +20,7 @@ import { businessToday } from '../utils/businessDate'
 interface VaccinationPassportProps {
   onNavigate: (path: string) => void
 }
+
 
 const VaccinationPassport: React.FC<VaccinationPassportProps> = ({ onNavigate: _onNavigate }) => {
   const { t } = useTranslation()
@@ -59,6 +61,7 @@ const VaccinationPassport: React.FC<VaccinationPassportProps> = ({ onNavigate: _
   const [groupOptions, setGroupOptions] = useState<{ id: string; name: string; species?: string; groupType?: string; animalCount?: number }[]>([])
   const [groupPassport, setGroupPassport] = useState<GroupPassportData | null>(null)
   const [groupLoading, setGroupLoading] = useState(false)
+  const [groupReload, setGroupReload] = useState(0)
   const [groupError, setGroupError] = useState('')
   const [groupSelectedId, setGroupSelectedId] = useState('')
 
@@ -162,7 +165,7 @@ const VaccinationPassport: React.FC<VaccinationPassportProps> = ({ onNavigate: _
     apiService.getGroupVaccinationPassport(groupSelectedId).then(res => {
       setGroupPassport(res.data || null)
     }).catch(() => { setGroupPassport(null); setGroupError(t('vaccinationPassport.groupLoadFailed')) }).finally(() => setGroupLoading(false))
-  }, [groupSelectedId, t])
+  }, [groupSelectedId, t, groupReload])
 
   useEffect(() => {
     loadPassports()
@@ -190,29 +193,33 @@ const VaccinationPassport: React.FC<VaccinationPassportProps> = ({ onNavigate: _
     setDownloadingAnimal(animal.animalId)
     try {
       const stamp = businessToday()
-      const fileName = `VaxPassport_${animal.animalName}_${stamp}.html`
+      const fileName = `VaxPassport_${esc(animal.animalName)}_${stamp}.html`
 
       const protocolRows = animal.protocols
         .map(
           (p) => `
         <tr>
-          <td>${p.protocolName}</td>
-          <td>${p.disease}</td>
+          <td>${esc(p.protocolName)}</td>
+          <td>${esc(p.disease)}</td>
           <td>${p.lastAdministeredAt ? new Date(p.lastAdministeredAt).toLocaleDateString(appLocale()) : '-'}</td>
           <td>${p.nextDueDate ? new Date(p.nextDueDate).toLocaleDateString(appLocale()) : '-'}</td>
           <td>${p.compliancePercent}%</td>
-          <td>${p.waived ? 'Waived' : (p.overdueCount > 0 ? 'Overdue' : 'Current')}</td>
+          <td>${esc(p.waived ? t('vaccinationPassport.waived') : (p.overdueCount > 0 ? t('vaccinationPassport.overdue') : t('vaccinationPassport.print.current')))}</td>
         </tr>`
         )
         .join('')
 
+      // VPR-046: the family number and a QR holding only that number, so the desk finds the family by scanning the card
+      const family = animal.familyNumber ? String(animal.familyNumber) : ''
+      const familyQr = family ? await import('qrcode').then(m => m.toDataURL(family, { width: 240, margin: 1 })).catch(() => '') : ''
+      const L = (k: string) => esc(t(`vaccinationPassport.${k}`))
       const generatedByName = user ? `${user.firstName || ''} ${user.lastName || ''}`.trim() || user.email || 'Unknown' : 'Unknown'
 
       const html = `<!DOCTYPE html>
 <html>
 <head>
   <meta charset="UTF-8">
-  <title>Vaccination Passport — ${animal.animalName}</title>
+  <title>${L('title')} — ${esc(animal.animalName)}</title>
   <style>
     body { font-family: Arial, sans-serif; max-width: 800px; margin: 40px auto; color: #1a1a2e; }
     h1 { color: #6366f1; border-bottom: 2px solid #6366f1; padding-bottom: 8px; }
@@ -223,25 +230,28 @@ const VaccinationPassport: React.FC<VaccinationPassportProps> = ({ onNavigate: _
     td { padding: 8px 12px; border-bottom: 1px solid #e5e7eb; }
     tr:nth-child(even) { background: #f9fafb; }
     .footer { margin-top: 32px; font-size: 12px; color: #9ca3af; text-align: center; }
+    .family { display: flex; align-items: center; gap: 16px; margin: 16px 0; padding: 12px; border: 1px solid #e5e7eb; border-radius: 8px; }
+    .family img { width: 120px; height: 120px; } .family strong { font-size: 18px; }
     @media print { .no-print { display: none !important; } }
   </style>
 </head>
 <body>
-  <h1>&#x1F43E; Vaccination Passport</h1>
+  <h1>&#x1F43E; ${L('title')}</h1>
   <div class="meta">
-    <span><strong>Name:</strong> ${animal.animalName}</span>
-    <span><strong>Animal ID:</strong> ${animal.animalUniqueId || '-'}</span>
-    <span><strong>Species:</strong> ${animal.species}</span>
-    <span><strong>Breed:</strong> ${animal.breed || '-'}</span>
-    <span><strong>Gender:</strong> ${animal.gender || '-'}</span>
-    <span><strong>Date of Birth:</strong> ${animal.dateOfBirth ? new Date(animal.dateOfBirth).toLocaleDateString(appLocale()) : '-'}</span>
-    <span><strong>Overall Compliance:</strong> ${animal.overallCompliancePercent}%</span>
+    <span><strong>${L('print.name')}:</strong> ${esc(animal.animalName)}</span>
+    <span><strong>${L('print.animalId')}:</strong> ${esc(animal.animalUniqueId || '-')}</span>
+    <span><strong>${L('species')}:</strong> ${esc(animal.species)}</span>
+    <span><strong>${L('print.breed')}:</strong> ${esc(animal.breed || '-')}</span>
+    <span><strong>${L('print.gender')}:</strong> ${esc(animal.gender || '-')}</span>
+    <span><strong>${L('dob')}:</strong> ${animal.dateOfBirth ? new Date(animal.dateOfBirth).toLocaleDateString(appLocale()) : '-'}</span>
+    <span><strong>${L('print.overall')}:</strong> ${animal.overallCompliancePercent}%</span>
   </div>
+  ${family ? `<div class="family">${familyQr ? `<img src="${familyQr}" alt="">` : ''}<div><div>${L('print.familyNumber')}</div><strong>${esc(family)}</strong><div>${L('print.familyQrHint')}</div></div></div>` : ''}
   <table>
-    <thead><tr><th>Vaccine</th><th>Disease</th><th>Last Administered</th><th>Next Due</th><th>Compliance</th><th>Status</th></tr></thead>
+    <thead><tr><th>${L('print.vaccine')}</th><th>${L('disease')}</th><th>${L('lastDose')}</th><th>${L('nextDue')}</th><th>${L('compliance')}</th><th>${L('doseStatus')}</th></tr></thead>
     <tbody>${protocolRows}</tbody>
   </table>
-  <div class="footer">Generated on ${new Date().toLocaleString(appLocale())} &middot; Generated by: ${generatedByName} &middot; waytovet Platform</div>
+  <div class="footer">${esc(t('vaccinationPassport.print.generatedOn', { when: new Date().toLocaleString(appLocale()) }))} &middot; ${L('generatedBy')}: ${esc(generatedByName)} &middot; waytovet</div>
 </body>
 </html>`
 
@@ -463,6 +473,7 @@ const VaccinationPassport: React.FC<VaccinationPassportProps> = ({ onNavigate: _
             speciesLabel={speciesLabel}
             formatDate={formatDate}
             t={t}
+            onRecorded={() => setGroupReload(n => n + 1)}
           />
         )}
       </div>

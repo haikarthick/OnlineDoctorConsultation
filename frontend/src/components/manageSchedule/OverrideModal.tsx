@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, isBlank, type FormSchema, type Rule } from '../../forms'
 
@@ -35,7 +36,7 @@ const OverrideModal: React.FC<OverrideModalProps> = ({
       <div className="modal" onClick={e => e.stopPropagation()}>
         <div className="modal-header">
           <h2>📅 {t('manageSchedule.dateOverrideTitle')}</h2>
-          <button className="modal-close" onClick={onClose}>✕</button>
+          <button className="modal-close" onClick={onClose} aria-label={t('common.close')}>✕</button>
         </div>
         <div className="modal-body">
           <form onSubmit={submit} noValidate>
@@ -85,7 +86,7 @@ const OverrideModal: React.FC<OverrideModalProps> = ({
             <FormErrorSummary form={form} />
             <div className="si-2afd2545">
               <button type="button" className="btn btn-outline" onClick={onClose}>{t('manageSchedule.cancel')}</button>
-              <button type="submit" className="btn btn-primary" disabled={submitting}>{submitting ? t('manageSchedule.saving') : t('manageSchedule.saveOverride')}</button>
+              <button type="submit" className="btn btn-primary" disabled={submitting} {...viewOnlyLock()}>{submitting ? t('manageSchedule.saving') : t('manageSchedule.saveOverride')}</button>
             </div>
           </form>
         </div>

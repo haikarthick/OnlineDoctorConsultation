@@ -1,4 +1,5 @@
 ﻿import http from 'http';
+import AppointmentReminderService from './services/AppointmentReminderService';
 import https from 'https';
 import app from './app';
 import config from './config';
@@ -7,6 +8,7 @@ import database from './utils/database';
 import cacheManager from './utils/cacheManager';
 import { initSocketIO } from './utils/socketIO';
 import { startScheduler } from './utils/scheduler';
+import WildlifeRule, { loadAdminOtherNames } from './services/WildlifeRule';
 import { fixDemoPasswords } from './utils/fixDemoPasswords';
 import VaccineScheduleService from './services/VaccineScheduleService';
 import { loadBusinessTimeZone } from './utils/businessDate';
@@ -29,7 +31,8 @@ import { loadBusinessTimeZone } from './utils/businessDate';
  * independent of nodeEnv, not a change to nodeEnv itself.
  */
 const startSelfPing = () => {
-  const externalUrl = process.env.RENDER_EXTERNAL_URL;
+  // The backend pings its OWN address (BACKEND_URL; Render sets RENDER_EXTERNAL_URL), never the public site.
+  const externalUrl = process.env.BACKEND_URL || process.env.RENDER_EXTERNAL_URL;
   if (!externalUrl || process.env.ENABLE_SELF_PING !== 'true') {
     logger.info('[KeepAlive] Self-ping disabled (set ENABLE_SELF_PING=true to enable)');
     return;
@@ -127,6 +130,18 @@ const startServer = async () => {
 
     startScheduler();
 
+    // The admin's changes to the other names of protected wildlife (migration 171) first, then HP-038: owners who already
+    // had a protected wild animal recorded are told once, and listings under another name of one are closed.
+    loadAdminOtherNames().catch((err: any) => logger.warn('[Wildlife] admin names not loaded, built-in list in use', { error: err.message }))
+      .finally(() => {
+        WildlifeRule.noticeExistingKeepers().catch((err: any) =>
+          logger.warn('[Wildlife] keeper notice failed', { error: err.message })
+        );
+        WildlifeRule.closeListingsUnderOtherNames().catch((err: any) =>
+          logger.warn('[Wildlife] closing listings under other names failed', { error: err.message })
+        );
+      });
+
     VaccineScheduleService.runDailyReminderJob().catch((err: any) =>
       logger.warn('[VaccineSchedule] Initial reminder job failed', { error: err.message })
     );
@@ -136,49 +151,17 @@ const startServer = async () => {
       );
     }, 24 * 60 * 60 * 1000);
 
-    // ── Vaccinations table reminders ─────────────────────────────
-    const sendVaccinationsTableReminders = async () => {
-      try {
-        const { default: db } = await import('./utils/database');
-        const { default: NSvc } = await import('./services/NotificationService');
-        const upcoming = await db.query(
-          `SELECT v.id, v.animal_id as "animalId", v.vaccine_name as "vaccineName",
-                  v.next_due_date as "nextDueDate",
-                  a.name as "animalName", a.owner_id as "ownerId"
-           FROM vaccination_records v
-           JOIN animals a ON a.id = v.animal_id
-           WHERE v.next_due_date = app_today() + INTERVAL '7 days'
-             AND v.is_valid = true`,
-          []
-        );
-        for (const row of upcoming.rows) {
-          try {
-            const existing = await db.query(
-              `SELECT id FROM notifications WHERE user_id = $1 AND type = 'reminder'
-               AND metadata->>'vaccinationId' = $2 AND created_at > NOW() - INTERVAL '3 days'`,
-              [row.ownerId, row.id]
-            );
-            if (existing.rows.length > 0) continue;
-            await NSvc.createNotification(
-              row.ownerId, 'reminder',
-              `Vaccination Due in 7 Days`,
-              `${row.animalName}'s ${row.vaccineName} vaccination is due on ${new Date(row.nextDueDate).toLocaleDateString()}. Please schedule an appointment.`,
-              'all', { animalId: row.animalId, vaccinationId: row.id }
-            );
-          } catch { /* individual failures should not stop the loop */ }
-        }
-        if (upcoming.rows.length > 0) {
-          logger.info(`[VaccinationReminder] Sent ${upcoming.rows.length} vaccination reminders`);
-        }
-      } catch (err: any) {
-        logger.error('[VaccinationReminder] Job failed', { error: err.message });
-      }
-    };
+    // Reminders for recorded vaccinations that are not on a plan.
+    const recordReminders = () => VaccineScheduleService.runRecordReminderJob().catch((err: any) =>
+      logger.warn('[VaccinationReminder] Run failed', { error: err.message }));
+    recordReminders();
+    setInterval(recordReminders, 24 * 60 * 60 * 1000);
 
-    sendVaccinationsTableReminders().catch((err: any) => logger.warn('[VaccinationReminder] Initial run failed', { error: err.message }));
-    setInterval(() => {
-      sendVaccinationsTableReminders().catch((err: any) => logger.warn('[VaccinationReminder] Scheduled run failed', { error: err.message }));
-    }, 24 * 60 * 60 * 1000);
+    // Appointment and recheck reminders: every quarter hour, each one sent once.
+    const appointmentReminders = () => AppointmentReminderService.scheduled().catch((err: any) =>
+      logger.warn('[AppointmentReminder] Run failed', { error: err.message }));
+    appointmentReminders();
+    setInterval(appointmentReminders, 15 * 60 * 1000);
 
     // Await fixDemoPasswords so admin/demo users have correct passwords
     // BEFORE the first login request arrives. Previously this fired async

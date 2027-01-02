@@ -34,7 +34,7 @@ export const InpatientStatsPanel: React.FC<{
           >
             <div className="tile-label">{icon} {s.label}</div>
             <div className="tile-value">{s.value ?? 0}</div>
-            {isActive && <div className="si-0442ac3c">🔍 Filtered</div>}
+            {isActive && <div className="si-0442ac3c">{t('inpatientManagement.ui.filtered')}</div>}
           </div>
         )
       })}

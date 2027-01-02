@@ -206,8 +206,9 @@ class GroomingSettlementService {
          periodFrom, periodTo, data.notes || null, adminId]);
       const settlementId = s.rows[0].id;
       await client.query(
+        // Only the entries summed above are marked paid (launch audit L14).
         `UPDATE grooming_earnings SET status = 'paid', settlement_id = $2, updated_at = NOW()
-         WHERE provider_id = $1 AND status = 'available'`, [providerId, settlementId]);
+         WHERE provider_id = $1 AND status = 'available' AND id = ANY($3::uuid[])`, [providerId, settlementId, avail.rows.map((r: any) => r.id)]);
       const r = await client.query(
         `SELECT id, amount, tds_amount as "tdsAmount", net_paid as "netPaid", method, reference, status,
                 settled_at as "settledAt" FROM grooming_settlements WHERE id = $1`, [settlementId]);
@@ -234,7 +235,10 @@ class GroomingSettlementService {
           + `booking(s) (${period})${tdsLine}. `
           + `Paid by ${String(settlement.method).replace(/_/g, ' ')}, reference ${settlement.reference}. `
           + `Open Earnings & Payouts to see the full statement of what this covers.`,
-          'all', { settlementId: settlement.id, reference: settlement.reference, netPaid: settlement.netPaid });
+          'all', { settlementId: settlement.id, reference: settlement.reference, netPaid: settlement.netPaid,
+            i18n: { title: { code: 'NOTIF_GR_PAYOUT_TITLE' }, body: { code: Number(settlement.tdsAmount) > 0 ? 'NOTIF_GR_PAYOUT_TDS_BODY' : 'NOTIF_GR_PAYOUT_BODY',
+              params: { amount: Number(settlement.netPaid).toFixed(2), count: String(settlement.entryCount), period, tds: Number(settlement.tdsAmount).toFixed(2),
+                method: String(settlement.method).replace(/_/g, ' '), ref: String(settlement.reference) } } } });
       }
     } catch (err: any) {
       logger.warn('Grooming settlement notification failed (non-blocking)', { providerId, error: err.message });

@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 
 export type Tab = 'overview' | 'consultations' | 'prescriptions' | 'vaccinations' | 'lab_results' | 'allergies' | 'weight' | 'timeline' | 'hospital_visits' | 'records' | 'certificates'
@@ -24,7 +25,9 @@ export const SEVERITY_OPTIONS = [
 export const getRecordTypeInfo = (type: string) => RECORD_TYPES.find(r => r.value === type) || RECORD_TYPES[7]
 export const getSeverityInfo = (sev: string) => SEVERITY_OPTIONS.find(s => s.value === sev) || SEVERITY_OPTIONS[1]
 
-export const StatCard: React.FC<{ icon: string; label: string; value: number; color: string; sub?: string; onClick?: () => void }> = ({ icon, label, value, color, sub, onClick }) => (
+export const StatCard: React.FC<{ icon: string; label: string; value: number; color: string; sub?: string; onClick?: () => void }> = ({ icon, label, value, color, sub, onClick }) => {
+  const { t } = useTranslation()
+  return (
   <div
     onClick={onClick}
     className={`mr-stat-card${onClick ? ' is-clickable' : ''}`}
@@ -35,9 +38,10 @@ export const StatCard: React.FC<{ icon: string; label: string; value: number; co
     <div className="mr-stat-value">{value}</div>
     <div className="si-d29f9778">{label}</div>
     {sub && <div className="si-4f20e511">{sub}</div>}
-    {onClick && <div className="si-0293220f">Click to view →</div>}
+    {onClick && <div className="si-0293220f">{t('medicalRecords.ui.view')}</div>}
   </div>
-)
+  )
+}
 
 export const EmptyState: React.FC<{ icon: string; title: string; subtitle: string }> = ({ icon, title, subtitle }) => (
   <div className="si-73dafd71">
@@ -63,7 +67,7 @@ export const ModalActions: React.FC<{ onCancel: () => void; onSave: () => void; 
   return (
   <div className="si-f74c20c9">
     <button type="button" onClick={onCancel} className="si-3bb1104a">{t('medicalRecords.modals.cancel')}</button>
-    <button onClick={onSave} disabled={disabled || saving} className="btn-primary mr-modal-save">
+    <button onClick={onSave} disabled={disabled || saving} className="btn-primary mr-modal-save" {...viewOnlyLock()}>
       {saving ? t('medicalRecords.modals.saving') : t('medicalRecords.modals.save')}
     </button>
   </div>

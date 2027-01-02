@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useSettings, getCurrencySymbol } from '../../context/SettingsContext'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
@@ -11,6 +12,7 @@ import { NumberStepper, parseStepperValue } from '../mobile/NumberStepper'
 import { SaveState } from '../mobile/SaveState'
 import { formatAmount, type Food, type NutritionModel } from './nutritionShared'
 import { NearPrice } from '../places/NearPrice'
+import { isOpenHold } from '../../utils/withdrawal'
 
 interface Chosen { ingredientId: string; label: string; price: string; maxKg: string }
 
@@ -128,7 +130,10 @@ export const RationBuilderSheet: React.FC<Props> = ({ target, onClose, onSaved }
                 ? t('nutrition.ration.milkFromRecords', { litres: preview.milkLitresPerDay })
                 : t(herd ? 'nutrition.ration.milkHerdHint' : 'nutrition.ration.milkHint')} />
             {((parseStepperValue(milk) ?? preview?.milkLitresPerDay ?? target.milk ?? 0)) > 0 && (
-              <NumberStepper label={t('nutrition.ration.fat')} value={fat} onChange={setFat} step={0.1} max={15} unit="%" hint={t('nutrition.ration.fatHint')} />
+              <NumberStepper label={t('nutrition.ration.fat')} value={fat} onChange={setFat} step={0.1} max={15} unit="%"
+                hint={preview?.fatSource === 'recorded' && fat === '' && preview?.milkFatPct
+                  ? t('nutrition.ration.fatFromRecords', { fat: preview.milkFatPct })
+                  : t('nutrition.ration.fatHint')} />
             )}
           </>
         )}
@@ -216,7 +221,7 @@ export const RationBuilderSheet: React.FC<Props> = ({ target, onClose, onSaved }
               <p key={`${c.feed}-${c.code}`} className="nutri-note is-warning">{t('nutrition.ration.caution', { feed: c.feed, note: t(c.labelKey || `nutrition.unsafe.${c.code}`, { defaultValue: c.label }) })}</p>
             ))}
             {(preview.withdrawals || []).map((w: any) => (
-              <p key={w.what} className="nutri-note is-warning">{t('nutrition.ration.withdrawal', { what: t(`nutrition.ration.withdrawalWhat.${w.what}`), date: new Date(w.until).toLocaleDateString(i18n.language) })}</p>
+              <p key={w.what} className="nutri-note is-warning">{isOpenHold(w.until) ? t('nutrition.ration.withdrawalOpen', { what: t(`nutrition.ration.withdrawalWhat.${w.what}`) }) : t('nutrition.ration.withdrawal', { what: t(`nutrition.ration.withdrawalWhat.${w.what}`), date: new Date(w.until).toLocaleDateString(i18n.language) })}</p>
             ))}
             {(preview.medicatedFeed || []).map((m: any) => (
               <p key={m.medicine} className="nutri-note is-warning">{t('nutrition.ration.medicatedFeed', { medicine: m.medicine, date: new Date(m.lastDose).toLocaleDateString(i18n.language), count: m.daysLeft })}</p>
@@ -233,7 +238,7 @@ export const RationBuilderSheet: React.FC<Props> = ({ target, onClose, onSaved }
         <div className="record-sheet-actions">
           <button type="button" className="btn btn-secondary" onClick={onClose}>{t('common.cancel')}</button>
           <button type="button" className="btn btn-primary" disabled={result?.status !== 'ok' || save.status === 'saving'}
-            onClick={async () => { if (await save.run()) onSaved() }}>
+            onClick={async () => { if (await save.run()) onSaved() }} {...viewOnlyLock()}>
             {t('nutrition.ration.save')}
           </button>
         </div>

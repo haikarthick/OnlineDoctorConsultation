@@ -3,6 +3,7 @@ import database from '../utils/database';
 import { VetSchedule, TimeSlot, VetAvailability, DayOfWeek } from '../models/types';
 import { NotFoundError, ValidationError, ConflictError } from '../utils/errors';
 import logger from '../utils/logger';
+import { VET_CHECKED_SQL } from './VetProfileService';
 import { businessToday, businessMinutesNow } from '../utils/businessDate';
 
 interface DateOverride {
@@ -383,19 +384,16 @@ class ScheduleService {
       SELECT vp.id, vp.user_id as "userId", vp.license_number as "licenseNumber",
              vp.specializations, vp.qualifications,
              vp.years_of_experience as "yearsOfExperience", vp.bio,
-             vp.clinic_name as "clinicName", vp.clinic_address as "clinicAddress",
+             vet_clinic_name(vp.user_id, vp.clinic_name) as "clinicName", vet_clinic_address(vp.user_id, vp.clinic_address, vp.clinic_name) as "clinicAddress",
              vp.consultation_fee as "consultationFee", vp.currency,
              vp.is_verified as "isVerified", vp.is_available as "isAvailable",
              vp.accepts_emergency as "acceptsEmergency",
-             vp.available_days as "availableDays",
-             vp.available_hours_start as "availableHoursStart",
-             vp.available_hours_end as "availableHoursEnd",
              vp.languages, vp.rating, vp.total_reviews as "totalReviews",
              vp.total_consultations as "totalConsultations",
              u.first_name as "firstName", u.last_name as "lastName",
              vp.created_at as "createdAt", vp.updated_at as "updatedAt"
       FROM vet_profiles vp JOIN users u ON u.id = vp.user_id
-      WHERE u.is_active = true AND u.role = 'veterinarian'
+      WHERE u.is_active = true AND u.role = 'veterinarian' AND ${VET_CHECKED_SQL('vp')}
     `;
     const vetParams: any[] = [];
     let idx = 0;
@@ -427,7 +425,7 @@ class ScheduleService {
       idx++;
       vetQuery += ` AND (
         u.first_name ILIKE $${idx} OR u.last_name ILIKE $${idx}
-        OR vp.clinic_name ILIKE $${idx}
+        OR vet_clinic_name(vp.user_id, vp.clinic_name) ILIKE $${idx}
         OR EXISTS (SELECT 1 FROM unnest(vp.specializations) s WHERE s ILIKE $${idx})
       )`;
       vetParams.push(`%${search}%`);

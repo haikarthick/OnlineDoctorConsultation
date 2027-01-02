@@ -8,6 +8,7 @@ import VaccineProtocolFilterBar from '../../components/vaccineProtocol/VaccinePr
 import VaccineProtocolCard from '../../components/vaccineProtocol/VaccineProtocolCard'
 import VaccineProtocolFormModal from '../../components/vaccineProtocol/VaccineProtocolFormModal'
 import VaccineProtocolHistoryModal from '../../components/vaccineProtocol/VaccineProtocolHistoryModal'
+import VaccinePlanCheckSheet, { type PlanCheck } from '../../components/vaccineProtocol/VaccinePlanCheckSheet'
 import { Protocol, ProtocolChange, Stats, EMPTY_FORM } from '../../components/vaccineProtocol/vaccineProtocolShared'
 import '../../styles/modules.css'
 import './VaccineProtocolAdmin.css'
@@ -49,6 +50,14 @@ const VaccineProtocolAdmin: React.FC<VaccineProtocolAdminProps> = ({ onNavigate:
     changedField: '', oldValue: '', newValue: '', changeReason: '', regulatoryStandard: '', effectiveDate: businessToday(),
   })
   const [savingChange, setSavingChange] = useState(false)
+  // VPR-135: which vet checked each plan (admin screen, English)
+  const [checks, setChecks] = useState<Record<string, PlanCheck>>({})
+  const [checking, setChecking] = useState<Protocol | null>(null)
+  const loadChecks = useCallback(async () => {
+    try { const r = await apiService.adminVaccinePlanChecks(); setChecks(Object.fromEntries(((r.data || []) as PlanCheck[]).map(c => [c.protocolId, c]))) }
+    catch (e: any) { setError(userMessage(e, undefined, "The vets' checks of the plans could not be loaded. Reload the page.")) }
+  }, [])
+  useEffect(() => { loadChecks() }, [loadChecks])
 
   const load = useCallback(async () => {
     try {
@@ -98,7 +107,7 @@ const VaccineProtocolAdmin: React.FC<VaccineProtocolAdminProps> = ({ onNavigate:
         setSuccess(t('vaccineProtocol.createdSuccess'))
       }
       setShowFormModal(false)
-      load()
+      load(); loadChecks()
     } catch (e: any) {
       setError(userMessage(e, 'common.errorSaving'))
     } finally {
@@ -205,6 +214,15 @@ const VaccineProtocolAdmin: React.FC<VaccineProtocolAdminProps> = ({ onNavigate:
         t={t}
       />
 
+      {!loading && protocols.length > 0 && (
+        <p className="vpa-check-summary">
+          {protocols.filter(p => checks[p.id]).length} of {protocols.length} plans checked by a vet
+          {protocols.some(p => checks[p.id]?.changedSince) ? `; ${protocols.filter(p => checks[p.id]?.changedSince).length} changed since their check` : ''}
+        </p>
+      )}
+
+      <VaccinePlanCheckSheet plan={checking} onClose={() => setChecking(null)} onSaved={(name) => { setChecking(null); setSuccess(`The vet's check of ${name} is saved.`); loadChecks() }} />
+
       {/* Protocol Card Grid */}
       {loading ? (
         <div className="module-loading">{t('common.loading')}</div>
@@ -224,6 +242,9 @@ const VaccineProtocolAdmin: React.FC<VaccineProtocolAdminProps> = ({ onNavigate:
               onToggleArchive={toggleArchive}
               t={t}
               speciesLabel={speciesLabel}
+              check={checks[p.id]}
+              onCheck={setChecking}
+              formatDate={formatDate}
             />
           ))}
         </div>

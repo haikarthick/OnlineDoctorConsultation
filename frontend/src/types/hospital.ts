@@ -1,6 +1,16 @@
 // ─── Vet Hospital Module ────────────────────────────────────
 
-export type HospitalType = 'multi_specialty' | 'specialty' | 'clinic' | 'emergency_center' | 'mobile_vet' | 'research' | 'teaching' | 'other'
+/** a key of the practice types master list (VPR-021, `GET /practice-types`); never a fixed list here */
+export type HospitalType = string
+
+export interface PracticeType {
+  key: string
+  label: string
+  needsAddress: boolean
+  requiredDocuments: string[]
+  sortOrder: number
+  isActive: boolean
+}
 export type HospitalDoctorRole = 'owner' | 'medical_director' | 'department_head' | 'consultant' | 'resident' | 'intern' | 'staff' | 'visiting'
 export type EmploymentType = 'full_time' | 'part_time' | 'contract' | 'visiting' | 'honorary'
 export type ServiceCategory = 'consultation' | 'diagnostics' | 'surgery' | 'vaccination' | 'dental' | 'grooming' | 'boarding' | 'emergency' | 'rehabilitation' | 'nutrition' | 'reproduction' | 'other'
@@ -9,6 +19,9 @@ export interface VetHospital {
   id: string
   name: string
   hospitalType: HospitalType
+  /** admin list only (VPR-151) */
+  plan?: { name: string | null; status: string }
+  documents?: { required: number; approved: number; waiting: number }
   tagline?: string
   registrationNumber?: string
   accreditationBody?: string
@@ -25,6 +38,7 @@ export interface VetHospital {
   phone?: string
   emergencyPhone?: string
   email?: string
+  gstin?: string
   website?: string
   logoUrl?: string
   coverImageUrl?: string
@@ -47,6 +61,7 @@ export interface VetHospital {
   isVerified: boolean
   isActive: boolean
   verificationStatus?: 'pending_documents' | 'under_review' | 'approved' | 'rejected' | 'suspended'
+  verificationNote?: string | null
   drugLicenseExpiry?: string | null
   tradeLicenseExpiry?: string | null
   registrationRenewalDate?: string | null
@@ -64,6 +79,8 @@ export interface VetHospital {
   totalDepartments?: number   // alias for departmentCount
   hospitalRole?: string  // current user's role (when listing own hospitals)
   isNetworkBranch?: boolean
+  /** The clinic's own receipts, papers or stock exist: still readable after it joins a network (VPR-115). */
+  clinicHistory?: boolean
   branchNetworkId?: string | null
 }
 
@@ -110,6 +127,7 @@ export interface HospitalDoctor {
   licenseNumber?: string
   yearsOfExperience?: number
   vetProfileRating?: number
+  registrationChecked?: boolean
 }
 
 export interface HospitalService {

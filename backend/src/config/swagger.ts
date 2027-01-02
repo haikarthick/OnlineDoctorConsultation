@@ -639,16 +639,24 @@ const options: swaggerJsdoc.Options = {
       },
 
       // ── Tier 4: Digital Twin ──
-      '/animals/{animalId}/digital-twin': {
-        get: { tags: ['Digital Twin'], summary: 'Get digital twin', parameters: [{ name: 'animalId', in: 'path', required: true, schema: { type: 'string' } }], responses: { '200': { description: 'Twin data' } } },
-        post: { tags: ['Digital Twin'], summary: 'Create digital twin', parameters: [{ name: 'animalId', in: 'path', required: true, schema: { type: 'string' } }], responses: { '201': { description: 'Created' } } },
-        put: { tags: ['Digital Twin'], summary: 'Update digital twin', parameters: [{ name: 'animalId', in: 'path', required: true, schema: { type: 'string' } }], responses: { '200': { description: 'Updated' } } },
+      '/enterprises/{enterpriseId}/digital-twins/dashboard': {
+        get: { tags: ['Digital Twin'], summary: 'Farm overview from its records (farmNow), plan counts, recent plans', parameters: [{ name: 'enterpriseId', in: 'path', required: true, schema: { type: 'string' } }], responses: { '200': { description: 'Overview' } } },
       },
-      '/digital-twin/{twinId}/simulate': {
-        post: { tags: ['Digital Twin'], summary: 'Run simulation', parameters: [{ name: 'twinId', in: 'path', required: true, schema: { type: 'string' } }], responses: { '200': { description: 'Simulation result' } } },
+      '/enterprises/{enterpriseId}/digital-twins': {
+        get: { tags: ['Digital Twin'], summary: 'List the farm\'s twins', parameters: [{ name: 'enterpriseId', in: 'path', required: true, schema: { type: 'string' } }], responses: { '200': { description: 'Twins' } } },
+        post: { tags: ['Digital Twin'], summary: 'Make a twin (its numbers are copied from the farm records)', parameters: [{ name: 'enterpriseId', in: 'path', required: true, schema: { type: 'string' } }], responses: { '201': { description: 'Created' } } },
       },
-      '/digital-twin/{twinId}/simulations': {
-        get: { tags: ['Digital Twin'], summary: 'List simulations', parameters: [{ name: 'twinId', in: 'path', required: true, schema: { type: 'string' } }], responses: { '200': { description: 'Simulations' } } },
+      '/digital-twins/{id}': {
+        put: { tags: ['Digital Twin'], summary: 'Rename / describe a twin', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: { '200': { description: 'Updated' } } },
+        delete: { tags: ['Digital Twin'], summary: 'Delete a twin and its plans', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: { '200': { description: 'Deleted' } } },
+      },
+      '/enterprises/{enterpriseId}/simulations': {
+        get: { tags: ['Digital Twin'], summary: 'List plans run on the farm', parameters: [{ name: 'enterpriseId', in: 'path', required: true, schema: { type: 'string' } }], responses: { '200': { description: 'Plans' } } },
+        post: { tags: ['Digital Twin'], summary: 'Run a plan (disease_spread, resource_optimization, financial_forecast, capacity_planning)', parameters: [{ name: 'enterpriseId', in: 'path', required: true, schema: { type: 'string' } }], responses: { '201': { description: 'Plan result' }, '400': { description: 'DT_NEEDS_INPUT: a number the records do not hold' } } },
+      },
+      '/simulations/{id}': {
+        get: { tags: ['Digital Twin'], summary: 'Open a plan with its result', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: { '200': { description: 'Plan' } } },
+        delete: { tags: ['Digital Twin'], summary: 'Delete a plan', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }], responses: { '200': { description: 'Deleted' } } },
       },
 
       // ── Tier 4: Marketplace ──

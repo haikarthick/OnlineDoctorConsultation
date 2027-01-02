@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, mobile, type FormSchema } from '../../forms'
 import client from '../../services/api/client'
@@ -68,7 +69,7 @@ export default function PharmacyCreateModal({
             <button type="button" className="btn btn-secondary" onClick={onClose}>
               {t('common.cancel')}
             </button>
-            <button type="submit" className="btn btn-primary" disabled={creating}>
+            <button type="submit" className="btn btn-primary" disabled={creating} {...viewOnlyLock()}>
               {creating ? t('common.saving') : t('pharmacy.empty.createCta')}
             </button>
           </div>

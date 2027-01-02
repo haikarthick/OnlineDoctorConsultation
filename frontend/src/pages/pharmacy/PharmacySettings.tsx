@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, email, mobile, type FormSchema } from '../../forms'
 import client from '../../services/api/client'
@@ -38,6 +39,9 @@ export default function PharmacySettings({ pharmacy, onRefresh }: Props) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
+  // what this person may change: the network admin everything, the pharmacist the day-to-day details (server decides)
+  const [canManage, setCanManage] = useState(false)
+  const [canEdit, setCanEdit] = useState(false)
   const schema: FormSchema = {
     pharmacy_name: { label: t('pharmacy.settings.nameLabel'), rules: [required(t('pharmacy.settings.nameLabel'))] },
     phone: { label: t('pharmacy.settings.phone'), rules: [mobile] },
@@ -50,6 +54,8 @@ export default function PharmacySettings({ pharmacy, onRefresh }: Props) {
     client.get(`/pharmacies/${pharmacy.id}`)
       .then(res => {
         const data = res.data || {}
+        setCanManage(data.can_manage === true)
+        setCanEdit(data.can_edit === true)
         setForm({
           pharmacy_name: data.pharmacy_name || pharmacy.pharmacy_name || '',
           phone: data.phone || '',
@@ -97,7 +103,10 @@ export default function PharmacySettings({ pharmacy, onRefresh }: Props) {
       </div>
       {error && <div className="pharm-error">⚠️ {error} <button type="button" onClick={() => setError('')} className="si-540cb98a">✕</button></div>}
       {success && <div className="si-b4b2a275">✅ {success}</div>}
+      {!canEdit && !loading && <p id="pharmacy-settings-lock" className="alert alert-info">{t('pharmacy.settings.editOnly')}</p>}
+      {canEdit && !canManage && <p id="pharmacy-settings-lock" className="alert alert-info">{t('pharmacy.settings.manageOnly')}</p>}
       <form onSubmit={handleSave} noValidate className="si-fd3355c4">
+      <fieldset disabled={!canEdit} className="si-fieldset-plain">
         <RequiredLegend />
         <FormField form={checks} name="pharmacy_name" groupClass="pharm-form-group" label={t('pharmacy.settings.nameLabel')} required>
           {p => <input {...p} value={form.pharmacy_name} onChange={e => setForm(f => ({ ...f, pharmacy_name: e.target.value }))} />}
@@ -116,7 +125,7 @@ export default function PharmacySettings({ pharmacy, onRefresh }: Props) {
         </div>
         <div className="pharm-form-group">
           <label>{t('pharmacy.settings.licenseNumber')}</label>
-          <input value={form.license_number} onChange={e => setForm(f => ({ ...f, license_number: e.target.value }))} placeholder="e.g. PH/2024/001234" />
+          <input value={form.license_number} onChange={e => setForm(f => ({ ...f, license_number: e.target.value }))} placeholder={t('pharmacy.ui.eg', { x: 'PH/2024/001234' })} disabled={!canManage} aria-describedby={!canManage ? 'pharmacy-settings-lock' : undefined} />
         </div>
         <div className="si-f7d0e944">
           <label className="si-5b02de19">
@@ -127,19 +136,22 @@ export default function PharmacySettings({ pharmacy, onRefresh }: Props) {
             </span>
           </label>
           <label className="si-5b02de19">
-            <input type="checkbox" checked={form.is_primary_pharmacy} onChange={e => setForm(f => ({ ...f, is_primary_pharmacy: e.target.checked }))} className="si-7f2e0347" />
+            <input type="checkbox" checked={form.is_primary_pharmacy} onChange={e => setForm(f => ({ ...f, is_primary_pharmacy: e.target.checked }))} className="si-7f2e0347" disabled={!canManage} aria-describedby={!canManage ? 'pharmacy-settings-lock' : undefined} />
             <span>
               <strong>{t('pharmacy.settings.primaryPharmacy')}</strong>
               <small className="si-1a0c0bfa">{t('pharmacy.settings.primaryPharmacyNote')}</small>
             </span>
           </label>
         </div>
+        </fieldset>
         <FormErrorSummary form={checks} />
-        <div className="si-6ef8ed8f">
-          <button type="submit" className="module-btn primary" disabled={saving}>
-            {saving ? `⏳ ${t('common.saving')}` : t('common.saveChanges')}
-          </button>
-        </div>
+        {canEdit && (
+          <div className="si-6ef8ed8f">
+            <button type="submit" className="module-btn primary" disabled={saving} {...viewOnlyLock()}>
+              {saving ? `⏳ ${t('common.saving')}` : t('common.saveChanges')}
+            </button>
+          </div>
+        )}
       </form>
     </div>
   )

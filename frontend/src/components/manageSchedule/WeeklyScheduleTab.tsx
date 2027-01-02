@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import { VetSchedule } from '../../types'
 import { DAYS, DAY_LABELS, DAY_SHORT } from './manageScheduleShared'
@@ -62,7 +63,7 @@ const WeeklyScheduleTab: React.FC<WeeklyScheduleTabProps> = ({ schedules, format
               <div className="si-9f20fe5e">
                 <button className="btn btn-sm btn-outline" title={t('manageSchedule.copyToAllEmpty')} onClick={() => onCopyDay(day)}>📋 {t('manageSchedule.copyToAll')}</button>
                 <button className="btn btn-sm btn-outline" onClick={() => onEdit(daySched[0])}>✏️ {t('manageSchedule.edit')}</button>
-                <button className="btn btn-sm btn-danger" onClick={() => onDelete(daySched[0].id)}>🗑️</button>
+                <button className="btn btn-sm btn-danger" onClick={() => onDelete(daySched[0].id)} {...viewOnlyLock()}>🗑️</button>
               </div>
             </div>
             <div className="si-9e38e1e1">

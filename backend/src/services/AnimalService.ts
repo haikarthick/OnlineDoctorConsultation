@@ -1,11 +1,14 @@
+import { newAnimalId, animalIdTerm } from '../utils/animalId';
 import { v4 as uuidv4 } from 'uuid';
 import database from '../utils/database';
-import { DatabaseError, NotFoundError, ValidationError } from '../utils/errors';
+import WildlifeRule from './WildlifeRule';
+import { DatabaseError, NotFoundError, ValidationError, CodedError } from '../utils/errors';
 import FarmProfileService from './FarmProfileService';
 import BodyMeasurementService from './BodyMeasurementService';
 import { ANIMAL_BREEDING_STATUSES } from '../utils/breedingStatus';
 import logger from '../utils/logger';
-import { liveBookingSql, grantingConsultationSql } from './vetClientRule';
+import { liveBookingSql, grantingConsultationSql, ownerSinceSql } from './vetClientRule';
+import { clinicWalkInVisitSql } from './hospitalPatients';
 
 export interface Animal {
   id: string;
@@ -125,98 +128,20 @@ export class AnimalService {
     }
   }
 
-  // Map species name → 3-letter code for VC-SPE-YY-NNNNN format
-  private getSpeciesCode(species: string): string {
-    const s = species.toLowerCase().trim().replace(/[^a-z\s]/g, '').trim();
-    // Common Pets
-    if (s === 'dog' || s === 'canine') return 'DOG';
-    if (s === 'cat' || s === 'feline') return 'CAT';
-    // Small Pets
-    if (s === 'rabbit') return 'RAB';
-    if (s === 'hamster') return 'HAM';
-    if (s === 'guinea pig' || s === 'guinea_pig' || s === 'guineapig') return 'GNP';
-    if (s === 'gerbil') return 'GRB';
-    if (s === 'chinchilla') return 'CHN';
-    if (s === 'ferret') return 'FRT';
-    if (s === 'hedgehog') return 'HDG';
-    if (s === 'sugar glider' || s === 'sugar_glider') return 'SGL';
-    // Birds
-    if (s === 'parrot') return 'PAR';
-    if (s === 'budgerigar' || s === 'budgie') return 'BDG';
-    if (s === 'cockatiel') return 'CCT';
-    if (s === 'lovebird') return 'LVB';
-    if (s === 'finch') return 'FNC';
-    if (s === 'canary') return 'CNR';
-    if (s === 'mynah' || s === 'myna') return 'MYN';
-    if (s === 'pigeon' || s === 'dove') return 'PGN';
-    if (s === 'bird') return 'BRD';
-    // Reptiles
-    if (s === 'tortoise') return 'TOR';
-    if (s === 'turtle') return 'TRT';
-    if (s === 'gecko') return 'GCK';
-    if (s === 'bearded dragon' || s === 'bearded_dragon') return 'BDR';
-    if (s === 'chameleon') return 'CHL';
-    if (s === 'snake') return 'SNK';
-    // Amphibians
-    if (s === 'frog') return 'FRG';
-    if (s === 'axolotl') return 'AXL';
-    // Fish
-    if (s === 'ornamental fish' || s === 'ornamental_fish' || s === 'fish') return 'FSH';
-    if (s === 'koi') return 'KOI';
-    if (s === 'arowana') return 'ARW';
-    if (s === 'goldfish') return 'GLD';
-    // Livestock / Farm
-    if (s === 'cattle' || s === 'cow' || s === 'bovine') return 'COW';
-    if (s === 'buffalo' || s === 'water buffalo') return 'BUF';
-    if (s === 'horse' || s === 'equine') return 'HRS';
-    if (s === 'donkey' || s === 'mule' || s === 'ass') return 'DNK';
-    if (s === 'sheep' || s === 'ovine') return 'SHP';
-    if (s === 'goat' || s === 'caprine') return 'GOT';
-    if (s === 'pig' || s === 'swine' || s === 'porcine') return 'PIG';
-    if (s === 'camel') return 'CAM';
-    if (s === 'yak') return 'YAK';
-    if (s === 'deer') return 'DER';
-    // Poultry
-    if (s === 'chicken' || s === 'poultry') return 'CHK';
-    if (s === 'duck') return 'DUK';
-    if (s === 'turkey') return 'TRK';
-    if (s === 'quail') return 'QAL';
-    if (s === 'emu') return 'EMU';
-    if (s === 'ostrich') return 'OST';
-    if (s === 'peacock' || s === 'peafowl') return 'PCK';
-    // Exotic Large
-    if (s === 'llama') return 'LLA';
-    if (s === 'alpaca') return 'ALP';
-    return 'OTH';
-  }
-
-  // Generate race-safe unique ID: VC-SPE-YY-NNNNN using atomic sequence table
-  private async generateUniqueId(species: string): Promise<string> {
-    const code = this.getSpeciesCode(species);
-    const year = new Date().getFullYear() % 100; // 2-digit year
-    try {
-      const res = await database.query(
-        `INSERT INTO animal_id_sequences (species, year, last_seq)
-         VALUES ($1, $2, 1)
-         ON CONFLICT (species, year) DO UPDATE
-           SET last_seq = animal_id_sequences.last_seq + 1
-         RETURNING last_seq`,
-        [code, year]
-      );
-      if (!res.rows || res.rows.length === 0) {
-        throw new Error('Failed to retrieve sequence data');
-      }
-      const seq = res.rows[0].last_seq as number;
-      return `VC-${code}-${year.toString().padStart(2, '0')}-${seq.toString().padStart(6, '0')}`;
-    } catch {
-      // Fallback: timestamp-based (won't race but non-sequential)
-      return `VC-${code}-${year.toString().padStart(2, '0')}-${Date.now().toString(36).toUpperCase().slice(-6)}`;
+  /** A free platform ID for a new animal (see utils/animalId). The species no longer appears in it. */
+  async generateUniqueId(_species?: string): Promise<string> {
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const id = newAnimalId();
+      const taken = await database.query(`SELECT 1 FROM animals WHERE unique_id = $1`, [id]);
+      if (!taken?.rows?.length) return id;
     }
+    return newAnimalId(); // the UNIQUE column refuses a duplicate
   }
 
   async createAnimal(ownerId: string, data: AnimalCreateDTO): Promise<Animal> {
     try {
       await this.assertFarmFieldsAllowed(data);
+      await WildlifeRule.assertKeepable(data.species, data.breed);
       const id = uuidv4();
       const uniqueId = await this.generateUniqueId(data.species);
       const query = `
@@ -282,12 +207,12 @@ export class AnimalService {
                 a.insurance_provider as "insuranceProvider", a.insurance_policy_number as "insurancePolicyNumber",
                 a.insurance_expiry as "insuranceExpiry", a.medical_notes as "medicalNotes",
                 a.enterprise_id as "enterpriseId", a.group_id as "groupId",
-                a.is_active as "isActive", a.created_at as "createdAt", a.updated_at as "updatedAt",
+                a.is_active as "isActive", a.status, a.created_at as "createdAt", a.updated_at as "updatedAt",
                 COALESCE(u.first_name || ' ' || u.last_name, '') as "ownerName",
                 u.email as "ownerEmail"
          FROM animals a LEFT JOIN users u ON u.id = a.owner_id
          WHERE a.unique_id = $1 AND a.is_active = true`,
-        [uid.trim().toUpperCase()]
+        [animalIdTerm(uid).trim().toUpperCase()]
       );
       return res.rows[0] || null;
     } catch (error) {
@@ -313,7 +238,7 @@ export class AnimalService {
                sire.name as "sireName", dam.name as "damName",
                a.enterprise_id as "enterpriseId", a.group_id as "groupId",
                ent.name as "enterpriseName", grp.name as "groupName",
-               a.is_active as "isActive", a.created_at as "createdAt", a.updated_at as "updatedAt"
+               a.is_active as "isActive", a.status, a.created_at as "createdAt", a.updated_at as "updatedAt"
         FROM animals a
         LEFT JOIN animals sire ON sire.id = a.sire_id
         LEFT JOIN animals dam ON dam.id = a.dam_id
@@ -332,8 +257,9 @@ export class AnimalService {
     }
   }
 
-  async listAnimalsByOwner(ownerId: string, limit: number = 20, offset: number = 0): Promise<{ animals: Animal[]; total: number }> {
+  async listAnimalsByOwner(ownerId: string, limit: number = 20, offset: number = 0, visitVetId?: string): Promise<{ animals: Animal[]; total: number }> {
     try {
+      const visitOnly = (vet: string) => (visitVetId ? ` AND ${clinicWalkInVisitSql(vet, 'a.id')}` : '');
       const query = `
         SELECT a.id, a.owner_id as "ownerId", a.unique_id as "uniqueId", a.name, a.species, a.breed, a.date_of_birth as "dateOfBirth",
                a.gender, a.weight, a.color, a.microchip_id as "microchipId", a.ear_tag_id as "earTagId",
@@ -347,7 +273,7 @@ export class AnimalService {
                a.dry_off_date as "dryOffDate", a.birth_weight as "birthWeight",
                a.activity_level as "activityLevel", a.housing,
                a.animal_class as "animalClass", a.sire_id as "sireId", a.dam_id as "damId",
-               a.is_active as "isActive", a.created_at as "createdAt", a.updated_at as "updatedAt",
+               a.is_active as "isActive", a.status, a.created_at as "createdAt", a.updated_at as "updatedAt",
                (SELECT acc.network_id FROM animal_care_contexts acc
                 WHERE acc.animal_id = a.id AND acc.is_active = true
                 ORDER BY acc.enrolled_at DESC LIMIT 1) AS "networkId",
@@ -361,13 +287,13 @@ export class AnimalService {
                (SELECT acc.visibility FROM animal_care_contexts acc
                 WHERE acc.animal_id = a.id AND acc.is_active = true
                 ORDER BY acc.enrolled_at DESC LIMIT 1) AS "networkVisibility"
-        FROM animals a WHERE a.owner_id = $1 AND a.is_active = true
+        FROM animals a WHERE a.owner_id = $1 AND a.is_active = true${visitOnly('$4')}
         ORDER BY a.name ASC LIMIT $2 OFFSET $3
       `;
-      const countQuery = `SELECT COUNT(*) as count FROM animals WHERE owner_id = $1 AND is_active = true`;
+      const countQuery = `SELECT COUNT(*) as count FROM animals a WHERE a.owner_id = $1 AND a.is_active = true${visitOnly('$2')}`;
       const [animalsResult, countResult] = await Promise.all([
-        database.query(query, [ownerId, limit, offset]),
-        database.query(countQuery, [ownerId]),
+        database.query(query, visitVetId ? [ownerId, limit, offset, visitVetId] : [ownerId, limit, offset]),
+        database.query(countQuery, visitVetId ? [ownerId, visitVetId] : [ownerId]),
       ]);
       return {
         animals: animalsResult.rows,
@@ -395,21 +321,23 @@ export class AnimalService {
                a.dry_off_date as "dryOffDate", a.birth_weight as "birthWeight",
                a.activity_level as "activityLevel", a.housing,
                a.animal_class as "animalClass", a.sire_id as "sireId", a.dam_id as "damId",
-               a.is_active as "isActive", a.created_at as "createdAt", a.updated_at as "updatedAt",
+               a.is_active as "isActive", a.status, a.created_at as "createdAt", a.updated_at as "updatedAt",
                COALESCE(u.first_name || ' ' || u.last_name, '') as "ownerName"
         FROM animals a
         LEFT JOIN users u ON u.id = a.owner_id
         WHERE a.is_active = true AND (
-          a.id IN (SELECT b.animal_id FROM bookings b WHERE b.veterinarian_id = $1 AND b.animal_id IS NOT NULL AND ${liveBookingSql('b')})
-          OR a.id IN (SELECT c.animal_id FROM consultations c WHERE c.veterinarian_id = $1 AND c.animal_id IS NOT NULL AND ${grantingConsultationSql('c')})
+          a.id IN (SELECT b.animal_id FROM bookings b WHERE b.veterinarian_id = $1 AND b.animal_id IS NOT NULL AND ${liveBookingSql('b')} AND ${ownerSinceSql('b', 'b.animal_id')})
+          OR a.id IN (SELECT c.animal_id FROM consultations c WHERE c.veterinarian_id = $1 AND c.animal_id IS NOT NULL AND ${grantingConsultationSql('c')} AND ${ownerSinceSql('c', 'c.animal_id')})
+          OR ${clinicWalkInVisitSql('$1', 'a.id')}
         )
         ORDER BY a.name ASC LIMIT $2 OFFSET $3
       `;
       const countQuery = `
         SELECT COUNT(DISTINCT a.id) as count FROM animals a
         WHERE a.is_active = true AND (
-          a.id IN (SELECT b.animal_id FROM bookings b WHERE b.veterinarian_id = $1 AND b.animal_id IS NOT NULL AND ${liveBookingSql('b')})
-          OR a.id IN (SELECT c.animal_id FROM consultations c WHERE c.veterinarian_id = $1 AND c.animal_id IS NOT NULL AND ${grantingConsultationSql('c')})
+          a.id IN (SELECT b.animal_id FROM bookings b WHERE b.veterinarian_id = $1 AND b.animal_id IS NOT NULL AND ${liveBookingSql('b')} AND ${ownerSinceSql('b', 'b.animal_id')})
+          OR a.id IN (SELECT c.animal_id FROM consultations c WHERE c.veterinarian_id = $1 AND c.animal_id IS NOT NULL AND ${grantingConsultationSql('c')} AND ${ownerSinceSql('c', 'c.animal_id')})
+          OR ${clinicWalkInVisitSql('$1', 'a.id')}
         )
       `;
       const [animalsResult, countResult] = await Promise.all([
@@ -441,7 +369,7 @@ export class AnimalService {
                a.dry_off_date as "dryOffDate", a.birth_weight as "birthWeight",
                a.activity_level as "activityLevel", a.housing,
                a.animal_class as "animalClass", a.sire_id as "sireId", a.dam_id as "damId",
-               a.is_active as "isActive", a.created_at as "createdAt", a.updated_at as "updatedAt",
+               a.is_active as "isActive", a.status, a.created_at as "createdAt", a.updated_at as "updatedAt",
                COALESCE(u.first_name || ' ' || u.last_name, '') as "ownerName"
         FROM animals a LEFT JOIN users u ON u.id = a.owner_id
         WHERE a.is_active = true ORDER BY a.name ASC LIMIT $1 OFFSET $2
@@ -486,7 +414,7 @@ export class AnimalService {
                a.avg_daily_milk_litres as "avgDailyMilkLitres", a.parity, a.last_birth_date as "lastBirthDate",
                a.dry_off_date as "dryOffDate", a.birth_weight as "birthWeight",
                a.animal_class as "animalClass", a.sire_id as "sireId", a.dam_id as "damId",
-               a.is_active as "isActive", a.created_at as "createdAt", a.updated_at as "updatedAt",
+               a.is_active as "isActive", a.status, a.created_at as "createdAt", a.updated_at as "updatedAt",
                COALESCE(u.first_name || ' ' || u.last_name, '') as "ownerName"
         FROM animals a
         LEFT JOIN users u ON u.id = a.owner_id
@@ -547,8 +475,12 @@ export class AnimalService {
       }
 
       // Validate against what the animal is NOW merged with what is being changed.
-      const current = await database.query('SELECT species, animal_class as "animalClass", gender, weight, weight_unit FROM animals WHERE id = $1', [animalId]);
+      const current = await database.query('SELECT species, breed, animal_class as "animalClass", gender, weight, weight_unit FROM animals WHERE id = $1', [animalId]);
       if (current.rows.length === 0) throw new NotFoundError('Animal', animalId, 'AN_NOT_FOUND');
+      // Changing the species or breed to a protected wild animal is refused; an animal already recorded keeps its history.
+      if ((updates.species !== undefined && updates.species !== current.rows[0].species) || (updates.breed !== undefined && updates.breed !== current.rows[0].breed)) {
+        await WildlifeRule.assertKeepable(updates.species ?? current.rows[0].species, updates.breed ?? current.rows[0].breed);
+      }
       await this.assertFarmFieldsAllowed(updates, current.rows[0]);
 
       // Same number as now = not a new weighing (saving the form again must not stack identical history rows).
@@ -587,6 +519,30 @@ export class AnimalService {
       if (error instanceof NotFoundError || error instanceof ValidationError) throw error;
       throw new DatabaseError('Error updating animal', { originalError: error });
     }
+  }
+
+  /**
+   * The owner says the animal has died, or that this was a mistake (VPR-057). Nothing is removed: the records stay, reminders stop and nothing new can be
+   * planned (refuseIfDeceased). A farm animal's death goes through the farm's Daily records, which also checks the medicine wait and the herd count.
+   */
+  async setDied(animalId: string, userId: string, isAdmin: boolean, died: boolean, date?: string): Promise<{ status: string }> {
+    const cur = (await database.query(`SELECT owner_id, enterprise_id, status FROM animals WHERE id = $1`, [animalId])).rows[0];
+    if (!cur) throw new NotFoundError('Animal', animalId, 'AN_NOT_FOUND');
+    if (cur.owner_id !== userId && !isAdmin) {
+      throw new CodedError(403, 'AN_DIED_OWNER_ONLY', "Only the animal's owner can record that it has died or correct it, so nothing was changed. Ask the owner to open the animal's page.");
+    }
+    if (died && cur.enterprise_id) {
+      throw new CodedError(409, 'AN_DIED_ON_FARM', "This animal belongs to a farm, so nothing was changed here. Record the death in the farm's Daily records, which also keeps the herd count right.");
+    }
+    if (died ? cur.status === 'deceased' : cur.status !== 'deceased') return { status: cur.status || 'active' };
+    const on = String(date || '');
+    if (died && (!/^\d{4}-\d{2}-\d{2}$/.test(on) || Number.isNaN(Date.parse(on)))) throw new ValidationError('Enter the date the animal died.', undefined, 'AN_DIED_DATE');
+    if (died && on > (await database.query(`SELECT to_char(app_today(), 'YYYY-MM-DD') AS d`)).rows[0].d) throw new ValidationError('The date cannot be in the future.', undefined, 'AN_DIED_FUTURE');
+    const note = died ? `Died - ${on}` : 'Corrected: recorded as deceased by mistake';
+    const r = await database.query(
+      `UPDATE animals SET status = $1, medical_notes = CASE WHEN COALESCE(medical_notes, '') = '' THEN $2 ELSE medical_notes || chr(10) || $2 END, updated_at = NOW()
+        WHERE id = $3 RETURNING status`, [died ? 'deceased' : 'active', note, animalId]);
+    return { status: r.rows[0].status };
   }
 
   async deleteAnimal(animalId: string): Promise<void> {

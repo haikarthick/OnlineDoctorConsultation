@@ -4,6 +4,7 @@ import apiService from '../../services/api'
 import '../../styles/modules.css'
 
 import { userMessage } from '../../utils/userMessage'
+import BrandOwnedCard, { isBrandOwnedKey } from '../../components/systemSettings/BrandOwnedCard'
 interface CertificateSettingsProps {
   onNavigate: (path: string) => void
 }
@@ -88,6 +89,10 @@ const FIELDS: SettingField[] = [
   },
 ]
 
+// The company details come from Admin > Home page and brand (one place); the rest is this paper's own.
+const EDITABLE = FIELDS.filter(f => !isBrandOwnedKey(f.key))
+const OWNED = FIELDS.filter(f => isBrandOwnedKey(f.key))
+
 const CertificateSettings: React.FC<CertificateSettingsProps> = ({ onNavigate }) => {
   const { t } = useTranslation()
   const [values, setValues] = useState<Record<string, string>>({})
@@ -148,7 +153,7 @@ const CertificateSettings: React.FC<CertificateSettingsProps> = ({ onNavigate })
   const handleSaveAll = async () => {
     setSaving('__all__')
     setError('')
-    const keysToSave = FIELDS
+    const keysToSave = EDITABLE
       .map(f => f.key)
       .filter(k => (values[k] ?? '') !== (original[k] ?? ''))
 
@@ -182,7 +187,7 @@ const CertificateSettings: React.FC<CertificateSettingsProps> = ({ onNavigate })
     reader.readAsDataURL(file)
   }
 
-  const dirtyCount = FIELDS.filter(f => (values[f.key] ?? '') !== (original[f.key] ?? '')).length
+  const dirtyCount = EDITABLE.filter(f => (values[f.key] ?? '') !== (original[f.key] ?? '')).length
 
   if (loading) {
     return (
@@ -246,9 +251,11 @@ const CertificateSettings: React.FC<CertificateSettingsProps> = ({ onNavigate })
         </p>
       </div>
 
+      <BrandOwnedCard fields={OWNED.map(f => ({ key: f.key, label: t(f.label), value: values[f.key] || '' }))} onNavigate={onNavigate} />
+
       {/* ── Settings grid ── */}
       <div className="si-e295240a">
-        {FIELDS.map(field => {
+        {EDITABLE.map(field => {
           const isSaved = savedKeys.has(field.key)
           const isDirty = (values[field.key] ?? '') !== (original[field.key] ?? '')
           const isSavingThis = saving === field.key
@@ -361,7 +368,7 @@ const CertificateSettings: React.FC<CertificateSettingsProps> = ({ onNavigate })
                 )}
                 <div className="si-6acd75e8">
                   <div className="si-71a6f790">
-                    {values['cert.clinicName'] || 'waytovet Platform'}
+                    {values['cert.clinicName'] || 'waytovet'}
                   </div>
                   <div className="si-2992a603">
                     {values['cert.clinicPhone'] && <span>📞 {values['cert.clinicPhone']}</span>}

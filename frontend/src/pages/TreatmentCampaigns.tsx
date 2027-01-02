@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react'
+import { viewOnlyLock } from '../hooks/useViewOnly'
 import apiService from '../services/api'
 import './ModulePage.css'
 import { Enterprise, TreatmentCampaign } from '../types'
 import { useTranslation } from 'react-i18next'
 import { useSettings } from '../context/SettingsContext'
+import { useMasterData } from '../context/MasterDataContext'
 import { BottomSheet } from '../components/mobile/BottomSheet'
 import { ChipSelect } from '../components/mobile/ChipSelect'
 import { NumberStepper } from '../components/mobile/NumberStepper'
@@ -12,8 +14,13 @@ import { StepForm, type FormStep } from '../components/mobile/StepForm'
 import { useSaveAction } from '../hooks/useSaveAction'
 import { useMyFarmRole } from '../hooks/useMyFarmRole'
 import { userMessage } from '../utils/userMessage'
+import { mayGiveMilkOrEggs } from '../utils/withdrawal'
 
 /** The kinds the database accepts (treatment_campaigns.campaign_type). */
+/** Kinds that give a medicine, so the label's waiting days are asked (HP-034; server: TreatmentCampaignService.MEDICINE_CAMPAIGNS). */
+const MEDICINE_CAMPAIGNS = ['deworming', 'treatment', 'dipping']
+/** Kinds that may give a medicine (a vaccine, an antibiotic spray): the days are asked but optional (HP-039; server: MAYBE_MEDICINE_CAMPAIGNS). */
+const MAYBE_MEDICINE_CAMPAIGNS = ['vaccination', 'other', 'hoof_trimming']
 const CAMPAIGN_TYPES = ['vaccination', 'deworming', 'testing', 'treatment', 'health_check', 'tagging', 'weighing', 'hoof_trimming', 'shearing', 'dipping', 'other']
 const CAMPAIGN_TYPE_ICONS: Record<string, string> = {
   vaccination: '💉', deworming: '💊', testing: '🔬', treatment: '🏥', health_check: '🩺', tagging: '🏷️',
@@ -26,10 +33,13 @@ const CAMPAIGN_ROLES = ['owner', 'manager', 'supervisor', 'farm_vet']
 interface CampaignForm {
   name: string; campaignType: string; groupId: string; scheduledDate: string; productUsed: string; dosage: string
   targetCount: string; status: string; completedCount: string; description: string; notes: string
+  treatmentDays: string; withdrawalMilkDays: string; withdrawalMeatDays: string; lastDoseOn: string
+  notForMilkOrEggs: boolean
 }
 const emptyForm = (): CampaignForm => ({
   name: '', campaignType: 'vaccination', groupId: '', scheduledDate: '', productUsed: '', dosage: '',
   targetCount: '', status: 'planned', completedCount: '', description: '', notes: '',
+  treatmentDays: '1', withdrawalMilkDays: '', withdrawalMeatDays: '', lastDoseOn: '', notForMilkOrEggs: false,
 })
 const barStep = (done: number, total: number) => Math.min(20, Math.max(0, Math.round((done / Math.max(1, total)) * 20)))
 
@@ -40,7 +50,8 @@ const TreatmentCampaigns: React.FC = () => {
   const [enterprises, setEnterprises] = useState<Enterprise[]>([])
   const [selectedEnterpriseId, setSelectedEnterpriseId] = useState('')
   const [campaigns, setCampaigns] = useState<TreatmentCampaign[]>([])
-  const [groups, setGroups] = useState<{ id: string; name: string; currentCount?: number }[]>([])
+  const [groups, setGroups] = useState<{ id: string; name: string; currentCount?: number; species?: string; groupType?: string; managementMode?: string }[]>([])
+  const { farmMaster } = useMasterData()
   const [loading, setLoading] = useState(false)
   const [showForm, setShowForm] = useState(false)
   const [editing, setEditing] = useState<TreatmentCampaign | null>(null)
@@ -73,7 +84,7 @@ const TreatmentCampaigns: React.FC = () => {
         apiService.listAnimalGroups(selectedEnterpriseId, { limit: 200 }),
       ])
       setCampaigns(campRes.data?.items || [])
-      setGroups((groupRes.data?.items || []).map((g: any) => ({ id: g.id, name: g.name, currentCount: g.currentCount })))
+      setGroups((groupRes.data?.items || []).map((g: any) => ({ id: g.id, name: g.name, currentCount: g.currentCount, species: g.species, groupType: g.groupType, managementMode: g.managementMode })))
     } catch (err: any) {
       setCampaigns([])
       setError(userMessage(err, 'treatmentCampaigns.loadFailed'))
@@ -93,8 +104,21 @@ const TreatmentCampaigns: React.FC = () => {
       productUsed: form.productUsed || undefined, dosage: form.dosage || undefined,
       targetCount: num(form.targetCount), description: form.description || undefined, notes: form.notes || undefined,
     }
+    if (MEDICINE_CAMPAIGNS.includes(form.campaignType) || MAYBE_MEDICINE_CAMPAIGNS.includes(form.campaignType)) {
+      const days = (v: string) => (v !== '' && !Number.isNaN(parseInt(v, 10)) ? parseInt(v, 10) : null)
+      payload.treatmentDays = days(form.treatmentDays) ?? 1
+      // A group that gives no milk or eggs is never asked for those days: none to hold back.
+      // HP-041: "not for milking or laying animals" given anyway - milk and eggs are held until cleared, so no days are asked.
+      const heldOpen = !noMilkOrEggs && form.notForMilkOrEggs
+      payload.withdrawalMilkDays = noMilkOrEggs || heldOpen ? 0 : days(form.withdrawalMilkDays)
+      payload.withdrawalMeatDays = days(form.withdrawalMeatDays)
+      payload.notForMilkOrEggs = heldOpen
+    }
     if (editing) {
-      await apiService.updateCampaign(editing.id, { ...payload, status: form.status, completedCount: num(form.completedCount) })
+      await apiService.updateCampaign(editing.id, {
+        ...payload, status: form.status, completedCount: num(form.completedCount),
+        ...((MEDICINE_CAMPAIGNS.includes(form.campaignType) || MAYBE_MEDICINE_CAMPAIGNS.includes(form.campaignType)) && form.status === 'completed' && form.lastDoseOn ? { lastDoseOn: form.lastDoseOn } : {}),
+      })
     } else {
       await apiService.createCampaign(payload as any)
     }
@@ -108,6 +132,11 @@ const TreatmentCampaigns: React.FC = () => {
       name: c.name, campaignType: c.campaignType, groupId: c.groupId || '', scheduledDate: c.scheduledDate ? c.scheduledDate.split('T')[0] : '',
       productUsed: c.productUsed || '', dosage: c.dosage || '', targetCount: c.targetCount ? String(c.targetCount) : '',
       status: status || c.status, completedCount: c.completedCount ? String(c.completedCount) : '', description: c.description || '', notes: c.notes || '',
+      treatmentDays: c.treatmentDays != null ? String(c.treatmentDays) : '1',
+      withdrawalMilkDays: c.withdrawalMilkDays != null ? String(c.withdrawalMilkDays) : '',
+      withdrawalMeatDays: c.withdrawalMeatDays != null ? String(c.withdrawalMeatDays) : '',
+      lastDoseOn: c.lastDoseOn ? c.lastDoseOn.slice(0, 10) : '',
+      notForMilkOrEggs: c.notForMilkOrEggs === true,
     })
     setShowForm(true)
   }
@@ -135,6 +164,19 @@ const TreatmentCampaigns: React.FC = () => {
   }
 
   const chosenGroup = groups.find(g => g.id === form.groupId)
+  const givesMedicine = MEDICINE_CAMPAIGNS.includes(form.campaignType)
+  const mayGiveMedicine = MAYBE_MEDICINE_CAMPAIGNS.includes(form.campaignType)
+  // HP-039 (B10): the waiting field is named by what the group gives - milk, eggs, or neither (then it is not asked).
+  const groupSpecies = farmMaster.species.find(sp => sp.code === chosenGroup?.species)
+  const produce: 'milk' | 'eggs' | 'both' | 'none' = !groupSpecies ? 'both'
+    : groupSpecies.producesMilk && groupSpecies.producesEggs ? 'both' : groupSpecies.producesMilk ? 'milk' : groupSpecies.producesEggs ? 'eggs' : 'none'
+  // HP-041 (audit 2026-12-31): the stage decides too, as on the server - a broiler batch or a bullock herd gives neither
+  const noMilkOrEggs = produce === 'none' || (!!chosenGroup && !mayGiveMilkOrEggs(farmMaster, { isGroup: true, species: chosenGroup.species, groupType: chosenGroup.groupType, groupMode: chosenGroup.managementMode }))
+  // Like the server (WithdrawalService.isFoodProducing): only a food animal's group must carry the label's days; a dog or
+  // horse group may be finished without them. An unknown species is asked, as the server would ask.
+  const foodGroup = groupSpecies?.isFoodProducing !== false
+  const milkHeldOpen = !noMilkOrEggs && form.notForMilkOrEggs
+  const labelDaysMissing = givesMedicine && !!form.groupId && foodGroup && ((!noMilkOrEggs && !milkHeldOpen && form.withdrawalMilkDays === '') || form.withdrawalMeatDays === '')
   const steps: FormStep[] = [
     {
       id: 'what', title: t('treatmentCampaigns.steps.what'),
@@ -184,11 +226,34 @@ const TreatmentCampaigns: React.FC = () => {
             <label htmlFor="camp-dosage">{t('treatmentCampaigns.modal.dosage')}</label>
             <input id="camp-dosage" type="text" className="an-field" value={form.dosage} onChange={e => set('dosage', e.target.value)} />
           </div>
+          {(givesMedicine || mayGiveMedicine) && (
+            <fieldset className="camp-withdrawal" data-testid="camp-withdrawal">
+              <legend>{t('treatmentCampaigns.modal.withdrawalTitle')}</legend>
+              <p className="camp-hint">{t(mayGiveMedicine ? 'treatmentCampaigns.modal.optionalHint' : 'treatmentCampaigns.modal.labelHint')}</p>
+              <p className="camp-hint">{t('treatmentCampaigns.modal.hoursHint')}</p>
+              <NumberStepper label={t('treatmentCampaigns.modal.treatmentDays')} value={form.treatmentDays} onChange={v => set('treatmentDays', v)} integer min={1} />
+              {!noMilkOrEggs && foodGroup && (
+                <label className="camp-check" data-testid="camp-not-for-milk">
+                  <input type="checkbox" checked={form.notForMilkOrEggs} onChange={e => set('notForMilkOrEggs', e.target.checked)} />{' '}
+                  {t(produce === 'milk' ? 'treatmentCampaigns.modal.notForMilk' : produce === 'eggs' ? 'treatmentCampaigns.modal.notForEggs' : 'treatmentCampaigns.modal.notForMilkOrEggs')}
+                </label>
+              )}
+              {milkHeldOpen && <p className="camp-hint is-warning" role="status" data-testid="camp-held-open">{t('treatmentCampaigns.modal.heldOpenHint')}</p>}
+              {!noMilkOrEggs && !milkHeldOpen && (
+                <NumberStepper label={t(produce === 'milk' ? 'treatmentCampaigns.modal.milkOnlyDays' : produce === 'eggs' ? 'treatmentCampaigns.modal.eggDays' : 'treatmentCampaigns.modal.milkDays')}
+                  value={form.withdrawalMilkDays} onChange={v => set('withdrawalMilkDays', v)} integer min={0} />
+              )}
+              <NumberStepper label={t('treatmentCampaigns.modal.meatDays')} value={form.withdrawalMeatDays} onChange={v => set('withdrawalMeatDays', v)} integer min={0} />
+            </fieldset>
+          )}
         </>
       ),
     },
     {
       id: 'progress', title: t('treatmentCampaigns.steps.progress'),
+      // Finishing a medicine campaign needs the label's waiting days (the server asks the same, WD_CAMPAIGN_LABEL_DAYS).
+      // The hold starts with the first dose, so the days are asked when the campaign is started too.
+      blockedReason: editing && (form.status === 'completed' || form.status === 'in_progress') && labelDaysMissing ? t('treatmentCampaigns.blocked.labelDays') : undefined,
       content: (
         <>
           {editing && (
@@ -196,6 +261,14 @@ const TreatmentCampaigns: React.FC = () => {
               <ChipSelect label={t('treatmentCampaigns.modal.status')} options={STATUSES.map(s => ({ value: s, label: statusLabel(s) }))} value={form.status} onChange={v => set('status', v)} />
               <NumberStepper label={t('treatmentCampaigns.modal.completedCount')} value={form.completedCount} onChange={v => set('completedCount', v)} integer min={0}
                 hint={form.status === 'completed' ? t('treatmentCampaigns.modal.completedHint') : undefined} />
+              {(givesMedicine || mayGiveMedicine) && form.status === 'completed' && (
+                <div className="camp-field">
+                  <label htmlFor="camp-last-dose">{t('treatmentCampaigns.modal.lastDoseOn')}</label>
+                  <input id="camp-last-dose" type="date" className="an-field" value={form.lastDoseOn} max={new Date().toLocaleDateString('en-CA')}
+                    onChange={e => set('lastDoseOn', e.target.value)} />
+                  <p className="camp-hint">{t('treatmentCampaigns.modal.lastDoseHint')}</p>
+                </div>
+              )}
             </>
           )}
           <div className="camp-field">
@@ -252,7 +325,7 @@ const TreatmentCampaigns: React.FC = () => {
       <BottomSheet open={!!deleting} title={t('treatmentCampaigns.toasts.deleteConfirm')} onClose={() => { setDeleting(null); removal.reset() }}>
         <p>{deleting?.name}</p>
         <SaveState status={removal.status} error={removal.error} offline={removal.offline} onRetry={removal.retry} />
-        <button type="button" className="btn btn-danger camp-sheet-action" disabled={removal.status === 'saving'} onClick={submitDelete}>{t('common.delete')}</button>
+        <button type="button" className="btn btn-danger camp-sheet-action" disabled={removal.status === 'saving'} onClick={submitDelete} {...viewOnlyLock()}>{t('common.delete')}</button>
       </BottomSheet>
 
       {!selectedEnterpriseId ? (

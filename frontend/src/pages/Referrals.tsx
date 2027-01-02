@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react'
+import { viewOnlyLock } from '../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import apiService from '../services/api'
 import { useFormErrors, FormField, required, chosen, type FormSchema } from '../forms'
@@ -34,6 +35,7 @@ const Referrals: React.FC<{ onNavigate?: (path: string) => void }> = ({ onNaviga
   const [slots, setSlots] = useState<any[]>([])
   const [slotsLoading, setSlotsLoading] = useState(false)
   const [dayOff, setDayOff] = useState(false)
+  const [slotsFailed, setSlotsFailed] = useState(false)
   const [chosenSlot, setChosenSlot] = useState<any | null>(null)
   const [declining, setDeclining] = useState<any | null>(null)
   const [checkout, setCheckout] = useState<{ bookingId: string; amount: number; expiresAt: string | null } | null>(null)
@@ -68,13 +70,14 @@ const Referrals: React.FC<{ onNavigate?: (path: string) => void }> = ({ onNaviga
     if (!vetId || !date) return
     try {
       setSlotsLoading(true)
+      setSlotsFailed(false)
       setChosenSlot(null)
       const resp: any = await apiService.getVetAvailability(vetId, date)
       const data = resp?.data || resp
       const list = data?.slots || data || []
       setDayOff(!!data?.dayOff)
       setSlots(Array.isArray(list) ? list.filter((s: any) => s.isAvailable !== false) : [])
-    } catch { setSlots([]) } finally { setSlotsLoading(false) }
+    } catch { setSlots([]); setSlotsFailed(true) } finally { setSlotsLoading(false) }
   }, [])
 
   const targetVetIdFor = (r: any) => (chooseOther ? chosenVetId : (r.toVetId || chosenVetId))
@@ -207,7 +210,7 @@ const Referrals: React.FC<{ onNavigate?: (path: string) => void }> = ({ onNaviga
           expiresAt={checkout.expiresAt}
           defaultUseWallet={true}
           onSuccess={() => { setCheckout(null); setMessage(t('referrals.accepted')); load() }}
-          onCancel={() => { setCheckout(null); onNavigate && onNavigate('/consultations') }}
+          onCancel={() => { setCheckout(null); onNavigate?.('/consultations') }}
         />
       </div>
     )
@@ -342,7 +345,7 @@ const Referrals: React.FC<{ onNavigate?: (path: string) => void }> = ({ onNaviga
                 ))}
               </div>
             ) : slotDate ? (
-              <p className="si-cf43e3ec">{dayOff ? t('manageSchedule.doctorDayOff') : t('referrals.noSlots')}</p>
+              <p className="si-cf43e3ec">{slotsFailed ? t('bookConsultation.slotsLoadFailed') : dayOff ? t('manageSchedule.doctorDayOff') : t('referrals.noSlots')}</p>
             ) : null}
             </div>
             )}
@@ -352,7 +355,7 @@ const Referrals: React.FC<{ onNavigate?: (path: string) => void }> = ({ onNaviga
               <button className="btn btn-outline si-6acd75e8" onClick={() => setAccepting(null)} disabled={busy}>
                 {t('common.cancel')}
               </button>
-              <button className="btn btn-primary si-6acd75e8" disabled={busy} onClick={confirmAccept}>
+              <button className="btn btn-primary si-6acd75e8" disabled={busy} onClick={confirmAccept} {...viewOnlyLock()}>
                 {busy ? t('common.loading') : t('referrals.confirmAccept')}
               </button>
             </div>
@@ -367,10 +370,10 @@ const Referrals: React.FC<{ onNavigate?: (path: string) => void }> = ({ onNaviga
             <h3 className="si-3c64c436">{t('referrals.refundTitle')}</h3>
             <p className="si-9a3b1c05">{t('referrals.refundHint')}</p>
             <div className="si-faca492d">
-              <button className="btn btn-primary" disabled={busy} onClick={() => confirmDecline('wallet')}>
+              <button className="btn btn-primary" disabled={busy} onClick={() => confirmDecline('wallet')} {...viewOnlyLock()}>
                 {t('referrals.refundToWallet')} ⚡
               </button>
-              <button className="btn btn-outline" disabled={busy} onClick={() => confirmDecline('gateway')}>
+              <button className="btn btn-outline" disabled={busy} onClick={() => confirmDecline('gateway')} {...viewOnlyLock()}>
                 {t('referrals.refundToSource')}
               </button>
               <button className="btn btn-outline" onClick={() => setDeclining(null)} disabled={busy}>
@@ -450,7 +453,7 @@ const Referrals: React.FC<{ onNavigate?: (path: string) => void }> = ({ onNaviga
               </button>
               <button className="btn btn-primary si-6acd75e8"
                 disabled={busy}
-                onClick={submitReferral}>
+                onClick={submitReferral} {...viewOnlyLock()}>
                 {busy ? t('common.loading') : t('referrals.submitReferral')}
               </button>
             </div>

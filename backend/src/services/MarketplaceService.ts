@@ -5,8 +5,12 @@
  * Compliant with PCA Act 1960, Dog Breeding Rules 2017, Pet Shop Rules 2018.
  * Enhanced with livestock-specific fields, admin controls, and market intelligence.
  */
+import { changeOwner, handoverBlocker } from './AnimalHandoverService';
 import WithdrawalService from './withdrawal/WithdrawalService';
 import pool from '../utils/database';
+import WildlifeRule from './WildlifeRule';
+import { ConflictError, NotFoundError, ValidationError, ForbiddenError } from '../utils/errors';
+import { visibleUserSql } from './accountVisibility';
 import { v4 as uuidv4 } from 'uuid';
 import NotificationService from './NotificationService';
 import logger from '../utils/logger';
@@ -20,6 +24,15 @@ const MODERATED_CATEGORIES = ['animal', 'semen_embryo'];
 const MAX_FREE_ACTIVE_LISTINGS = 20;
 // How long a reservation holds a listing before auto-release.
 const RESERVATION_DAYS = 7;
+
+/** Admin > Settings > Features: how many open reservations one buyer may hold (stops one person locking every listing). */
+async function maxOpenReservations(client: any): Promise<number> {
+  try {
+    const r = await client.query(`SELECT value FROM system_settings WHERE key = 'marketplace.maxOpenReservations'`);
+    const n = parseInt(String(r.rows[0]?.value ?? ''), 10);
+    return Number.isFinite(n) && n >= 1 ? n : 5;
+  } catch { return 5; }
+}
 
 // Notifications must never break the main flow, but failures must not be silent.
 async function notifySafe(userId: string, type: string, title: string, message: string, metadata?: Record<string, any>) {
@@ -47,6 +60,8 @@ function stripSensitive(row: any, requestingUserId?: string, isAdmin = false) {
     delete row.rejection_reason;
     delete row.latitude;
     delete row.longitude;
+    // An auction's reserve price is the seller's secret (S11); buyers only learn that there is one.
+    if ('reserve_price' in row) { row.has_reserve = row.reserve_price != null; delete row.reserve_price; }
   }
   return row;
 }
@@ -136,6 +151,8 @@ class MarketplaceService {
     if (healthCertificate === 'true' || healthCertificate === true) where.push('l.health_certificate = true');
     // Approval visibility: admin sees all; a seller additionally sees their own pending/rejected
     if (!isAdmin) {
+      // a seller whose account is frozen, suspended or closed is not shown to anyone else; the listing itself is untouched and returns on restore (VPR-220)
+      where.push(`EXISTS (SELECT 1 FROM users vs WHERE vs.id = l.seller_id AND ${visibleUserSql('vs')})`);
       if (requestingUserId) add('(l.admin_approved = true OR l.admin_approved IS NULL OR l.seller_id = $?)', requestingUserId);
       else where.push('(l.admin_approved = true OR l.admin_approved IS NULL)');
     }
@@ -194,7 +211,7 @@ class MarketplaceService {
 
   async getListing(id: string, requestingUserId?: string, isAdmin = false) {
     const result = await pool.query(
-      `SELECT l.*, u.first_name || ' ' || u.last_name as seller_name, e.name as enterprise_name
+      `SELECT l.*, u.first_name || ' ' || u.last_name as seller_name, e.name as enterprise_name, (${visibleUserSql('u')}) AS seller_visible
        FROM marketplace_listings l LEFT JOIN users u ON l.seller_id = u.id LEFT JOIN enterprises e ON l.enterprise_id = e.id WHERE l.id = $1`, [id]
     );
     const listing = result.rows[0];
@@ -202,6 +219,9 @@ class MarketplaceService {
     const isOwner = !!requestingUserId && listing.seller_id === requestingUserId;
     // Unapproved listings are visible only to their seller and admins
     if (listing.admin_approved === false && !isOwner && !isAdmin) return null;
+    // A closed or paused seller's listing is gone for everyone but an admin (decided in the main query, no extra call).
+    if (!isAdmin && listing.seller_visible === false) return null;
+    delete listing.seller_visible;
     // Count views only for genuine third-party visits
     if (!isOwner && !isAdmin) {
       await pool.query('UPDATE marketplace_listings SET views_count = views_count + 1 WHERE id = $1', [id]);
@@ -272,6 +292,9 @@ class MarketplaceService {
   }
 
   async createListing(data: any) {
+    // Protected wild animals are never offered for sale (Wild Life (Protection) Act; HP-035).
+    await WildlifeRule.assertKeepable(data.species, data.breed);
+    await WildlifeRule.assertRegisteredForSale(data.species, data.breed, data.wildlifeRegistrationNo);
     // Free fair-use cap (marketplace is free - cap prevents spam); a plan with a
     // larger max_listings can raise it, but plans are optional and default-off
     const sub = await pool.query(
@@ -314,8 +337,8 @@ class MarketplaceService {
         linked_animal_id, auction_end_time, reserve_price, contact_phone,
         latitude, longitude, admin_approved,
         seller_type, registration_number, welfare_attestation, terms_accepted, terms_accepted_at,
-        video_url, animal_class, state, district, pincode
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42,$43,$44,$45,$46,$47,$48)`,
+        video_url, animal_class, state, district, pincode, wildlife_registration_no
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,$36,$37,$38,$39,$40,$41,$42,$43,$44,$45,$46,$47,$48,$49)`,
       [
         id, data.enterpriseId || null, data.sellerId, data.title, data.description || null,
         category, data.listingType || 'fixed_price', data.price || null,
@@ -338,6 +361,7 @@ class MarketplaceService {
         data.termsAccepted ? new Date().toISOString() : null,
         data.videoUrl || null, data.animalClass || null,
         data.state || null, data.district || null, data.pincode || null,
+        (typeof data.wildlifeRegistrationNo === 'string' && data.wildlifeRegistrationNo.trim()) || null,
       ]
     );
     const result = await pool.query('SELECT * FROM marketplace_listings WHERE id = $1', [id]);
@@ -346,9 +370,15 @@ class MarketplaceService {
 
   async updateListing(id: string, data: any, userId?: string, isAdmin = false) {
     // Ownership guard: only the seller or an admin may modify a listing
-    const existing = await pool.query('SELECT seller_id, status, images, video_url FROM marketplace_listings WHERE id = $1', [id]);
+    const existing = await pool.query('SELECT seller_id, status, images, video_url, admin_approved FROM marketplace_listings WHERE id = $1', [id]);
     if (!existing.rows[0]) throw new Error('Listing not found');
     if (!isAdmin && existing.rows[0].seller_id !== userId) throw new Error('You can only edit your own listings');
+    if (data.species !== undefined || data.breed !== undefined || data.status === 'active' || data.wildlifeRegistrationNo !== undefined) {
+      const now = await pool.query('SELECT species, breed, wildlife_registration_no FROM marketplace_listings WHERE id = $1', [id]);
+      const sp = data.species ?? now.rows[0]?.species, br = data.breed ?? now.rows[0]?.breed;
+      await WildlifeRule.assertKeepable(sp, br);
+      await WildlifeRule.assertRegisteredForSale(sp, br, data.wildlifeRegistrationNo !== undefined ? data.wildlifeRegistrationNo : now.rows[0]?.wildlife_registration_no);
+    }
     // Sellers may only move a listing between self-service statuses; system/admin
     // statuses (reserved, rejected, pending_closure...) are managed elsewhere
     if (!isAdmin && data.status !== undefined) {
@@ -361,7 +391,7 @@ class MarketplaceService {
       'title', 'description', 'price', 'quantity', 'status', 'category', 'condition', 'location',
       'species', 'breed', 'gender', 'animal_class', 'listing_type',
       'vaccination_status', 'contact_phone', 'seller_type', 'registration_number',
-      'state', 'district', 'pincode',
+      'state', 'district', 'pincode', 'wildlife_registration_no',
     ];
     const sets: string[] = []; const vals: any[] = []; let idx = 1;
     for (const [key, val] of Object.entries(data)) {
@@ -402,6 +432,13 @@ class MarketplaceService {
     const videoChanged = data.videoUrl !== undefined && (data.videoUrl || null) !== (existing.rows[0].video_url || null);
     if (data.videoUrl !== undefined) { sets.push(`video_url = $${idx++}`); vals.push(data.videoUrl || null); }
     if (videoChanged) sets.push('video_checking = false');
+    // S10: a seller's change to what buyers read or see sends a listing an admin already passed back to the
+    // review queue (admin_approved NULL: still live - listings are checked after they go up - but counted as
+    // waiting for review again). A rejected listing (false) stays hidden: editing never undoes a rejection.
+    const contentKeys = ['title', 'description', 'price', 'images', 'videoUrl', 'video_url', 'species', 'breed', 'category', 'listingType', 'listing_type', 'healthCertificate', 'vaccinationStatus', 'vaccination_status', 'registrationNumber', 'registration_number'];
+    if (!isAdmin && existing.rows[0].admin_approved === true && sets.length > 0 && contentKeys.some(k => data[k] !== undefined)) {
+      sets.push('admin_approved = NULL');
+    }
     if (sets.length === 0) return null;
     sets.push('updated_at = NOW()'); vals.push(id);
     await pool.query(`UPDATE marketplace_listings SET ${sets.join(', ')} WHERE id = $${idx}`, vals);
@@ -555,16 +592,36 @@ class MarketplaceService {
     await pool.transaction(async (client: any) => {
       const listing = await client.query('SELECT * FROM marketplace_listings WHERE id = $1 FOR UPDATE', [data.listingId]);
       const l = listing.rows[0];
-      if (!l) throw new Error('Listing not found');
-      if (l.status !== 'active') throw new Error(l.status === 'reserved' ? 'This listing has just been reserved by another buyer' : 'Listing is no longer active');
-      if (l.admin_approved === false && !data.systemCall) throw new Error('Listing is not active');
-      if (l.seller_id === data.buyerId) throw new Error('Cannot reserve your own listing');
-      if (l.price == null && data.unitPrice == null)
-        throw new Error('This is a contact-for-fee listing - please use Inquire to contact the seller');
+      if (!l) throw new NotFoundError('Listing', undefined, 'MP_LISTING_GONE');
+      if (l.status !== 'active') {
+        throw l.status === 'reserved'
+          ? new ConflictError('Another buyer reserved this listing a moment ago.', undefined, 'MP_JUST_RESERVED')
+          : new ConflictError('This listing is no longer open for reservation.', undefined, 'MP_NOT_OPEN');
+      }
+      if (l.admin_approved === false && !data.systemCall) throw new ConflictError('This listing is no longer open for reservation.', undefined, 'MP_NOT_OPEN');
+      if (l.seller_id === data.buyerId) throw new ForbiddenError('You cannot reserve your own listing.', 'MP_OWN_LISTING');
+      // An auction is won by bidding; only the auction close reserves it, at the winning bid (S5).
+      if (l.listing_type === 'auction' && !data.systemCall) throw new ValidationError('This is an auction. Place a bid to buy it.', undefined, 'MP_AUCTION_BID');
+      if (l.price == null && !data.systemCall)
+        throw new ValidationError('This seller asks buyers to contact them for the price. Use Ask the seller.', undefined, 'MP_CONTACT_ONLY');
       sellerId = l.seller_id; listingTitle = l.title;
 
-      const unitPrice = data.unitPrice != null ? +data.unitPrice : +l.price;
+      // The price is the seller's, never the buyer's: only the auction close passes the winning bid (S5).
+      const unitPrice = data.systemCall && data.unitPrice != null ? +data.unitPrice : +l.price;
       const qty = data.quantity || 1;
+      const available = Math.max(1, Number(l.quantity) || 1);
+      if (qty > available) {
+        throw new ValidationError(`The seller has ${available} available. Choose ${available} or fewer.`, undefined, 'MP_QTY_OVER', { available });
+      }
+      if (!data.systemCall) {
+        const limit = await maxOpenReservations(client);
+        const open = await client.query(
+          `SELECT COUNT(*)::int AS n FROM marketplace_orders WHERE buyer_id = $1 AND status = 'reserved' AND (reserved_until IS NULL OR reserved_until > NOW())`,
+          [data.buyerId]);
+        if (open.rows[0].n >= limit) {
+          throw new ConflictError(`You already hold ${limit} reservations. Finish or cancel one before reserving another.`, undefined, 'MP_TOO_MANY_RESERVED', { limit });
+        }
+      }
       const total = unitPrice * qty;
 
       await client.query(
@@ -595,6 +652,9 @@ class MarketplaceService {
     let completed = false;
     let counterpartyId = '';
     let listingTitle = '';
+    let buyerId = '';
+    let animalMoved = false;
+    let farmAnimal = false;
     await pool.transaction(async (client: any) => {
       const orderRes = await client.query('SELECT * FROM marketplace_orders WHERE id = $1 FOR UPDATE', [orderId]);
       const order = orderRes.rows[0];
@@ -606,6 +666,14 @@ class MarketplaceService {
       counterpartyId = isBuyer ? order.seller_id : order.buyer_id;
       if (isBuyer && order.buyer_confirmed_at) throw new Error('You have already confirmed this deal');
       if (!isBuyer && order.seller_confirmed_at) throw new Error('You have already confirmed this deal');
+
+      // VPR-241/245: the same refusals as a handover by code (an open appointment, an admission, a network enrolment, grooming),
+      // asked at each confirm so neither side confirms a deal that cannot complete. The listing itself is the deal, not a blocker.
+      const linked = (await client.query('SELECT linked_animal_id FROM marketplace_listings WHERE id = $1', [order.listing_id])).rows[0]?.linked_animal_id;
+      if (linked) {
+        const blocked = await handoverBlocker(client, linked, { forDeal: true });
+        if (blocked) throw blocked;
+      }
 
       const confirmCol = isBuyer ? 'buyer_confirmed_at' : 'seller_confirmed_at';
       await client.query(
@@ -627,12 +695,13 @@ class MarketplaceService {
           listingTitle = l.title;
           const closedStatus = MODERATED_CATEGORIES.includes(l.category) ? 'rehomed' : 'sold';
           await client.query(`UPDATE marketplace_listings SET status = $1, updated_at = NOW() WHERE id = $2`, [closedStatus, o.listing_id]);
-          // Ownership record follows the animal only after both sides confirmed
+          // Ownership follows the animal only after both sides confirmed, through the one owner change (VPR-241). A farm
+          // animal is not moved: the farm records the sale in its Daily records and keeps its own records.
+          buyerId = o.buyer_id;
           if (l.linked_animal_id) {
-            await client.query(
-              `UPDATE animals SET owner_id = $1, updated_at = NOW() WHERE id = $2 AND owner_id = $3`,
-              [o.buyer_id, l.linked_animal_id, o.seller_id]
-            );
+            const farm = (await client.query('SELECT (enterprise_id IS NOT NULL OR group_id IS NOT NULL) AS f FROM animals WHERE id = $1', [l.linked_animal_id])).rows[0];
+            farmAnimal = farm?.f === true;
+            if (!farmAnimal) animalMoved = await changeOwner(client, { animalId: l.linked_animal_id, fromId: o.seller_id, toId: o.buyer_id, via: 'marketplace', actorId: userId, refId: orderId });
           }
         }
       } else {
@@ -642,10 +711,20 @@ class MarketplaceService {
     });
 
     if (completed) {
-      await notifySafe(counterpartyId, 'marketplace_deal_completed', 'Deal completed',
-        `The deal for "${listingTitle}" is complete - both parties confirmed.`, { orderId });
-      await notifySafe(userId, 'marketplace_deal_completed', 'Deal completed',
-        `The deal for "${listingTitle}" is complete - both parties confirmed.`, { orderId });
+      // Each side is told where the animal is now: with the buyer, or still in the farm's records (the farm records the sale).
+      const params = { title: listingTitle };
+      for (const who of [counterpartyId, userId]) {
+        const isBuyerSide = who === buyerId;
+        const body = farmAnimal ? (isBuyerSide ? 'NOTIF_MP_DEAL_DONE_FARM_BUYER' : 'NOTIF_MP_DEAL_DONE_FARM_SELLER')
+          : animalMoved ? (isBuyerSide ? 'NOTIF_MP_DEAL_DONE_MOVED_BUYER' : 'NOTIF_MP_DEAL_DONE_MOVED_SELLER') : 'NOTIF_MP_DEAL_DONE_BODY';
+        const english = farmAnimal
+          ? `The deal for "${listingTitle}" is complete. The animal was on a farm, so it stays in the farm's records: ${isBuyerSide ? 'add it to your own animals if you keep records here.' : 'record the sale in Daily records.'}`
+          : animalMoved
+            ? `The deal for "${listingTitle}" is complete. ${isBuyerSide ? 'The animal and its health history are now in your animals.' : 'The animal and its health history went to the buyer.'}`
+            : `The deal for "${listingTitle}" is complete - both parties confirmed.`;
+        await notifySafe(who, 'marketplace_deal_completed', 'Deal completed', english,
+          { orderId, i18n: { title: { code: 'NOTIF_MP_DEAL_DONE_TITLE' }, body: { code: body, params } } });
+      }
     } else {
       await notifySafe(counterpartyId, 'marketplace_deal_confirm', 'Deal confirmation received',
         `The other party confirmed the deal for "${listingTitle}". Please confirm from your side to complete it.`, { orderId });
@@ -707,16 +786,16 @@ class MarketplaceService {
                   l.species, l.breed, l.daily_milk_yield, l.is_hot_deal, l.listing_tier, l.images,
                   u.first_name || ' ' || u.last_name as seller_name
                   FROM marketplace_listings l JOIN users u ON l.seller_id = u.id
-                  WHERE l.status = 'active' AND (l.admin_approved = true OR l.admin_approved IS NULL)
+                  WHERE l.status = 'active' AND (l.admin_approved = true OR l.admin_approved IS NULL) AND ${visibleUserSql('u')}
                   ORDER BY l.is_hot_deal DESC NULLS LAST, l.created_at DESC LIMIT 8`),
       pool.query(`SELECT u.first_name || ' ' || u.last_name as name, COUNT(*) as listings, SUM(l.views_count) as total_views
-                  FROM marketplace_listings l JOIN users u ON l.seller_id = u.id WHERE l.status IN ('active','sold','rehomed') GROUP BY u.id, u.first_name, u.last_name ORDER BY listings DESC LIMIT 5`),
+                  FROM marketplace_listings l JOIN users u ON l.seller_id = u.id WHERE l.status IN ('active','sold','rehomed') AND ${visibleUserSql('u')} GROUP BY u.id, u.first_name, u.last_name ORDER BY listings DESC LIMIT 5`),
       pool.query(`SELECT species, COUNT(*) as count, AVG(price) as avg_price, AVG(daily_milk_yield) as avg_milk_yield
                   FROM marketplace_listings WHERE status = 'active' AND species IS NOT NULL AND (admin_approved = true OR admin_approved IS NULL) GROUP BY species ORDER BY count DESC`),
       pool.query(`SELECT l.id, l.title, l.price, l.species, l.breed, l.daily_milk_yield, l.images, l.listing_tier,
                   u.first_name || ' ' || u.last_name as seller_name
                   FROM marketplace_listings l JOIN users u ON l.seller_id = u.id
-                  WHERE l.status = 'active' AND l.is_hot_deal = true AND (l.admin_approved = true OR l.admin_approved IS NULL)
+                  WHERE l.status = 'active' AND l.is_hot_deal = true AND (l.admin_approved = true OR l.admin_approved IS NULL) AND ${visibleUserSql('u')}
                   ORDER BY l.created_at DESC LIMIT 6`),
     ]);
     return {
@@ -764,7 +843,8 @@ class MarketplaceService {
       [notes || null, id]
     );
     const row = (await pool.query('SELECT * FROM marketplace_listings WHERE id = $1', [id])).rows[0];
-    if (row) await notifySafe(row.seller_id, 'marketplace_listing_approved', 'Listing approved', `Your listing "${row.title}" is now live on the marketplace.`, { listingId: id });
+    if (row) await notifySafe(row.seller_id, 'marketplace_listing_approved', 'Listing approved', `Your listing "${row.title}" is now live on the marketplace.`,
+      { listingId: id, i18n: { title: { code: 'NOTIF_MP_LISTING_APPROVED_TITLE' }, body: { code: 'NOTIF_MP_LISTING_APPROVED_BODY', params: { title: row.title } } } });
     return row;
   }
 
@@ -774,7 +854,8 @@ class MarketplaceService {
       [reason, id]
     );
     const row = (await pool.query('SELECT * FROM marketplace_listings WHERE id = $1', [id])).rows[0];
-    if (row) await notifySafe(row.seller_id, 'marketplace_listing_rejected', 'Listing rejected', `Your listing "${row.title}" was rejected: ${reason}`, { listingId: id });
+    if (row) await notifySafe(row.seller_id, 'marketplace_listing_rejected', 'Listing rejected', `Your listing "${row.title}" was rejected: ${reason}`,
+      { listingId: id, i18n: { title: { code: 'NOTIF_MP_LISTING_REJECTED_TITLE' }, body: { code: 'NOTIF_MP_LISTING_REJECTED_BODY', params: { title: row.title, reason } } } });
     return row;
   }
 
@@ -892,7 +973,7 @@ class MarketplaceService {
                  l.lactation_number, l.daily_milk_yield, l.pregnancy_status, l.pregnancy_month,
                  l.vaccination_status, l.health_certificate, l.listing_tier, l.is_hot_deal,
                  CASE WHEN l.video_checking THEN NULL ELSE l.video_url END AS video_url, l.auction_end_time, l.views_count, l.created_at, l.status,
-                 l.seller_type, l.breeder_verified, l.welfare_attestation,
+                 l.seller_type, l.breeder_verified, l.welfare_attestation, l.wildlife_registration_no,
                  u.first_name as seller_name, l.location as seller_location,
                  a.unique_id as animal_unique_id,
                  (SELECT COUNT(*) FROM marketplace_bids WHERE listing_id = l.id AND status = 'active') as bid_count,
@@ -930,8 +1011,8 @@ class MarketplaceService {
               l.species, l.breed, l.animal_age_months, l.animal_weight_kg, l.gender,
               l.lactation_number, l.daily_milk_yield, l.pregnancy_status, l.pregnancy_month,
               l.vaccination_status, l.health_certificate, l.listing_tier, l.is_hot_deal,
-              CASE WHEN l.video_checking THEN NULL ELSE l.video_url END AS video_url, l.auction_end_time, l.reserve_price, l.views_count, l.created_at, l.status,
-              l.seller_type, l.breeder_verified, l.welfare_attestation,
+              CASE WHEN l.video_checking THEN NULL ELSE l.video_url END AS video_url, l.auction_end_time, (l.reserve_price IS NOT NULL) AS has_reserve, l.views_count, l.created_at, l.status,
+              l.seller_type, l.breeder_verified, l.welfare_attestation, l.wildlife_registration_no,
               l.state, l.district,
               ROUND(l.latitude::numeric, 2) as map_lat, ROUND(l.longitude::numeric, 2) as map_lng,
               u.first_name as seller_name, l.location as seller_location,
@@ -948,6 +1029,18 @@ class MarketplaceService {
     return result.rows[0] || null;
   }
 
+  /**
+   * Listings a visitor can actually open: active, approved, and the seller's account open (the browse list's rule).
+   * The one count the marketplace page and the home page both use (home-page-ledger HP-010).
+   */
+  async publicListingCounts(): Promise<{ listings: number; sellers: number }> {
+    const r = await pool.query(
+      `SELECT COUNT(*)::int AS listings, COUNT(DISTINCT l.seller_id)::int AS sellers
+         FROM marketplace_listings l JOIN users u ON u.id = l.seller_id
+        WHERE l.status = 'active' AND (l.admin_approved = true OR l.admin_approved IS NULL) AND ${visibleUserSql('u')}`);
+    return { listings: Number(r.rows[0]?.listings ?? 0), sellers: Number(r.rows[0]?.sellers ?? 0) };
+  }
+
   async getPublicStats() {
     const [totals, speciesFacets, categoryFacets] = await Promise.all([
       pool.query(
@@ -956,16 +1049,19 @@ class MarketplaceService {
           COUNT(DISTINCT species) FILTER (WHERE status = 'active' AND species IS NOT NULL) as species_count,
           COUNT(DISTINCT category) FILTER (WHERE status = 'active') as category_count,
           COUNT(DISTINCT seller_id) FILTER (WHERE status = 'active') as seller_count
-         FROM marketplace_listings WHERE (admin_approved = true OR admin_approved IS NULL)`
+         FROM marketplace_listings l WHERE (admin_approved = true OR admin_approved IS NULL)
+          AND EXISTS (SELECT 1 FROM users vs WHERE vs.id = l.seller_id AND ${visibleUserSql('vs')})`
       ),
       pool.query(
-        `SELECT species, COUNT(*)::int as count FROM marketplace_listings
+        `SELECT species, COUNT(*)::int as count FROM marketplace_listings l
          WHERE status = 'active' AND (admin_approved = true OR admin_approved IS NULL) AND species IS NOT NULL
+           AND EXISTS (SELECT 1 FROM users vs WHERE vs.id = l.seller_id AND ${visibleUserSql('vs')})
          GROUP BY species ORDER BY count DESC, species ASC`
       ),
       pool.query(
-        `SELECT category, COUNT(*)::int as count FROM marketplace_listings
+        `SELECT category, COUNT(*)::int as count FROM marketplace_listings l
          WHERE status = 'active' AND (admin_approved = true OR admin_approved IS NULL)
+           AND EXISTS (SELECT 1 FROM users vs WHERE vs.id = l.seller_id AND ${visibleUserSql('vs')})
          GROUP BY category ORDER BY count DESC, category ASC`
       ),
     ]);

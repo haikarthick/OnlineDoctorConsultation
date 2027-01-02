@@ -1,4 +1,5 @@
 import WithdrawalBanner from '../treatments/WithdrawalBanner'
+import { formatEarTag, formatMicrochip } from '../../utils/animalTag'
 import React from 'react'
 import type { TFunction } from 'i18next'
 import type { AnimalClassTerm } from '../../constants/speciesBreeds'
@@ -7,11 +8,16 @@ import { useFarmProfile } from '../../hooks/useFarmProfile'
 import { breedingStatusLabelKey } from '../../constants/breedingStatus'
 import { asNumber } from '../../utils/farmProfile/animalFacts'
 import NutritionPanel from '../nutrition/NutritionPanel'
+import WhoCanSee from './WhoCanSee'
+import LifeStatus from './LifeStatus'
+import { GiveAnimal } from './AnimalHandover'
+import { ProtectedWildlifeNote } from '../shared/ProtectedWildlifeNote'
 
 interface Props {
   detailAnimal: AnimalData
   onClose: () => void
   onEdit: (animal: AnimalData) => void
+  onChanged: () => void
   canManageAnimals: boolean
   t: TFunction
   speciesIcon: (species?: string) => string
@@ -53,7 +59,7 @@ const ProductionRows: React.FC<{ animal: AnimalData; t: TFunction; formatDate: (
 }
 
 const AnimalDetailModal: React.FC<Props> = ({
-  detailAnimal, onClose, onEdit, canManageAnimals, t, speciesIcon, speciesLabel, breedLabel,
+  detailAnimal, onClose, onEdit, onChanged, canManageAnimals, t, speciesIcon, speciesLabel, breedLabel,
   findClassTerm, resolveLabel, formatDate, navigate
 }) => (
   <div className="si-10f9485f"
@@ -69,10 +75,11 @@ const AnimalDetailModal: React.FC<Props> = ({
             <div className="si-e17c55f7">{speciesLabel(detailAnimal.species, t)}{detailAnimal.breed ? ` • ${breedLabel(detailAnimal.species, detailAnimal.breed)}` : ''} - {detailAnimal.uniqueId}</div>
           </div>
         </div>
-        <button onClick={onClose} className="si-1b1a545b">✕</button>
+        <button onClick={onClose} className="si-1b1a545b" aria-label={t('common.close')}>✕</button>
       </div>
       {/* Modal Body */}
       <div className="si-4cea2692">
+        <ProtectedWildlifeNote species={detailAnimal.species} breed={detailAnimal.breed} />
         <SectionTitle icon="📝" text={t('animals.detailModal.basicInfo')} />
         <div className="si-7e1e70ef">
           <div><span className="si-23033f05">{t('animals.detailModal.name')}</span> <strong>{detailAnimal.name}</strong></div>
@@ -93,12 +100,15 @@ const AnimalDetailModal: React.FC<Props> = ({
         {/* Food plan, feeding, weight and body condition - the same panel every role sees (hidden while nutrition is off) */}
         <WithdrawalBanner animalId={detailAnimal.id} />
         <NutritionPanel animalId={detailAnimal.id} compact />
+        <WhoCanSee key={detailAnimal.id} animalId={detailAnimal.id} navigate={navigate} />
+        <LifeStatus animal={detailAnimal} onChanged={onChanged} />
+        <GiveAnimal key={`handover-${detailAnimal.id}`} animal={detailAnimal} />
 
         <SectionTitle icon="🏷️" text={t('animals.detailModal.identificationSection')} />
         <div className="si-7e1e70ef">
           <div><span className="si-23033f05">{t('animals.detailModal.systemId')}</span> <strong className="si-d70e5ad0">{detailAnimal.uniqueId}</strong></div>
-          {detailAnimal.microchipId && <div><span className="si-23033f05">{t('animals.detailModal.microchip')}</span> <strong className="si-d70e5ad0">{detailAnimal.microchipId}</strong></div>}
-          {detailAnimal.earTagId && <div><span className="si-23033f05">{t('animals.detailModal.earTag')}</span> <strong className="si-d70e5ad0">{detailAnimal.earTagId}</strong></div>}
+          {detailAnimal.microchipId && <div><span className="si-23033f05">{t('animals.detailModal.microchip')}</span> <strong className="si-d70e5ad0">{formatMicrochip(detailAnimal.microchipId)}</strong></div>}
+          {detailAnimal.earTagId && <div><span className="si-23033f05">{t('animals.detailModal.earTag')}</span> <strong className="si-d70e5ad0">{formatEarTag(detailAnimal.earTagId)}</strong></div>}
           {detailAnimal.registrationNumber && <div><span className="si-23033f05">{t('animals.detailModal.regNumber')}</span> <strong className="si-d70e5ad0">{detailAnimal.registrationNumber}</strong></div>}
         </div>
 
@@ -121,7 +131,7 @@ const AnimalDetailModal: React.FC<Props> = ({
         )}
       </div>
       <div className="si-6a645de2">
-        <button className="btn-small" onClick={() => navigate('/medical-records')}>{t('animals.detailModal.medicalRecords')}</button>
+        <button className="btn-small" onClick={() => navigate(`/medical-records?animalId=${detailAnimal.id}`)}>{t('animals.detailModal.medicalRecords')}</button>
         {canManageAnimals && <button className="btn-small si-f8147336" onClick={() => onEdit(detailAnimal)}>{t('animals.detailModal.editBtn')}</button>}
         <button className="btn-small si-c0374481" onClick={onClose}>{t('animals.detailModal.closeBtn')}</button>
       </div>

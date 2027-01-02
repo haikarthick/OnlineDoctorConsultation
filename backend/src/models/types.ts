@@ -247,6 +247,8 @@ export interface Notification {
 // ─── Admin Types ────────────────────────────────────────────
 export interface AdminDashboardStats {
   totalUsers: number;
+  archivedUsers?: number;
+  pausedUsers?: number;
   totalPetOwners: number;
   totalVeterinarians: number;
   activeUsers: number;

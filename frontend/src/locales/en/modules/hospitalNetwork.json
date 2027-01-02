@@ -182,7 +182,32 @@
       "managerComment": "Manager Comment (optional)",
       "leaveStartDate": "Start Date",
       "leaveEndDate": "End Date",
-      "leaveReason": "Reason"
+      "leaveReason": "Reason",
+      "loadFailed": "The leave requests could not be loaded. Check your connection and open the Leave tab again.",
+      "sendFailed": "Your leave request was not sent. Check the dates and try again.",
+      "sent": "Your leave request was sent. A director or the network admin will decide it.",
+      "approved": "Leave approved for {{name}}.",
+      "declined": "Leave declined for {{name}}. They can see your reason.",
+      "decideFailed": "Your decision was not saved. Open the Leave tab again and try once more.",
+      "declineReason": "Why are you declining the leave for {{name}}? They will see this reason. You can leave it empty.",
+      "approveFor": "Approve the leave for {{name}}",
+      "declineFor": "Decline the leave for {{name}}",
+      "kinds": {
+        "annual": "Annual leave",
+        "sick": "Sick leave",
+        "personal": "Personal leave",
+        "maternity": "Maternity leave",
+        "paternity": "Paternity leave",
+        "unpaid": "Unpaid leave",
+        "training": "Training",
+        "other": "Other"
+      },
+      "steps": {
+        "pending": "Waiting",
+        "approved": "Approved",
+        "rejected": "Declined",
+        "cancelled": "Cancelled"
+      }
     },
     "transfers": {
       "title": "Patient Transfers",
@@ -388,6 +413,11 @@
       "removeAsk": "Are you sure you want to remove {{name}} from this network?",
       "removeNote": "The hospital record will be deactivated and removed from the network. This cannot be undone.",
       "approvalReasonPh": "Describe the reason or required changes..."
+    },
+    "ui": {
+      "subtitle": "Manage your network's hospitals, members and records in one place.",
+      "removeConfirm": "Remove {{name}} from the network? They lose access to its hospitals and records at once.",
+      "thisMember": "this member"
     }
   },
   "networkRoleMatrix": {
@@ -442,7 +472,20 @@
     "roleKey": "Role Key",
     "displayName": "Display Name",
     "baseTemplate": "Base Template",
-    "noCustomRoles": "No custom roles yet. Create one above to define network-specific job roles."
+    "noCustomRoles": "No custom roles yet. Create one above to define network-specific job roles.",
+    "ui": {
+      "deactivateConfirm": "Switch off the role \"{{name}}\"? Members who have it lose what it allowed.",
+      "platformOnly": "Only waytovet's platform admin can do this; it cannot be changed here.",
+      "network": "Network",
+      "keyHint": "e.g. receptionist",
+      "nameHint": "e.g. Front desk receptionist",
+      "inherits": "starts with this role's permissions",
+      "icon": "Icon (emoji)",
+      "descOptional": "Description (optional)",
+      "descHint": "What this role does, in a line",
+      "displayName": "Name shown to people",
+      "description": "Description"
+    }
   },
   "networkReferrals": {
     "title": "Network Referrals",
@@ -567,7 +610,8 @@
     "closed": "Closed",
     "saveSettings": "Save Settings",
     "settingsSaved": "Settings saved successfully",
-    "tab": "⚙️ Settings"
+    "tab": "⚙️ Settings",
+    "logoAlt": "Network logo"
   },
   "networkApproval": {
     "title": "Approval History",
@@ -651,7 +695,31 @@
       "searchHospital": "Search for a hospital",
       "searchNetwork": "Search for a hospital network",
       "chooseRecipient": "Pick the doctor, hospital or network from the list, so we know who may see this animal's records.",
-      "granting": "Granting…"
+      "granting": "Granting…",
+      "searchPlaceholder": {
+        "doctor": "Search by doctor name, or type their full email",
+        "hospital": "Search by hospital name or city",
+        "network": "Search by network name"
+      }
+    },
+    "openedBy": {
+      "title": "Who opened these records",
+      "hint": "Every time a hospital network or a clinic desk opened, searched for, checked in, printed or exported this animal's records, and whether your permission allowed it.",
+      "loading": "Loading…",
+      "empty": "No one at a hospital network has opened this animal's records.",
+      "someone": "Someone at the hospital",
+      "allowed": "allowed",
+      "refused": "refused, no permission",
+      "failed": "The list of who opened these records could not be loaded. Try again in a moment.",
+      "kind": {
+        "view": "opened",
+        "search": "searched",
+        "export": "exported",
+        "print": "printed",
+        "api_call": "read by a connected system",
+        "audit": "checked for an audit",
+        "check_in": "checked in at the clinic"
+      }
     }
   },
   "referrals": {

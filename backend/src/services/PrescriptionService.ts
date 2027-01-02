@@ -1,11 +1,15 @@
+import { mineByOwnerSql } from './ownerHistory';
+import MedicineRuleService from './MedicineRuleService';
 import WithdrawalService from './withdrawal/WithdrawalService';
+import AnimalAccessService from './AnimalAccessService';
 import { needsWithdrawalChoice, withdrawalAnswered, wholeDays, lineWithdrawal } from './withdrawal/withdrawalMath';
 import { v4 as uuidv4 } from 'uuid';
 import database from '../utils/database';
 import { Prescription, CreatePrescriptionDTO, Medication } from '../models/types';
 import { CodedError, NotFoundError } from '../utils/errors';
 import logger from '../utils/logger';
-import { vetClientSql, liveBookingSql, grantingConsultationSql } from './vetClientRule';
+import { vetClientSql, liveBookingSql, grantingConsultationSql, ownerSinceSql } from './vetClientRule';
+import { clinicWalkInVisitSql } from './hospitalPatients';
 import { businessToday, businessDaysFromToday } from '../utils/businessDate';
 
 class PrescriptionService {
@@ -79,18 +83,19 @@ class PrescriptionService {
       const ok = await database.query(
         `SELECT 1 FROM animals a WHERE a.id = $1 AND (
              a.owner_id = $3
+          OR ${clinicWalkInVisitSql('$3', 'a.id')}
           OR (a.owner_id = $2 AND ${vetClientSql('$3', '$2')})
           OR EXISTS (SELECT 1 FROM enterprises e WHERE e.id = a.enterprise_id AND e.owner_id = $3)
           OR EXISTS (SELECT 1 FROM enterprise_members em WHERE em.enterprise_id = a.enterprise_id AND em.user_id = $3 AND em.is_active = true AND em.role = 'farm_vet')
-          OR EXISTS (SELECT 1 FROM bookings b WHERE b.animal_id = a.id AND b.veterinarian_id = $3 AND ${liveBookingSql('b')})
-          OR EXISTS (SELECT 1 FROM consultations c WHERE c.animal_id = a.id AND c.veterinarian_id = $3 AND ${grantingConsultationSql('c')})
+          OR EXISTS (SELECT 1 FROM bookings b WHERE b.animal_id = a.id AND b.veterinarian_id = $3 AND ${liveBookingSql('b')} AND ${ownerSinceSql('b', 'a.id')})
+          OR EXISTS (SELECT 1 FROM consultations c WHERE c.animal_id = a.id AND c.veterinarian_id = $3 AND ${grantingConsultationSql('c')} AND ${ownerSinceSql('c', 'a.id')})
           OR EXISTS (SELECT 1 FROM animal_care_contexts acc JOIN hospital_network_members hnm ON hnm.network_id = acc.network_id
                       WHERE acc.animal_id = a.id AND acc.is_active = true AND acc.enrollment_status = 'active' AND hnm.user_id = $3 AND hnm.is_active = true
                         AND (hnm.valid_until IS NULL OR hnm.valid_until > NOW()))
         )`,
         [animalId, petOwnerId, veterinarianId]
       );
-      if (ok.rows.length === 0) throw new CodedError(403, 'RX_ANIMAL_NOT_PATIENTS', 'You can prescribe only for an animal that belongs to this patient, or one you already have an appointment for. Choose one of the owner\'s animals.');
+      if (ok.rows.length === 0) throw new CodedError(403, 'RX_ANIMAL_NOT_PATIENTS', 'You can prescribe only for an animal that belongs to this patient, or one you already have an appointment or a clinic visit for. Choose one of the owner\'s animals.');
     }
 
     // A vet writes only for a group they are booked or in consultation for (a prescription lands in that farm's group
@@ -102,20 +107,34 @@ class PrescriptionService {
       }
     }
 
+    const foodAnimal = await WithdrawalService.isFoodProducing({ animalId, groupId });
+    await MedicineRuleService.assertAllowed((data.medications as any[]).flatMap(l => [l?.name, l?.genericName].map(n => String(n || ''))), foodAnimal);
     // A food-producing animal or herd: every medicine / medicated-feed line carries the label's treatment days and its milk / egg
     // and meat withdrawal days (or an explicit "none"), so the farmer's side is automatic. A pet, a diet or a supplement is exempt.
-    if (await WithdrawalService.isFoodProducing({ animalId, groupId })) {
+    if (foodAnimal) {
       for (const line of data.medications as any[]) {
         if (!needsWithdrawalChoice(line)) continue;
         const label = String(line.name || 'This medicine');
         if (wholeDays(line.treatmentDays) < 1) throw new CodedError(400, 'RX_TREATMENT_DAYS_REQUIRED', `${label}: enter how many days the treatment lasts.`, { label });
         if (!withdrawalAnswered(line)) {
-          throw new CodedError(400, 'RX_LABEL_DAYS_REQUIRED', `${label}: enter the milk / egg and the meat withdrawal days from the product label, or choose "None". The farm needs this to know when milk and meat are safe.`, { label });
+          throw new CodedError(400, 'RX_LABEL_DAYS_REQUIRED', `${label}: enter the milk / egg and the meat withdrawal days from the product label, or choose "None", or "Not for milking or laying animals" with the meat days. The farm needs this to know when milk and meat are safe.`, { label });
         }
       }
     }
-    // A "none" answer is stored as 0 days, so a reader never has to guess.
-    (data as any).medications = (data.medications as any[]).map(l => (l.withdrawalNone === true ? { ...l, withdrawalMilkDays: 0, withdrawalMeatDays: 0 } : l));
+    // HP-045: "not for milking or laying animals" only where the animal or herd gives milk or eggs (the same rule as the farmer's
+    // own entry and a campaign); elsewhere the mark is dropped and milk counts as none. A marked line stores no milk days, so a
+    // reader that does not know the mark never prints "0 days" for it.
+    const anyMarked = (data.medications as any[]).some(l => l?.notForMilkOrEggs === true);
+    const gives = anyMarked ? await WithdrawalService.givesMilkOrEggs({ animalId, groupId }) : false;
+    (data as any).medications = (data.medications as any[]).map(l => {
+      if (l?.notForMilkOrEggs === true && !(gives && foodAnimal && needsWithdrawalChoice(l))) {
+        const { notForMilkOrEggs: _drop, ...rest } = l;
+        return { ...rest, withdrawalMilkDays: 0 };
+      }
+      if (l?.notForMilkOrEggs === true) { const { withdrawalMilkDays: _m, withdrawalNone: _n, ...rest } = l; return rest; }
+      // A "none" answer is stored as 0 days, so a reader never has to guess.
+      return l.withdrawalNone === true ? { ...l, withdrawalMilkDays: 0, withdrawalMeatDays: 0 } : l;
+    });
 
     // For standalone prescriptions (no consultation), petOwnerId must be supplied directly
     if (!petOwnerId && !data.petOwnerId) {
@@ -257,6 +276,20 @@ class PrescriptionService {
       }
     }
 
+    // A walk-in visit has no consultation to carry the next-visit date, so it is kept as the animal's follow-up record,
+    // the one place the reminder job and the "upcoming follow-ups" counts already read.
+    if (!data.consultationId && data.followUpDate && animalId && petOwnerId) {
+      try {
+        const records = (await import('./MedicalRecordService')).default;
+        await records.createRecord(petOwnerId, {
+          animalId, veterinarianId, recordType: 'follow_up', title: 'Next visit', content: 'Next visit set when the prescription was written.',
+          followUpDate: data.followUpDate,
+        } as any, veterinarianId);
+      } catch (err) {
+        logger.warn('Failed to keep the next-visit date of a prescription without a consultation', { prescriptionId: id, error: err });
+      }
+    }
+
     return result.rows[0];
   }
 
@@ -267,9 +300,9 @@ class PrescriptionService {
        p.cycle_id as "cycleId", p.head_count_treated as "headCountTreated",
        p.medications, p.instructions,
        p.valid_until as "validUntil", p.is_active as "isActive",
-       COALESCE(p.course_start_on, ((p.created_at AT TIME ZONE 'UTC') AT TIME ZONE app_timezone())::date)::text as "courseStartOn", p.last_dose_on::text as "lastDoseOn",
+       COALESCE(p.course_start_on, ((p.created_at AT TIME ZONE 'UTC') AT TIME ZONE app_timezone())::date)::text as "courseStartOn", p.last_dose_on::text as "lastDoseOn", p.milk_hold_cleared_on::text as "milkHoldClearedOn",
        p.created_at as "createdAt", p.updated_at as "updatedAt",
-       COALESCE(p.course_start_on, ((p.created_at AT TIME ZONE 'UTC') AT TIME ZONE app_timezone())::date)::text as "courseStartOn", p.last_dose_on::text as "lastDoseOn",
+       COALESCE(p.course_start_on, ((p.created_at AT TIME ZONE 'UTC') AT TIME ZONE app_timezone())::date)::text as "courseStartOn", p.last_dose_on::text as "lastDoseOn", p.milk_hold_cleared_on::text as "milkHoldClearedOn",
        COALESCE(v.first_name || ' ' || v.last_name, 'Unknown') as "vetName",
        COALESCE(o.first_name || ' ' || o.last_name, 'Unknown') as "petOwnerName",
        a.name as "animalName", a.species as "animalSpecies", a.breed as "animalBreed",
@@ -281,11 +314,12 @@ class PrescriptionService {
        g.name as "groupName", g.management_mode as "groupManagementMode",
        gc.name as "cycleName", gc.cycle_number as "cycleNumber",
        COALESCE(c.diagnosis, p.diagnosis) as diagnosis, c.symptom_description as "chiefComplaints",
-       vp.license_number as "vetLicense",
+       vp.license_number as "vetLicense", vp.license_council as "vetCouncil",
        vp.specializations as "vetSpecializations",
        vp.qualifications as "vetQualifications",
-       vp.clinic_name as "vetClinicName",
-       vp.clinic_address as "vetClinicAddress"
+       vet_clinic_name(vp.user_id, vp.clinic_name) as "vetClinicName",
+       vet_clinic_address(vp.user_id, vp.clinic_address, vp.clinic_name) as "vetClinicAddress",
+       practice_letterhead(p.practice_id) as letterhead
        FROM prescriptions p
        LEFT JOIN users v ON v.id = p.veterinarian_id
        LEFT JOIN users o ON o.id = p.pet_owner_id
@@ -310,7 +344,7 @@ class PrescriptionService {
   /** The days and the dates each line holds back, worked out once (withdrawalMath) for print and every detail view (WDR-070/071). */
   private withLines(row: any): any {
     const lines = Array.isArray(row.medications) ? row.medications : [];
-    if (row.courseStartOn) row.withdrawalLines = lines.map((l: any) => lineWithdrawal(l, String(row.courseStartOn).slice(0, 10), row.lastDoseOn ? String(row.lastDoseOn).slice(0, 10) : null));
+    if (row.courseStartOn) row.withdrawalLines = lines.map((l: any) => lineWithdrawal(l, String(row.courseStartOn).slice(0, 10), row.lastDoseOn ? String(row.lastDoseOn).slice(0, 10) : null, row.milkHoldClearedOn || null));
     return row;
   }
 
@@ -321,7 +355,7 @@ class PrescriptionService {
        p.cycle_id as "cycleId", p.head_count_treated as "headCountTreated",
        p.medications, p.instructions,
        p.valid_until as "validUntil", p.is_active as "isActive",
-       COALESCE(p.course_start_on, ((p.created_at AT TIME ZONE 'UTC') AT TIME ZONE app_timezone())::date)::text as "courseStartOn", p.last_dose_on::text as "lastDoseOn",
+       COALESCE(p.course_start_on, ((p.created_at AT TIME ZONE 'UTC') AT TIME ZONE app_timezone())::date)::text as "courseStartOn", p.last_dose_on::text as "lastDoseOn", p.milk_hold_cleared_on::text as "milkHoldClearedOn",
        p.created_at as "createdAt", p.updated_at as "updatedAt",
        COALESCE(v.first_name || ' ' || v.last_name, 'Unknown') as "vetName",
        COALESCE(o.first_name || ' ' || o.last_name, 'Unknown') as "petOwnerName",
@@ -352,7 +386,7 @@ class PrescriptionService {
        p.cycle_id as "cycleId", p.head_count_treated as "headCountTreated",
        p.medications, p.instructions,
        p.valid_until as "validUntil", p.is_active as "isActive",
-       COALESCE(p.course_start_on, ((p.created_at AT TIME ZONE 'UTC') AT TIME ZONE app_timezone())::date)::text as "courseStartOn", p.last_dose_on::text as "lastDoseOn",
+       COALESCE(p.course_start_on, ((p.created_at AT TIME ZONE 'UTC') AT TIME ZONE app_timezone())::date)::text as "courseStartOn", p.last_dose_on::text as "lastDoseOn", p.milk_hold_cleared_on::text as "milkHoldClearedOn",
        p.review_status as "reviewStatus",
        p.is_network_coordinated as "isNetworkCoordinated",
        p.reviewed_at as "reviewedAt", p.review_notes as "reviewNotes",
@@ -379,7 +413,7 @@ class PrescriptionService {
        LEFT JOIN consultations c ON c.id = p.consultation_id
        LEFT JOIN hospital_pharmacies hp ON hp.id = p.target_pharmacy_id
        LEFT JOIN dispensing_records dr ON dr.prescription_id = p.id AND dr.dispensing_status != 'cancelled'
-       WHERE p.pet_owner_id = $1 ORDER BY p.created_at DESC LIMIT $2 OFFSET $3`,
+       WHERE ${mineByOwnerSql('p.pet_owner_id', 'p.created_at', 'p.animal_id', '$1')} ORDER BY p.created_at DESC LIMIT $2 OFFSET $3`,
       [petOwnerId, limit, offset]
     );
     return result.rows.map((row: any) => {
@@ -398,13 +432,13 @@ class PrescriptionService {
        p.cycle_id as "cycleId", p.head_count_treated as "headCountTreated",
        p.medications, p.instructions,
        p.valid_until as "validUntil", p.is_active as "isActive",
-       COALESCE(p.course_start_on, ((p.created_at AT TIME ZONE 'UTC') AT TIME ZONE app_timezone())::date)::text as "courseStartOn", p.last_dose_on::text as "lastDoseOn",
+       COALESCE(p.course_start_on, ((p.created_at AT TIME ZONE 'UTC') AT TIME ZONE app_timezone())::date)::text as "courseStartOn", p.last_dose_on::text as "lastDoseOn", p.milk_hold_cleared_on::text as "milkHoldClearedOn",
        p.review_status as "reviewStatus",
        p.is_network_coordinated as "isNetworkCoordinated",
        p.reviewed_at as "reviewedAt", p.review_notes as "reviewNotes",
        p.created_at as "createdAt", p.updated_at as "updatedAt",
        COALESCE(u.first_name || ' ' || u.last_name, 'Unknown') as "petOwnerName",
-       a.name as "animalName", a.species as "animalSpecies", a.breed as "animalBreed",
+       a.name as "animalName", a.species as "animalSpecies", a.breed as "animalBreed", g.species as "groupSpecies", (SELECT NULLIF(TRIM(COALESCE(cu.first_name, '') || ' ' || COALESCE(cu.last_name, '')), '') FROM users cu WHERE cu.id = p.milk_hold_cleared_by) as "milkClearedByName", p.milk_hold_vet_name as "milkClearVetName",
        a.unique_id as "animalUniqueId",
        a.gender as "animalGender", a.animal_class as "animalClass",
        a.breeding_status as "animalBreedingStatus", a.expected_due_date as "animalDueDate",
@@ -427,10 +461,19 @@ class PrescriptionService {
        WHERE p.veterinarian_id = $1 ORDER BY p.created_at DESC LIMIT $2 OFFSET $3`,
       [veterinarianId, limit, offset]
     );
-    return result.rows.map((row: any) => {
+    const rows: any[] = await WithdrawalService.attachClearFrom(result.rows.map((row: any) => {
       if (typeof row.medications === 'string') row.medications = JSON.parse(row.medications);
       return this.withLines(row);
-    });
+    }));
+    // HP-050 (audit 2026-12-31): the clear route asks the record gate for write access, so the list asks the same question -
+    // a vet whose access has ended is told who can clear it instead of seeing a button that is always refused.
+    const vet = { userId: veterinarianId, role: 'veterinarian' };
+    for (const row of rows as any[]) {
+      if (!row.milkClearFrom) continue;
+      const a = row.animalId ? await AnimalAccessService.check(vet, row.animalId, 'write') : row.groupId ? await AnimalAccessService.checkGroup(vet, row.groupId, 'write') : { allowed: false };
+      row.milkMayClear = a.allowed === true;
+    }
+    return rows as Prescription[];
   }
 
   async listByAnimal(animalId: string, params?: { limit?: number; offset?: number }): Promise<{ prescriptions: Prescription[]; total: number }> {
@@ -443,7 +486,7 @@ class PrescriptionService {
        p.cycle_id as "cycleId", p.head_count_treated as "headCountTreated",
        p.medications, p.instructions,
        p.valid_until as "validUntil", p.is_active as "isActive",
-       COALESCE(p.course_start_on, ((p.created_at AT TIME ZONE 'UTC') AT TIME ZONE app_timezone())::date)::text as "courseStartOn", p.last_dose_on::text as "lastDoseOn",
+       COALESCE(p.course_start_on, ((p.created_at AT TIME ZONE 'UTC') AT TIME ZONE app_timezone())::date)::text as "courseStartOn", p.last_dose_on::text as "lastDoseOn", p.milk_hold_cleared_on::text as "milkHoldClearedOn",
        p.review_status as "reviewStatus", p.is_network_coordinated as "isNetworkCoordinated",
        p.created_at as "createdAt", p.updated_at as "updatedAt",
        COALESCE(u.first_name || ' ' || u.last_name, 'Unknown') as "veterinarianName",
@@ -484,7 +527,7 @@ class PrescriptionService {
        p.cycle_id as "cycleId", p.head_count_treated as "headCountTreated",
        p.medications, p.instructions,
        p.valid_until as "validUntil", p.is_active as "isActive",
-       COALESCE(p.course_start_on, ((p.created_at AT TIME ZONE 'UTC') AT TIME ZONE app_timezone())::date)::text as "courseStartOn", p.last_dose_on::text as "lastDoseOn",
+       COALESCE(p.course_start_on, ((p.created_at AT TIME ZONE 'UTC') AT TIME ZONE app_timezone())::date)::text as "courseStartOn", p.last_dose_on::text as "lastDoseOn", p.milk_hold_cleared_on::text as "milkHoldClearedOn",
        p.review_status as "reviewStatus", p.is_network_coordinated as "isNetworkCoordinated",
        p.created_at as "createdAt", p.updated_at as "updatedAt",
        COALESCE(u.first_name || ' ' || u.last_name, 'Unknown') as "veterinarianName",
@@ -526,11 +569,11 @@ class PrescriptionService {
        p.cycle_id as "cycleId", p.head_count_treated as "headCountTreated",
        p.medications, p.instructions,
        p.valid_until as "validUntil", p.is_active as "isActive",
-       COALESCE(p.course_start_on, ((p.created_at AT TIME ZONE 'UTC') AT TIME ZONE app_timezone())::date)::text as "courseStartOn", p.last_dose_on::text as "lastDoseOn",
+       COALESCE(p.course_start_on, ((p.created_at AT TIME ZONE 'UTC') AT TIME ZONE app_timezone())::date)::text as "courseStartOn", p.last_dose_on::text as "lastDoseOn", p.milk_hold_cleared_on::text as "milkHoldClearedOn",
        p.created_at as "createdAt", p.updated_at as "updatedAt",
        COALESCE(v.first_name || ' ' || v.last_name, 'Unknown') as "vetName",
        COALESCE(o.first_name || ' ' || o.last_name, 'Unknown') as "petOwnerName",
-       a.name as "animalName", a.species as "animalSpecies", a.breed as "animalBreed",
+       a.name as "animalName", a.species as "animalSpecies", a.breed as "animalBreed", g.species as "groupSpecies",
        a.gender as "animalGender", a.animal_class as "animalClass",
        a.breeding_status as "animalBreedingStatus", a.expected_due_date as "animalDueDate",
        a.avg_daily_milk_litres as "animalAvgMilkLitres", a.parity as "animalParity",
@@ -546,10 +589,10 @@ class PrescriptionService {
        ORDER BY p.created_at DESC LIMIT $1 OFFSET $2`,
       [limit, offset]
     );
-    return result.rows.map((row: any) => {
+    return WithdrawalService.attachClearFrom(result.rows.map((row: any) => {
       if (typeof row.medications === 'string') row.medications = JSON.parse(row.medications);
       return this.withLines(row);
-    });
+    }));
   }
 
   async deactivatePrescription(id: string): Promise<Prescription> {

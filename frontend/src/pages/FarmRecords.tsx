@@ -1,4 +1,5 @@
 import TreatmentsCard from '../components/treatments/TreatmentsCard'
+import { FarmAntibioticsCard } from '../components/farmRecords/FarmAntibioticsCard'
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -18,7 +19,7 @@ import '../components/places/farmData.css'
 import { DeleteRecordSheet } from '../components/farmRecords/DeleteRecordSheet'
 import { useFarmOutbox } from '../hooks/useFarmOutbox'
 import {
-  recordableTypesFor, formatQuantity, totalsByType, dueTiming, farmWideTypes, isRecordOf, type DueItem, type FarmRecord, type RecordSubject,
+  recordableTypesFor, formatQuantity, totalsByType, dueTiming, farmWideTypes, isRecordOf, sectionSummary, type DueItem, type FarmRecord, type RecordSubject,
 } from '../components/farmRecords/recordShared'
 
 import { userMessage } from '../utils/userMessage'
@@ -28,6 +29,8 @@ import { appLocale } from '../utils/appLocale'
 type CardKind = 'batch' | 'herd' | 'single'
 const KIND_ORDER: CardKind[] = ['batch', 'herd', 'single']
 const KIND_ICON: Record<CardKind, string> = { batch: '🐣', herd: '🐄', single: '🐾' }
+/** The entry a "coming up" line opens when tapped (one tap from the reminder to the record). */
+const DUE_ENTRY: Partial<Record<DueItem['kind'], string>> = { birth_expected: 'birth', pregnancy_check_due: 'pregnancy_check', dry_off_due: 'dry_off' }
 /**
  * Daily records: milk, eggs, feed, sample weights, water readings and deaths - one screen for the
  * whole farm, phone first. Every animal and group that has something to record today is a card;
@@ -161,13 +164,18 @@ const FarmRecords: React.FC = () => {
     onClick: () => setDeleting(r),
     onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setDeleting(r) } },
   })
+  /** The milk test results written on an entry (folded fields of the record type), short: "Fat 4.1 % · Cells 350". */
+  const testLine = (r: FarmRecord): string => sectionSummary(recordTypeEntry(r.recordType)?.fields || [], r.detail,
+    key => t(`farmRecords.short.${key}`, { defaultValue: t(`farmRecords.fields.${key}`, { defaultValue: key }) }))
   /** Marks on an entry: sent by the farm's own meter or scale, and milk saved while the animal is under a withdrawal. */
+  /* and the test results written on it. */
   const recordMarks = (r: FarmRecord) => {
     const d = (r.detail || {}) as { source?: string; device?: unknown; withdrawalHeld?: boolean }
     return (
       <>
         {d.source === 'device' && <span className="fd-tag fd-tag--device">{t('devices.fromDevice')}</span>}
         {d.withdrawalHeld && <span className="fd-tag fd-tag--held">{t('devices.withdrawalHeld')}</span>}
+        {testLine(r) && <span className="fd-tag fd-tag--test">🧪 {testLine(r)}</span>}
       </>
     )
   }
@@ -244,7 +252,11 @@ const FarmRecords: React.FC = () => {
                     name: item.name,
                     detail: item.kind === 'withdrawal_ending' ? t(`farmRecords.due.${item.detail}`) : item.detail,
                   })
-                  const subject = item.kind === 'birth_expected' ? subjects.find(x => x.kind === 'animal' && x.id === item.animalId) : undefined
+                  // A birth, a pregnancy check or a dry-off opens that entry for the animal - when her records offer it.
+                  const entryType = DUE_ENTRY[item.kind]
+                  const card = entryType ? cards.find(c => c.subject.kind === 'animal' && c.subject.id === item.animalId) : undefined
+                  const subject = entryType === 'birth' ? subjects.find(x => x.kind === 'animal' && x.id === item.animalId)
+                    : card && card.types.some(r => r.code === entryType) ? card.subject : undefined
                   const row = (
                     <>
                       <span className={`record-due-when ${item.inDays < 0 ? 'is-overdue' : ''}`}>{when.key === 'today' ? t('farmRecords.due.today') : t(`farmRecords.due.${when.key}`, { count: when.count })}</span>
@@ -254,7 +266,7 @@ const FarmRecords: React.FC = () => {
                   return (
                     <li key={`${item.kind}:${item.animalId || item.groupId}:${item.detail}`}>
                       {subject
-                        ? <button type="button" className="record-due-row" onClick={() => setOpen({ subject, type: 'birth' })}>{row}</button>
+                        ? <button type="button" className="record-due-row" onClick={() => setOpen({ subject, type: entryType })}>{row}</button>
                         : <div className="record-due-row">{row}</div>}
                     </li>
                   )
@@ -276,6 +288,7 @@ const FarmRecords: React.FC = () => {
           )}
 
           <DistrictAdviceCard enterpriseId={farmId} />
+          <FarmAntibioticsCard enterpriseId={farmId} />
           <FarmSummaryCard farmId={farmId} refreshKey={summaryKey} />
 
           {loading || !farmMasterLoaded ? (

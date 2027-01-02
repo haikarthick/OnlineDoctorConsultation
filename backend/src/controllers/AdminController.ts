@@ -4,7 +4,9 @@ import AdminService from '../services/AdminService';
 import AuditService from '../services/AuditService';
 import { ForbiddenError, ValidationError } from '../utils/errors';
 import database from '../utils/database';
-import RefreshTokenService from '../services/RefreshTokenService';
+import AccountClosureService from '../services/AccountClosureService';
+import { endAllSessions } from '../services/auth/endSessions';
+import AccountStatusService from '../services/AccountStatusService';
 import logger from '../utils/logger';
 
 class AdminController {
@@ -45,7 +47,7 @@ class AdminController {
 
   async approveUser(req: Request, res: Response) {
     const authReq = this.assertAdmin(req);
-    const user = await AdminService.approveUser(req.params.id, authReq.userId!);
+    const user = await AdminService.approveUser(req.params.id, authReq.userId!, typeof req.body?.registerCouncil === 'string' ? req.body.registerCouncil : undefined);
     await AdminService.createAuditLog({
       userId: authReq.userId!, action: 'APPROVE_USER', resource: 'users',
       resourceId: req.params.id, ipAddress: req.ip,
@@ -119,6 +121,41 @@ class AdminController {
       });
     } catch { /* non-fatal */ }
     res.json({ success: true, data: user });
+  }
+
+  async archiveUser(req: Request, res: Response) {
+    const authReq = this.assertAdmin(req);
+    if (req.params.id === authReq.userId) throw new ValidationError('You cannot close your own administrator account.', undefined, 'ADM_CANNOT_ARCHIVE_ADMIN');
+    // Design 2.6 / section 8 cases 9-11: an admin may close an account with things still open, but is shown what they are -
+    // the same list the person sees, read before the close, and what the close paused (clinics and farms with their people).
+    const open = await AccountClosureService.blockers(req.params.id);
+    const user = await AccountStatusService.archive(req.params.id, req.body?.reason, authReq.userId!);
+    const clinics = (await database.query(
+      `SELECT h.name, (SELECT COUNT(*)::int FROM staff_positions s WHERE s.hospital_id = h.id AND s.paused_by_archive = true) AS "staffCount"
+         FROM vet_hospitals h WHERE h.owner_id = $1 AND h.paused_by_archive = true ORDER BY h.name`, [req.params.id])).rows;
+    const farms = (await database.query(
+      `SELECT e.name, (SELECT COUNT(*)::int FROM enterprise_members m WHERE m.enterprise_id = e.id AND m.paused_by_archive = true) AS "teamCount"
+         FROM enterprises e WHERE e.owner_id = $1 AND e.paused_by_archive = true ORDER BY e.name`, [req.params.id])).rows;
+    await AdminService.createAuditLog({
+      userId: authReq.userId!, action: 'ARCHIVE_USER', resource: 'users',
+      resourceId: req.params.id, details: { reason: req.body?.reason }, ipAddress: req.ip,
+    });
+    res.json({ success: true, data: { ...user, affects: { open, clinics, farms } } });
+  }
+
+  async restoreUser(req: Request, res: Response) {
+    const authReq = this.assertAdmin(req);
+    const user = await AccountStatusService.restore(req.params.id, req.body?.reason, authReq.userId!);
+    await AdminService.createAuditLog({
+      userId: authReq.userId!, action: 'RESTORE_USER', resource: 'users',
+      resourceId: req.params.id, details: { reason: req.body?.reason }, ipAddress: req.ip,
+    });
+    res.json({ success: true, data: user });
+  }
+
+  async userStatusHistory(req: Request, res: Response) {
+    this.assertAdmin(req);
+    res.json({ success: true, data: await AccountStatusService.history(req.params.id) });
   }
 
   async unfreezeUser(req: Request, res: Response) {
@@ -321,10 +358,8 @@ class AdminController {
     const authReq = this.assertAdmin(req);
     const reason = String(req.body?.reason || '').trim().slice(0, 500);
     if (reason.length < 3) throw new ValidationError('Say why you are signing this person out, in a few words. It is kept in the audit log.', undefined, 'ADM_REASON');
-    await AuditService.revokeUserSessions(req.params.userId);
-    // The part that actually ends a visit: every access token issued before now stops working, and no refresh token can make a new one.
-    await database.query(`UPDATE users SET sessions_revoked_at = NOW() WHERE id = $1`, [req.params.userId]);
-    await RefreshTokenService.revokeAllForUser(req.params.userId);
+    // Every access token issued before now stops working, and no refresh token can make a new one (the one "sign out everywhere").
+    await endAllSessions(req.params.userId, { dropSockets: true });
     await AuditService.log(authReq.userId, 'admin.revoke_sessions', 'user', req.params.userId,
       undefined, { reason }, req.ip, req.get('user-agent'));
     res.json({ success: true, message: 'All sessions revoked' });

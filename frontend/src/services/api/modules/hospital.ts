@@ -6,6 +6,13 @@ export const hospitalApi = {
     const response = await sharedClient.get('/admin/vaccine-protocols', { params: filters })
     return response.data
   },
+  /** VPR-135: which vet checked each plan's values, and whether it changed since. */
+  async adminVaccinePlanChecks() {
+    return (await sharedClient.get('/admin/vaccine-plan-checks')).data
+  },
+  async adminRecordVaccinePlanCheck(protocolId: string, body: { vetName: string; registration: string; checkedOn: string; note?: string }) {
+    return (await sharedClient.post(`/admin/vaccine-plan-checks/${protocolId}`, body)).data
+  },
 
   async adminCreateVaccineProtocol(data: any) {
     const response = await sharedClient.post('/admin/vaccine-protocols', data)
@@ -92,6 +99,12 @@ export const hospitalApi = {
 
   async getAnimalVaccineAssignments(animalId: string) {
     const response = await sharedClient.get(`/animals/${animalId}/vaccine-assignments`)
+    return response.data
+  },
+
+  /** Rabies after a bite (VPR-135): the course starts on the bite date; vaccinated = had a valid rabies vaccination. */
+  async startRabiesAfterBite(animalId: string, data: { biteDate: string; vaccinated: boolean }) {
+    const response = await sharedClient.post(`/animals/${animalId}/rabies-after-bite`, data)
     return response.data
   },
 
@@ -265,6 +278,12 @@ export const hospitalApi = {
     const response = await sharedClient.post(`/hospital-networks/${networkId}/register-walkin`, data)
     return response.data
   },
+  /** VPR-055: add who the owner is of an emergency animal the desk registered without one. */
+  async nameEmergencyOwner(hospitalId: string, ownerId: string, data: { name: string; phone?: string; email?: string }) {
+    const response = await sharedClient.put(`/hospitals/${hospitalId}/desk/emergency-owners/${ownerId}`, data)
+    return response.data
+  },
+
   async registerWalkInStandalone(hospitalId: string, data: {
     patientName: string; patientPhone?: string; patientEmail?: string; patientAddress?: string;
     animalName: string; animalSpecies: string; animalBreed?: string;
@@ -273,8 +292,141 @@ export const hospitalApi = {
     animalIsNeutered?: boolean | null; animalMedicalNotes?: string; animalAvatarUrl?: string;
     animalInsuranceProvider?: string; animalInsurancePolicyNumber?: string; animalInsuranceExpiry?: string;
     animalEarTagId?: string;
+    emergency?: boolean;
   }) {
     const response = await sharedClient.post(`/hospitals/${hospitalId}/register-walkin`, data)
+    return response.data
+  },
+  async deskLookup(hospitalId: string, q: string) {
+    const response = await sharedClient.get(`/hospitals/${hospitalId}/desk/lookup`, { params: { q } })
+    return response.data
+  },
+  // Receipts, dues and the day's money of a clinic outside a network. The clinic's own record: no platform payment is involved.
+  async getClinicDay(hospitalId: string, date: string) {
+    const response = await sharedClient.get(`/hospitals/${hospitalId}/visits`, { params: { date } })
+    return response.data
+  },
+  /** The key makes a retry (a receipt sent again after the phone lost signal) safe: the server writes it once (VPR-139). */
+  async createClinicReceipt(hospitalId: string, data: Record<string, unknown>, idempotencyKey?: string) {
+    const response = await sharedClient.post(`/hospitals/${hospitalId}/visits`, data, idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : undefined)
+    return response.data
+  },
+  /** VPR-138: the clinic's village rounds and vaccination camps. */
+  async listClinicRounds(hospitalId: string) {
+    const response = await sharedClient.get(`/hospitals/${hospitalId}/rounds`)
+    return response.data
+  },
+  async startClinicRound(hospitalId: string, data: { kind: string; village: string; roundDate?: string; visitCharge?: number; notes?: string }) {
+    const response = await sharedClient.post(`/hospitals/${hospitalId}/rounds`, data)
+    return response.data
+  },
+  async closeClinicRound(hospitalId: string, roundId: string) {
+    const response = await sharedClient.post(`/hospitals/${hospitalId}/rounds/${roundId}/close`, {})
+    return response.data
+  },
+  async exportClinicReceipts(hospitalId: string, from: string, to: string) {
+    const response = await sharedClient.get(`/hospitals/${hospitalId}/visits/export`, { params: { from, to } })
+    return response.data
+  },
+  async getClinicDues(hospitalId: string) {
+    const response = await sharedClient.get(`/hospitals/${hospitalId}/visits/dues`)
+    return response.data
+  },
+  async remindClinicDue(hospitalId: string, ownerId: string) {
+    const response = await sharedClient.post(`/hospitals/${hospitalId}/visits/dues/remind`, { ownerId })
+    return response.data
+  },
+  async getClinicReceipt(hospitalId: string, visitId: string) {
+    const response = await sharedClient.get(`/hospitals/${hospitalId}/visits/${visitId}`)
+    return response.data
+  },
+  async addClinicPayment(hospitalId: string, visitId: string, data: { amount: number; mode: string; kind?: string; reason?: string }, idempotencyKey?: string) {
+    const response = await sharedClient.post(`/hospitals/${hospitalId}/visits/${visitId}/payments`, data, idempotencyKey ? { headers: { 'Idempotency-Key': idempotencyKey } } : undefined)
+    return response.data
+  },
+  async cancelClinicReceipt(hospitalId: string, visitId: string, reason: string) {
+    const response = await sharedClient.post(`/hospitals/${hospitalId}/visits/${visitId}/cancel`, { reason })
+    return response.data
+  },
+  async getDrugRegister(hospitalId: string, month: string) {
+    const response = await sharedClient.get(`/hospitals/${hospitalId}/drug-register`, { params: { month } })
+    return response.data
+  },
+  async addDrugEntry(hospitalId: string, data: Record<string, unknown>) {
+    const response = await sharedClient.post(`/hospitals/${hospitalId}/drug-register`, data)
+    return response.data
+  },
+  async getClinicConsents(hospitalId: string, animal: string) {
+    const response = await sharedClient.get(`/hospitals/${hospitalId}/consents`, { params: { animal } })
+    return response.data
+  },
+  async signClinicConsent(hospitalId: string, data: Record<string, unknown>) {
+    const response = await sharedClient.post(`/hospitals/${hospitalId}/consents`, data)
+    return response.data
+  },
+  async getMyClinicConsents(animal: string) {
+    const response = await sharedClient.get('/my/clinic-consents', { params: { animal } })
+    return response.data
+  },
+  /** The family's own receipts from clinics. */
+  async getMyClinicReceipts(animal?: string) {
+    const response = await sharedClient.get('/my/clinic-receipts', { params: { animal } })
+    return response.data
+  },
+  async getMyClinicReceipt(visitId: string) {
+    const response = await sharedClient.get(`/my/clinic-receipts/${visitId}`)
+    return response.data
+  },
+  /** The day's appointments for the clinic desk (clinics outside a network). */
+  async getDeskAppointments(hospitalId: string, day: 'today' | 'tomorrow') {
+    const response = await sharedClient.get(`/hospitals/${hospitalId}/desk/appointments`, { params: { day } })
+    return response.data
+  },
+  /** Animals this vet asked to see again and has not seen since. */
+  async getRechecks() {
+    const response = await sharedClient.get('/vet/rechecks')
+    return response.data
+  },
+  async remindRecheck(recheckOf: string) {
+    const response = await sharedClient.post('/vet/rechecks/remind', { recheckOf })
+    return response.data
+  },
+  // VPR-049: other records of this patient's owner at the clinic, and asking the owner whether two are one animal
+  async getClinicTwins(hospitalId: string, animalId: string) {
+    return (await sharedClient.get(`/hospitals/${hospitalId}/past-patients/${animalId}/twins`)).data?.data || []
+  },
+  async proposeAnimalMerge(hospitalId: string, animalId: string, otherId: string, reason: string) {
+    return (await sharedClient.post(`/hospitals/${hospitalId}/merge-proposals`, { animalId, otherId, reason })).data
+  },
+  async getPastPatients(hospitalId: string, q: string, page: number, quietMonths?: number) {
+    const response = await sharedClient.get(`/hospitals/${hospitalId}/past-patients`, { params: { q, page, quietMonths: quietMonths || undefined } })
+    return response.data
+  },
+
+  async exportPastPatients(hospitalId: string) {
+    const response = await sharedClient.get(`/hospitals/${hospitalId}/past-patients/export`)
+    return response.data
+  },
+
+  async getPastPatientRecords(hospitalId: string, animalId: string) {
+    const response = await sharedClient.get(`/hospitals/${hospitalId}/past-patients/${animalId}/records`)
+    return response.data
+  },
+
+  async deskCheckIn(hospitalId: string, ticket: string) {
+    const response = await sharedClient.post(`/hospitals/${hospitalId}/desk/check-in`, { ticket })
+    return response.data
+  },
+  async getAnimalAccess(animalId: string) {
+    const response = await sharedClient.get(`/animals/${animalId}/access`)
+    return response.data
+  },
+  async stopClinicAccess(animalId: string, hospitalId: string) {
+    const response = await sharedClient.post(`/animals/${animalId}/clinic-visits/${hospitalId}/stop`, {})
+    return response.data
+  },
+  async refuseClinicVisit(animalId: string, hospitalId: string) {
+    const response = await sharedClient.post(`/animals/${animalId}/clinic-visits/${hospitalId}/refuse`, {})
     return response.data
   },
   async acceptEnrollment(contextId: string, consentScope?: string) {

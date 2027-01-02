@@ -36,10 +36,14 @@ CREATE TABLE IF NOT EXISTS users (
   password_hash VARCHAR(255) NOT NULL,
   is_active BOOLEAN DEFAULT true,
   account_status VARCHAR(20) NOT NULL DEFAULT 'active'
-    CHECK (account_status IN ('active', 'pending_approval', 'frozen', 'suspended')),
+    CHECK (account_status IN ('active', 'pending_approval', 'frozen', 'suspended', 'archived')),
   freeze_reason TEXT,
   frozen_at TIMESTAMP,
   frozen_by UUID,
+  archived_at TIMESTAMPTZ,
+  archived_by UUID,
+  archive_reason TEXT,
+  archived_prev_status VARCHAR(20),
   avatar_url TEXT,
   unique_id VARCHAR(20) UNIQUE,
   default_enterprise_id UUID,
@@ -98,7 +102,7 @@ CREATE TABLE IF NOT EXISTS vet_profiles (
   clinic_name VARCHAR(255),
   clinic_address TEXT,
   consultation_fee DECIMAL(10,2) DEFAULT 0.00,
-  currency VARCHAR(10) DEFAULT 'USD',
+  currency VARCHAR(10) DEFAULT 'INR',
   is_verified BOOLEAN DEFAULT false,
   is_available BOOLEAN DEFAULT true,
   accepts_emergency BOOLEAN DEFAULT false,
@@ -156,7 +160,7 @@ CREATE TABLE IF NOT EXISTS animals (
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
--- Platform-wide animal ID sequences (race-safe VC-SPE-YY-NNNNN generation)
+-- Platform-wide animal ID sequences (older VC- IDs only; new IDs are NNNN-NNNN, backend/src/utils/animalId.ts)
 CREATE TABLE IF NOT EXISTS animal_id_sequences (
   species  VARCHAR(20) NOT NULL,
   year     INTEGER     NOT NULL,
@@ -192,7 +196,7 @@ CREATE TABLE IF NOT EXISTS consultations (
   priority VARCHAR(20) DEFAULT 'normal'
     CHECK (priority IN ('low', 'normal', 'high', 'urgent', 'emergency')),
   consultation_type VARCHAR(30) DEFAULT 'video'
-    CHECK (consultation_type IN ('video', 'chat', 'phone', 'in_person')),
+    CHECK (consultation_type IN ('video', 'chat', 'phone', 'in_person', 'farm_visit', 'herd_consultation')),
   scheduled_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   started_at TIMESTAMP,
   completed_at TIMESTAMP,
@@ -218,7 +222,7 @@ CREATE TABLE IF NOT EXISTS enterprises (
   address TEXT,
   city VARCHAR(100),
   state VARCHAR(100),
-  country VARCHAR(100) DEFAULT 'US',
+  country VARCHAR(100) DEFAULT 'IN',
   postal_code VARCHAR(20),
   gps_latitude DECIMAL(10,8),
   gps_longitude DECIMAL(11,8),
@@ -622,7 +626,7 @@ CREATE TABLE IF NOT EXISTS payments (
   payer_id UUID REFERENCES users(id) ON DELETE SET NULL,
   payee_id UUID REFERENCES users(id) ON DELETE SET NULL,
   amount DECIMAL(10,2) NOT NULL,
-  currency VARCHAR(10) DEFAULT 'USD',
+  currency VARCHAR(10) DEFAULT 'INR',
   status VARCHAR(30) NOT NULL DEFAULT 'pending'
     CHECK (status IN ('pending', 'processing', 'completed', 'failed', 'refunded')),
   payment_method VARCHAR(50),
@@ -720,7 +724,7 @@ CREATE TABLE IF NOT EXISTS wallets (
   user_id UUID NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
   balance DECIMAL(10,2) DEFAULT 0.00,
   bonus_credits DECIMAL(10,2) DEFAULT 0.00,
-  currency VARCHAR(10) DEFAULT 'USD',
+  currency VARCHAR(10) DEFAULT 'INR',
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
@@ -862,9 +866,11 @@ CREATE INDEX IF NOT EXISTS idx_bookings_pet_owner_id ON bookings(pet_owner_id);
 CREATE INDEX IF NOT EXISTS idx_bookings_veterinarian_id ON bookings(veterinarian_id);
 CREATE INDEX IF NOT EXISTS idx_bookings_status ON bookings(status);
 CREATE INDEX IF NOT EXISTS idx_bookings_scheduled_date ON bookings(scheduled_date);
-CREATE UNIQUE INDEX IF NOT EXISTS idx_bookings_vet_slot_unique
+-- 158: every released status frees the slot (the old idx_bookings_vet_slot_unique freed only cancelled and missed)
+DROP INDEX IF EXISTS idx_bookings_vet_slot_unique;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_bookings_vet_slot_open
   ON bookings(veterinarian_id, scheduled_date, time_slot_start)
-  WHERE status NOT IN ('cancelled', 'missed');
+  WHERE status NOT IN ('cancelled', 'missed', 'rescheduled', 'payment_expired', 'referred');
 
 CREATE INDEX IF NOT EXISTS idx_vet_schedules_vet_id ON vet_schedules(veterinarian_id);
 
@@ -966,7 +972,7 @@ CREATE TABLE IF NOT EXISTS vet_hospitals (
   address TEXT,
   city VARCHAR(100),
   state VARCHAR(100),
-  country VARCHAR(100) DEFAULT 'US',
+  country VARCHAR(100) DEFAULT 'IN',
   postal_code VARCHAR(20),
   gps_latitude DECIMAL(10,8),
   gps_longitude DECIMAL(11,8),
@@ -1333,7 +1339,7 @@ CREATE TABLE IF NOT EXISTS hospital_services (
   description TEXT,
   price_min DECIMAL(10,2),
   price_max DECIMAL(10,2),
-  currency VARCHAR(10) DEFAULT 'USD',
+  currency VARCHAR(10) DEFAULT 'INR',
   duration_minutes INTEGER,
   requires_appointment BOOLEAN DEFAULT true,
   is_available BOOLEAN DEFAULT true,
@@ -1350,6 +1356,8 @@ CREATE TABLE IF NOT EXISTS hospital_invites (
   invite_token VARCHAR(128) NOT NULL UNIQUE,
   hospital_role VARCHAR(50) DEFAULT 'staff',
   department_id UUID REFERENCES hospital_departments(id) ON DELETE SET NULL,
+  staff_position VARCHAR(50) NOT NULL DEFAULT 'veterinarian',
+  accepted_by UUID REFERENCES users(id) ON DELETE SET NULL,
   status VARCHAR(20) DEFAULT 'pending' CHECK (status IN ('pending','accepted','expired','revoked')),
   invited_by UUID REFERENCES users(id) ON DELETE SET NULL,
   expires_at TIMESTAMPTZ NOT NULL DEFAULT (NOW() + INTERVAL '7 days'),
@@ -1414,7 +1422,8 @@ CREATE TABLE IF NOT EXISTS vaccine_protocols (
   series_interval_days INTEGER DEFAULT 21, -- days between series doses
   -- Administration info
   route VARCHAR(30) DEFAULT 'intramuscular'
-    CHECK (route IN ('intramuscular','subcutaneous','intranasal','oral','intravenous','topical')),
+    CHECK (route IN ('intramuscular','subcutaneous','intranasal','oral','intravenous','topical',
+                     'ocular','drinking_water','wing_web')),
   dosage_ml VARCHAR(50),
   site VARCHAR(100),
   -- Regulatory & labelling
@@ -1525,7 +1534,7 @@ CREATE TABLE IF NOT EXISTS vet_certificates (
     'pre_travel','sterilization','treatment','animal_injury','post_mortem',
     'breeding_soundness','pregnancy_diagnosis','infertility_evaluation',
     'fitness_for_sale','animal_valuation',
-    'movement_permit','herd_health_certificate','slaughter_fitness','export_health_certificate'
+    'movement_permit','herd_health_certificate','slaughter_fitness','export_health_certificate','death_certificate','euthanasia_certificate'
   )),
   status VARCHAR(20) NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','active','revoked','expired')),
   veterinarian_id UUID NOT NULL REFERENCES users(id),
@@ -2026,7 +2035,7 @@ CREATE TABLE IF NOT EXISTS marketplace_listings (
   category VARCHAR(60) NOT NULL DEFAULT 'animal',
   listing_type VARCHAR(30) DEFAULT 'fixed_price',
   price NUMERIC(12,2),
-  currency VARCHAR(10) DEFAULT 'USD',
+  currency VARCHAR(10) DEFAULT 'INR',
   quantity INT DEFAULT 1,
   unit VARCHAR(30),
   condition VARCHAR(30) DEFAULT 'new',
@@ -2932,7 +2941,7 @@ CREATE TABLE IF NOT EXISTS financial_records (
   category VARCHAR(50) NOT NULL,
   description TEXT,
   amount DECIMAL(12,2) NOT NULL,
-  currency VARCHAR(3) DEFAULT 'USD',
+  currency VARCHAR(3) DEFAULT 'INR',
   transaction_date DATE NOT NULL DEFAULT CURRENT_DATE,
   reference_id UUID,
   reference_type VARCHAR(50),
@@ -7380,7 +7389,8 @@ ON CONFLICT (key) DO NOTHING;
 -- pet food recalls entered by an admin (NUT-089), and a buyer-reported video checked by an admin (TEC-10).
 UPDATE system_settings SET value = 'true', updated_at = NOW()
  WHERE key IN ('payment.enabled', 'sms.enabled', 'grooming.enabled', 'farm.records.enabled', 'nutrition.enabled',
-               'nutrition.ai_assist.enabled', 'nutrition.photo_bcs.enabled', 'nutrition.vet_summary.enabled', 'farm.feed_draft.enabled');
+               'nutrition.ai_assist.enabled', 'nutrition.photo_bcs.enabled', 'nutrition.vet_summary.enabled', 'farm.feed_draft.enabled')
+   AND updated_by IS NULL; -- an admin's own choice is never overwritten when the server restarts
 INSERT INTO system_settings (key, value, category, description)
 VALUES ('sustainability.methane.enabled', 'true', 'sustainability',
         'Methane estimate on the Sustainability screen: IPCC 2006 Guidelines Vol 4 Ch 10, Equation 10.21 with Ym 6.5% (Table 10.12) and 18.45 MJ per kg dry matter, from the feed and milk recorded in the last 28 days. Always labelled Estimate.')
@@ -8400,3 +8410,2295 @@ UPDATE master_species SET methane_class = 'other_ruminant' WHERE methane_class I
 UPDATE system_settings SET value = '5', updated_at = NOW() WHERE key = 'farm.price.min_owners' AND value = '3';
 UPDATE system_settings SET description = 'Feed price near you: how many different farm owners in the same district must have bought a feed before its middle price is shown. Default 5; never below 3, so no single farm''s price can be worked out.'
  WHERE key = 'farm.price.min_owners';
+
+-- 095: which species are used for food (milk, eggs or meat). Food animals need the label's withdrawal days on every
+-- medicine and are warned before produce leaves the farm. It was guessed from farm_segment, which left donkey milk and
+-- rabbit meat out; it is now one explicit answer per species that an admin must give. Horses and pets stay off
+-- (owner decision 2026-12-16). Filled only where still unanswered, so an admin's choice is never overwritten.
+ALTER TABLE master_species ADD COLUMN IF NOT EXISTS is_food_producing BOOLEAN;
+UPDATE master_species SET is_food_producing = (farm_segment NOT IN ('pet', 'equine') OR code IN ('Donkey', 'Rabbit'))
+ WHERE is_food_producing IS NULL;
+ALTER TABLE master_species ALTER COLUMN is_food_producing SET DEFAULT false;
+ALTER TABLE master_species ALTER COLUMN is_food_producing SET NOT NULL;
+
+-- 096: a starter set of vaccine plans on every install (VPR-015). They lived only in the demo seed, so a real install had
+-- none. Filled only when the table is empty, so an admin's edits and removals are never undone. A vet should review the
+-- values in Admin, Vaccine protocols.
+DO $vp$ BEGIN
+IF NOT EXISTS (SELECT 1 FROM vaccine_protocols) THEN
+INSERT INTO vaccine_protocols (
+  id, name, disease, species, applicable_gender, min_age_weeks, max_age_weeks,
+  vaccine_category, is_zoonotic, initial_dose_age_weeks, booster_interval_days,
+  series_dose_count, series_interval_days, route, dosage_ml, site,
+  regulatory_body, regulatory_standard, seasonal_window, country, notes
+) VALUES
+
+-- ── INDIA LIVESTOCK ──────────────────────────────────────────────
+
+-- FMD (Foot and Mouth Disease) - cattle/buffalo/sheep/goat - mandatory biannual
+('a9000000-0000-0000-0000-000000000001',
+ 'FMD Vaccine (O+A+Asia1)', 'Foot and Mouth Disease (FMD)',
+ ARRAY['cattle','buffalo','sheep','goat','pig'], 'all', 12, NULL,
+ 'mandatory_govt', false, 12, 182, 1, 0,
+ 'intramuscular', '2 ml', 'Neck muscle',
+ 'DAHD (India)', 'DAHD Policy 2019, Animal Husbandry Commissioner Circular',
+ 'May-June and November-December', 'IN',
+ 'Mandatory biannual vaccination drive under GoI FMD-CP. Trivalent O+A+Asia1 strains. Cold chain required.'),
+
+-- Black Quarter (BQ / Blackleg) - cattle/buffalo - annual pre-monsoon
+('a9000000-0000-0000-0000-000000000002',
+ 'BQ Vaccine (Black Quarter)', 'Black Quarter (Blackleg)',
+ ARRAY['cattle','buffalo'], 'all', 6, NULL,
+ 'mandatory_govt', false, 6, 365, 1, 0,
+ 'subcutaneous', '2 ml', 'Shoulder',
+ 'DAHD (India)', 'DAHD Annual Vaccination Schedule',
+ 'Pre-monsoon (April-May)', 'IN',
+ 'Annual pre-monsoon vaccination. Particularly important for calves 6 months-3 years. Combined HS+BQ vaccines available.'),
+
+-- Haemorrhagic Septicaemia (HS) - cattle/buffalo - annual pre-monsoon
+('a9000000-0000-0000-0000-000000000003',
+ 'HS Vaccine (Haemorrhagic Septicaemia)', 'Haemorrhagic Septicaemia (HS)',
+ ARRAY['cattle','buffalo'], 'all', 6, NULL,
+ 'mandatory_govt', false, 6, 365, 1, 0,
+ 'subcutaneous', '2 ml', 'Shoulder',
+ 'DAHD (India)', 'DAHD Annual Vaccination Schedule',
+ 'Pre-monsoon (April-May)', 'IN',
+ 'Annual pre-monsoon. High endemicity in India. Pasteurella multocida types B:2 and E:2. Often combined with BQ.'),
+
+-- PPR (Peste des Petits Ruminants) - sheep/goat - once every 3 years
+('a9000000-0000-0000-0000-000000000004',
+ 'PPR Vaccine', 'Peste des Petits Ruminants (PPR)',
+ ARRAY['sheep','goat'], 'all', 4, NULL,
+ 'mandatory_govt', false, 4, 1095, 1, 0,
+ 'subcutaneous', '1 ml', 'Neck or shoulder',
+ 'DAHD (India)', 'DAHD PPR Eradication Programme 2021',
+ 'Any season', 'IN',
+ 'Single dose provides immunity for 3 years. National eradication programme target: 2030. OIE-listed disease.'),
+
+-- Brucellosis S19 - heifers only (female cattle 4-8 months)
+('a9000000-0000-0000-0000-000000000005',
+ 'Brucellosis S19 (Conjunctival)', 'Brucellosis (Contagious Abortion)',
+ ARRAY['cattle'], 'female', 16, 32,
+ 'mandatory_govt', true, 16, 0, 1, 0,
+ 'intranasal', '2 ml', 'Conjunctival sac',
+ 'DAHD (India)', 'DAHD Brucellosis Control Programme',
+ 'Any season', 'IN',
+ 'One-time vaccination for female calves 4-8 months only. Zoonotic - precautions required. Do NOT vaccinate pregnant animals.'),
+
+-- Anthrax - endemic areas, various species
+('a9000000-0000-0000-0000-000000000006',
+ 'Anthrax Spore Vaccine', 'Anthrax',
+ ARRAY['cattle','buffalo','sheep','goat','horse'], 'all', 8, NULL,
+ 'mandatory_govt', true, 8, 365, 1, 0,
+ 'subcutaneous', '1 ml', 'Shoulder or neck',
+ 'DAHD (India)', 'DAHD Regional Outbreak Protocol',
+ 'Pre-monsoon (April-May)', 'IN',
+ 'Annual vaccination in endemically affected districts. Sterne strain spore vaccine. Zoonotic - high risk.'),
+
+-- Rabies - all species, zoonotic, legally mandated
+('a9000000-0000-0000-0000-000000000007',
+ 'Rabies Vaccine (Annual)', 'Rabies',
+ ARRAY['dog','cat','cattle','buffalo','sheep','goat','horse','rabbit'], 'all', 12, NULL,
+ 'legally_mandated', true, 12, 365, 1, 0,
+ 'intramuscular', '1 ml', 'Neck muscle',
+ 'DAHD / AHL (India)', 'Prevention of Cruelty to Animals Act 1960, NHM Rabies Control',
+ 'Any season', 'IN',
+ 'Annual booster mandatory for dogs and cats. Zoonotic - 100% fatal without prophylaxis. PrEP for high-risk exposure.'),
+
+-- Etec/Rota Calf Scours - dairy calves
+('a9000000-0000-0000-0000-000000000008',
+ 'Calf Scours Vaccine (Rotavirus/Coronavirus/E.coli)', 'Calf Scours (Neonatal Diarrhea)',
+ ARRAY['cattle','buffalo'], 'female', 28, NULL,
+ 'non_core', false, 28, 365, 1, 0,
+ 'intramuscular', '2 ml', 'Neck muscle',
+ 'Manufacturer / IVRI', 'IVRI Recommendations',
+ 'Any season - vaccinate dry cows 3-6 weeks before calving', 'IN',
+ 'Vaccinate dry cows. Colostral antibodies protect newborn calves. Recommended for intensive dairy farms.'),
+
+-- ── COMPANION ANIMALS ────────────────────────────────────────────
+
+-- DA2PP (Core dogs) - distemper, adenovirus type 2, parvovirus, parainfluenza
+('a9000000-0000-0000-0000-000000000009',
+ 'DA2PP (Core Dog Vaccine)', 'Canine Distemper / Parvovirus / Adenovirus-2 / Parainfluenza',
+ ARRAY['dog'], 'all', 6, NULL,
+ 'core', false, 6, 365, 4, 28,
+ 'subcutaneous', '1 ml', 'Scruff of neck',
+ 'WSAVA', 'WSAVA Vaccination Guidelines 2022',
+ 'Any season', 'ALL',
+ 'Puppy series: doses at 6-8wk, 10-12wk, 14-16wk, 18-20wk. First adult booster at 1 year, then every 3 years (triennial). Killed or MLV.'),
+
+-- FVRCP (Core cats) - feline viral rhinotracheitis, calicivirus, panleukopenia
+('a9000000-0000-0000-0000-000000000010',
+ 'FVRCP (Core Cat Vaccine)', 'Feline Viral Rhinotracheitis / Calicivirus / Panleukopenia',
+ ARRAY['cat'], 'all', 6, NULL,
+ 'core', false, 6, 365, 3, 28,
+ 'subcutaneous', '1 ml', 'Scruff of neck',
+ 'WSAVA', 'WSAVA Vaccination Guidelines 2022',
+ 'Any season', 'ALL',
+ 'Kitten series: doses at 6-8wk, 10-12wk, 14-16wk. Adult booster at 1 year, then triennial. Panleukopenia immunity may last 7+ years.'),
+
+-- Bordetella (dogs) - kennel cough, non-core but recommended for social dogs
+('a9000000-0000-0000-0000-000000000011',
+ 'Bordetella (Kennel Cough)', 'Canine Infectious Respiratory Disease (Bordetella bronchiseptica)',
+ ARRAY['dog'], 'all', 8, NULL,
+ 'non_core', false, 8, 365, 1, 0,
+ 'intranasal', '1 ml', 'Nasal instillation',
+ 'WSAVA', 'WSAVA Non-Core Vaccination Recommendations 2022',
+ 'Any season - ideally 1-2 weeks before boarding/kennels', 'ALL',
+ 'Annual. Recommended for dogs attending kennels, dog shows, doggy daycare. Intranasal preferred over injectable.'),
+
+-- Leptospirosis (dogs) - non-core but recommended in India
+('a9000000-0000-0000-0000-000000000012',
+ 'Leptospirosis (Lepto4)', 'Leptospirosis',
+ ARRAY['dog'], 'all', 8, NULL,
+ 'non_core', true, 8, 365, 2, 21,
+ 'subcutaneous', '1 ml', 'Scruff of neck',
+ 'WSAVA', 'WSAVA Non-Core + DAHD Zoonotic Risk Assessment India',
+ 'Any season - pre-monsoon ideal', 'ALL',
+ 'Annual. Zoonotic. High risk in India monsoon flooding areas. 2-dose primary series 3 weeks apart.'),
+
+-- Feline Leukemia (FeLV) - non-core cats
+('a9000000-0000-0000-0000-000000000013',
+ 'FeLV (Feline Leukemia Virus)', 'Feline Leukemia',
+ ARRAY['cat'], 'all', 8, NULL,
+ 'non_core', false, 8, 365, 2, 21,
+ 'subcutaneous', '1 ml', 'Left hind limb',
+ 'WSAVA', 'WSAVA Non-Core Vaccination Recommendations 2022',
+ 'Any season', 'ALL',
+ 'For cats with outdoor access or in multi-cat households. 2-dose primary series then annual. Test before vaccinating.'),
+
+-- ── EQUINE ───────────────────────────────────────────────────────
+
+-- Equine Tetanus - annual
+('a9000000-0000-0000-0000-000000000014',
+ 'Equine Tetanus Toxoid', 'Tetanus (Clostridium tetani)',
+ ARRAY['horse'], 'all', 12, NULL,
+ 'core', false, 12, 365, 1, 0,
+ 'intramuscular', '1 ml', 'Neck muscle',
+ 'BEVA / AAEP', 'BEVA Vaccination Guidelines 2023',
+ 'Any season', 'ALL',
+ 'Annual core vaccination for all horses. Primary series: 2 doses 4 weeks apart. Foals: start at 3 months.'),
+
+-- EHV-1/4 (Equine Herpesvirus) - biannual
+('a9000000-0000-0000-0000-000000000015',
+ 'EHV-1/4 (Equine Herpesvirus)', 'Equine Herpesvirus Rhinopneumonitis',
+ ARRAY['horse'], 'all', 12, NULL,
+ 'core', false, 12, 182, 1, 0,
+ 'intramuscular', '1 ml', 'Neck muscle',
+ 'BEVA / AAEP', 'BEVA Vaccination Guidelines 2023',
+ 'Any season - booster every 6 months', 'ALL',
+ 'Biannual. Particularly important for pregnant mares (booster at 5, 7, and 9 months gestation).'),
+
+-- Equine Influenza - biannual
+('a9000000-0000-0000-0000-000000000016',
+ 'Equine Influenza', 'Equine Influenza',
+ ARRAY['horse'], 'all', 24, NULL,
+ 'core', false, 24, 182, 2, 21,
+ 'intramuscular', '1 ml', 'Neck muscle',
+ 'BEVA / OIE', 'OIE Terrestrial Animal Health Code, BEVA Guidelines 2023',
+ 'Any season', 'ALL',
+ 'Biannual. Primary series: 2 doses 3-6 weeks apart. Required for most competition events.'),
+
+-- ── DOGS ─────────────────────────────────────────────────────
+
+-- Rabies - dog - annual/triennial (required by law in most countries)
+('a9000000-0000-0000-0000-000000000020',
+ 'Rabies (Canine)', 'Rabies',
+ ARRAY['dog'], 'all', 12, NULL,
+ 'mandatory_govt', true, 12, 365, 1, 0,
+ 'subcutaneous', '1 ml', 'Right rear leg',
+ 'WSAVA / BVA', 'WSAVA Vaccination Guidelines 2022, Local Rabies Control Act',
+ 'Any season', 'ALL',
+ 'Core vaccine. Legally mandatory in most countries. First dose at 12 weeks, booster at 1 year, then annually or every 3 years depending on vaccine label and local law.'),
+
+-- DHPP (Distemper-Hepatitis-Parvovirus-Parainfluenza) - core puppy series
+('a9000000-0000-0000-0000-000000000021',
+ 'DHPP (Distemper, Hepatitis, Parvo, Para-Influenza)', 'Canine Distemper / Hepatitis / Parvovirus / Parainfluenza',
+ ARRAY['dog'], 'all', 6, NULL,
+ 'core', false, 6, 1095, 3, 21,
+ 'subcutaneous', '1 ml', 'Right shoulder',
+ 'WSAVA / AAHA', 'WSAVA Vaccination Guidelines 2022, AAHA Canine Vaccination Guidelines 2022',
+ 'Any season', 'ALL',
+ 'Core. Puppy series: 6, 9, 12 weeks then booster at 1 year, then every 3 years. Do not skip - parvovirus is highly fatal in unvaccinated puppies.'),
+
+-- Bordetella (Kennel Cough) - annual
+('a9000000-0000-0000-0000-000000000022',
+ 'Bordetella bronchiseptica (Kennel Cough)', 'Infectious Tracheobronchitis',
+ ARRAY['dog'], 'all', 8, NULL,
+ 'non_core', false, 8, 365, 1, 0,
+ 'intranasal', '1 ml', 'Intranasal',
+ 'WSAVA / AAHA', 'WSAVA Vaccination Guidelines 2022',
+ 'Any season - required before boarding/kenneling', 'ALL',
+ 'Non-core but recommended for all social dogs. Intranasal preferred. Required by most boarding facilities and dog parks.'),
+
+-- Leptospirosis - annual
+('a9000000-0000-0000-0000-000000000023',
+ 'Leptospirosis (L4)', 'Leptospirosis',
+ ARRAY['dog'], 'all', 8, NULL,
+ 'non_core', true, 8, 365, 2, 21,
+ 'subcutaneous', '1 ml', 'Left shoulder',
+ 'WSAVA / AAHA', 'WSAVA Vaccination Guidelines 2022',
+ 'Any season - higher risk in monsoon/wet season', 'ALL',
+ 'Zoonotic. Non-core but strongly recommended in endemic areas. Annual boosters required for maintained immunity. L4 covers 4 serovars.'),
+
+-- Canine Influenza (H3N2/H3N8) - biannual
+('a9000000-0000-0000-0000-000000000024',
+ 'Canine Influenza (H3N2/H3N8)', 'Canine Influenza',
+ ARRAY['dog'], 'all', 6, NULL,
+ 'non_core', false, 6, 182, 2, 21,
+ 'subcutaneous', '1 ml', 'Right shoulder',
+ 'AAHA', 'AAHA Canine Vaccination Guidelines 2022',
+ 'Any season', 'ALL',
+ 'Non-core. Recommended for dogs with frequent exposure (shows, boarding, shelters). Primary 2-dose series 3 weeks apart, then biannual boosters.'),
+
+-- ── CATS ─────────────────────────────────────────────────────
+
+-- Rabies (Feline) - annual
+('a9000000-0000-0000-0000-000000000025',
+ 'Rabies (Feline)', 'Rabies',
+ ARRAY['cat'], 'all', 12, NULL,
+ 'mandatory_govt', true, 12, 365, 1, 0,
+ 'subcutaneous', '1 ml', 'Right rear leg',
+ 'WSAVA / ABCD', 'WSAVA Vaccination Guidelines 2022, ABCD Guidelines 2023',
+ 'Any season', 'ALL',
+ 'Core. Legally mandatory in most jurisdictions. Annual or 3-year vaccine depending on product label.'),
+
+-- FVRCP (Feline Distemper+Calici+Herpes) - triennial
+('a9000000-0000-0000-0000-000000000026',
+ 'FVRCP (Feline Panleukopenia, Herpesvirus, Calicivirus)', 'Feline Panleukopenia / Herpesvirus / Calicivirus',
+ ARRAY['cat'], 'all', 6, NULL,
+ 'core', false, 6, 1095, 3, 21,
+ 'subcutaneous', '1 ml', 'Right shoulder',
+ 'WSAVA / ABCD', 'WSAVA Vaccination Guidelines 2022',
+ 'Any season', 'ALL',
+ 'Core. Kitten series at 6, 9, 12 weeks. Booster at 1 year then every 3 years. Highly effective. Panleukopenia (feline parvo) is often fatal without vaccination.'),
+
+-- FeLV (Feline Leukemia) - annual
+('a9000000-0000-0000-0000-000000000027',
+ 'FeLV (Feline Leukemia Virus)', 'Feline Leukemia',
+ ARRAY['cat'], 'all', 8, NULL,
+ 'non_core', false, 8, 365, 2, 21,
+ 'subcutaneous', '1 ml', 'Left rear leg',
+ 'WSAVA / ABCD', 'WSAVA Vaccination Guidelines 2022, ABCD Guidelines 2023',
+ 'Any season', 'ALL',
+ 'Non-core but recommended for outdoor or multi-cat household cats. Primary 2-dose series 3-4 weeks apart. Annual boosters for at-risk cats.')
+
+ON CONFLICT (id) DO NOTHING;
+END IF;
+END $vp$;
+
+-- 097: clinic rating, clinic verification note, and no accidental loss of clinical records.
+
+-- VPR-006: a clinic's rating was read for ordering but never written. It now follows the ONE reviews table: the reviews of
+-- visits booked at that clinic. A trigger, so creating, hiding or removing a review by any path keeps it right.
+CREATE OR REPLACE FUNCTION refresh_hospital_rating(p_hospital uuid) RETURNS void LANGUAGE plpgsql AS $fn$
+BEGIN
+  UPDATE vet_hospitals h SET rating = x.rating, total_reviews = x.total
+    FROM (SELECT COALESCE(ROUND(AVG(r.rating)::numeric, 2), 0) AS rating, COUNT(*) AS total
+            FROM reviews r
+            JOIN consultations c ON c.id = r.consultation_id
+            JOIN bookings b ON b.id = c.booking_id
+           WHERE b.hospital_id = p_hospital AND r.status = 'active') x
+   WHERE h.id = p_hospital;
+END $fn$;
+
+CREATE OR REPLACE FUNCTION reviews_refresh_hospital_rating() RETURNS trigger LANGUAGE plpgsql AS $fn$
+DECLARE v_hospital uuid;
+BEGIN
+  SELECT b.hospital_id INTO v_hospital
+    FROM consultations c JOIN bookings b ON b.id = c.booking_id
+   WHERE c.id = COALESCE(NEW.consultation_id, OLD.consultation_id);
+  IF v_hospital IS NOT NULL THEN PERFORM refresh_hospital_rating(v_hospital); END IF;
+  RETURN NULL;
+END $fn$;
+
+DROP TRIGGER IF EXISTS reviews_hospital_rating ON reviews;
+CREATE TRIGGER reviews_hospital_rating AFTER INSERT OR UPDATE OF rating, status OR DELETE ON reviews
+  FOR EACH ROW EXECUTE FUNCTION reviews_refresh_hospital_rating();
+
+SELECT refresh_hospital_rating(h.id) FROM vet_hospitals h
+ WHERE EXISTS (SELECT 1 FROM bookings b JOIN consultations c ON c.booking_id = b.id JOIN reviews r ON r.consultation_id = c.id
+                WHERE b.hospital_id = h.id);
+
+-- VPR-007: why and by whom a clinic was marked verified or not.
+ALTER TABLE vet_hospitals ADD COLUMN IF NOT EXISTS verification_note TEXT;
+ALTER TABLE vet_hospitals ADD COLUMN IF NOT EXISTS verification_set_by UUID REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE vet_hospitals ADD COLUMN IF NOT EXISTS verification_set_at TIMESTAMPTZ;
+
+-- VPR-017 (owner decision 2026-12-16: nothing is physically deleted): deleting a person or an animal that has clinical
+-- records is refused, so a cascade can never take prescriptions, vaccinations or medical history with it. Accounts and
+-- animals are switched off instead, which every screen already does.
+CREATE OR REPLACE FUNCTION keep_animal_history() RETURNS trigger LANGUAGE plpgsql AS $fn$
+BEGIN
+  IF EXISTS (SELECT 1 FROM prescriptions WHERE animal_id = OLD.id)
+     OR EXISTS (SELECT 1 FROM vaccination_records WHERE animal_id = OLD.id)
+     OR EXISTS (SELECT 1 FROM medical_records WHERE animal_id = OLD.id)
+     OR EXISTS (SELECT 1 FROM consultations WHERE animal_id = OLD.id)
+     OR EXISTS (SELECT 1 FROM lab_results WHERE animal_id = OLD.id) THEN
+    RAISE EXCEPTION 'This animal has clinical records and cannot be deleted. Mark it inactive instead.';
+  END IF;
+  RETURN OLD;
+END $fn$;
+DROP TRIGGER IF EXISTS animals_keep_history ON animals;
+CREATE TRIGGER animals_keep_history BEFORE DELETE ON animals FOR EACH ROW EXECUTE FUNCTION keep_animal_history();
+
+CREATE OR REPLACE FUNCTION keep_person_history() RETURNS trigger LANGUAGE plpgsql AS $fn$
+BEGIN
+  IF EXISTS (SELECT 1 FROM prescriptions WHERE pet_owner_id = OLD.id OR veterinarian_id = OLD.id)
+     OR EXISTS (SELECT 1 FROM consultations WHERE user_id = OLD.id OR veterinarian_id = OLD.id)
+     OR EXISTS (SELECT 1 FROM medical_records WHERE user_id = OLD.id)
+     OR EXISTS (SELECT 1 FROM animals a WHERE a.owner_id = OLD.id AND (
+          EXISTS (SELECT 1 FROM vaccination_records v WHERE v.animal_id = a.id)
+          OR EXISTS (SELECT 1 FROM prescriptions p WHERE p.animal_id = a.id)
+          OR EXISTS (SELECT 1 FROM lab_results l WHERE l.animal_id = a.id))) THEN
+    RAISE EXCEPTION 'This person has clinical records and cannot be deleted. Suspend the account instead.';
+  END IF;
+  RETURN OLD;
+END $fn$;
+DROP TRIGGER IF EXISTS users_keep_history ON users;
+CREATE TRIGGER users_keep_history BEFORE DELETE ON users FOR EACH ROW EXECUTE FUNCTION keep_person_history();
+
+-- 098: "verified vet" means someone checked the registration number on a named council's register (VPR-009). Approval
+-- alone no longer gives the badge; accounts verified before keep it.
+ALTER TABLE vet_profiles ADD COLUMN IF NOT EXISTS license_council VARCHAR(150);
+ALTER TABLE vet_profiles ADD COLUMN IF NOT EXISTS license_checked_by UUID REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE vet_profiles ADD COLUMN IF NOT EXISTS license_checked_at TIMESTAMPTZ;
+
+-- 099: the starter set held the same vaccine twice for dogs and cats (VPR-015). One plan each stays; the second copy is
+-- switched off, unless an animal is already on it. Annual boosters are kept; a vet should confirm the intervals.
+UPDATE vaccine_protocols p SET is_active = false, updated_at = NOW()
+ WHERE p.id IN ('a9000000-0000-0000-0000-000000000020', 'a9000000-0000-0000-0000-000000000021', 'a9000000-0000-0000-0000-000000000022',
+                'a9000000-0000-0000-0000-000000000023', 'a9000000-0000-0000-0000-000000000025', 'a9000000-0000-0000-0000-000000000026',
+                'a9000000-0000-0000-0000-000000000027')
+   AND p.is_active = true
+   AND NOT EXISTS (SELECT 1 FROM animal_vaccine_assignments a WHERE a.protocol_id = p.id);
+
+-- 100: an account a clinic desk made for a walk-in family is theirs to claim (VPR-002, VPR-048).
+ALTER TABLE users ADD COLUMN IF NOT EXISTS desk_unclaimed BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS desk_hospital_id UUID REFERENCES vet_hospitals(id) ON DELETE SET NULL;
+-- Once only (this file runs again at every start): only the first run marks accounts, so one claimed since is never marked again.
+WITH first_run AS (
+  INSERT INTO system_settings (key, value, category, description)
+  VALUES ('migration.desk_claim_backfill', 'done', 'system', 'Desk accounts marked unclaimed once.')
+  ON CONFLICT (key) DO NOTHING RETURNING key
+)
+UPDATE users u SET desk_unclaimed = true
+ WHERE EXISTS (SELECT 1 FROM first_run) AND u.email LIKE 'walkin-%@placeholder.local' AND u.desk_unclaimed = false;
+-- Desk accounts made before the clinic was recorded on them.
+UPDATE users u SET desk_hospital_id = (SELECT hp.hospital_id FROM animals a JOIN hospital_patients hp ON hp.animal_id = a.id
+                                        WHERE a.owner_id = u.id AND hp.source = 'walk_in' ORDER BY hp.created_at LIMIT 1)
+ WHERE u.desk_unclaimed = true AND u.desk_hospital_id IS NULL;
+INSERT INTO system_settings (key, value, category, description) VALUES
+  ('sms.template.account_claim.id',   '', 'sms', 'DLT-approved template / MSG91 flow id for the message that lets a walk-in family set their password.'),
+  ('sms.template.account_claim.text', 'Your animals are registered on WayToVet. Set your password: {link}', 'sms', 'Message text (Twilio) - must match the DLT-approved template. Variable: {link}.')
+ON CONFLICT (key) DO NOTHING;
+
+-- 101: the village or area a family lives in, so a clinic desk can find them by name and village (VPR-040, VPR-041).
+ALTER TABLE users ADD COLUMN IF NOT EXISTS village VARCHAR(120);
+
+-- 102: every vet has one own practice (VPR-020, 021, 038). The switch is off while the practice module is being built.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_vet_hospitals_own_practice ON vet_hospitals (owner_id) WHERE (metadata->>'ownPractice') = 'true';
+INSERT INTO system_settings (key, value, category, description) VALUES
+  ('practice.enabled', 'false', 'features', 'Give every vet their own practice (clinic) record and the practice screens.')
+ON CONFLICT (key) DO NOTHING;
+
+-- 103: a record a practice writes carries that practice (VPR-025). The database decides it from who wrote it, so every
+-- writer is covered and nothing a screen sends can choose it. A record nobody at a practice wrote carries none.
+CREATE OR REPLACE FUNCTION set_record_practice() RETURNS trigger AS $$
+DECLARE
+  rec jsonb := to_jsonb(NEW);
+  author uuid;
+  col text;
+BEGIN
+  NEW.practice_id := NULL;
+  FOREACH col IN ARRAY TG_ARGV LOOP
+    author := NULLIF(rec->>col, '')::uuid;
+    EXIT WHEN author IS NOT NULL;
+  END LOOP;
+  IF author IS NULL THEN RETURN NEW; END IF;
+  -- The practices this person works in, best first: the appointment's own, then where the animal is a patient
+  -- (latest visit), then the person's own practice, then the first they joined.
+  SELECT h.id INTO NEW.practice_id
+    FROM vet_hospitals h
+   WHERE h.is_active = true
+     AND (h.owner_id = author OR EXISTS (SELECT 1 FROM hospital_doctors d WHERE d.hospital_id = h.id AND d.doctor_id = author AND d.is_active = true))
+   ORDER BY
+     (h.id = (SELECT b.hospital_id FROM bookings b WHERE b.id = NULLIF(rec->>'booking_id', '')::uuid)) DESC NULLS LAST,
+     (SELECT MAX(hp.created_at) FROM hospital_patients hp WHERE hp.hospital_id = h.id AND hp.animal_id = NULLIF(rec->>'animal_id', '')::uuid
+         AND hp.source = 'walk_in') DESC NULLS LAST,
+     (h.owner_id = author) DESC, h.created_at
+   LIMIT 1;
+  RETURN NEW;
+END $$ LANGUAGE plpgsql;
+ALTER TABLE consultations ADD COLUMN IF NOT EXISTS practice_id UUID REFERENCES vet_hospitals(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS idx_consultations_practice ON consultations (practice_id, animal_id) WHERE practice_id IS NOT NULL;
+DROP TRIGGER IF EXISTS trg_consultations_practice ON consultations;
+CREATE TRIGGER trg_consultations_practice BEFORE INSERT ON consultations FOR EACH ROW EXECUTE FUNCTION set_record_practice('veterinarian_id');
+ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS practice_id UUID REFERENCES vet_hospitals(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS idx_prescriptions_practice ON prescriptions (practice_id, animal_id) WHERE practice_id IS NOT NULL;
+DROP TRIGGER IF EXISTS trg_prescriptions_practice ON prescriptions;
+CREATE TRIGGER trg_prescriptions_practice BEFORE INSERT ON prescriptions FOR EACH ROW EXECUTE FUNCTION set_record_practice('veterinarian_id');
+ALTER TABLE medical_records ADD COLUMN IF NOT EXISTS practice_id UUID REFERENCES vet_hospitals(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS idx_medical_records_practice ON medical_records (practice_id, animal_id) WHERE practice_id IS NOT NULL;
+DROP TRIGGER IF EXISTS trg_medical_records_practice ON medical_records;
+CREATE TRIGGER trg_medical_records_practice BEFORE INSERT ON medical_records FOR EACH ROW EXECUTE FUNCTION set_record_practice('veterinarian_id', 'created_by');
+ALTER TABLE vaccination_records ADD COLUMN IF NOT EXISTS practice_id UUID REFERENCES vet_hospitals(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS idx_vaccination_records_practice ON vaccination_records (practice_id, animal_id) WHERE practice_id IS NOT NULL;
+DROP TRIGGER IF EXISTS trg_vaccination_records_practice ON vaccination_records;
+CREATE TRIGGER trg_vaccination_records_practice BEFORE INSERT ON vaccination_records FOR EACH ROW EXECUTE FUNCTION set_record_practice('administered_by', 'created_by');
+ALTER TABLE lab_results ADD COLUMN IF NOT EXISTS practice_id UUID REFERENCES vet_hospitals(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS idx_lab_results_practice ON lab_results (practice_id, animal_id) WHERE practice_id IS NOT NULL;
+DROP TRIGGER IF EXISTS trg_lab_results_practice ON lab_results;
+CREATE TRIGGER trg_lab_results_practice BEFORE INSERT ON lab_results FOR EACH ROW EXECUTE FUNCTION set_record_practice('ordered_by');
+ALTER TABLE vet_certificates ADD COLUMN IF NOT EXISTS practice_id UUID REFERENCES vet_hospitals(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS idx_vet_certificates_practice ON vet_certificates (practice_id, animal_id) WHERE practice_id IS NOT NULL;
+DROP TRIGGER IF EXISTS trg_vet_certificates_practice ON vet_certificates;
+CREATE TRIGGER trg_vet_certificates_practice BEFORE INSERT ON vet_certificates FOR EACH ROW EXECUTE FUNCTION set_record_practice('veterinarian_id');
+
+-- 104: every notification is also emailed unless the person switches it off; the email is written in their language.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS email_notifications BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS language VARCHAR(5);
+
+-- 105: who a record is credited to (audit of 103). The WRITER is the signed-in person the app recorded (created_by),
+-- never a name chosen in the form; only a practice the writer owns or accepted an invitation to; never a network record or
+-- a network hospital; a consultation only once it has actually taken place.
+ALTER TABLE lab_results ADD COLUMN IF NOT EXISTS created_by UUID REFERENCES users(id) ON DELETE SET NULL;
+CREATE OR REPLACE FUNCTION set_record_practice() RETURNS trigger AS $$
+DECLARE
+  rec jsonb := to_jsonb(NEW);
+  author uuid;
+  col text;
+  booked uuid;
+BEGIN
+  IF TG_OP = 'UPDATE' THEN
+    IF OLD.practice_id IS NOT NULL THEN NEW.practice_id := OLD.practice_id; RETURN NEW; END IF;
+  END IF;
+  NEW.practice_id := NULL;
+  IF rec->>'network_id' IS NOT NULL THEN RETURN NEW; END IF;
+  IF TG_TABLE_NAME = 'consultations' AND COALESCE(rec->>'status', '') NOT IN ('in_progress', 'completed') THEN RETURN NEW; END IF;
+  -- the columns in order of trust: the first one filled is the writer
+  FOREACH col IN ARRAY TG_ARGV LOOP
+    author := NULLIF(rec->>col, '')::uuid;
+    EXIT WHEN author IS NOT NULL;
+  END LOOP;
+  IF author IS NULL THEN RETURN NEW; END IF;
+  SELECT b.hospital_id INTO booked FROM bookings b
+   WHERE b.id = COALESCE(NULLIF(rec->>'booking_id', '')::uuid,
+                         (SELECT c.booking_id FROM consultations c WHERE c.id = NULLIF(rec->>'consultation_id', '')::uuid));
+  SELECT h.id INTO NEW.practice_id
+    FROM vet_hospitals h JOIN users u ON u.id = author
+   WHERE h.is_active = true AND NOT (h.is_network_branch IS TRUE OR EXISTS (SELECT 1 FROM hospital_network_hospitals j WHERE j.hospital_id = h.id AND j.is_active = true))
+     AND (h.owner_id = author
+          -- being added to a clinic is not agreeing to it: an accepted invitation, or an appointment booked there
+          OR (EXISTS (SELECT 1 FROM hospital_doctors d WHERE d.hospital_id = h.id AND d.doctor_id = author AND d.is_active = true)
+              AND (h.id = booked OR EXISTS (SELECT 1 FROM hospital_invites i WHERE i.hospital_id = h.id AND i.status = 'accepted' AND lower(i.email) = lower(u.email)))))
+   ORDER BY
+     (h.id = booked) DESC NULLS LAST,
+     (SELECT MAX(hp.created_at) FROM hospital_patients hp WHERE hp.hospital_id = h.id AND hp.animal_id = NULLIF(rec->>'animal_id', '')::uuid
+         AND hp.source = 'walk_in') DESC NULLS LAST,
+     (h.owner_id = author) DESC, h.created_at
+   LIMIT 1;
+  RETURN NEW;
+END $$ LANGUAGE plpgsql;
+DROP TRIGGER IF EXISTS trg_consultations_practice ON consultations;
+CREATE TRIGGER trg_consultations_practice BEFORE INSERT OR UPDATE ON consultations FOR EACH ROW EXECUTE FUNCTION set_record_practice('veterinarian_id');
+DROP TRIGGER IF EXISTS trg_prescriptions_practice ON prescriptions;
+CREATE TRIGGER trg_prescriptions_practice BEFORE INSERT ON prescriptions FOR EACH ROW EXECUTE FUNCTION set_record_practice('veterinarian_id');
+DROP TRIGGER IF EXISTS trg_medical_records_practice ON medical_records;
+CREATE TRIGGER trg_medical_records_practice BEFORE INSERT ON medical_records FOR EACH ROW EXECUTE FUNCTION set_record_practice('created_by', 'veterinarian_id');
+DROP TRIGGER IF EXISTS trg_vaccination_records_practice ON vaccination_records;
+CREATE TRIGGER trg_vaccination_records_practice BEFORE INSERT ON vaccination_records FOR EACH ROW EXECUTE FUNCTION set_record_practice('created_by', 'administered_by');
+DROP TRIGGER IF EXISTS trg_lab_results_practice ON lab_results;
+CREATE TRIGGER trg_lab_results_practice BEFORE INSERT ON lab_results FOR EACH ROW EXECUTE FUNCTION set_record_practice('created_by');
+DROP TRIGGER IF EXISTS trg_vet_certificates_practice ON vet_certificates;
+CREATE TRIGGER trg_vet_certificates_practice BEFORE INSERT ON vet_certificates FOR EACH ROW EXECUTE FUNCTION set_record_practice('veterinarian_id');
+UPDATE consultations SET practice_id = NULL WHERE practice_id IS NOT NULL AND (network_id IS NOT NULL OR status NOT IN ('in_progress', 'completed'));
+
+-- 106: one place for a clinic's name and address (VPR-022). A vet who has their own practice is described by that
+-- record everywhere; the profile columns only cover vets who do not have one yet. Editing them on a profile carries
+-- the change into the practice, so the two cannot drift.
+CREATE OR REPLACE FUNCTION vet_practice_id(vet uuid, hint text) RETURNS uuid AS $$
+  SELECT h.id FROM vet_hospitals h
+   WHERE h.owner_id = vet AND h.is_active = true AND h.is_network_branch IS NOT TRUE
+     AND NOT EXISTS (SELECT 1 FROM hospital_network_hospitals j WHERE j.hospital_id = h.id AND j.is_active = true)
+   ORDER BY (lower(h.name) = lower(COALESCE(hint, ''))) DESC, h.created_at
+   LIMIT 1
+$$ LANGUAGE sql STABLE;
+CREATE OR REPLACE FUNCTION vet_clinic_name(vet uuid, fallback text) RETURNS text AS $$
+  SELECT COALESCE((SELECT NULLIF(h.name, '') FROM vet_hospitals h WHERE h.id = vet_practice_id(vet, fallback)), fallback)
+$$ LANGUAGE sql STABLE;
+CREATE OR REPLACE FUNCTION vet_clinic_address(vet uuid, fallback text, hint text) RETURNS text AS $$
+  SELECT COALESCE((SELECT NULLIF(h.address, '') FROM vet_hospitals h WHERE h.id = vet_practice_id(vet, hint)), fallback)
+$$ LANGUAGE sql STABLE;
+CREATE OR REPLACE FUNCTION carry_clinic_to_practice() RETURNS trigger AS $$
+DECLARE practice uuid := vet_practice_id(NEW.user_id, OLD.clinic_name);
+BEGIN
+  IF practice IS NULL THEN RETURN NEW; END IF;
+  IF NEW.clinic_name IS DISTINCT FROM OLD.clinic_name AND COALESCE(NEW.clinic_name, '') <> '' THEN
+    UPDATE vet_hospitals SET name = NEW.clinic_name, updated_at = NOW() WHERE id = practice;
+  END IF;
+  IF NEW.clinic_address IS DISTINCT FROM OLD.clinic_address AND COALESCE(NEW.clinic_address, '') <> '' THEN
+    UPDATE vet_hospitals SET address = NEW.clinic_address, updated_at = NOW() WHERE id = practice;
+  END IF;
+  RETURN NEW;
+END $$ LANGUAGE plpgsql;
+DROP TRIGGER IF EXISTS trg_vet_profiles_clinic ON vet_profiles;
+CREATE TRIGGER trg_vet_profiles_clinic AFTER UPDATE OF clinic_name, clinic_address ON vet_profiles
+  FOR EACH ROW EXECUTE FUNCTION carry_clinic_to_practice();
+
+-- 107: (audit of 106) a clinic the profile does not name never replaces it, unless it is the vet's own practice; and
+-- renaming that record in My Hospital updates the profile, so the two cannot drift either way.
+CREATE OR REPLACE FUNCTION vet_practice_id(vet uuid, hint text) RETURNS uuid AS $$
+  SELECT h.id FROM vet_hospitals h
+   WHERE h.owner_id = vet AND h.is_active = true AND h.is_network_branch IS NOT TRUE
+     AND NOT EXISTS (SELECT 1 FROM hospital_network_hospitals j WHERE j.hospital_id = h.id AND j.is_active = true)
+     AND (COALESCE(hint, '') = '' OR lower(h.name) = lower(hint) OR h.metadata->>'ownPractice' = 'true')
+   ORDER BY (lower(h.name) = lower(COALESCE(hint, ''))) DESC, h.created_at
+   LIMIT 1
+$$ LANGUAGE sql STABLE;
+CREATE OR REPLACE FUNCTION carry_practice_to_clinic() RETURNS trigger AS $$
+BEGIN
+  IF NEW.name IS DISTINCT FROM OLD.name THEN
+    UPDATE vet_profiles SET clinic_name = NEW.name WHERE user_id = NEW.owner_id AND lower(clinic_name) = lower(OLD.name);
+  END IF;
+  IF NEW.address IS DISTINCT FROM OLD.address AND COALESCE(NEW.address, '') <> '' THEN
+    UPDATE vet_profiles SET clinic_address = NEW.address WHERE user_id = NEW.owner_id AND lower(clinic_name) = lower(NEW.name);
+  END IF;
+  RETURN NEW;
+END $$ LANGUAGE plpgsql;
+DROP TRIGGER IF EXISTS trg_vet_hospitals_clinic ON vet_hospitals;
+CREATE TRIGGER trg_vet_hospitals_clinic AFTER UPDATE OF name, address ON vet_hospitals
+  FOR EACH ROW EXECUTE FUNCTION carry_practice_to_clinic();
+
+-- 108: a clinic invitation carries the position (VPR-206). A receptionist, nurse or other staff member is invited by email
+-- with a position; accepting it attaches clinic staff access to the account the email already has (owner decision 2026-12-18).
+-- Only an accepted VET invitation counts as a vet's agreement to the clinic (see set_record_practice below).
+ALTER TABLE hospital_invites ADD COLUMN IF NOT EXISTS staff_position VARCHAR(50) NOT NULL DEFAULT 'veterinarian';
+ALTER TABLE hospital_invites ADD COLUMN IF NOT EXISTS accepted_by UUID REFERENCES users(id) ON DELETE SET NULL;
+CREATE OR REPLACE FUNCTION set_record_practice() RETURNS trigger AS $$
+DECLARE
+  rec jsonb := to_jsonb(NEW);
+  author uuid;
+  col text;
+  booked uuid;
+BEGIN
+  IF TG_OP = 'UPDATE' THEN
+    IF OLD.practice_id IS NOT NULL THEN NEW.practice_id := OLD.practice_id; RETURN NEW; END IF;
+  END IF;
+  NEW.practice_id := NULL;
+  IF rec->>'network_id' IS NOT NULL THEN RETURN NEW; END IF;
+  IF TG_TABLE_NAME = 'consultations' AND COALESCE(rec->>'status', '') NOT IN ('in_progress', 'completed') THEN RETURN NEW; END IF;
+  -- the columns in order of trust: the first one filled is the writer
+  FOREACH col IN ARRAY TG_ARGV LOOP
+    author := NULLIF(rec->>col, '')::uuid;
+    EXIT WHEN author IS NOT NULL;
+  END LOOP;
+  IF author IS NULL THEN RETURN NEW; END IF;
+  SELECT b.hospital_id INTO booked FROM bookings b
+   WHERE b.id = COALESCE(NULLIF(rec->>'booking_id', '')::uuid,
+                         (SELECT c.booking_id FROM consultations c WHERE c.id = NULLIF(rec->>'consultation_id', '')::uuid));
+  SELECT h.id INTO NEW.practice_id
+    FROM vet_hospitals h JOIN users u ON u.id = author
+   WHERE h.is_active = true AND NOT (h.is_network_branch IS TRUE OR EXISTS (SELECT 1 FROM hospital_network_hospitals j WHERE j.hospital_id = h.id AND j.is_active = true))
+     AND (h.owner_id = author
+          -- being added to a clinic is not agreeing to it: an accepted invitation, or an appointment booked there
+          OR (EXISTS (SELECT 1 FROM hospital_doctors d WHERE d.hospital_id = h.id AND d.doctor_id = author AND d.is_active = true)
+              AND (h.id = booked OR EXISTS (SELECT 1 FROM hospital_invites i WHERE i.hospital_id = h.id AND i.status = 'accepted' AND i.staff_position IN ('veterinarian', 'surgeon') AND lower(i.email) = lower(u.email)))))
+   ORDER BY
+     (h.id = booked) DESC NULLS LAST,
+     (SELECT MAX(hp.created_at) FROM hospital_patients hp WHERE hp.hospital_id = h.id AND hp.animal_id = NULLIF(rec->>'animal_id', '')::uuid
+         AND hp.source = 'walk_in') DESC NULLS LAST,
+     (h.owner_id = author) DESC, h.created_at
+   LIMIT 1;
+  RETURN NEW;
+END $$ LANGUAGE plpgsql;
+
+-- 109: a person can decline a clinic invitation (VPR-206). 'declined' is a status of its own (not 'revoked', which the
+-- owner does), and decided_at says when the invitation was accepted, declined or revoked.
+ALTER TABLE hospital_invites ADD COLUMN IF NOT EXISTS decided_at TIMESTAMPTZ;
+ALTER TABLE hospital_invites DROP CONSTRAINT IF EXISTS hospital_invites_status_check;
+ALTER TABLE hospital_invites ADD CONSTRAINT hospital_invites_status_check CHECK (status IN ('pending','accepted','expired','revoked','declined'));
+
+-- 110: what happened to the invitation email (VPR-206): when it was last sent, how many times, and whether it went out.
+-- The owner's Team list warns when it did not, so the invitation is never silently lost.
+ALTER TABLE hospital_invites ADD COLUMN IF NOT EXISTS last_sent_at TIMESTAMPTZ;
+ALTER TABLE hospital_invites ADD COLUMN IF NOT EXISTS send_count INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE hospital_invites ADD COLUMN IF NOT EXISTS email_status VARCHAR(20);
+
+-- 111: an invitation's position is one of the positions a team row can hold (VPR-206), enforced by the database too.
+ALTER TABLE hospital_invites DROP CONSTRAINT IF EXISTS hospital_invites_staff_position_check;
+ALTER TABLE hospital_invites ADD CONSTRAINT hospital_invites_staff_position_check CHECK (staff_position IN
+  ('veterinarian','surgeon','nurse','technician','receptionist','intern','radiologist','lab_tech','anesthesiologist','pharmacist','admin_staff'));
+
+-- 112: closing an account only archives it (VPR-198, VPR-219). 'archived' is a fifth account_status; nothing is deleted.
+-- archived_prev_status lets a restore put a person back where they were (a frozen person returns frozen).
+ALTER TABLE users ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS archived_by UUID REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS archive_reason TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS archived_prev_status VARCHAR(20);
+ALTER TABLE users DROP CONSTRAINT IF EXISTS users_account_status_check;
+ALTER TABLE users ADD CONSTRAINT users_account_status_check CHECK (account_status IN ('active','pending_approval','frozen','suspended','archived'));
+
+-- One history of every status change (approve, freeze, suspend, archive, restore), written with the change itself.
+CREATE TABLE IF NOT EXISTS account_status_history (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  from_status VARCHAR(20),
+  to_status VARCHAR(20) NOT NULL,
+  reason TEXT,
+  changed_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_account_status_history_user ON account_status_history(user_id, created_at DESC);
+
+-- 113: when an account is archived its standalone clinic and its farms are paused (is_active = false) so the team's access stops with it.
+-- paused_by_archive says WHICH ones the archive paused, so a restore reopens exactly those and never one the owner closed themselves.
+ALTER TABLE vet_hospitals ADD COLUMN IF NOT EXISTS paused_by_archive BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE enterprises ADD COLUMN IF NOT EXISTS paused_by_archive BOOLEAN NOT NULL DEFAULT false;
+
+-- 114: admin "view as" and "act as" (EN-16, VPR-222, VPR-224, VPR-225).
+-- One session row per time an admin opens a person's account, an append-only event log chained by hash, and one table that says
+-- which rows were entered by an admin on behalf of a person (filled by a trigger, so every writer is covered).
+CREATE TABLE IF NOT EXISTS admin_access_sessions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  admin_id UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  person_id UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  mode VARCHAR(10) NOT NULL CHECK (mode IN ('view', 'act')),
+  reason_category VARCHAR(40) NOT NULL,
+  reason TEXT NOT NULL,
+  informed_by_phone BOOLEAN NOT NULL DEFAULT false,
+  started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  expires_at TIMESTAMPTZ NOT NULL,
+  ended_at TIMESTAMPTZ,
+  ended_reason VARCHAR(40),
+  ip_address TEXT,
+  user_agent TEXT,
+  person_notified_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_admin_access_sessions_person ON admin_access_sessions(person_id, started_at DESC);
+CREATE INDEX IF NOT EXISTS idx_admin_access_sessions_admin ON admin_access_sessions(admin_id, started_at DESC);
+-- one live session per person
+CREATE UNIQUE INDEX IF NOT EXISTS uq_admin_access_live_person ON admin_access_sessions(person_id) WHERE ended_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS admin_access_events (
+  id BIGSERIAL PRIMARY KEY,
+  session_id UUID REFERENCES admin_access_sessions(id) ON DELETE RESTRICT,
+  admin_id UUID REFERENCES users(id) ON DELETE RESTRICT,
+  at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  kind VARCHAR(20) NOT NULL,
+  method VARCHAR(10),
+  path TEXT,
+  status INTEGER,
+  ip_address TEXT,
+  prev_hash TEXT,
+  row_hash TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_admin_access_events_session ON admin_access_events(session_id, id);
+
+CREATE OR REPLACE FUNCTION admin_access_events_chain() RETURNS trigger AS $$
+DECLARE prev TEXT;
+BEGIN
+  PERFORM pg_advisory_xact_lock(114001);
+  SELECT row_hash INTO prev FROM admin_access_events ORDER BY id DESC LIMIT 1;
+  NEW.prev_hash := COALESCE(prev, '');
+  NEW.row_hash := encode(sha256(convert_to(COALESCE(prev, '') || '|' || COALESCE(NEW.session_id::text, '') || '|' || COALESCE(NEW.admin_id::text, '') || '|' ||
+    NEW.kind || '|' || COALESCE(NEW.method, '') || '|' || COALESCE(NEW.path, '') || '|' || COALESCE(NEW.status::text, '') || '|' || NEW.at::text, 'UTF8')), 'hex');
+  RETURN NEW;
+END $$ LANGUAGE plpgsql;
+DROP TRIGGER IF EXISTS trg_admin_access_events_chain ON admin_access_events;
+CREATE TRIGGER trg_admin_access_events_chain BEFORE INSERT ON admin_access_events FOR EACH ROW EXECUTE FUNCTION admin_access_events_chain();
+
+CREATE OR REPLACE FUNCTION admin_access_immutable() RETURNS trigger AS $$
+BEGIN RAISE EXCEPTION 'The admin access record cannot be changed or deleted'; END $$ LANGUAGE plpgsql;
+DROP TRIGGER IF EXISTS trg_admin_access_events_immutable ON admin_access_events;
+CREATE TRIGGER trg_admin_access_events_immutable BEFORE UPDATE OR DELETE ON admin_access_events FOR EACH ROW EXECUTE FUNCTION admin_access_immutable();
+DROP TRIGGER IF EXISTS trg_admin_access_events_truncate ON admin_access_events;
+CREATE TRIGGER trg_admin_access_events_truncate BEFORE TRUNCATE ON admin_access_events FOR EACH STATEMENT EXECUTE FUNCTION admin_access_immutable();
+
+-- a session row may only be ended or marked as notified; who, whom, why and when it began can never change, and it is never deleted
+CREATE OR REPLACE FUNCTION admin_access_sessions_guard() RETURNS trigger AS $$
+BEGIN
+  IF TG_OP = 'DELETE' THEN RAISE EXCEPTION 'The admin access record cannot be changed or deleted'; END IF;
+  IF NEW.admin_id <> OLD.admin_id OR NEW.person_id <> OLD.person_id OR NEW.mode <> OLD.mode OR NEW.reason <> OLD.reason
+     OR NEW.reason_category <> OLD.reason_category OR NEW.started_at <> OLD.started_at OR NEW.expires_at < OLD.started_at
+     OR (OLD.ended_at IS NOT NULL AND NEW.ended_at IS DISTINCT FROM OLD.ended_at) THEN
+    RAISE EXCEPTION 'The admin access record cannot be changed or deleted';
+  END IF;
+  RETURN NEW;
+END $$ LANGUAGE plpgsql;
+DROP TRIGGER IF EXISTS trg_admin_access_sessions_guard ON admin_access_sessions;
+CREATE TRIGGER trg_admin_access_sessions_guard BEFORE UPDATE OR DELETE ON admin_access_sessions FOR EACH ROW EXECUTE FUNCTION admin_access_sessions_guard();
+
+-- which rows an admin entered on behalf of a person (VPR-225)
+CREATE TABLE IF NOT EXISTS act_as_writes (
+  table_name TEXT NOT NULL,
+  row_id UUID NOT NULL,
+  session_id UUID NOT NULL REFERENCES admin_access_sessions(id) ON DELETE RESTRICT,
+  admin_id UUID NOT NULL,
+  person_id UUID NOT NULL,
+  op CHAR(1) NOT NULL,
+  at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (table_name, row_id, session_id)
+);
+CREATE INDEX IF NOT EXISTS idx_act_as_writes_row ON act_as_writes(table_name, row_id);
+
+CREATE OR REPLACE FUNCTION record_act_as() RETURNS trigger AS $$
+DECLARE sid TEXT; s RECORD;
+BEGIN
+  sid := current_setting('app.act_as_session', true);
+  IF sid IS NULL OR sid = '' THEN RETURN NEW; END IF;
+  SELECT admin_id, person_id INTO s FROM admin_access_sessions WHERE id = sid::uuid;
+  IF FOUND THEN
+    INSERT INTO act_as_writes (table_name, row_id, session_id, admin_id, person_id, op)
+    VALUES (TG_TABLE_NAME, NEW.id, sid::uuid, s.admin_id, s.person_id, CASE TG_OP WHEN 'INSERT' THEN 'I' ELSE 'U' END)
+    ON CONFLICT (table_name, row_id, session_id) DO NOTHING;
+  END IF;
+  RETURN NEW;
+END $$ LANGUAGE plpgsql;
+
+DO $$
+DECLARE t TEXT;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['medical_records','prescriptions','vaccination_records','weight_history','allergy_records','bookings','consultations',
+                           'farm_daily_records','self_treatments','animals','marketplace_listings','grooming_orders']
+  LOOP
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = t AND column_name = 'id' AND data_type = 'uuid') THEN
+      EXECUTE format('DROP TRIGGER IF EXISTS trg_record_act_as ON %I', t);
+      EXECUTE format('CREATE TRIGGER trg_record_act_as AFTER INSERT OR UPDATE ON %I FOR EACH ROW EXECUTE FUNCTION record_act_as()', t);
+    END IF;
+  END LOOP;
+END $$;
+
+-- 115: closing an account also pauses the TEAM SEATS of the farms and standalone clinics that person owns (EN-16, VPR-227 / VPR-228).
+-- 113 paused only the farm or clinic row, and the access rules read the seat (is_active), so the team could still get in. Pausing the seat stops every
+-- reader at once; paused_by_archive says which seats the archive paused, so a restore brings back exactly those and never a person removed earlier.
+ALTER TABLE enterprise_members ADD COLUMN IF NOT EXISTS paused_by_archive BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE staff_positions ADD COLUMN IF NOT EXISTS paused_by_archive BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE hospital_doctors ADD COLUMN IF NOT EXISTS paused_by_archive BOOLEAN NOT NULL DEFAULT false;
+
+-- accounts closed before this migration
+UPDATE enterprise_members m SET is_active = false, paused_by_archive = true
+  FROM enterprises e WHERE e.id = m.enterprise_id AND e.paused_by_archive = true AND m.is_active = true AND m.user_id <> e.owner_id;
+UPDATE staff_positions s SET is_active = false, paused_by_archive = true
+  FROM vet_hospitals h WHERE h.id = s.hospital_id AND h.paused_by_archive = true AND s.is_active = true AND s.user_id <> h.owner_id;
+UPDATE hospital_doctors d SET is_active = false, paused_by_archive = true
+  FROM vet_hospitals h WHERE h.id = d.hospital_id AND h.paused_by_archive = true AND d.is_active = true AND d.doctor_id <> h.owner_id;
+
+-- 116: every vet outside a hospital network gets their own practice (VPR-020, VPR-038)
+UPDATE system_settings SET value = 'true', updated_at = NOW()
+ WHERE key = 'practice.enabled' AND value = 'false' AND updated_by IS NULL; -- an admin's own choice is never overwritten
+
+-- 117: the family's "I am coming" on an appointment (VPR-095); GST number and letterhead from the practice record (VPR-022).
+ALTER TABLE bookings ADD COLUMN IF NOT EXISTS attendance_confirmed_at TIMESTAMP;
+ALTER TABLE vet_hospitals ADD COLUMN IF NOT EXISTS gstin VARCHAR(20);
+CREATE OR REPLACE FUNCTION vet_clinic_gstin(vet uuid, fallback text, hint text) RETURNS text AS $$
+  SELECT COALESCE((SELECT NULLIF(h.gstin, '') FROM vet_hospitals h WHERE h.id = vet_practice_id(vet, hint)), fallback)
+$$ LANGUAGE sql STABLE;
+-- what a clinic prints on its papers: one shape for prescriptions and certificates; null when the paper was not written at a clinic
+CREATE OR REPLACE FUNCTION practice_letterhead(practice uuid) RETURNS jsonb AS $$
+  SELECT jsonb_build_object('name', h.name, 'tagline', h.tagline, 'address', concat_ws(', ', NULLIF(h.address, ''), NULLIF(h.city, ''), NULLIF(h.state, ''), NULLIF(h.postal_code, '')),
+           'phone', h.phone, 'email', h.email, 'website', h.website, 'registrationNumber', h.registration_number, 'logoUrl', h.logo_url)
+    FROM vet_hospitals h WHERE h.id = practice
+$$ LANGUAGE sql STABLE;
+-- the GST number typed on a profile moves to the practice it belongs to
+UPDATE vet_hospitals h SET gstin = p.gstin FROM vet_profiles p
+ WHERE h.id = vet_practice_id(p.user_id, p.clinic_name) AND NULLIF(h.gstin, '') IS NULL AND NULLIF(p.gstin, '') IS NOT NULL;
+
+-- 118: a clinic's own visit receipts, payments and dues (VPR-060..069). A record of the clinic, never a platform payment: no commission, settlement or invoice.
+ALTER TABLE vet_hospitals ADD COLUMN IF NOT EXISTS receipt_counter INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE IF NOT EXISTS clinic_visits (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  hospital_id UUID NOT NULL REFERENCES vet_hospitals(id) ON DELETE RESTRICT,
+  owner_id UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  animal_id UUID REFERENCES animals(id) ON DELETE SET NULL,
+  booking_id UUID REFERENCES bookings(id) ON DELETE SET NULL,
+  queue_entry_id UUID REFERENCES appointment_queue(id) ON DELETE SET NULL,
+  receipt_no INTEGER NOT NULL,
+  visit_date DATE NOT NULL,
+  subtotal NUMERIC(12,2) NOT NULL,
+  discount NUMERIC(12,2) NOT NULL DEFAULT 0,
+  tax NUMERIC(12,2) NOT NULL DEFAULT 0,
+  total NUMERIC(12,2) NOT NULL CHECK (total >= 0),
+  gstin VARCHAR(20),
+  next_visit_date DATE,
+  notes TEXT,
+  brought_by_name VARCHAR(120),
+  brought_by_phone VARCHAR(20),
+  brought_by_relation VARCHAR(60),
+  created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  cancelled_at TIMESTAMP,
+  cancelled_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  cancel_reason TEXT,
+  UNIQUE (hospital_id, receipt_no)
+);
+CREATE INDEX IF NOT EXISTS idx_clinic_visits_day ON clinic_visits (hospital_id, visit_date);
+CREATE INDEX IF NOT EXISTS idx_clinic_visits_owner ON clinic_visits (owner_id, visit_date);
+CREATE TABLE IF NOT EXISTS clinic_visit_lines (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  visit_id UUID NOT NULL REFERENCES clinic_visits(id) ON DELETE CASCADE,
+  position INTEGER NOT NULL DEFAULT 0,
+  kind VARCHAR(20) NOT NULL CHECK (kind IN ('service', 'medicine', 'other')),
+  description VARCHAR(200) NOT NULL,
+  quantity NUMERIC(10,2) NOT NULL,
+  unit_price NUMERIC(12,2) NOT NULL,
+  amount NUMERIC(12,2) NOT NULL,
+  tax_rate NUMERIC(5,2) NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_clinic_visit_lines_visit ON clinic_visit_lines (visit_id);
+-- append-only: a mistake is put right by a second row (kind 'correction') that says who and why
+CREATE TABLE IF NOT EXISTS clinic_visit_payments (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  visit_id UUID NOT NULL REFERENCES clinic_visits(id) ON DELETE CASCADE,
+  kind VARCHAR(20) NOT NULL CHECK (kind IN ('payment', 'correction')),
+  amount NUMERIC(12,2) NOT NULL,
+  mode VARCHAR(20) NOT NULL CHECK (mode IN ('cash', 'upi', 'card', 'other')),
+  reason TEXT,
+  recorded_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  recorded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_clinic_visit_payments_visit ON clinic_visit_payments (visit_id);
+
+-- 119: medicines that must not be used in animals (VPR-070). Checked when a vet prescribes, when a clinic bills a medicine and when a
+-- pharmacy adds one. The list is the admin's to keep (Master Data > Medicines); a row that was switched off stays off on the next start.
+CREATE TABLE IF NOT EXISTS medicine_rules (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  name VARCHAR(120) NOT NULL,
+  other_names TEXT[] NOT NULL DEFAULT '{}',
+  applies_to VARCHAR(10) NOT NULL CHECK (applies_to IN ('all', 'food')),
+  basis TEXT,
+  is_active BOOLEAN NOT NULL DEFAULT true,
+  updated_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_medicine_rules_name ON medicine_rules (lower(name));
+INSERT INTO medicine_rules (name, other_names, applies_to, basis) VALUES
+  ('Diclofenac', '{}', 'all', 'Banned for animal use in India since 2008; kills vultures that feed on treated carcasses.'),
+  ('Ketoprofen', '{}', 'all', 'Banned for animal use in India, 2023.'),
+  ('Aceclofenac', '{}', 'all', 'Banned for animal use in India, 2023; turns into diclofenac in cattle.'),
+  ('Nimesulide', '{}', 'all', 'Banned for animal use in India.'),
+  ('Colistin', '{"polymyxin e"}', 'food', 'Banned for food-producing animals in India, 2019; a last-resort medicine for people.'),
+  ('Chloramphenicol', '{}', 'food', 'Banned for food-producing animals in India.'),
+  ('Nitrofurans', '{"furazolidone","furaltadone","nitrofurantoin","nitrofurazone"}', 'food', 'Banned for food-producing animals in India.')
+ON CONFLICT DO NOTHING;
+
+-- 120: a death certificate and a euthanasia certificate (VPR-133)
+ALTER TABLE vet_certificates DROP CONSTRAINT IF EXISTS vet_certificates_certificate_type_check;
+ALTER TABLE vet_certificates ADD CONSTRAINT vet_certificates_certificate_type_check CHECK (certificate_type IN (
+    'health_certificate','fitness_to_travel','rabies_vaccination','vaccination_record',
+    'pre_travel','sterilization','treatment','animal_injury','post_mortem',
+    'breeding_soundness','pregnancy_diagnosis','infertility_evaluation',
+    'fitness_for_sale','animal_valuation',
+    'movement_permit','herd_health_certificate','slaughter_fitness','export_health_certificate',
+    'death_certificate','euthanasia_certificate'
+));
+
+-- 121: animal diseases that must be reported to the government vet (VPR-134). The admin keeps the list (Master Data > Reportable diseases).
+CREATE TABLE IF NOT EXISTS reportable_diseases (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  name VARCHAR(120) NOT NULL,
+  other_names TEXT[] NOT NULL DEFAULT '{}',
+  spreads_to_people BOOLEAN NOT NULL DEFAULT false,
+  is_active BOOLEAN NOT NULL DEFAULT true,
+  updated_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_reportable_diseases_name ON reportable_diseases (lower(name));
+INSERT INTO reportable_diseases (name, other_names, spreads_to_people) VALUES
+  ('Foot and mouth disease', '{"FMD"}', false),
+  ('Lumpy skin disease', '{"LSD"}', false),
+  ('Avian influenza', '{"bird flu","HPAI"}', true),
+  ('Rabies', '{"rabid"}', true),
+  ('Anthrax', '{}', true),
+  ('Peste des petits ruminants', '{"PPR"}', false),
+  ('Classical swine fever', '{"CSF"}', false),
+  ('African swine fever', '{"ASF"}', false),
+  ('Glanders', '{}', true),
+  ('Brucellosis', '{"brucella"}', true)
+ON CONFLICT DO NOTHING;
+
+-- 122: the controlled-drug register (VPR-071) and signed consent (VPR-132) of a clinic outside a network. Both only grow: a mistake in the
+-- register is put right by a new entry, a consent is never edited.
+CREATE OR REPLACE FUNCTION clinic_paper_is_final() RETURNS trigger AS $$
+BEGIN
+  -- only a link to an animal that no longer exists may be emptied
+  IF TG_OP = 'UPDATE' AND NEW.animal_id IS NULL AND (to_jsonb(NEW) - 'animal_id') = (to_jsonb(OLD) - 'animal_id') THEN RETURN NEW; END IF;
+  RAISE EXCEPTION 'This clinic record cannot be changed or deleted';
+END $$ LANGUAGE plpgsql;
+CREATE TABLE IF NOT EXISTS clinic_drug_register (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  entry_no BIGSERIAL,
+  hospital_id UUID NOT NULL REFERENCES vet_hospitals(id),
+  drug VARCHAR(120) NOT NULL,
+  unit VARCHAR(20) NOT NULL CHECK (unit IN ('ml', 'mg', 'tablet', 'ampoule', 'vial')),
+  kind VARCHAR(20) NOT NULL CHECK (kind IN ('received', 'used', 'correction')),
+  quantity NUMERIC(12,3) NOT NULL,
+  wasted NUMERIC(12,3) NOT NULL DEFAULT 0,
+  balance NUMERIC(12,3) NOT NULL CHECK (balance >= 0),
+  batch VARCHAR(80),
+  animal_id UUID REFERENCES animals(id) ON DELETE SET NULL,
+  animal_name VARCHAR(150),
+  owner_name VARCHAR(200),
+  reason VARCHAR(500),
+  recorded_by UUID NOT NULL REFERENCES users(id),
+  recorded_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_clinic_drug_register ON clinic_drug_register (hospital_id, lower(drug), unit, entry_no DESC);
+DROP TRIGGER IF EXISTS clinic_drug_register_final ON clinic_drug_register;
+CREATE TRIGGER clinic_drug_register_final BEFORE UPDATE OR DELETE ON clinic_drug_register FOR EACH ROW EXECUTE FUNCTION clinic_paper_is_final();
+CREATE TABLE IF NOT EXISTS clinic_consents (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  hospital_id UUID NOT NULL REFERENCES vet_hospitals(id),
+  animal_id UUID REFERENCES animals(id) ON DELETE SET NULL,
+  owner_id UUID NOT NULL REFERENCES users(id),
+  kind VARCHAR(20) NOT NULL CHECK (kind IN ('surgery', 'anaesthesia', 'euthanasia', 'other')),
+  procedure_name VARCHAR(300) NOT NULL,
+  statement TEXT NOT NULL,
+  signed_by VARCHAR(150) NOT NULL,
+  signer_phone VARCHAR(20),
+  signer_is_owner BOOLEAN NOT NULL,
+  relation VARCHAR(80),
+  owner_agreed_how VARCHAR(300),
+  signature TEXT NOT NULL,
+  recorded_by UUID NOT NULL REFERENCES users(id),
+  signed_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_clinic_consents_animal ON clinic_consents (animal_id, signed_at DESC);
+DROP TRIGGER IF EXISTS clinic_consents_final ON clinic_consents;
+CREATE TRIGGER clinic_consents_final BEFORE UPDATE OR DELETE ON clinic_consents FOR EACH ROW EXECUTE FUNCTION clinic_paper_is_final();
+
+-- 123: plans for clinics outside a hospital network (VPR-109..112, 191) and WhatsApp reminders (VPR-098, 101, 154).
+-- One plan table for networks and clinics. Prices are a starting point; the admin changes them in Subscriptions > Plans.
+ALTER TABLE network_subscription_plans ADD COLUMN IF NOT EXISTS audience VARCHAR(10) NOT NULL DEFAULT 'network' CHECK (audience IN ('network', 'clinic'));
+ALTER TABLE network_subscription_plans ADD COLUMN IF NOT EXISTS plan_key VARCHAR(20);
+ALTER TABLE network_subscription_plans ADD COLUMN IF NOT EXISTS whatsapp_monthly INTEGER;
+ALTER TABLE network_subscription_plans ADD COLUMN IF NOT EXISTS trial_days INTEGER NOT NULL DEFAULT 0;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_subscription_plan_key ON network_subscription_plans (plan_key) WHERE plan_key IS NOT NULL;
+INSERT INTO network_subscription_plans (plan_key, audience, name, description, max_seats, max_hospitals, price_monthly, price_annually, whatsapp_monthly, trial_days, is_published, sort_order) VALUES
+  ('free', 'clinic', 'Free', 'One vet: appointments, patients, notes, prescriptions, certificates and receipts.', 1, 1, 0, 0, 50, 0, true, 10),
+  ('clinic', 'clinic', 'Clinic', 'A small team: vets, reception and nurse on one desk.', 5, 1, 999, 9990, 500, 30, true, 11),
+  ('hospital', 'clinic', 'Hospital', 'A larger single hospital with more people.', 20, 1, 2999, 29990, 2000, 30, true, 12)
+ON CONFLICT (plan_key) WHERE plan_key IS NOT NULL DO NOTHING;
+
+-- A clinic with no row here is on the Free plan.
+CREATE TABLE IF NOT EXISTS clinic_subscriptions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  hospital_id UUID NOT NULL UNIQUE REFERENCES vet_hospitals(id) ON DELETE CASCADE,
+  plan_id UUID REFERENCES network_subscription_plans(id) ON DELETE SET NULL,
+  status VARCHAR(20) NOT NULL DEFAULT 'free' CHECK (status IN ('free', 'trial', 'active')),
+  billing_cycle VARCHAR(20) NOT NULL DEFAULT 'none' CHECK (billing_cycle IN ('monthly', 'annually', 'none')),
+  ends_at TIMESTAMP,
+  seat_limit INTEGER CHECK (seat_limit IS NULL OR seat_limit > 0),
+  trial_used_at TIMESTAMP,
+  requested_plan_id UUID REFERENCES network_subscription_plans(id) ON DELETE SET NULL,
+  requested_cycle VARCHAR(20) CHECK (requested_cycle IN ('monthly', 'annually')),
+  requested_at TIMESTAMP,
+  admin_notes TEXT,
+  updated_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+-- What a clinic paid the platform for its plan, written down by the admin.
+CREATE TABLE IF NOT EXISTS clinic_subscription_payments (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  hospital_id UUID NOT NULL REFERENCES vet_hospitals(id),
+  plan_id UUID REFERENCES network_subscription_plans(id) ON DELETE SET NULL,
+  billing_cycle VARCHAR(20) NOT NULL CHECK (billing_cycle IN ('monthly', 'annually')),
+  amount NUMERIC(12,2) NOT NULL CHECK (amount >= 0),
+  mode VARCHAR(20) NOT NULL CHECK (mode IN ('upi', 'bank', 'card', 'cash', 'other')),
+  reference VARCHAR(120),
+  period_ends_at TIMESTAMP NOT NULL,
+  recorded_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  recorded_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_clinic_subscription_payments ON clinic_subscription_payments (hospital_id, recorded_at DESC);
+
+-- A person says yes to WhatsApp reminders themselves; until then nothing is sent there.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS whatsapp_reminders BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS whatsapp_consent_at TIMESTAMP;
+CREATE TABLE IF NOT EXISTS whatsapp_log (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  to_masked VARCHAR(40),
+  template VARCHAR(40) NOT NULL,
+  provider VARCHAR(20),
+  status VARCHAR(20) NOT NULL CHECK (status IN ('sent', 'logged', 'skipped', 'failed')),
+  provider_message_id VARCHAR(255),
+  error TEXT,
+  hospital_id UUID REFERENCES vet_hospitals(id) ON DELETE SET NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_whatsapp_log_month ON whatsapp_log (hospital_id, created_at DESC);
+INSERT INTO system_settings (key, value, category, description) VALUES
+  ('whatsapp.enabled', 'false', 'whatsapp', 'Master switch for WhatsApp reminders. Turn it on once a provider account and approved templates are entered.'),
+  ('whatsapp.provider', 'meta', 'whatsapp', 'Which provider sends WhatsApp: meta, msg91, twilio, or log (writes to the server log only - for testing).'),
+  ('whatsapp.languages', 'en', 'whatsapp', 'Languages your templates are approved in, separated by commas: en, hi, kn, ml, ta, te. Others get English.'),
+  ('whatsapp.meta.phoneNumberId', '', 'whatsapp', 'Meta Cloud API phone number id.'),
+  ('whatsapp.meta.accessToken', '', 'whatsapp', 'Meta Cloud API permanent access token (secret).'),
+  ('whatsapp.meta.apiVersion', 'v23.0', 'whatsapp', 'Meta Graph API version.'),
+  ('whatsapp.msg91.authKey', '', 'whatsapp', 'MSG91 auth key (secret).'),
+  ('whatsapp.msg91.number', '', 'whatsapp', 'MSG91 integrated WhatsApp number, with country code.'),
+  ('whatsapp.msg91.namespace', '', 'whatsapp', 'MSG91 template namespace.'),
+  ('whatsapp.twilio.accountSid', '', 'whatsapp', 'Twilio account SID.'),
+  ('whatsapp.twilio.authToken', '', 'whatsapp', 'Twilio auth token (secret).'),
+  ('whatsapp.twilio.from', '', 'whatsapp', 'Twilio WhatsApp sender number, with country code.'),
+  ('whatsapp.template.appointment', '', 'whatsapp', 'Approved template name (Twilio: content SID) for tomorrow''s appointment.'),
+  ('whatsapp.template.recheck', '', 'whatsapp', 'Approved template name (Twilio: content SID) for a recheck that is due.'),
+  ('whatsapp.template.vaccine_due', '', 'whatsapp', 'Approved template name (Twilio: content SID) for a vaccination that is due.'),
+  ('whatsapp.template.vaccine_overdue', '', 'whatsapp', 'Approved template name (Twilio: content SID) for a vaccination that is overdue.'),
+  ('whatsapp.template.payment_due', '', 'whatsapp', 'Approved template name (Twilio: content SID) for a payment still due at a clinic.')
+ON CONFLICT (key) DO NOTHING;
+
+-- ===== migration 124_clinic_stock.sql =====
+-- 124: stock owned by a clinic outside any network (VPR-080..090, owner decision "option B" 2026-12-16).
+-- Same tables as the network pharmacy; a store, medicine or supplier now belongs to exactly ONE of a network or a clinic. Network rows are unchanged.
+ALTER TABLE hospital_pharmacies ADD COLUMN IF NOT EXISTS practice_id UUID REFERENCES vet_hospitals(id) ON DELETE RESTRICT;
+ALTER TABLE pharmacy_suppliers ADD COLUMN IF NOT EXISTS practice_id UUID REFERENCES vet_hospitals(id) ON DELETE RESTRICT;
+ALTER TABLE pharmacy_medications ADD COLUMN IF NOT EXISTS practice_id UUID REFERENCES vet_hospitals(id) ON DELETE RESTRICT;
+ALTER TABLE hospital_pharmacies ALTER COLUMN network_id DROP NOT NULL;
+ALTER TABLE pharmacy_suppliers ALTER COLUMN network_id DROP NOT NULL;
+ALTER TABLE pharmacy_medications ALTER COLUMN network_id DROP NOT NULL;
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'hospital_pharmacies_one_owner_ck') THEN
+    ALTER TABLE hospital_pharmacies ADD CONSTRAINT hospital_pharmacies_one_owner_ck CHECK (num_nonnulls(network_id, practice_id) = 1);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'pharmacy_suppliers_one_owner_ck') THEN
+    ALTER TABLE pharmacy_suppliers ADD CONSTRAINT pharmacy_suppliers_one_owner_ck CHECK (num_nonnulls(network_id, practice_id) = 1);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'pharmacy_medications_one_owner_ck') THEN
+    ALTER TABLE pharmacy_medications ADD CONSTRAINT pharmacy_medications_one_owner_ck CHECK (num_nonnulls(network_id, practice_id) = 1);
+  END IF;
+END $$;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_hospital_pharmacies_practice ON hospital_pharmacies (practice_id) WHERE practice_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_pharmacy_medications_practice_name ON pharmacy_medications (practice_id, lower(name), lower(COALESCE(strength, ''))) WHERE practice_id IS NOT NULL AND is_active = true;
+
+-- half a millilitre is a real dose: amounts may have decimals (whole numbers stay exactly as they were)
+DO $$ DECLARE c RECORD; BEGIN
+  FOR c IN SELECT table_name::text AS t, column_name::text AS col FROM information_schema.columns
+            WHERE table_schema = current_schema() AND data_type = 'integer'
+              AND ((table_name = 'pharmacy_inventory' AND column_name = 'quantity') OR (table_name = 'pharmacy_stock_adjustments' AND column_name = 'adjustment_qty')) LOOP
+    EXECUTE format('ALTER TABLE %I ALTER COLUMN %I TYPE NUMERIC(12,3)', c.t, c.col);
+  END LOOP;
+END $$;
+
+ALTER TABLE pharmacy_medications ADD COLUMN IF NOT EXISTS is_vaccine BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE pharmacy_medications ADD COLUMN IF NOT EXISTS pack_name VARCHAR(50);
+ALTER TABLE pharmacy_medications ADD COLUMN IF NOT EXISTS units_per_pack NUMERIC(10,3) CHECK (units_per_pack > 0);
+ALTER TABLE pharmacy_medications ADD COLUMN IF NOT EXISTS days_after_opening INTEGER CHECK (days_after_opening BETWEEN 1 AND 365);
+ALTER TABLE pharmacy_medications ADD COLUMN IF NOT EXISTS tax_rate NUMERIC(5,2) NOT NULL DEFAULT 0;
+ALTER TABLE pharmacy_inventory ADD COLUMN IF NOT EXISTS opened_on DATE;
+ALTER TABLE pharmacy_inventory ADD COLUMN IF NOT EXISTS discard_on DATE;
+ALTER TABLE pharmacy_stock_adjustments ADD COLUMN IF NOT EXISTS visit_id UUID REFERENCES clinic_visits(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS idx_stock_adjustments_visit ON pharmacy_stock_adjustments (visit_id) WHERE visit_id IS NOT NULL;
+ALTER TABLE clinic_visit_lines ADD COLUMN IF NOT EXISTS medication_id UUID REFERENCES pharmacy_medications(id) ON DELETE SET NULL;
+
+-- the vaccination record says when its batch expires (VPR-088, 135)
+ALTER TABLE vaccination_records ADD COLUMN IF NOT EXISTS batch_expiry DATE;
+
+-- ===== migration 125_antimicrobials.sql =====
+-- 125: antibiotic classes (VPR-072). The one list an admin keeps (Master Data > Antibiotics); a prescription line is matched to it by name,
+-- so a clinic can see its antibiotic use per month and a vet is warned before giving a highest-priority one to an animal kept for milk, meat or eggs.
+-- Highest priority follows the WHO list of medically important antimicrobials for people; a vet must check the starting list (ledger VPR-072).
+CREATE TABLE IF NOT EXISTS antimicrobials (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  name VARCHAR(120) NOT NULL,
+  other_names TEXT[] NOT NULL DEFAULT '{}',
+  drug_class VARCHAR(80) NOT NULL,
+  highest_priority BOOLEAN NOT NULL DEFAULT false,
+  is_active BOOLEAN NOT NULL DEFAULT true,
+  updated_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_antimicrobials_name ON antimicrobials (lower(name));
+INSERT INTO antimicrobials (name, other_names, drug_class, highest_priority) VALUES
+  ('Enrofloxacin', '{}', 'Fluoroquinolone', true),
+  ('Ciprofloxacin', '{}', 'Fluoroquinolone', true),
+  ('Marbofloxacin', '{}', 'Fluoroquinolone', true),
+  ('Norfloxacin', '{}', 'Fluoroquinolone', true),
+  ('Ofloxacin', '{}', 'Fluoroquinolone', true),
+  ('Levofloxacin', '{}', 'Fluoroquinolone', true),
+  ('Ceftriaxone', '{}', 'Cephalosporin, 3rd generation', true),
+  ('Ceftiofur', '{}', 'Cephalosporin, 3rd generation', true),
+  ('Cefoperazone', '{}', 'Cephalosporin, 3rd generation', true),
+  ('Cefotaxime', '{}', 'Cephalosporin, 3rd generation', true),
+  ('Cefpodoxime', '{}', 'Cephalosporin, 3rd generation', true),
+  ('Cefovecin', '{}', 'Cephalosporin, 3rd generation', true),
+  ('Cefquinome', '{}', 'Cephalosporin, 4th generation', true),
+  ('Cefalexin', '{"cephalexin"}', 'Cephalosporin, 1st generation', false),
+  ('Cefadroxil', '{}', 'Cephalosporin, 1st generation', false),
+  ('Tylosin', '{}', 'Macrolide', true),
+  ('Tilmicosin', '{}', 'Macrolide', true),
+  ('Tulathromycin', '{}', 'Macrolide', true),
+  ('Erythromycin', '{}', 'Macrolide', true),
+  ('Azithromycin', '{}', 'Macrolide', true),
+  ('Colistin', '{"polymyxin e"}', 'Polymyxin', true),
+  ('Amoxicillin', '{"amoxycillin","amoxyclav","co-amoxiclav"}', 'Penicillin', false),
+  ('Ampicillin', '{}', 'Penicillin', false),
+  ('Benzylpenicillin', '{"penicillin","procaine penicillin","benzathine penicillin"}', 'Penicillin', false),
+  ('Cloxacillin', '{}', 'Penicillin', false),
+  ('Oxytetracycline', '{}', 'Tetracycline', false),
+  ('Doxycycline', '{}', 'Tetracycline', false),
+  ('Chlortetracycline', '{}', 'Tetracycline', false),
+  ('Gentamicin', '{"gentamycin"}', 'Aminoglycoside', false),
+  ('Streptomycin', '{"dihydrostreptomycin"}', 'Aminoglycoside', false),
+  ('Amikacin', '{}', 'Aminoglycoside', false),
+  ('Neomycin', '{}', 'Aminoglycoside', false),
+  ('Sulfadimidine', '{"sulphadimidine"}', 'Sulfonamide', false),
+  ('Sulfamethoxazole', '{"cotrimoxazole","co-trimoxazole","trimethoprim"}', 'Sulfonamide with trimethoprim', false),
+  ('Metronidazole', '{}', 'Nitroimidazole', false),
+  ('Florfenicol', '{}', 'Amphenicol', false),
+  ('Lincomycin', '{}', 'Lincosamide', false),
+  ('Clindamycin', '{}', 'Lincosamide', false),
+  ('Tiamulin', '{}', 'Pleuromutilin', false)
+ON CONFLICT DO NOTHING;
+
+-- ===== migration 126_animal_tags_and_merge.sql =====
+-- 126: a Pashu Aadhaar ear tag (12 digits) and an ISO microchip (15 digits) are kept digits-only, however they were typed
+-- (VPR-054). Every screen shows them grouped (4-4-4, 3-4-4-4); every search compares digits. Other tags, such as a farm's
+-- own "KA-01-123", are kept exactly as written. One trigger covers every path that writes an animal.
+CREATE OR REPLACE FUNCTION animals_tag_digits() RETURNS trigger AS $$
+BEGIN
+  IF NEW.ear_tag_id IS NOT NULL AND regexp_replace(NEW.ear_tag_id, '[\s-]', '', 'g') ~ '^\d{12}$' THEN
+    NEW.ear_tag_id := regexp_replace(NEW.ear_tag_id, '[\s-]', '', 'g');
+  END IF;
+  IF NEW.microchip_id IS NOT NULL AND regexp_replace(NEW.microchip_id, '[\s-]', '', 'g') ~ '^\d{15}$' THEN
+    NEW.microchip_id := regexp_replace(NEW.microchip_id, '[\s-]', '', 'g');
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_animals_tag_digits ON animals;
+CREATE TRIGGER trg_animals_tag_digits BEFORE INSERT OR UPDATE OF ear_tag_id, microchip_id ON animals
+  FOR EACH ROW EXECUTE FUNCTION animals_tag_digits();
+
+UPDATE animals SET ear_tag_id = regexp_replace(ear_tag_id, '[\s-]', '', 'g')
+ WHERE ear_tag_id ~ '[\s-]' AND regexp_replace(ear_tag_id, '[\s-]', '', 'g') ~ '^\d{12}$';
+UPDATE animals SET microchip_id = regexp_replace(microchip_id, '[\s-]', '', 'g')
+ WHERE microchip_id ~ '[\s-]' AND regexp_replace(microchip_id, '[\s-]', '', 'g') ~ '^\d{15}$';
+
+-- VPR-049: two records of one animal become one. The record that is folded in is kept (switched off) and says which
+-- animal it became, so a link from a printed card or an old message still finds the animal.
+ALTER TABLE animals ADD COLUMN IF NOT EXISTS merged_into UUID REFERENCES animals(id) ON DELETE SET NULL;
+ALTER TABLE animals ADD COLUMN IF NOT EXISTS merged_at TIMESTAMP;
+-- "These are not the same animal": the owner said so once, the suggestion does not come back
+CREATE TABLE IF NOT EXISTS animal_merge_dismissed (
+  owner_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  first_id UUID NOT NULL REFERENCES animals(id) ON DELETE CASCADE,
+  second_id UUID NOT NULL REFERENCES animals(id) ON DELETE CASCADE,
+  created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (first_id, second_id),
+  CHECK (first_id < second_id)
+);
+
+-- ===== migration 127_emergency_owner.sql =====
+-- 127: an emergency at a clinic outside a network, owner not reachable (VPR-055). The desk registers the animal with the
+-- least it knows; the owner the clinic creates for it is marked "not known yet" until the desk adds who they are.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS desk_owner_unknown BOOLEAN NOT NULL DEFAULT false;
+
+-- ===== migration 128_merge_moves_papers.sql =====
+-- 128: putting two records of one animal together (VPR-049).
+-- (a) The clinic's signed papers follow the animal. A drug-register line or a signed consent is never changed, except
+--     its link to an animal: emptied when the animal is gone, or moved to the animal its record was merged into.
+CREATE OR REPLACE FUNCTION clinic_paper_is_final() RETURNS trigger AS $$
+BEGIN
+  IF TG_OP = 'UPDATE' AND (to_jsonb(NEW) - 'animal_id') = (to_jsonb(OLD) - 'animal_id')
+     AND (NEW.animal_id IS NULL OR NEW.animal_id = (SELECT a.merged_into FROM animals a WHERE a.id = OLD.animal_id)) THEN
+    RETURN NEW;
+  END IF;
+  RAISE EXCEPTION 'This clinic record cannot be changed or deleted';
+END $$ LANGUAGE plpgsql;
+
+-- (b) A clinic that sees two records of one animal proposes the merge; only the owner decides.
+CREATE TABLE IF NOT EXISTS animal_merge_proposals (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  hospital_id UUID NOT NULL REFERENCES vet_hospitals(id) ON DELETE CASCADE,
+  owner_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  first_id UUID NOT NULL REFERENCES animals(id) ON DELETE CASCADE,
+  second_id UUID NOT NULL REFERENCES animals(id) ON DELETE CASCADE,
+  reason VARCHAR(300),
+  proposed_by UUID NOT NULL REFERENCES users(id),
+  status VARCHAR(12) NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'merged', 'declined', 'withdrawn')),
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  answered_at TIMESTAMP,
+  CHECK (first_id < second_id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_animal_merge_proposal_open ON animal_merge_proposals (first_id, second_id) WHERE status = 'open';
+CREATE INDEX IF NOT EXISTS idx_animal_merge_proposals_owner ON animal_merge_proposals (owner_id) WHERE status = 'open';
+
+-- ===== migration 129_public_pages.sql =====
+-- Public vet and clinic pages (VPR-121..129; owner approved building them 2026-12-22).
+-- A verified vet and a verified clinic each get one public page at /vet/<slug> and /clinic/<slug>: factual only, never a
+-- personal phone, email or home address. The vet (or the clinic's owner-vet) switches the page off; an admin takes it down
+-- with a reason the vet is told. Reviews of a clinic come only from a recorded visit (VPR-125) and never count toward one
+-- vet's own rating.
+
+-- The address of a page: the name in Latin letters plus a short piece of the id, so it is unique and never changes when the
+-- name is edited (a printed QR poster keeps working). A name with no Latin letters gives just 'vet-<id>' / 'clinic-<id>'.
+CREATE OR REPLACE FUNCTION public_slug_of(label TEXT, prefix TEXT, rid UUID) RETURNS TEXT
+LANGUAGE sql IMMUTABLE AS $$
+  SELECT left(COALESCE(NULLIF(trim(both '-' from regexp_replace(lower(COALESCE(label, '')), '[^a-z0-9]+', '-', 'g')), ''), prefix), 80)
+         || '-' || left(replace(rid::text, '-', ''), 8)
+$$;
+
+ALTER TABLE vet_profiles ADD COLUMN IF NOT EXISTS public_slug VARCHAR(100);
+ALTER TABLE vet_profiles ADD COLUMN IF NOT EXISTS public_page_on BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE vet_profiles ADD COLUMN IF NOT EXISTS public_districts TEXT[] NOT NULL DEFAULT '{}';
+ALTER TABLE vet_profiles ADD COLUMN IF NOT EXISTS public_down_reason TEXT;
+ALTER TABLE vet_profiles ADD COLUMN IF NOT EXISTS public_down_by UUID REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE vet_profiles ADD COLUMN IF NOT EXISTS public_down_at TIMESTAMPTZ;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_vet_profiles_public_slug ON vet_profiles (public_slug);
+
+ALTER TABLE vet_hospitals ADD COLUMN IF NOT EXISTS public_slug VARCHAR(100);
+ALTER TABLE vet_hospitals ADD COLUMN IF NOT EXISTS public_page_on BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE vet_hospitals ADD COLUMN IF NOT EXISTS public_down_reason TEXT;
+ALTER TABLE vet_hospitals ADD COLUMN IF NOT EXISTS public_down_by UUID REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE vet_hospitals ADD COLUMN IF NOT EXISTS public_down_at TIMESTAMPTZ;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_vet_hospitals_public_slug ON vet_hospitals (public_slug);
+
+CREATE OR REPLACE FUNCTION vet_profile_public_slug() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.public_slug IS NULL THEN
+    NEW.public_slug := public_slug_of((SELECT concat_ws(' ', 'dr', u.first_name, u.last_name) FROM users u WHERE u.id = NEW.user_id), 'vet', NEW.user_id);
+  END IF;
+  RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS trg_vet_profile_public_slug ON vet_profiles;
+CREATE TRIGGER trg_vet_profile_public_slug BEFORE INSERT OR UPDATE ON vet_profiles FOR EACH ROW EXECUTE FUNCTION vet_profile_public_slug();
+
+CREATE OR REPLACE FUNCTION vet_hospital_public_slug() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.public_slug IS NULL THEN
+    NEW.public_slug := public_slug_of(concat_ws(' ', NEW.name, NEW.city), 'clinic', NEW.id);
+  END IF;
+  RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS trg_vet_hospital_public_slug ON vet_hospitals;
+CREATE TRIGGER trg_vet_hospital_public_slug BEFORE INSERT OR UPDATE ON vet_hospitals FOR EACH ROW EXECUTE FUNCTION vet_hospital_public_slug();
+
+UPDATE vet_profiles vp SET public_slug = public_slug_of((SELECT concat_ws(' ', 'dr', u.first_name, u.last_name) FROM users u WHERE u.id = vp.user_id), 'vet', vp.user_id)
+ WHERE vp.public_slug IS NULL;
+UPDATE vet_hospitals h SET public_slug = public_slug_of(concat_ws(' ', h.name, h.city), 'clinic', h.id) WHERE h.public_slug IS NULL;
+
+-- A clinic's review comes from one recorded visit of the family that writes it; the clinic's owner-vet answers it.
+ALTER TABLE reviews ADD COLUMN IF NOT EXISTS hospital_id UUID REFERENCES vet_hospitals(id) ON DELETE SET NULL;
+ALTER TABLE reviews ADD COLUMN IF NOT EXISTS visit_id UUID REFERENCES clinic_visits(id) ON DELETE SET NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_reviews_visit_reviewer ON reviews (visit_id, reviewer_id) WHERE visit_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_reviews_hospital ON reviews (hospital_id) WHERE hospital_id IS NOT NULL;
+
+INSERT INTO system_settings (key, value, category, description)
+VALUES ('public_pages.enabled', 'true', 'growth',
+        'Public vet and clinic pages (/vet, /clinic, /vets). Off hides every public page at once; each vet and clinic can also switch its own page off.')
+ON CONFLICT (key) DO NOTHING;
+
+-- ===== migration 130_clinic_staff_notes.sql =====
+-- VPR-035: at a clinic outside a hospital network, front-desk staff (receptionist and other non-vet positions) see who is
+-- waiting but not what the vet or nurse wrote. The clinic's owner-vet can allow the whole team to READ those notes; writing
+-- clinical notes stays with the clinic's vets (and the nurse for triage) whatever this says. Off by default.
+ALTER TABLE vet_hospitals ADD COLUMN IF NOT EXISTS staff_read_clinical BOOLEAN NOT NULL DEFAULT false;
+
+-- ===== migration 131_clinic_checkin_sms.sql =====
+-- VPR-043: the family number is told by SMS too when a clinic desk checks an animal in ("Not you?"), once the admin has
+-- SMS switched on and this template approved (DLT). The text is the admin's to change in Admin -> SMS Settings.
+INSERT INTO system_settings (key, value, category, description) VALUES
+  ('sms.template.clinic_check_in.id',   '', 'sms', 'DLT-approved template / MSG91 flow id for the message that tells a family their animal was checked in at a clinic.'),
+  ('sms.template.clinic_check_in.text', '{name} was checked in at {clinic} today. Not you? Open WayToVet: {link}', 'sms', 'Message text (Twilio) - must match the DLT-approved template. Variables: {name}, {clinic}, {link}.')
+ON CONFLICT (key) DO NOTHING;
+
+-- ===== migration 132_family_contact_numbers.sql =====
+-- VPR-045: one family number signs in; up to two other numbers of the family are kept as contact numbers. They find the
+-- same account at a clinic desk but never sign in. A number is one person's anywhere on the platform: a login number
+-- cannot be someone's contact number and the other way round (checked in ContactPhoneService and the trigger below).
+CREATE TABLE IF NOT EXISTS user_contact_phones (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  phone_e164 VARCHAR(16) NOT NULL,
+  label VARCHAR(40),
+  added_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  added_at_hospital UUID REFERENCES vet_hospitals(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_user_contact_phones_phone ON user_contact_phones(phone_e164);
+CREATE INDEX IF NOT EXISTS idx_user_contact_phones_user ON user_contact_phones(user_id);
+
+-- VPR-047: the old number is told by SMS when the family number changes (admin-editable, DLT template for MSG91)
+INSERT INTO system_settings (key, value, category, description) VALUES
+  ('sms.template.number_changed.id',   '', 'sms', 'DLT-approved template / MSG91 flow id for the message sent to the OLD number when a family number is changed.'),
+  ('sms.template.number_changed.text', 'Your WayToVet sign-in number was changed to {phone}. If you did not ask for this, contact WayToVet support.', 'sms', 'Message text (Twilio) - must match the DLT-approved template. Variables: {phone}.')
+ON CONFLICT (key) DO NOTHING;
+
+-- The login-number safety net also leaves a number empty when it is already someone else's contact number.
+CREATE OR REPLACE FUNCTION users_set_phone_e164() RETURNS trigger AS $$
+DECLARE
+  d TEXT;
+  intl BOOLEAN;
+  v TEXT;
+BEGIN
+  IF NEW.phone_e164 IS NOT NULL OR COALESCE(NEW.phone, '') = '' THEN
+    RETURN NEW;
+  END IF;
+  d := regexp_replace(NEW.phone, '\D', '', 'g');
+  intl := NEW.phone ~ '^\s*(\+|00)';
+  v := CASE
+    WHEN intl THEN
+      CASE WHEN regexp_replace(d, '^00', '') ~ '^91' AND regexp_replace(d, '^00', '') !~ '^91[6-9][0-9]{9}$' THEN NULL
+           WHEN length(regexp_replace(d, '^00', '')) BETWEEN 8 AND 15 THEN '+' || regexp_replace(d, '^00', '')
+           ELSE NULL END
+    WHEN d ~ '^91[6-9][0-9]{9}$' THEN '+' || d
+    WHEN d ~ '^0[6-9][0-9]{9}$'  THEN '+91' || substr(d, 2)
+    WHEN d ~ '^[6-9][0-9]{9}$'   THEN '+91' || d
+    ELSE NULL
+  END;
+  IF v IS NOT NULL AND EXISTS (SELECT 1 FROM users o WHERE o.phone_e164 = v AND o.id <> NEW.id) THEN
+    v := NULL;
+  END IF;
+  IF v IS NOT NULL AND EXISTS (SELECT 1 FROM user_contact_phones c WHERE c.phone_e164 = v AND c.user_id <> NEW.id) THEN
+    v := NULL;
+  END IF;
+  NEW.phone_e164 := v;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+-- ===== migration 133_owner_account_merge.sql =====
+-- VPR-050 / VPR-157: two owner accounts of one family become one. The folded-in account is archived (never deleted) and
+-- points at the account it was joined to, so support can always see where it went and an old link explains itself.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS merged_into_user UUID REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS merged_at TIMESTAMPTZ;
+
+-- ===== migration 134_visit_reminders.sql =====
+-- VPR-099: the next visit written on a clinic receipt is reminded the day before, like a vet's recheck, to the family number in
+-- the family's language; when the person who brought the animal agreed at the desk, their number gets an SMS too (admin
+-- template, sent only while SMS is switched on).
+ALTER TABLE clinic_visits ADD COLUMN IF NOT EXISTS remind_brought_by BOOLEAN NOT NULL DEFAULT false;
+INSERT INTO system_settings (key, value, category, description) VALUES
+  ('sms.template.clinic_recheck.id',   '', 'sms', 'DLT-approved template / MSG91 flow id for the day-before reminder sent to the person who brought the animal.'),
+  ('sms.template.clinic_recheck.text', 'Reminder from {clinic}: {name} is due back tomorrow, {date}. Please bring {name} or call the clinic.', 'sms', 'Message text (Twilio) - must match the DLT-approved template. Variables: {clinic}, {name}, {date}.')
+ON CONFLICT (key) DO NOTHING;
+
+-- ===== migration 135_practice_choice_and_close.sql =====
+-- VPR-024: a vet who works at more than one practice says where they are working; the one stamping rule reads it right
+-- after an appointment booked at a clinic. VPR-117: a clinic outside a network can close and open again; nothing is deleted
+-- and the team's seats are paused (not removed) while it is closed.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS working_practice_id UUID REFERENCES vet_hospitals(id) ON DELETE SET NULL;
+ALTER TABLE vet_hospitals ADD COLUMN IF NOT EXISTS closed_at TIMESTAMPTZ;
+ALTER TABLE vet_hospitals ADD COLUMN IF NOT EXISTS closed_reason TEXT;
+ALTER TABLE vet_hospitals ADD COLUMN IF NOT EXISTS closed_by UUID REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE staff_positions ADD COLUMN IF NOT EXISTS paused_by_close BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE hospital_doctors ADD COLUMN IF NOT EXISTS paused_by_close BOOLEAN NOT NULL DEFAULT false;
+
+CREATE OR REPLACE FUNCTION set_record_practice() RETURNS trigger AS $$
+DECLARE
+  rec jsonb := to_jsonb(NEW);
+  author uuid;
+  col text;
+  booked uuid;
+BEGIN
+  IF TG_OP = 'UPDATE' THEN
+    IF OLD.practice_id IS NOT NULL THEN NEW.practice_id := OLD.practice_id; RETURN NEW; END IF;
+  END IF;
+  NEW.practice_id := NULL;
+  IF rec->>'network_id' IS NOT NULL THEN RETURN NEW; END IF;
+  IF TG_TABLE_NAME = 'consultations' AND COALESCE(rec->>'status', '') NOT IN ('in_progress', 'completed') THEN RETURN NEW; END IF;
+  -- the columns in order of trust: the first one filled is the writer
+  FOREACH col IN ARRAY TG_ARGV LOOP
+    author := NULLIF(rec->>col, '')::uuid;
+    EXIT WHEN author IS NOT NULL;
+  END LOOP;
+  IF author IS NULL THEN RETURN NEW; END IF;
+  SELECT b.hospital_id INTO booked FROM bookings b
+   WHERE b.id = COALESCE(NULLIF(rec->>'booking_id', '')::uuid,
+                         (SELECT c.booking_id FROM consultations c WHERE c.id = NULLIF(rec->>'consultation_id', '')::uuid));
+  SELECT h.id INTO NEW.practice_id
+    FROM vet_hospitals h JOIN users u ON u.id = author
+   WHERE h.is_active = true AND NOT (h.is_network_branch IS TRUE OR EXISTS (SELECT 1 FROM hospital_network_hospitals j WHERE j.hospital_id = h.id AND j.is_active = true))
+     AND (h.owner_id = author
+          -- being added to a clinic is not agreeing to it: an accepted invitation, or an appointment booked there
+          OR (EXISTS (SELECT 1 FROM hospital_doctors d WHERE d.hospital_id = h.id AND d.doctor_id = author AND d.is_active = true)
+              AND (h.id = booked OR EXISTS (SELECT 1 FROM hospital_invites i WHERE i.hospital_id = h.id AND i.status = 'accepted' AND i.staff_position IN ('veterinarian', 'surgeon') AND lower(i.email) = lower(u.email)))))
+   ORDER BY
+     (h.id = booked) DESC NULLS LAST,
+     -- VPR-024: the practice the vet said they are working in today, when it is one they may write for
+     (h.id = u.working_practice_id) DESC NULLS LAST,
+     (SELECT MAX(hp.created_at) FROM hospital_patients hp WHERE hp.hospital_id = h.id AND hp.animal_id = NULLIF(rec->>'animal_id', '')::uuid
+         AND hp.source = 'walk_in') DESC NULLS LAST,
+     (h.owner_id = author) DESC, h.created_at
+   LIMIT 1;
+  RETURN NEW;
+END $$ LANGUAGE plpgsql;
+
+-- ===== migration 136_certificate_check_code.sql =====
+-- 136: a check code on every vet certificate (GR-14, VPR-172). Certificate numbers run in sequence, so a public check by
+-- number alone would let anyone walk through other families' certificates. The check needs the number AND this random
+-- code, printed on the certificate with a QR of the check link.
+ALTER TABLE vet_certificates ADD COLUMN IF NOT EXISTS verify_code VARCHAR(12);
+UPDATE vet_certificates SET verify_code = upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 10)) WHERE verify_code IS NULL;
+ALTER TABLE vet_certificates ALTER COLUMN verify_code SET DEFAULT upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 10));
+
+-- ===== migration 137_deworming_plans.sql =====
+-- 137: deworming plans on the same plan engine as vaccines (VPR-097), so due dates, reminders, the farm's due list and the
+-- card come from one source. A protocol is now of a kind: 'vaccine' (every existing row) or 'deworming'.
+ALTER TABLE vaccine_protocols ADD COLUMN IF NOT EXISTS kind VARCHAR(12) NOT NULL DEFAULT 'vaccine';
+DO $k$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'vaccine_protocols_kind_ck') THEN
+    ALTER TABLE vaccine_protocols ADD CONSTRAINT vaccine_protocols_kind_ck CHECK (kind IN ('vaccine', 'deworming'));
+  END IF;
+END $k$;
+
+-- One row per dose. Recording series dose 1 used to add a second "dose 2" a booster interval later next to the one the
+-- series had already made (the insert relied on a unique key that did not exist). Waiting duplicates are removed, keeping
+-- the first one made; the key is added only when no duplicate is left, so old data can never stop a deploy.
+DELETE FROM vaccine_schedule d
+ USING vaccine_schedule k
+ WHERE d.animal_id = k.animal_id AND d.protocol_id = k.protocol_id AND d.dose_number = k.dose_number
+   AND d.status IN ('pending', 'overdue') AND d.vaccination_record_id IS NULL
+   AND (k.status NOT IN ('pending', 'overdue') OR k.created_at < d.created_at OR (k.created_at = d.created_at AND k.id < d.id));
+DO $u$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM vaccine_schedule GROUP BY animal_id, protocol_id, dose_number HAVING COUNT(*) > 1) THEN
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_vaccine_schedule_dose ON vaccine_schedule (animal_id, protocol_id, dose_number);
+  END IF;
+END $u$;
+
+-- Starter deworming plans, added once (an admin's edits, and plans an admin switched off, are never undone). Values follow
+-- CAPC/ESCCAP for dogs and cats and TNAU/NDDB/ICAR-CSWRI practice for livestock; a vet confirms them in Admin, Vaccine
+-- protocols (VPR-135). Poultry, pigs and horses are left for a vet to add: flock deworming belongs with batch records.
+DO $dw$ BEGIN
+IF NOT EXISTS (SELECT 1 FROM vaccine_protocols WHERE kind = 'deworming') THEN
+INSERT INTO vaccine_protocols (
+  id, kind, name, disease, species, applicable_gender, min_age_weeks, max_age_weeks,
+  vaccine_category, is_zoonotic, initial_dose_age_weeks, booster_interval_days,
+  series_dose_count, series_interval_days, route, regulatory_standard, seasonal_window, country, notes
+) VALUES
+('a9000000-0000-0000-0000-0000000d0001', 'deworming', 'Puppy deworming', 'Roundworms and hookworms',
+ ARRAY['dog'], 'all', NULL, 26, 'core', true, 2, 30, 4, 14, 'oral', 'CAPC, ESCCAP GL1', NULL, 'ALL',
+ 'At 2, 4, 6 and 8 weeks, then every month until 6 months. Deworm the mother at the same time: worms pass through her milk. Dose by body weight, given or advised by your vet.'),
+('a9000000-0000-0000-0000-0000000d0002', 'deworming', 'Adult dog deworming', 'Roundworms, hookworms, whipworms and tapeworms',
+ ARRAY['dog'], 'all', 26, NULL, 'core', true, 26, 90, 1, 0, 'oral', 'ESCCAP GL1', NULL, 'ALL',
+ 'At least four times a year; monthly where the risk is high. Never give a dog a livestock ivermectin or cattle bolus: collie-type breeds can die of it. Dose by body weight, given or advised by your vet.'),
+('a9000000-0000-0000-0000-0000000d0003', 'deworming', 'Kitten deworming', 'Roundworms and hookworms',
+ ARRAY['cat'], 'all', NULL, 26, 'core', true, 3, 30, 4, 14, 'oral', 'ESCCAP GL1', NULL, 'ALL',
+ 'From 3 weeks every 2 weeks, then every month until 6 months. Deworm the nursing mother too. Cat products only. Dose by body weight, given or advised by your vet.'),
+('a9000000-0000-0000-0000-0000000d0004', 'deworming', 'Adult cat deworming', 'Roundworms and tapeworms',
+ ARRAY['cat'], 'all', 26, NULL, 'core', true, 26, 90, 1, 0, 'oral', 'ESCCAP GL1', NULL, 'ALL',
+ 'Cat products only. Dose by body weight, given or advised by your vet.'),
+('a9000000-0000-0000-0000-0000000d0005', 'deworming', 'Calf deworming', 'Roundworms (Toxocara in buffalo calves) and stomach worms',
+ ARRAY['cattle','buffalo'], 'all', NULL, 26, 'core', false, 2, 30, 1, 0, 'oral', 'TNAU, NDDB calf rearing', NULL, 'IN',
+ 'The first dose at 10-14 days is the one that saves buffalo calves. Then every month until 6 months. Diarrhoea, a bad smell or a pot belly: call the vet. Dose by body weight, given or advised by your vet.'),
+('a9000000-0000-0000-0000-0000000d0006', 'deworming', 'Young cattle and buffalo deworming', 'Stomach worms, liver fluke and amphistomes',
+ ARRAY['cattle','buffalo'], 'all', 26, 104, 'core', false, 26, 90, 1, 0, 'oral', 'TNAU, NDDB', NULL, 'IN',
+ 'Every 3 months from 6 months to 2 years: growing heifers carry the heaviest worm load. Weigh or tape-measure before dosing. Dose by body weight, given or advised by your vet.'),
+('a9000000-0000-0000-0000-0000000d0007', 'deworming', 'Adult cattle and buffalo deworming', 'Stomach worms, liver fluke and amphistomes',
+ ARRAY['cattle','buffalo'], 'all', 104, NULL, 'core', false, 104, 180, 1, 0, 'oral', 'TNAU, NDDB', 'Before and after the monsoon', 'IN',
+ 'Twice a year; ask your vet to set the dates before and after the monsoon. Milk and meat must be held back for the days on the drug label. Many ivermectin injections are not for animals in milk. No albendazole in the first 45 days of pregnancy. Liver fluke needs a flukicide chosen after a dung test. Dose by body weight, given or advised by your vet.'),
+('a9000000-0000-0000-0000-0000000d0008', 'deworming', 'Kid and lamb deworming', 'Stomach worms (Haemonchus) and tapeworms',
+ ARRAY['goat','sheep'], 'all', NULL, 26, 'core', false, 8, 60, 1, 0, 'oral', 'ICAR-CSWRI', NULL, 'IN',
+ 'From 2 months, every 2 months until 6 months. Scours at 3-8 weeks is usually coccidiosis, which a dewormer does not treat: see the vet. Dose by body weight, given or advised by your vet.'),
+('a9000000-0000-0000-0000-0000000d0009', 'deworming', 'Adult sheep and goat deworming', 'Stomach worms (Haemonchus), liver fluke and tapeworms',
+ ARRAY['goat','sheep'], 'all', 26, NULL, 'core', false, 26, 120, 1, 0, 'oral', 'ICAR-CSWRI strategic deworming', 'Before and after the monsoon; also mid-monsoon in heavy rain', 'IN',
+ 'Dose for the heaviest animal, never under-dose, and change the drug group each year: worms here resist many drugs. Check for pale eyelids (FAMACHA). Goat milk is held back for the days on the drug label. No albendazole in early pregnancy. Dose by body weight, given or advised by your vet.')
+ON CONFLICT (id) DO NOTHING;
+END IF;
+END $dw$;
+
+-- ===== migration 138_practice_types.sql =====
+-- 138: one master list of practice types (VPR-021). The type of a practice used to be a fixed list repeated in the
+-- validation, a service and four screens (two of them with English-only labels, one with keys that did not exist). Now
+-- this table decides, per type, whether the practice has a fixed address and which documents its verification asks for;
+-- code reads these answers and never branches on a type's name. An admin edits them in Admin, Master data.
+CREATE TABLE IF NOT EXISTS practice_types (
+  key VARCHAR(50) PRIMARY KEY,
+  label VARCHAR(100) NOT NULL,
+  needs_address BOOLEAN NOT NULL DEFAULT true,
+  required_documents TEXT[] NOT NULL DEFAULT '{vet_council}',
+  sort_order SMALLINT NOT NULL DEFAULT 0,
+  is_active BOOLEAN NOT NULL DEFAULT true,
+  updated_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+INSERT INTO practice_types (key, label, needs_address, required_documents, sort_order) VALUES
+  ('solo_clinic',      'Solo clinic',            true,  '{vet_council}', 1),
+  ('tele_practice',    'Online-only practice',   false, '{vet_council}', 2),
+  ('mobile_vet',       'Mobile vet (farm visits)', false, '{vet_council}', 3),
+  ('clinic',           'Clinic',                 true,  '{vet_council,trade_license}', 4),
+  ('multi_specialty',  'Multi-specialty hospital', true, '{vet_council,trade_license}', 5),
+  ('specialty',        'Specialty hospital',     true,  '{vet_council,trade_license}', 6),
+  ('emergency_center', 'Emergency centre',       true,  '{vet_council,trade_license}', 7),
+  ('teaching',         'Teaching hospital',      true,  '{vet_council}', 8),
+  ('research',         'Research centre',        true,  '{vet_council}', 9),
+  ('other',            'Other',                  true,  '{vet_council}', 10)
+ON CONFLICT (key) DO NOTHING;
+-- a practice saved with a type nobody listed keeps working: its type is added (switched off for new practices) so every
+-- screen can still name it
+INSERT INTO practice_types (key, label, is_active, sort_order)
+SELECT DISTINCT h.hospital_type, initcap(replace(h.hospital_type, '_', ' ')), false, 99
+  FROM vet_hospitals h WHERE h.hospital_type IS NOT NULL
+ON CONFLICT (key) DO NOTHING;
+
+-- ===== migration 139_consultation_visit_kinds.sql =====
+-- 139: a consultation keeps the kind of visit that was booked (VPR-131).
+-- Bookings could already be a farm visit or a herd consultation, but every consultation was saved as 'video'
+-- because the insert never set the column. The kind list now matches the booking kinds, and the consultations
+-- already opened from a booking take that booking's kind.
+DO $$
+DECLARE c record;
+BEGIN
+  FOR c IN
+    SELECT con.conname FROM pg_constraint con
+      JOIN pg_class rel ON rel.oid = con.conrelid
+     WHERE rel.relname = 'consultations' AND rel.relnamespace = current_schema()::regnamespace
+       AND con.contype = 'c' AND pg_get_constraintdef(con.oid) ILIKE '%consultation_type%'
+  LOOP
+    EXECUTE format('ALTER TABLE consultations DROP CONSTRAINT %I', c.conname);
+  END LOOP;
+  ALTER TABLE consultations ADD CONSTRAINT consultations_consultation_type_check
+    CHECK (consultation_type IN ('video', 'chat', 'phone', 'in_person', 'farm_visit', 'herd_consultation'));
+END $$;
+
+UPDATE consultations c
+   SET consultation_type = CASE b.booking_type WHEN 'video_call' THEN 'video' ELSE b.booking_type END
+  FROM bookings b
+ WHERE c.booking_id = b.id
+   AND b.booking_type IN ('video_call', 'in_person', 'phone', 'chat', 'farm_visit', 'herd_consultation')
+   AND c.consultation_type IS DISTINCT FROM CASE b.booking_type WHEN 'video_call' THEN 'video' ELSE b.booking_type END;
+
+-- ===== migration 140_vaccine_plan_additions.sql =====
+-- 140: the vaccine plans an Indian practice still missed (VPR-135). Lumpy skin disease, enterotoxaemia, sheep pox,
+-- goat pox, classical swine fever, theileriosis, and the chicken plans (Ranikhet in three steps, Marek's, Gumboro,
+-- fowl pox). Values follow DAHD/NADCP, IVRI, ICAR and the vaccine labels; a vet confirms them in Admin, Vaccine
+-- protocols. Each plan is added once: an admin's edits, and plans an admin switched off, are never undone.
+-- Rabies after a bite starts on the bite date, not at an age, so it is not an age plan here.
+
+-- Chicken vaccines go in the eye, in the drinking water or in the wing web.
+DO $$
+DECLARE c record;
+BEGIN
+  FOR c IN
+    SELECT con.conname FROM pg_constraint con
+      JOIN pg_class rel ON rel.oid = con.conrelid
+     WHERE rel.relname = 'vaccine_protocols' AND rel.relnamespace = current_schema()::regnamespace
+       AND con.contype = 'c' AND pg_get_constraintdef(con.oid) ILIKE '%route%'
+  LOOP
+    EXECUTE format('ALTER TABLE vaccine_protocols DROP CONSTRAINT %I', c.conname);
+  END LOOP;
+  ALTER TABLE vaccine_protocols ADD CONSTRAINT vaccine_protocols_route_check
+    CHECK (route IN ('intramuscular','subcutaneous','intranasal','oral','intravenous','topical',
+                     'ocular','drinking_water','wing_web'));
+END $$;
+
+-- A plan is skipped when an admin already keeps one for the same disease and one of the same species.
+INSERT INTO vaccine_protocols (
+  id, kind, name, disease, species, applicable_gender, min_age_weeks, max_age_weeks,
+  vaccine_category, is_zoonotic, initial_dose_age_weeks, booster_interval_days,
+  series_dose_count, series_interval_days, route, regulatory_standard, seasonal_window, country, notes
+)
+SELECT v.id::uuid, v.kind, v.name, v.disease, v.species, v.applicable_gender, v.min_age_weeks, v.max_age_weeks,
+       v.vaccine_category, v.is_zoonotic, v.initial_dose_age_weeks, v.booster_interval_days,
+       v.series_dose_count, v.series_interval_days, v.route, v.regulatory_standard, v.seasonal_window, v.country, v.notes
+  FROM (VALUES
+('a9000000-0000-0000-0000-0000000e0001', 'vaccine', 'Lumpy Skin Disease Vaccine (Goat pox Uttarkashi or Lumpi-ProVacInd)', 'Lumpy Skin Disease (LSD)',
+ ARRAY['cattle','buffalo'], 'all', 16, NULL, 'mandatory_govt', false, 16, 365, 1, 0, 'subcutaneous',
+ 'DAHD LSD advisory, IVRI', 'Before the fly and mosquito season (pre-monsoon)', 'IN',
+ 'Every year before the rains. A new needle for every animal. Keep flies and mosquitoes down. Do not vaccinate a sick animal. Lumpi-ProVacInd can be given from 3 months.'),
+('a9000000-0000-0000-0000-0000000e0002', 'vaccine', 'Enterotoxaemia Vaccine (ET)', 'Enterotoxaemia (pulpy kidney)',
+ ARRAY['sheep','goat'], 'all', 16, NULL, 'core', false, 16, 365, 2, 21, 'subcutaneous',
+ 'ICAR-CSWRI, IVRI', 'May, before the monsoon', 'IN',
+ 'One dose does not protect: give the second dose 3 weeks later. Avoid sudden grain or lush grass. Vaccinating ewes and does 2 to 4 weeks before lambing or kidding protects the young.'),
+('a9000000-0000-0000-0000-0000000e0003', 'vaccine', 'Sheep Pox Vaccine', 'Sheep pox',
+ ARRAY['sheep'], 'all', 12, NULL, 'core', false, 12, 365, 1, 0, 'subcutaneous',
+ 'IVRI', 'Any season, not during an outbreak', 'IN',
+ 'Sheep vaccine for sheep only; goats need the goat pox vaccine.'),
+('a9000000-0000-0000-0000-0000000e0004', 'vaccine', 'Goat Pox Vaccine (Uttarkashi)', 'Goat pox',
+ ARRAY['goat'], 'all', 12, NULL, 'core', false, 12, 365, 1, 0, 'subcutaneous',
+ 'IVRI', 'Any season', 'IN',
+ 'Goats only. Ask your vet before vaccinating a doe in the last month of pregnancy.'),
+('a9000000-0000-0000-0000-0000000e0005', 'vaccine', 'Classical Swine Fever Vaccine (IVRI cell culture)', 'Classical Swine Fever (CSF)',
+ ARRAY['pig'], 'all', 8, NULL, 'mandatory_govt', false, 8, 365, 1, 0, 'subcutaneous',
+ 'DAHD CSF control programme, IVRI', 'Any season', 'IN',
+ 'Vaccinate sows before mating, not while pregnant. African swine fever has no vaccine: keep visitors out and never feed swill.'),
+('a9000000-0000-0000-0000-0000000e0006', 'vaccine', 'Theileriosis Vaccine (Rakshavac-T)', 'Tropical theileriosis',
+ ARRAY['cattle'], 'all', 8, NULL, 'non_core', false, 8, 0, 1, 0, 'subcutaneous',
+ 'IIL label', 'Before the tick season', 'IN',
+ 'For crossbred and exotic cattle only; local breeds rarely need it. Given once. Do not give buparvaquone or oxytetracycline for 3 weeks after. The vaccine needs a liquid-nitrogen cold chain.'),
+('a9000000-0000-0000-0000-0000000e0007', 'vaccine', 'Ranikhet Disease Vaccine, first dose (Lasota F1)', 'Ranikhet disease (Newcastle disease)',
+ ARRAY['chicken'], 'all', NULL, 2, 'core', false, 1, 0, 1, 0, 'ocular',
+ 'DAHD poultry vaccination schedule', 'Any season', 'IN',
+ 'One drop in the eye or nostril at 5 to 7 days old. Vaccinate the whole batch on the same day.'),
+('a9000000-0000-0000-0000-0000000e0008', 'vaccine', 'Ranikhet Disease Vaccine, second dose (Lasota)', 'Ranikhet disease (Newcastle disease)',
+ ARRAY['chicken'], 'all', 3, 8, 'core', false, 4, 0, 1, 0, 'drinking_water',
+ 'DAHD poultry vaccination schedule', 'Any season', 'IN',
+ 'In drinking water with no chlorine, used up within 2 hours; hold back water for an hour first so every bird drinks. Broilers sold at about 6 weeks need only the first two doses.'),
+('a9000000-0000-0000-0000-0000000e0009', 'vaccine', 'Ranikhet Disease Vaccine, booster (R2B Mukteswar)', 'Ranikhet disease (Newcastle disease)',
+ ARRAY['chicken'], 'all', 8, NULL, 'core', false, 8, 0, 1, 0, 'subcutaneous',
+ 'DAHD poultry vaccination schedule', 'Any season', 'IN',
+ 'For layers and backyard birds at 8 to 9 weeks. Afterwards your vet may repeat Lasota in the water every 2 to 3 months.'),
+('a9000000-0000-0000-0000-0000000e0010', 'vaccine', 'Marek''s Disease Vaccine', 'Marek''s disease',
+ ARRAY['chicken'], 'all', NULL, 1, 'core', false, 0, 0, 1, 0, 'subcutaneous',
+ 'Hatchery practice', 'Any season', 'ALL',
+ 'Given at the hatchery on the day of hatch; it cannot be given later at home. Ask the hatchery for the vaccination certificate when the chicks arrive.'),
+('a9000000-0000-0000-0000-0000000e0011', 'vaccine', 'Gumboro Vaccine (IBD, intermediate strain)', 'Gumboro (infectious bursal disease)',
+ ARRAY['chicken'], 'all', 1, 6, 'core', false, 2, 0, 2, 12, 'drinking_water',
+ 'DAHD poultry vaccination schedule', 'Any season', 'IN',
+ 'Two doses 10 to 14 days apart, in drinking water with no chlorine, used up within 2 hours.'),
+('a9000000-0000-0000-0000-0000000e0012', 'vaccine', 'Fowl Pox Vaccine', 'Fowl pox',
+ ARRAY['chicken'], 'all', 6, NULL, 'core', false, 6, 0, 1, 0, 'wing_web',
+ 'DAHD poultry vaccination schedule', 'Any season', 'IN',
+ 'Pricked into the wing web. Layers are given it again at 16 to 18 weeks, before laying starts.')
+) AS v(id, kind, name, disease, species, applicable_gender, min_age_weeks, max_age_weeks, vaccine_category, is_zoonotic, initial_dose_age_weeks, booster_interval_days, series_dose_count, series_interval_days, route, regulatory_standard, seasonal_window, country, notes)
+ WHERE NOT EXISTS (SELECT 1 FROM vaccine_protocols p WHERE p.id = v.id::uuid)
+   AND NOT EXISTS (SELECT 1 FROM vaccine_protocols p
+                    WHERE LOWER(p.disease) = LOWER(v.disease)
+                      AND p.id::text NOT LIKE 'a9000000-0000-0000-0000-0000000e%'
+                      AND EXISTS (SELECT 1 FROM unnest(p.species) ps WHERE LOWER(ps) = ANY(v.species)))
+ON CONFLICT (id) DO NOTHING;
+
+-- ===== migration 141_consultation_clinical_notes.sql =====
+-- 141: structured consultation notes (VPR-130). The vet writes what the owner reported (S), what the examination found
+-- (O, with the vitals), and the plan (P); the assessment stays the consultation's diagnosis, so it is still in one place.
+-- Weight and body condition go to weight_history, the one body-measurement history, not here.
+ALTER TABLE consultations ADD COLUMN IF NOT EXISTS clinical_notes JSONB;
+
+-- A vet's own note templates (for example "Routine vaccination visit"), used to fill the four sections in one tap.
+CREATE TABLE IF NOT EXISTS vet_note_templates (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  vet_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name VARCHAR(80) NOT NULL,
+  subjective TEXT,
+  objective TEXT,
+  assessment TEXT,
+  plan TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT vet_note_templates_name_uq UNIQUE (vet_id, name)
+);
+
+-- ===== migration 142_clinic_rounds.sql =====
+-- 142: a village round or vaccination camp of a clinic outside a network (VPR-138). Smallholder families with no farm
+-- account are seen house by house; each household gets the clinic's own receipt, tagged to the round, with the visit
+-- charge as its first line. A flock is one receipt line with the number of birds as its quantity.
+CREATE TABLE IF NOT EXISTS clinic_rounds (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  hospital_id UUID NOT NULL REFERENCES vet_hospitals(id) ON DELETE RESTRICT,
+  kind VARCHAR(10) NOT NULL DEFAULT 'round' CHECK (kind IN ('round', 'camp')),
+  village VARCHAR(120) NOT NULL,
+  round_date DATE NOT NULL,
+  visit_charge NUMERIC(12,2) NOT NULL DEFAULT 0 CHECK (visit_charge >= 0),
+  notes TEXT,
+  created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  closed_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_clinic_rounds_hospital ON clinic_rounds (hospital_id, round_date DESC);
+
+ALTER TABLE clinic_visits ADD COLUMN IF NOT EXISTS round_id UUID REFERENCES clinic_rounds(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS idx_clinic_visits_round ON clinic_visits (round_id) WHERE round_id IS NOT NULL;
+
+-- ===== migration 143_animal_handovers.sql =====
+-- VPR-056 / 241 / 242: an animal not on a farm is handed to a new owner with a one-time code; a completed Buy & Sell deal
+-- uses the same owner change. owner_since marks when the current owner took the animal: an appointment made before it
+-- no longer opens the animal to that vet (the 30-day window belongs to the family that booked it).
+ALTER TABLE animals ADD COLUMN IF NOT EXISTS owner_since TIMESTAMPTZ;
+
+CREATE TABLE IF NOT EXISTS animal_handovers (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  animal_id UUID NOT NULL REFERENCES animals(id) ON DELETE CASCADE,
+  from_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+  code_hash VARCHAR(64) NOT NULL,
+  status VARCHAR(12) NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'accepted', 'cancelled')),
+  expires_at TIMESTAMPTZ NOT NULL,
+  accepted_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  accepted_at TIMESTAMPTZ,
+  cancelled_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_animal_handovers_open ON animal_handovers (animal_id) WHERE status = 'open';
+CREATE INDEX IF NOT EXISTS idx_animal_handovers_code ON animal_handovers (code_hash) WHERE status = 'open';
+
+-- ===== migration 144_rabies_after_bite.sql =====
+-- 144: rabies after a bite (VPR-135). It starts on the day of the bite, not at an age, so it is its own action on the
+-- animal ("It was bitten"), never a plan picked from the age list. dose_days are the days after the first dose on which
+-- each dose falls. Values follow the WHO / WOAH post-exposure pattern used in India (a vaccinated animal: the bite day and
+-- day 3; an unvaccinated one: days 0, 3, 7, 14 and 28); a vet confirms them in Admin, Vaccine protocols.
+-- An admin's edits are never undone: each plan is added once.
+ALTER TABLE vaccine_protocols ADD COLUMN IF NOT EXISTS after_bite BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE vaccine_protocols ADD COLUMN IF NOT EXISTS dose_days INTEGER[];
+
+INSERT INTO vaccine_protocols (
+  id, kind, name, disease, species, applicable_gender, vaccine_category, is_zoonotic, initial_dose_age_weeks,
+  booster_interval_days, series_dose_count, series_interval_days, route, regulatory_standard, country, notes, after_bite, dose_days
+) VALUES
+('a9000000-0000-0000-0000-0000000e0013', 'vaccine', 'Rabies after a bite - animal with a valid rabies vaccination', 'Rabies',
+ ARRAY['dog','cat','cattle','buffalo','goat','sheep','horse','pig'], 'all', 'core', true, NULL, 0, 2, 3, 'intramuscular',
+ 'WHO / WOAH post-exposure guidance', 'IN',
+ 'Started from the day of the bite. Two doses: the bite day and day 3. Wash the wound with soap and running water for 15 minutes. Keep the animal watched for 10 days and tell the vet at once if it changes. If a person was bitten too, they see a doctor the same day.',
+ true, ARRAY[0, 3]),
+('a9000000-0000-0000-0000-0000000e0014', 'vaccine', 'Rabies after a bite - animal never vaccinated or not up to date', 'Rabies',
+ ARRAY['dog','cat','cattle','buffalo','goat','sheep','horse','pig'], 'all', 'core', true, NULL, 0, 5, 7, 'intramuscular',
+ 'WHO / WOAH post-exposure guidance', 'IN',
+ 'Started from the day of the bite. Five doses: the bite day and days 3, 7, 14 and 28. Wash the wound with soap and running water for 15 minutes. Keep the animal apart and watched; the vet decides on isolation. If a person was bitten too, they see a doctor the same day.',
+ true, ARRAY[0, 3, 7, 14, 28])
+ON CONFLICT (id) DO NOTHING;
+
+-- ===== migration 145_users_email_any_case.sql =====
+-- 145: one account per email in any letter case (VPR-226 case 14). Sign-in and sign-up look an email up with LOWER(email), so
+-- "Person@x.com" finds the account of "person@x.com" (a closed one stays reserved). Not unique: older databases may already hold
+-- two accounts differing only in case; the lookup takes the oldest, and support merges them.
+CREATE INDEX IF NOT EXISTS idx_users_email_lower ON users (LOWER(email));
+
+-- ===== migration 146_clinic_plan_online_and_credit.sql =====
+-- 146: a clinic pays its plan in the app (VPR-112) and earns it down with the commission of its online consults (VPR-114).
+-- Defaults are admin settings (docs/modules/practice-defaults-2026-12-23.md). Never qualify tables with a schema here.
+
+-- a platform invoice for a plan payment
+ALTER TABLE invoices DROP CONSTRAINT IF EXISTS invoices_invoice_type_check;
+ALTER TABLE invoices ADD CONSTRAINT invoices_invoice_type_check
+  CHECK (invoice_type IN ('consultation', 'commission', 'pharmacy', 'grooming', 'grooming_credit_note', 'subscription'));
+
+-- a plan payment can be made online, or covered by credit
+ALTER TABLE clinic_subscription_payments DROP CONSTRAINT IF EXISTS clinic_subscription_payments_mode_check;
+ALTER TABLE clinic_subscription_payments ADD CONSTRAINT clinic_subscription_payments_mode_check
+  CHECK (mode IN ('upi', 'bank', 'card', 'cash', 'other', 'online', 'credit'));
+ALTER TABLE clinic_subscription_payments ADD COLUMN IF NOT EXISTS payment_id UUID REFERENCES payments(id) ON DELETE SET NULL;
+ALTER TABLE clinic_subscription_payments ADD COLUMN IF NOT EXISTS invoice_id UUID REFERENCES invoices(id) ON DELETE SET NULL;
+ALTER TABLE clinic_subscription_payments ADD COLUMN IF NOT EXISTS credit_used NUMERIC(12,2) NOT NULL DEFAULT 0;
+ALTER TABLE clinic_subscription_payments ADD COLUMN IF NOT EXISTS tax_amount NUMERIC(12,2) NOT NULL DEFAULT 0;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_clinic_subscription_payments_payment ON clinic_subscription_payments (payment_id) WHERE payment_id IS NOT NULL;
+
+-- what the owner is paying for right now; one waiting checkout per clinic
+CREATE TABLE IF NOT EXISTS clinic_plan_checkouts (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  hospital_id UUID NOT NULL REFERENCES vet_hospitals(id) ON DELETE CASCADE,
+  plan_id UUID REFERENCES network_subscription_plans(id) ON DELETE SET NULL,
+  billing_cycle VARCHAR(20) NOT NULL CHECK (billing_cycle IN ('monthly', 'annually')),
+  price NUMERIC(12,2) NOT NULL CHECK (price >= 0),
+  credit_used NUMERIC(12,2) NOT NULL DEFAULT 0 CHECK (credit_used >= 0),
+  tax_amount NUMERIC(12,2) NOT NULL DEFAULT 0 CHECK (tax_amount >= 0),
+  amount NUMERIC(12,2) NOT NULL CHECK (amount >= 0),
+  payment_id UUID UNIQUE REFERENCES payments(id) ON DELETE SET NULL,
+  status VARCHAR(20) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'paid', 'expired')),
+  created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  paid_at TIMESTAMP
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_clinic_plan_checkouts_waiting ON clinic_plan_checkouts (hospital_id) WHERE status = 'pending';
+
+-- the defaults (owner 2026-12-23), each changeable in Admin > Settings > Clinics and privacy
+INSERT INTO system_settings (key, value, description, category) VALUES
+  ('clinicPlan.payOnline', 'true', 'Clinic owners can pay for a plan in the app', 'clinics'),
+  ('clinicPlan.earnDown', 'true', 'Commission on a clinic''s online consults becomes plan credit', 'clinics'),
+  ('clinicPlan.earnDownPercent', '100', 'Share of that commission that becomes credit (0-100)', 'clinics'),
+  ('clinicPlan.earnDownSince', to_char(NOW(), 'YYYY-MM-DD'), 'Only consults paid on or after this day earn credit', 'clinics'),
+  ('clinicPlan.invoicePrefix', 'SUB', 'Invoice series for plan payments', 'clinics')
+ON CONFLICT (key) DO NOTHING;
+
+-- ===== migration 147_clinic_sale.sql =====
+-- 147: a clinic changes hands (VPR-118). The clinic and everything it wrote stay with the clinic; only its owner changes.
+-- The owner makes a one-time code; a verified vet accepts it; an admin approves when Admin > Settings says so (default on).
+-- Defaults: docs/modules/practice-defaults-2026-12-23.md. Never qualify tables with a schema here.
+CREATE TABLE IF NOT EXISTS clinic_transfers (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  hospital_id UUID NOT NULL REFERENCES vet_hospitals(id) ON DELETE CASCADE,
+  from_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+  to_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+  code_hash VARCHAR(64) NOT NULL,
+  status VARCHAR(20) NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'waiting_admin', 'done', 'cancelled', 'refused')),
+  expires_at TIMESTAMP NOT NULL,
+  accepted_at TIMESTAMP,
+  decided_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  decided_at TIMESTAMP,
+  decided_note TEXT,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+-- one sale under way per clinic; a code is looked up by its hash
+CREATE UNIQUE INDEX IF NOT EXISTS uq_clinic_transfers_open ON clinic_transfers (hospital_id) WHERE status IN ('open', 'waiting_admin');
+CREATE INDEX IF NOT EXISTS idx_clinic_transfers_code ON clinic_transfers (code_hash) WHERE status = 'open';
+
+INSERT INTO system_settings (key, value, description, category) VALUES
+  ('clinic.transfer.adminApproval', 'true', 'A clinic sale waits for an admin', 'clinics'),
+  ('clinic.transfer.tellFamilies', 'true', 'Tell families when a clinic changes owner', 'clinics')
+ON CONFLICT (key) DO NOTHING;
+
+-- ===== migration 148_erasure_requests.sql =====
+-- 148: legal erasure is not archive (VPR-238). A person asks (or an admin records a written request); it waits a set number of days and
+-- can be withdrawn; an admin records the legal check and erases. Erasing replaces the person's details and never deletes a row (the
+-- cascade rules would take other people's records with it). Defaults: docs/modules/practice-defaults-2026-12-23.md. No schema prefix here.
+CREATE TABLE IF NOT EXISTS erasure_requests (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  source VARCHAR(10) NOT NULL DEFAULT 'self' CHECK (source IN ('self', 'admin')),
+  status VARCHAR(12) NOT NULL DEFAULT 'waiting' CHECK (status IN ('waiting', 'withdrawn', 'erased', 'refused')),
+  reason TEXT,
+  requested_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  requested_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  due_at TIMESTAMPTZ NOT NULL,
+  checked_by_name VARCHAR(150),
+  check_reference VARCHAR(200),
+  decided_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  decided_at TIMESTAMPTZ,
+  decided_note TEXT
+);
+-- one waiting request per person
+CREATE UNIQUE INDEX IF NOT EXISTS uq_erasure_requests_waiting ON erasure_requests (user_id) WHERE status = 'waiting';
+CREATE INDEX IF NOT EXISTS idx_erasure_requests_status ON erasure_requests (status, due_at);
+
+ALTER TABLE users ADD COLUMN IF NOT EXISTS erased_at TIMESTAMPTZ;
+
+INSERT INTO system_settings (key, value, description, category) VALUES
+  ('privacy.erasure.selfRequest', 'true', 'A person can ask for erasure from their account page', 'privacy'),
+  ('privacy.erasure.waitDays', '30', 'Days an erasure request waits before an admin can erase', 'privacy')
+ON CONFLICT (key) DO NOTHING;
+
+-- ===== migration 149_vaccine_plan_checks.sql =====
+-- 149: a vet's check of a vaccine plan's values (VPR-135). The values are a vet's call, not the platform's: each check records which
+-- vet checked the plan (name, registration number), on which day, and a note. Checks are kept as a history, never overwritten; a plan
+-- edited after its latest check reads "changed since the check" (vaccine_protocols.updated_at is kept by its trigger). No schema prefix.
+CREATE TABLE IF NOT EXISTS vaccine_protocol_checks (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  protocol_id UUID NOT NULL REFERENCES vaccine_protocols(id) ON DELETE CASCADE,
+  vet_name VARCHAR(150) NOT NULL,
+  registration VARCHAR(80) NOT NULL,
+  checked_on DATE NOT NULL,
+  note TEXT,
+  recorded_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  recorded_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_vaccine_protocol_checks_plan ON vaccine_protocol_checks (protocol_id, recorded_at DESC);
+
+-- ===== migration 150_milk_test_fields.sql =====
+-- 150: optional milk test results on the milk entry (NUT-078, owner 2026-12-24): fat %, protein % and somatic cell count
+-- (thousand cells per mL, as milk-recording and lab reports give it). They sit in a folded "Milk test" section of the same
+-- entry, so a farmer who has no test result types nothing more than before. The values are kept in farm_daily_records.detail
+-- like every other field of a record type; the field list is master data, so no new table.
+--
+-- The warning limits are per species and set by the admin (Admin > Nutrition > Species), never read from a species name:
+--   milk_scc_limit_k  cell count above which a test reads "possible hidden udder infection"; NULL = no cell-count warning.
+--   milk_fpr_limit    fat-to-protein ratio above which a test 7-60 days after giving birth reads "may not be getting
+--                     enough energy" (subclinical ketosis risk); NULL = no ratio warning. master_breeds.milk_fpr_limit, when
+--                     set, wins for that breed: healthy zebu milk (Sahiwal, Gir ...: about 4.8-5.5% fat, 3.2-3.4% protein) runs
+--                     at 1.45-1.65, so the Holstein-derived 1.5 would flag healthy indigenous cows. Zebu breeds start at 1.7.
+-- Defaults (platform values pending the owner's vet validation, docs/modules/nutrition.md):
+--   cattle 200 (National Mastitis Council cut-point, 200,000 cells/mL) and 1.5 (test-day fat:protein above 1.5, e.g. Heuer et al.
+--   1999; 75% sensitivity / 78% specificity against blood BHB); buffalo 200 (Castiglioni 2006, IDF criterion), no ratio - normal
+--   buffalo milk (about 7% fat, 4.2% protein) is already above 1.5. Goats and sheep are left empty: their normal cell counts are
+--   much higher than a cow's, so a cow's limit would raise false alarms. Only empty values are filled: an admin's later choice
+--   is never overwritten. Idempotent, never names a schema. Mirrored at the end of docker/init.sql.
+ALTER TABLE master_species ADD COLUMN IF NOT EXISTS milk_scc_limit_k INT;
+ALTER TABLE master_species ADD COLUMN IF NOT EXISTS milk_fpr_limit NUMERIC(4,2);
+ALTER TABLE master_species DROP CONSTRAINT IF EXISTS master_species_milk_scc_limit_check;
+ALTER TABLE master_species ADD CONSTRAINT master_species_milk_scc_limit_check
+  CHECK (milk_scc_limit_k IS NULL OR milk_scc_limit_k = 0 OR (milk_scc_limit_k >= 10 AND milk_scc_limit_k <= 5000));
+ALTER TABLE master_species DROP CONSTRAINT IF EXISTS master_species_milk_fpr_limit_check;
+ALTER TABLE master_species ADD CONSTRAINT master_species_milk_fpr_limit_check
+  CHECK (milk_fpr_limit IS NULL OR milk_fpr_limit = 0 OR (milk_fpr_limit >= 1 AND milk_fpr_limit <= 3));
+UPDATE master_species SET milk_scc_limit_k = 200 WHERE milk_scc_limit_k IS NULL AND code IN ('Cattle', 'Buffalo');
+UPDATE master_species SET milk_fpr_limit = 1.5 WHERE milk_fpr_limit IS NULL AND code = 'Cattle';
+ALTER TABLE master_breeds ADD COLUMN IF NOT EXISTS milk_fpr_limit NUMERIC(4,2);
+ALTER TABLE master_breeds DROP CONSTRAINT IF EXISTS master_breeds_milk_fpr_limit_check;
+ALTER TABLE master_breeds ADD CONSTRAINT master_breeds_milk_fpr_limit_check
+  CHECK (milk_fpr_limit IS NULL OR milk_fpr_limit = 0 OR (milk_fpr_limit >= 1 AND milk_fpr_limit <= 3));
+UPDATE master_breeds SET milk_fpr_limit = 1.7
+ WHERE milk_fpr_limit IS NULL
+   AND species_id = (SELECT id FROM master_species WHERE code = 'Cattle')
+   AND name IN ('Gir', 'Sahiwal', 'Red Sindhi', 'Tharparkar', 'Ongole', 'Hallikar', 'Khillari', 'Deoni', 'Kangayam', 'Bargur',
+                'Umblachery', 'Pulikulam', 'Malnad Gidda', 'Punganur', 'Vechur', 'Hariana', 'Rathi');
+
+-- The optional fields, added once (a milk record type that already has them is left as it is). Protein stops at 6.5%: a
+-- dairy society slip prints fat and SNF (about 8.5%), and SNF typed into the protein box would silently switch the ratio off.
+UPDATE master_record_types
+   SET fields = fields || '[{"key":"fatPct","type":"number","unit":"%","min":0.5,"max":15,"section":"test"},{"key":"proteinPct","type":"number","unit":"%","min":1,"max":6.5,"section":"test"},{"key":"snfPct","type":"number","unit":"%","min":5,"max":12,"section":"test"},{"key":"cellCount","type":"number","min":1,"max":20000,"section":"test"}]'::jsonb,
+       updated_at = NOW()
+ WHERE code = 'milk' AND NOT (fields @> '[{"key":"fatPct"}]'::jsonb);
+
+-- ===== migration 151_herd_milk_test_limit.sql =====
+-- 151: herd / bulk-milk cell count alert (NUT-255, owner 2026-12-24: "build the herd milk alert with 400,000").
+-- A cell count written on a HERD's own milk entry (the herd's pooled milk: a test of this farm's own milk, not the whole society cooler, which pools many farms)
+-- is judged against the species' bulk-milk limit, not the single-animal one: pooled milk mixes healthy and infected udders, so
+-- its limit is higher. NULL = no herd alert for that species. Admin-editable (Admin > Nutrition > Species), never read from a
+-- species name in code.
+-- Default 400 (thousand cells per mL) for cattle and buffalo: the EU raw-milk limit for cows' milk (Regulation (EC)
+-- No 853/2004, Annex III Section IX: 400,000 cells/mL, rolling three-month geometric mean). Applied to buffalo too, as a
+-- lenient platform default (the EU limit is for cows; healthy buffalo counts run lower) - for the owner's vet to confirm. Goats and sheep are left empty: the EU sets no cell-count limit for their milk.
+-- Only empty values are filled: an admin's later choice is never overwritten. Idempotent, never names a schema. Mirrored at the
+-- end of docker/init.sql.
+ALTER TABLE master_species ADD COLUMN IF NOT EXISTS milk_bulk_scc_limit_k INT;
+ALTER TABLE master_species DROP CONSTRAINT IF EXISTS master_species_milk_bulk_scc_limit_check;
+ALTER TABLE master_species ADD CONSTRAINT master_species_milk_bulk_scc_limit_check
+  CHECK (milk_bulk_scc_limit_k IS NULL OR milk_bulk_scc_limit_k = 0 OR (milk_bulk_scc_limit_k >= 10 AND milk_bulk_scc_limit_k <= 5000));
+UPDATE master_species SET milk_bulk_scc_limit_k = 400 WHERE milk_bulk_scc_limit_k IS NULL AND code IN ('Cattle', 'Buffalo');
+
+-- ===== migration 152_feed_aflatoxin_risk.sql =====
+-- 152: aflatoxin risk of stored feed (NUT-078 remainder, docs/NUTRITION_PLAN.md §5.3 item 5 "aflatoxin risk from storage /
+-- season / binder use"). A feed in the farm's stock that moulds easily, held long - and sooner in the humid months - gets a
+-- storage caution on the Feed stock screen and when it is picked on a feed entry. Which feeds carry the risk is DATA on the
+-- shared feed library, admin-editable (Admin > Nutrition > Foods, "Can carry aflatoxin"), never read from a feed name in code.
+-- Defaults: groundnut cake, cottonseed cake, maize grain and compound cattle feed - the main sources of aflatoxin B1 in Indian
+-- dairy feed (NDDB booklet on aflatoxin; Indian survey PMC6828985: poor storage and no toxin binder raise the odds of
+-- contaminated milk). Aflatoxin B1 eaten by a milking animal passes into its milk as M1. Pending the owner's vet.
+-- NULL = not decided (treated as no risk); only NULL is filled, so an admin's later true / false is never overwritten when
+-- init.sql re-runs at boot. Idempotent, never names a schema. Mirrored at the end of docker/init.sql.
+ALTER TABLE nutrition_ingredients ADD COLUMN IF NOT EXISTS aflatoxin_risk BOOLEAN;
+-- How long the OLDEST feed has been in the store: set when stock comes in while the store was empty, kept across top-ups
+-- (a top-up every few weeks must not hide three-month-old bags at the bottom - domain review). NULL = since the item was added.
+ALTER TABLE feed_inventory ADD COLUMN IF NOT EXISTS held_since TIMESTAMP;
+UPDATE nutrition_ingredients SET aflatoxin_risk = true
+ WHERE aflatoxin_risk IS NULL AND owner_id IS NULL AND enterprise_id IS NULL
+   AND code IN ('feed_groundnut_cake', 'feed_cottonseed_cake', 'feed_maize_grain', 'feed_cattle_feed');
+
+-- ===== migration 153_milk_limit_off_kept.sql =====
+-- 153: an admin's "off" for a milk test limit survives a restart (fixes migrations 150 / 151). docker/init.sql re-runs at every
+-- boot and fills an EMPTY limit with its default (cattle 200 / 1.5, zebu breeds 1.7, herd 400), so an admin who emptied a limit
+-- to switch a warning off - or set a breed back to "use the species' limit" - had it switched back on at the next restart.
+-- From now on the admin's empty is stored as 0: 0 = switched off (species) / the species' limit (breed); NULL = never decided,
+-- the only value the defaults fill. The rules already treat 0 as no limit; reads turn 0 back into empty for the admin screen.
+-- Idempotent, never names a schema. Mirrored at the end of docker/init.sql.
+ALTER TABLE master_species DROP CONSTRAINT IF EXISTS master_species_milk_scc_limit_check;
+ALTER TABLE master_species ADD CONSTRAINT master_species_milk_scc_limit_check
+  CHECK (milk_scc_limit_k IS NULL OR milk_scc_limit_k = 0 OR (milk_scc_limit_k >= 10 AND milk_scc_limit_k <= 5000));
+ALTER TABLE master_species DROP CONSTRAINT IF EXISTS master_species_milk_fpr_limit_check;
+ALTER TABLE master_species ADD CONSTRAINT master_species_milk_fpr_limit_check
+  CHECK (milk_fpr_limit IS NULL OR milk_fpr_limit = 0 OR (milk_fpr_limit >= 1 AND milk_fpr_limit <= 3));
+ALTER TABLE master_species DROP CONSTRAINT IF EXISTS master_species_milk_bulk_scc_limit_check;
+ALTER TABLE master_species ADD CONSTRAINT master_species_milk_bulk_scc_limit_check
+  CHECK (milk_bulk_scc_limit_k IS NULL OR milk_bulk_scc_limit_k = 0 OR (milk_bulk_scc_limit_k >= 10 AND milk_bulk_scc_limit_k <= 5000));
+ALTER TABLE master_breeds DROP CONSTRAINT IF EXISTS master_breeds_milk_fpr_limit_check;
+ALTER TABLE master_breeds ADD CONSTRAINT master_breeds_milk_fpr_limit_check
+  CHECK (milk_fpr_limit IS NULL OR milk_fpr_limit = 0 OR (milk_fpr_limit >= 1 AND milk_fpr_limit <= 3));
+
+-- ===== migration 154_feed_mould_check_and_damp_months.sql =====
+-- 154: stored-feed mould caution, part two (NUT-259..261, domain review of NUT-256).
+--  * master_states.damp_months: the months stored feed counts as damp in that state (a set of 1-12, any order). Defaults,
+--    pending the owner's vet: all year for Kerala, Lakshadweep, the Andaman and Nicobar Islands, Goa and the eight
+--    north-eastern states; June to January for Tamil Nadu and Puducherry (north-east monsoon October-December, bags damp
+--    into January); April to December for West Bengal and Odisha (pre-monsoon storms); every other state June to December
+--    (NULL = that default). Sources: IMD monsoon onset and withdrawal; NDDB aflatoxin booklet (warm, humid storage is the
+--    risk). Only NULL is filled, so an admin's months in Admin > Farm advice & rules are never undone when init.sql re-runs
+--    at boot; an empty set (no damp months) is the admin's choice too and is kept.
+--  * feed_inventory.mould_checked_at: the farmer looked at the oldest bags and they were dry with no mould. The caution
+--    rests for farm.feed.mould_check_pause_days (never longer than the damp-month days) and then asks again. A look cannot
+--    clear the poison, so the feed entry keeps its one-line reminder while it rests.
+--  * farm.feed.* rules: days a mould-prone feed may sit in store before the caution (dry and damp months) and the rest
+--    after a check, edited by the admin (FarmRules.ts keeps them inside safe limits).
+-- Idempotent, never names a schema. Mirrored at the end of docker/init.sql.
+ALTER TABLE master_states ADD COLUMN IF NOT EXISTS damp_months SMALLINT[];
+ALTER TABLE master_states DROP CONSTRAINT IF EXISTS master_states_damp_months_check;
+ALTER TABLE master_states ADD CONSTRAINT master_states_damp_months_check
+  CHECK (damp_months IS NULL OR damp_months <@ ARRAY[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]::smallint[]);
+UPDATE master_states SET damp_months = ARRAY[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]::smallint[]
+ WHERE damp_months IS NULL AND code IN (32, 31, 35, 30, 12, 18, 14, 17, 15, 13, 11, 16);
+UPDATE master_states SET damp_months = ARRAY[1, 6, 7, 8, 9, 10, 11, 12]::smallint[]
+ WHERE damp_months IS NULL AND code IN (33, 34);
+UPDATE master_states SET damp_months = ARRAY[4, 5, 6, 7, 8, 9, 10, 11, 12]::smallint[]
+ WHERE damp_months IS NULL AND code IN (19, 21);
+ALTER TABLE feed_inventory ADD COLUMN IF NOT EXISTS mould_checked_at TIMESTAMP;
+INSERT INTO system_settings (key, value, category, description) VALUES
+  ('farm.feed.mould_days', '30', 'farm',
+   'Stored feed mould caution: days a mould-prone feed (groundnut cake, maize, compound feed...) may be in store, in the dry months, before the farm is asked to check it.'),
+  ('farm.feed.mould_damp_days', '14', 'farm',
+   'Stored feed mould caution: the same, in the damp months of the farm''s state (never more than the dry-month days).'),
+  ('farm.feed.mould_check_pause_days', '7', 'farm',
+   'Stored feed mould caution: after the farmer taps "dry, no mould", days before the caution asks again (never more than the damp-month days in the damp months).')
+ON CONFLICT (key) DO NOTHING;
+
+-- ===== migration 155_registration_funnel.sql =====
+-- 155: FRM-024 measuring tool - how many people start and finish registration, and which field stops them most.
+-- No personal data: no name, email, phone, password, value or IP address is stored. visit_key is a random id the
+-- browser makes for one visit to the Register page (sessionStorage), so a start and a finish of the same visit can be
+-- matched without knowing who it was. fields holds field NAMES only (from a fixed list in the service). Rows older than
+-- 180 days are removed when the admin opens the numbers. Idempotent, never names a schema. Mirrored in docker/init.sql.
+CREATE TABLE IF NOT EXISTS registration_events (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  visit_key VARCHAR(40) NOT NULL,
+  event VARCHAR(16) NOT NULL CHECK (event IN ('start', 'refused', 'finished')),
+  role VARCHAR(32),
+  fields TEXT[] NOT NULL DEFAULT '{}',
+  source VARCHAR(8) NOT NULL DEFAULT 'form' CHECK (source IN ('form', 'server')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_registration_events_created ON registration_events (created_at);
+
+-- ===== migration 156_whatsapp_on_by_default.sql =====
+-- 156: owner decision 2026-12-27 - use every default and switch every feature on. WhatsApp reminders join SMS
+-- (on since 089): switched on unless an admin chose otherwise. With no provider account entered each message is
+-- skipped and logged as "not set up" - nothing is sent, nothing breaks, and the admin screen says which details are
+-- missing. Only an untouched setting (updated_by IS NULL) changes, so an admin's own "off" survives every restart.
+-- Idempotent, never names a schema. Mirrored in docker/init.sql.
+UPDATE system_settings SET value = 'true', updated_at = NOW()
+ WHERE key = 'whatsapp.enabled' AND value = 'false' AND updated_by IS NULL;
+UPDATE system_settings
+   SET description = 'Master switch for WhatsApp reminders. On by default; nothing is sent until a provider account and approved templates are entered below.'
+ WHERE key = 'whatsapp.enabled' AND description LIKE 'Master switch for WhatsApp reminders. Turn it on once%';
+
+-- ===== migration 157_pregnancy_check_and_dry_off_days.sql =====
+-- 157: owner decision 2026-12-27 - use the defaults, do not wait for the vet. The farm's "coming up" list gains two
+-- reminders that waited for vet-confirmed values (TEC-07): a pregnancy check after a mating, and drying off a cow in
+-- milk before her next birth. The days are master data per species (admin-editable on the species form), never a
+-- species name in code. NULL = not set (filled below); 0 = the admin switched the reminder off - kept on every restart.
+--   pregnancy_check_days: days after the mating. Cattle and buffalo 60 (rectal or ultrasound diagnosis, routinely 60
+--     to 90 days after AI - NDDB / ICAR practice); sheep and goats 45 (transabdominal ultrasound from about 40 days,
+--     MSD Veterinary Manual); pigs 28 (real-time ultrasound 24-35 days, MSD); horses and donkeys 16 (ultrasound at 14 to
+--     16 days, which also finds twins, MSD); camels and yaks 60.
+--   dry_off_days: days before the expected birth. Cattle, buffalo, goats and sheep 60 - the standard two-month dry
+--     period (NDDB; NRC Dairy 2001: 40 to 60 days, 60 the common default). Other milk species: not set.
+-- Idempotent, never names a schema. Mirrored in docker/init.sql.
+ALTER TABLE master_species ADD COLUMN IF NOT EXISTS pregnancy_check_days INTEGER;
+ALTER TABLE master_species ADD COLUMN IF NOT EXISTS dry_off_days INTEGER;
+DO $$ BEGIN
+  ALTER TABLE master_species ADD CONSTRAINT master_species_check_dry_days_ck
+    CHECK ((pregnancy_check_days IS NULL OR pregnancy_check_days BETWEEN 0 AND 200) AND (dry_off_days IS NULL OR dry_off_days BETWEEN 0 AND 120));
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+UPDATE master_species SET pregnancy_check_days = v.days
+  FROM (VALUES ('Cattle', 60), ('Buffalo', 60), ('Sheep', 45), ('Goat', 45), ('Pig', 28), ('Horse', 16), ('Donkey', 16),
+               ('Camel', 60), ('Yak', 60)) AS v(code, days)
+ WHERE master_species.code = v.code AND master_species.pregnancy_check_days IS NULL;
+UPDATE master_species SET dry_off_days = 60
+ WHERE code IN ('Cattle', 'Buffalo', 'Goat', 'Sheep') AND dry_off_days IS NULL;
+
+-- ===== migration 158_booking_slot_released_statuses.sql =====
+-- 158: a slot is free again once its booking is cancelled, missed, rescheduled, its payment hold expired, or it was referred
+-- (launch sweep L2, 2026-12-29). The old index freed only cancelled and missed, while the booking check (vetClientRule
+-- DEAD_BOOKING_STATUSES) already treated all five as released: the next person passed the check and was refused by the index,
+-- so the slot was lost for good. The new index covers fewer rows than the old one, so existing data always fits.
+-- Idempotent, never names a schema. Mirrored in docker/init.sql (and the boot safety net in phase1GeneralSafetyNets.ts).
+DROP INDEX IF EXISTS idx_bookings_vet_slot_unique;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_bookings_vet_slot_open
+  ON bookings(veterinarian_id, scheduled_date, time_slot_start)
+  WHERE status NOT IN ('cancelled', 'missed', 'rescheduled', 'payment_expired', 'referred');
+
+-- ===== migration 159_grooming_staff_invites.sql =====
+-- 159: grooming team members are invited, never added (launch audit S9, 2026-12-29).
+-- Before, a groomer typed any email and that person joined the team at once, got the groomer role, and the groomer
+-- saw their full name - or learned that no account used that email. Now the groomer sends an invitation: the row
+-- waits as 'pending' (no access, no role) until the person accepts it themselves. An email no account uses gets the
+-- same 'waiting' row (user_id NULL), so the screen never tells the groomer whether someone has an account.
+-- Existing members stay 'accepted'. Idempotent, never names a schema. Mirrored at the end of docker/init.sql.
+ALTER TABLE grooming_provider_staff ALTER COLUMN user_id DROP NOT NULL;
+ALTER TABLE grooming_provider_staff ADD COLUMN IF NOT EXISTS invite_status VARCHAR(10) NOT NULL DEFAULT 'accepted';
+ALTER TABLE grooming_provider_staff ADD COLUMN IF NOT EXISTS invited_email VARCHAR(255);
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'grooming_staff_invite_status_check') THEN
+    ALTER TABLE grooming_provider_staff ADD CONSTRAINT grooming_staff_invite_status_check
+      CHECK (invite_status IN ('pending', 'accepted', 'declined'));
+  END IF;
+END $$;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_grooming_staff_invite_email
+  ON grooming_provider_staff(provider_id, lower(invited_email)) WHERE user_id IS NULL;
+
+-- ===== migration 160_doctor_earnings_once.sql =====
+-- 160: a doctor earning is written once (launch audit L12, 2026-12-29).
+-- EarningsService already allows one 'consultation' earning per payment and one compensation or penalty per
+-- booking, but checked first and inserted after, so the video "ended" and "complete" calls arriving together could
+-- both pass the check and pay the doctor twice. These indexes make the database refuse the second row; the
+-- inserts use ON CONFLICT DO NOTHING. If a database already holds a duplicate, the index is skipped with a
+-- notice instead of failing (init.sql is one transaction - an error here would undo the whole schema).
+-- Idempotent, never names a schema. Mirrored at the end of docker/init.sql.
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM doctor_earnings WHERE type = 'consultation' AND payment_id IS NOT NULL
+                 GROUP BY payment_id HAVING COUNT(*) > 1) THEN
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_doctor_earnings_consult_once
+      ON doctor_earnings(payment_id) WHERE type = 'consultation' AND payment_id IS NOT NULL;
+  ELSE
+    RAISE NOTICE 'doctor_earnings has duplicate consultation earnings; idx_doctor_earnings_consult_once not created';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM doctor_earnings WHERE type IN ('cancel_compensation', 'no_show_compensation', 'penalty') AND booking_id IS NOT NULL
+                 GROUP BY booking_id, type HAVING COUNT(*) > 1) THEN
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_doctor_earnings_booking_once
+      ON doctor_earnings(booking_id, type) WHERE type IN ('cancel_compensation', 'no_show_compensation', 'penalty') AND booking_id IS NOT NULL;
+  ELSE
+    RAISE NOTICE 'doctor_earnings has duplicate booking compensations; idx_doctor_earnings_booking_once not created';
+  END IF;
+END $$;
+
+-- ===== migration 161_payment_wallet_bonus_used.sql =====
+-- 161: remember how much of a wallet payment came from bonus credits (launch audit L8, 2026-12-29).
+-- A consult paid from the wallet takes the cash balance first and bonus credits after. A refund put the whole
+-- wallet part back as cash balance - which can be withdrawn to a bank - so a goodwill bonus became real money.
+-- The refund now returns the bonus part to bonus credits. Older payments (0) refund as before.
+-- Idempotent, never names a schema. Mirrored at the end of docker/init.sql.
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS wallet_bonus_used DECIMAL(10,2) NOT NULL DEFAULT 0;
+
+-- ===== migration 164_home_testimonials.sql =====
+-- 164: testimonials for the public home page (owner 2026-12-29, home-page-ledger HP-011).
+-- The admin types a real person's words and ticks that the person agreed; only a published AND agreed row reaches the home page,
+-- and the database refuses a published row without that tick. Nothing is seeded: the section stays hidden until the admin adds one.
+-- Idempotent, never names a schema. Mirrored at the end of docker/init.sql.
+CREATE TABLE IF NOT EXISTS home_testimonials (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  quote TEXT NOT NULL,
+  person_name VARCHAR(120) NOT NULL,
+  person_role VARCHAR(120),
+  place VARCHAR(120),
+  language VARCHAR(5) NOT NULL DEFAULT 'en',
+  consent_confirmed BOOLEAN NOT NULL DEFAULT false,
+  consent_note TEXT,
+  published BOOLEAN NOT NULL DEFAULT false,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'home_testimonials_published_needs_consent' AND conrelid = 'home_testimonials'::regclass) THEN
+    ALTER TABLE home_testimonials ADD CONSTRAINT home_testimonials_published_needs_consent CHECK (published = false OR consent_confirmed = true);
+  END IF;
+END $$;
+
+-- ===== migration 167_protected_wildlife.sql =====
+-- 167: protected wildlife leaves the master data (owner decision 2026-12-30, HP-035: "align according to the govt rules").
+-- India's Wild Life (Protection) Act 1972, as amended in 2022, forbids keeping, breeding and trading native wild animals in
+-- its Schedules I and II. legal_hold names the reason: a held species or breed is switched off, never sold, cannot be added
+-- as anyone's own animal (services/WildlifeRule.ts) and the admin cannot switch it back on. Animals already recorded keep
+-- their history (a vet may still treat a rescued bird). Open marketplace listings of these animals are closed with a reason.
+-- Idempotent, never names a schema. Mirrored at the end of docker/init.sql.
+ALTER TABLE master_species ADD COLUMN IF NOT EXISTS legal_hold TEXT;
+ALTER TABLE master_breeds ADD COLUMN IF NOT EXISTS legal_hold TEXT;
+
+UPDATE master_species SET legal_hold = 'Indian and green peafowl, Schedule I of the Wild Life (Protection) Act 1972 as amended in 2022'
+ WHERE code = 'Peacock' AND legal_hold IS NULL;
+UPDATE master_species SET legal_hold = 'native Indian mynas, protected under the Wild Life (Protection) Act 1972; may not be caught or kept as pets'
+ WHERE code = 'Mynah' AND legal_hold IS NULL;
+UPDATE master_species SET legal_hold = 'native wild deer (chital, sambar, barking deer), protected under the Wild Life (Protection) Act 1972; keeping one needs the Chief Wildlife Warden''s permission'
+ WHERE code = 'Deer' AND legal_hold IS NULL;
+UPDATE master_breeds b SET legal_hold = 'Indian star tortoise, Schedule I of the Wild Life (Protection) Act 1972 as amended in 2022'
+  FROM master_species s WHERE s.id = b.species_id AND s.code = 'Tortoise' AND b.name = 'Indian Star Tortoise' AND b.legal_hold IS NULL;
+UPDATE master_breeds b SET legal_hold = 'native Indian parakeet, Schedule II of the Wild Life (Protection) Act 1972 as amended in 2022'
+  FROM master_species s WHERE s.id = b.species_id AND s.code = 'Parrot' AND b.name IN ('Alexandrine Parakeet', 'Rose-ringed Parakeet') AND b.legal_hold IS NULL;
+UPDATE master_breeds b SET legal_hold = 'Tokay gecko, native to north-east India, protected under the Wild Life (Protection) Act 1972 (and CITES Appendix II)'
+  FROM master_species s WHERE s.id = b.species_id AND s.code = 'Gecko' AND b.name = 'Tokay' AND b.legal_hold IS NULL;
+-- Every breed of a held species is held too, so no list offers one by breed.
+UPDATE master_breeds b SET legal_hold = s.legal_hold
+  FROM master_species s WHERE s.id = b.species_id AND s.legal_hold IS NOT NULL AND b.legal_hold IS NULL;
+
+UPDATE master_species SET is_active = false, is_marketplace_eligible = false, updated_at = NOW()
+ WHERE legal_hold IS NOT NULL AND (is_active OR is_marketplace_eligible);
+UPDATE master_breeds SET is_active = false, updated_at = NOW() WHERE legal_hold IS NOT NULL AND is_active;
+
+-- HP-040: two breed names that can mean a protected wild animal leave the lists (not held: the farmed or captive-bred
+-- form is allowed). Quail "Coturnix" is also the wild common quail; farmed Japanese quail stays as "Japanese". Hedgehog
+-- "Long-eared" is also the native Indian long-eared hedgehog; the African pygmy hedgehog stays.
+UPDATE master_breeds b SET is_active = false, updated_at = NOW()
+  FROM master_species s WHERE s.id = b.species_id AND b.is_active
+   AND ((s.code = 'Quail' AND b.name = 'Coturnix') OR (s.code = 'Hedgehog' AND b.name = 'Long-eared'));
+
+-- HP-038: owners who already had one recorded are told once by WildlifeRule.noticeExistingKeepers() at server start.
+-- HP-037: exotic pets India's Living Animal Species (Reporting and Registration) Rules 2024 ask holders to register on
+-- PARIVESH (CITES-listed species, Schedule IV). Legal to keep and sell, so never held: the person is told when one is
+-- added, and a Buy & Sell listing of one carries its registration number (marketplace_listings.wildlife_registration_no).
+ALTER TABLE master_breeds ADD COLUMN IF NOT EXISTS needs_registration TEXT;
+ALTER TABLE marketplace_listings ADD COLUMN IF NOT EXISTS wildlife_registration_no VARCHAR(100);
+UPDATE master_breeds b SET needs_registration = 'CITES Appendix I'
+  FROM master_species s WHERE s.id = b.species_id AND b.needs_registration IS NULL AND b.legal_hold IS NULL
+   AND ((s.code = 'Parrot' AND b.name IN ('African Grey', 'Scarlet Macaw', 'Yellow-naped Amazon'))
+     OR (s.code = 'Arowana' AND b.name IN ('Golden', 'Red')));
+UPDATE master_breeds b SET needs_registration = 'CITES Appendix II'
+  FROM master_species s WHERE s.id = b.species_id AND b.needs_registration IS NULL AND b.legal_hold IS NULL
+   AND ((s.code = 'Parrot' AND b.name IN ('Blue and Gold Macaw', 'Green Wing Macaw', 'Cockatoo', 'Blue-fronted Amazon', 'Eclectus', 'Sun Conure', 'Green Cheek Conure', 'Caique'))
+     OR (s.code = 'Lovebird' AND b.name IN ('Fischer', 'Black-masked', 'Nyasa', 'Black-cheeked'))
+     OR (s.code = 'Finch' AND b.name = 'Java Sparrow')
+     OR (s.code = 'Tortoise' AND b.name IN ('Russian Tortoise', 'Hermann', 'Sulcata', 'Red-footed'))
+     OR (s.code = 'Turtle' AND b.name = 'Box Turtle')
+     OR (s.code = 'Gecko' AND b.name = 'Day Gecko')
+     OR (s.code = 'Chameleon' AND b.name IN ('Veiled', 'Panther', 'Jackson', 'Fischer'))
+     OR (s.code = 'Snake' AND b.name IN ('Ball Python', 'Boa Constrictor'))
+     OR (s.code = 'Axolotl' AND b.name NOT IN ('Mixed', 'Other')));
+
+UPDATE marketplace_listings l
+   SET status = 'rejected', updated_at = NOW(),
+       rejection_reason = 'This animal is protected wildlife under India''s Wild Life (Protection) Act, so it cannot be offered for sale. The listing was closed.'
+ WHERE l.status NOT IN ('deleted', 'rejected', 'rehomed', 'sold', 'expired')
+   AND EXISTS (
+     SELECT 1 FROM master_species s
+       LEFT JOIN master_breeds b ON b.species_id = s.id AND b.legal_hold IS NOT NULL AND LOWER(b.name) = LOWER(COALESCE(l.breed, ''))
+      WHERE (LOWER(s.code) = LOWER(COALESCE(l.species, '')) OR LOWER(s.label) = LOWER(COALESCE(l.species, '')))
+        AND (s.legal_hold IS NOT NULL OR b.id IS NOT NULL));
+
+-- ===== migration 168_campaign_withdrawal.sql =====
+-- 168: a medicine campaign holds back milk, eggs and meat like any other treatment (HP-034, WP-15).
+-- Deworming, treatment and dipping campaigns now carry the label's withdrawal days. Completing one on a food-producing
+-- group writes ONE self_treatments row for the group (campaign_id links it, so completing twice never writes two), and
+-- the milk, egg and sale entries that already read self_treatments warn and ask for confirmation, as they do for a
+-- prescription. Deleting the campaign keeps the hold (the medicine was still given). Idempotent, never names a schema.
+-- Mirrored at the end of docker/init.sql.
+ALTER TABLE treatment_campaigns ADD COLUMN IF NOT EXISTS treatment_days INT;
+ALTER TABLE treatment_campaigns ADD COLUMN IF NOT EXISTS withdrawal_milk_days INT;
+ALTER TABLE treatment_campaigns ADD COLUMN IF NOT EXISTS withdrawal_meat_days INT;
+-- The day the last dose was given (today or earlier), set by the farmer when finishing; the hold counts from it.
+ALTER TABLE treatment_campaigns ADD COLUMN IF NOT EXISTS last_dose_on DATE;
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'treatment_campaigns_withdrawal_days_ck' AND conrelid = 'treatment_campaigns'::regclass) THEN
+    ALTER TABLE treatment_campaigns ADD CONSTRAINT treatment_campaigns_withdrawal_days_ck CHECK (
+      (treatment_days IS NULL OR treatment_days BETWEEN 1 AND 365)
+      AND (withdrawal_milk_days IS NULL OR withdrawal_milk_days BETWEEN 0 AND 365)
+      AND (withdrawal_meat_days IS NULL OR withdrawal_meat_days BETWEEN 0 AND 365));
+  END IF;
+END $$;
+ALTER TABLE self_treatments ADD COLUMN IF NOT EXISTS campaign_id UUID REFERENCES treatment_campaigns(id) ON DELETE SET NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_self_treatments_campaign ON self_treatments(campaign_id) WHERE campaign_id IS NOT NULL;
+
+-- ===== migration 169_milk_hold_open.sql =====
+-- 169: a "not for milking or laying animals" medicine given anyway holds milk and eggs back with no end date (HP-041, WP-18).
+-- A campaign marked not_for_milk_or_eggs writes its group hold with milk_hold_open: milk and eggs of the group stay held
+-- back (every milk, egg and product check reads it through WithdrawalService) until a person of the farm clears it on the
+-- vet's word; who cleared it and on which day is kept. Meat follows the label's days as before. Idempotent, never names a
+-- schema. Mirrored at the end of docker/init.sql.
+ALTER TABLE treatment_campaigns ADD COLUMN IF NOT EXISTS not_for_milk_or_eggs BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE self_treatments ADD COLUMN IF NOT EXISTS milk_hold_open BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE self_treatments ADD COLUMN IF NOT EXISTS milk_hold_cleared_on DATE;
+ALTER TABLE self_treatments ADD COLUMN IF NOT EXISTS milk_hold_cleared_by UUID REFERENCES users(id) ON DELETE SET NULL;
+-- Evidence a dairy or an inspector asks for: the vet whose word it was and a note (a milk test result), both optional.
+ALTER TABLE self_treatments ADD COLUMN IF NOT EXISTS milk_hold_vet_name VARCHAR(120);
+ALTER TABLE self_treatments ADD COLUMN IF NOT EXISTS milk_hold_clear_note VARCHAR(500);
+
+-- ===== migration 170_prescription_open_hold.sql =====
+-- 170: a vet's prescription line marked "not for milking or laying animals" holds milk and eggs back with no end date (HP-045),
+-- cleared once per prescription on the vet's word by the farm owner, a manager, the farm vet or the prescribing vet (HP-049,
+-- HP-050), with the same evidence as a farmer's own entry (migration 169). The weekly reminder for an open hold (HP-046) waits
+-- this many days, editable on Admin > Farm advice & rules. Idempotent, never names a schema. Mirrored at the end of docker/init.sql.
+ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS milk_hold_cleared_on DATE;
+ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS milk_hold_cleared_by UUID REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS milk_hold_vet_name VARCHAR(120);
+ALTER TABLE prescriptions ADD COLUMN IF NOT EXISTS milk_hold_clear_note VARCHAR(500);
+
+INSERT INTO system_settings (key, value, category, description) VALUES
+  ('farm.withdrawal.open_hold_reminder_days', '7', 'farm',
+   'Milk and eggs held with no end date ("not for milking or laying animals"): the farm owner, managers and farm vet are reminded this many days after the last dose, and again every this many days until the hold is cleared.'),
+  ('farm.withdrawal.open_hold_min_milk_days', '7', 'farm',
+   'Milk held with no end date: never cleared sooner than this many days after the last dose (EU cascade minimum; no Indian figure is published).'),
+  ('farm.withdrawal.open_hold_min_egg_days', '10', 'farm',
+   'Eggs held with no end date: never cleared sooner than this many days after the last dose (EU cascade minimum; no Indian figure is published).')
+ON CONFLICT (key) DO NOTHING;
+
+-- ===== migration 171_wildlife_admin.sql =====
+-- 171: protected wildlife is edited from Admin > Master Data > Protected wildlife (owner 2026-12-31: "i want this to be in
+-- admin features to change later"). Two small tables; the rule itself stays in services/WildlifeRule.ts.
+--   wildlife_note_text: the note a vet or hospital sees on a rescued wild animal's record, per language. No row (or an
+--     empty one) means the built-in sentence of that language (animals.protectedWildlife in the locale files).
+--   wildlife_other_names: changes to the built-in list of other names people type for a protected animal ("mor",
+--     "Indian Ringneck"): a name the admin added with the law that protects it, or a built-in name switched off.
+-- Protecting or lifting a species or breed writes the existing legal_hold columns (migration 167). Idempotent, never names
+-- a schema. Mirrored at the end of docker/init.sql.
+CREATE TABLE IF NOT EXISTS wildlife_note_text (
+  locale VARCHAR(5) PRIMARY KEY CHECK (locale IN ('en', 'hi', 'kn', 'ml', 'ta', 'te')),
+  title VARCHAR(120),
+  body VARCHAR(1000),
+  updated_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS wildlife_other_names (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  name VARCHAR(80) NOT NULL,
+  reason VARCHAR(300),
+  is_active BOOLEAN NOT NULL DEFAULT true,
+  updated_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMP NOT NULL DEFAULT NOW()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_wildlife_other_names_name ON wildlife_other_names (name);
+
+-- 172: Change password (CPW-013). A person who signed up by phone only has no email, so they are told by SMS that their password
+-- changed (sent only when the admin has SMS on). Admin-editable in Admin > SMS settings, like the family-number message.
+INSERT INTO system_settings (key, value, category, description) VALUES
+  ('sms.template.password_changed.id',   '', 'sms', 'DLT-approved template / MSG91 flow id for the message sent when the password of a phone-only account is changed.'),
+  ('sms.template.password_changed.text', 'The password of your WayToVet account was changed on {when}. If you did not do this, contact WayToVet support straight away.', 'sms', 'Message text (Twilio) - must match the DLT-approved template. Variables: {when}.')
+ON CONFLICT (key) DO NOTHING;

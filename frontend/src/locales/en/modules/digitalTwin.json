@@ -1,0 +1,265 @@
+{
+  "digitalTwin": {
+    "pageTitle": "🔮 Digital Twin",
+    "subtitle": "A live copy of your farm, made from your own records. Try \"what if\" plans on it without risking a single animal.",
+    "chooseFarm": "Choose a farm",
+    "pickFarmFirst": "Choose a farm above to see its digital twin.",
+    "loading": "Loading your farm's records...",
+    "loadFailed": "We could not load this farm's digital twin. Check your connection, then try again.",
+    "loadFarmsFailed": "We could not load your farms. Check your connection, then try again.",
+    "tryAgain": "Try again",
+    "dismiss": "Close message",
+    "noFarmTitle": "You are not on a farm yet",
+    "noFarmBody": "A digital twin is made from a farm's own records. Add your farm first, or ask a farm owner to add you to their farm team.",
+    "goToFarms": "Go to my farms",
+    "tabs": {
+      "farm": "🏡 Farm now",
+      "plans": "🧪 What if",
+      "twins": "🔮 Twins"
+    },
+    "farmNowTitle": "Your farm today",
+    "farmNowHelp": "Every number here is counted from what your farm has recorded. A box that says \"Not recorded yet\" fills in as soon as you record it.",
+    "asOf": "Counted {{when}}",
+    "notRecorded": "Not recorded yet",
+    "goRecord": "Record it",
+    "metric": {
+      "animals": "Animals",
+      "vaccination": "Vaccination cover",
+      "health": "Open health problems",
+      "milk": "Milk per day (litres)",
+      "feed": "Feed per day",
+      "gain": "Weight gain per day",
+      "income": "Income per month",
+      "cost": "Costs per month",
+      "space": "Space for animals",
+      "change": "Change in animals per month",
+      "team": "Farm team"
+    },
+    "sub": {
+      "animalsSplit": "{{individual}} tracked one by one, {{batch}} in flocks or batches",
+      "vaccinated_one": "{{value}} animal with a vaccination in date",
+      "vaccinated_other": "{{value}} animals with a vaccination in date",
+      "health": "Not yet marked as resolved",
+      "milk_one": "Average of {{count}} recorded day in the last 30 days",
+      "milk_other": "Average of {{count}} recorded days in the last 30 days",
+      "feed_one": "Average of {{count}} recorded day in the last 30 days",
+      "feed_other": "Average of {{count}} recorded days in the last 30 days",
+      "feedLeft": "Stock lasts about {{days}}",
+      "gain_one": "Average of {{count}} animal weighed at least twice in 90 days",
+      "gain_other": "Average of {{count}} animals weighed at least twice in 90 days",
+      "money": "Average month over the last 90 days",
+      "space": "{{value}} full",
+      "change": "Births, new batches, deaths and sales over the last 12 months",
+      "team_one": "{{value}} person does the daily work",
+      "team_other": "{{value}} people do the daily work"
+    },
+    "empty": {
+      "animals": "Add your animals or a flock to see this.",
+      "vaccination": "Record vaccinations to see how many animals are protected.",
+      "milk": "Record milk in Daily records to see this.",
+      "feed": "Record feed given in Daily records to see this.",
+      "gain": "Weigh the same animals twice, at least a week apart.",
+      "money": "Record income and costs in Farm finance to see this.",
+      "space": "Add how many animals each barn or pen holds.",
+      "change": "Record births, deaths, sales or new batches to see this."
+    },
+    "noTwinTitle": "Make your farm's digital twin",
+    "noTwinBody": "The twin copies your farm's records - animals, vaccinations, health, milk, feed and money - so you can safely try plans like \"what if a disease comes in?\". It takes one tap and you can delete it any time.",
+    "makeTwin": "Make my farm twin",
+    "creating": "Making...",
+    "defaultTwinName": "{{farm}} twin",
+    "viewerCannotCreate": "Only people who record for this farm can make a twin. Ask the farm owner or manager.",
+    "viewerCannotRun": "You can look at this farm's plans. Only people who record for this farm can run new ones; ask the farm owner or manager.",
+    "twinCreated": "Your farm's digital twin is ready. Open \"What if\" to try a plan.",
+    "createFailed": "The twin could not be made. Check your connection, then try again.",
+    "recentPlans": "Latest plans",
+    "openPlan": "Open",
+    "openPlanFailed": "This plan could not be opened. Reload the page, then try again.",
+    "newPlanTitle": "Try a plan",
+    "newPlanHelp": "Choose a plan. The numbers start from your farm's records; change any of them to see what would happen.",
+    "whichPlan": "Which plan?",
+    "scenarios": {
+      "disease_spread": {
+        "label": "Disease comes in",
+        "desc": "How a disease could spread through your animals, and how much vaccination protects them."
+      },
+      "resource_optimization": {
+        "label": "People and feed",
+        "desc": "How many animals each person looks after, and how long the feed in stock lasts."
+      },
+      "financial_forecast": {
+        "label": "Money ahead",
+        "desc": "Income, costs and profit month by month, starting from your own average month."
+      },
+      "capacity_planning": {
+        "label": "Space ahead",
+        "desc": "When your barns and pens will be full at the rate your animals are changing."
+      },
+      "unknown": "Plan"
+    },
+    "planName": "Plan name",
+    "planNameHint": "For example: Monsoon disease check",
+    "twin": "Twin",
+    "chooseTwin": "Choose a twin",
+    "source": {
+      "records": "From your records",
+      "entered": "You entered this",
+      "assumption": "Starting guess - change it if you know better",
+      "missing": "Not in your records - enter it",
+      "optionalMissing": "Not in your records - optional",
+      "ask": "Only you know this - enter it"
+    },
+    "param": {
+      "animals": {
+        "label": "Number of animals",
+        "hint": "Animals that could catch it or need looking after."
+      },
+      "vaccinationRate": {
+        "label": "Animals vaccinated (%)",
+        "hint": "Vaccinated animals are counted as protected."
+      },
+      "initialInfected": {
+        "label": "Animals sick at the start",
+        "hint": "How many fall sick first."
+      },
+      "infectionRate": {
+        "label": "Spread per sick animal per day",
+        "hint": "How many healthy animals one sick animal passes it to each day. Ask your vet about this disease."
+      },
+      "recoveryDays": {
+        "label": "Days to recover",
+        "hint": "How long an animal stays sick and can pass it on."
+      },
+      "simulationDays": {
+        "label": "Days to look ahead",
+        "hint": "Up to 365 days."
+      },
+      "workers": {
+        "label": "People doing daily work",
+        "hint": "Owner, manager, supervisors and workers on the farm team."
+      },
+      "maxAnimalsPerWorker": {
+        "label": "Animals one person can look after",
+        "hint": "What works on your farm, for milking, feeding and cleaning."
+      },
+      "feedKgPerDay": {
+        "label": "Feed given per day (kg)",
+        "hint": "Leave empty to skip the feed check."
+      },
+      "feedStockKg": {
+        "label": "Feed in stock (kg)",
+        "hint": "Leave empty to skip the feed check."
+      },
+      "monthlyRevenue": {
+        "label": "Income per month (₹)",
+        "hint": "Milk, egg, animal and other sales."
+      },
+      "monthlyCost": {
+        "label": "Costs per month (₹)",
+        "hint": "Feed, medicine, wages and other costs."
+      },
+      "growthRate": {
+        "label": "Income change per month (%)",
+        "hint": "0 means income stays the same."
+      },
+      "costGrowthRate": {
+        "label": "Cost change per month (%)",
+        "hint": "0 means costs stay the same."
+      },
+      "months": {
+        "label": "Months to look ahead",
+        "hint": "Up to 60 months."
+      },
+      "currentAnimals": {
+        "label": "Animals now",
+        "hint": "Animals on the farm today."
+      },
+      "maxCapacity": {
+        "label": "Space for animals",
+        "hint": "How many animals your barns and pens hold in all."
+      },
+      "growthPerMonth": {
+        "label": "Change in animals per month",
+        "hint": "A plus number when more are born or bought than lost or sold; a minus number when fewer."
+      }
+    },
+    "runPlan": "Run this plan",
+    "running": "Running...",
+    "planDone": "The plan is ready. The results are shown above.",
+    "runFailed": "The plan could not be run. Check the numbers, then try again.",
+    "resultTitle": "Results: {{name}}",
+    "closeResult": "Close",
+    "olderResult": "This plan was made by an older version of the twin and its results cannot be shown. Run it again to see them.",
+    "inputsUsed": "Numbers this plan used",
+    "summary": {
+      "peakSick": "Most animals sick at once",
+      "peakDay": "Worst day",
+      "totalFallSick": "Animals that fall sick",
+      "neverSick": "Animals that stay healthy",
+      "protectedByVaccination": "Protected by vaccination",
+      "currentWorkers": "People now",
+      "recommendedWorkers": "People needed",
+      "animalsPerWorkerNow": "Animals per person now",
+      "feedPerAnimalKg": "Feed per animal per day",
+      "feedDaysLeft": "Feed stock lasts",
+      "totalIncome": "Total income",
+      "totalCost": "Total costs",
+      "netProfit": "Profit",
+      "avgMonthlyProfit": "Profit per month",
+      "firstLossMonth": "First month at a loss",
+      "spaceLeftNow": "Space left now",
+      "monthReaching90": "90% full in",
+      "finalAnimals": "Animals at the end",
+      "finalPercentFull": "Full at the end"
+    },
+    "column": {
+      "day": "Day",
+      "atRisk": "Not yet sick",
+      "sick": "Sick",
+      "recovered": "Recovered",
+      "workers": "People",
+      "animalsPerWorker": "Animals each",
+      "withinLimit": "Manageable?",
+      "month": "Month",
+      "income": "Income",
+      "cost": "Costs",
+      "profit": "Profit",
+      "animals": "Animals",
+      "percentFull": "Full",
+      "spaceLeft": "Space left"
+    },
+    "result": {
+      "yes": "Yes",
+      "no": "No",
+      "notWithinPlan": "Not within this plan",
+      "alreadyNow": "Already now"
+    },
+    "unit": {
+      "kg": "{{value}} kg",
+      "days_one": "{{value}} day",
+      "days_other": "{{value}} days",
+      "month": "Month {{value}}"
+    },
+    "showingRows": "Showing the first {{shown}} of {{total}} rows.",
+    "disclaimer": "A plan is a guide worked out from your records and the numbers above, not a promise. For a sick animal, call your vet.",
+    "pastPlans": "Plans run on this farm",
+    "noPlans": "No plans run yet. Choose a plan above and run it.",
+    "addTwin": "+ Add a twin",
+    "addTwinTitle": "Add a digital twin",
+    "addTwinHelp": "Most farms need one twin. Add another to keep plans for a herd or a building apart.",
+    "twinName": "Twin name",
+    "twinType": "What it copies",
+    "twinDescription": "Notes (optional)",
+    "twinTypes": {
+      "farm": "Whole farm",
+      "herd": "A herd or flock",
+      "facility": "A building",
+      "supply_chain": "Selling and supply"
+    },
+    "create": "Make twin",
+    "cancel": "Cancel",
+    "twinMeta_one": "{{count}} plan · updated {{when}}",
+    "twinMeta_other": "{{count}} plans · updated {{when}}",
+    "madeBy": "made by {{name}}"
+  }
+}

@@ -1,7 +1,7 @@
 import { Response } from 'express';
 import { AuthRequest } from '../middleware/auth';
 import VetProfileService from '../services/VetProfileService';
-import { ForbiddenError } from '../utils/errors';
+import { ForbiddenError, CodedError } from '../utils/errors';
 
 export class VetProfileController {
   async getMyProfile(req: AuthRequest, res: Response): Promise<void> {
@@ -12,6 +12,10 @@ export class VetProfileController {
   async getProfile(req: AuthRequest, res: Response): Promise<void> {
     const found = await VetProfileService.getProfileByUserId(req.params.userId);
     const own = req.params.userId === req.userId || req.userRole === 'admin';
+    // HP-035: a vet whose registration is not checked has no page for the public; a family they already saw keeps it.
+    if (!own && !(found as any).isVerified && !(await VetProfileService.hasSeen(req.params.userId, req.userId!))) {
+      throw new CodedError(404, 'MD_VET_NOT_CHECKED', "This vet's page is not open yet, because our team has not checked their registration. Choose another vet in Find a vet.");
+    }
     const profile = own ? found : VetProfileService.publicView(found);
     res.json({ success: true, data: profile });
   }
@@ -31,6 +35,8 @@ export class VetProfileController {
     if (req.query.sortBy) filters.sortBy = req.query.sortBy;
     if (req.query.sortOrder) filters.sortOrder = req.query.sortOrder;
     if (req.query.certificateType) filters.certificateType = req.query.certificateType;
+    // Only the platform admin sees vets whose registration is not checked yet (HP-035).
+    if (req.userRole === 'admin' && req.query.includeUnchecked === 'true') filters.includeUnchecked = true;
     const result = await VetProfileService.listVets(limit, offset, filters);
     res.json({ success: true, data: result });
   }

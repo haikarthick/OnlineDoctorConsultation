@@ -1,12 +1,15 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import type { TFunction } from 'i18next'
 import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, chosen, numberBetween, type FormSchema } from '../../forms'
 import type { HospitalDepartment, HospitalDoctor } from '../../types'
-import { HOSPITAL_ROLES, EMPLOYMENT_TYPES } from './vetHospitalManageShared'
+import { EMPLOYMENT_TYPES } from './vetHospitalManageShared'
+import '../places/farmData.css'
 
 interface DoctorForm { doctorId: string; hospitalRole: string; employmentType: string; departmentId: string; title: string; consultationFee: string; isPrimaryHospital: boolean }
 
 interface Props {
+  roles: string[]
   t: TFunction
   show: boolean
   editDoctor: HospitalDoctor | null
@@ -17,6 +20,8 @@ interface Props {
   setVetSearch: (v: string) => void
   allVets: any[]
   vetSearchLoading: boolean
+  /** HP-044: the vet list could not be loaded - said in words, not shown as an empty list */
+  vetLoadFailed?: boolean
   selectedVetName: string
   setSelectedVetName: (v: string) => void
   specFilter: string
@@ -30,9 +35,9 @@ interface Props {
   onSubmit: (e: React.FormEvent) => void
 }
 
-const AddEditDoctorModal: React.FC<Props> = ({
+const AddEditDoctorModal: React.FC<Props> = ({ roles,
   t, show, editDoctor, doctorForm, setDoctorForm, modalMsg, vetSearch, setVetSearch, allVets,
-  vetSearchLoading, selectedVetName, setSelectedVetName, specFilter, setSpecFilter, filteredVets,
+  vetSearchLoading, vetLoadFailed = false, selectedVetName, setSelectedVetName, specFilter, setSpecFilter, filteredVets,
   allSpecializations, existingDoctorIdsCount, departments, currency, onClose, onSubmit,
 }) => {
   const schema: FormSchema = {
@@ -45,7 +50,7 @@ const AddEditDoctorModal: React.FC<Props> = ({
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal-content si-197ba518" onClick={e => e.stopPropagation()}>
-        <button className="modal-close" onClick={onClose}>✕</button>
+        <button type="button" className="modal-close" onClick={onClose} aria-label={t('common.close')}>✕</button>
         <h2>{editDoctor ? t('vetHospitalManage.modal.editDoctor') : t('vetHospitalManage.modal.addDoctor')}</h2>
         <form onSubmit={submit} noValidate className="vh-form">
           <RequiredLegend />
@@ -63,26 +68,29 @@ const AddEditDoctorModal: React.FC<Props> = ({
                 </div>
               ) : (
                 <>
+                  {/* HP-044 (owner 2026-12-30): every restriction says why and what to do - only checked vets are listed */}
+                  <p className="fd-hint" data-testid="add-vet-checked-only">{t('vetHospitalManage.modal.checkedOnlyNote')}</p>
                   <input
                     value={vetSearch}
                     onChange={e => setVetSearch(e.target.value)}
-                    placeholder="Search by name, email, or specialization..."
+                    placeholder={t('vetHospitalManage.modal.vetSearchHint')}
                     autoComplete="off"
                     className="si-3c64c436"
                   />
                   {allSpecializations.length > 0 && (
                     <div className="si-8d41d654">
-                      <button type="button" onClick={() => setSpecFilter('')} className={`vh-spec-filter-btn${specFilter === '' ? ' is-active' : ''}`}>All</button>
+                      <button type="button" onClick={() => setSpecFilter('')} className={`vh-spec-filter-btn${specFilter === '' ? ' is-active' : ''}`}>{t('common.all')}</button>
                       {allSpecializations.slice(0, 8).map(s => (
                         <button type="button" key={s} onClick={() => setSpecFilter(specFilter === s ? '' : s)} className={`vh-spec-filter-btn${specFilter === s ? ' is-active' : ''}`}>{s}</button>
                       ))}
                     </div>
                   )}
                   <div className="si-d252a329">
-                    {vetSearchLoading && <div className="si-61ce8c47">Loading veterinarians…</div>}
+                    {vetSearchLoading && <div className="si-61ce8c47">{t('vetHospitalManage.modal.vetSearchLoading')}</div>}
                     {!vetSearchLoading && filteredVets.length === 0 && (
-                      <div className="si-61ce8c47">
-                        {allVets.length === 0 ? 'No veterinarians registered in the system' : 'No matching veterinarians'}
+                      <div className="si-61ce8c47" data-testid="add-vet-empty" role={vetLoadFailed ? 'alert' : undefined}>
+                        {vetLoadFailed ? t('vetHospitalManage.modal.loadFailed')
+                          : allVets.length === 0 ? t('vetHospitalManage.modal.noVetsYet') : t('vetHospitalManage.modal.noMatch')}
                       </div>
                     )}
                     {!vetSearchLoading && filteredVets.map((v: any) => (
@@ -106,14 +114,16 @@ const AddEditDoctorModal: React.FC<Props> = ({
                         </div>
                         <div className="si-d052cd20">
                           {v.rating > 0 && <div className="si-7c2973e6">⭐ {Number(v.rating).toFixed(1)}</div>}
-                          {v.yearsOfExperience > 0 && <div className="si-26b03e6b">{v.yearsOfExperience} yrs exp</div>}
-                          <div className={`vh-availability-text${v.isAvailable ? ' is-available' : ' is-unavailable'}`}>{v.isAvailable ? '● Available' : '○ Unavailable'}</div>
+                          {v.yearsOfExperience > 0 && <div className="si-26b03e6b">{t('vetHospitalManage.modal.yearsExp', { count: v.yearsOfExperience })}</div>}
+                          <div className={`vh-availability-text${v.isAvailable ? ' is-available' : ' is-unavailable'}`}>{v.isAvailable ? `● ${t('vetHospitalManage.modal.available')}` : `○ ${t('vetHospitalManage.modal.unavailable')}`}</div>
+                          {/* only the admin is shown unchecked vets; the list says which ones (isVerified is the check, VET_CHECKED_SQL) */}
+                          {!v.isVerified && <div className="fd-tag" data-testid="add-vet-not-checked">{t('vetHospitalManage.modal.notChecked')}</div>}
                         </div>
                       </div>
                     ))}
                   </div>
                   {!vetSearchLoading && allVets.length > 0 && (
-                    <div className="si-0610a7ce">Showing {filteredVets.length} of {allVets.length} veterinarians{existingDoctorIdsCount > 0 ? ` (${existingDoctorIdsCount} already added)` : ''}</div>
+                    <div className="si-0610a7ce">{t('vetHospitalManage.modal.showing', { shown: filteredVets.length, total: allVets.length })}{existingDoctorIdsCount > 0 ? ` ${t('vetHospitalManage.modal.alreadyAdded', { count: existingDoctorIdsCount })}` : ''}</div>
                   )}
                 </>
               )}
@@ -125,7 +135,7 @@ const AddEditDoctorModal: React.FC<Props> = ({
             <div className="form-group">
               <label>{t('vetHospitalManage.modal.hospitalRole')}</label>
               <select value={doctorForm.hospitalRole} onChange={e => setDoctorForm(f => ({ ...f, hospitalRole: e.target.value }))}>
-                {HOSPITAL_ROLES.map(r => <option key={r} value={r}>{r.replace(/_/g,' ')}</option>)}
+                {roles.map(r => <option key={r} value={r}>{r.replace(/_/g,' ')}</option>)}
               </select>
             </div>
             <div className="form-group">
@@ -138,7 +148,7 @@ const AddEditDoctorModal: React.FC<Props> = ({
           <div className="form-row">
             <div className="form-group">
               <label>{t('vetHospitalManage.modal.titleDesignation')}</label>
-              <input value={doctorForm.title} onChange={e => setDoctorForm(f => ({ ...f, title: e.target.value }))} placeholder="Dr., Prof., etc." />
+              <input value={doctorForm.title} onChange={e => setDoctorForm(f => ({ ...f, title: e.target.value }))} placeholder={t('vetHospitalManage.modal.titleHint')} />
             </div>
             <div className="form-group">
               <label>{t('vetHospitalManage.invite.department')}</label>
@@ -158,7 +168,7 @@ const AddEditDoctorModal: React.FC<Props> = ({
           <FormErrorSummary form={form} />
           <div className="form-actions">
             <button type="button" className="btn-secondary" onClick={onClose}>{t('common.cancel')}</button>
-            <button type="submit" className="btn-primary">{editDoctor ? t('vetHospitalManage.settings.saveBtn') : t('vetHospitalManage.modal.addDoctor')}</button>
+            <button type="submit" className="btn-primary" {...viewOnlyLock()}>{editDoctor ? t('vetHospitalManage.settings.saveBtn') : t('vetHospitalManage.modal.addDoctor')}</button>
           </div>
         </form>
       </div>

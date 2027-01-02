@@ -31,7 +31,7 @@
   border: none;
   cursor: pointer;
   font-size: 16px;
-  color: #9ca3af;
+  color: #6b7280;
   line-height: 1;
   padding: 0 2px;
   display: flex;
@@ -90,7 +90,7 @@
 .autocomplete-empty {
   padding: 12px 14px;
   font-size: 13px;
-  color: #9ca3af;
+  color: #6b7280;
   text-align: center;
 }
 

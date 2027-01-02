@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, notBefore, type FormSchema } from '../../forms'
 
@@ -30,7 +31,7 @@ const VacationModal: React.FC<VacationModalProps> = ({
       <div className="modal" onClick={e => e.stopPropagation()}>
         <div className="modal-header">
           <h2>🏖️ {t('manageSchedule.vacationLeave')}</h2>
-          <button className="modal-close" onClick={onClose}>✕</button>
+          <button className="modal-close" onClick={onClose} aria-label={t('common.close')}>✕</button>
         </div>
         <div className="modal-body">
           <div className="card si-a9e61de4">
@@ -63,7 +64,7 @@ const VacationModal: React.FC<VacationModalProps> = ({
             <FormErrorSummary form={form} />
             <div className="si-2afd2545">
               <button type="button" className="btn btn-outline" onClick={onClose}>{t('manageSchedule.cancel')}</button>
-              <button type="submit" className="btn btn-primary" disabled={submitting}>{submitting ? t('manageSchedule.setting') : t('manageSchedule.setVacationBtn')}</button>
+              <button type="submit" className="btn btn-primary" disabled={submitting} {...viewOnlyLock()}>{submitting ? t('manageSchedule.setting') : t('manageSchedule.setVacationBtn')}</button>
             </div>
           </form>
         </div>

@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { labStatusClass } from './herdMedicalShared'
@@ -47,7 +48,7 @@ const LabResultsTab: React.FC<LabResultsTabProps> = ({ labResults, animals, canC
                   </td>
                   {canManage && (
                     <td className="si-ba472c26">
-                      {l.status === 'pending' && <button className="btn btn-secondary si-7579293e" onClick={() => onUpdateLabStatus(l.id, 'completed')}>{t('herdMedical.labResults.complete')}</button>}
+                      {l.status === 'pending' && <button className="btn btn-secondary si-7579293e" onClick={() => onUpdateLabStatus(l.id, 'completed')} {...viewOnlyLock()}>{t('herdMedical.labResults.complete')}</button>}
                     </td>
                   )}
                 </tr>

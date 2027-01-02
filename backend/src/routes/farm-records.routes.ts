@@ -2,13 +2,16 @@ import { Router, Request, Response, NextFunction } from 'express';
 import { authMiddleware, validateBody } from '../middleware/auth';
 import { saveFarmRecordSchema, groupEventSchema, feedDraftSchema } from '../middleware/validation';
 import FeedDraftService, { isFeedDraftAvailable } from '../services/FeedDraftService';
-import { requireBodyFarm } from '../middleware/recordAccess';
+import { requireBodyFarm, requireAnimal } from '../middleware/recordAccess';
+import BreedingService from '../services/BreedingService';
 import { asyncHandler } from '../utils/errorHandler';
 import { idempotentWrite } from '../utils/idempotentWrite';
 import FarmRecordService from '../services/FarmRecordService';
 import FarmEventService from '../services/FarmEventService';
 import FarmDueService from '../services/FarmDueService';
 import { isFarmRecordsEnabled } from '../services/farmRecords/FarmRecordsConfig';
+import { CodedError } from '../utils/errors';
+import { sendCaughtError } from '../utils/errorHandler';
 
 // ═══════════════════════════════════════════════════════════════════
 // Farm daily records (docs/FARM_MANAGEMENT_PLAN.md Phase 4, migration 045).
@@ -24,7 +27,7 @@ const caller = (req: Request) => ({ userId: (req as any).userId as string, role:
 
 async function farmRecordsEnabled(_req: Request, res: Response, next: NextFunction): Promise<void> {
   try { if (await isFarmRecordsEnabled()) return next(); } catch { /* fall through to 404 */ }
-  res.status(404).json({ success: false, message: 'Not found' });
+  sendCaughtError(res, new CodedError(404, 'GEN_FEATURE_OFF', 'This part of waytovet is switched off right now. Everything else still works; try again later.'));
 }
 
 // The client asks this first so it can hide the Record entry points while the module is dark.
@@ -61,6 +64,11 @@ router.get('/farm-records/due', authMiddleware, farmRecordsEnabled, asyncHandler
   const enterpriseId = String(req.query.enterpriseId || '');
   if (!enterpriseId) return res.status(400).json({ success: false, message: 'enterpriseId is required' });
   res.json({ success: true, data: { items: await FarmDueService.list(enterpriseId, caller(req)) } });
+}));
+
+// VPR-137: an animal's breeding history and whether the caller may add a mating / AI or a pregnancy check (vet's consultation room).
+router.get('/animals/:animalId/breeding', authMiddleware, farmRecordsEnabled, requireAnimal('params:animalId'), asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await BreedingService.forAnimal(req.params.animalId, caller(req)) });
 }));
 
 router.post('/farm-records', authMiddleware, farmRecordsEnabled, validateBody(saveFarmRecordSchema), asyncHandler(async (req: Request, res: Response) => {

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import apiService from '../../services/api'
@@ -61,7 +62,7 @@ export const PendingWalkInInvites: React.FC = () => {
             <p className="pending-invitation-note">{t('walkInInvite.noDataShared')}</p>
           </div>
           <div className="pending-invitation-actions">
-            <button type="button" className="btn btn-primary" disabled={busyId === inv.id} onClick={() => void accept(inv)}>{t('walkInInvite.accept')}</button>
+            <button type="button" className="btn btn-primary" disabled={busyId === inv.id} onClick={() => void accept(inv)} {...viewOnlyLock()}>{t('walkInInvite.accept')}</button>
             <button type="button" className="btn btn-secondary" disabled={busyId === inv.id} onClick={() => later(inv)}>{t('walkInInvite.notNow')}</button>
           </div>
         </div>

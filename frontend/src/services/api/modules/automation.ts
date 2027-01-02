@@ -192,12 +192,12 @@ export const automationApi = {
     return response.data
   },
 
-  async createDigitalTwin(enterpriseId: string, data: any) {
+  async createDigitalTwin(enterpriseId: string, data: { name: string; twinType?: string; description?: string }) {
     const response = await sharedClient.post(`/enterprises/${enterpriseId}/digital-twins`, data)
     return response.data
   },
 
-  async updateDigitalTwin(id: string, data: any) {
+  async updateDigitalTwin(id: string, data: { name?: string; description?: string; twinType?: string }) {
     const response = await sharedClient.put(`/digital-twins/${id}`, data)
     return response.data
   },
@@ -212,7 +212,7 @@ export const automationApi = {
     return response.data
   },
 
-  async runSimulation(enterpriseId: string, data: any) {
+  async runSimulation(enterpriseId: string, data: { twinId: string; name: string; scenarioType: string; parameters?: Record<string, number> }) {
     const response = await sharedClient.post(`/enterprises/${enterpriseId}/simulations`, data)
     return response.data
   },

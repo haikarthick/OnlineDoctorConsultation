@@ -1,5 +1,7 @@
 export interface Protocol {
   id: string
+  /** VPR-097: deworming plans run on the same engine as vaccines */
+  kind?: 'vaccine' | 'deworming'
   name: string
   disease: string
   species: string[]
@@ -42,14 +44,16 @@ export interface Stats {
   bySpecies: Record<string, number>
 }
 
-export const SPECIES_OPTIONS = ['cattle', 'buffalo', 'sheep', 'goat', 'pig', 'horse', 'dog', 'cat', 'rabbit', 'poultry']
+export const SPECIES_OPTIONS = ['cattle', 'buffalo', 'sheep', 'goat', 'pig', 'horse', 'dog', 'cat', 'rabbit', 'chicken', 'duck', 'quail', 'poultry']
 export const CATEGORY_COLORS: Record<string, string> = {
   core: 'badge-success',
   non_core: 'badge-pending',
   mandatory_govt: 'badge-error',
   legally_mandated: 'badge-error',
 }
-export const ROUTE_OPTIONS = ['intramuscular', 'subcutaneous', 'intranasal', 'oral', 'intravenous', 'topical']
+export const ROUTE_OPTIONS = ['intramuscular', 'subcutaneous', 'intranasal', 'oral', 'intravenous', 'topical', 'ocular', 'drinking_water', 'wing_web']
+/** Admin screens are English-only: the stored route, as words. */
+export const routeLabel = (r: string) => r.replace(/_/g, ' ')
 
 export const getStatusBadge = (isActive: boolean, t: any) =>
   isActive ? (
@@ -79,6 +83,7 @@ export const EMPTY_FORM: Partial<Protocol> = {
   applicableGender: 'all',
   minAgeWeeks: null,
   maxAgeWeeks: null,
+  kind: 'vaccine',
   vaccineCategory: 'core',
   isZoonotic: false,
   initialDoseAgeWeeks: null,

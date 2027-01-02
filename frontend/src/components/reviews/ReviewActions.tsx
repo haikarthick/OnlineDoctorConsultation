@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { BottomSheet } from '../mobile/BottomSheet'
@@ -121,7 +122,7 @@ export function ReviewActions({ review, isOwnReview, canReply, signedIn, onChang
           </FormField>
           <div className="ot-actions">
             <button type="button" className="module-btn" onClick={() => setReporting(false)}>{t('common.cancel')}</button>
-            <button type="button" className="module-btn primary" disabled={busy} onClick={sendReport}>{t('reviewActions.reportSend')}</button>
+            <button type="button" className="module-btn primary" disabled={busy} onClick={sendReport} {...viewOnlyLock()}>{t('reviewActions.reportSend')}</button>
           </div>
         </div>
       </BottomSheet>
@@ -134,7 +135,7 @@ export function ReviewActions({ review, isOwnReview, canReply, signedIn, onChang
           </FormField>
           <div className="ot-actions">
             <button type="button" className="module-btn" onClick={() => setReplying(false)}>{t('common.cancel')}</button>
-            <button type="button" className="module-btn primary" disabled={busy} onClick={sendReply}>{t('reviewActions.replySend')}</button>
+            <button type="button" className="module-btn primary" disabled={busy} onClick={sendReply} {...viewOnlyLock()}>{t('reviewActions.replySend')}</button>
           </div>
         </div>
       </BottomSheet>

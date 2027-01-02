@@ -1,8 +1,11 @@
+import { animalIdTerm } from '../utils/animalId';
 import { v4 as uuidv4 } from 'uuid';
 import database from '../utils/database';
 import logger from '../utils/logger';
 import { CodedError } from '../utils/errors';
-import { hospitalPatientSql, hospitalIdsOfPerson, assertHospitalSubject } from './hospitalPatients';
+import { visibleUserSql } from './accountVisibility';
+import { lineWithdrawal } from './withdrawal/withdrawalMath';
+import { hospitalPatientSql, hospitalIdsOfPerson, assertHospitalSubject, notifyOwnerOfClinicVisit } from './hospitalPatients';
 
 const WORKFLOW_STAGES = ['triage', 'examination', 'treatment', 'observation', 'discharge'] as const;
 
@@ -17,11 +20,12 @@ class StaffWorkflowService {
    * searches everything.
    */
   async searchAnimals(query: string, actor: { userId: string; role?: string; hospitalId?: string }, limit = 15) {
-    const columns = `a.id, a.name, a.species, a.breed, a.weight, a.date_of_birth, a.gender, a.microchip_id, a.color,
+    const columns = `a.id, a.name, a.species, a.breed, a.weight, a.date_of_birth, a.gender, a.microchip_id, a.unique_id, a.color, a.status AS animal_status,
         u.id AS owner_id, u.first_name AS owner_first_name, u.last_name AS owner_last_name,
-        u.phone AS owner_phone, u.email AS owner_email`;
-    const match = `(a.name ILIKE $1 OR u.first_name ILIKE $1 OR u.last_name ILIKE $1 OR a.microchip_id ILIKE $1 OR a.species ILIKE $1)`;
-    const like = `%${query}%`;
+        CASE WHEN ${visibleUserSql('u')} THEN u.phone END AS owner_phone, CASE WHEN ${visibleUserSql('u')} THEN u.email END AS owner_email,
+        NOT ${visibleUserSql('u')} AS owner_account_closed`;
+    const match = `(a.name ILIKE $1 OR u.first_name ILIKE $1 OR u.last_name ILIKE $1 OR a.microchip_id ILIKE $1 OR a.species ILIKE $1 OR a.unique_id ILIKE $1)`;
+    const like = `%${animalIdTerm(query)}%`;
     if (!actor.hospitalId && actor.role === 'admin') {
       const result = await database.query(
         `SELECT ${columns} FROM animals a JOIN users u ON u.id = a.owner_id WHERE ${match} ORDER BY a.name ASC LIMIT $2`, [like, limit]);
@@ -34,6 +38,9 @@ class StaffWorkflowService {
          FROM animals a JOIN users u ON u.id = a.owner_id
         WHERE ${match}
           AND EXISTS (SELECT 1 FROM unnest($2::uuid[]) AS hid(id) WHERE ${hospitalPatientSql('hid.id', 'a.id')})
+          AND (NOT EXISTS (SELECT 1 FROM animal_care_contexts pc WHERE pc.animal_id = a.id AND pc.is_active = true
+                             AND pc.visibility = 'private' AND pc.enrollment_status = 'active')
+               OR EXISTS (SELECT 1 FROM unnest($2::uuid[]) AS hid(id) WHERE ${hospitalPatientSql('hid.id', 'a.id', true)}))
         ORDER BY a.name ASC LIMIT $3`,
       [like, hospitalIds, limit]
     );
@@ -42,7 +49,7 @@ class StaffWorkflowService {
 
   async searchVets(query: string, excludeUserId?: string, limit = 20) {
     const params: unknown[] = [];
-    let whereClause = `u.role = 'veterinarian' AND u.is_active = true`;
+    let whereClause = `u.role = 'veterinarian' AND ${visibleUserSql('u')}`;
 
     if (excludeUserId) {
       params.push(excludeUserId);
@@ -53,8 +60,9 @@ class StaffWorkflowService {
       params.push(`%${query.trim()}%`);
       const p = params.length;
       whereClause += ` AND (
-        u.first_name ILIKE $${p} OR u.last_name ILIKE $${p} OR u.email ILIKE $${p}
-        OR vp.clinic_name ILIKE $${p} OR vp.license_number ILIKE $${p}
+        -- never the email (S14): a search must not tell anyone whether an address has an account
+        u.first_name ILIKE $${p} OR u.last_name ILIKE $${p} OR (u.first_name || ' ' || u.last_name) ILIKE $${p}
+        OR vet_clinic_name(vp.user_id, vp.clinic_name) ILIKE $${p} OR vp.license_number ILIKE $${p}
         OR EXISTS (SELECT 1 FROM unnest(COALESCE(vp.specializations, '{}')) s WHERE s ILIKE $${p})
       )`;
     }
@@ -68,7 +76,7 @@ class StaffWorkflowService {
     const result = await database.query(`
       SELECT u.id, u.first_name, u.last_name,
         vp.specializations, vp.years_of_experience,
-        vp.clinic_name, vp.rating, vp.total_reviews,
+        vet_clinic_name(vp.user_id, vp.clinic_name) AS clinic_name, vp.rating, vp.total_reviews,
         vp.is_verified, vp.is_available
       FROM users u
       LEFT JOIN vet_profiles vp ON vp.user_id = u.id
@@ -83,7 +91,8 @@ class StaffWorkflowService {
     const [animal, records, prescriptions, vaccinations, allergies] = await Promise.all([
       database.query(`
         SELECT a.*, u.first_name AS owner_first_name, u.last_name AS owner_last_name,
-          u.phone AS owner_phone, u.email AS owner_email
+          CASE WHEN ${visibleUserSql('u')} THEN u.phone END AS owner_phone, CASE WHEN ${visibleUserSql('u')} THEN u.email END AS owner_email,
+          NOT ${visibleUserSql('u')} AS owner_account_closed
         FROM animals a JOIN users u ON u.id = a.owner_id WHERE a.id = $1
       `, [animalId]),
       database.query(`
@@ -94,7 +103,9 @@ class StaffWorkflowService {
         WHERE mr.animal_id = $1 ORDER BY mr.created_at DESC LIMIT 10
       `, [animalId]),
       database.query(`
-        SELECT p.id, p.instructions, p.medications, p.created_at, p.valid_until,
+        SELECT p.id, p.instructions, p.medications, p.created_at, p.valid_until, p.is_active, p.diagnosis, p.network_id,
+          COALESCE(p.course_start_on, ((p.created_at AT TIME ZONE 'UTC') AT TIME ZONE app_timezone())::date)::text AS course_start,
+          p.last_dose_on::text AS last_dose_on, p.milk_hold_cleared_on::text AS milk_hold_cleared_on,
           u.first_name AS vet_first_name, u.last_name AS vet_last_name
         FROM prescriptions p
         LEFT JOIN users u ON u.id = p.veterinarian_id
@@ -112,7 +123,15 @@ class StaffWorkflowService {
     return {
       animal: animal.rows[0] || null,
       recentRecords: records.rows,
-      recentPrescriptions: prescriptions.rows,
+      // WDR-055: a network hospital reads a prescription the way every other screen does - each line with the days and the
+      // dates it holds milk / eggs and meat back, worked out once by the withdrawal service's own sum (withdrawalMath)
+      recentPrescriptions: prescriptions.rows.map((p: any) => {
+        const meds = typeof p.medications === 'string' ? (() => { try { return JSON.parse(p.medications); } catch { return []; } })() : p.medications;
+        const lines = Array.isArray(meds) ? meds : [];
+        return { ...p, medications: lines, withdrawalLines: lines.map((l: any) => lineWithdrawal(l, String(p.course_start).slice(0, 10), p.last_dose_on ? String(p.last_dose_on).slice(0, 10) : null,
+          // HP-051: an open milk / egg hold reads as cleared on its day once the farm or vet cleared it, as on every other screen
+          p.milk_hold_cleared_on ? String(p.milk_hold_cleared_on).slice(0, 10) : null)) };
+      }),
       recentVaccinations: vaccinations.rows,
       allergies: allergies.rows,
     };
@@ -122,7 +141,7 @@ class StaffWorkflowService {
 
   async listStaffPositions(hospitalId: string) {
     const result = await database.query(`
-      SELECT sp.*, u.first_name, u.last_name, u.email, u.role, u.avatar_url
+      SELECT sp.*, u.first_name, u.last_name, u.email, u.role, u.avatar_url, u.account_status, u.is_active AS account_active
       FROM staff_positions sp
       JOIN users u ON u.id = sp.user_id
       WHERE sp.hospital_id = $1
@@ -136,6 +155,7 @@ class StaffWorkflowService {
     const result = await database.query(`
       INSERT INTO staff_positions (id, hospital_id, user_id, position, department, notes)
       VALUES ($1, $2, $3, $4, $5, $6)
+      ON CONFLICT (hospital_id, user_id) DO UPDATE SET position = EXCLUDED.position, is_active = true, updated_at = NOW()
       RETURNING *
     `, [id, data.hospitalId, data.userId, data.position, data.department || null, data.notes || null]);
     logger.info('Staff position added', { id, hospitalId: data.hospitalId, position: data.position });
@@ -156,11 +176,33 @@ class StaffWorkflowService {
       `UPDATE staff_positions SET ${fields.join(', ')} WHERE id = $${idx} RETURNING *`,
       values
     );
+    if (result.rows[0]) await (await import('./ClinicTeamService')).default.syncRole(result.rows[0].user_id);
     return result.rows[0] || null;
   }
 
   async removeStaffPosition(id: string) {
-    await database.query('DELETE FROM staff_positions WHERE id = $1', [id]);
+    // a clinic that runs on its own keeps the row (closed), so the history stays and a new invitation reopens it;
+    // a hospital in a network keeps its existing behaviour
+    const standalone = await database.query(
+      `SELECT 1 FROM staff_positions sp JOIN vet_hospitals h ON h.id = sp.hospital_id
+        WHERE sp.id = $1 AND h.branch_network_id IS NULL AND h.is_network_branch IS NOT TRUE
+          AND NOT EXISTS (SELECT 1 FROM hospital_network_hospitals j WHERE j.hospital_id = h.id AND j.is_active = true)`, [id]);
+    const gone = standalone.rows.length
+      ? await database.query('UPDATE staff_positions SET is_active = false, updated_at = NOW() WHERE id = $1 RETURNING user_id, hospital_id', [id])
+      : await database.query('DELETE FROM staff_positions WHERE id = $1 RETURNING user_id, hospital_id', [id]);
+    if (gone.rows[0]) await (await import('./ClinicTeamService')).default.syncRole(gone.rows[0].user_id);
+    // VPR-116: a vet removed from a clinic that runs on its own hands their open work to the clinic
+    if (gone.rows[0] && standalone.rows.length) await (await import('./PracticeLifecycleService')).default.handOver(gone.rows[0].hospital_id, gone.rows[0].user_id);
+    // at a clinic that runs on its own the person is told they are no longer on the team (VPR-211)
+    if (gone.rows[0] && standalone.rows.length) {
+      try {
+        const h = await database.query('SELECT name FROM vet_hospitals WHERE id = $1', [gone.rows[0].hospital_id]);
+        const VetHospitalService = (await import('./VetHospitalService')).default;
+        const clinic = h.rows[0]?.name || 'the clinic';
+        await VetHospitalService.tellPerson(gone.rows[0].user_id, 'Removed from a clinic team', `You are no longer on the team of ${clinic}. Your own account and records are unchanged.`,
+          ['NOTIF_CLINIC_REMOVED_TITLE', 'NOTIF_CLINIC_REMOVED_BODY'], { clinic }, gone.rows[0].hospital_id, false);
+      } catch { /* the notice is best effort */ }
+    }
   }
 
   // ═══════════════════ APPOINTMENT QUEUE ═══════════════════
@@ -168,7 +210,8 @@ class StaffWorkflowService {
   async getQueue(hospitalId: string, status?: string) {
     let sql = `
       SELECT aq.*,
-        u_owner.first_name AS owner_first_name, u_owner.last_name AS owner_last_name,
+        u_owner.first_name AS owner_first_name, u_owner.last_name AS owner_last_name, COALESCE(u_owner.desk_owner_unknown, false) AS owner_unknown,
+        (COALESCE(u_owner.desk_unclaimed, false) AND u_owner.desk_hospital_id = aq.hospital_id) AS owner_desk_family,
         u_vet.first_name AS vet_first_name, u_vet.last_name AS vet_last_name,
         a.name AS animal_name, a.species AS animal_species, a.breed AS animal_breed,
         e.name AS "enterpriseName", e.enterprise_type AS "enterpriseType",
@@ -214,7 +257,7 @@ class StaffWorkflowService {
     assignedVetId?: string; priority?: string; reason?: string;
   }) {
     // Everything named must belong with THIS hospital; the owner is the animal's own owner, never the one in the request.
-    const subject = await assertHospitalSubject(data.hospitalId, { animalId: data.animalId, ownerId: data.ownerId, bookingId: data.bookingId });
+    const subject = await assertHospitalSubject(data.hospitalId, { animalId: data.animalId, ownerId: data.ownerId, bookingId: data.bookingId, newVisit: true });
     data = { ...data, ownerId: subject.ownerId || undefined };
     // Prevent duplicate active check-ins for the same animal today
     if (data.animalId) {
@@ -249,6 +292,8 @@ class StaffWorkflowService {
         data.ownerId || null, data.assignedVetId || null, queueNumber,
         data.priority || 'normal', data.reason || null]);
     logger.info('Patient checked into queue', { id, hospitalId: data.hospitalId, queueNumber });
+    // A booking means the owner asked for the visit; otherwise they are told afterwards.
+    if (data.animalId && !data.bookingId) await notifyOwnerOfClinicVisit(data.hospitalId, data.animalId);
     return result.rows[0];
   }
 
@@ -273,6 +318,9 @@ class StaffWorkflowService {
       [queueId]
     );
     const qe = queueEntry.rows[0];
+    // A step the row already has is done: a desk phone replaying a tap made without signal (VPR-106) never writes a second
+    // discharge record or moves the row back.
+    if (qe && qe.status === status) return qe;
 
     if (status === 'discharged' || status === 'no_show') {
       const result = await database.query(
@@ -290,10 +338,10 @@ class StaffWorkflowService {
           ].filter(Boolean).join('\n');
           await database.query(`
             INSERT INTO medical_records (id, user_id, animal_id, veterinarian_id, record_type, title, content, created_at)
-            VALUES ($1, $2, $3, $4, 'follow_up', $5, $6, NOW())
+            VALUES ($1, $2, $3, COALESCE((SELECT id FROM users WHERE id = $4::uuid AND role = 'veterinarian'), (SELECT id FROM users WHERE id = $7::uuid AND role = 'veterinarian')), 'follow_up', $5, $6, NOW())
           `, [uuidv4(), qe.owner_id || userId, qe.animal_id, userId,
               `Hospital Visit: ${qe.hospital_name || 'Walk-in Queue'}`,
-              contentParts || 'Hospital queue visit discharge']);
+              contentParts || 'Hospital queue visit discharge', qe.assigned_vet_id || null]);
           logger.info('Medical record auto-created from queue discharge', { queueId, animalId: qe.animal_id });
         } catch (err: any) {
           logger.warn('Failed to auto-create medical record on queue discharge', { queueId, error: err.message });
@@ -318,9 +366,9 @@ class StaffWorkflowService {
             await database.query(`
               INSERT INTO workflow_cases (id, queue_entry_id, hospital_id, animal_id, owner_id,
                 assigned_vet_id, priority, chief_complaint, current_stage, status)
-              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'examination', 'active')
+              VALUES ($1, $2, $3, $4, $5, COALESCE((SELECT id FROM users WHERE id = $6::uuid AND role = 'veterinarian'), (SELECT id FROM users WHERE id = $9::uuid AND role = 'veterinarian')), $7, $8, 'examination', 'active')
             `, [caseId, queueId, qe.hospital_id, qe.animal_id || null, qe.owner_id || null,
-                userId, qe.priority || 'normal', qe.reason || null]);
+                userId, qe.priority || 'normal', qe.reason || null, qe.assigned_vet_id || null]);
             await database.query(`
               INSERT INTO workflow_transitions (id, case_id, from_stage, to_stage, transitioned_by, notes)
               VALUES ($1, $2, 'triage', 'examination', $3, 'Auto-created from queue entry')
@@ -366,7 +414,7 @@ class StaffWorkflowService {
     assignedStaffId?: string; priority?: string; chiefComplaint?: string;
     createdBy: string;
   }) {
-    const subject = await assertHospitalSubject(data.hospitalId, { animalId: data.animalId, ownerId: data.ownerId, bookingId: data.bookingId, queueEntryId: data.queueEntryId });
+    const subject = await assertHospitalSubject(data.hospitalId, { animalId: data.animalId, ownerId: data.ownerId, bookingId: data.bookingId, queueEntryId: data.queueEntryId, newVisit: true });
     data = { ...data, ownerId: subject.ownerId || undefined };
     const id = uuidv4();
     const result = await database.query(`
@@ -455,10 +503,10 @@ class StaffWorkflowService {
         ].filter(Boolean).join('\n');
         await database.query(`
           INSERT INTO medical_records (id, user_id, animal_id, veterinarian_id, record_type, title, content, created_at)
-          VALUES ($1, $2, $3, $4, 'follow_up', $5, $6, NOW())
-        `, [uuidv4(), c.owner_id || userId, c.animal_id, c.assigned_vet_id || userId,
+          VALUES ($1, $2, $3, COALESCE((SELECT id FROM users WHERE id = $4::uuid AND role = 'veterinarian'), (SELECT id FROM users WHERE id = $7::uuid AND role = 'veterinarian')), 'follow_up', $5, $6, NOW())
+        `, [uuidv4(), c.owner_id || userId, c.animal_id, c.assigned_vet_id || null,
             `Workflow Discharge: ${c.chief_complaint || 'Clinical case'}`,
-            contentParts || 'Clinical workflow discharge']);
+            contentParts || 'Clinical workflow discharge', userId || null]);
         logger.info('Medical record auto-created from workflow discharge', { caseId, animalId: c.animal_id });
       } catch (err: any) {
         logger.warn('Failed to auto-create medical record on discharge', { caseId, error: err.message });
@@ -571,7 +619,7 @@ class StaffWorkflowService {
     if (!data.reason?.trim()) {
       throw new CodedError(400, 'HOSP_REFERRAL_REASON', 'Write the reason for the referral so the other doctor knows why.');
     }
-    await assertHospitalSubject(data.hospitalId, { animalId: data.animalId, caseId: data.caseId });
+    await assertHospitalSubject(data.hospitalId, { animalId: data.animalId, caseId: data.caseId, newVisit: true });
     const vetCheck = await database.query(
       `SELECT id FROM users WHERE id = $1 AND role = 'veterinarian' AND is_active = true`,
       [data.toVetId]
@@ -640,7 +688,7 @@ class StaffWorkflowService {
     careInstructions?: string; medications?: unknown[]; specialNeeds?: string;
     estimatedDischarge?: string; dailyRate?: number;
   }) {
-    const subject = await assertHospitalSubject(data.hospitalId, { animalId: data.animalId, ownerId: data.ownerId, caseId: data.caseId });
+    const subject = await assertHospitalSubject(data.hospitalId, { animalId: data.animalId, ownerId: data.ownerId, caseId: data.caseId, newVisit: true });
     data = { ...data, ownerId: subject.ownerId || data.ownerId };
     // Prevent duplicate active admission for same animal at same hospital
     const existing = await database.query(
@@ -674,7 +722,8 @@ class StaffWorkflowService {
     let sql = `
       SELECT ip.*,
         a.name AS animal_name, a.species AS animal_species, a.breed AS animal_breed, a.weight AS animal_weight,
-        u_owner.first_name AS owner_first_name, u_owner.last_name AS owner_last_name, u_owner.phone AS owner_phone,
+        u_owner.first_name AS owner_first_name, u_owner.last_name AS owner_last_name,
+        CASE WHEN ${visibleUserSql('u_owner')} THEN u_owner.phone END AS owner_phone, NOT ${visibleUserSql('u_owner')} AS owner_account_closed,
         u_vet.first_name AS admitted_by_first, u_vet.last_name AS admitted_by_last,
         e.name AS enterprise_name, e.id AS enterprise_id,
         e.name AS "enterpriseName", ag.name AS "groupName"
@@ -722,10 +771,10 @@ class StaffWorkflowService {
         ].filter(Boolean).join('\n');
         await database.query(`
           INSERT INTO medical_records (id, user_id, animal_id, veterinarian_id, record_type, title, content, created_at)
-          VALUES ($1, $2, $3, $4, 'other', $5, $6, NOW())
-        `, [uuidv4(), admission.owner_id || userId, admission.animal_id, userId || admission.admitted_by,
+          VALUES ($1, $2, $3, COALESCE((SELECT id FROM users WHERE id = $4::uuid AND role = 'veterinarian'), (SELECT id FROM users WHERE id = $7::uuid AND role = 'veterinarian')), 'other', $5, $6, NOW())
+        `, [uuidv4(), admission.owner_id || userId, admission.animal_id, userId || null,
             `Inpatient Discharge: ${admission.admission_type?.replace(/_/g, ' ') || 'Admission'}`,
-            contentParts || 'Inpatient discharge record']);
+            contentParts || 'Inpatient discharge record', admission.admitted_by || null]);
         logger.info('Medical record auto-created from inpatient discharge', { admissionId, animalId: admission.animal_id });
       } catch (err: any) {
         logger.warn('Failed to auto-create medical record on inpatient discharge', { admissionId, error: err.message });

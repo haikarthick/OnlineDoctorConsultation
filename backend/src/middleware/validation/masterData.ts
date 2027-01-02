@@ -23,10 +23,13 @@ const speciesFarmFields = {
   litterExpected: Joi.boolean().optional(),
   gestationDays: Joi.number().integer().min(1).max(1000).allow(null, '').optional(),
   incubationDays: Joi.number().integer().min(1).max(1000).allow(null, '').optional(),
+  pregnancyCheckDays: Joi.number().integer().min(0).max(200).allow(null, '').optional(),
+  dryOffDays: Joi.number().integer().min(0).max(120).allow(null, '').optional(),
   birthEventTerm: Joi.string().valid('birth', 'calving', 'kidding', 'lambing', 'farrowing', 'foaling', 'hatching', 'spawning').optional(),
   scientificName: Joi.string().max(150).allow('', null).optional(),
   waterType: Joi.string().valid('fresh', 'brackish', 'marine').allow('', null).optional(),
   waterQualityRanges: Joi.object().unknown(true).allow(null).optional(),
+  isFoodProducing: Joi.boolean().optional(),
 };
 export const createMasterSpeciesSchema = Joi.object({
   code: Joi.string().min(1).max(50).required(),
@@ -43,6 +46,8 @@ export const createMasterSpeciesSchema = Joi.object({
   sortOrder: Joi.number().integer().optional(),
   isMarketplaceEligible: Joi.boolean().optional(),
   ...speciesFarmFields,
+  // No default: the admin must say whether this animal is used for food, so withdrawal warnings are never silently off.
+  isFoodProducing: Joi.boolean().required().messages({ 'any.required': 'Choose whether this animal is used for food.' }),
 });
 export const updateMasterSpeciesSchema = Joi.object({
   label: Joi.string().min(1).max(100).optional(),
@@ -173,5 +178,40 @@ export const createMasterDistrictSchema = Joi.object({
 });
 export const updateMasterPlaceSchema = Joi.object({
   name: Joi.string().trim().min(1).max(150).optional(),
+  // Stored-feed mould caution: the state's damp months (any of 1-12; empty = none), migration 154.
+  dampMonths: Joi.array().items(Joi.number().integer().min(1).max(12)).unique().max(12).optional(),
   ...localeLabelFields,
 }).min(1);
+
+const medicineRule = {
+  otherNames: Joi.array().items(Joi.string().trim().min(2).max(120)).max(30).default([]),
+  appliesTo: Joi.string().valid('all', 'food').required(),
+  basis: Joi.string().trim().max(500).allow('', null),
+};
+export const createMedicineRuleSchema = Joi.object({ name: Joi.string().trim().min(2).max(120).required(), ...medicineRule });
+export const updateMedicineRuleSchema = Joi.object({ ...medicineRule, isActive: Joi.boolean().required() });
+const antimicrobial = { otherNames: medicineRule.otherNames, drugClass: Joi.string().trim().min(2).max(80).required(), highestPriority: Joi.boolean().required() };
+export const createAntimicrobialSchema = Joi.object({ name: Joi.string().trim().min(2).max(120).required(), ...antimicrobial });
+export const updateAntimicrobialSchema = Joi.object({ ...antimicrobial, isActive: Joi.boolean().required() });
+const reportableDisease = { otherNames: medicineRule.otherNames, spreadsToPeople: Joi.boolean().required() };
+export const createReportableDiseaseSchema = Joi.object({ name: Joi.string().trim().min(2).max(120).required(), ...reportableDisease });
+export const updateReportableDiseaseSchema = Joi.object({ ...reportableDisease, isActive: Joi.boolean().required() });
+
+// Admin > Master Data > Protected wildlife (migration 171, WildlifeAdminService)
+export const wildlifeNoteSchema = Joi.object({
+  locale: Joi.string().valid('en', 'hi', 'kn', 'ml', 'ta', 'te').required(),
+  title: Joi.string().trim().max(120).allow('', null),
+  body: Joi.string().trim().max(1000).allow('', null),
+});
+export const wildlifeOtherNameSchema = Joi.object({
+  name: Joi.string().trim().min(2).max(80).required(),
+  reason: Joi.string().trim().max(300).allow('', null),
+  active: Joi.boolean().required(),
+});
+export const wildlifeHoldSchema = Joi.object({
+  kind: Joi.string().valid('species', 'breed').required(),
+  id: Joi.string().uuid().required(),
+  // the law that protects it; empty lifts the protection, which then needs a note saying why
+  reason: Joi.string().trim().min(10).max(300).allow('', null),
+  note: Joi.when('reason', { is: Joi.string().min(1), then: Joi.string().trim().max(500).allow('', null), otherwise: Joi.string().trim().min(10).max(500).required() }),
+});

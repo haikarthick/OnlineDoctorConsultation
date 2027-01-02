@@ -2,7 +2,7 @@ import { Router, Request, Response, NextFunction } from 'express';
 import { authMiddleware, roleMiddleware, validateBody } from '../middleware/auth';
 import {
   nutritionFactsSchema, nutritionMeasurementSchema, nutritionPlanSchema, nutritionPlanReviewSchema, nutritionPlanDeclineSchema, nutritionPhotoBcsSchema, nutritionFeedDraftSchema,
-  nutritionFeedingSchema, nutritionFoodSchema, nutritionFlagStatusSchema, nutritionSpeciesModelSchema,
+  nutritionFeedingSchema, nutritionFoodSchema, nutritionFlagStatusSchema, nutritionSpeciesModelSchema, nutritionBreedMilkLimitSchema,
   nutritionEnergyFactorSchema, nutritionAdminFoodSchema, nutritionUnsafeFoodSchema, nutritionRequirementSetSchema,
   nutritionRationSchema, nutritionCurveSchema, nutritionPrescribeSchema, nutritionExplainSchema, nutritionRecallSchema,
 } from '../middleware/validation';
@@ -20,6 +20,8 @@ import PhotoBcsService from '../services/nutrition/PhotoBcsService';
 import FarmComparisonService from '../services/nutrition/FarmComparisonService';
 import NutritionAdminService from '../services/nutrition/NutritionAdminService';
 import RecallService from '../services/nutrition/RecallService';
+import { CodedError } from '../utils/errors';
+import { sendCaughtError } from '../utils/errorHandler';
 
 // ═══════════════════════════════════════════════════════════════════
 // Animal nutrition (docs/NUTRITION_PLAN.md, migration 056).
@@ -40,7 +42,7 @@ const adminOnly = roleMiddleware(['admin']);
 
 async function nutritionEnabled(_req: Request, res: Response, next: NextFunction): Promise<void> {
   try { if (await isNutritionEnabled()) return next(); } catch { /* fall through to 404 */ }
-  res.status(404).json({ success: false, message: 'Not found' });
+  sendCaughtError(res, new CodedError(404, 'GEN_FEATURE_OFF', 'This part of waytovet is switched off right now. Everything else still works; try again later.'));
 }
 
 // The client asks this first so it can hide every nutrition entry point while the module is dark.
@@ -208,6 +210,19 @@ router.get('/nutrition/admin/species', ...admin, asyncHandler(async (_req: Reque
 router.put('/nutrition/admin/species/:code', ...admin, validateBody(nutritionSpeciesModelSchema), asyncHandler(async (req: Request, res: Response) => {
   if (req.body.nutritionModel) await NutritionAdminService.setSpeciesModel(req.params.code, req.body.nutritionModel);
   if (req.body.methaneClass !== undefined) await NutritionAdminService.setSpeciesMethaneClass(req.params.code, req.body.methaneClass);
+  if (req.body.milkSccLimitK !== undefined || req.body.milkFprLimit !== undefined || req.body.milkBulkSccLimitK !== undefined) {
+    await NutritionAdminService.setSpeciesMilkLimits(req.params.code, { milkSccLimitK: req.body.milkSccLimitK, milkFprLimit: req.body.milkFprLimit, milkBulkSccLimitK: req.body.milkBulkSccLimitK });
+  }
+  res.json({ success: true });
+}));
+
+// NUT-253: per-breed fat-to-protein limit (zebu milk is richer than a Holstein's); null = the species' limit applies.
+router.get('/nutrition/admin/species/:code/breeds', ...admin, asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: { items: await NutritionAdminService.listBreedMilkLimits(req.params.code) } });
+}));
+
+router.put('/nutrition/admin/breeds/:id', ...admin, validateBody(nutritionBreedMilkLimitSchema), asyncHandler(async (req: Request, res: Response) => {
+  await NutritionAdminService.setBreedMilkLimit(req.params.id, req.body.milkFprLimit ?? null);
   res.json({ success: true });
 }));
 

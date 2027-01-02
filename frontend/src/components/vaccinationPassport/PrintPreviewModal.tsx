@@ -24,14 +24,16 @@ export function PrintPreviewModal({ printHtml, onClose, t }: PrintPreviewModalPr
             >
               🖨️ {t('vaccinationPassport.printSavePdf')}
             </button>
-            <button className="module-btn small" onClick={onClose}>✕</button>
+            <button className="module-btn small" onClick={onClose} aria-label={t('common.close')}>✕</button>
           </div>
         </div>
         <iframe
           id="vp-print-iframe"
           className="vp-print-iframe"
           srcDoc={printHtml}
-          title="Vaccination Passport"
+          // no scripts in the printed page; same origin only so the Print button can reach it
+          sandbox="allow-same-origin allow-modals"
+          title={t('vaccinationPassport.ui.title')}
         />
       </div>
     </div>

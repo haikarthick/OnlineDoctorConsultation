@@ -1,4 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
+import DeskFamilyNumbersSheet from '../components/familyNumbers/DeskFamilyNumbersSheet'
+import WorkingPracticePicker from '../components/practice/WorkingPracticePicker'
 import { useTranslation } from 'react-i18next'
 import { useSettings } from '../context/SettingsContext'
 import { vetHospitalApi } from '../services/api/vetHospitalApi'
@@ -9,6 +11,12 @@ import { useSpeciesCategories } from '../hooks/useFarmProfile'
 import { TRIAGE_LEVELS } from '../components/hospitalWorkflow/hospitalWorkflowShared'
 import type { WalkInForm } from '../components/hospitalWorkflow/WalkInRegisterForm'
 import QueueStatsTiles from '../components/hospitalWorkflow/QueueStatsTiles'
+import DrugRegisterTab from '../components/clinicPapers/DrugRegisterTab'
+import StockTab from '../components/clinicStock/StockTab'
+import ConsentSheet from '../components/clinicPapers/ConsentSheet'
+import ClinicMoneyTab from '../components/clinicVisits/ClinicMoneyTab'
+import type { ReceiptFor } from '../components/clinicVisits/ReceiptForm'
+import DeskAppointments from '../components/clinicDesk/DeskAppointments'
 import QueueList from '../components/hospitalWorkflow/QueueList'
 import CheckInModal from '../components/hospitalWorkflow/CheckInModal'
 import TriageModal from '../components/hospitalWorkflow/TriageModal'
@@ -22,6 +30,9 @@ import ReferralsList from '../components/hospitalWorkflow/ReferralsList'
 import NewReferralModal from '../components/hospitalWorkflow/NewReferralModal'
 
 import { userMessage } from '../utils/userMessage'
+import { useFarmOutbox } from '../hooks/useFarmOutbox'
+import { FarmOutboxBanner } from '../components/farmRecords/FarmOutboxBanner'
+import { businessToday } from '../utils/businessDate'
 import { EditFieldsSheet, textOrEmpty, type SheetField } from '../components/mobile/RowActions'
 import { PRIORITIES } from '../components/hospitalWorkflow/hospitalWorkflowShared'
 import { fieldText } from '../utils/recordForm'
@@ -31,7 +42,9 @@ export default function HospitalWorkflow() {
   const { breedsForSpecies, breedLabel, classTermsForSpecies, findClassTerm, earTagSpecies, speciesLabel, resolveLabel } = useMasterData()
   const speciesCategories = useSpeciesCategories()
 
-  const [tab, setTab] = useState<'queue' | 'workflow' | 'referrals'>('queue')
+  const [tab, setTab] = useState<'queue' | 'money' | 'stock' | 'register' | 'workflow' | 'referrals'>(() => (new URLSearchParams(window.location.search).get('tab') === 'stock' ? 'stock' : 'queue'))
+  const [consentFor, setConsentFor] = useState<{ id: string; name: string; ownerName?: string } | null>(null)
+  const [receiptFor, setReceiptFor] = useState<ReceiptFor | null>(null)
   const [hospitalId, setHospitalId] = useState('')
   const [hospitals, setHospitals] = useState<any[]>([])
 
@@ -79,6 +92,8 @@ export default function HospitalWorkflow() {
 
   // Walk-in patient registration (within check-in modal)
   const [checkInMode, setCheckInMode] = useState<'search' | 'register'>('search')
+  const [ownerFor, setOwnerFor] = useState<any | null>(null) // an emergency animal whose owner the desk is naming (VPR-055)
+  const [numbersFor, setNumbersFor] = useState<any | null>(null) // a family this desk registered: its numbers (VPR-045, 047)
   const [walkInForm, setWalkInForm] = useState<WalkInForm>({
     ownerName: '', ownerPhone: '', ownerEmail: '', ownerAddress: '',
     animalName: '', animalSpecies: '', animalBreed: '',
@@ -95,10 +110,20 @@ export default function HospitalWorkflow() {
 
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
+  const [queueNote, setQueueNote] = useState('')
 
   // Derived: current hospital's network ID (for walk-in registration)
   const currentHospital = hospitals.find(h => h.id === hospitalId)
   const networkId: string | null = currentHospital?.branchNetworkId || null
+  // A receptionist or other non-vet runs the desk: cases and referrals are the vets' (the server refuses them too).
+  // Receipts belong to a clinic outside a network; hospitals in a network keep their own billing.
+  const standalone = !!currentHospital && !networkId && !currentHospital.isNetworkBranch
+  // A clinic that has since joined a network keeps its own receipts, papers and stock to read (VPR-115); new work is the network desk's.
+  const history = !standalone && !!currentHospital?.clinicHistory
+  const clinicTabs = standalone || history
+  const mayOpen = (x: string) => (x === 'queue' ? true : x === 'money' || x === 'stock' ? clinicTabs : x === 'register' ? clinicTabs && currentHospital?.clinical !== false : currentHospital?.clinical !== false)
+  const tabs = (['queue', 'money', 'stock', 'register', 'workflow', 'referrals'] as const).filter(mayOpen)
+  useEffect(() => { setTab(cur => (mayOpen(cur) ? cur : 'queue')) }, [currentHospital?.clinical, standalone, history]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Load hospitals
   useEffect(() => {
@@ -131,6 +156,9 @@ export default function HospitalWorkflow() {
       setLoadError(userMessage(err))
     }
   }, [hospitalId])
+  // Queue steps tapped without signal wait here and go when it returns (VPR-106); only this clinic's are shown.
+  const queueOutbox = useFarmOutbox(() => { setQueueNote(t('farmRecords.outbox.sent')); void loadQueue() })
+  const queueWaiting = queueOutbox.items.filter(i => i.kind === 'queueStatus' && (i.payload as { hospitalId?: string }).hospitalId === hospitalId)
 
   const loadWorkflow = useCallback(async () => {
     if (!hospitalId) return
@@ -142,7 +170,7 @@ export default function HospitalWorkflow() {
       setCases(c.data || [])
       setDashboard(d.data || null)
     } catch (err: any) {
-      console.error('Failed to load workflow:', err)
+      setLoadError(userMessage(err, 'common.failedToLoad'))
     }
   }, [hospitalId, stageFilter])
 
@@ -152,7 +180,7 @@ export default function HospitalWorkflow() {
       const r = await apiService.listReferrals(hospitalId)
       setReferrals(r.data || [])
     } catch (err: any) {
-      console.error('Failed to load referrals:', err)
+      setLoadError(userMessage(err, 'common.failedToLoad'))
     }
   }, [hospitalId])
 
@@ -199,8 +227,13 @@ export default function HospitalWorkflow() {
   async function handleWalkInRegister() {
     if (!hospitalId) return
     const { ownerName, animalName, animalSpecies } = walkInForm
-    if (!ownerName.trim() || !animalName.trim() || !animalSpecies.trim()) {
-      setWalkInError(t('hospitalWorkflow.walkIn.requiredFields'))
+    const emergency = !networkId && !!walkInForm.emergency
+    if ((!emergency && !ownerName.trim()) || !animalName.trim() || !animalSpecies.trim()) {
+      setWalkInError(t(emergency ? 'hospitalWorkflow.walkIn.emergencyRequired' : 'hospitalWorkflow.walkIn.requiredFields'))
+      return
+    }
+    if (!emergency && !walkInForm.noEmail && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(walkInForm.ownerEmail.trim())) {
+      setWalkInError(t('hospitalWorkflow.walkIn.emailNeeded'))
       return
     }
     setWalkInError('')
@@ -251,6 +284,7 @@ export default function HospitalWorkflow() {
         registered = res.data
       } else {
         const res = await apiService.registerWalkInStandalone(hospitalId, {
+          emergency: emergency || undefined,
           patientName: walkInForm.ownerName.trim(),
           patientPhone: walkInForm.ownerPhone.trim() || undefined,
           patientEmail: walkInForm.ownerEmail.trim() || undefined,
@@ -291,14 +325,23 @@ export default function HospitalWorkflow() {
       setTriageTarget(null)
       setTriageForm({ triageLevel: 3, triageNotes: '' })
       loadQueue()
-    } catch { /* empty */ }
+    } catch (err) { setLoadError(userMessage(err)) }
   }
 
   async function handleQueueStatus(id: string, status: string) {
+    setQueueNote('')
     try {
       await apiService.updateQueueStatus(id, status)
       loadQueue()
-    } catch { /* empty */ }
+    } catch (err) {
+      // No answer at all (no signal): the step waits on this phone and the card moves on now (VPR-106).
+      if (!(err as { response?: unknown })?.response) {
+        const q = queue.find(x => x.id === id)
+        queueOutbox.add({ kind: 'queueStatus', payload: { hospitalId, queueId: id, status, day: businessToday() }, label: `${q?.animal_name || q?.owner_name || ''} - ${status.replace(/_/g, ' ')}` })
+        setQueue(prev => prev.map(x => (x.id === id ? { ...x, status } : x)))
+        setQueueNote(t('clinicDesk.queueSaved'))
+      } else setLoadError(userMessage(err))
+    }
   }
 
   async function handleCreateCase() {
@@ -313,7 +356,7 @@ export default function HospitalWorkflow() {
       setCaseForm({ chiefComplaint: '', priority: 'normal', animalId: '', ownerId: '' })
       setCaseAnimal(null)
       loadWorkflow()
-    } catch { /* empty */ }
+    } catch (err) { setLoadError(userMessage(err)) }
   }
 
   async function handleTransition() {
@@ -324,7 +367,7 @@ export default function HospitalWorkflow() {
       setTransNotes('')
       setSelectedCase(null)
       loadWorkflow()
-    } catch { /* empty */ }
+    } catch (err) { setLoadError(userMessage(err)) }
   }
 
   async function handleCreateReferral() {
@@ -352,7 +395,7 @@ export default function HospitalWorkflow() {
     try {
       await apiService.updateReferralStatus(id, status)
       loadReferrals()
-    } catch { /* empty */ }
+    } catch (err) { setLoadError(userMessage(err)) }
   }
 
   async function loadCaseDetail(id: string) {
@@ -369,7 +412,7 @@ export default function HospitalWorkflow() {
       } else {
         setCaseMedicalSummary(null)
       }
-    } catch { /* empty */ }
+    } catch (err) { setLoadError(userMessage(err)) }
   }
 
   if (loading && !hospitalId) {
@@ -377,7 +420,7 @@ export default function HospitalWorkflow() {
   }
 
   // Derived helpers for walk-in form (extracted to avoid duplication)
-  const walkInFormValid = walkInForm.ownerName.trim() !== '' && walkInForm.animalName.trim() !== '' && walkInForm.animalSpecies.trim() !== ''
+  const walkInFormValid = (walkInForm.ownerName.trim() !== '' || (!networkId && !!walkInForm.emergency)) && walkInForm.animalName.trim() !== '' && walkInForm.animalSpecies.trim() !== ''
   function openRegisterMode() { setCheckInMode('register'); setWalkInError('') }
 
   if (!loading && hospitals.length === 0) {
@@ -422,13 +465,15 @@ export default function HospitalWorkflow() {
           </select>
         )}
       </div>
+      {standalone && <WorkingPracticePicker />}
+      {(currentHospital as any)?.closedAt && <div className="module-alert" role="status">{t('clinicDesk.close.closedBanner')}</div>}
 
       {/* Tab Navigation */}
       <div className="si-7b57eef9">
-        {(['queue', 'workflow', 'referrals'] as const).map(tb => (
+        {tabs.map(tb => (
           <button key={tb} onClick={() => setTab(tb)}
             className={`hw-tab-btn ${tab === tb ? 'is-active' : ''}`}>
-            {tb === 'queue' ? `📋 ${t('hospitalWorkflow.queueAndTriage')}` : tb === 'workflow' ? `🔄 ${t('hospitalWorkflow.clinicalWorkflow')}` : `🔀 ${t('hospitalWorkflow.referrals')}`}
+            {tb === 'queue' ? `📋 ${t('hospitalWorkflow.queueAndTriage')}` : tb === 'money' ? `🧾 ${t('clinicVisits.tab')}` : tb === 'stock' ? `💊 ${t('clinicStock.tab')}` : tb === 'register' ? `🔐 ${t('clinicPapers.registerTab')}` : tb === 'workflow' ? `🔄 ${t('hospitalWorkflow.clinicalWorkflow')}` : `🔀 ${t('hospitalWorkflow.referrals')}`}
           </button>
         ))}
       </div>
@@ -436,6 +481,7 @@ export default function HospitalWorkflow() {
       {/* ═══ QUEUE TAB ═══ */}
       {tab === 'queue' && (
         <div>
+          {standalone && <DeskAppointments key={hospitalId} hospitalId={hospitalId} onCheckedIn={loadQueue} />}
           <QueueStatsTiles queueStats={queueStats} queueStatusFilter={queueStatusFilter} setQueueStatusFilter={setQueueStatusFilter} t={t} />
 
           <div className="si-101fd1d0">
@@ -443,7 +489,7 @@ export default function HospitalWorkflow() {
               <h2 className="si-670df8d2">{t('hospitalWorkflow.patientQueue')}</h2>
               {queueStatusFilter && (
                 <span className="si-9d452bc4">
-                  Filtered: <strong>{queueStatusFilter.replace(/_/g, ' ')}</strong>
+                  {t('hospitalWorkflow.ui.filtered')} <strong>{queueStatusFilter.replace(/_/g, ' ')}</strong>
                   <button onClick={() => setQueueStatusFilter('')} className="si-dff28099">✕</button>
                 </span>
               )}
@@ -453,7 +499,10 @@ export default function HospitalWorkflow() {
             </button>
           </div>
 
+          {queueNote && <div className="module-alert success" role="status">{queueNote}</div>}
+          <FarmOutboxBanner items={queueWaiting} waiting={queueWaiting.filter(i => !i.error).length} onSendNow={() => { void queueOutbox.flush() }} onDiscard={queueOutbox.discard} onRetry={queueOutbox.retry} />
           <QueueList
+            waitingIds={new Set(queueWaiting.filter(i => !i.error).map(i => String((i.payload as { queueId?: string }).queueId)))}
             queue={queue}
             queueStatusFilter={queueStatusFilter}
             t={t}
@@ -461,10 +510,20 @@ export default function HospitalWorkflow() {
             formatDateTime={formatDateTime}
             onTriage={q => { setTriageTarget(q); setTriageForm({ triageLevel: 3, triageNotes: '' }) }}
             onStatusChange={handleQueueStatus}
+            clinical={currentHospital?.clinical !== false}
+            canTriage={currentHospital?.clinical !== false || !!currentHospital?.nurse}
+            onReceipt={standalone ? q => {
+              setReceiptFor({ id: q.animal_id, name: q.animal_name, species: q.animal_species, breed: q.animal_breed, owner_first_name: q.owner_first_name, owner_last_name: q.owner_last_name, queueEntryId: q.id, bookingId: q.booking_id || undefined })
+              setTab('money')
+            } : undefined}
+            onOwnerDetails={standalone ? q => setOwnerFor(q) : undefined}
+            onFamilyNumbers={standalone ? q => setNumbersFor(q) : undefined}
+            onConsent={standalone ? q => setConsentFor({ id: q.animal_id, name: q.animal_name, ownerName: [q.owner_first_name, q.owner_last_name].filter(Boolean).join(' ') }) : undefined}
           />
 
           {showCheckIn && (
             <CheckInModal
+              isNetwork={!!networkId}
               checkInMode={checkInMode}
               setCheckInMode={setCheckInMode}
               checkInAnimal={checkInAnimal}
@@ -511,6 +570,21 @@ export default function HospitalWorkflow() {
         </div>
       )}
 
+      {tab === 'money' && clinicTabs && (
+        <ClinicMoneyTab key={hospitalId} hospitalId={hospitalId} registered={!!currentHospital?.gstRegistered} clinical={currentHospital?.clinical !== false} historyOnly={history}
+          subject={receiptFor} onSubjectDone={() => setReceiptFor(null)} />
+      )}
+
+      {tab === 'stock' && mayOpen('stock') && <StockTab key={hospitalId} hospitalId={hospitalId} historyOnly={history} onOpenPlan={() => { window.location.href = '/vet-hospitals/manage?tab=plan' }} />}
+      {tab === 'register' && mayOpen('register') && <DrugRegisterTab key={hospitalId} hospitalId={hospitalId} historyOnly={history} />}
+      <EditFieldsSheet open={!!ownerFor} title={t('hospitalWorkflow.addOwner')} onClose={() => setOwnerFor(null)} onDone={() => { setOwnerFor(null); loadQueue() }}
+        onSave={async v => { await apiService.nameEmergencyOwner(hospitalId, ownerFor.owner_id, { name: v.name, phone: v.phone || undefined, email: v.email || undefined }) }}
+        fields={[{ key: 'name', label: t('hospitalWorkflow.walkIn.ownerName'), type: 'text', required: true },
+          { key: 'phone', label: t('hospitalWorkflow.walkIn.ownerPhone'), type: 'text' }, { key: 'email', label: t('hospitalWorkflow.walkIn.ownerEmail'), type: 'text' }]}
+        initial={{ name: '', phone: '', email: '' }} />
+      {numbersFor && <DeskFamilyNumbersSheet hospitalId={hospitalId} ownerId={numbersFor.owner_id} ownerName={`${numbersFor.owner_first_name || ''} ${numbersFor.owner_last_name || ''}`.trim()} onClose={() => setNumbersFor(null)} />}
+      {consentFor && <ConsentSheet hospitalId={hospitalId} clinicName={currentHospital?.name || ''} animal={consentFor} onClose={() => setConsentFor(null)} />}
+
       {/* ═══ WORKFLOW TAB ═══ */}
       {tab === 'workflow' && (
         <div>
@@ -522,8 +596,8 @@ export default function HospitalWorkflow() {
             <div>
               <h2 className="si-670df8d2">{t('hospitalWorkflow.clinicalCases')}</h2>
               <p className="si-f03d86de">
-                📋 Tracks detailed clinical journey for each patient (triage → examination → treatment → observation → discharge).
-                Cases are <strong>auto-created</strong> when you click <em>Start Exam</em> in Queue &amp; Triage.
+                {t('hospitalWorkflow.ui.caseNote')}
+                
               </p>
             </div>
             <button onClick={() => setShowNewCase(true)} className="si-41d90713">+ {t('hospitalWorkflow.newCase')}</button>

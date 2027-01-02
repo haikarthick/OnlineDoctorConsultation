@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { useFormErrors, FormField, required, ticked, type FormSchema } from '../../forms'
@@ -232,7 +233,7 @@ const BookGrooming: React.FC<Props> = ({ onNavigate }) => {
         <div>
           <strong>{t('groomingBook.total')}: {formatCurrency(grand)}</strong>
         </div>
-        <button className="module-btn primary" disabled={submitting} onClick={submit}>
+        <button className="module-btn primary" disabled={submitting} onClick={submit} {...viewOnlyLock()}>
           {submitting ? t('groomingBook.booking') : t('groomingBook.confirmPay')}
         </button>
       </div>

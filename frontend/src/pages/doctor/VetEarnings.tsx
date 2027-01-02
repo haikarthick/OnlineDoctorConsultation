@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { useSettings } from '../../context/SettingsContext'
@@ -57,6 +58,9 @@ const VetEarnings: React.FC = () => {
   const [showPayoutForm, setShowPayoutForm] = useState(false)
   const [actionMsg, setActionMsg] = useState('')
   const [actionBusy, setActionBusy] = useState(false)
+  // E8/E9: a load that failed says so, instead of looking like 'no payout details' or 'payments are off'
+  const [payoutLoadError, setPayoutLoadError] = useState('')
+  const [ledgerError, setLedgerError] = useState('')
 
   const loadWithdrawals = async () => {
     try {
@@ -76,7 +80,12 @@ const VetEarnings: React.FC = () => {
         upi: p?.payoutUpi || '',
       })
       setPayoutSaved(!!((p?.payoutAccountNumber && p?.payoutIfsc) || p?.payoutUpi))
-    } catch { /* form stays blank */ }
+      setPayoutLoadError('')
+    } catch (err) {
+      // never offer the blank form for saving: it would replace the real details with nothing
+      setPayoutLoadError(userMessage(err, 'withdrawals.payoutLoadFailed'))
+      setShowPayoutForm(false)
+    }
   }
 
   const savePayoutDetails = async () => {
@@ -99,6 +108,7 @@ const VetEarnings: React.FC = () => {
 
   const requestWithdrawal = async () => {
     // Say which condition is not met, in the card where the person is looking, instead of leaving the button dead.
+    if (payoutLoadError) { setActionMsg(payoutLoadError); return }
     if (!payoutSaved) { setActionMsg(t('withdrawals.payoutMissing')); return }
     if (!ledger || ledger.available <= 0 || ledger.available < ledger.minWithdrawalAmount) { setActionMsg(t('earningsLedger.thresholdHint')); return }
     if (withdrawals.some(w => ['requested', 'approved'].includes(w.status))) { setActionMsg(t('withdrawals.alreadyPending')); return }
@@ -116,9 +126,12 @@ const VetEarnings: React.FC = () => {
   const cancelWithdrawal = async (id: string) => {
     try {
       setActionBusy(true)
+      setActionMsg('')
       await apiService.cancelWithdrawal(id)
       await Promise.all([loadWithdrawals(), loadLedger()])
-    } catch { /* stays */ } finally { setActionBusy(false) }
+    } catch (err) {
+      setActionMsg(userMessage(err, 'withdrawals.cancelFailed'))
+    } finally { setActionBusy(false) }
   }
 
   const loadLedger = async () => {
@@ -135,7 +148,11 @@ const VetEarnings: React.FC = () => {
       } else {
         setLedger(null)
       }
-    } catch { setLedger(null) }
+      setLedgerError('')
+    } catch (err) {
+      setLedger(null)
+      setLedgerError(userMessage(err, 'earningsLedger.loadFailed'))
+    }
   }
 
   const loadEarnings = async () => {
@@ -181,6 +198,12 @@ const VetEarnings: React.FC = () => {
       </div>
 
       {error && <div className="module-alert error">{error}</div>}
+      {ledgerError && (
+        <div className="module-alert error" role="alert">
+          {ledgerError}{' '}
+          <button type="button" className="module-btn small" onClick={() => { void loadLedger(); void loadWithdrawals(); void loadPayoutDetails() }}>{t('common.retry')}</button>
+        </div>
+      )}
 
       {/* ── Earnings ledger (payment module §6) ── */}
       {ledger && (
@@ -228,11 +251,11 @@ const VetEarnings: React.FC = () => {
               <div>
                 <div className="si-f3347717">{t('withdrawals.title')}</div>
                 <div className="si-c3b93ebb">
-                  {payoutSaved ? t('withdrawals.payoutOnFile') : t('withdrawals.payoutMissing')}
+                  {payoutLoadError || (payoutSaved ? t('withdrawals.payoutOnFile') : t('withdrawals.payoutMissing'))}
                 </div>
               </div>
               <div className="si-d223efb3">
-                <button className="module-btn" onClick={() => setShowPayoutForm(v => !v)}>
+                <button className="module-btn" onClick={() => { if (payoutLoadError) { void loadPayoutDetails(); return } setShowPayoutForm(v => !v) }}>
                   {t('withdrawals.payoutDetails')}
                 </button>
                 <button
@@ -265,7 +288,7 @@ const VetEarnings: React.FC = () => {
                 <input placeholder={t('withdrawals.upi')} value={payout.upi}
                   onChange={e => setPayout(p => ({ ...p, upi: e.target.value }))}
                   className="si-9c357596" />
-                <button className="module-btn primary" disabled={actionBusy} onClick={savePayoutDetails}>
+                <button className="module-btn primary" disabled={actionBusy} onClick={savePayoutDetails} {...viewOnlyLock()}>
                   {actionBusy ? t('common.loading') : t('common.save')}
                 </button>
               </div>
@@ -285,7 +308,7 @@ const VetEarnings: React.FC = () => {
                     <span className="si-bab2d193">
                       <span className="si-b2cfcbec">{String(t(`withdrawals.statuses.${w.status}`, w.status))}</span>
                       {w.status === 'requested' && (
-                        <button className="module-btn si-0bf6d12d" disabled={actionBusy} onClick={() => cancelWithdrawal(w.id)}>
+                        <button className="module-btn si-0bf6d12d" disabled={actionBusy} onClick={() => cancelWithdrawal(w.id)} {...viewOnlyLock()}>
                           {t('common.cancel')}
                         </button>
                       )}

@@ -167,6 +167,13 @@
       "activeCampaigns": "Active Campaigns",
       "pendingApprovals": "Pending Approvals",
       "groups": "Groups"
+    },
+    "statsLoadFailed": "Today's figures could not be loaded, so they are not shown. Your patients and queue are unchanged. Check your connection and open the dashboard again.",
+    "vetRegistration": {
+      "title": "Families cannot find or book you yet",
+      "waiting": "Our team is checking your registration number with the veterinary council. Once it is checked, you appear in Find a vet and families can book you. Families you have already seen can still reach you.",
+      "noNumber": "Your registration number is missing. Add it in Settings so our team can check it; families can find and book you once it is checked.",
+      "addNumber": "Add registration number"
     }
   },
   "adminDashboard": {

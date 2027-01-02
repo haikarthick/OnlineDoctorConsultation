@@ -2,6 +2,9 @@ import type { Dispatch, SetStateAction } from 'react'
 import type { TFunction } from 'i18next'
 import { STAGES, STAGE_ICONS } from './hospitalWorkflowShared'
 import { RowActions } from '../mobile/RowActions'
+import RxSummaryList from '../prescription/RxSummaryList'
+import WithdrawalBanner from '../treatments/WithdrawalBanner'
+import { ProtectedWildlifeNote } from '../shared/ProtectedWildlifeNote'
 
 interface CaseDetailModalProps {
   selectedCase: any
@@ -32,7 +35,7 @@ export default function CaseDetailModal({ selectedCase, setSelectedCase, caseMed
             const isPast = STAGES.indexOf(selectedCase.current_stage) > i
             return (
               <div key={s} className={`hw-case-stage-step ${isActive ? 'is-active' : isPast ? 'is-past' : ''}`}>
-                {STAGE_ICONS[s]} {s}
+                {STAGE_ICONS[s]} {t(`hospitalWorkflow.stages.${s}`, { defaultValue: s })}
               </div>
             )
           })}
@@ -71,6 +74,10 @@ export default function CaseDetailModal({ selectedCase, setSelectedCase, caseMed
           <div className="si-3d341eca">
             <div className="si-db20e0d4">📋 {t('hospitalWorkflow.medicalHistory')} - {caseMedicalSummary.animal?.name}</div>
             <div className="si-933bc6a9">
+              {/* WDR-055: milk / eggs or meat held back right now - the same banner the farm and the vet see */}
+              {caseMedicalSummary.animal?.id && <WithdrawalBanner animalId={caseMedicalSummary.animal.id} />}
+              {/* HP-042: protected wildlife - tell the range office, hand over after treatment */}
+              {caseMedicalSummary.animal && <ProtectedWildlifeNote species={caseMedicalSummary.animal.species} breed={caseMedicalSummary.animal.breed} />}
               {/* Allergies */}
               {caseMedicalSummary.allergies?.length > 0 && (
                 <div className="si-170de209">
@@ -99,11 +106,7 @@ export default function CaseDetailModal({ selectedCase, setSelectedCase, caseMed
               {caseMedicalSummary.recentPrescriptions?.length > 0 && (
                 <div className="si-170de209">
                   <div className="si-47ae2048">💊 {t('hospitalWorkflow.recentPrescriptions')}</div>
-                  {caseMedicalSummary.recentPrescriptions.slice(0, 3).map((p: any) => (
-                    <div key={p.id} className="si-05aae049">
-                      {p.diagnosis || 'Prescription'} - Dr. {p.vet_first_name} {p.vet_last_name} <span className="si-385f4f50">{formatDateTime(p.created_at)}</span>
-                    </div>
-                  ))}
+                  <RxSummaryList items={caseMedicalSummary.recentPrescriptions} limit={3} formatDateTime={formatDateTime} />
                 </div>
               )}
               {/* Vaccinations */}
@@ -130,7 +133,7 @@ export default function CaseDetailModal({ selectedCase, setSelectedCase, caseMed
             {STAGES.filter(s => STAGES.indexOf(s) > STAGES.indexOf(selectedCase.current_stage)).map(s => (
               <button key={s} onClick={() => onAdvanceStage(s)}
                 className={`hw-advance-btn ${s === 'discharge' ? 'is-discharge' : ''}`}>
-                → {STAGE_ICONS[s]} {s}
+                → {STAGE_ICONS[s]} {t(`hospitalWorkflow.stages.${s}`, { defaultValue: s })}
               </button>
             ))}
           </div>

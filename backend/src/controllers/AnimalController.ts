@@ -1,4 +1,4 @@
-import { vetClientSql, liveBookingSql, grantingConsultationSql } from '../services/vetClientRule';
+import { vetClientSql, liveBookingSql, grantingConsultationSql, ownerSinceSql } from '../services/vetClientRule';
 import { Response } from 'express';
 import FarmAccessService from '../services/FarmAccessService';
 import AnimalAccessService from '../services/AnimalAccessService';
@@ -83,8 +83,8 @@ export class AnimalController {
     const r = await database.query(
       `SELECT 1 WHERE
          EXISTS (SELECT 1 FROM bookings b WHERE b.veterinarian_id = $1 AND b.animal_id = $2
-                  AND ${liveBookingSql('b')})
-         OR EXISTS (SELECT 1 FROM consultations c WHERE c.veterinarian_id = $1 AND c.animal_id = $2 AND ${grantingConsultationSql('c')})`,
+                  AND ${liveBookingSql('b')} AND ${ownerSinceSql('b', '$2')})
+         OR EXISTS (SELECT 1 FROM consultations c WHERE c.veterinarian_id = $1 AND c.animal_id = $2 AND ${grantingConsultationSql('c')} AND ${ownerSinceSql('c', '$2')})`,
       [vetId, animal.id]
     );
     if (r.rows.length > 0) return true;
@@ -101,13 +101,16 @@ export class AnimalController {
     // An admin, or a vet who has a booking or consultation with this owner (standalone prescription), may list the
     // owner's animals. Any other vet used to be able to list ANY owner's animals by passing ?ownerId=.
     if (ownerId && isAdminOrVet) {
+      let visitVetId: string | undefined;
       if (req.userRole !== 'admin') {
         const link = await database.query(`SELECT 1 WHERE ${vetClientSql('$1', '$2')}`, [req.userId, ownerId]);
-        if (!link.rows.length) {
-          throw new ForbiddenError("You can see a client's animals only after you have confirmed an appointment with them. Confirm their booking, or search by the animal's ID card.", 'CLIENT_ANIMALS_NEED_BOOKING');
-        }
+        // not a client: only the animals seen at this vet's clinic, if there are any
+        if (!link.rows.length) visitVetId = req.userId;
       }
-      const result = await AnimalService.listAnimalsByOwner(ownerId, limit, offset);
+      const result = await AnimalService.listAnimalsByOwner(ownerId, limit, offset, visitVetId);
+      if (visitVetId && !result.total) {
+        throw new ForbiddenError("You can see a family's animals after you have confirmed an appointment with them, or while they are your clinic's patients. Confirm their booking, check them in at the desk, or search by the animal's ID card.", 'CLIENT_ANIMALS_NEED_BOOKING');
+      }
       res.json({ success: true, data: result });
       return;
     }

@@ -21,7 +21,7 @@ export default function CasesList({ cases, t, speciesLabel, onSelectCase }: Case
               <div className="si-4801fc30">{c.chief_complaint || t('hospitalWorkflow.noComplaintNoted')}</div>
             </div>
             <span className={`hw-priority-badge pri-${c.priority}`}>{c.priority}</span>
-            <span className="si-138fd2c9">{c.current_stage}</span>
+            <span className="si-138fd2c9">{t(`hospitalWorkflow.stages.${c.current_stage}`, { defaultValue: c.current_stage })}</span>
             <span className={`hw-case-status-badge ${c.status === 'active' ? 'is-active' : ''}`}>{c.status}</span>
             {c.vet_first_name && <span className="si-655cd763">Dr. {c.vet_first_name} {c.vet_last_name}</span>}
           </div>

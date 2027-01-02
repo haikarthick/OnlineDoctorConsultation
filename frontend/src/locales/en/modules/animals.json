@@ -1,5 +1,6 @@
 {
   "animals": {
+    "deceasedBadge": "Deceased",
     "pageTitles": {
       "petOwner": "🐾 My Animals",
       "farmer": "🐄 My Animals",
@@ -9,7 +10,7 @@
     "subtitles": {
       "petOwner": "Manage your pets and farm animals",
       "farmer": "Manage your livestock and farm animals",
-      "vet": "Animals from your consultations",
+      "vet": "Animals from your consultations and clinic visits",
       "vetMyPets": "Manage your personal pets and animals",
       "admin": "All registered animals in the system"
     },
@@ -118,7 +119,9 @@
       "removed": "Animal removed successfully",
       "failedSave": "Failed to save animal",
       "failedRemove": "Failed to remove animal",
-      "failedLoadEnterprises": "Failed to load your enterprises list"
+      "failedLoadEnterprises": "Failed to load your enterprises list",
+      "popupBlocked": "The Health Passport opens in a new window, and your browser blocked it. Allow pop-ups for this site in the browser settings, then tap Download again.",
+      "passportGenerating": "Preparing the Health Passport..."
     },
     "pageTitle": "My Animals",
     "loading": "Loading animals...",
@@ -210,7 +213,125 @@
       "IMPORT_GENDER": "{{label}}: \"gender\" must be male, female or unknown (found \"{{value}}\").",
       "IMPORT_STATUS": "{{label}}: \"breedingStatus\" must be not_bred, bred, pregnant or not_pregnant (found \"{{value}}\").",
       "IMPORT_NOT_SAVED": "{{label}}: not saved. Check this row and import it again."
-    }
+    },
+    "clinicVisit": {
+      "question": "A clinic checked in one of your animals. Was this you or your family?",
+      "yes": "Yes, it was us",
+      "no": "No, we did not go",
+      "done": "Done. That clinic can no longer see the records.",
+      "failed": "That did not work. Please try again."
+    },
+    "whoCanSee": {
+      "title": "Who can see this animal",
+      "you": "You, and the people below. waytovet support staff can also see it when they need to help you.",
+      "farm": "Your farm team:",
+      "vets": "Vets with your appointment:",
+      "clinic": "Clinic you visited:",
+      "stop": "Stop access",
+      "networks": "Hospital networks:",
+      "consents_one": "Shared by you with {{count}} other (see Data consent).",
+      "consents_other": "Shared by you with {{count}} others (see Data consent).",
+      "records": "Clinics that keep the records they wrote:",
+      "failed": "We could not show this right now. Please try again."
+    },
+    "merge": {
+      "title": "These may be the same animal",
+      "why": {
+        "tag": "Both have the same ear tag.",
+        "chip": "Both have the same microchip.",
+        "name": "Same kind of animal with the same name.",
+        "clinic": "{{clinic}} thinks these are one animal recorded twice."
+      },
+      "same": "Same animal",
+      "notSame": "Two different animals",
+      "keepWhich": "Which record to keep",
+      "explain": "Every visit, vaccination, prescription and farm entry of both will be on the one you keep. Its name and ID stay; empty details are filled from the other. The other record is switched off.",
+      "networks": "This animal is registered with {{networks}}. After you put them together, they will see the records of both, under the permission you gave them. You can change that permission in Sharing afterwards.",
+      "confirm": "Put them together",
+      "done": "Done: the two records are now one animal.",
+      "dismissed": "Noted: they stay two animals and you will not be asked again.",
+      "failed": "The two records could not be put together. Nothing was changed. Try again, or ask support.",
+      "clinicReason": "The clinic says: {{reason}}"
+    },
+    "handover": {
+      "receiveOpen": "Receive an animal",
+      "give": "Give {{name}} to a new owner",
+      "giveTitle": "Give {{name}} to a new owner",
+      "moves": "The new owner gets the animal's health history: records, vaccinations, weights and food plan.",
+      "stays": "Your clinic receipts and payments stay with you. What a clinic wrote stays with that clinic. Insurance is not passed on.",
+      "lose": "After the new owner accepts, {{name}} leaves your animals and you no longer see its records. Anything you shared with a vet or hospital ends too; the new owner can share it again.",
+      "notYet": "Not now",
+      "making": "Making the code…",
+      "makeCode": "Make a handover code",
+      "codeTitle": "Handover code",
+      "codeHow": "Give this code to the new owner. They open Animals, tap \"Receive an animal\" and type it. It works once, until {{date}}.",
+      "copy": "Copy code",
+      "copied": "Copied",
+      "share": "Send on WhatsApp",
+      "shareText": "I am giving you {{name}} on waytovet. Open Animals, tap \"Receive an animal\" and type this code: {{code}}",
+      "waiting": "A handover code is waiting until {{date}}. The new owner has not accepted it yet.",
+      "cancel": "Cancel the handover",
+      "cancelConfirm": "Cancel the handover of {{name}}? The code stops working.",
+      "notNow": "A handover cannot start yet:",
+      "loadFailed": "We could not check the handover. Check your connection and open the animal again.",
+      "startFailed": "The code was not made. Check your connection and try again.",
+      "cancelFailed": "The handover was not cancelled. Check your connection and try again.",
+      "receiveTitle": "Receive an animal",
+      "receiveHow": "Type the code the previous owner gave you. You will see which animal it is before you accept.",
+      "codeLabel": "Handover code",
+      "codeHint": "8 letters and numbers, for example ABCD-2345",
+      "codeLength": "{{field}} has 8 letters and numbers. Check the code and type it again.",
+      "check": "Check the code",
+      "checking": "Checking…",
+      "checkFailed": "The code was not checked. Check your connection and try again.",
+      "from": "Given by {{name}}",
+      "receiveMoves": "Its health history comes with it. Add your own insurance if it has any.",
+      "back": "Back",
+      "accept": "Accept {{name}}",
+      "accepting": "Accepting…",
+      "acceptFailed": "{{name}} was not added. Check your connection and try again.",
+      "received": "{{name}} is now in your animals."
+    },
+    "loadFailed": "Your animals could not be loaded, so none are shown. Nothing was deleted. Check your connection and tap Retry.",
+    "passportPrint": {
+      "title": "Health Passport",
+      "heading": "waytovet Health Passport",
+      "generatedOn": "Printed on {{date}}",
+      "animalInfo": "Animal details",
+      "name": "Name",
+      "species": "Species",
+      "breed": "Breed",
+      "sex": "Sex",
+      "dob": "Date of birth",
+      "weight": "Weight",
+      "microchip": "Microchip",
+      "notRecorded": "Not recorded",
+      "vaccHeading": "Vaccinations ({{count}})",
+      "medHeading": "Medical records ({{count}})",
+      "vaccSection": "The vaccination history",
+      "medSection": "The medical history",
+      "couldNotLoad": "{{what}} could not be loaded, so this part is incomplete. Do not use it as a complete record; print again later.",
+      "noVacc": "No vaccinations recorded.",
+      "noMed": "No medical records yet.",
+      "vaccine": "Vaccine",
+      "dateGiven": "Date given",
+      "nextDue": "Next due",
+      "batch": "Batch",
+      "date": "Date",
+      "type": "Type",
+      "recordTitle": "Title",
+      "vet": "Veterinarian",
+      "failed": "The Health Passport could not be prepared. Close this tab and tap Download again."
+    },
+    "ui": {
+      "close": "Close"
+    },
+    "wildlifeHint": "Wild Indian birds, snakes, turtles, tortoises and lizards (such as parakeets, mynas, munias, star tortoises) are protected by law and cannot be kept or sold.",
+    "protectedWildlife": {
+      "title": "Protected wildlife",
+      "body": "This animal is protected by India's Wild Life (Protection) Act. Tell the state forest department (range office). After treatment it is handed over to them; it cannot be kept, sold or given back to the finder as a pet."
+    },
+    "registrationHint": "This exotic animal is legal to keep, but it must be registered on PARIVESH under the Living Animal Species (Reporting and Registration) Rules 2024, and its young and any sale reported."
   },
   "animalGroups": {
     "pageTitle": "🐾 Animal Groups",
@@ -309,7 +430,8 @@
       "title": "Move Animal to Another Group?",
       "currentGroup": "another group",
       "moveMessage": "Moving it to {{targetGroup}} will automatically remove it from the previous group.",
-      "confirmBtn": "Yes, Move Animal"
+      "confirmBtn": "Yes, Move Animal",
+      "isIn": "is currently in"
     }
   },
   "animalClass": {

@@ -132,7 +132,17 @@ export const nutritionSpeciesModelSchema = Joi.object({
   nutritionModel: model.optional(),
   /** Which IPCC methane row the species uses (migration 092); null clears it. */
   methaneClass: Joi.string().valid('cattle_buffalo', 'sheep', 'goat', 'other_ruminant').allow(null).optional(),
-}).or('nutritionModel', 'methaneClass');
+  /** Milk test warning limits (migration 150); null switches the warning off for the species. */
+  milkSccLimitK: Joi.number().integer().min(10).max(5000).allow(null).optional(),
+  milkFprLimit: Joi.number().min(1).max(3).allow(null).optional(),
+  /** A herd's pooled milk cell count limit (migration 151, NUT-255), thousand cells per mL. */
+  milkBulkSccLimitK: Joi.number().integer().min(10).max(5000).allow(null).optional(),
+}).or('nutritionModel', 'methaneClass', 'milkSccLimitK', 'milkFprLimit', 'milkBulkSccLimitK');
+
+/** NUT-253: a breed's own fat-to-protein limit; null = the species' limit applies. */
+export const nutritionBreedMilkLimitSchema = Joi.object({
+  milkFprLimit: Joi.number().min(1).max(3).allow(null).required(),
+});
 
 export const nutritionEnergyFactorSchema = Joi.object({
   speciesCode: Joi.string().max(50).optional(),
@@ -156,6 +166,8 @@ export const nutritionAdminFoodSchema = Joi.object({
   licence: Joi.string().max(80).allow('', null).optional(),
   status: status.optional(),
   isActive: Joi.boolean().optional(),
+  /** A feed that moulds easily in storage (migration 152, NUT-078): its stock gets a storage caution. */
+  aflatoxinRisk: Joi.boolean().optional(),
 }).min(1);
 
 export const nutritionRecallSchema = Joi.object({

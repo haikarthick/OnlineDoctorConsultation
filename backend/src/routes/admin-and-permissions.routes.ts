@@ -1,4 +1,7 @@
+import ClinicVisitService from '../services/ClinicVisitService';
+import RegistrationFunnelService from '../services/RegistrationFunnelService';
 import { Router, Request, Response } from 'express';
+import DeskLookupService from '../services/DeskLookupService';
 import { authMiddleware, roleMiddleware, validateBody, AuthRequest } from '../middleware/auth';
 import { asyncHandler } from '../utils/errorHandler';
 import database from '../utils/database';
@@ -12,6 +15,10 @@ import PermissionService from '../services/PermissionService';
 import HospitalNetworkController from '../controllers/HospitalNetworkController';
 import HospitalNetworkService from '../services/HospitalNetworkService';
 import WithdrawalService from '../services/withdrawal/WithdrawalService';
+import PasswordChangeService from '../services/auth/PasswordChangeService';
+import { endAllSessions } from '../services/auth/endSessions';
+import { assertNewPassword } from '../services/auth/passwordPolicy';
+import { ValidationError, NotFoundError } from '../utils/errors';
 import {
   changeUserRoleSchema, processRefundSchema, moderateReviewSchema, updateSystemSettingSchema,
   updatePermissionSchema, bulkUpdatePermissionsSchema, resetPermissionsSchema,
@@ -29,7 +36,16 @@ router.get('/dashboard/hospital-staff', authMiddleware, asyncHandler(async (req:
 router.get('/dashboard/corporate', authMiddleware, roleMiddleware(['corporate_admin', 'admin']), asyncHandler((req: Request, res: Response) => HospitalNetworkController.getCorporateDashboard(req, res)));
 router.get('/admin/withdrawal/summary', authMiddleware, roleMiddleware(['admin']), asyncHandler(async (_req: Request, res: Response) => { res.json({ success: true, data: await WithdrawalService.adminCounts() }); }));
 router.get('/admin/dashboard', authMiddleware, roleMiddleware(['admin']), asyncHandler((req: Request, res: Response) => AdminController.getDashboardStats(req, res)));
+// FRM-024: registration starts against finishes and the field that fails most (admin dashboard card).
+router.get('/admin/registration-funnel', authMiddleware, roleMiddleware(['admin']), asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await RegistrationFunnelService.summary(Number(req.query.days) || 30) });
+}));
 router.get('/admin/users', authMiddleware, roleMiddleware(['admin']), asyncHandler((req: Request, res: Response) => AdminController.listUsers(req, res)));
+// VPR-161: clinic visit records of every practice, for the admin's Medical records screen (read-only)
+router.get('/admin/clinic-visits', authMiddleware, roleMiddleware(['admin']), asyncHandler(async (req: Request, res: Response) => {
+  const { search, limit, offset } = req.query as Record<string, string>;
+  res.json({ success: true, data: await ClinicVisitService.adminList({ search, limit: Number(limit), offset: Number(offset) }) });
+}));
 router.get('/admin/users/pending', authMiddleware, roleMiddleware(['admin']), asyncHandler((req: Request, res: Response) => AdminController.listPendingUsers(req, res)));
 router.put('/admin/users/:id/role', authMiddleware, roleMiddleware(['admin']), validateBody(changeUserRoleSchema), asyncHandler((req: Request, res: Response) => AdminController.changeUserRole(req, res)));
 router.post('/admin/users/:id/approve', authMiddleware, roleMiddleware(['admin']), asyncHandler((req: Request, res: Response) => AdminController.approveUser(req, res)));
@@ -37,25 +53,30 @@ router.post('/admin/users/:id/reject', authMiddleware, roleMiddleware(['admin'])
 router.post('/admin/users/:id/freeze', authMiddleware, roleMiddleware(['admin']), asyncHandler((req: Request, res: Response) => AdminController.freezeUser(req, res)));
 router.post('/admin/users/:id/unfreeze', authMiddleware, roleMiddleware(['admin']), asyncHandler((req: Request, res: Response) => AdminController.unfreezeUser(req, res)));
 router.post('/admin/users/:id/suspend', authMiddleware, roleMiddleware(['admin']), asyncHandler((req: Request, res: Response) => AdminController.suspendUser(req, res)));
+router.post('/admin/users/:id/archive', authMiddleware, roleMiddleware(['admin']), asyncHandler((req: Request, res: Response) => AdminController.archiveUser(req, res)));
+router.post('/admin/users/:id/restore', authMiddleware, roleMiddleware(['admin']), asyncHandler((req: Request, res: Response) => AdminController.restoreUser(req, res)));
+router.get('/admin/users/:id/status-history', authMiddleware, roleMiddleware(['admin']), asyncHandler((req: Request, res: Response) => AdminController.userStatusHistory(req, res)));
 router.post('/admin/users/:id/reactivate', authMiddleware, roleMiddleware(['admin']), asyncHandler((req: Request, res: Response) => AdminController.reactivateUser(req, res)));
 
 // C7: Admin password reset
 router.post('/admin/users/:id/reset-password', authMiddleware, roleMiddleware(['admin']), asyncHandler(async (req: Request, res: Response) => {
   const authReq = req as AuthRequest;
   const { newPassword } = req.body;
-  if (!newPassword || newPassword.length < 8) {
-    return res.status(400).json({ success: false, error: 'New password must be at least 8 characters' });
+  // An admin's own password is changed in Settings, with the current one (CPW-012).
+  if (req.params.id === authReq.userId) {
+    throw new ValidationError('This is your own account. Change your own password in Settings, Security, where your current password is asked for. Nothing was changed.', undefined, 'ADM_RESET_OWN');
   }
+  assertNewPassword(newPassword); // the one password rule (CPW-005)
   const bcrypt = require('bcryptjs');
   const hashedPassword = await bcrypt.hash(newPassword, 12);
 
-  const userCheck = await database.query(`SELECT id FROM users WHERE id = $1`, [req.params.id]);
+  const userCheck = await database.query(`SELECT id, email, phone FROM users WHERE id = $1`, [req.params.id]);
   if (userCheck.rows.length === 0) {
-    return res.status(404).json({ success: false, error: 'User not found' });
+    throw new NotFoundError('User', undefined, 'ADM_USER_NOT_FOUND');
   }
 
   await database.query(
-    `UPDATE users SET password_hash = $1, updated_at = NOW() WHERE id = $2`,
+    `UPDATE users SET password_hash = $1, desk_unclaimed = false, updated_at = NOW() WHERE id = $2`, // support handed a desk family its password (VPR-048)
     [hashedPassword, req.params.id]
   );
 
@@ -66,8 +87,11 @@ router.post('/admin/users/:id/reset-password', authMiddleware, roleMiddleware(['
      VALUES ($1, $2, 'user.password_reset', 'user', $3, $4, NOW())`,
     [auditId, authReq.userId, req.params.id, JSON.stringify({ resetBy: authReq.userId })]
   );
+  // The person is signed out everywhere and told, in their language (CPW-011).
+  await endAllSessions(req.params.id, { dropSockets: true });
+  await PasswordChangeService.tellPasswordChanged(userCheck.rows[0], 'admin');
 
-  res.json({ success: true, message: 'Password reset successfully' });
+  res.json({ success: true, message: 'Password reset. The person was signed out on every device and told.' });
 }));
 
 // P4-HIGH1: Secondary role management (admin only)
@@ -210,6 +234,9 @@ router.put('/admin/email-templates/:templateName', authMiddleware, roleMiddlewar
 
 router.get('/admin/audit-logs', authMiddleware, roleMiddleware(['admin']), asyncHandler((req: Request, res: Response) => AdminController.getAuditLogs(req, res)));
 router.get('/admin/compliance/dashboard', authMiddleware, roleMiddleware(['admin']), asyncHandler((req: Request, res: Response) => AdminController.getComplianceDashboard(req, res)));
+router.get('/admin/compliance/desk-activity', authMiddleware, roleMiddleware(['admin']), asyncHandler(async (_req: Request, res: Response) => {
+  res.json({ success: true, data: await DeskLookupService.activity() });
+}));
 router.get('/admin/compliance/phi-access', authMiddleware, roleMiddleware(['admin']), asyncHandler((req: Request, res: Response) => AdminController.getPhiAccessLog(req, res)));
 router.get('/admin/compliance/user-data/:userId', authMiddleware, asyncHandler((req: Request, res: Response) => AdminController.getUserDataSummary(req, res)));
 router.get('/admin/compliance/my-data', authMiddleware, asyncHandler((req: Request, res: Response) => AdminController.getUserDataSummary(req, res)));
@@ -217,7 +244,9 @@ router.post('/admin/compliance/revoke-sessions/:userId', authMiddleware, roleMid
 router.get('/admin/cancellation-stats', authMiddleware, roleMiddleware(['admin']), asyncHandler((req: Request, res: Response) => BookingController.getCancellationStats(req, res)));
 router.get('/admin/vet-profiles/:userId', authMiddleware, roleMiddleware(['admin']), asyncHandler((req: Request, res: Response) => VetProfileController.getProfile(req, res)));
 router.put('/admin/vet-profiles/:userId', authMiddleware, roleMiddleware(['admin']), validateBody(updateVetProfileSchema), asyncHandler(async (req: Request, res: Response) => {
-  const profile = await VetProfileService.updateProfile(req.params.userId, req.body);
+  const { registerCouncil, ...changes } = req.body;
+  let profile = await VetProfileService.updateProfile(req.params.userId, changes);
+  if (registerCouncil) profile = await VetProfileService.recordRegisterCheck(req.params.userId, registerCouncil, (req as AuthRequest).userId!);
   res.json({ success: true, data: profile });
 }));
 

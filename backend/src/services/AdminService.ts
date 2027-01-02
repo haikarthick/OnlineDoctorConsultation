@@ -1,4 +1,6 @@
+import PracticeService from './PracticeService';
 import database from '../utils/database';
+import AccountStatusService from './AccountStatusService';
 import { AdminDashboardStats, AuditLog, SystemSetting, PaginatedResponse } from '../models/types';
 import { v4 as uuidv4 } from 'uuid';
 import { NotFoundError, ValidationError } from '../utils/errors';
@@ -6,6 +8,7 @@ import { SECRET_KEYS as SECRET_SETTING_KEYS } from './sms/SmsConfig';
 import logger from '../utils/logger';
 import { BUSINESS_TZ_KEY, isTimeZone, setBusinessTimeZone } from '../utils/businessDate';
 import { checkFarmRuleValue, invalidateFarmRules } from './farm/FarmRules';
+import { checkAdminOptionValue, forgetAdminOptionCaches, isBrandOwnedKey } from './AdminOptions';
 
 class AdminService {
   async getDashboardStats(): Promise<AdminDashboardStats> {
@@ -27,6 +30,9 @@ class AdminService {
       `SELECT COUNT(*) as count FROM users WHERE account_status = 'pending_approval'`
     );
     const pendingUserApprovals = parseInt(pendingUsersResult.rows[0]?.count || '0');
+    // Not active, so not in totalUsers: shown beside it so nobody disappears from the count unseen (VPR-234)
+    const notActive = await database.query(
+      `SELECT COUNT(*) FILTER (WHERE account_status = 'archived')::int AS archived, COUNT(*) FILTER (WHERE account_status IN ('frozen', 'suspended'))::int AS paused FROM users`);
 
     const userCounts: Record<string, number> = {};
     (usersResult.rows || []).forEach((r: any) => { userCounts[r.role] = parseInt(r.count || '0'); });
@@ -59,6 +65,8 @@ class AdminService {
       pendingPayments: paymentTotals['pending']?.count || 0,
       totalReviews: parseInt(reviewsResult.rows[0]?.count || '0'),
       activeUsers: totalUsers,
+      archivedUsers: notActive.rows[0]?.archived || 0,
+      pausedUsers: notActive.rows[0]?.paused || 0,
       totalVets: userCounts['veterinarian'] || 0,
       averageRating: parseFloat(reviewsResult.rows[0]?.avgRating || '0'),
       totalBookings: parseInt(bookingsResult.rows[0]?.count || '0'),
@@ -80,6 +88,8 @@ class AdminService {
     id, email, first_name as "firstName", last_name as "lastName", role, phone,
     is_active as "isActive", account_status as "accountStatus",
     freeze_reason as "freezeReason", frozen_at as "frozenAt",
+    archived_at as "archivedAt", archive_reason as "archiveReason",
+    (SELECT TRIM(COALESCE(ab.first_name, '') || ' ' || COALESCE(ab.last_name, '')) FROM users ab WHERE ab.id = users.archived_by) as "archivedByName",
     created_at as "createdAt", updated_at as "updatedAt"`;
 
   async listAllUsers(params: { limit?: number; offset?: number; role?: string; search?: string; isActive?: boolean; accountStatus?: string }): Promise<PaginatedResponse<any>> {
@@ -122,9 +132,9 @@ class AdminService {
               u.is_active as "isActive", u.account_status as "accountStatus",
               u.freeze_reason as "freezeReason", u.frozen_at as "frozenAt",
               u.created_at as "createdAt", u.updated_at as "updatedAt",
-              vp.license_number as "licenseNumber",
+              vp.license_number as "licenseNumber", vp.license_council as "licenseCouncil",
               vp.years_of_experience as "yearsOfExperience",
-              vp.specializations, vp.qualifications, vp.clinic_name as "clinicName"
+              vp.specializations, vp.qualifications, vet_clinic_name(vp.user_id, vp.clinic_name) as "clinicName"
        FROM users u
        LEFT JOIN vet_profiles vp ON vp.user_id = u.id
        WHERE u.account_status = 'pending_approval'
@@ -133,7 +143,7 @@ class AdminService {
     return result.rows;
   }
 
-  async approveUser(userId: string, adminId: string): Promise<any> {
+  async approveUser(userId: string, adminId: string, registerCouncil?: string): Promise<any> {
     const result = await database.query(
       `UPDATE users SET account_status = 'active', is_active = true, updated_at = NOW()
        WHERE id = $1 AND account_status = 'pending_approval'
@@ -142,11 +152,19 @@ class AdminService {
       [userId]
     );
     if (result.rows.length === 0) throw new NotFoundError('User', userId, 'ADM_USER_NOT_FOUND');
-    // Mark vet as verified on approval
+    // The vet can work once approved; the verified mark needs a recorded register check (VPR-009).
+    const council = String(registerCouncil || '').trim().slice(0, 150) || null;
     await database.query(
-      `UPDATE vet_profiles SET is_verified = true, is_available = true, updated_at = NOW() WHERE user_id = $1`,
-      [userId]
-    ).catch(() => {});
+      `UPDATE vet_profiles SET is_available = true, updated_at = NOW(),
+              is_verified = (is_verified OR ($2::text IS NOT NULL AND COALESCE(license_number, '') <> '')), license_council = COALESCE($2, license_council),
+              license_checked_by = CASE WHEN $2::text IS NOT NULL THEN $3::uuid ELSE license_checked_by END,
+              license_checked_at = CASE WHEN $2::text IS NOT NULL THEN NOW() ELSE license_checked_at END
+        WHERE user_id = $1`,
+      [userId, council, adminId]
+    ).catch((err: any) => logger.error('Vet profile update on approval failed', { userId, error: err.message }));
+    // Their own practice is ready from the start (VPR-020); a failure here never undoes the approval.
+    await PracticeService.ensureOwn(userId).catch((err: any) => logger.error('Practice could not be prepared on approval', { userId, error: err.message }));
+    await AccountStatusService.log(userId, 'pending_approval', 'active', null, adminId);
     logger.info('User approved', { userId, adminId });
     return result.rows[0];
   }
@@ -162,6 +180,7 @@ class AdminService {
       [userId, reason.trim(), adminId]
     );
     if (result.rows.length === 0) throw new NotFoundError('User', userId, 'ADM_USER_NOT_FOUND');
+    await AccountStatusService.log(userId, 'pending_approval', 'suspended', reason.trim(), adminId);
     logger.info('User registration rejected', { userId, adminId, reason });
     return result.rows[0];
   }
@@ -177,6 +196,7 @@ class AdminService {
       [userId, reason.trim(), adminId]
     );
     if (result.rows.length === 0) throw new NotFoundError('User', userId, 'ADM_USER_NOT_FOUND');
+    await AccountStatusService.log(userId, null, 'frozen', reason.trim(), adminId);
     logger.info('User account frozen', { userId, adminId, reason });
     return result.rows[0];
   }
@@ -191,6 +211,7 @@ class AdminService {
       [userId]
     );
     if (result.rows.length === 0) throw new NotFoundError('User', userId, 'ADM_USER_NOT_FOUND');
+    await AccountStatusService.log(userId, 'frozen', 'active', null, adminId);
     logger.info('User account unfrozen', { userId, adminId });
     return result.rows[0];
   }
@@ -205,6 +226,7 @@ class AdminService {
       [userId, reason?.trim() || null, adminId]
     );
     if (result.rows.length === 0) throw new NotFoundError('User', userId, 'ADM_USER_NOT_FOUND');
+    await AccountStatusService.log(userId, null, 'suspended', reason?.trim() || null, adminId);
     logger.info('User suspended', { userId, adminId });
     return result.rows[0];
   }
@@ -219,6 +241,7 @@ class AdminService {
       [userId]
     );
     if (result.rows.length === 0) throw new NotFoundError('User', userId, 'ADM_USER_NOT_FOUND');
+    await AccountStatusService.log(userId, 'suspended', 'active', null, adminId);
     logger.info('User reactivated', { userId, adminId });
     return result.rows[0];
   }
@@ -258,7 +281,7 @@ class AdminService {
             Number(p.yearsOfExperience) || 0,
             (p.clinicName || '').toString().trim(),
             Number(p.consultationFee) || 0,
-            license !== '',
+            false, // verified only after a recorded register check (VPR-009)
           ]
         );
       }
@@ -355,6 +378,9 @@ class AdminService {
        response_from_vet as "responseFromVet", is_public as "isPublic",
        status, helpful_count as "helpfulCount", report_count as "reportCount",
        (SELECT COALESCE(array_agg(DISTINCT x.reason), '{}') FROM review_reactions x WHERE x.review_id = reviews.id AND x.kind = 'report') as "reportReasons",
+       (SELECT TRIM(COALESCE(u.first_name, '') || ' ' || COALESCE(u.last_name, '')) FROM users u WHERE u.id = reviews.veterinarian_id) as "vetName",
+       -- VPR-159: a review of a clinic visit names the clinic, so the admin moderates it as the clinic's
+       (SELECT h.name FROM vet_hospitals h WHERE h.id = reviews.hospital_id) as "clinicName", visit_id as "visitId",
        created_at as "createdAt", updated_at as "updatedAt"
        FROM reviews ${whereClause} ORDER BY (report_count > 0) DESC, created_at DESC LIMIT $${queryParams.length + 1} OFFSET $${queryParams.length + 2}`,
       [...queryParams, limit, offset]
@@ -422,10 +448,15 @@ class AdminService {
     if (SECRET_SETTING_KEYS.includes(key)) {
       throw new ValidationError('This value is a secret. Change it in Admin > SMS Settings.', undefined, 'ADM_SECRET_SETTING');
     }
+    if (isBrandOwnedKey(key)) {
+      throw new ValidationError('The company details are changed in one place, Admin > Home page and brand, so nothing was changed here. Change them there and the home page, letterhead and invoices all update together.', undefined, 'ADM_BRAND_SETTING');
+    }
     if (key === BUSINESS_TZ_KEY && !isTimeZone(value)) {
       throw new ValidationError('Choose a time zone from the list.', undefined, 'ADM_TIME_ZONE');
     }
     checkFarmRuleValue(key, value);
+    // a feature switch or grooming rule only takes an allowed value ("yes" would read as off everywhere)
+    value = checkAdminOptionValue(key, value) as string;
     const now = new Date();
     // Try update first
     let result = await database.query(
@@ -447,6 +478,7 @@ class AdminService {
 
     if (key === BUSINESS_TZ_KEY) setBusinessTimeZone(value);
     if (key.startsWith('farm.')) invalidateFarmRules();
+    forgetAdminOptionCaches(key);
     logger.info('System setting updated', { key, updatedBy });
     return result.rows[0];
   }

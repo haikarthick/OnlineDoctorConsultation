@@ -43,7 +43,7 @@
 
 .dashboard-date {
   font-size: 13px;
-  color: #8b95a5;
+  color: #6b7280;
   font-weight: 500;
   white-space: nowrap;
   background: #f7f8fc;
@@ -86,7 +86,7 @@
 
 :where(.dashboard-container) .stat-card {
   background: white;
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   padding: 18px 20px;
   display: flex;
   gap: 14px;
@@ -120,13 +120,13 @@
 
 :where(.dashboard-container) .stat-content { flex: 1; }
 :where(.dashboard-container) .stat-value { font-size: 24px; font-weight: 700; color: #1a202c; letter-spacing: -0.5px; line-height: 1; }
-.stat-label { font-size: 12px; color: #8b95a5; font-weight: 600; margin-top: 4px; text-transform: uppercase; letter-spacing: 0.3px; }
+:where(.dashboard-container) .stat-label { font-size: 12px; color: #6b7280; font-weight: 600; margin-top: 4px; text-transform: uppercase; letter-spacing: 0.3px; }
 
 /* ─── Alert Section (Pending Approvals) ─── */
 .dashboard-alert-section { margin-bottom: 24px; }
 
 .alert-card {
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   overflow: hidden;
   border: 1px solid;
 }
@@ -147,7 +147,7 @@
 
 .alert-body { padding: 8px 18px 14px; background: white; }
 
-.alert-item {
+:where(.dashboard-container) .alert-item {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -155,7 +155,7 @@
   border-bottom: 1px solid #f3f4f6;
   gap: 16px;
 }
-.alert-item:last-child { border-bottom: none; }
+:where(.dashboard-container) .alert-item:last-child { border-bottom: none; }
 
 .alert-item-info { flex: 1; min-width: 0; }
 .alert-item-info strong { font-size: 14px; color: #1a202c; }
@@ -253,7 +253,7 @@
   gap: 12px;
   padding: 12px 14px;
   border: 1px solid #e8ecf1;
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
   background: white;
   cursor: pointer;
   transition: all 0.2s;
@@ -286,7 +286,7 @@
   overflow-wrap: anywhere; /* wrap, never cut a name off (long words in every language) */
 }
 .action-card-desc {
-  display: block; font-size: 11px; color: #8b95a5; margin-top: 2px;
+  display: block; font-size: 11px; color: #6b7280; margin-top: 2px;
   overflow-wrap: anywhere;
 }
 
@@ -345,17 +345,17 @@
   max-width: 100%;
   text-align: center;
 }
-.activity-status.status-completed { background: #dcfce7; color: #16a34a; }
-.activity-status.status-pending { background: #fef3c7; color: #d97706; }
-.activity-status.status-confirmed { background: #dbeafe; color: #2563eb; }
+.activity-status.status-completed { background: #dcfce7; color: #166534; }
+.activity-status.status-pending { background: #fef3c7; color: #92400e; }
+.activity-status.status-confirmed { background: #dcfce7; color: #166534; }
 .activity-status.status-scheduled { background: #dbeafe; color: #2563eb; }
 .activity-status.status-in_progress { background: #e0f2fe; color: #0369a1; }
 .activity-status.status-cancelled { background: #fee2e2; color: #dc2626; }
 .activity-status.status-missed { background: #fde8e8; color: #c53030; }
 .activity-status.status-rescheduled { background: #fef3c7; color: #92400e; }
-.activity-time { font-size: 11px; color: #9ca3af; white-space: nowrap; }
+.activity-time { font-size: 11px; color: #6b7280; white-space: nowrap; }
 
-:where(.dashboard-container) .empty-state { text-align: center; padding: 24px; color: #9ca3af; }
+:where(.dashboard-container) .empty-state { text-align: center; padding: 24px; color: #6b7280; }
 :where(.dashboard-container) .empty-icon { font-size: 32px; display: block; margin-bottom: 8px; }
 :where(.dashboard-container) .empty-state p { font-size: 13px; margin: 0 0 12px; }
 .empty-action {
@@ -407,9 +407,9 @@
   max-width: 100%;
   text-align: center;
 }
-.status-pill.status-confirmed { background: #dcfce7; color: #16a34a; }
-.status-pill.status-pending { background: #fef3c7; color: #d97706; }
-.status-pill.status-completed { background: #dcfce7; color: #16a34a; }
+.status-pill.status-confirmed { background: #dcfce7; color: #166534; }
+.status-pill.status-pending { background: #fef3c7; color: #92400e; }
+.status-pill.status-completed { background: #dcfce7; color: #166534; }
 .status-pill.status-scheduled { background: #dbeafe; color: #2563eb; }
 .status-pill.status-in_progress { background: #e0f2fe; color: #0369a1; }
 .status-pill.status-cancelled { background: #fee2e2; color: #dc2626; }
@@ -431,7 +431,7 @@
   padding: 18px 20px;
   background: white;
   border: 1px solid #e8ecf1;
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   cursor: pointer;
   transition: all 0.2s;
 }
@@ -472,7 +472,7 @@
   gap: 12px;
   padding: 14px;
   background: #f8f9fc;
-  border-radius: 8px;
+  border-radius: var(--radius);
   border: 1px solid #e8ecf1;
 }
 .tip-card:hover { border-color: #667eea30; }
@@ -536,7 +536,7 @@
   .dashboard-stats-grid { grid-template-columns: 1fr; gap: 8px; }
   :where(.dashboard-container) .stat-card { padding: 12px; gap: 10px; }
   :where(.dashboard-container) .stat-value { font-size: 18px; }
-  .stat-label { font-size: 10px; }
+  :where(.dashboard-container) .stat-label { font-size: 10px; }
   .quick-actions-grid { grid-template-columns: repeat(2, 1fr); gap: 8px; }
   .action-card { padding: 10px; gap: 8px; }
   .action-card-icon { width: 34px; height: 34px; font-size: 16px; }

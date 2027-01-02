@@ -1,0 +1,4 @@
+.cp-sign { display: block; width: 100%; height: 160px; border: 2px dashed #64748b; border-radius: 10px; background: #fff; touch-action: none; }
+.cp-statement { padding: 10px 12px; border-left: 4px solid #2563eb; background: #eff6ff; color: #1e293b; }
+.cp-signature { max-width: 220px; max-height: 80px; border: 1px solid #e5e7eb; background: #fff; }
+.cp-low { color: #991b1b; }

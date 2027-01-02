@@ -27,8 +27,10 @@ function round2(n: number): number {
 
 function financialYearLabel(d: Date): string {
   // Indian FY: Apr 1 - Mar 31
-  const y = d.getFullYear();
-  const fyStart = d.getMonth() >= 3 ? y : y - 1;
+  // the business (India) date, not the server's clock: 1 April starts the year at midnight in India (L10)
+  const [by, bm] = businessDate(d).split('-').map(Number);
+  const y = by;
+  const fyStart = bm >= 4 ? y : y - 1;
   return `${fyStart}-${String((fyStart + 1) % 100).padStart(2, '0')}`;
 }
 
@@ -78,7 +80,7 @@ class InvoiceService {
                 b.enterprise_id, b.booking_type, b.scheduled_date,
                 CONCAT(po.first_name, ' ', po.last_name) as patient_name, po.email as patient_email,
                 CONCAT('Dr. ', v.first_name, ' ', v.last_name) as doctor_name,
-                vp.gstin as doctor_gstin, vp.clinic_name,
+                vet_clinic_gstin(vp.user_id, vp.gstin, vp.clinic_name) as doctor_gstin, vet_clinic_name(vp.user_id, vp.clinic_name) AS clinic_name,
                 e.name as enterprise_name,
                 a.species
          FROM payments p
@@ -220,7 +222,7 @@ class InvoiceService {
       const res = await database.query(
         `SELECT wr.id, wr.doctor_id,
                 CONCAT('Dr. ', u.first_name, ' ', u.last_name) as doctor_name, u.email as doctor_email,
-                vp.gstin as doctor_gstin,
+                vet_clinic_gstin(vp.user_id, vp.gstin, vp.clinic_name) as doctor_gstin,
                 COALESCE(SUM(de.commission_amount) FILTER (WHERE de.type = 'consultation'), 0) as commission_total,
                 COUNT(*) FILTER (WHERE de.type = 'consultation') as consult_count
          FROM withdrawal_requests wr
@@ -228,7 +230,7 @@ class InvoiceService {
          LEFT JOIN vet_profiles vp ON vp.user_id = wr.doctor_id
          LEFT JOIN doctor_earnings de ON de.withdrawal_id = wr.id
          WHERE wr.id = $1 AND wr.status = 'settled'
-         GROUP BY wr.id, wr.doctor_id, u.first_name, u.last_name, u.email, vp.gstin`,
+         GROUP BY wr.id, wr.doctor_id, u.first_name, u.last_name, u.email, vp.gstin, vp.user_id, vp.clinic_name`,
         [withdrawalId]
       );
       if (res.rows.length === 0) return;
@@ -277,7 +279,7 @@ class InvoiceService {
     const res = await database.query(
       `SELECT i.*, p.user_id as payer_id, p.payee_id, NULL as doctor_id
        FROM invoices i JOIN payments p ON p.id = i.payment_id
-       WHERE i.payment_id = $1 AND i.invoice_type IN ('consultation', 'pharmacy') LIMIT 1`,
+       WHERE i.payment_id = $1 AND i.invoice_type IN ('consultation', 'pharmacy', 'subscription') LIMIT 1`,
       [paymentId]
     );
     if (res.rows.length === 0) return null;
@@ -293,7 +295,7 @@ class InvoiceService {
       `SELECT invoice_number, invoice_type, subtotal, tax_amount, total, sac_code, tax_rate,
               issued_at, recipient_details
        FROM invoices
-       WHERE issued_at >= $1::date AND issued_at < ($2::date + INTERVAL '1 day')
+       WHERE app_date(issued_at) BETWEEN $1::date AND $2::date -- the business (India) day, so a 00:30 IST invoice is in its own month
        ORDER BY issued_at ASC`,
       [from, to]
     );

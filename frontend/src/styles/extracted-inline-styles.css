@@ -77,7 +77,7 @@
 }
 .si-0293220f {
   font-size: 10px;
-  color: #9ca3af;
+  color: #6b7280;
   margin-top: 4px;
 }
 .si-029cdd46 {
@@ -236,7 +236,7 @@
 }
 .si-0610a7ce {
   font-size: 11px;
-  color: #94a3b8;
+  color: #64748b;
   margin-top: 4px;
 }
 .si-06279df8 {
@@ -355,11 +355,11 @@
 }
 .si-08d38003 {
   text-align: center;
-  color: #94a3b8;
+  color: #64748b;
   padding: 20px;
 }
 .si-08ee63ed {
-  color: #9ca3af;
+  color: #6b7280;
   font-size: 12px;
   margin: 4px 0 0;
 }
@@ -561,7 +561,7 @@
 }
 .si-0de1dca7 {
   font-size: 10px;
-  color: #94a3b8;
+  color: #64748b;
   margin-top: 2px;
 }
 .si-0de4ec62 {
@@ -593,7 +593,7 @@
 }
 .si-0eab1e14 {
   font-size: 12px;
-  color: #9ca3af;
+  color: #6b7280;
   margin-top: 8px;
 }
 .si-0eca3602 {
@@ -669,7 +669,7 @@
 .si-107b2991 {
   margin: 0;
   font-size: 11px;
-  color: #a0aec0;
+  color: #64748b;
 }
 .si-10e52e93 {
   display: grid;
@@ -825,7 +825,7 @@
   color: #1d4ed8;
 }
 .si-13b5c4f7 {
-  color: #94a3b8;
+  color: #64748b;
   font-size: 0.9rem;
   text-align: center;
   padding: 20px 0;
@@ -899,7 +899,7 @@
 }
 .si-1617d817 {
   font-size: 12px;
-  color: #999;
+  color: #6b7280;
   margin: 4px 0 0 0;
 }
 .si-165885e7 {
@@ -928,7 +928,7 @@
   max-width: 200px;
 }
 .si-17788c1c {
-  color: #94a3b8;
+  color: #64748b;
   font-weight: 400;
 }
 .si-17b5a0dc {
@@ -1003,7 +1003,7 @@
   margin-top: 1rem;
 }
 .si-1a0c0bfa {
-  color: #888;
+  color: #6b7280;
   display: block;
 }
 .si-1a1e3482 {
@@ -1106,7 +1106,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 1000;
+  z-index: 10000;
 }
 .si-1c52eabb {
   border: 2px solid #2d3748;
@@ -1225,7 +1225,7 @@
 }
 .si-1eb9b2b0 {
   display: block;
-  color: #888;
+  color: #6b7280;
   font-weight: 400;
 }
 .si-1ec723fc {
@@ -1235,7 +1235,7 @@
 }
 .si-1f14f25b {
   font-size: 11px;
-  color: #9ca3af;
+  color: #6b7280;
   margin-top: 4px;
 }
 .si-1f1ebdcd {
@@ -1317,7 +1317,7 @@
 .si-2128b2c3 {
   grid-column: 1/-1;
   text-align: center;
-  color: #94a3b8;
+  color: #64748b;
   padding: 40px;
 }
 .si-212a770e {
@@ -1336,7 +1336,7 @@
   position: fixed;
   inset: 0;
   background: rgba(0,0,0,0.5);
-  z-index: 1000;
+  z-index: 10000;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1395,7 +1395,7 @@
 }
 .si-227aab77 {
   font-size: 9px;
-  color: #9ca3af;
+  color: #6b7280;
 }
 .si-229a75d2 {
   font-size: 16px;
@@ -1417,7 +1417,7 @@
 }
 .si-22cd98cf {
   font-size: 0.82rem;
-  color: #888;
+  color: #6b7280;
 }
 .si-22cdfbdb {
   display: grid;
@@ -1528,7 +1528,7 @@
   display: block;
 }
 .si-257b9adb {
-  color: #888;
+  color: #6b7280;
   margin-bottom: 20px;
 }
 .si-2595c296 {
@@ -1587,7 +1587,7 @@
 }
 .si-26b03e6b {
   font-size: 11px;
-  color: #94a3b8;
+  color: #64748b;
 }
 .si-26bb084f {
   display: grid;
@@ -1842,7 +1842,7 @@
 }
 .si-2c2a1863 {
   font-size: 11px;
-  color: #9ca3af;
+  color: #6b7280;
   margin-top: 8px;
 }
 .si-2c2ebf39 {
@@ -2081,7 +2081,7 @@
   text-align: left;
 }
 .si-322b324f {
-  color: #9ca3af;
+  color: #6b7280;
   font-size: 12px;
   margin-top: 4px;
 }
@@ -2101,7 +2101,7 @@
 }
 .si-3277a787 {
   font-size: 12px;
-  color: #aaa;
+  color: #6b7280;
   margin-top: 8px;
 }
 .si-329e8220 {
@@ -2175,7 +2175,7 @@
 }
 .si-33f445bc {
   background: #e5e7eb;
-  color: #9ca3af;
+  color: #6b7280;
   border: none;
   cursor: not-allowed;
 }
@@ -2302,7 +2302,7 @@
 }
 .si-372890a0 {
   font-size: 13px;
-  color: #888;
+  color: #6b7280;
   margin-top: 6px;
 }
 .si-3745f306 {
@@ -2363,7 +2363,7 @@
   padding: 10px 14px;
 }
 .si-380a494b {
-  color: #888;
+  color: #6b7280;
   text-align: center;
 }
 .si-3834fcb3 {
@@ -2380,7 +2380,7 @@
   margin-bottom: 16px;
 }
 .si-385f4f50 {
-  color: #94a3b8;
+  color: #64748b;
 }
 .si-387955ba {
   color: #4b5563;
@@ -2400,7 +2400,7 @@
 }
 .si-38b53f15 {
   text-align: center;
-  color: #888;
+  color: #6b7280;
   padding: 2rem 0;
 }
 .si-38c57a68 {
@@ -2489,7 +2489,7 @@
   color: var(--gray-400);
 }
 .si-3a7b9567 {
-  color: #888;
+  color: #6b7280;
   text-align: center;
   margin-top: 20px;
 }
@@ -2578,7 +2578,7 @@
 .si-3ceb7b8f {
   font-size: 24px;
   font-weight: 700;
-  color: #9ca3af;
+  color: #6b7280;
 }
 .si-3d14eb54 {
   resize: vertical;
@@ -2609,7 +2609,7 @@
 }
 .si-3e179bf0 {
   font-size: 0.78rem;
-  color: #94a3b8;
+  color: #64748b;
   margin-bottom: 10px;
 }
 .si-3e1bd646 {
@@ -2665,7 +2665,7 @@
 }
 .si-3f4bbe41 {
   font-size: 12px;
-  color: #9ca3af;
+  color: #6b7280;
 }
 .si-3f5b50f7 {
   margin-bottom: 20px;
@@ -2738,7 +2738,7 @@
   padding-right: 40px;
 }
 .si-40d2db53 {
-  color: #888;
+  color: #6b7280;
 }
 .si-410451ff {
   display: flex;
@@ -2854,7 +2854,7 @@
   color: #e65100;
 }
 .si-43f86130 {
-  color: #888;
+  color: #6b7280;
   padding: 20px 0;
   text-align: center;
 }
@@ -2901,7 +2901,7 @@
 .si-45536f4a {
   padding: 8px 12px;
   font-size: 12px;
-  color: #888;
+  color: #6b7280;
   background: #f9fafb;
   border-bottom: 1px solid var(--border);
 }
@@ -2920,7 +2920,7 @@
 }
 .si-46511ff4 {
   font-size: 12px;
-  color: #aaa;
+  color: #6b7280;
   margin-top: 2px;
 }
 .si-46606d89 {
@@ -3067,7 +3067,7 @@
 }
 .si-49a99517 {
   font-size: 11px;
-  color: #94a3b8;
+  color: #64748b;
   margin-bottom: 2px;
 }
 .si-49aa5192 {
@@ -3312,7 +3312,7 @@
 .si-4f4232ea {
   text-align: center;
   padding: 40px 20px;
-  color: #9ca3af;
+  color: #6b7280;
 }
 .si-4f5ef47c {
   padding: 6px 10px;
@@ -3348,7 +3348,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 2000;
+  z-index: 10000;
 }
 .si-5047a40e {
   font-size: 0.8rem;
@@ -3518,7 +3518,7 @@
 }
 .si-54168195 {
   font-size: 12px;
-  color: #9ca3af;
+  color: #6b7280;
   margin: 4px 0;
 }
 .si-542676d1 {
@@ -3579,7 +3579,7 @@
   min-width: 220px;
 }
 .si-55855538 {
-  color: #999;
+  color: #6b7280;
   font-size: 14px;
   margin-top: 8px;
 }
@@ -3601,7 +3601,7 @@
 }
 .si-55c58fd0 {
   font-size: 12px;
-  color: #9ca3af;
+  color: #6b7280;
   margin-top: 2px;
 }
 .si-55c66e92 {
@@ -3775,12 +3775,12 @@
   padding: 24px 0;
 }
 .si-5a747b21 {
-  color: #9ca3af;
+  color: #6b7280;
   font-size: 12px;
   margin-top: 12px;
 }
 .si-5a75f861 {
-  color: #888;
+  color: #6b7280;
   font-size: .85rem;
   margin: .15rem 0 0;
 }
@@ -3830,7 +3830,7 @@
 }
 .si-5b3d984f {
   font-size: 12px;
-  color: #aaa;
+  color: #6b7280;
   margin-top: 4px;
 }
 .si-5b64929a {
@@ -3922,7 +3922,7 @@
   background: white;
 }
 .si-5d9e9bea {
-  color: #999;
+  color: #6b7280;
   text-align: center;
   font-size: 14px;
 }
@@ -3939,7 +3939,7 @@
 }
 .si-5e2bdda7 {
   font-size: 12px;
-  color: #9ca3af;
+  color: #6b7280;
   font-weight: 500;
 }
 .si-5e2e1af1 {
@@ -3967,7 +3967,7 @@
 }
 .si-5e4162e0 {
   font-size: 12px;
-  color: #888;
+  color: #6b7280;
   margin-top: 4px;
 }
 .si-5e451b11 {
@@ -4167,7 +4167,7 @@
 .si-61ce8c47 {
   padding: 16px;
   text-align: center;
-  color: #94a3b8;
+  color: #64748b;
   font-size: 13px;
 }
 .si-620e16a1 {
@@ -4442,13 +4442,13 @@
 }
 .si-66f87a99 {
   font-size: 0.8rem;
-  color: #888;
+  color: #6b7280;
 }
 .si-66faea9d {
   margin-top: 12px;
 }
 .si-66fcce46 {
-  color: #888;
+  color: #6b7280;
   font-size: 0.75rem;
 }
 .si-670106c2 {
@@ -4524,7 +4524,7 @@
   min-width: 200px;
 }
 .si-68f18f88 {
-  color: #94a3b8;
+  color: #64748b;
   margin-left: 8px;
 }
 .si-69225186 {
@@ -4562,7 +4562,7 @@
   color: #6b7280;
 }
 .si-6a41a2a7 {
-  color: #9ca3af;
+  color: #6b7280;
   font-size: 0.75rem;
   margin-left: 0.5rem;
   font-family: monospace;
@@ -4586,7 +4586,7 @@
 .si-6a429654 {
   text-align: center;
   padding: 40px;
-  color: #888;
+  color: #6b7280;
 }
 .si-6a645de2 {
   padding: 16px 28px;
@@ -4596,7 +4596,7 @@
   justify-content: flex-end;
 }
 .si-6a9f93ca {
-  color: #888;
+  color: #6b7280;
   font-size: 0.9rem;
 }
 .si-6ac50557 {
@@ -4609,7 +4609,7 @@
 }
 .si-6ac84057 {
   font-size: 0.82rem;
-  color: #888;
+  color: #6b7280;
   white-space: nowrap;
 }
 .si-6acd75e8 {
@@ -4684,7 +4684,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 999;
+  z-index: 10000;
   padding: 16px;
 }
 .si-6d867bc6 {
@@ -4703,7 +4703,7 @@
   position: fixed;
   inset: 0;
   background: rgba(0,0,0,0.5);
-  z-index: 1000;
+  z-index: 10000;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -4902,7 +4902,7 @@
 }
 .si-72381c27 {
   font-size: 13px;
-  color: #94a3b8;
+  color: #64748b;
   text-align: center;
   padding: 12px;
 }
@@ -4971,7 +4971,7 @@
 }
 .si-72d04014 {
   font-size: 18px;
-  color: #9ca3af;
+  color: #6b7280;
 }
 .si-7323c815 {
   margin-bottom: 24px;
@@ -5011,7 +5011,7 @@
 .si-73dafd71 {
   text-align: center;
   padding: 60px;
-  color: #9ca3af;
+  color: #6b7280;
 }
 .si-73ddb51a {
   margin-bottom: 8px;
@@ -5027,7 +5027,7 @@
 }
 .si-7438976a {
   font-size: 13px;
-  color: #888;
+  color: #6b7280;
   margin: 4px 0 0;
 }
 .si-744cc668 {
@@ -5136,7 +5136,7 @@
 .si-764828b3 {
   margin-left: auto;
   font-size: 12px;
-  color: #888;
+  color: #6b7280;
 }
 .si-76642629 {
   font-weight: 600;
@@ -5164,7 +5164,7 @@
   left: 12px;
   top: 50%;
   transform: translateY(-50%);
-  color: #9ca3af;
+  color: #6b7280;
   font-size: 16px;
 }
 .si-76b110ec {
@@ -5214,7 +5214,7 @@
 }
 .si-77d60966 {
   font-size: 11px;
-  color: #9ca3af;
+  color: #6b7280;
   margin-top: 6px;
 }
 .si-782ddda2 {
@@ -5340,7 +5340,7 @@
   margin: 0 0 6px;
 }
 .si-7b05444b {
-  color: #9ca3af;
+  color: #6b7280;
   font-size: 13px;
 }
 .si-7b1cae98 {
@@ -5443,12 +5443,12 @@
 }
 .si-7dc8bae5 {
   font-size: 12px;
-  color: #94a3b8;
+  color: #64748b;
   margin: 0 0 12px;
 }
 .si-7dcbd386 {
   font-size: 13px;
-  color: #9ca3af;
+  color: #6b7280;
   margin-top: 4px;
 }
 .si-7dd051b0 {
@@ -5479,7 +5479,7 @@
 }
 .si-7e00f8e2 {
   font-size: 11px;
-  color: #aaa;
+  color: #6b7280;
   margin-top: 2px;
 }
 .si-7e1e70ef {
@@ -5590,7 +5590,7 @@
 }
 .si-80d0addd {
   font-size: 12px;
-  color: #888;
+  color: #6b7280;
   margin-top: 8px;
 }
 .si-80de668f {
@@ -5670,7 +5670,7 @@
   margin: 16px auto 0;
 }
 .si-822af7c2 {
-  color: #9ca3af;
+  color: #6b7280;
   font-size: 12px;
   margin-top: 6px;
 }
@@ -5681,7 +5681,7 @@
 }
 .si-82a22425 {
   text-align: center;
-  color: #94a3b8;
+  color: #64748b;
   padding: 30px;
 }
 .si-82a7d299 {
@@ -5857,7 +5857,7 @@
 }
 .si-85dee051 {
   font-size: 10px;
-  color: #9ca3af;
+  color: #6b7280;
 }
 .si-85f9b19e {
   color: #166534;
@@ -6038,7 +6038,7 @@
 }
 .si-899e716c {
   font-weight: 400;
-  color: #94a3b8;
+  color: #64748b;
   margin-left: 6px;
   font-size: 12px;
 }
@@ -6073,7 +6073,7 @@
   padding: 20px 0;
 }
 .si-8a6a7c8a {
-  color: #9ca3af;
+  color: #6b7280;
   text-align: center;
   padding: 20px;
 }
@@ -6210,7 +6210,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 1100;
+  z-index: 10000;
 }
 .si-8d13495b {
   display: flex;
@@ -6451,7 +6451,7 @@
 }
 .si-921b05f1 {
   font-size: 12px;
-  color: #999;
+  color: #6b7280;
 }
 .si-922743e0 {
   background: #fff;
@@ -6636,7 +6636,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 999;
+  z-index: 10000;
   padding: 16px;
 }
 .si-963f6cba {
@@ -6677,7 +6677,7 @@
 }
 .si-96a4ece3 {
   font-size: 11px;
-  color: #94a3b8;
+  color: #64748b;
   margin-top: 2px;
 }
 .si-96b2fabe {
@@ -6712,7 +6712,7 @@
 .si-97639f58 {
   text-align: center;
   padding: 40px 16px;
-  color: #9ca3af;
+  color: #6b7280;
 }
 .si-977f8af1 {
   display: flex;
@@ -7078,7 +7078,7 @@
   position: fixed;
   inset: 0;
   background: rgba(0,0,0,0.5);
-  z-index: 1000;
+  z-index: 10000;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -7137,7 +7137,7 @@
 }
 .si-a089afbe {
   font-size: 0.8em;
-  color: #888;
+  color: #6b7280;
   margin: 0;
   flex: 1;
 }
@@ -7192,7 +7192,7 @@
 }
 .si-a18d6d63 {
   font-size: 13px;
-  color: #888;
+  color: #6b7280;
   margin-bottom: 8px;
 }
 .si-a1917757 {
@@ -7298,7 +7298,7 @@
 }
 .si-a3f3564c {
   font-size: 12px;
-  color: #888;
+  color: #6b7280;
 }
 .si-a3fafceb {
   margin-top: 16px;
@@ -7315,7 +7315,7 @@
 }
 .si-a4246cfc {
   font-size: 12px;
-  color: #94a3b8;
+  color: #64748b;
   text-align: center;
   margin-bottom: 20px;
 }
@@ -7379,7 +7379,7 @@
   padding: 12px;
 }
 .si-a5de6cea {
-  color: #9ca3af;
+  color: #6b7280;
   font-size: 11px;
 }
 .si-a5ea92fb {
@@ -7394,7 +7394,7 @@
 .si-a69da2c2 {
   margin-left: 8px;
   font-size: 11px;
-  color: #9ca3af;
+  color: #6b7280;
 }
 .si-a70422fe {
   margin-bottom: 12px;
@@ -7435,7 +7435,7 @@
 }
 .si-a78c767f {
   font-size: 12px;
-  color: #9ca3af;
+  color: #6b7280;
   font-family: monospace;
 }
 .si-a792b2c1 {
@@ -7450,7 +7450,7 @@
 }
 .si-a820b7cc {
   font-size: 11px;
-  color: #888;
+  color: #6b7280;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -7671,7 +7671,7 @@
 }
 .si-ad866f58 {
   font-size: 11px;
-  color: #9ca3af;
+  color: #6b7280;
   white-space: nowrap;
 }
 .si-ad8ab961 {
@@ -7796,7 +7796,7 @@
   font-weight: 700;
 }
 .si-afe6b95d {
-  color: #9ca3af;
+  color: #6b7280;
   font-size: 12px;
   margin-top: 10px;
 }
@@ -7820,7 +7820,7 @@
 }
 .si-aff656fd {
   font-size: 12px;
-  color: #94a3b8;
+  color: #64748b;
   margin-top: 2px;
 }
 .si-b011d727 {
@@ -7917,7 +7917,7 @@
 .si-b1c6542e {
   text-align: center;
   padding: 30px 16px;
-  color: #9ca3af;
+  color: #6b7280;
 }
 .si-b1d82847 {
   position: absolute;
@@ -7928,7 +7928,7 @@
   border: none;
   cursor: pointer;
   font-size: 16px;
-  color: #9ca3af;
+  color: #6b7280;
 }
 .si-b212c540 {
   background: #fff;
@@ -8035,7 +8035,7 @@
 .si-b409cd9b {
   text-align: center;
   padding: 40px;
-  color: #9ca3af;
+  color: #6b7280;
 }
 .si-b416ac63 {
   color: #6b7280;
@@ -8110,7 +8110,7 @@
 }
 .si-b5cd343d {
   font-size: 12px;
-  color: #94a3b8;
+  color: #64748b;
   margin-top: 4px;
 }
 .si-b6538183 {
@@ -8203,7 +8203,7 @@
 }
 .si-b95e40ca {
   font-size: 13px;
-  color: #888;
+  color: #6b7280;
   margin-top: 4px;
 }
 .si-b9eb5ec7 {
@@ -8332,7 +8332,7 @@
   color: #374151;
 }
 .si-bc7c0248 {
-  color: #9ca3af;
+  color: #6b7280;
   font-size: 13px;
   margin-bottom: 24px;
 }
@@ -8351,7 +8351,7 @@
   flex-wrap: wrap;
 }
 .si-bce9b403 {
-  color: #9ca3af;
+  color: #6b7280;
   font-style: italic;
 }
 .si-bcf9ed17 {
@@ -8363,7 +8363,7 @@
 .si-bd1436ca {
   text-align: center;
   padding: 24px 0;
-  color: #9ca3af;
+  color: #6b7280;
 }
 .si-bd374474 {
   font-size: 0.8rem;
@@ -8379,7 +8379,7 @@
   border: 1px dashed #d1d5db;
 }
 .si-bd94d1af {
-  color: #94a3b8;
+  color: #64748b;
   margin-left: auto;
   font-size: 12px;
 }
@@ -8393,7 +8393,7 @@
 .si-bdc34173 {
   margin-top: 10px;
   font-size: 9px;
-  color: #a0aec0;
+  color: #64748b;
   border-top: 1px solid #e2e8f0;
   padding-top: 6px;
 }
@@ -8592,7 +8592,7 @@
   margin-bottom: 24px;
 }
 .si-c36d98d3 {
-  color: #9ca3af;
+  color: #6b7280;
   font-size: 14px;
 }
 .si-c384180a {
@@ -8678,7 +8678,7 @@
 }
 .si-c4d06922 {
   font-size: 9px;
-  color: #a0aec0;
+  color: #64748b;
   margin-top: 2px;
 }
 .si-c4e6ca6a {
@@ -8841,7 +8841,7 @@
 }
 .si-c992365a {
   font-size: 11px;
-  color: #94a3b8;
+  color: #64748b;
   margin-top: 3px;
 }
 .si-c9f0d294 {
@@ -8923,7 +8923,7 @@
 .si-cbaeeb44 {
   padding: 8px 12px;
   font-size: 0.8rem;
-  color: #888;
+  color: #6b7280;
   border-top: 1px solid #f0f0f0;
 }
 .si-cbb16502 {
@@ -9014,7 +9014,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #999;
+  color: #6b7280;
 }
 .si-cdb09cc1 {
   color: #d97706;
@@ -9064,7 +9064,7 @@
   font-size: 0.7rem;
 }
 .si-cf43e3ec {
-  color: #9ca3af;
+  color: #6b7280;
   font-size: 13px;
   margin-bottom: 14px;
 }
@@ -9515,7 +9515,7 @@
 }
 .si-d91f9779 {
   text-align: center;
-  color: #94a3b8;
+  color: #64748b;
   padding: 40px;
 }
 .si-d925f834 {
@@ -9579,7 +9579,7 @@
 }
 .si-db109633 {
   font-size: 28px;
-  color: #94a3b8;
+  color: #64748b;
 }
 .si-db20e0d4 {
   background: #eef2ff;
@@ -9590,7 +9590,7 @@
 }
 .si-db3602ae {
   font-size: 12px;
-  color: #94a3b8;
+  color: #64748b;
 }
 .si-db673962 {
   padding: 10px 20px;
@@ -9617,7 +9617,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 999;
+  z-index: 10000;
 }
 .si-db8d8b8b {
   display: flex;
@@ -9699,7 +9699,7 @@
   flex-wrap: wrap;
 }
 .si-dd1c0d5a {
-  color: #9ca3af;
+  color: #6b7280;
   font-size: 14px;
   margin: 0;
 }
@@ -9711,7 +9711,7 @@
 }
 .si-dd67611c {
   font-size: 11px;
-  color: #888;
+  color: #6b7280;
 }
 .si-dd7d0d73 {
   margin-bottom: 24px;
@@ -9787,7 +9787,7 @@
 }
 .si-df056d61 {
   font-size: 12px;
-  color: #9ca3af;
+  color: #6b7280;
   margin: 0;
 }
 .si-df68402c {
@@ -10073,7 +10073,7 @@
 .si-e5375a70 {
   padding: 24px;
   text-align: center;
-  color: #888;
+  color: #6b7280;
   border-top: 1px solid #e5e7eb;
 }
 .si-e5391e22 {
@@ -10156,7 +10156,7 @@
   cursor: pointer;
 }
 .si-e70e9abd {
-  color: #9ca3af;
+  color: #6b7280;
 }
 .si-e712fc62 {
   padding: 0.15rem 0.5rem;
@@ -10194,7 +10194,7 @@
 }
 .si-e79ab918 {
   font-size: 11px;
-  color: #9ca3af;
+  color: #6b7280;
   margin-top: 2px;
 }
 .si-e8460199 {
@@ -10302,7 +10302,7 @@
 .si-ec8e5c31 {
   font-size: 13px;
   font-weight: 400;
-  color: #94a3b8;
+  color: #64748b;
 }
 .si-ec98b0e0 {
   display: grid;
@@ -10341,7 +10341,7 @@
   margin-bottom: .4rem;
 }
 .si-ed4d0fb3 {
-  color: #9ca3af;
+  color: #6b7280;
   font-size: 13px;
   text-align: center;
   padding: 16px;
@@ -10357,7 +10357,7 @@
   padding: 30px;
 }
 .si-ed6d4afe {
-  color: #9ca3af;
+  color: #6b7280;
   font-size: 11px;
   margin-top: 12px;
 }
@@ -10378,7 +10378,7 @@
 .si-edd302ee {
   text-align: center;
   padding: 2rem;
-  color: #888;
+  color: #6b7280;
 }
 .si-ede367ae {
   display: flex;
@@ -10410,7 +10410,7 @@
 .si-ee839ecf {
   font-size: 10px;
   font-family: monospace;
-  color: #999;
+  color: #6b7280;
 }
 .si-eea342ba {
   flex: 1 1 320px;
@@ -10583,7 +10583,7 @@
 }
 .si-f2fe0f46 {
   font-size: 13px;
-  color: #888;
+  color: #6b7280;
   margin: 0 0 12px;
 }
 .si-f3060c35 {
@@ -10700,7 +10700,7 @@
 }
 .si-f5cf7f84 {
   font-size: 8px;
-  color: #a0aec0;
+  color: #64748b;
   margin-top: 2px;
 }
 .si-f5da1353 {
@@ -10739,7 +10739,7 @@
   justify-content: space-between;
 }
 .si-f7764c70 {
-  color: #888;
+  color: #6b7280;
   font-size: 0.85em;
 }
 .si-f781ec01 {
@@ -10753,7 +10753,7 @@
 }
 .si-f7973469 {
   font-size: .82rem;
-  color: #999;
+  color: #6b7280;
   text-align: center;
   margin-top: 1rem;
 }
@@ -10941,7 +10941,7 @@
 }
 .si-fb366e09 {
   font-size: 13px;
-  color: #888;
+  color: #6b7280;
 }
 .si-fb870846 {
   color: #16a34a;
@@ -11006,7 +11006,7 @@
 .si-fcdf5498 {
   margin: 4px 0 0;
   font-size: 12px;
-  color: #888;
+  color: #6b7280;
 }
 .si-fd3355c4 {
   max-width: 600px;
@@ -11106,7 +11106,7 @@
 .si-fed9d898 {
   text-align: center;
   padding: 24px 0;
-  color: #888;
+  color: #6b7280;
 }
 .si-ff3206fd {
   display: flex;
@@ -11142,3 +11142,23 @@
   display: flex;
   border-bottom: 1px solid #e5e7eb;
 }
+
+/* ── Launch sweep 2026-12-29 (V14-V16) ── */
+/* Record vitals / stage change dialogs scroll on a short phone or with the keyboard open. */
+.si-922743e0,
+.si-dc0fea35 { max-height: 90vh; max-height: 90dvh; overflow-y: auto; }
+.si-db8248e9 { padding: 16px; overflow-y: auto; }
+/* Video-call chat button and the referral toast stay above the AI chat bubble and, on phones, above the tab bar. */
+.si-b34d9cba,
+.si-6e46e0f9 { z-index: 1003; }
+@media (max-width: 768px) {
+  body:has(.bottom-tabbar) .si-b34d9cba,
+  body:has(.bottom-tabbar) .si-6e46e0f9 { bottom: calc(var(--tabbar-height, 64px) + env(safe-area-inset-bottom, 0px) + 12px); }
+  .si-b34d9cba { right: auto; left: 16px; }
+}
+@media (min-width: 769px) {
+  .si-b34d9cba { right: auto; left: 24px; }
+}
+
+/* pharmacy settings: a plain grouping box that can disable its fields at once */
+.si-fieldset-plain { border: 0; margin: 0; padding: 0; min-width: 0; }

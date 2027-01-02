@@ -1,3 +1,4 @@
+import { gzipStatic } from './middleware/gzipStatic';
 import 'reflect-metadata';
 import express, { Express, Request, Response, NextFunction } from 'express';
 import cors from 'cors';
@@ -16,8 +17,10 @@ import { safeErrorResponse } from './middleware/safeErrorResponse';
 import { requestLogger, authMiddleware } from './middleware/auth';
 import { csrfProtection, csrfTokenRoute } from './middleware/csrf';
 import routes from './routes';
+import { sendRobots, sendSitemap } from './routes/seo.routes';
 import database from './utils/database';
 import cacheManager from './utils/cacheManager';
+import { pagingLimits } from './middleware/pagingLimits';
 
 const app: Express = express();
 
@@ -131,10 +134,23 @@ const uploadLimiter = rateLimit({
   keyGenerator,
 })
 
+// FRM-024 measuring events from the Register page: their own budget, so they never use up a person's sign-up attempts.
+const funnelLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  // the verification run raises API_RATE_LIMIT_MAX for its one-address sweep; this follows it, never below 60
+  max: Math.max(60, Number(process.env.API_RATE_LIMIT_MAX) || 0),
+  message: 'Too many requests from this IP, please try again later.',
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => req.ip || req.socket.remoteAddress || 'unknown',
+})
+
 // Apply limiters in order (most specific first)
 app.use(`/api/${config.app.apiVersion}/auth/login`, authLimiter)
 app.use(`/api/${config.app.apiVersion}/auth/register`, authLimiter)
+app.use(`/api/${config.app.apiVersion}/auth/registration-events`, funnelLimiter)
 app.use(`/api/${config.app.apiVersion}/auth/refresh`, authLimiter)
+app.use(`/api/${config.app.apiVersion}/auth/change-password`, authLimiter)
 app.use(`/api/${config.app.apiVersion}/admin`, sensitiveLimiter)
 app.use(`/api/${config.app.apiVersion}/payments`, sensitiveLimiter)
 app.use(`/api/${config.app.apiVersion}/files/upload-image`, uploadLimiter)
@@ -147,6 +163,8 @@ app.use('/api/', apiLimiter)
 app.use(`/api/${config.app.apiVersion}/webhooks/razorpay`, express.raw({ type: '*/*', limit: '1mb' }));
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ limit: '10mb', extended: true }));
+// Paging values in the address are cleaned once for every list (L19): never a server error from limit=-1.
+app.use(pagingLimits);
 
 // Logging
 app.use(requestLogger);
@@ -160,6 +178,12 @@ app.use(safeErrorResponse);
 // any HTML served from here inert (scripts can't run, resource is sandboxed).
 // We intentionally do NOT force Content-Disposition: attachment - uploaded
 // images/avatars are displayed inline in the SPA and must keep rendering.
+// A clinic's KYC papers are never served by link (S6): they open only through the signed-in document route,
+// which checks that the person is a member of that hospital or the platform admin.
+app.use('/uploads/hospital-docs', (_req, res) => {
+  const message = 'This document opens only from the hospital\'s Documents tab, after you sign in.';
+  res.status(404).json({ success: false, message, error: { message, code: 'HSP_DOC_PRIVATE' } });
+});
 app.use('/uploads', express.static(path.resolve(process.env.UPLOAD_DIR || path.join(__dirname, '..', 'uploads')), {
   setHeaders: (res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -175,7 +199,8 @@ app.get(`/api/${config.app.apiVersion}/csrf-token`, csrfTokenRoute);
 // there is no authenticated session to hijack before login, and
 // they already use rate-limiting + password validation for protection.
 app.use(`/api/${config.app.apiVersion}`, (req, res, next) => {
-  const authExemptPaths = ['/auth/login', '/auth/register', '/auth/refresh', '/auth/logout', '/vet-hospitals/invites/accept', '/farm-invitations/register', '/device-readings'];
+  // FRM-026: the anonymous Register-page counts are exempt for the same reason (no session; stores no personal data).
+  const authExemptPaths = ['/auth/login', '/auth/register', '/auth/registration-events', '/auth/refresh', '/auth/logout', '/vet-hospitals/invites/accept', '/vet-hospitals/invites/decline', '/farm-invitations/register', '/device-readings'];
   if (authExemptPaths.some(p => req.path === p || req.path.endsWith(p))) {
     return next();
   }
@@ -186,7 +211,11 @@ app.use(`/api/${config.app.apiVersion}`, (req, res, next) => {
 // Must come BEFORE the API welcome route so "/" serves the React app
 const frontendDistPath = path.resolve(__dirname, '../../frontend/dist');
 const hasFrontendDist = fs.existsSync(frontendDistPath);
+// HP-017: robots.txt and sitemap.xml come from the database (routes/seo.routes.ts), the same wherever the site is hosted.
+app.get('/robots.txt', asyncHandler(sendRobots));
+app.get('/sitemap.xml', asyncHandler(sendSitemap));
 if (hasFrontendDist) {
+  app.use(gzipStatic(frontendDistPath)); // HP-021: the built scripts and styles compressed
   app.use(express.static(frontendDistPath));
 }
 

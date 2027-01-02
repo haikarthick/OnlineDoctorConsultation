@@ -184,7 +184,10 @@
       "headCountTreated": "Head treated",
       "affectedCount": "Affected",
       "mortalityCount": "Deaths",
-      "eventDate": "Date of event"
+      "eventDate": "Date of event",
+      "medsNotesOnly": "Medicines written here are a note on this record only: they do not hold back milk, eggs or meat. To keep the withdrawal, record the medicine where it is counted.",
+      "medsRecordFarm": "Record it in Daily records",
+      "medsWritePrescription": "Write a prescription"
     },
     "confirm": {
       "archiveRecord": "Archive this record?"
@@ -418,7 +421,18 @@
     "goDailyRecords": "Open Daily records",
     "aboutKg": "about {{kg}} kg",
     "needsKgPerUnit": "Say how many kg one {{unit}} weighs (Edit), so feed recorded in kg can be taken out of stock.",
-    "noFeedGiven": "No feed recorded from stock in the last 30 days."
+    "noFeedGiven": "No feed recorded from stock in the last 30 days.",
+    "aflatoxin": {
+      "title": "Check this feed for mould: the oldest is {{days}} days in store",
+      "titleHumid": "Check this feed for mould: the oldest is {{days}} days in store in the damp months",
+      "short": "Do not feed anything mouldy, lumpy or musty - see Feed stock for what to do.",
+      "steps": "Feeds like groundnut cake, cottonseed cake, maize and compound feed can grow a mould poison (aflatoxin) when kept long or damp. It has no colour or smell, so clean-looking feed can still carry it. Keep bags dry, off the floor and away from walls, and use the oldest first. Throw away anything mouldy, lumpy or musty - never mix it into good feed, and washing or sun-drying does not make it safe. The poison harms the animals (young ones and ducks most) and passes into milk, eggs and meat. A toxin binder from your vet or feed seller helps with good feed but does not make mouldy feed safe. If an animal that ate it stops eating, has yellow eyes or bloody dung, or milk drops, call your vet.",
+      "pickKind": "Choose what this feed is (Is what) so the app can warn you when it may grow mould in store.",
+      "looksDry": "I checked the oldest bags: dry, no mould",
+      "checked": "You checked this feed on {{date}}: dry, no mould. The app will ask you again on {{again}}. Mould poison cannot be seen, so keep the bags dry and use the oldest first.",
+      "checkedSaved": "Saved. The app will ask you to check again in a few days. Mould poison cannot be seen: keep the bags dry and use the oldest first.",
+      "checkFailed": "Your check was not saved. Check your internet and tap again."
+    }
   },
   "supplyChain": {
     "source": {
@@ -619,7 +633,14 @@
     "reason": "Reason",
     "compatibility": "compatibility",
     "predInbreeding": "predicted inbreeding",
-    "noPairs": "No breeding pairs recorded"
+    "noPairs": "No breeding pairs recorded",
+    "reco": {
+      "high": "Highly recommended",
+      "rec": "Recommended",
+      "neutral": "Neutral",
+      "not": "Not recommended",
+      "avoid": "Avoid"
+    }
   },
   "complianceDashboard": {
     "title": "HIPAA Compliance & Data Privacy",
@@ -807,7 +828,22 @@
       "targetCount": "How many animals to treat",
       "targetHint": "Filled in from the group; change it if only some are being treated.",
       "completedCount": "How many have been treated so far",
-      "completedHint": "This goes into the health record, so enter the number really treated."
+      "completedHint": "This goes into the health record, so enter the number really treated.",
+      "withdrawalTitle": "Waiting days from the medicine label",
+      "labelHint": "After this medicine, milk, eggs and meat of these animals must wait. Type the days written on the label; enter 0 if the label says none. The farm is warned before any milk, egg or sale entry until the days are over.",
+      "treatmentDays": "Days the medicine was given",
+      "milkDays": "Milk / egg waiting days",
+      "meatDays": "Meat waiting days",
+      "lastDoseOn": "Last dose given on",
+      "lastDoseHint": "Leave it empty if the last dose was today. The waiting days count from this day.",
+      "hoursHint": "If the label gives hours (for example 60 hours), divide by 24 and round up: 60 hours is 3 days. If it says \"not for milking or laying animals\", do not give it to them; ask your vet.",
+      "optionalHint": "Most vaccine and hoof-care products need no waiting days. Type the days only if the label gives them (for example \"do not slaughter within 21 days\"); then the milk, eggs and meat of these animals are held back as after any treatment.",
+      "milkOnlyDays": "Milk waiting days",
+      "eggDays": "Egg waiting days",
+      "notForMilk": "The label says not for animals giving milk for people (it gives no milk days)",
+      "notForEggs": "The label says not for birds laying eggs for people (it gives no egg days)",
+      "notForMilkOrEggs": "The label says not for animals giving milk or eggs for people (it gives no milk / egg days)",
+      "heldOpenHint": "Milk and eggs from this group are held back with no end date, also through calving. Every milk, egg and sale entry warns until the farm owner, a manager or your vet clears the hold under Daily Records > Medicines and withdrawal, once your vet says it is safe. Call your vet before using any. Meat still follows the label's days below."
     },
     "toasts": {
       "updated": "Campaign updated",
@@ -832,7 +868,8 @@
       "progress": "How is it going?"
     },
     "blocked": {
-      "name": "Type the campaign name first."
+      "name": "Type the campaign name first.",
+      "labelDays": "Enter the milk / egg and meat waiting days from the label before starting or finishing. Enter 0 if the label says none."
     },
     "start": "Start",
     "markDone": "Mark done"
@@ -898,6 +935,9 @@
       "readFailed": "Failed to mark all read",
       "acknowledgeFailed": "Failed to acknowledge",
       "checksFailed": "Failed to run checks"
+    },
+    "ui": {
+      "examples": "Examples: {{a}} for vaccinations due, {{b}} for a health score limit"
     }
   },
   "workforce": {
@@ -1146,6 +1186,16 @@
     "map": {
       "title": "🗺️ Farm locations",
       "count": "{{have}} of {{total}} have a location on the map"
+    },
+    "stats": {
+      "overview": "{{name}} - overview",
+      "animals": "Animals",
+      "groups": "Groups",
+      "locations": "Locations",
+      "members": "Members",
+      "bySpecies": "Animals by species",
+      "license": "📋 Licence:",
+      "regId": "🏛️ Registration ID:"
     }
   }
 }

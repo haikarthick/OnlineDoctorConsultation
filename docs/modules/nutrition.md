@@ -47,7 +47,9 @@ room (`MedicalHistoryPanel`), and the `/nutrition` page. Compact mode = one-line
    `master_animal_classes.nutrition_model`). Unknown / admin-added species are `guidance_only`.
 5. **Reference data carries source, licence and status.** Everything starts `unvalidated`; the owner's vet flips
    rows to `vet_validated` in the admin screen. Plans stay "Suggested" until a vet reviews them. Load a licensed
-   table (FEDIAF/AAFCO/NRC/NASEM/Feedipedia/ICAR) only when the right to use it exists.
+   table (FEDIAF/AAFCO/NRC/NASEM/Feedipedia/ICAR) only when the right to use it exists. Which source allows what, and
+   what is loaded: `docs/modules/nutrition-licence-register.md` (NUT-140); a new seeded source needs a row there or
+   runtime-verify fails.
 6. **Network hospitals untouched.** Hospital-private animals go through the existing `checkAnimalAccess`
    unchanged. Vets get in only with an appointment (`FarmAccessService.consultingVetMayRead`) and every such read
    is logged to `clinical_data_access_log`.
@@ -115,6 +117,45 @@ room (`MedicalHistoryPanel`), and the `/nutrition` page. Compact mode = one-line
   it = resolved. Admin -> Usage -> Alert quality shows each rule's hit rate. These labels are what any later
   prediction model must be trained and judged on; no model is built until enough exist.
 
+## Milk test alerts (NUT-251..254, migration 150, owner 2026-12-24)
+
+- The milk entry has four optional fields, folded under "Milk test results (optional)": `fatPct`, `proteinPct` (at most 6.5%,
+  so an SNF figure typed there is refused), `snfPct` (what a dairy society slip prints) and `cellCount` (thousand cells per mL,
+  as test slips give it; a full count such as 3,50,000 is told to write 350). They are record-type fields in master data (`master_record_types.fields`,
+  with `min` / `max` / `section`), stored in `farm_daily_records.detail`. A milk entry without them saves exactly as before;
+  correcting an entry keeps the results already written. Out of range is refused in words (`FM_FIELD_RANGE`) on the phone and
+  on the server.
+- Rules (`RULE_VERSION` 1.2.0, `engine/rules.ts evaluateMilkTests`), per animal, from the last 90 days of entries:
+  `milk_cell_count_high` when the latest cell count (last 30 days, not the first 5 days after giving birth - colostrum) is
+  above the species' limit ('act' when an earlier test 14-60 days before it was high too; one slip copied onto both milkings
+  is one test); `milk_fat_protein_high` when fat / protein on the latest test is above the limit and the test was taken 7-60
+  days after the last birth (the first week's milk is rich by nature). Refreshed when a milk entry is saved or deleted
+  (`NutritionService.syncMilkTests`) and in every full re-check.
+- Limits are data per species (`master_species.milk_scc_limit_k`, `milk_fpr_limit`), set in Admin > Nutrition > Species; empty
+  = no alert for that species. A breed's own ratio limit (`master_breeds.milk_fpr_limit`, same admin tab, "Fat:protein limit per
+  breed") wins over the species': healthy zebu milk runs at about 1.45-1.65, so the 17 indigenous cattle breeds start at 1.7
+  (domain review 2026-12-24). Defaults: cattle 200 and 1.5 (exotic and cross breeds), buffalo 200 and none. Sources: National Mastitis Council 200,000
+  cells/mL cut-point; Castiglioni 2006 and the IDF criterion for buffalo; test-day fat:protein above 1.5 (Heuer et al. 1999, 75%
+  sensitivity / 78% specificity against blood BHB). Goats and sheep have naturally higher counts, so no default. All four
+  values await the owner's vet.
+- A ration with the fat box left blank uses the average tested fat of the last 30 days (`FarmRationService`, `fatSource`).
+- Herd milk (NUT-255, migration 151, owner 2026-12-24: "build the herd milk alert with 400,000"): a cell count written on a
+  herd's OWN milk entry is the herd's pooled milk - a test of this farm's own milk, not the whole society cooler (the entry hint says so). `herd_milk_cells_high`
+  (`RULE_VERSION` 1.3.0, `engine/rules.ts evaluateHerdMilkTests`) when the latest pooled count of the last 90 days (pooled milk is often tested quarterly) is above the
+  species' bulk limit (`master_species.milk_bulk_scc_limit_k`, Admin > Nutrition > Species, "Herd milk cell count warning
+  above"); 'act' when an earlier pooled test 14-60 days before it was high too, or one test is 2.5 times the limit or more; no colostrum window (first milk is kept out of
+  pooled milk). Defaults: cattle and buffalo 400 (EU Regulation (EC) No 853/2004 raw cows' milk limit, applied to buffalo as a
+  lenient platform default - healthy buffalo counts run lower; vet to confirm, about 250-300 suggested in domain review), goats and sheep empty (the EU sets none). Refreshed when a herd's milk entry is saved, corrected or
+  deleted (`GroupFeedingService.syncHerdMilkTests`) and each time the herd's feed card is opened. The herd's open alerts -
+  this one and the feed-against-ration ones (NUT-179), which before reached people only as a notification - now show under
+  the herd ration on the herd's feed card (`GroupFeedingCard`), with Seen / Not right for those who may record.
+  The EU limit is a rolling three-month geometric mean; the alert reads single tests, so it is a warning to look, not a
+  compliance verdict.
+- The farmer's next steps never diagnose or treat: mastitis - CMT test, milk last, ask the vet, no antibiotics on their own;
+  energy - raise concentrate slowly over a week, ask the vet before any drench.
+- The vet's "Recorded on the farm" card shows the latest test; the farmer's entry list shows it as a tag. A herd's own milk
+  entry can carry test results too (stored and shown) but raises no herd alert yet (NUT-255).
+
 ## Explain in simple words (AI, migration 062)
 
 - `POST /nutrition/plans/:planId/explain` -> `NutritionExplainService`. Sends ANIMAL FACTS ONLY (species, age, weight,
@@ -137,3 +178,32 @@ room (`MedicalHistoryPanel`), and the `/nutrition` page. Compact mode = one-line
 - Pet feeding dates use the browser's local day; server-side "today" totals use the database day.
 - Found while building, NOT fixed here (pre-existing): `/weight-history` (and other medical-record routes guarded only by
   `requireAnimalAccess`) let any signed-in user read or add data for a non-hospital animal they do not own.
+
+## Stored feed mould caution and milk limits that stay off (NUT-256..258, migrations 152 / 153, 2026-12-24)
+
+- A library feed can carry aflatoxin (`nutrition_ingredients.aflatoxin_risk`, Admin > Nutrition > Foods, "Can carry aflatoxin";
+  NULL = never decided, only NULL is filled at boot). Defaults: groundnut cake, cottonseed cake, maize grain, compound cattle
+  feed. A farm's stock of one, still in stock and held over 30 days (14 days in June to December, the south-west monsoon and the
+  north-east monsoon in the south; month read in India time; per state since NUT-259, set in Admin > Farm advice & rules) shows a caution on the Feed stock card and when it is picked on a feed entry
+  (`engine/rules.ts aflatoxinStorageRisk`, `FeedInventoryService.storageCaution`). Held time is the OLDEST feed's (`feed_inventory.held_since`: set when stock comes into an
+  empty store, kept across top-ups). Stock not linked to a library feed is asked to pick what it is. A toxin binder is not recorded anywhere, so it is asked about, not
+  checked. No alert or notification: it is shown where the feed is handled. Values pending the owner's vet (register L19).
+- Milk test limits (migrations 150 / 151): an admin's empty is stored as 0 (migration 153) - 0 = off for a species, the
+  species' limit for a breed - so init.sql's boot-time default fill (only NULL) never switches it back on. Reads show 0 as empty.
+- A herd's pooled milk test with no herd limit for its species (goats, sheep, a herd left without one) is not silent: the herd
+  card says the result is saved and should be shown to the vet (`milkTestNoLimit`).
+
+### Mould caution: state months, "dry, no mould" and admin options (NUT-259..261, migration 154)
+- Each state has its own set of damp months for stored feed (`master_states.damp_months`; NULL = June to December).
+  Defaults, pending the owner's vet: all year for Kerala, Goa, Lakshadweep, Andaman and Nicobar and the eight north-eastern
+  states; June to January for Tamil Nadu and Puducherry (north-east monsoon); April to December for West Bengal and Odisha.
+  Only NULL is filled at boot, so an admin's months (even none) are kept. Months are set per state, never per district
+  (coastal Karnataka and Konkan are damp longer than their state - a district-level follow-up).
+- The farmer taps "I checked the oldest bags: dry, no mould" on the Feed stock card (`POST /feed/:id/mould-checked`, the
+  item's own farm decides access). The caution rests for `farm.feed.mould_check_pause_days` (7; in the damp months never
+  longer than the damp days), shows when it will ask again and says the poison cannot be seen; the feed entry keeps its
+  one-line reminder without the warning colour. A check made before the current bags came in does not count.
+- Days in store before the caution: `farm.feed.mould_days` (30, 7-60) and `farm.feed.mould_damp_days` (14, 3-60; read as no
+  more than the dry days), edited in Admin > Farm advice & rules; `FarmRules.ts` refuses values outside the limits in words.
+- Not built, by choice: new library feeds (rice bran, DDGS, whole cottonseed, jowar, bajra) - adding them changes
+  existing farms' suggested rations and needs a vet's numbers; a herd pooling cattle and buffalo milk - herds are one species.

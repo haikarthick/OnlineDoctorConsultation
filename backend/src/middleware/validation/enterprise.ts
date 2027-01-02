@@ -106,6 +106,12 @@ export const createCampaignSchema = Joi.object({
   scheduledDate: Joi.string().optional().allow('', null),
   cost: positiveNumber.optional().allow(null),
   notes: longText(2000).optional().allow('', null),
+  // HP-034: the medicine label's days (0 = the label says none); asked for deworming, treatment and dipping.
+  treatmentDays: Joi.number().integer().min(1).max(365).optional().allow(null),
+  withdrawalMilkDays: Joi.number().integer().min(0).max(365).optional().allow(null),
+  withdrawalMeatDays: Joi.number().integer().min(0).max(365).optional().allow(null),
+  // HP-041: the label says "not for animals giving milk or eggs for people" and it was given anyway.
+  notForMilkOrEggs: Joi.boolean().optional(),
 });
 
 export const updateCampaignSchema = createCampaignSchema.fork(
@@ -114,6 +120,8 @@ export const updateCampaignSchema = createCampaignSchema.fork(
   status: shortText(50).optional(),
   completedCount: positiveInt.optional(),
   administeredBy: shortText().optional().allow('', null),
+  lastDoseOn: Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/).optional().allow(null)
+    .messages({ 'string.pattern.base': 'Choose the day of the last dose from the calendar.' }),
 }).min(1);
 
 // ─── Tier 2: Health Analytics ────────────────────────────────

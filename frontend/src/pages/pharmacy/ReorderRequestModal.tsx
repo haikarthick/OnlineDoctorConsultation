@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, requiredMsg, positiveNumber, type FormSchema } from '../../forms'
 import client from '../../services/api/client'
@@ -78,7 +79,7 @@ export default function ReorderRequestModal({ pharmacyId, networkId, item, onClo
       <div className="pharm-modal" onClick={e => e.stopPropagation()}>
         <div className="pharm-modal-header">
           <h2>🔄 {t('pharmacy.reorder.title')}</h2>
-          <button className="pharm-modal-close" onClick={onClose}>✕</button>
+          <button type="button" className="pharm-modal-close" onClick={onClose} aria-label={t('common.close')}>✕</button>
         </div>
 
         <div className="si-b5128f08">
@@ -109,7 +110,7 @@ export default function ReorderRequestModal({ pharmacyId, networkId, item, onClo
           <FormErrorSummary form={checks} />
           <div className="pharm-modal-actions">
             <button type="button" className="module-btn" onClick={onClose}>{t('common.cancel')}</button>
-            <button type="submit" className="module-btn primary" disabled={saving}>
+            <button type="submit" className="module-btn primary" disabled={saving} {...viewOnlyLock()}>
               {saving ? `⏳ ${t('common.saving')}` : t('pharmacy.reorder.submit')}
             </button>
           </div>

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react'
+import { useTranslation } from 'react-i18next'
 
 export interface SearchSelectOption {
   value: string
@@ -34,6 +35,7 @@ const SearchSelect: React.FC<SearchSelectProps> = ({
   className,
   fieldProps,
 }) => {
+  const { t } = useTranslation()
   const [inputText, setInputText] = useState('')
   const [options, setOptions] = useState<SearchSelectOption[]>([])
   const [open, setOpen] = useState(false)
@@ -162,7 +164,7 @@ const SearchSelect: React.FC<SearchSelectProps> = ({
               lineHeight: 1,
               padding: '2px 4px',
             }}
-            aria-label="Clear selection"
+            aria-label={t('common.searchSelect.clear')}
           >
             ×
           </button>
@@ -186,7 +188,7 @@ const SearchSelect: React.FC<SearchSelectProps> = ({
         }}>
           {loading && (
             <div style={{ padding: '10px 14px', color: '#6b7280', fontSize: 14 }}>
-              Searching...
+              {t('common.searchSelect.searching')}
             </div>
           )}
           {!loading && options.length === 0 && (

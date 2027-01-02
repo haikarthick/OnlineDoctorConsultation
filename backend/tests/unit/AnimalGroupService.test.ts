@@ -2,6 +2,8 @@ import database from '../../src/utils/database';
 import animalGroupService from '../../src/services/AnimalGroupService';
 
 jest.mock('../../src/utils/database');
+// The protected-wildlife rule (HP-035) has its own tests; here every species may be kept.
+jest.mock('../../src/services/WildlifeRule', () => ({ __esModule: true, default: { assertKeepable: jest.fn().mockResolvedValue(undefined) } }));
 jest.mock('uuid', () => ({ v4: () => 'mock-uuid' }));
 
 describe('AnimalGroupService', () => {

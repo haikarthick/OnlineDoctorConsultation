@@ -1,5 +1,5 @@
 :where(.gc-sheet) { display: flex; flex-direction: column; gap: 12px; }
-:where(.gc-card) { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid #e5e7eb; border-radius: 12px; background: #fff; overflow-wrap: anywhere; }
+:where(.gc-card) { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid #e5e7eb; border-radius: var(--radius-lg); background: #fff; overflow-wrap: anywhere; }
 :where(.gc-card) h4 { margin: 0; font-size: 15px; }
 :where(.gc-list) { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 :where(.gc-form) { display: flex; flex-direction: column; gap: 10px; }

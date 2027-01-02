@@ -45,16 +45,18 @@ test.describe('Animals - CRUD Forms', () => {
 
   test('animal form validates required fields', async ({ petOwnerPage: page }) => {
     await openRegisterForm(page)
-    // Nothing chosen: Next is off and the form says why, in words
-    await expect(page.locator('.step-form-next')).toBeDisabled()
+    // Nothing chosen: the form says why, in words; pressing Next (never dead, FRM-001/020) stays and marks the reason
     await expect(page.locator('.step-form-blocked')).toContainText(/choose the animal/i)
-    // Animal chosen but no name: still off, and the reason changes to the name
+    await page.locator('.step-form-next').click()
+    await expect(page.locator('.step-form-blocked.is-attempted')).toContainText(/choose the animal/i)
+    // Animal chosen but no name: the reason changes to the name
     await page.locator('.step-form .choice-chip', { hasText: /dog/i }).first().click()
-    await expect(page.locator('.step-form-next')).toBeDisabled()
     await expect(page.locator('.step-form-blocked')).toContainText(/name/i)
-    // Name typed: the person can go on
+    await page.locator('.step-form-next').click()
+    await expect(page.locator('#animal-name')).toBeVisible()
+    // Name typed: nothing blocks any more
     await page.fill('#animal-name', 'E2E Test Animal')
-    await expect(page.locator('.step-form-next')).toBeEnabled()
+    await expect(page.locator('.step-form-blocked')).toHaveCount(0)
     await expect(page).toHaveURL(/\/animals/)
   })
 
@@ -140,8 +142,8 @@ test.describe('Book Consultation - Wizard Flow', () => {
       await nextBtn.first().click()
       await page.waitForTimeout(500)
 
-      // Try clicking Back button
-      const backBtn = page.locator('button').filter({ hasText: /back|previous/i })
+      // Try clicking the wizard's own Back button (the page header's "Back" leaves for Find Doctor on purpose)
+      const backBtn = page.locator('button:not(.page-back-btn)').filter({ hasText: /back|previous/i })
       if (await backBtn.count() > 0) {
         await backBtn.first().click()
         await page.waitForTimeout(500)
@@ -373,7 +375,8 @@ test.describe('Settings - Profile Form', () => {
     const saveBtn = page.locator('button').filter({ hasText: /save/i })
     if (await saveBtn.count() > 0) {
       // Modify a field
-      const phoneInput = page.locator('input[name="phone"]')
+      // The profile's own number (the family-numbers panel below has a phone box too)
+      const phoneInput = page.locator('#profile-phone')
       if (await phoneInput.count() > 0) {
         const currentValue = await phoneInput.inputValue()
         // A mobile number the platform accepts (10 digits, starts 6-9) and nobody else owns; "1234567890" is rightly refused.
@@ -399,7 +402,7 @@ test.describe('Settings - Profile Form', () => {
   test('a mistyped mobile number is explained in words, not as a server error', async ({ petOwnerPage: page }) => {
     await page.goto('/settings')
     await page.waitForLoadState('networkidle')
-    await page.locator('input[name="phone"]').fill('1234567890')
+    await page.locator('#profile-phone').fill('1234567890')
     const responsePromise = page.waitForResponse((resp) => resp.url().includes('/auth/profile') && resp.request().method() === 'PUT', { timeout: 10_000 })
     await page.locator('button').filter({ hasText: /save/i }).first().click()
     const response = await responsePromise

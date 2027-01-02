@@ -5,6 +5,7 @@ import { ValidationError, NotFoundError, ForbiddenError, DatabaseError } from '.
 import PaymentModuleConfig from './PaymentModuleConfig';
 import { getActiveGateway, demoGateway } from './gateways';
 import NotificationService from '../NotificationService';
+import { businessInstant } from '../../utils/businessDate';
 
 /**
  * Payment lifecycle orchestrator (docs/PAYMENT_MODULE_PLAN.md §4).
@@ -270,7 +271,9 @@ class PaymentOrchestrator {
     const p = payRes.rows[0];
     if (p.user_id !== userId) throw new ForbiddenError('Not your payment', 'PAYMENT_NOT_YOURS');
     if (p.status === 'completed') return; // idempotent (webhook may have won the race)
-    if (p.gateway_order_id !== gatewayOrderId) {
+    // L15: the checkout was started again after this order was made; an earlier order of this same payment still counts.
+    const earlierOrder = p.gateway_order_id !== gatewayOrderId ? await this.findByEarlierOrder(gatewayOrderId) : null;
+    if (p.gateway_order_id !== gatewayOrderId && earlierOrder?.id !== paymentId) {
       throw new ValidationError('Order mismatch for this payment.', undefined, 'PY_VERIFY_FAILED');
     }
     if (!gateway.verifyCheckoutSignature(gatewayOrderId, gatewayPaymentId, signature)) {
@@ -280,6 +283,11 @@ class PaymentOrchestrator {
     const gwPayment = await gateway.fetchPayment(gatewayPaymentId);
     if (gwPayment.status !== 'captured' && gwPayment.status !== 'authorized') {
       throw new ValidationError(`Payment is not captured at the gateway (status: ${gwPayment.status}).`, undefined, 'PY_NOT_RECEIVED');
+    }
+    if (earlierOrder) {
+      // that order was made for its own split between wallet and card: the wallet covers what the card did not
+      await this.pointAtEarlierOrder(paymentId, gatewayOrderId, gwPayment.amount);
+      p.wallet_amount_used = Math.max(round2(parseFloat(String(p.amount)) - gwPayment.amount), 0);
     }
     const payable = round2(parseFloat(String(p.amount)) - parseFloat(String(p.wallet_amount_used || 0)));
     if (Math.abs(gwPayment.amount - payable) > 0.01) {
@@ -334,6 +342,15 @@ class PaymentOrchestrator {
       : await database.query(
         `SELECT id, status, amount, wallet_amount_used, payment_source FROM payments WHERE gateway_payment_id = $1 ORDER BY created_at DESC LIMIT 1`,
         [refundPaymentRef]);
+    // L15: a family who started checkout twice has an earlier gateway order; money paid on it must still land.
+    if (payRes.rows.length === 0 && gatewayOrderId) {
+      const earlier = await this.findByEarlierOrder(gatewayOrderId);
+      if (earlier) {
+        const paid = entity?.amount ? Math.round(entity.amount) / 100 : null;
+        await this.pointAtEarlierOrder(earlier.id, gatewayOrderId, paid);
+        payRes.rows.push(earlier);
+      }
+    }
     if (payRes.rows.length === 0) {
       logger.warn('Razorpay webhook for unknown order', { gatewayOrderId, refundPaymentRef, eventType });
       return { handled: true, reason: 'unknown_order' };
@@ -350,6 +367,10 @@ class PaymentOrchestrator {
         if (p.payment_source === 'grooming') {
           const GroomingPaymentService = (await import('../grooming/GroomingPaymentService')).default;
           await GroomingPaymentService.completeFromGateway(p.id, gatewayPaymentId || 'unknown');
+        } else if (p.payment_source === 'subscription') {
+          // a clinic's plan (VPR-112): starts the plan and issues the platform invoice, never the consultation path
+          const ClinicPlanService = (await import('../ClinicPlanService')).default;
+          await ClinicPlanService.completeFromGateway(p.id, gatewayPaymentId || 'unknown');
         } else {
           await this.completeCapturedPayment(p.id, {
             gatewayPaymentId: gatewayPaymentId || 'unknown',
@@ -430,6 +451,9 @@ class PaymentOrchestrator {
           if (p.payment_source === 'grooming') {
             const GroomingPaymentService = (await import('../grooming/GroomingPaymentService')).default;
             await GroomingPaymentService.completeFromGateway(p.id, captured.gatewayPaymentId);
+          } else if (p.payment_source === 'subscription') {
+            const ClinicPlanService = (await import('../ClinicPlanService')).default;
+            await ClinicPlanService.completeFromGateway(p.id, captured.gatewayPaymentId);
           } else {
             await this.completeCapturedPayment(p.id, {
               gatewayPaymentId: captured.gatewayPaymentId,
@@ -450,6 +474,43 @@ class PaymentOrchestrator {
   }
 
   /**
+   * L7: send back money captured after the booking closed (the payment row is already marked refunded). Back to how
+   * they paid; if the gateway refuses, to the wallet so the person is never left out of pocket - the same rule as
+   * grooming's refundExpiredCapture. Then tell them in words.
+   */
+  private async refundLateCapture(p: any, gatewayPaymentId: string, amount: number): Promise<void> {
+    let destination: 'gateway' | 'wallet' = 'gateway';
+    try {
+      const gateway = await getActiveGateway();
+      await gateway.refund(gatewayPaymentId, amount, { bookingId: p.booking_id, reason: 'paid_after_close' });
+    } catch (err: any) {
+      destination = 'wallet';
+      logger.error('Late-capture gateway refund failed - crediting the wallet instead', { paymentId: p.id, error: err.message });
+      await database.transaction(async (c: any) => {
+        await c.query(
+          `INSERT INTO wallets (id, user_id, balance, bonus_credits, currency, created_at, updated_at)
+           VALUES ($1, $2, 0, 0, 'INR', NOW(), NOW()) ON CONFLICT (user_id) DO NOTHING`, [uuidv4(), p.user_id]);
+        const w = await c.query(`SELECT id FROM wallets WHERE user_id = $1 FOR UPDATE`, [p.user_id]);
+        await c.query(`UPDATE wallets SET balance = balance + $1, updated_at = NOW() WHERE id = $2`, [amount, w.rows[0].id]);
+        await c.query(
+          `INSERT INTO wallet_transactions (id, wallet_id, type, amount, description, reference_id, reference_type, created_at)
+           VALUES ($1, $2, 'refund', $3, 'Refund: paid after the booking was closed', $4, 'booking', NOW())`,
+          [uuidv4(), w.rows[0].id, amount, p.booking_id]);
+        await c.query(`UPDATE payments SET refund_destination = 'wallet', updated_at = NOW() WHERE id = $1`, [p.id]);
+      });
+    }
+    await this.logEvent(p.id, 'late_capture_refunded', p.status, 'refunded', null, { amount, destination });
+    try {
+      await NotificationService.createNotification(
+        p.user_id, 'payment', 'Your payment was refunded',
+        destination === 'gateway'
+          ? `Your payment of ${amount} arrived after the booking was closed, so it was not kept. It is on its way back to how you paid (usually 5-7 working days). You can book again any time.`
+          : `Your payment of ${amount} arrived after the booking was closed, so it was not kept. It has been added to your wallet, where you can use it or withdraw it.`,
+        'all', { bookingId: p.booking_id });
+    } catch { /* the refund itself is done */ }
+  }
+
+  /**
    * Shared transactional completion: debits the wallet portion (row-locked),
    * snapshots commission, flips payment→completed and booking→pending,
    * then notifies both parties.
@@ -467,6 +528,21 @@ class PaymentOrchestrator {
       if (payRes.rows.length === 0) throw new NotFoundError('Payment', paymentId, 'PY_NOT_FOUND');
       const p = payRes.rows[0];
       if (p.status === 'completed') { await client.query('ROLLBACK'); return; } // idempotent
+      // L7: the money arrived after the hold expired or the booking was closed. Never keep it: mark the payment
+      // refunded here, under the row lock (so a second webhook cannot refund it again), and send it back below.
+      const gatewayPaid = round2(parseFloat(String(p.amount)) - parseFloat(String(p.wallet_amount_used || 0)));
+      if (['expired', 'failed'].includes(p.status) && capture.gatewayPaymentId && capture.gatewayPaymentId !== 'unknown' && gatewayPaid > 0) {
+        await client.query(
+          `UPDATE payments SET status = 'refunded', refund_amount = $2, refund_reason = 'Paid after the booking was closed',
+                  refund_destination = 'gateway', gateway_payment_id = COALESCE(gateway_payment_id, $3), updated_at = NOW()
+           WHERE id = $1`, [paymentId, gatewayPaid, capture.gatewayPaymentId]);
+        await client.query('COMMIT');
+        await this.refundLateCapture(p, capture.gatewayPaymentId, gatewayPaid);
+        if (capture.actorUserId) {
+          throw new ValidationError('Your payment arrived after this booking was closed, so it was not kept. The full amount is on its way back to you. Please book again.', undefined, 'PY_LATE_REFUNDED');
+        }
+        return;
+      }
       if (!['created', 'pending'].includes(p.status)) {
         throw new ValidationError(`Payment cannot complete from status '${p.status}'.`, undefined, 'PY_ALREADY_HANDLED');
       }
@@ -496,6 +572,8 @@ class PaymentOrchestrator {
            VALUES ($1, $2, 'debit', $3, $4, $5, 'booking', NOW())`,
           [uuidv4(), w.id, walletUsed, 'Wallet payment for consultation booking', p.booking_id]
         );
+        // Remember the bonus part so a refund gives it back as bonus, never as withdrawable cash (L8).
+        await client.query(`UPDATE payments SET wallet_bonus_used = $1 WHERE id = $2`, [fromBonus, paymentId]);
       }
 
       // Commission snapshot (D4 - locked at payment time)
@@ -607,9 +685,7 @@ class PaymentOrchestrator {
     const processingFlat = await PaymentModuleConfig.getProcessingFlatFee();
     const processingCharge = round2(gatewayFee + processingFlat);
 
-    const d = new Date(row.scheduled_date);
-    const datePart = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    const apptTime = new Date(`${datePart}T${row.time_slot_start}:00`);
+    const apptTime = businessInstant(row.scheduled_date, row.time_slot_start); // India time, not the server clock (L10)
     const hoursUntil = (apptTime.getTime() - Date.now()) / (1000 * 60 * 60);
 
     if (hoursUntil >= freeWindow) {
@@ -671,7 +747,7 @@ class PaymentOrchestrator {
     const client = await database.getPool().connect();
     try {
       await client.query('BEGIN');
-      const locked = await client.query(`SELECT status, amount FROM payments WHERE id = $1 FOR UPDATE`, [paymentId]);
+      const locked = await client.query(`SELECT status, amount, wallet_bonus_used FROM payments WHERE id = $1 FOR UPDATE`, [paymentId]);
       if (locked.rows[0].status !== 'completed') { await client.query('ROLLBACK'); return null; }
       const amount = parseFloat(String(locked.rows[0].amount));
       const isFull = preview.refundAmount + preview.processingCharge >= amount;
@@ -703,14 +779,18 @@ class PaymentOrchestrator {
           walletId = again.rows[0].id;
         }
         if (walletRefundAmount > 0) {
+          // The part of the payment that came from bonus credits goes back to bonus credits (L8): a goodwill
+          // bonus can be spent again on the platform but never becomes cash that can be withdrawn.
+          const bonusBack = round2(Math.min(walletRefundAmount, parseFloat(String(locked.rows[0].wallet_bonus_used || 0))));
+          const cashBack = round2(walletRefundAmount - bonusBack);
           await client.query(
-            `UPDATE wallets SET balance = balance + $1, updated_at = NOW() WHERE id = $2`,
-            [walletRefundAmount, walletId]
+            `UPDATE wallets SET balance = balance + $1, bonus_credits = bonus_credits + $2, updated_at = NOW() WHERE id = $3`,
+            [cashBack, bonusBack, walletId]
           );
           await client.query(
             `INSERT INTO wallet_transactions (id, wallet_id, type, amount, description, reference_id, reference_type, created_at)
              VALUES ($1, $2, 'refund', $3, $4, $5, 'booking', NOW())`,
-            [uuidv4(), walletId, walletRefundAmount, `Refund: ${reason}`, bookingId]
+            [uuidv4(), walletId, walletRefundAmount, bonusBack > 0 ? `Refund: ${reason} (${bonusBack} back as bonus credits)` : `Refund: ${reason}`, bookingId]
           );
         }
         if (preview.bonusAmount > 0) {
@@ -923,6 +1003,26 @@ class PaymentOrchestrator {
 
   private async getSettingNumber(key: string, defaultValue: number): Promise<number> {
     return PaymentModuleConfig.getNumber(key, defaultValue);
+  }
+
+  /** L15: the open consultation payment that once had this gateway order (every checkout start is logged with its order). */
+  private async findByEarlierOrder(gatewayOrderId: string): Promise<any | null> {
+    const r = await database.query(
+      `SELECT p.id, p.status, p.amount, p.wallet_amount_used, p.payment_source
+         FROM payment_events e JOIN payments p ON p.id = e.payment_id
+        WHERE e.event_type = 'checkout_initiated' AND e.payload->>'gatewayOrderId' = $1
+        ORDER BY e.created_at DESC LIMIT 1`, [gatewayOrderId]);
+    return r.rows[0] || null;
+  }
+
+  /** Point the payment back at the order the money actually came through, with the wallet covering the rest. */
+  private async pointAtEarlierOrder(paymentId: string, gatewayOrderId: string, paidByCard: number | null): Promise<void> {
+    await database.query(
+      `UPDATE payments SET gateway_order_id = $2,
+              wallet_amount_used = CASE WHEN $3::numeric IS NULL THEN wallet_amount_used ELSE GREATEST(amount - $3::numeric, 0) END,
+              updated_at = NOW()
+        WHERE id = $1 AND status IN ('created', 'pending')`, [paymentId, gatewayOrderId, paidByCard]);
+    await this.logEvent(paymentId, 'paid_on_earlier_order', null, null, null, { gatewayOrderId, paidByCard });
   }
 
   private async logEvent(paymentId: string, eventType: string, fromStatus: string | null, toStatus: string | null, actorUserId: string | null, payload: Record<string, unknown>): Promise<void> {

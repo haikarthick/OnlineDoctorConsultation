@@ -61,7 +61,8 @@ class EarningsService {
            (id, doctor_id, payment_id, booking_id, consultation_id, gross_amount, commission_amount,
             net_amount, type, status, reason, clear_at, created_at, updated_at)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'consultation', 'clearing', $9,
-                 NOW() + ($10 || ' days')::interval, NOW(), NOW())`,
+                 NOW() + ($10 || ' days')::interval, NOW(), NOW())
+         ON CONFLICT DO NOTHING`, // the second of two calls arriving together writes nothing (L12, migration 160)
         [uuidv4(), row.veterinarian_id, row.payment_id, row.booking_id, consultationId,
          gross, commission, net, 'Consultation completed', String(clearanceDays)]
       );
@@ -92,7 +93,8 @@ class EarningsService {
       `INSERT INTO doctor_earnings
          (id, doctor_id, payment_id, booking_id, gross_amount, commission_amount, net_amount,
           type, status, reason, clear_at, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, $5, 0, $5, $6, 'clearing', $7, NOW() + ($8 || ' days')::interval, NOW(), NOW())`,
+       VALUES ($1, $2, $3, $4, $5, 0, $5, $6, 'clearing', $7, NOW() + ($8 || ' days')::interval, NOW(), NOW())
+       ON CONFLICT DO NOTHING`,
       [uuidv4(), params.doctorId, params.paymentId, params.bookingId,
        round2(params.amount), params.type, params.reason, String(clearanceDays)]
     );
@@ -118,7 +120,8 @@ class EarningsService {
       `INSERT INTO doctor_earnings
          (id, doctor_id, payment_id, booking_id, gross_amount, commission_amount, net_amount,
           type, status, reason, created_at, updated_at)
-       VALUES ($1, $2, $3, $4, 0, 0, $5, 'penalty', 'available', $6, NOW(), NOW())`,
+       VALUES ($1, $2, $3, $4, 0, 0, $5, 'penalty', 'available', $6, NOW(), NOW())
+       ON CONFLICT DO NOTHING`,
       [uuidv4(), params.doctorId, params.paymentId, params.bookingId,
        -Math.abs(round2(params.amount)), params.reason]
     );

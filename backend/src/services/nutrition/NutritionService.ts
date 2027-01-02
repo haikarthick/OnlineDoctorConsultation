@@ -1,7 +1,9 @@
+import { animalIdTerm } from '../../utils/animalId';
 import database from '../../utils/database';
 import logger from '../../utils/logger';
 import RecallService from './RecallService';
-import { askedBookingSql, grantingConsultationSql } from '../vetClientRule';
+import { askedBookingSql, grantingConsultationSql, ownerSinceSql } from '../vetClientRule';
+import { clinicWalkInVisitSql } from '../hospitalPatients';
 import NutritionNotifier from './NutritionNotifier';
 import { conditionBand } from './engine/condition';
 import { activityScoreFrom, nutritionScoreFrom, weightStatusFrom, type WeightStatus } from './engine/wellness';
@@ -22,7 +24,10 @@ import {
 import { missingFacts, canCalculate, type AnimalFacts } from './engine/facts';
 import { companionEnergy, EnergyInputError, type EnergyFactorRow, type CompanionEnergyResult } from './engine/companionEnergy';
 import { portions, type PortionFood, type PortionResult } from './engine/portions';
-import { evaluateRisks, evaluateRationFeed, matchesUnsafe, type RiskFlag } from './engine/rules';
+import { evaluateRisks, evaluateRationFeed, evaluateMilkTests, matchesUnsafe, type RiskFlag } from './engine/rules';
+
+/** The alerts that come from milk test results (closed only by a milk test re-check, or the full one). */
+const MILK_TEST_FLAGS = ['milk_cell_count_high', 'milk_fat_protein_high'];
 import { businessToday, businessDaysFromToday } from '../../utils/businessDate';
 
 /**
@@ -843,7 +848,7 @@ class NutritionService {
     if (model) { values.push(model); where.push(`(cardinality(models) = 0 OR $${values.length} = ANY(models) OR owner_id IS NOT NULL OR enterprise_id IS NOT NULL)`); }
     if (params.kind) { values.push(params.kind); where.push(`kind = $${values.length}`); }
     if (params.search) {
-      values.push(`%${String(params.search).trim().slice(0, 60)}%`);
+      values.push(`%${animalIdTerm(String(params.search).trim().slice(0, 60))}%`);
       where.push(`(label ILIKE $${values.length} OR label_hi ILIKE $${values.length} OR label_kn ILIKE $${values.length}
                   OR label_ml ILIKE $${values.length} OR label_ta ILIKE $${values.length} OR label_te ILIKE $${values.length})`);
     }
@@ -888,7 +893,7 @@ class NutritionService {
       id: x.id, code: x.code, label: x.label, labelKey: x.label_key,
       labelHi: x.label_hi, labelKn: x.label_kn, labelMl: x.label_ml, labelTa: x.label_ta, labelTe: x.label_te,
       kind: x.kind, models: x.models || [], kcalPer100g: num(x.energy_kcal_per_100g), dryMatterPct: num(x.dry_matter_pct),
-      composition: x.composition || {}, source: x.source, licence: x.licence, status: x.status,
+      composition: x.composition || {}, source: x.source, licence: x.licence, status: x.status, aflatoxinRisk: x.aflatoxin_risk === true,
       isOwn: !!(x.owner_id || x.enterprise_id),
       stockPricePerKg: num(x.stock_price_per_kg) === null ? null : Math.round(Number(x.stock_price_per_kg) * 100) / 100,
     };
@@ -961,6 +966,50 @@ class NutritionService {
     for (const row of closed.rows) await recordOutcome(row, 'resolved', null);
   }
 
+  /**
+   * NUT-078: milk test results the farm wrote on the milk entry (Daily records, last 90 days) against the species' limits
+   * (master_species, set by the admin). A species with no limit, or an animal with no test, raises nothing.
+   */
+  async milkTestFlags(animalId: string, lastBirthDate?: string | null): Promise<RiskFlag[]> {
+    const [lim, rec] = await Promise.all([
+      database.query(
+        // The breed's own ratio limit wins (zebu milk is richer than a Holstein's); a breed name not in the list uses the species'.
+        `SELECT ms.milk_scc_limit_k, COALESCE(NULLIF(mb.milk_fpr_limit, 0), ms.milk_fpr_limit) AS milk_fpr_limit, a.last_birth_date::text AS last_birth
+           FROM animals a LEFT JOIN master_species ms ON ms.code = a.species
+           LEFT JOIN master_breeds mb ON mb.species_id = ms.id AND lower(mb.name) = lower(a.breed) AND mb.is_active = true
+          WHERE a.id = $1`, [animalId]),
+      database.query(
+        `SELECT record_date::text AS date, detail->>'fatPct' AS fat, detail->>'proteinPct' AS protein, detail->>'cellCount' AS cells
+           FROM farm_daily_records
+          WHERE animal_id = $1 AND record_type = 'milk' AND record_date >= app_today() - 90
+            AND (detail ? 'fatPct' OR detail ? 'proteinPct' OR detail ? 'cellCount')
+          ORDER BY record_date DESC, session DESC LIMIT 20`, [animalId]),
+    ]);
+    const l = lim.rows[0];
+    if (!l || (l.milk_scc_limit_k === null && l.milk_fpr_limit === null) || rec.rows.length === 0) return [];
+    return evaluateMilkTests({
+      tests: rec.rows.map((r: any) => ({ date: String(r.date), fatPct: num(r.fat), proteinPct: num(r.protein), cellCountK: num(r.cells) })),
+      limits: { sccLimitK: num(l.milk_scc_limit_k), fprLimit: num(l.milk_fpr_limit) },
+      lastBirthDate: lastBirthDate !== undefined ? lastBirthDate : (l.last_birth || null),
+    });
+  }
+
+  /** Refreshes only the milk test alerts of one animal (a milk entry was saved, corrected or deleted). */
+  async syncMilkTests(animalId: string): Promise<void> {
+    const state = await database.query(`SELECT status, is_active FROM animals WHERE id = $1`, [animalId]);
+    const s = state.rows[0];
+    const active = !!s && s.is_active !== false && (!s.status || s.status === 'active' || s.status === 'quarantined');
+    const flags = active ? await this.milkTestFlags(animalId) : [];
+    for (const f of flags) await this.upsertFlag(animalId, f);
+    const closed = await database.query(
+      `UPDATE nutrition_risk_flags SET status = 'resolved', updated_at = NOW()
+        WHERE animal_id = $1 AND status = 'open' AND flag_type = ANY($3::text[]) AND NOT (flag_type = ANY($2::text[]))
+        RETURNING id, animal_id, group_id, flag_type, severity, rule_version, params`,
+      [animalId, flags.map(f => f.type), MILK_TEST_FLAGS]
+    );
+    for (const row of closed.rows) await recordOutcome(row, 'resolved', null);
+  }
+
   /** Re-runs the rules for one animal: refreshes what still applies, closes what no longer does. */
   async evaluateFlags(animalId: string): Promise<RiskFlag[]> {
     // An animal that is sold, has died, was transferred, lost or retired has no food plan to follow and raises no alerts.
@@ -983,6 +1032,7 @@ class NutritionService {
       conditions: measurements.filter(m => m.bcs9 !== null).map(m => ({ bcs9: m.bcs9 as number, at: m.recordedAt })),
     });
     flags.push(...await this.rationFeedFlags(animalId));
+    flags.push(...await this.milkTestFlags(animalId, facts.lastBirthDate));
     for (const f of flags) await this.upsertFlag(animalId, f);
     const keep = flags.map(f => f.type);
     const closed = await database.query(
@@ -1101,15 +1151,17 @@ class NutritionService {
                            UNION SELECT enterprise_id FROM enterprise_members WHERE user_id = $1 AND is_active = true)`,
     ];
     if (!isAdmin && isVet) {
-      scope.push(`a.id IN (SELECT b.animal_id FROM bookings b WHERE b.veterinarian_id = $1 AND b.animal_id IS NOT NULL AND ${askedBookingSql('b')}
+      scope.push(`a.id IN (SELECT b.animal_id FROM bookings b WHERE b.veterinarian_id = $1 AND b.animal_id IS NOT NULL AND ${askedBookingSql('b')} AND ${ownerSinceSql('b', 'b.animal_id')}
                            AND (b.status = 'confirmed' OR (b.status = 'completed' AND b.updated_at >= NOW() - INTERVAL '30 days'))
-                           UNION SELECT c.animal_id FROM consultations c WHERE c.veterinarian_id = $1 AND c.animal_id IS NOT NULL AND ${grantingConsultationSql('c')}
+                           UNION SELECT c.animal_id FROM consultations c WHERE c.veterinarian_id = $1 AND c.animal_id IS NOT NULL AND ${grantingConsultationSql('c')} AND ${ownerSinceSql('c', 'c.animal_id')}
                            AND (c.status IN ('confirmed', 'scheduled', 'in_progress') OR (c.status = 'completed' AND c.completed_at >= NOW() - INTERVAL '30 days')))`);
+      scope.push(clinicWalkInVisitSql('$1', 'a.id'));
     }
     const where = [`a.is_active = true`, `(${scope.join(' OR ')})`];
     if (params.search) {
-      values.push(`%${String(params.search).trim().slice(0, 60)}%`);
-      where.push(`(a.name ILIKE $${values.length} OR a.unique_id ILIKE $${values.length} OR a.ear_tag_id ILIKE $${values.length})`);
+      values.push(`%${animalIdTerm(String(params.search).trim().slice(0, 60))}%`);
+      // a tag typed with or without spaces or dashes finds the same animal (VPR-054)
+      where.push(`(a.name ILIKE $${values.length} OR a.unique_id ILIKE $${values.length} OR a.ear_tag_id ILIKE $${values.length} OR regexp_replace(COALESCE(a.ear_tag_id, ''), '[\\s-]', '', 'g') ILIKE regexp_replace($${values.length}, '[\\s-]', '', 'g'))`);
     }
     // A herd of thousands is narrowed by design, not scrolled: what needs attention, what has no plan yet.
     if (params.filter === 'attention') {

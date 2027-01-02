@@ -11,7 +11,7 @@ export const SERVER_CODE_FIELD: Record<string, string> = {
   VAL_PHONE: 'phone',
   VAL_FIRST_NAME_SHORT: 'firstName',
   VAL_FIRST_NAME_LETTERS: 'firstName',
-  VAL_LAST_NAME_SHORT: 'lastName',
+  VAL_LAST_NAME_LETTERS: 'lastName',
   AU_LICENSE_NEEDED: 'licenseNumber',
   VAL_PASSWORD_SHORT: 'password',
   VAL_PASSWORD_MIX: 'password',

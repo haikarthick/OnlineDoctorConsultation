@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import { DateOverride, CalendarDay, buildCalendarGrid, statusKey } from './manageScheduleShared'
 
@@ -96,7 +97,7 @@ const CalendarTab: React.FC<CalendarTabProps> = ({
                 </span>
                 {o.reason && <span className="si-824a7a1e">({o.reason})</span>}
               </div>
-              <button className="btn btn-sm btn-danger" onClick={() => onDeleteOverride(o.id)}>✕</button>
+              <button className="btn btn-sm btn-danger" onClick={() => onDeleteOverride(o.id)} {...viewOnlyLock()}>✕</button>
             </div>
           ))}
         </div>

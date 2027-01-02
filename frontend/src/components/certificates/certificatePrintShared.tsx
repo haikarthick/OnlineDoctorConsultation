@@ -1,3 +1,4 @@
+import { templateFromSettings } from '../../utils/letterhead'
 // ─── Types ────────────────────────────────────────────────────
 export interface VaccinationEntry {
   vaccine?: string
@@ -10,6 +11,8 @@ export interface VaccinationEntry {
 export interface CertificatePrintData {
   id: string
   certificateNumber: string
+  /** the random check code printed with the check link (GR-14) */
+  verifyCode?: string | null
   certificateType: string
   status: 'draft' | 'active' | 'revoked' | 'expired'
   examinationDate?: string
@@ -77,17 +80,8 @@ export interface CertificateTemplate {
   footerText: string
 }
 
-export const DEFAULT_TEMPLATE: CertificateTemplate = {
-  clinicName: 'waytovet Platform',
-  clinicAddress: '123 Veterinary Avenue, Chennai, Tamil Nadu 600001, India',
-  clinicPhone: '+91 44 1234 5678',
-  clinicEmail: 'care@waytovet.com',
-  clinicWebsite: 'www.waytovet.com',
-  registrationNumber: 'VET-REG-2024-001',
-  clinicLogo: '',
-  footerText:
-    'This certificate is digitally generated. Contact the issuing veterinarian for queries or verification.',
-}
+// S15: nothing made up - every line comes from the Admin template (templateFromSettings) or the clinic's letterhead
+export const DEFAULT_TEMPLATE: CertificateTemplate = templateFromSettings(null)
 
 // ── Type-specific labels ──────────────────────────────────────
 export const CERT_TYPE_LABELS: Record<string, string> = {
@@ -100,6 +94,8 @@ export const CERT_TYPE_LABELS: Record<string, string> = {
   treatment: 'TREATMENT CERTIFICATE',
   animal_injury: 'ANIMAL INJURY CERTIFICATE',
   post_mortem: 'POST-MORTEM REPORT',
+  death_certificate: 'DEATH CERTIFICATE',
+  euthanasia_certificate: 'EUTHANASIA CERTIFICATE',
   breeding_soundness: 'BREEDING SOUNDNESS CERTIFICATE',
   pregnancy_diagnosis: 'PREGNANCY DIAGNOSIS CERTIFICATE',
   infertility_evaluation: 'INFERTILITY / HEALTH EVALUATION',

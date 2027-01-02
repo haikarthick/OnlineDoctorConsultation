@@ -32,6 +32,8 @@ const selfTreatmentSchema = Joi.object({
   withdrawalMeatDays: Joi.number().integer().min(0).max(365).allow('', null).optional(),
   startedOn: Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/).allow(null, '').optional(),
   note: Joi.string().max(500).allow('', null).optional(),
+  // HP-041: the label says "not for animals giving milk or eggs for people" (no milk / egg days on it).
+  notForMilkOrEggs: Joi.boolean().optional(),
 });
 
 /**
@@ -77,11 +79,15 @@ router.get('/animals/:animalId/withdrawal', authMiddleware, requireAnimal('param
 /** What is under withdrawal on a farm now, and the farm's treatment history (prescriptions + the farmer's own entries). */
 router.get('/enterprises/:enterpriseId/treatments', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   await FarmAccessService.assert(req.params.enterpriseId, who(req), 'read');
-  const [underWithdrawal, history] = await Promise.all([
+  const [underWithdrawal, history, produceBySubject, mayClearHold] = await Promise.all([
     WithdrawalService.listForFarm(req.params.enterpriseId),
     WithdrawalService.history(req.params.enterpriseId, Number(req.query.limit) || 60),
+    // HP-041 (audit 2026-12-30): what each animal / herd gives, so "not for milking or laying" is offered only where it applies,
+    // and whether this person may clear an open hold, so a worker is never shown a button that always refuses.
+    WithdrawalService.produceOfFarm(req.params.enterpriseId),
+    mayClearOnFarm(req.params.enterpriseId, who(req)),
   ]);
-  res.json({ success: true, data: { underWithdrawal, history } });
+  res.json({ success: true, data: { underWithdrawal, history, produceBySubject, mayClearHold } });
 }));
 
 /** Medicated-feed courses still running for one animal (shown on the Daily records feed entry). The animal's own gate decides. */
@@ -104,6 +110,43 @@ router.post('/enterprises/:enterpriseId/treatments', authMiddleware, validateBod
   res.status(201).json({ success: true, data: created });
 }));
 
+const clearHoldSchema = Joi.object({
+  vetName: Joi.string().trim().max(120).allow('', null).optional(),
+  note: Joi.string().trim().max(500).allow('', null).optional(),
+});
+
+/**
+ * HP-041 (review 2026-12-30): releasing held milk decides what is sold, so only the farm owner, a manager, the farm's vet or a
+ * vet who may write on this herd clears it - never a worker paid by the litre. requireRecordAccess has already checked access.
+ */
+async function mayClearOnFarm(farm: string | null | undefined, actor: ReturnType<typeof who>): Promise<boolean> {
+  if (actor.role === 'veterinarian' || actor.role === 'admin') return true;
+  const role = farm ? await FarmAccessService.roleOf(farm, actor.userId) : null;
+  return role === 'owner' || role === 'manager' || role === 'farm_vet';
+}
+async function assertMayClearHold(req: Request): Promise<void> {
+  const row = await database.query(
+    `SELECT COALESCE(s.enterprise_id, a.enterprise_id, g.enterprise_id) AS farm FROM self_treatments s
+       LEFT JOIN animals a ON a.id = s.animal_id LEFT JOIN animal_groups g ON g.id = s.group_id WHERE s.id = $1`, [req.params.id]);
+  if (await mayClearOnFarm(row.rows[0]?.farm, who(req))) return;
+  throw new CodedError(403, 'WD_HOLD_CLEAR_ROLE', 'Only the farm owner, a manager or a vet can clear this hold, because it decides whether the milk and eggs may be sold. Ask the farm owner or your vet. Nothing was changed.');
+}
+
+/**
+ * HP-049 / HP-050: clear a "not for milking or laying animals" hold that came from a vet's prescription. The prescription's own
+ * animal or herd decides who may reach it; then the same rule as the farmer's own entry: owner, manager, farm vet or a vet.
+ */
+router.post('/treatments/prescriptions/:id/clear-milk-hold', authMiddleware, requireRecordAccess('prescriptions'), validateBody(clearHoldSchema), asyncHandler(async (req: Request, res: Response) => {
+  const row = await database.query(
+    `SELECT COALESCE(a.enterprise_id, g.enterprise_id) AS farm FROM prescriptions p
+       LEFT JOIN animals a ON a.id = p.animal_id LEFT JOIN animal_groups g ON g.id = p.group_id WHERE p.id = $1`, [req.params.id]);
+  if (!(await mayClearOnFarm(row.rows[0]?.farm, who(req)))) {
+    throw new CodedError(403, 'WD_HOLD_CLEAR_ROLE', 'Only the farm owner, a manager or a vet can clear this hold, because it decides whether the milk and eggs may be sold. Ask the farm owner or your vet. Nothing was changed.');
+  }
+  await WithdrawalService.clearPrescriptionMilkHold(req.params.id, who(req).userId, req.body || {});
+  res.json({ success: true, data: await WithdrawalService.statusForPrescription(req.params.id) });
+}));
+
 /** "Stopped early" / "last dose on": the farm corrects a prescription's course. The prescription's own animal or herd decides who may. */
 router.patch('/treatments/prescriptions/:id/course', authMiddleware, requireRecordAccess('prescriptions'), validateBody(courseSchema), asyncHandler(async (req: Request, res: Response) => {
   await assertMayCorrect(req, 'prescriptions');
@@ -115,6 +158,13 @@ router.patch('/treatments/prescriptions/:id/course', authMiddleware, requireReco
 router.patch('/treatments/self/:id/course', authMiddleware, requireRecordAccess('self_treatments'), validateBody(courseSchema), asyncHandler(async (req: Request, res: Response) => {
   await assertMayCorrect(req, 'self_treatments');
   await WithdrawalService.correctSelfCourse(req.params.id, req.body.lastDoseOn);
+  res.json({ success: true, data: { ok: true } });
+}));
+
+/** HP-041: the farm clears a milk / egg hold that has no end date (a "not for milking or laying animals" medicine), on the vet's word. */
+router.post('/treatments/self/:id/clear-milk-hold', authMiddleware, requireRecordAccess('self_treatments'), validateBody(clearHoldSchema), asyncHandler(async (req: Request, res: Response) => {
+  await assertMayClearHold(req);
+  await WithdrawalService.clearMilkHold(req.params.id, who(req).userId, { vetName: req.body?.vetName, note: req.body?.note });
   res.json({ success: true, data: { ok: true } });
 }));
 

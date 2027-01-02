@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { BottomSheet } from '../mobile/BottomSheet'
@@ -103,7 +104,7 @@ export const ShareGroupSheet: React.FC<{ group: { id: string; name: string } | n
             )}
           </FormField>
           <SaveState status={create.status} error={create.error} offline={create.offline} onRetry={create.retry} />
-          <button type="button" className="btn btn-primary share-action" disabled={create.status === 'saving'} onClick={onCreate}>
+          <button type="button" className="btn btn-primary share-action" disabled={create.status === 'saving'} onClick={onCreate} {...viewOnlyLock()}>
             {t('groupSharing.createCode')}
           </button>
         </section>

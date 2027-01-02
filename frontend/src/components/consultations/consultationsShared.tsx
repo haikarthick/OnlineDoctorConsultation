@@ -2,6 +2,8 @@ import type { TFunction } from 'i18next'
 
 export interface BookingRow {
   id: string; petOwnerName?: string; petOwnerId?: string; vetName?: string; scheduledDate: string;
+  /** unpaid booking: what is still to pay and until when the time is held */
+  paymentAmount?: number | string | null; paymentExpiresAt?: string | null;
   timeSlotStart: string; timeSlotEnd: string; bookingType?: string;
   reasonForVisit?: string; reason?: string; symptoms?: string;
   priority?: string; status: string; veterinarianId?: string;
@@ -16,6 +18,7 @@ export interface BookingRow {
   cancelledBy?: string;
   cancelledAt?: string;
   confirmedAt?: string;
+  attendanceConfirmedAt?: string;
 }
 export interface ConsultRow {
   id: string; animalType?: string; symptomDescription?: string;

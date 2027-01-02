@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, email, mobile, type FormSchema } from '../../forms'
 import client from '../../services/api/client'
@@ -181,14 +182,14 @@ export default function PharmacySuppliers({ networkId }: Props) {
                   <label>{t('pharmacy.suppliers.paymentTerms')}</label>
                   <select value={form.payment_terms} onChange={e => setForm(f => ({ ...f, payment_terms: e.target.value }))}>
                     <option value="">{t('pharmacy.suppliers.selectPaymentTerms')}</option>
-                    <option value="immediate">Immediate / COD</option>
-                    <option value="net15">Net 15 Days</option>
-                    <option value="net30">Net 30 Days</option>
-                    <option value="net45">Net 45 Days</option>
-                    <option value="net60">Net 60 Days</option>
-                    <option value="net90">Net 90 Days</option>
-                    <option value="advance">Advance Payment</option>
-                    <option value="consignment">Consignment</option>
+                    <option value="immediate">{t('pharmacy.suppliers.terms.immediate')}</option>
+                    <option value="net15">{t('pharmacy.suppliers.terms.net15')}</option>
+                    <option value="net30">{t('pharmacy.suppliers.terms.net30')}</option>
+                    <option value="net45">{t('pharmacy.suppliers.terms.net45')}</option>
+                    <option value="net60">{t('pharmacy.suppliers.terms.net60')}</option>
+                    <option value="net90">{t('pharmacy.suppliers.terms.net90')}</option>
+                    <option value="advance">{t('pharmacy.suppliers.terms.advance')}</option>
+                    <option value="consignment">{t('pharmacy.suppliers.terms.consignment')}</option>
                   </select>
                 </div>
                 <div className="pharm-form-group">
@@ -205,7 +206,7 @@ export default function PharmacySuppliers({ networkId }: Props) {
               <FormErrorSummary form={checks} />
               <div className="pharm-modal-actions">
                 <button type="button" className="module-btn" onClick={() => setShowModal(false)}>{t('common.cancel')}</button>
-                <button type="submit" className="module-btn primary" disabled={saving}>
+                <button type="submit" className="module-btn primary" disabled={saving} {...viewOnlyLock()}>
                   {saving ? t('common.saving') : t('common.save')}
                 </button>
               </div>

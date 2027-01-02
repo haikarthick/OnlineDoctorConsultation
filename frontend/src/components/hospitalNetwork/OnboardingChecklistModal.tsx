@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { HospitalNetwork } from './hospitalNetworksShared'
 
 export interface OnboardingChecklistModalProps {
@@ -22,7 +23,7 @@ const OnboardingChecklistModal: React.FC<OnboardingChecklistModalProps> = ({ onb
       <div className="hn-modal si-63396e81" onClick={e => e.stopPropagation()}>
         <div className="hn-modal-header">
           <h3>🚀 {t('hospitalNetworks.onboarding.title')}</h3>
-          <button type="button" className="hn-modal-close" onClick={onClose}>✕</button>
+          <button type="button" className="hn-modal-close" onClick={onClose} aria-label={t('common.close')}>✕</button>
         </div>
         <div className="hn-modal-body">
           <p className="si-57baef54">{t('hospitalNetworks.onboarding.subtitle')}</p>
@@ -33,7 +34,7 @@ const OnboardingChecklistModal: React.FC<OnboardingChecklistModalProps> = ({ onb
             </div>
           ))}
           <div className="si-b32ecabd">
-            <button className="module-btn primary" onClick={() => onDismiss(onboardingNetwork)}>
+            <button className="module-btn primary" onClick={() => onDismiss(onboardingNetwork)} {...viewOnlyLock()}>
               🏗️ {t('hospitalNetworks.onboarding.dismiss')}
             </button>
           </div>

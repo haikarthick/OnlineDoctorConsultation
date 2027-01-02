@@ -1,3 +1,5 @@
+import VetPublicPageSettings from '../components/publicPages/VetPublicPageSettings'
+import FamilyNumbersPanel from '../components/familyNumbers/FamilyNumbersPanel'
 import { rememberUpload, discardUpload, commitUploads } from '../utils/uploadedFiles'
 import React, { useState, useEffect, useRef } from 'react'
 import { useAuth } from '../context/AuthContext'
@@ -13,8 +15,9 @@ import VetProfessionalSection from '../components/settings/VetProfessionalSectio
 import CertificateServicesPanel from '../components/settings/CertificateServicesPanel'
 import ConsultationFeeSection from '../components/settings/ConsultationFeeSection'
 import ClinicAvailabilitySection from '../components/settings/ClinicAvailabilitySection'
-import PreferencesSection from '../components/settings/PreferencesSection'
+import MyClinicsSection from '../components/settings/MyClinicsSection'
 import PrivacyDataSection from '../components/settings/PrivacyDataSection'
+import SecuritySection from '../components/settings/SecuritySection'
 import RoleAndAccountSection from '../components/settings/RoleAndAccountSection'
 
 import { userMessage } from '../utils/userMessage'
@@ -31,7 +34,9 @@ const Settings: React.FC = () => {
   const [saved, setSaved] = useState('')
   const [uploading, setUploading] = useState(false)
   const [dataSummary, setDataSummary] = useState<any>(null)
+  const [dataError, setDataError] = useState('')
   const [dataLoading, setDataLoading] = useState(false)
+  const [villageLoaded, setVillageLoaded] = useState(false)
   const [selectedCertTypes, setSelectedCertTypes] = useState<string[]>([])
   const [savingCertTypes, setSavingCertTypes] = useState(false)
   const [certTypesSaved, setCertTypesSaved] = useState(false)
@@ -53,6 +58,9 @@ const Settings: React.FC = () => {
 
   // P6-NOTIFICATIONS: notification preferences
   const [digestEnabled, setDigestEnabled] = useState(true)
+  const [emailEnabled, setEmailEnabled] = useState(true)
+  const [whatsappEnabled, setWhatsappEnabled] = useState(false)
+  const [hasMobile, setHasMobile] = useState(false)
   const [prefSaving, setPrefSaving] = useState(false)
   const [prefSaved, setPrefSaved] = useState(false)
   const [prefLoadError, setPrefLoadError] = useState('')
@@ -60,6 +68,10 @@ const Settings: React.FC = () => {
   React.useEffect(() => {
     apiService.getNotificationPreferences().then((r: any) => {
       setDigestEnabled(r.data?.data?.digestEmailsEnabled ?? r.data?.digestEmailsEnabled ?? true)
+      setEmailEnabled(r.data?.data?.emailNotificationsEnabled ?? r.data?.emailNotificationsEnabled ?? true)
+      const p = r.data?.data ?? r.data
+      setWhatsappEnabled(p?.whatsappReminders === true)
+      setHasMobile(p?.hasMobile === true)
     }).catch(() => setPrefLoadError(t('notificationPreferences.loadFailed')))
   }, [t])
 
@@ -117,12 +129,13 @@ const Settings: React.FC = () => {
       const r = await apiService.getMyRoleChangeRequests()
       setRoleRequests((r as any).data || [])
     } catch (err: any) {
-      console.error('Failed to cancel role change request:', err?.message)
+      setRcMsg(userMessage(err, 'common.failedToLoad'))
     }
   }
   const [formData, setFormData] = useState({
     firstName: user?.firstName || '',
     lastName: user?.lastName || '',
+    village: '',
     email: user?.email || '',
     phone: user?.phone || '',
   })
@@ -138,9 +151,6 @@ const Settings: React.FC = () => {
     clinicAddress: '',
     licenseNumber: '',
     yearsOfExperience: '',
-    availableDays: '',
-    availableHoursStart: '',
-    availableHoursEnd: '',
     isAvailable: true,
     acceptsEmergency: false,
     profileImage: '',
@@ -152,7 +162,9 @@ const Settings: React.FC = () => {
     }
   }, [isVet])
 
+  const [vetLoadError, setVetLoadError] = useState('')
   const loadVetProfile = async () => {
+    setVetLoadError('')
     try {
       const result = await apiService.getMyVetProfile()
       const p = result.data as VetProfile
@@ -166,18 +178,25 @@ const Settings: React.FC = () => {
         clinicAddress: p.clinicAddress || '',
         licenseNumber: p.licenseNumber || '',
         yearsOfExperience: p.yearsOfExperience?.toString() || '',
-        availableDays: p.availableDays || '',
-        availableHoursStart: p.availableHoursStart || '',
-        availableHoursEnd: p.availableHoursEnd || '',
         isAvailable: p.isAvailable ?? true,
         acceptsEmergency: p.acceptsEmergency ?? false,
         profileImage: p.profileImage || '',
       })
       setSelectedCertTypes(p.certificateTypes || [])
-    } catch {
-      // No vet profile yet
+      setVetLoadError('')
+    } catch (err: any) {
+      // A vet with no profile yet gets a blank form; any other failure hides the form, or Save would wipe the real profile.
+      if (err?.response?.status !== 404) setVetLoadError(userMessage(err, 'settings.vetLoadFailed'))
     }
   }
+
+  // Sign-in does not carry the village, so it is read from the profile; until then a save leaves it as it is.
+  useEffect(() => {
+    apiService.get('/auth/profile').then((r: any) => {
+      setFormData(prev => ({ ...prev, village: r?.data?.data?.village ?? r?.data?.village ?? '' }))
+      setVillageLoaded(true)
+    }).catch((err: any) => console.error('Profile could not be loaded:', err?.message))
+  }, [])
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target
@@ -200,6 +219,7 @@ const Settings: React.FC = () => {
         firstName: formData.firstName,
         lastName: formData.lastName,
         phone: formData.phone,
+        ...(villageLoaded ? { village: formData.village } : {}),
       })
       showSaved('basic')
     } catch {
@@ -222,9 +242,6 @@ const Settings: React.FC = () => {
         clinicAddress: vetForm.clinicAddress,
         licenseNumber: vetForm.licenseNumber,
         yearsOfExperience: parseInt(vetForm.yearsOfExperience) || 0,
-        availableDays: vetForm.availableDays,
-        availableHoursStart: vetForm.availableHoursStart,
-        availableHoursEnd: vetForm.availableHoursEnd,
         isAvailable: vetForm.isAvailable,
         acceptsEmergency: vetForm.acceptsEmergency,
         profileImage: vetForm.profileImage,
@@ -298,18 +315,19 @@ const Settings: React.FC = () => {
     try {
       const result = await apiService.getUserDataSummary()
       setDataSummary(result.data || {})
-    } catch { /* */ } finally { setDataLoading(false) }
+      setDataError('')
+    } catch (err) { setDataError(userMessage(err, 'common.failedToLoad')) } finally { setDataLoading(false) }
   }
 
   const handleSaveNotificationPreferences = async () => {
     setPrefSaving(true)
     setPrefSaved(false)
     try {
-      await apiService.updateNotificationPreferences({ digestEmailsEnabled: digestEnabled })
+      await apiService.updateNotificationPreferences({ digestEmailsEnabled: digestEnabled, emailNotificationsEnabled: emailEnabled, whatsappReminders: whatsappEnabled })
       setPrefSaved(true)
       setTimeout(() => setPrefSaved(false), 3000)
     } catch (err: any) {
-      console.error('Failed to save preferences:', err?.message)
+      setPrefLoadError(userMessage(err, 'notificationPreferences.saveFailed'))
     } finally {
       setPrefSaving(false)
     }
@@ -333,7 +351,18 @@ const Settings: React.FC = () => {
             saved={saved === 'basic'}
           />
 
-          {isVet && (
+          {(user?.role === 'pet_owner' || user?.role === 'farmer') && <FamilyNumbersPanel mainPhone={user?.phone} />}
+
+          <SecuritySection />
+
+          {isVet && vetLoadError && (
+            <div className="cd-note is-error" role="alert">
+              <span>{vetLoadError}</span>{' '}
+              <button type="button" className="btn btn-sm btn-outline" onClick={() => loadVetProfile()}>{t('common.retry')}</button>
+            </div>
+          )}
+
+          {isVet && !vetLoadError && (
             <>
               <VetProfessionalSection
                 vetForm={vetForm}
@@ -347,6 +376,8 @@ const Settings: React.FC = () => {
                 firstNameInitial={user?.firstName?.charAt(0)}
                 lastNameInitial={user?.lastName?.charAt(0)}
               />
+
+              <VetPublicPageSettings />
 
               <CertificateServicesPanel
                 selectedCertTypes={selectedCertTypes}
@@ -372,13 +403,14 @@ const Settings: React.FC = () => {
             </>
           )}
 
-          <PreferencesSection />
+          <MyClinicsSection />
 
           <PrivacyDataSection
             dataSummary={dataSummary}
             dataLoading={dataLoading}
             onLoadSummary={handleLoadDataSummary}
             formatDateTime={formatDateTime}
+            error={dataError}
           />
         </div>
       </div>
@@ -411,6 +443,11 @@ const Settings: React.FC = () => {
         onCancelRoleChange={handleCancelRoleChange}
         roleRequests={roleRequests}
         digestEnabled={digestEnabled}
+          emailEnabled={emailEnabled}
+          setEmailEnabled={setEmailEnabled}
+        whatsappEnabled={whatsappEnabled}
+        setWhatsappEnabled={setWhatsappEnabled}
+        hasMobile={hasMobile}
         setDigestEnabled={setDigestEnabled}
         prefSaving={prefSaving}
         prefSaved={prefSaved}

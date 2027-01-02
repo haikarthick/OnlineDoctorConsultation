@@ -34,7 +34,7 @@ const EventDetailDrawer: React.FC<EventDetailDrawerProps> = ({
             <h2 className="tl-drawer-title">{drawerEvent.title}</h2>
             <span className="tl-drawer-type-pill">{cfg.label}</span>
           </div>
-          <button className="tl-drawer-close" onClick={onClose}>×</button>
+          <button className="tl-drawer-close" onClick={onClose} aria-label={t('common.close')}>×</button>
         </div>
         <div className="tl-drawer-body">
           {[

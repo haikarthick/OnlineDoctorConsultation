@@ -8,24 +8,30 @@ import '../../styles/modules.css'
 import './MasterDataManagement.css'
 import FarmMasterDataTabs from './masterData/FarmMasterDataTabs'
 import PlacesTab from './masterData/PlacesTab'
+import MedicineRulesTab from './masterData/MedicineRulesTab'
+import AntimicrobialsTab from './masterData/AntimicrobialsTab'
+import ReportableDiseasesTab from './masterData/ReportableDiseasesTab'
+import PracticeTypesTab from './masterData/PracticeTypesTab'
+import WildlifeTab from './masterData/WildlifeTab'
 import { BIRTH_EVENT_TERMS, FARM_SEGMENTS, LOCALE_LABEL_FIELDS, LocaleLabelCols, WATER_TYPES } from './masterData/farmMasterShared'
 
 import { userMessage } from '../../utils/userMessage'
-type TabKey = 'species' | 'breeds' | 'classes' | 'groupTypes' | 'recordTypes' | 'categories' | 'conditions' | 'places'
+type TabKey = 'species' | 'breeds' | 'classes' | 'groupTypes' | 'recordTypes' | 'categories' | 'conditions' | 'places' | 'medicines' | 'antibiotics' | 'diseases' | 'practiceTypes' | 'wildlife'
 
 interface SpeciesRow {
   id: string; code: string; label: string; labelKey: string | null;
   labelHi: string | null; labelKn: string | null; labelMl: string | null; labelTa: string | null; labelTe: string | null;
   icon: string | null; category: string | null;
-  hasEarTag: boolean; sortOrder: number; isActive: boolean; isProtected: boolean; isMarketplaceEligible: boolean
+  hasEarTag: boolean; sortOrder: number; isActive: boolean; isProtected: boolean; isMarketplaceEligible: boolean; legalHold?: string | null
   // Farm profile flags (migration 043)
-  farmSegment: string; defaultManagementMode: 'individual' | 'batch'
+  farmSegment: string; isFoodProducing: boolean; defaultManagementMode: 'individual' | 'batch'
   producesMilk: boolean; producesEggs: boolean; producesWool: boolean; isAquatic: boolean; litterExpected: boolean
   gestationDays: number | null; incubationDays: number | null; birthEventTerm: string
+  pregnancyCheckDays?: number | null; dryOffDays?: number | null
   scientificName: string | null; waterType: string | null
 }
 
-interface BreedRow extends LocaleLabelCols { id: string; speciesId: string; speciesCode?: string; name: string; sortOrder: number; isActive: boolean }
+interface BreedRow extends LocaleLabelCols { id: string; speciesId: string; speciesCode?: string; name: string; sortOrder: number; isActive: boolean; legalHold?: string | null }
 interface ClassRow extends LocaleLabelCols {
   id: string; speciesId: string; speciesCode?: string; value: string; labelKey: string | null; label: string | null;
   impliedGender: 'male' | 'female' | 'unknown'; canBePregnant: boolean; canProduceMilk: boolean
@@ -54,7 +60,7 @@ const MasterDataManagement: React.FC = () => {
   // "?tab=places" (the link from Admin > Farm advice & rules) opens that tab directly.
   const [searchParams] = useSearchParams()
   const asked = searchParams.get('tab')
-  const [tab, setTab] = useState<TabKey>(asked === 'places' ? 'places' : 'species')
+  const [tab, setTab] = useState<TabKey>(asked === 'places' ? 'places' : asked === 'wildlife' ? 'wildlife' : 'species')
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
   const [loading, setLoading] = useState(false)
@@ -176,6 +182,7 @@ const MasterDataManagement: React.FC = () => {
     clearMessages()
     try {
       if (tab === 'species') {
+        if (typeof formData.isFoodProducing !== 'boolean') { setError('Choose whether this animal is used for food.'); return }
         if (editingId) await apiService.adminUpdateMasterSpecies(editingId, formData)
         else await apiService.adminCreateMasterSpecies(formData)
       } else if (tab === 'breeds') {
@@ -249,12 +256,17 @@ const MasterDataManagement: React.FC = () => {
     { key: 'categories', label: t('masterData.tabs.categories', 'Marketplace Categories'), icon: '📦' },
     { key: 'conditions', label: t('masterData.tabs.conditions', 'Marketplace Conditions'), icon: '🏷️' },
     { key: 'places', label: t('places.admin.tab'), icon: '📍' },
+    { key: 'medicines', label: 'Medicines', icon: '💊' },
+    { key: 'antibiotics', label: 'Antibiotics', icon: '🧫' },
+    { key: 'diseases', label: 'Reportable diseases', icon: '📣' },
+    { key: 'practiceTypes', label: 'Practice types', icon: '🏥' },
+    { key: 'wildlife', label: 'Protected wildlife', icon: '🦚' },
   ]
 
   const needsSpeciesScope = tab === 'breeds' || tab === 'classes'
   const isFarmTab = tab === 'groupTypes' || tab === 'recordTypes'
   /** Tabs that load and show their own rows (not the shared table below). */
-  const ownTab = isFarmTab || tab === 'places'
+  const ownTab = isFarmTab || tab === 'places' || tab === 'medicines' || tab === 'antibiotics' || tab === 'diseases' || tab === 'practiceTypes' || tab === 'wildlife'
 
   return (
     <div className="module-page master-data-page">
@@ -292,6 +304,11 @@ const MasterDataManagement: React.FC = () => {
       )}
 
       {tab === 'places' && <PlacesTab onError={setError} onSuccess={setSuccess} clearMessages={clearMessages} />}
+      {tab === 'medicines' && <MedicineRulesTab onError={setError} onSuccess={setSuccess} clearMessages={clearMessages} />}
+      {tab === 'antibiotics' && <AntimicrobialsTab onError={setError} onSuccess={setSuccess} clearMessages={clearMessages} />}
+      {tab === 'diseases' && <ReportableDiseasesTab onError={setError} onSuccess={setSuccess} clearMessages={clearMessages} />}
+      {tab === 'practiceTypes' && <PracticeTypesTab onError={setError} onSuccess={setSuccess} clearMessages={clearMessages} />}
+      {tab === 'wildlife' && <WildlifeTab onError={setError} onSuccess={setSuccess} clearMessages={clearMessages} />}
 
       {!ownTab && (
       <div className="md-toolbar md-toolbar-top">
@@ -333,10 +350,14 @@ const MasterDataManagement: React.FC = () => {
                   <td>{t(`farmProfile.segments.${row.farmSegment || 'pet'}`)}</td>
                   <td>{row.hasEarTag ? '✓' : '-'}</td>
                   <td>{row.isMarketplaceEligible ? '✓' : '-'}</td>
-                  <td><span className={`module-badge ${row.isActive ? 'badge-success' : 'badge-error'}`}>{row.isActive ? t('common.active') : t('common.inactive')}</span></td>
+                  <td>{row.legalHold
+                    ? <span className="module-badge badge-warning" title={row.legalHold}>Protected by law</span>
+                    : <span className={`module-badge ${row.isActive ? 'badge-success' : 'badge-error'}`}>{row.isActive ? t('common.active') : t('common.inactive')}</span>}</td>
                   <td>
                     <button className="module-btn small" onClick={() => openEdit(row)}>{t('common.edit')}</button>
-                    <button className="module-btn small" onClick={() => toggleArchive(row)}>{row.isActive ? t('common.deactivate') : t('masterData.reactivate', 'Reactivate')}</button>
+                    {row.legalHold
+                      ? <button className="module-btn small" data-testid="md-open-wildlife" title="Protected by law: change it in Protected wildlife" onClick={() => { clearMessages(); setTab('wildlife') }}>Protected wildlife</button>
+                      : <button className="module-btn small" onClick={() => toggleArchive(row)}>{row.isActive ? t('common.deactivate') : t('masterData.reactivate', 'Reactivate')}</button>}
                     <button className="module-btn small" onClick={() => remove(row)}>{t('common.delete')}</button>
                   </td>
                 </tr>
@@ -345,10 +366,14 @@ const MasterDataManagement: React.FC = () => {
                 <tr key={row.id} className={!row.isActive ? 'inactive-row' : ''}>
                   <td>{row.name}</td>
                   <td>{row.sortOrder}</td>
-                  <td><span className={`module-badge ${row.isActive ? 'badge-success' : 'badge-error'}`}>{row.isActive ? t('common.active') : t('common.inactive')}</span></td>
+                  <td>{row.legalHold
+                    ? <span className="module-badge badge-warning" title={row.legalHold}>Protected by law</span>
+                    : <span className={`module-badge ${row.isActive ? 'badge-success' : 'badge-error'}`}>{row.isActive ? t('common.active') : t('common.inactive')}</span>}</td>
                   <td>
                     <button className="module-btn small" onClick={() => openEdit(row)}>{t('common.edit')}</button>
-                    <button className="module-btn small" onClick={() => toggleArchive(row)}>{row.isActive ? t('common.deactivate') : t('masterData.reactivate', 'Reactivate')}</button>
+                    {row.legalHold
+                      ? <button className="module-btn small" data-testid="md-open-wildlife" title="Protected by law: change it in Protected wildlife" onClick={() => { clearMessages(); setTab('wildlife') }}>Protected wildlife</button>
+                      : <button className="module-btn small" onClick={() => toggleArchive(row)}>{row.isActive ? t('common.deactivate') : t('masterData.reactivate', 'Reactivate')}</button>}
                     <button className="module-btn small" onClick={() => remove(row)}>{t('common.delete')}</button>
                   </td>
                 </tr>
@@ -453,6 +478,15 @@ const MasterDataManagement: React.FC = () => {
                   </select>
                 </div>
                 <div className="module-form-group">
+                  <label className="module-label" htmlFor="md-food">Used for food (milk, eggs or meat)? *</label>
+                  <select id="md-food" className="module-input" required value={typeof formData.isFoodProducing === 'boolean' ? String(formData.isFoodProducing) : ''}
+                    onChange={e => setFormData((f: any) => ({ ...f, isFoodProducing: e.target.value === '' ? undefined : e.target.value === 'true' }))}>
+                    <option value="">Choose yes or no</option>
+                    <option value="true">Yes - withdrawal days and warnings apply</option>
+                    <option value="false">No - pet or working animal</option>
+                  </select>
+                </div>
+                <div className="module-form-group">
                   <label className="module-label">{t('farmProfile.admin.col.defaultMode')}</label>
                   <select className="module-input" value={formData.defaultManagementMode || 'individual'} onChange={e => setFormData((f: any) => ({ ...f, defaultManagementMode: e.target.value }))}>
                     <option value="individual">{t('farmProfile.modes.individual')}</option>
@@ -482,6 +516,20 @@ const MasterDataManagement: React.FC = () => {
                     onChange={e => setFormData((f: any) => ({ ...f, incubationDays: e.target.value === '' ? '' : parseInt(e.target.value, 10) }))} />
                   <p className="module-hint md-hint">{t('farmProfile.admin.daysBlankHint')}</p>
                 </div>
+                {/* Migration 157 (admin-only screen: English). The farm's "coming up" list counts from these; 0 or empty = no reminder. */}
+                <div className="module-form-group">
+                  <label className="module-label" htmlFor="md-preg-check-days">Pregnancy check after mating (days)</label>
+                  <input id="md-preg-check-days" type="number" inputMode="numeric" min={0} max={200} className="module-input" value={formData.pregnancyCheckDays ?? ''}
+                    onChange={e => setFormData((f: any) => ({ ...f, pregnancyCheckDays: e.target.value === '' ? '' : parseInt(e.target.value, 10) }))} />
+                </div>
+                {formData.producesMilk && (
+                  <div className="module-form-group">
+                    <label className="module-label" htmlFor="md-dry-off-days">Dry off before the expected birth (days)</label>
+                    <input id="md-dry-off-days" type="number" inputMode="numeric" min={0} max={120} className="module-input" value={formData.dryOffDays ?? ''}
+                      onChange={e => setFormData((f: any) => ({ ...f, dryOffDays: e.target.value === '' ? '' : parseInt(e.target.value, 10) }))} />
+                  </div>
+                )}
+                <p className="module-hint md-hint">Farms are reminded on their Daily records screen and in the daily note. Empty or 0 means no reminder for this species.</p>
                 {formData.isAquatic && (
                   <>
                     <div className="module-form-group">

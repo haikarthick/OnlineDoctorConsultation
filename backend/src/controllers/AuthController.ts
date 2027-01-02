@@ -1,9 +1,10 @@
+import DeskAccountService from '../services/DeskAccountService';
 import { Response } from 'express';
 import { AuthRequest } from '../middleware/auth';
 import UserService from '../services/UserService';
 import RefreshTokenService from '../services/RefreshTokenService';
 import SecurityUtils from '../utils/security';
-import { ValidationError, UnauthorizedError, DatabaseError } from '../utils/errors';
+import { ValidationError, ConflictError, UnauthorizedError, DatabaseError } from '../utils/errors';
 import logger from '../utils/logger';
 import database from '../utils/database';
 import { fixDemoPasswords } from '../utils/fixDemoPasswords';
@@ -22,7 +23,19 @@ const ACCOUNT_STATUS_MESSAGES: Record<string, string> = {
     'Please quote your registered email address when contacting support.',
   suspended:
     'Your account has been deactivated. Please contact support@vetcare.com for further information.',
+  archived:
+    'This account is closed. Contact support to open it again, and tell them which email you used.',
 };
+// The same sentences in the person's language: the client shows serverMessages.<code>.
+const ACCOUNT_STATUS_CODES: Record<string, string> = {
+  pending_approval: 'AU_SIGNIN_PENDING', frozen: 'AU_SIGNIN_FROZEN', suspended: 'AU_SIGNIN_SUSPENDED', archived: 'AU_SIGNIN_CLOSED',
+};
+
+// Passwords published with the software: on a live site an account still using one is refused at sign-in, and no screen may
+// set one (the one password rule, services/auth/passwordPolicy.ts).
+export { isBlockedStarterPassword } from '../services/auth/passwordPolicy';
+import { isBlockedStarterPassword } from '../services/auth/passwordPolicy';
+import { endAllSessions } from '../services/auth/endSessions';
 
 async function runDemoSeedIfEnabled(): Promise<void> {
   if (process.env.NODE_ENV !== 'production' && process.env.DEMO_SEED_ENABLED === 'true') {
@@ -39,7 +52,7 @@ export class AuthController {
         qualifications, clinicName, consultationFee,
       } = req.body;
 
-      if (!email || !password || !firstName || !lastName || !phone) {
+      if (!email || !password || !firstName || !phone) {
         throw new ValidationError('Missing required fields', undefined, 'AU_MISSING_FIELDS');
       }
 
@@ -63,14 +76,18 @@ export class AuthController {
         }
       }
 
+      // A clinic may have registered this family already: send them their link instead of a second account.
+      await DeskAccountService.refuseSignUpIfDeskAccount(email, phone);
+
       if (existingUser) {
+        if ((existingUser as any).account_status === 'archived' || (existingUser as any).accountStatus === 'archived') throw new ConflictError('An account with these details was closed. Contact support to open it again, and tell them which email or mobile number you used.', undefined, 'AU_ACCOUNT_CLOSED_REUSE');
         throw new ValidationError('Email already registered', undefined, 'AU_EMAIL_TAKEN');
       }
 
       const user = await UserService.createUser({
         email,
         firstName,
-        lastName,
+        lastName: lastName || '',
         phone,
         password,
         role: role || 'pet_owner',
@@ -111,6 +128,7 @@ export class AuthController {
           success: true,
           pending: true,
           message: ACCOUNT_STATUS_MESSAGES.pending_approval,
+          code: ACCOUNT_STATUS_CODES.pending_approval,
         });
         return;
       }
@@ -190,11 +208,18 @@ export class AuthController {
         throw new UnauthorizedError('Invalid email, mobile number or password');
       }
 
+      if (isBlockedStarterPassword(password)) {
+        logger.warn('Login refused: starter password on a live site', { userId: user.id });
+        const msg = 'This account still has a starter password that anyone could know, so it cannot sign in on the live site. Choose a new password with "Forgot password", then sign in with it.';
+        res.status(403).json({ success: false, message: msg, error: { message: msg, code: 'AU_STARTER_PASSWORD' } });
+        return;
+      }
+
       // Account status gate - checked AFTER password so we don't reveal account existence
       const accountStatus = (user as any).accountStatus || 'active';
       if (accountStatus !== 'active') {
         const msg = ACCOUNT_STATUS_MESSAGES[accountStatus] || 'Your account is currently unavailable.';
-        res.status(403).json({ success: false, accountStatus, message: msg });
+        res.status(403).json({ success: false, accountStatus, message: msg, error: { message: msg, code: ACCOUNT_STATUS_CODES[accountStatus] || 'AU_SIGNIN_SUSPENDED' } });
         return;
       }
 
@@ -214,7 +239,8 @@ export class AuthController {
       try {
         const rolesRes = await database.query(`SELECT role FROM user_roles WHERE user_id = $1`, [user.id]);
         if (rolesRes.rows.length > 0) {
-          userRoles = rolesRes.rows.map((r: any) => r.role);
+          // additive: the primary role plus every extra one (clinic staff access must not hide the account's own role)
+          userRoles = [...new Set<string>([user.role, ...rolesRes.rows.map((r: any) => r.role)])];
         } else {
           await database.query(
             `INSERT INTO user_roles (user_id, role, is_primary) VALUES ($1, $2, true) ON CONFLICT (user_id, role) DO NOTHING`,
@@ -297,9 +323,8 @@ export class AuthController {
 
   /** Revoke all refresh tokens for the current user (logout all devices) */
   async logoutAll(req: AuthRequest, res: Response): Promise<void> {
-    const count = await RefreshTokenService.revokeAllForUser(req.userId!);
-    // Without this the other devices keep working until their access token runs out (migration 073, same rule as the admin button).
-    await database.query('UPDATE users SET sessions_revoked_at = NOW() WHERE id = $1', [req.userId]);
+    // The one "sign out everywhere" (CPW-010): refresh tokens and every access token issued before now.
+    const count = await endAllSessions(req.userId!, { dropSockets: true });
     logger.info('User logged out from all devices', { userId: req.userId, revokedCount: count });
     res.json({ success: true, message: `Revoked ${count} session(s)` });
   }

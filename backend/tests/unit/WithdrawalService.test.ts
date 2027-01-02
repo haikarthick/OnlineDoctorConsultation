@@ -61,8 +61,8 @@ describe('WithdrawalService.guard (warn and confirm, never a silent block)', () 
 });
 
 describe('WithdrawalService.isFoodProducing (master data, never a species name)', () => {
-  it.each([['dairy', true], ['poultry', true], ['aquaculture', true], ['pet', false], ['equine', false]])('segment %s -> %s', async (seg, want) => {
-    query.mockResolvedValueOnce({ rows: [{ farm_segment: seg }] });
+  it.each([[true, true], [false, false], [undefined, false]])('species answer %s -> %s', async (flag, want) => {
+    query.mockResolvedValueOnce({ rows: [{ is_food_producing: flag }] });
     expect(await WithdrawalService.isFoodProducing({ animalId: 'a1' })).toBe(want);
   });
   it('an unknown animal is not food-producing', async () => {

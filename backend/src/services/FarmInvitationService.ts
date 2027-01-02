@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import database from '../utils/database';
 import logger from '../utils/logger';
+import { getFrontendUrl } from '../config';
 import { ForbiddenError, NotFoundError, ValidationError, ConflictError } from '../utils/errors';
 import FarmAccessService, { Actor, FarmRole, isFarmRole } from './FarmAccessService';
 import EnterpriseService from './EnterpriseService';
@@ -31,8 +32,9 @@ const lower = (s: unknown) => (typeof s === 'string' && s.trim() ? s.trim().toLo
 
 const ROLE_WORDS: Record<string, string> = { manager: 'manager', supervisor: 'supervisor', worker: 'worker', farm_vet: 'farm vet', viewer: 'viewer', owner: 'owner' };
 
+/** The address in invitation links: the one public-address setting (HS-07, config getFrontendUrl). */
 export function appBaseUrl(): string {
-  return process.env.FRONTEND_URL || (process.env.RENDER_EXTERNAL_URL ? process.env.RENDER_EXTERNAL_URL.replace('/api/v1', '') : '') || 'http://localhost:5173';
+  return getFrontendUrl();
 }
 
 export interface InvitationView {
@@ -102,7 +104,7 @@ class FarmInvitationService {
     if (existingUserId) {
       try {
         await NotificationService.createNotification(existingUserId, 'system', `${inviter} invited you to ${farm}`,
-          `You were invited to join ${farm} as ${role}. Open your invitations to accept or decline.`, 'in_app', { type: 'farm_invite', enterpriseId: inv.enterpriseId });
+          `You were invited to join ${farm} as ${role}. Open your invitations to accept or decline.`, 'in_app', { type: 'farm_invite', enterpriseId: inv.enterpriseId, email: false });
       } catch (err: any) { logger.warn('Farm invitation notification failed', { error: err.message }); }
     }
     await database.query(
@@ -237,7 +239,8 @@ class FarmInvitationService {
   /** The person's own pending invitations (shown when they sign in), matched by their mobile number or email. */
   async mine(userId: string) {
     await this.expireOld();
-    const me = await database.query(`SELECT phone_e164, LOWER(email) AS email FROM users WHERE id = $1`, [userId]);
+    // a number counts only once verified (an invitation link or the invite sign-up proved it); a typed profile number does not
+    const me = await database.query(`SELECT CASE WHEN phone_verified_at IS NOT NULL THEN phone_e164 END AS phone_e164, LOWER(email) AS email FROM users WHERE id = $1`, [userId]);
     if (!me.rows.length) return [];
     const r = await database.query(
       `SELECT i.id, i.role, i.expires_at, e.name AS farm_name, u.first_name || ' ' || u.last_name AS inviter_name
@@ -247,10 +250,21 @@ class FarmInvitationService {
     return r.rows.map((x: any) => ({ id: x.id, farmName: x.farm_name, role: x.role, inviterName: x.inviter_name, expiresAt: new Date(x.expires_at).toISOString() }));
   }
 
-  private async assertForMe(inv: any, userId: string): Promise<void> {
-    const me = await database.query(`SELECT phone_e164, LOWER(email) AS email FROM users WHERE id = $1`, [userId]);
+  /**
+   * `viaLink`: the person opened the link sent to that number, which proves they hold it. Without the link (their list after
+   * sign-in) a number on their profile counts only once verified - anyone can type someone else's number on a profile.
+   */
+  private async assertForMe(inv: any, userId: string, viaLink: boolean): Promise<void> {
+    const me = await database.query(`SELECT phone_e164, phone_verified_at IS NOT NULL AS verified, LOWER(email) AS email FROM users WHERE id = $1`, [userId]);
     const u = me.rows[0];
-    const matches = !!u && ((inv.invitee_phone && u.phone_e164 === inv.invitee_phone) || (inv.invitee_email && u.email === inv.invitee_email));
+    const phoneMatch = !!u && !!inv.invitee_phone && u.phone_e164 === inv.invitee_phone;
+    const matches = !!u && ((phoneMatch && (viaLink || u.verified)) || (inv.invitee_email && u.email === inv.invitee_email));
+    if (phoneMatch && !matches) {
+      throw new ForbiddenError('To answer this invitation, open the link in the SMS sent to your mobile number. That link shows the number is yours.', 'INV_OPEN_LINK');
+    }
+    if (matches && phoneMatch && viaLink && !u.verified) {
+      await database.query(`UPDATE users SET phone_verified_at = NOW() WHERE id = $1`, [userId]);
+    }
     if (!matches) {
       const target = inv.invitee_phone ? maskPhone(inv.invitee_phone) : inv.invitee_email;
       throw new ForbiddenError(`This invitation was sent to ${target}. Sign in with that mobile number or email to answer it.`, 'INVITE_OTHER_PERSON', { target: String(target) });
@@ -269,21 +283,21 @@ class FarmInvitationService {
   }
 
   async acceptById(invitationId: string, userId: string) {
-    return this.acceptInvitation(await this.byIdForMe(invitationId), userId);
+    return this.acceptInvitation(await this.byIdForMe(invitationId), userId, false);
   }
 
   async declineById(invitationId: string, userId: string) {
-    return this.declineInvitation(await this.byIdForMe(invitationId), userId);
+    return this.declineInvitation(await this.byIdForMe(invitationId), userId, false);
   }
 
   async accept(token: string, userId: string) {
-    return this.acceptInvitation(await this.byToken(token), userId);
+    return this.acceptInvitation(await this.byToken(token), userId, true);
   }
 
-  private async acceptInvitation(inv: any, userId: string) {
+  private async acceptInvitation(inv: any, userId: string, viaLink: boolean) {
     const problem = this.statusProblem(inv);
     if (problem) throw new ValidationError(problem.message, undefined, problem.code);
-    await this.assertForMe(inv, userId);
+    await this.assertForMe(inv, userId, viaLink);
     await EnterpriseService.addMember(inv.enterprise_id, userId, inv.role); // also gives them the farm workspace
     await database.query(`UPDATE farm_invitations SET status = 'accepted', accepted_by = $2, decided_at = NOW(), updated_at = NOW() WHERE id = $1`, [inv.id, userId]);
     await this.tell(inv, userId, 'accepted');
@@ -291,13 +305,13 @@ class FarmInvitationService {
   }
 
   async decline(token: string, userId: string) {
-    return this.declineInvitation(await this.byToken(token), userId);
+    return this.declineInvitation(await this.byToken(token), userId, true);
   }
 
-  private async declineInvitation(inv: any, userId: string) {
+  private async declineInvitation(inv: any, userId: string, viaLink: boolean) {
     const problem = this.statusProblem(inv);
     if (problem) throw new ValidationError(problem.message, undefined, problem.code);
-    await this.assertForMe(inv, userId);
+    await this.assertForMe(inv, userId, viaLink);
     await database.query(`UPDATE farm_invitations SET status = 'declined', decided_at = NOW(), updated_at = NOW() WHERE id = $1`, [inv.id]);
     await this.tell(inv, userId, 'declined');
   }

@@ -5,11 +5,12 @@ import database from '../utils/database';
 import { emitDataRefresh, emitRoleRefresh } from '../utils/socketIO';
 import PaymentController from '../controllers/PaymentController';
 import ReviewController from '../controllers/ReviewController';
+import ReviewService from '../services/ReviewService';
 import BookingController from '../controllers/BookingController';
 import WalletController from '../controllers/WalletController';
 import WalletWithdrawalService from '../services/WalletWithdrawalService';
 import {
-  createReviewSchema,
+  createReviewSchema, createVisitReviewSchema,
   checkoutPaymentSchema, verifyPaymentSchema, legalAcceptSchema, adminLegalDocSchema, razorpayCredentialsSchema,
   createPlatformReferralSchema, acceptReferralSchema, declineReferralSchema,
   walletWithdrawalRequestSchema,
@@ -153,7 +154,7 @@ router.get('/admin/reports/finance/overview', authMiddleware, roleMiddleware(['a
   if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) {
     return res.status(400).json({ success: false, error: 'from/to must be YYYY-MM-DD' });
   }
-  const [payments, pharmacyPayments, earnings, wallets, tds, health] = await Promise.all([
+  const [payments, pharmacyPayments, earnings, wallets, tds, health, subs] = await Promise.all([
     database.query(
       `SELECT
          COALESCE(SUM(amount) FILTER (WHERE status IN ('completed', 'partially_refunded', 'refunded', 'transferred')), 0) as gmv,
@@ -163,7 +164,7 @@ router.get('/admin/reports/finance/overview', authMiddleware, roleMiddleware(['a
          COALESCE(SUM(gateway_fee_amount) FILTER (WHERE status IN ('completed', 'partially_refunded', 'refunded', 'transferred')), 0) as gateway_fees,
          COUNT(*) FILTER (WHERE status IN ('completed', 'partially_refunded')) as paid_count
        FROM payments WHERE payment_source = 'consultation'
-         AND created_at >= $1::date AND created_at < ($2::date + INTERVAL '1 day')`,
+         AND app_date(created_at) BETWEEN $1::date AND $2::date`,
       [from, to]
     ),
     // Pharmacy revenue has no platform commission split (it's the network's own dispensing
@@ -175,7 +176,7 @@ router.get('/admin/reports/finance/overview', authMiddleware, roleMiddleware(['a
          COUNT(*) FILTER (WHERE status = 'completed') as dispensed_count,
          COUNT(*) FILTER (WHERE status = 'pending') as pending_count
        FROM payments WHERE payment_source = 'pharmacy'
-         AND created_at >= $1::date AND created_at < ($2::date + INTERVAL '1 day')`,
+         AND app_date(created_at) BETWEEN $1::date AND $2::date`,
       [from, to]
     ),
     database.query(
@@ -193,7 +194,7 @@ router.get('/admin/reports/finance/overview', authMiddleware, roleMiddleware(['a
       `SELECT COALESCE(SUM(tds_amount), 0) as tds_total, COUNT(*) as settled_count,
               COALESCE(SUM(net_paid_amount), 0) as net_paid_total
        FROM withdrawal_requests
-       WHERE status = 'settled' AND settled_at >= $1::date AND settled_at < ($2::date + INTERVAL '1 day')`,
+       WHERE status = 'settled' AND app_date(settled_at) BETWEEN $1::date AND $2::date`,
       [from, to]
     ),
     database.query(
@@ -202,9 +203,18 @@ router.get('/admin/reports/finance/overview', authMiddleware, roleMiddleware(['a
          COUNT(*) FILTER (WHERE status IN ('created', 'pending')) as open_holds
        FROM payments WHERE payment_source = 'consultation'`
     ),
+    // VPR-155: clinic plan payments the admin recorded (VPR-112). Desk visit receipts are the clinic's own money and never count here.
+    database.query(
+      `SELECT COALESCE(SUM(amount), 0) AS collected, COUNT(*) AS payments,
+              COUNT(DISTINCT hospital_id) AS clinics,
+              (SELECT COUNT(*) FROM clinic_subscriptions WHERE status IN ('active', 'trial') AND (ends_at IS NULL OR ends_at > NOW())) AS running
+         FROM clinic_subscription_payments
+        WHERE app_date(recorded_at) BETWEEN $1::date AND $2::date`,
+      [from, to]
+    ),
   ]);
   const p = payments.rows[0]; const pp = pharmacyPayments.rows[0]; const e = earnings.rows[0]; const w = wallets.rows[0];
-  const t = tds.rows[0]; const h = health.rows[0];
+  const t = tds.rows[0]; const h = health.rows[0]; const sb = subs.rows[0];
   res.json({
     success: true,
     data: {
@@ -214,6 +224,10 @@ router.get('/admin/reports/finance/overview', authMiddleware, roleMiddleware(['a
         refundsOut: parseFloat(p.refunds_out), processingCharges: parseFloat(p.processing_charges),
         gatewayFees: parseFloat(p.gateway_fees), paidCount: parseInt(p.paid_count, 10),
         netPlatformRevenue: Math.round((parseFloat(p.commission_earned) + parseFloat(p.processing_charges) - parseFloat(p.gateway_fees)) * 100) / 100,
+      },
+      subscriptionRevenue: {
+        collected: parseFloat(sb.collected), payments: parseInt(sb.payments, 10),
+        clinics: parseInt(sb.clinics, 10), plansRunning: parseInt(sb.running, 10),
       },
       pharmacyRevenue: {
         collected: parseFloat(pp.collected), pendingAmount: parseFloat(pp.pending_amount),
@@ -584,6 +598,14 @@ router.get('/doctors/:vetId/reliability', authMiddleware, asyncHandler((req: Req
 // ─── Review routes ───────────────────────────────────────────
 router.get('/reviews/reviewable', authMiddleware, asyncHandler((req: Request, res: Response) => ReviewController.listReviewableConsultations(req, res)));
 router.post('/reviews', authMiddleware, validateBody(createReviewSchema), asyncHandler((req: Request, res: Response) => ReviewController.createReview(req, res)));
+// A clinic is reviewed from a recorded visit of the family writing it (VPR-125); the service checks the visit is theirs.
+router.get('/reviews/reviewable-visits', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await ReviewService.getReviewableVisits((req as any).userId) });
+}));
+router.post('/reviews/visit', authMiddleware, validateBody(createVisitReviewSchema), asyncHandler(async (req: Request, res: Response) => {
+  const b = req.body;
+  res.status(201).json({ success: true, data: await ReviewService.createVisitReview((req as any).userId, b.visitId, b.rating, b.comment, b.isPublic !== false) });
+}));
 // Public list; when the reader is signed in the answer also says which reviews they already marked or reported.
 const optionalAuth = (req: Request, res: Response, next: NextFunction) => (req.headers.authorization ? authMiddleware(req as any, res, next) : next());
 router.get('/reviews/vet/:vetId', optionalAuth, asyncHandler((req: Request, res: Response) => ReviewController.listReviews(req, res)));

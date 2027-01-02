@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import { BlockedSlot, DAY_LABELS } from './manageScheduleShared'
 
@@ -41,7 +42,7 @@ const TimeBlocksTab: React.FC<TimeBlocksTabProps> = ({ blockedSlots, formatSlotT
                 <span className="si-fddef076">🕐 {formatSlotTime(b.startTime)} - {formatSlotTime(b.endTime)}</span>
                 {b.reason && <span className="si-824a7a1e">({b.reason})</span>}
               </div>
-              <button className="btn btn-sm btn-danger" onClick={() => onDelete(b.id)}>✕</button>
+              <button className="btn btn-sm btn-danger" onClick={() => onDelete(b.id)} {...viewOnlyLock()}>✕</button>
             </div>
           ))}
         </div>
@@ -60,7 +61,7 @@ const TimeBlocksTab: React.FC<TimeBlocksTabProps> = ({ blockedSlots, formatSlotT
                 <span className="si-fddef076">🕐 {formatSlotTime(b.startTime)} - {formatSlotTime(b.endTime)}</span>
                 {b.reason && <span className="si-824a7a1e">({b.reason})</span>}
               </div>
-              <button className="btn btn-sm btn-danger" onClick={() => onDelete(b.id)}>✕</button>
+              <button className="btn btn-sm btn-danger" onClick={() => onDelete(b.id)} {...viewOnlyLock()}>✕</button>
             </div>
           ))}
         </div>

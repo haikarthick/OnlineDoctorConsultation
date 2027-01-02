@@ -80,7 +80,7 @@ class RefreshTokenService {
     const tokenHash = this.hashToken(rawToken);
 
     const result = await database.query(
-      `SELECT id, user_id, expires_at, revoked_at FROM refresh_tokens
+      `SELECT id, user_id, expires_at, revoked_at, created_at, replaced_by_token_id FROM refresh_tokens
        WHERE token_hash = $1`,
       [tokenHash]
     );
@@ -93,12 +93,13 @@ class RefreshTokenService {
 
     // Already revoked
     if (record.revoked_at) {
-      logger.warn('Attempted reuse of revoked refresh token', {
-        tokenId: record.id,
-        userId: record.user_id,
-      });
-      // Revoke all tokens for this user (potential token theft)
-      await this.revokeAllForUser(record.user_id);
+      // Only a token that was ROTATED (it has a replacement) and is used again points to theft: then every sign-in ends.
+      // A token ended by a sign-out, a password change or "sign out everywhere" is simply refused - ending everything then
+      // would also end the fresh sign-in the password change just gave this device (CPW-009).
+      if (record.replaced_by_token_id) {
+        logger.warn('Attempted reuse of a rotated refresh token', { tokenId: record.id, userId: record.user_id });
+        await this.revokeAllForUser(record.user_id);
+      }
       return null;
     }
 
@@ -106,6 +107,19 @@ class RefreshTokenService {
     if (new Date(record.expires_at) < new Date()) {
       await this.revokeToken(record.id);
       return null;
+    }
+
+    // Issued before the person was signed out everywhere (a password change or reset, Sign out all devices): it may not make a
+    // new sign-in (CPW-010). A database without the column yet (42703) answers as before.
+    try {
+      const u = await database.query(`SELECT sessions_revoked_at FROM users WHERE id = $1`, [record.user_id]);
+      const revokedAt = u.rows[0]?.sessions_revoked_at ? new Date(u.rows[0].sessions_revoked_at).getTime() : 0;
+      if (revokedAt && record.created_at && new Date(record.created_at).getTime() < revokedAt) {
+        await this.revokeToken(record.id);
+        return null;
+      }
+    } catch (e: any) {
+      if (e?.code !== '42703') throw e;
     }
 
     return { userId: record.user_id, tokenId: record.id };

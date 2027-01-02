@@ -5,6 +5,8 @@ import AnimalService from '../../src/services/AnimalService'
 import database from '../../src/utils/database'
 
 jest.mock('../../src/utils/database')
+// The protected-wildlife rule (HP-035) has its own tests; here every species may be kept.
+jest.mock('../../src/services/WildlifeRule', () => ({ __esModule: true, default: { assertKeepable: jest.fn().mockResolvedValue(undefined) } }))
 
 describe('AnimalService', () => {
   beforeEach(() => jest.clearAllMocks())
@@ -18,9 +20,9 @@ describe('AnimalService', () => {
         ownerId: 'u1',
         uniqueId: 'PET-00001',
       }
-      // 2 queries: generateUniqueId (INSERT ... ON CONFLICT ... RETURNING last_seq), then INSERT animal
+      // 2 queries: is the new ID free, then INSERT animal
       ;(database.query as jest.Mock)
-        .mockResolvedValueOnce({ rows: [{ last_seq: 1 }] }) // unique id sequence
+        .mockResolvedValueOnce({ rows: [] }) // the ID is free
         .mockResolvedValueOnce({ rows: [mockAnimal] }) // insert
 
       const result = await AnimalService.createAnimal('u1', { name: 'Buddy', species: 'Dog' })

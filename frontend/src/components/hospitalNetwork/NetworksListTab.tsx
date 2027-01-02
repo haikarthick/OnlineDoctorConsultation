@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import type { TFunction } from 'i18next'
 import { HospitalNetwork, NetworkTypeLabel } from './hospitalNetworksShared'
 
@@ -134,11 +135,11 @@ const NetworksListTab: React.FC<NetworksListTabProps> = ({
                         approveState[network.id] === 'confirming' ? (
                           <div className="hn-confirm-row">
                             <span className="hn-confirm-label">{t('hospitalNetworks.mf.sure')}</span>
-                            <button type="button" className="module-btn small primary" onClick={() => onApproveConfirm(network)}>{t('common.yes')}</button>
+                            <button type="button" className="module-btn small primary" onClick={() => onApproveConfirm(network)} {...viewOnlyLock()}>{t('common.yes')}</button>
                             <button type="button" className="module-btn small" onClick={() => onApproveCancel(network.id)}>{t('common.no')}</button>
                           </div>
                         ) : (
-                          <button type="button" className="module-btn small hn-btn-approve" onClick={() => onApproveClick(network)}>
+                          <button type="button" className="module-btn small hn-btn-approve" onClick={() => onApproveClick(network)} {...viewOnlyLock()}>
                             {t('hospitalNetworks.actions.approve')}
                           </button>
                         )

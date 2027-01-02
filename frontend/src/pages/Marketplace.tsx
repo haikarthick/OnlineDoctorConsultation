@@ -40,6 +40,7 @@ const blankSellForm = (): Record<string, any> => ({
     auctionEndTime: '', reservePrice: '', contactPhone: '', latitude: '', longitude: '', state: '', district: '', pincode: '',
     images: [], videoUrl: '', linkedAnimalId: '',
     sellerType: 'individual', registrationNumber: '', welfareAttestation: false, termsAccepted: false,
+    wildlifeRegistrationNo: '',
   })
 
 const Marketplace: React.FC = () => {
@@ -285,14 +286,14 @@ const Marketplace: React.FC = () => {
   const toggleFavorite = async (listingId: string) => {
     const isFav = favoriteIds.has(listingId)
     // Optimistic update
-    setFavoriteIds(prev => { const n = new Set(prev); isFav ? n.delete(listingId) : n.add(listingId); return n })
+    setFavoriteIds(prev => { const n = new Set(prev); if (isFav) n.delete(listingId); else n.add(listingId); return n })
     try {
       if (isFav) await apiService.removeMarketplaceFavorite(listingId)
       else await apiService.addMarketplaceFavorite(listingId)
       if (tab === 'favorites') fetchFavorites()
     } catch (e: any) {
       // Revert on failure
-      setFavoriteIds(prev => { const n = new Set(prev); isFav ? n.add(listingId) : n.delete(listingId); return n })
+      setFavoriteIds(prev => { const n = new Set(prev); if (isFav) n.add(listingId); else n.delete(listingId); return n })
       setError(userMessage(e))
     }
   }
@@ -556,15 +557,14 @@ const Marketplace: React.FC = () => {
     const ageStr = updates.animalAgeMonths ? `${updates.animalAgeMonths}m` : ''
     const classTerm = animalClassVal ? findClassTerm(animal.species, animalClassVal) : undefined
     const genderStr = classTerm ? ` ${resolveLabel(classTerm, t)}` : (animal.gender ? ` ${animal.gender}` : '')
-    updates.title = `${animal.name} - ${animal.species || ''}${animal.breed ? ' ' + animal.breed : ''}${genderStr}${ageStr ? ', ' + ageStr : ''}`.trim()
-    // Auto-generate description from medical notes and profile
+    updates.title = `${animal.name} - ${animal.species ? speciesLabel(animal.species, t) : ''}${animal.breed ? ' ' + animal.breed : ''}${genderStr}${ageStr ? ', ' + ageStr : ''}`.trim()
+    // Auto-generate the description from the profile, in the seller's language. U18: the animal's medical notes are
+    // private (vet and owner only) and are never copied into a public ad; the seller writes what buyers should know.
     const descParts: string[] = []
-    if (animal.name) descParts.push(`Name: ${animal.name}`)
-    if (animal.breed) descParts.push(`Breed: ${animal.breed}`)
-    if (animal.color) descParts.push(`Color: ${animal.color}`)
-    if (animal.isNeutered || animal.is_neutered) descParts.push('Neutered/Spayed: Yes')
-    const medNotes = animal.medicalNotes || animal.medical_notes
-    if (medNotes) descParts.push(`Health Notes: ${medNotes}`)
+    if (animal.name) descParts.push(t('marketplace.sell.autoName', { value: animal.name }))
+    if (animal.breed) descParts.push(t('marketplace.sell.autoBreed', { value: animal.breed }))
+    if (animal.color) descParts.push(t('marketplace.sell.autoColor', { value: animal.color }))
+    if (animal.isNeutered || animal.is_neutered) descParts.push(t('marketplace.sell.autoNeutered'))
     if (descParts.length > 0) updates.description = descParts.join('\n')
     setSellForm((prev: Record<string, any>) => ({ ...prev, ...updates }))
     setSuccessMsg(t('marketplace.sell.autoPopulated'))
@@ -609,17 +609,28 @@ const Marketplace: React.FC = () => {
     setUploadingImages(false)
   }
 
-  const placeBid = async () => {
-    if (!selectedListing || !bidAmount) return
+  // U16/U17: one action at a time - a second tap while the first is on its way does nothing, and the button says so.
+  const [actionBusy, setActionBusy] = useState(false)
+  const busyRef = useRef(false)
+  const runOnce = async (fn: () => Promise<void>) => {
+    if (busyRef.current) return
+    busyRef.current = true; setActionBusy(true); setError('')
+    try { await fn() } finally { busyRef.current = false; setActionBusy(false) }
+  }
+
+  const placeBid = () => runOnce(async () => {
+    if (!selectedListing) return
+    // U17: an empty or zero bid is said, not ignored.
+    if (!(+bidAmount > 0)) { setError(t('marketplace.detail.bidAmountRequired')); return }
     try {
       await apiService.placeMarketplaceBid(selectedListing.id, { amount: +bidAmount, message: bidMessage })
       setSuccessMsg(t('marketplace.bidPlaced')); setBidAmount(''); setBidMessage(''); viewListing(selectedListing)
-    } catch (e: any) { setError(userMessage(e)) }
-  }
+    } catch (e: any) { setError(userMessage(e, 'marketplace.errors.generic')) }
+  })
 
   // Free classifieds: reserving holds the listing while buyer and seller
   // connect and settle directly - no payment happens on the platform
-  const reserveListing = async (listing: MarketplaceListing) => {
+  const reserveListing = (listing: MarketplaceListing) => runOnce(async () => {
     if (listing.price == null) {
       // "Contact for fee" listing - send inquiry instead of reserving
       try {
@@ -636,7 +647,7 @@ const Marketplace: React.FC = () => {
       // Re-open the listing: the reservation reveals the seller's contact details
       viewListing(listing)
     } catch (e: any) { setError(userMessage(e)) }
-  }
+  })
 
   // ── My listings: the seller's own listings in every state, with edit / mark sold / delete ──
   const fetchMyListings = useCallback(async () => {
@@ -675,21 +686,21 @@ const Marketplace: React.FC = () => {
   }
 
   // ── Deal handshake actions (settlement happens off-platform) ──
-  const confirmDeal = async (orderId: string) => {
+  const confirmDeal = (orderId: string) => runOnce(async () => {
     try {
       await apiService.confirmMarketplaceDeal(orderId, dealPaymentMethod[orderId] || undefined)
       setSuccessMsg(t('marketplace.deal.confirmRecorded'))
       fetchOrders(orderRole); fetchListings(); fetchDashboard()
     } catch (e: any) { setError(userMessage(e)) }
-  }
+  })
 
-  const cancelDeal = async (orderId: string) => {
+  const cancelDeal = (orderId: string) => runOnce(async () => {
     try {
       await apiService.cancelMarketplaceDeal(orderId)
       setSuccessMsg(t('marketplace.deal.dealCancelled'))
       fetchOrders(orderRole); fetchListings(); fetchDashboard()
     } catch (e: any) { setError(userMessage(e)) }
-  }
+  })
 
   const [respondingInquiryId, setRespondingInquiryId] = useState<string | null>(null)
   // The seller answers an inquiry; sharing the phone is their choice, made per answer (the number stays masked until they do).
@@ -960,6 +971,7 @@ const Marketplace: React.FC = () => {
       {/* ════════ BROWSE ════════ */}
       {(tab === 'browse' || tab === 'auctions') && (
         <BrowseTab
+          busy={actionBusy}
           filters={filters} updateFilter={updateFilter} setFilters={setFilters}
           breedsForSpecies={breedsForSpecies} breedLabel={breedLabel}
           sortBy={sortBy} onSortByChange={setSortBy}
@@ -1019,7 +1031,7 @@ const Marketplace: React.FC = () => {
           step4Props={{
             sellForm, sf, currency: settings.currency, speciesLabel, breedLabel, findClassTerm, resolveLabel,
             genderLabels: GENDER_LABELS, vaxLabels: VAX_LABELS,
-            onBack: () => setSellStep(4), onPublish: createListing, t,
+            onBack: () => setSellStep(4), onPublish: () => { void runOnce(createListing) }, busy: actionBusy, t,
           }}
           t={t}
         />
@@ -1028,6 +1040,7 @@ const Marketplace: React.FC = () => {
       {/* ════════ ORDERS ════════ */}
       {tab === 'orders' && (
         <OrdersTab
+          busy={actionBusy}
           orderRole={orderRole} onOrderRoleChange={handleOrderRoleChange}
           inquiries={inquiries} orders={orders}
           speciesLabel={speciesLabel} formatCurrency={formatCurrency}

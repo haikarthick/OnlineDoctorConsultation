@@ -2,6 +2,7 @@ import database from '../../utils/database';
 import { ForbiddenError, NotFoundError, CodedError } from '../../utils/errors';
 import FarmAccessService, { roleCan } from '../FarmAccessService';
 import { checkAnimalAccess, logClinicalAccess, isolationCode } from '../../middleware/hospitalDataIsolation';
+import { clinicWalkInVisitSql } from '../hospitalPatients';
 
 /**
  * Who may see and change an animal's nutrition. ONE place decides, for every nutrition endpoint:
@@ -11,6 +12,7 @@ import { checkAnimalAccess, logClinicalAccess, isolationCode } from '../../middl
  *   a member of its farm     read; write for owner/manager/supervisor/worker/farm vet (FarmAccessService
  *                            'clinical'); review for the farm vet
  *   a vet with an appointment for the animal (and 30 days after) - FarmAccessService.consultingVetMayRead -
+ *                            or seen at their clinic's desk in that window (VPR-173, the same rule AnimalAccessService uses) -
  *                            read, write, review; every such read is written to the access log
  *   anyone else              refused, with words that say why and what to do
  *
@@ -80,7 +82,7 @@ class NutritionAccess {
           access = { animal, canWrite: roleCan(farmRole, 'clinical'), canReview: farmRole === 'farm_vet' && isVet, via: 'farm' };
         }
       }
-      if (!access && isVet && await FarmAccessService.consultingVetMayRead(caller.userId, { animalId })) {
+      if (!access && isVet && (await FarmAccessService.consultingVetMayRead(caller.userId, { animalId }) || await this.seenAtDesk(caller.userId, animalId))) {
         access = { animal, canWrite: true, canReview: true, via: 'vet' };
         logClinicalAccess({
           accessedBy: caller.userId, accessorRole: 'veterinarian', animalId,
@@ -93,6 +95,11 @@ class NutritionAccess {
     if (need === 'write' && !access.canWrite) throw new CodedError(403, 'NUT_READ_ONLY', READ_ONLY_MESSAGE);
     if (need === 'review' && !access.canReview) throw new CodedError(403, 'NUT_REVIEW_ONLY_VET', REVIEW_ONLY_VET_MESSAGE);
     return access;
+  }
+
+  /** A walk-in at the vet's own clinic (not a network hospital): the platform animal gate lets this vet in, so nutrition does too. */
+  private async seenAtDesk(vetId: string, animalId: string): Promise<boolean> {
+    return (await database.query(`SELECT 1 WHERE ${clinicWalkInVisitSql('$1', '$2')}`, [vetId, animalId])).rows.length > 0;
   }
 }
 

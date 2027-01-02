@@ -197,6 +197,13 @@ export interface TreatmentCampaign {
   administeredBy?: string
   cost: number
   notes?: string
+  /** HP-034: the medicine label's days (deworming, treatment, dipping) */
+  treatmentDays?: number | null
+  withdrawalMilkDays?: number | null
+  withdrawalMeatDays?: number | null
+  /** HP-041: "not for animals giving milk or eggs for people" given anyway: milk and eggs held until cleared. */
+  notForMilkOrEggs?: boolean
+  lastDoseOn?: string | null
   createdAt: string
   updatedAt: string
   groupName?: string
@@ -215,6 +222,8 @@ export interface EnterpriseStats {
 // ─── Admin ──────────────────────────────────────────────────
 export interface AdminDashboardStats {
   totalUsers: number
+  archivedUsers?: number
+  pausedUsers?: number
   activeUsers: number
   totalPetOwners: number
   totalVeterinarians: number

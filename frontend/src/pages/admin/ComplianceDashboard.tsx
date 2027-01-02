@@ -14,6 +14,8 @@ const ComplianceDashboard: React.FC<ComplianceDashboardProps> = ({ onNavigate })
   const { formatDateTime } = useSettings()
   const [tab, setTab] = useState<'overview' | 'phi' | 'policies'>('overview')
   const [dashboard, setDashboard] = useState<any>(null)
+  const [desk, setDesk] = useState<any[]>([])
+  const [deskFailed, setDeskFailed] = useState(false)
   const [phiLogs, setPhiLogs] = useState<any[]>([])
   const [phiTotal, setPhiTotal] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -22,6 +24,7 @@ const ComplianceDashboard: React.FC<ComplianceDashboardProps> = ({ onNavigate })
   const [expandedId, setExpandedId] = useState<string | null>(null)
 
   useEffect(() => { loadDashboard() }, [])
+  useEffect(() => { apiService.getDeskActivity().then(r => setDesk(r.data || [])).catch(() => setDeskFailed(true)) }, [])
   useEffect(() => { if (tab === 'phi') loadPhiLogs() }, [tab, phiEntityFilter])
 
   const loadDashboard = async () => {
@@ -175,6 +178,19 @@ const ComplianceDashboard: React.FC<ComplianceDashboardProps> = ({ onNavigate })
                 </div>
               ))}
             </div>
+          </div>
+
+          <div className="module-card si-af65fe13">
+            <h3 className="si-33c1a83e">Clinic desk searches, last 7 days</h3>
+            <p className="module-hint">A clinic is marked "Check" when a family said a check-in was not theirs, it searched unusually fast, or it searched often and rarely checked anyone in.</p>
+            {deskFailed && <p role="alert" className="module-hint">The desk activity could not be loaded. Reload the page to try again.</p>}
+            {!deskFailed && desk.length === 0 && <p className="module-hint">No clinic has used the desk search this week.</p>}
+            {desk.map(c => (
+              <div key={c.hospitalId} className="si-ede367ae">
+                <span>{c.unusual && <strong>Check · </strong>}{c.clinic}</span>
+                <span>{c.searches} searches · {c.checkIns} check-ins · {c.refused} "not me" · busiest hour {c.busiestHour}</span>
+              </div>
+            ))}
           </div>
 
           {/* Events by Category */}

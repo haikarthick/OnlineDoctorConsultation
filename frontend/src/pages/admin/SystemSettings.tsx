@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react'
+import { isBrandOwnedKey } from '../../components/systemSettings/BrandOwnedCard'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { useSettings } from '../../context/SettingsContext'
@@ -15,6 +16,8 @@ import CurrencyCard from '../../components/systemSettings/CurrencyCard'
 import PaymentGatewayCard from '../../components/systemSettings/PaymentGatewayCard'
 import RazorpayCredentialsCard from '../../components/systemSettings/RazorpayCredentialsCard'
 import CancellationPolicyCard from '../../components/systemSettings/CancellationPolicyCard'
+import PracticeRulesCard from '../../components/systemSettings/PracticeRulesCard'
+import AdminOptionsCard from '../../components/systemSettings/AdminOptionsCard'
 import EmailConfigCard from '../../components/systemSettings/EmailConfigCard'
 import OtherSettingsSection from '../../components/systemSettings/OtherSettingsSection'
 import EmailTemplatesCard, { EmailTemplate } from '../../components/systemSettings/EmailTemplatesCard'
@@ -61,12 +64,28 @@ const MANAGED_KEYS = new Set([
   'farm.device.intake.enabled',
   'farm.device.quiet_days',
   'farm.device.max_per_minute',
+  'farm.feed.mould_days',
+  'farm.feed.mould_damp_days',
+  'farm.feed.mould_check_pause_days',
+  'farm.withdrawal.open_hold_reminder_days',
+  'farm.withdrawal.open_hold_min_milk_days',
+  'farm.withdrawal.open_hold_min_egg_days',
 ])
+
+// Feature switches and grooming rules have their own cards (Features, Grooming rules; backend services/AdminOptions.ts).
+const isOptionCardKey = (key: string) =>
+  key.startsWith('grooming.') || /^(payment|grooming|practice|public_pages|farm\.records|farm\.feed_draft|sustainability\.methane|nutrition(\.[a-z_]+)?)\.enabled$/.test(key)
+
+const loadFeatures = () => apiService.getFeatureSwitches()
+const saveFeatures = (c: Record<string, string>) => apiService.saveFeatureSwitches(c)
+const loadGrooming = () => apiService.getGroomingRules()
+const saveGrooming = (c: Record<string, string>) => apiService.saveGroomingRules(c)
 
 const SystemSettings: React.FC<SystemSettingsProps> = ({ onNavigate }) => {
   const { t } = useTranslation()
   const { settings: appSettings, reloadSettings, formatCurrency } = useSettings()
   const [settings, setSettings] = useState<SystemSetting[]>([])
+  const [pageError, setPageError] = useState('')
   const [loading, setLoading] = useState(true)
   const [editingKey, setEditingKey] = useState<string | null>(null)
   const [editValue, setEditValue] = useState('')
@@ -167,7 +186,7 @@ const SystemSettings: React.FC<SystemSettingsProps> = ({ onNavigate }) => {
           live: { keyId: data.live?.keyId || '', keySecret: '', webhookSecret: '' },
         })
       }
-    } catch { /* ignore */ }
+    } catch (e) { setPageError(userMessage(e, undefined, 'The payment gateway keys could not be loaded, so the boxes are empty. Saved keys are unchanged. Reload the page to try again.')) }
   }
 
   const handleSaveRazorpay = async (environment: 'test' | 'live') => {
@@ -228,7 +247,7 @@ const SystemSettings: React.FC<SystemSettingsProps> = ({ onNavigate }) => {
           })
           setEmailTemplates(loaded)
         }
-      } catch { /* non-fatal */ }
+      } catch (e) { setPageError(userMessage(e, undefined, 'The email templates could not be loaded, so the defaults are shown. Saved templates are unchanged. Reload the page before editing.')) }
     } catch {
     } finally {
       setLoading(false)
@@ -244,7 +263,7 @@ const SystemSettings: React.FC<SystemSettingsProps> = ({ onNavigate }) => {
       setEditingTemplate(null)
       setTemplatesSaved(true)
       setTimeout(() => setTemplatesSaved(false), 3000)
-    } catch { /* non-fatal */ } finally {
+    } catch (e) { setPageError(userMessage(e, undefined, 'The email template was not saved. Check your connection and save again.')) } finally {
       setSavingTemplate(false)
     }
   }
@@ -334,7 +353,7 @@ const SystemSettings: React.FC<SystemSettingsProps> = ({ onNavigate }) => {
         setGatewayApiKey(gw.gatewayApiKey || '')
         setGatewayProvider(gw.gatewayProvider || 'stripe')
       }
-    } catch { /* ignore */ }
+    } catch (e) { setPageError(userMessage(e, undefined, 'The gateway settings could not be loaded, so the defaults are shown. Saved settings are unchanged. Reload the page before changing them.')) }
   }
 
   const handleSaveGateway = async () => {
@@ -459,7 +478,7 @@ const SystemSettings: React.FC<SystemSettingsProps> = ({ onNavigate }) => {
 
   // Filter out managed keys and apply search
   const unmanagedSettings = useMemo(() => {
-    return settings.filter(s => !MANAGED_KEYS.has(s.key))
+    return settings.filter(s => !MANAGED_KEYS.has(s.key) && !isOptionCardKey(s.key) && !isBrandOwnedKey(s.key))
   }, [settings])
 
   const filteredSettings = useMemo(() => {
@@ -496,6 +515,9 @@ const SystemSettings: React.FC<SystemSettingsProps> = ({ onNavigate }) => {
   const showCurrencyCard = matchesSearch('payment currency INR USD EUR GBP AUD CAD JPY')
   const showPaymentCard = matchesSearch('payment gateway mode provider url api key stripe demo test live')
   const showCancellationCard = matchesSearch('cancellation refund policy goodwill bonus patient doctor')
+  const showFeaturesCard = matchesSearch('features feature switch on off enable disable module payments sms whatsapp grooming clinic public pages farm records feed photo voice device methane nutrition ai condition score vet summary')
+  const showGroomingCard = matchesSearch('grooming spa rules commission gst sac invoice credit note hold accept cancellation refund wallet groomer pay share no-show tds settlement')
+  const showPracticeCard = matchesSearch('clinics privacy clinic plan pay online credit commission earn invoice sale handover erasure delete')
 
   const scrollToSection = (id: string) => {
     setActiveSection(id)
@@ -529,6 +551,7 @@ const SystemSettings: React.FC<SystemSettingsProps> = ({ onNavigate }) => {
           <button className="btn btn-outline" onClick={() => onNavigate('/admin/dashboard')}>← {t('systemSettings.dashboard')}</button>
         </div>
       </div>
+      {pageError && (<div className="alert alert-error" role="alert">{pageError} <button type="button" className="btn btn-secondary btn-sm" onClick={() => setPageError('')}>Dismiss</button></div>)}
 
       <SettingsNav
         searchQuery={searchQuery}
@@ -544,6 +567,17 @@ const SystemSettings: React.FC<SystemSettingsProps> = ({ onNavigate }) => {
         setNewSetting={setNewSetting}
         saving={saving}
         onAdd={handleAddSetting}
+      />
+
+      <AdminOptionsCard
+        show={showFeaturesCard}
+        sectionId="features"
+        title="Features"
+        intro="Every feature is on by default (owner, 27-12-2026). Switch one off here and it stops for everyone within a minute; switch it back on and nothing recorded is lost. Each change is kept in the audit log."
+        savedNote="It applies everywhere within a minute; screens already open pick it up when they next load."
+        load={loadFeatures}
+        save={saveFeatures}
+        onNavigate={onNavigate}
       />
 
       <MaintenanceCard
@@ -647,6 +681,18 @@ const SystemSettings: React.FC<SystemSettingsProps> = ({ onNavigate }) => {
         cancellationSaved={cancellationSaved}
         onSave={handleSaveCancellation}
         formatCurrency={formatCurrency}
+      />
+
+      <PracticeRulesCard show={showPracticeCard} />
+
+      <AdminOptionsCard
+        show={showGroomingCard}
+        sectionId="grooming"
+        title="Grooming rules"
+        intro="Money, booking and refund rules for grooming and spa, kept apart from the vet consult rules. A change applies from now on; amounts already charged, refunded or paid out do not change. Each change is kept in the audit log."
+        savedNote="It applies everywhere within a minute."
+        load={loadGrooming}
+        save={saveGrooming}
       />
 
       <EmailConfigCard

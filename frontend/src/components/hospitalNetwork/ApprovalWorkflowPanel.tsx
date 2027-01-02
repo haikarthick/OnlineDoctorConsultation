@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import type { TFunction } from 'i18next'
 import { HospitalNetwork } from './hospitalNetworksShared'
 
@@ -31,19 +32,19 @@ const ApprovalWorkflowPanel: React.FC<ApprovalWorkflowPanelProps> = ({
         <h3>📋 {t('networkApproval.title')}</h3>
         {userRole === 'admin' && !selectedNetwork.isApproved && (
           <div className="si-d223efb3">
-            <button className="module-btn small si-e54ed6c3" onClick={onRequestInfo}>
+            <button className="module-btn small si-e54ed6c3" onClick={onRequestInfo} {...viewOnlyLock()}>
               ❓ {t('networkApproval.requestInfo')}
             </button>
-            <button className="module-btn small primary" onClick={onApprove}>
+            <button className="module-btn small primary" onClick={onApprove} {...viewOnlyLock()}>
               ✅ {t('networkApproval.approveNetwork')}
             </button>
-            <button className="module-btn small si-42e8005b" onClick={onReject}>
+            <button className="module-btn small si-42e8005b" onClick={onReject} {...viewOnlyLock()}>
               ❌ {t('networkApproval.rejectNetwork')}
             </button>
           </div>
         )}
         {userRole === 'admin' && selectedNetwork.isApproved && (
-          <button className="module-btn small si-01fda312" onClick={onSuspend}>
+          <button className="module-btn small si-01fda312" onClick={onSuspend} {...viewOnlyLock()}>
             ⏸ Suspend Network
           </button>
         )}

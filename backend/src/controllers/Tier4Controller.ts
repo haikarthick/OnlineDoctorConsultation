@@ -2,7 +2,7 @@
  * Controller: Next-Generation Innovative Modules
  * AI Vet Copilot, Digital Twin, Marketplace, Sustainability, Wellness, Geospatial
  */
-import { WithdrawalConfirmError, CodedError } from '../utils/errors';
+import { WithdrawalConfirmError, CodedError, AppError } from '../utils/errors';
 import { Request, Response } from 'express';
 import aiCopilotService from '../services/AiCopilotService';
 import digitalTwinService from '../services/DigitalTwinService';
@@ -17,6 +17,21 @@ import FarmAccessService from '../services/FarmAccessService';
 import { ForbiddenError } from '../utils/errors';
 import logger from '../utils/logger';
 import { sendCaughtError } from '../utils/errorHandler';
+
+/**
+ * E18: a refusal the service wrote for the person keeps its 4xx; a fault (database, programming error) is a 500 and never
+ * "check what you entered". Postgres errors carry a SQLSTATE code / severity; JS faults are TypeError and friends.
+ */
+export function isServerFault(err: any): boolean {
+  if (!err || err instanceof AppError) return false;
+  if (typeof err.severity === 'string' || (typeof err.code === 'string' && /^[0-9A-Z]{5}$/.test(err.code))) return true;
+  return err instanceof TypeError || err instanceof ReferenceError || err instanceof RangeError || err instanceof SyntaxError;
+}
+
+function refuse(res: Response, err: any, status: number): void {
+  if (err instanceof AppError || isServerFault(err)) { sendCaughtError(res, err); return; }
+  res.status(status).json({ error: { message: err?.message } });
+}
 
 async function ensureAccess(req: Request, res: Response, enterpriseId: string): Promise<boolean> {
   // One rule for every farm screen (services/FarmAccessService.ts): a viewer only looks.
@@ -168,7 +183,7 @@ class Tier4Controller {
   async getSimulation(req: Request, res: Response) {
     try {
       const data = await digitalTwinService.getSimulation(req.params.id);
-      if (!data) return res.status(404).json({ error: { message: 'Simulation not found' } });
+      if (!data) return res.status(404).json({ success: false, message: 'That plan is no longer on this farm. Reload the page to see the current list.', error: { message: 'That plan is no longer on this farm. Reload the page to see the current list.', code: 'DT_PLAN_NOT_FOUND' } });
       res.json({ data });
     } catch (err: any) { sendCaughtError(res, err); }
   }
@@ -255,8 +270,7 @@ class Tier4Controller {
       const data = await marketplaceService.updateListing(req.params.id, req.body, userId, isAdmin);
       res.json({ data });
     } catch (err: any) {
-      const code = /only edit your own|not found/i.test(err.message) ? (err.message.includes('not found') ? 404 : 403) : 400;
-      res.status(code).json({ error: { message: err.message } });
+      refuse(res, err, /only edit your own|not found/i.test(err.message) ? (err.message.includes('not found') ? 404 : 403) : 400);
     }
   }
 
@@ -267,8 +281,7 @@ class Tier4Controller {
       await marketplaceService.deleteListing(req.params.id, userId, isAdmin);
       res.json({ data: { success: true } });
     } catch (err: any) {
-      const code = /only delete your own/i.test(err.message) ? 403 : err.message.includes('not found') ? 404 : 400;
-      res.status(code).json({ error: { message: err.message } });
+      refuse(res, err, /only delete your own/i.test(err.message) ? 403 : err.message.includes('not found') ? 404 : 400);
     }
   }
 
@@ -312,8 +325,9 @@ class Tier4Controller {
       const data = await marketplaceService.confirmDeal(req.params.id, userId, req.body.paymentMethod);
       res.json({ data });
     } catch (err: any) {
-      const code = /not part of this deal/i.test(err.message) ? 403 : err.message.includes('not found') ? 404 : 400;
-      res.status(code).json({ error: { message: err.message } });
+      // A coded refusal (the animal cannot change owner yet) keeps its own status and code, so the screen says why in the person's language.
+      if (err instanceof AppError) return res.status(err.statusCode).json({ success: false, code: err.errorCode, message: err.message, error: { code: err.errorCode, message: err.message } });
+      refuse(res, err, /not part of this deal/i.test(err.message) ? 403 : err.message.includes('not found') ? 404 : 400);
     }
   }
 
@@ -323,8 +337,7 @@ class Tier4Controller {
       const data = await marketplaceService.cancelDeal(req.params.id, userId, req.body.reason);
       res.json({ data });
     } catch (err: any) {
-      const code = /not part of this deal/i.test(err.message) ? 403 : err.message.includes('not found') ? 404 : 400;
-      res.status(code).json({ error: { message: err.message } });
+      refuse(res, err, /not part of this deal/i.test(err.message) ? 403 : err.message.includes('not found') ? 404 : 400);
     }
   }
 
@@ -404,7 +417,7 @@ class Tier4Controller {
         await engagementService.sendMessage(thread.id, userId, String(req.body.message));
       }
       res.status(201).json({ data: thread });
-    } catch (err: any) { res.status(Tier4Controller.engagementErrorCode(err.message)).json({ error: { message: err.message } }); }
+    } catch (err: any) { refuse(res, err, Tier4Controller.engagementErrorCode(err.message)); }
   }
 
   async listMarketplaceThreads(req: Request, res: Response) {
@@ -418,14 +431,14 @@ class Tier4Controller {
     try {
       const data = await engagementService.getMessages(req.params.id, (req as any).userId);
       res.json({ data });
-    } catch (err: any) { res.status(Tier4Controller.engagementErrorCode(err.message)).json({ error: { message: err.message } }); }
+    } catch (err: any) { refuse(res, err, Tier4Controller.engagementErrorCode(err.message)); }
   }
 
   async sendMarketplaceMessage(req: Request, res: Response) {
     try {
       const data = await engagementService.sendMessage(req.params.id, (req as any).userId, req.body.message);
       res.status(201).json({ data });
-    } catch (err: any) { res.status(Tier4Controller.engagementErrorCode(err.message)).json({ error: { message: err.message } }); }
+    } catch (err: any) { refuse(res, err, Tier4Controller.engagementErrorCode(err.message)); }
   }
 
   async getMarketplaceUnreadCount(req: Request, res: Response) {
@@ -440,7 +453,7 @@ class Tier4Controller {
     try {
       const data = await engagementService.addFavorite((req as any).userId, req.params.listingId);
       res.status(201).json({ data });
-    } catch (err: any) { res.status(err.message.includes('not found') ? 404 : 400).json({ error: { message: err.message } }); }
+    } catch (err: any) { refuse(res, err, err.message.includes('not found') ? 404 : 400); }
   }
 
   async removeMarketplaceFavorite(req: Request, res: Response) {
@@ -484,7 +497,7 @@ class Tier4Controller {
     try {
       const data = await engagementService.updateSavedSearch(req.params.id, (req as any).userId, req.body);
       res.json({ data });
-    } catch (err: any) { res.status(err.message.includes('not found') ? 404 : 400).json({ error: { message: err.message } }); }
+    } catch (err: any) { refuse(res, err, err.message.includes('not found') ? 404 : 400); }
   }
 
   async deleteMarketplaceSavedSearch(req: Request, res: Response) {
@@ -506,8 +519,7 @@ class Tier4Controller {
         logger.error('revealMarketplaceContact failed', { error: err.message });
         return res.status(500).json({ error: { message: 'We could not show the phone number right now. Please try again in a moment.' } });
       }
-      const code = /not found/i.test(err.message) ? 404 : /a lot of seller/i.test(err.message) ? 429 : 400;
-      res.status(code).json({ error: { message: err.message } });
+      refuse(res, err, /not found/i.test(err.message) ? 404 : /a lot of seller/i.test(err.message) ? 429 : 400);
     }
   }
 
@@ -522,7 +534,7 @@ class Tier4Controller {
         logger.error('listMarketplaceContactViews failed', { error: err.message });
         return res.status(500).json({ error: { message: 'We could not load this list right now. Please try again in a moment.' } });
       }
-      res.status(/not found/i.test(err.message) ? 404 : 403).json({ error: { message: err.message } });
+      refuse(res, err, /not found/i.test(err.message) ? 404 : 403);
     }
   }
 
@@ -533,8 +545,7 @@ class Tier4Controller {
       res.status(201).json({ data });
     } catch (err: any) {
       if (err instanceof CodedError) return sendCaughtError(res, err);
-      const code = /already reported|your own listing/i.test(err.message) ? 400 : err.message.includes('not found') ? 404 : 400;
-      res.status(code).json({ error: { message: err.message } });
+      refuse(res, err, /already reported|your own listing/i.test(err.message) ? 400 : err.message.includes('not found') ? 404 : 400);
     }
   }
 
@@ -550,7 +561,7 @@ class Tier4Controller {
       const userId = (req as any).userId;
       const data = await engagementService.adminResolveReport(req.params.id, userId, req.body.status, req.body.resolution, req.body.videoReason);
       res.json({ data });
-    } catch (err: any) { if (err instanceof CodedError) return sendCaughtError(res, err); res.status(err.message.includes('not found') ? 404 : 400).json({ error: { message: err.message } }); }
+    } catch (err: any) { if (err instanceof CodedError) return sendCaughtError(res, err); refuse(res, err, err.message.includes('not found') ? 404 : 400); }
   }
 
   // ── Interlink / referral config ──

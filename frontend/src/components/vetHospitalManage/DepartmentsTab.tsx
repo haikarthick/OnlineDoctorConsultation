@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import type { TFunction } from 'i18next'
 import type { HospitalDepartment, HospitalDoctor } from '../../types'
 
@@ -35,7 +36,7 @@ const DepartmentsTab: React.FC<Props> = ({ t, departments, doctors, onAddDept, o
               </div>
               <div className="si-49829023">
                 <button className="btn-secondary si-aa7179fc" onClick={() => onEditDept(dept)}>{t('common.edit')}</button>
-                <button className="btn-danger si-aa7179fc" onClick={() => onDeleteDept(dept)}>{t('common.delete')}</button>
+                <button className="btn-danger si-aa7179fc" onClick={() => onDeleteDept(dept)} {...viewOnlyLock()}>{t('common.delete')}</button>
               </div>
             </div>
           ))}

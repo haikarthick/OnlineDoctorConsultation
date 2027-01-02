@@ -4,6 +4,7 @@ import { NotFoundError, ForbiddenError, ValidationError } from '../../utils/erro
 import { getActiveGateway, getGatewayForMode } from '../payment/gateways';
 import GroomingModuleConfig from './GroomingModuleConfig';
 import NotificationService from '../NotificationService';
+import { businessDate } from '../../utils/businessDate';
 
 /**
  * Real gateway payments + GST invoices for grooming orders. Reuses the shared payment gateway
@@ -20,7 +21,9 @@ import NotificationService from '../NotificationService';
  *    valid signature alone is never enough to book money.
  */
 function financialYearLabel(d: Date): string {
-  const y = d.getFullYear(); const m = d.getMonth(); // 0=Jan
+  // the business (India) date, not the server's clock: 1 April starts the year at midnight in India (L10)
+  const [by, bm] = businessDate(d).split('-').map(Number);
+  const y = by; const m = bm - 1; // 0=Jan
   const startYear = m >= 3 ? y : y - 1; // Indian FY starts 1 Apr
   const endYear = (startYear + 1) % 100;
   return `${startYear}-${String(endYear).padStart(2, '0')}`;

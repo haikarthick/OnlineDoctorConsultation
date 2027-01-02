@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { vetHospitalApi } from '../../services/api/vetHospitalApi'
@@ -52,7 +53,7 @@ export function AttachHospitalSheet({ open, networkId, onClose, onAttached }: Pr
           {list.map(h => (
             <li key={h.id}>
               <span><strong>{h.name}</strong>{h.city ? ` · ${h.city}` : ''}</span>
-              <button type="button" className="module-btn primary" disabled={busy} onClick={() => attach(h.id)}>{t('attachHospital.attach')}</button>
+              <button type="button" className="module-btn primary" disabled={busy} onClick={() => attach(h.id)} {...viewOnlyLock()}>{t('attachHospital.attach')}</button>
             </li>
           ))}
         </ul>

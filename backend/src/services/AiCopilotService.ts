@@ -14,6 +14,7 @@ import dotenv from 'dotenv';
 dotenv.config({ path: path.join(__dirname, '../../.env') });
 
 import pool from '../utils/database';
+import { visibleUserSql } from './accountVisibility';
 import logger from '../utils/logger';
 import { v4 as uuidv4 } from 'uuid';
 import OpenAI, { toFile } from 'openai';
@@ -159,8 +160,8 @@ class AiCopilotService {
       const animalIds = animalsRes.rows.map((a: any) => a.id);
       if (animalIds.length === 0) return sections.join('\n\n');
 
-      // The animal(s) the question names - by platform ID (VC-COW-26-000005) or by name - get deep history.
-      const q = question.toLowerCase();
+      // The animal(s) the question names - by platform ID (4821-9375) or by name - get deep history.
+      const q = question.toLowerCase().replace(/\b(\d{4})\s+(\d{4})\b/g, '$1-$2');
       const escapeRe = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       const focus = animalsRes.rows.filter((a: any) =>
         (a.unique_id && q.includes(String(a.unique_id).toLowerCase())) ||
@@ -193,7 +194,7 @@ class AiCopilotService {
         pool.query(
           // A prescription's medicines are a JSON list on the row itself (not columns), and it points at
           // the animal directly or through its consultation.
-          `SELECT p.medications, p.instructions, p.is_active, p.valid_until, p.created_at,
+          `SELECT p.medications, p.instructions, p.is_active, p.valid_until, p.created_at, p.milk_hold_cleared_on::text AS milk_cleared_on,
                   a.name AS animal_name
            FROM prescriptions p
            LEFT JOIN consultations c ON p.consultation_id = c.id
@@ -209,7 +210,7 @@ class AiCopilotService {
                   u.first_name AS vet_first, u.last_name AS vet_last
            FROM consultations c
            JOIN animals a ON c.animal_id = a.id
-           LEFT JOIN users u ON c.veterinarian_id = u.id
+           LEFT JOIN users u ON c.veterinarian_id = u.id AND ${visibleUserSql('u')}
            WHERE c.animal_id = ANY($1)
            ORDER BY c.created_at DESC LIMIT 300`,
           [historyIds]
@@ -251,14 +252,15 @@ class AiCopilotService {
                   u.first_name AS vet_first, u.last_name AS vet_last
            FROM bookings b
            LEFT JOIN animals a ON b.animal_id = a.id
-           LEFT JOIN users u ON b.veterinarian_id = u.id
+           LEFT JOIN users u ON b.veterinarian_id = u.id AND ${visibleUserSql('u')}
            WHERE b.pet_owner_id = $1
            ORDER BY b.scheduled_date DESC LIMIT 300`,
           [userId]
         ),
         // 11. What the farm gave on its own, without a vet (with the label's withdrawal days)
         pool.query(
-          `SELECT s.medicine_name, s.treatment_days, s.withdrawal_milk_days, s.withdrawal_meat_days, s.started_on, s.is_active, a.name AS animal_name
+          `SELECT s.medicine_name, s.treatment_days, s.withdrawal_milk_days, s.withdrawal_meat_days, s.started_on, s.is_active, a.name AS animal_name,
+                  (s.milk_hold_open AND s.milk_hold_cleared_on IS NULL) AS milk_open
            FROM self_treatments s
            JOIN animals a ON a.id = s.animal_id
            WHERE s.animal_id = ANY($1)
@@ -286,7 +288,8 @@ class AiCopilotService {
       // 5. Prescriptions - full history
       if (rxRes.rows.length > 0) {
         const grouped = this.groupByAnimal(this.capPerAnimal(rxRes.rows, perAnimal), (p: any) =>
-          `[${new Date(p.created_at).toLocaleDateString()}] ${(Array.isArray(p.medications) ? p.medications : []).map((m: any) => [m.name, m.dosage, m.frequency, m.duration && `for ${m.duration}`].filter(Boolean).join(' ')).join('; ') || 'medication'} (${p.is_active ? 'active' : 'ended'})${p.instructions ? ` - ${p.instructions.substring(0, 100)}` : ''}`
+          `[${new Date(p.created_at).toLocaleDateString()}] ${(Array.isArray(p.medications) ? p.medications : []).map((m: any) => [m.name, m.dosage, m.frequency, m.duration && `for ${m.duration}`,
+            m.notForMilkOrEggs === true && (p.milk_cleared_on ? `(not for milking or laying animals; milk / eggs held until cleared on ${p.milk_cleared_on})` : '(not for milking or laying animals; milk / eggs held with no end date until a vet says it is safe)')].filter(Boolean).join(' ')).join('; ') || 'medication'} (${p.is_active ? 'active' : 'ended'})${p.instructions ? ` - ${p.instructions.substring(0, 100)}` : ''}`
         );
         sections.push(`## Complete Prescription History (${rxRes.rows.length} records)\n${grouped}`);
       }
@@ -294,7 +297,7 @@ class AiCopilotService {
       // 5b. Treatments the farm gave without a vet
       if (selfRxRes.rows.length > 0) {
         const grouped = this.groupByAnimal(this.capPerAnimal(selfRxRes.rows, perAnimal), (p: any) =>
-          `[${new Date(p.started_on).toLocaleDateString()}] ${p.medicine_name} for ${p.treatment_days} day(s), given by the farm (label withdrawal: milk ${p.withdrawal_milk_days} d, meat ${p.withdrawal_meat_days} d)`
+          `[${new Date(p.started_on).toLocaleDateString()}] ${p.medicine_name} for ${p.treatment_days} day(s), given by the farm (label withdrawal: ${p.milk_open ? 'milk and eggs held until cleared (not for milking or laying animals)' : `milk ${p.withdrawal_milk_days} d`}, meat ${p.withdrawal_meat_days} d)`
         );
         sections.push(`## Treatments Given By The Farm Without A Vet (${selfRxRes.rows.length} records)\n${grouped}`);
       }

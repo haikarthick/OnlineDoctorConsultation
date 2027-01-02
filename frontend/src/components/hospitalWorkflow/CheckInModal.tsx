@@ -1,3 +1,5 @@
+import DeskFindAnimal from './DeskFindAnimal'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import type { Dispatch, SetStateAction } from 'react'
 import type { TFunction } from 'i18next'
 import AnimalSearchPicker from '../AnimalSearchPicker'
@@ -12,6 +14,7 @@ interface CheckInForm {
 }
 
 interface CheckInModalProps {
+  isNetwork: boolean
   checkInMode: 'search' | 'register'
   setCheckInMode: Dispatch<SetStateAction<'search' | 'register'>>
   checkInAnimal: any
@@ -48,7 +51,7 @@ interface CheckInModalProps {
 
 export default function CheckInModal(props: CheckInModalProps) {
   const {
-    checkInMode, setCheckInMode, checkInAnimal, setCheckInAnimal, checkInError, setCheckInError,
+    isNetwork, checkInMode, setCheckInMode, checkInAnimal, setCheckInAnimal, checkInError, setCheckInError,
     checkInForm, setCheckInForm, checkInSubmitting, handleCheckIn, closeCheckInModal, openRegisterMode,
     hospitalId, t, walkInError, setWalkInError,
   } = props
@@ -64,7 +67,7 @@ export default function CheckInModal(props: CheckInModalProps) {
               <div className="si-f199afd6">{t('hospitalWorkflow.walkIn.subtitle')}</div>
             )}
           </div>
-          <button onClick={closeCheckInModal} className="si-034e37c2">✕</button>
+          <button onClick={closeCheckInModal} className="si-034e37c2" aria-label={t('common.close')}>✕</button>
         </div>
 
         {checkInError && (
@@ -83,6 +86,7 @@ export default function CheckInModal(props: CheckInModalProps) {
                 onRegisterNew={openRegisterMode}
                 hospitalId={hospitalId || undefined}
               />
+              {!checkInAnimal && !isNetwork && <DeskFindAnimal hospitalId={hospitalId} t={t} onCheckedIn={a => { setCheckInAnimal(a); setCheckInError('') }} />}
               {!checkInAnimal && (
                 <div className="si-80df77c2">
                   ⚠️ <strong>{t('hospitalWorkflow.walkIn.searchRequired')}</strong>
@@ -100,7 +104,7 @@ export default function CheckInModal(props: CheckInModalProps) {
             )}
             <div>
               <label className="si-2561596d">{t('hospitalWorkflow.reasonForVisit')} <span className="si-17788c1c">(optional)</span></label>
-              <input placeholder="e.g., Vaccination, Limping, Skin rash..." value={checkInForm.reason} onChange={e => setCheckInForm(f => ({ ...f, reason: e.target.value }))} className="si-d0e0df59" />
+              <input placeholder={t('hospitalWorkflow.checkInUi.reasonPh')} value={checkInForm.reason} onChange={e => setCheckInForm(f => ({ ...f, reason: e.target.value }))} className="si-d0e0df59" />
             </div>
             <div>
               <label className="si-1e22ae90">{t('hospitalWorkflow.priority')} <span className="si-17788c1c">(optional)</span></label>
@@ -111,11 +115,11 @@ export default function CheckInModal(props: CheckInModalProps) {
                 ))}
               </div>
             </div>
-            <div className="si-db3602ae"><span className="si-f84f41a5">*</span> Required field</div>
+            <div className="si-db3602ae"><span className="si-f84f41a5">*</span> {t('hospitalWorkflow.checkInUi.required')}</div>
             <div className="si-81c39146">
               <button onClick={closeCheckInModal} className="si-db673962">{t('hospitalWorkflow.cancel')}</button>
               <button onClick={handleCheckIn} disabled={!checkInAnimal || checkInSubmitting}
-                className="hw-checkin-submit">
+                className="hw-checkin-submit" {...viewOnlyLock()}>
                 {checkInSubmitting ? `⏳ ${t('hospitalWorkflow.checkingIn')}` : `✅ ${t('hospitalWorkflow.checkIn')}`}
               </button>
             </div>
@@ -141,6 +145,7 @@ export default function CheckInModal(props: CheckInModalProps) {
             speciesLabel={props.speciesLabel}
             resolveLabel={props.resolveLabel}
             t={t}
+            allowEmergency={!props.isNetwork}
           />
         )}
       </div>

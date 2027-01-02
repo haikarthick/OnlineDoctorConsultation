@@ -1,20 +1,9 @@
-export type Tab = 'overview' | 'doctors' | 'departments' | 'services' | 'appointments' | 'documents' | 'settings'
+export type Tab = 'overview' | 'past' | 'doctors' | 'departments' | 'services' | 'appointments' | 'documents' | 'plan' | 'settings'
 
 export const HOSPITAL_ROLES = ['owner', 'medical_director', 'department_head', 'consultant', 'resident', 'intern', 'staff', 'visiting']
 export const EMPLOYMENT_TYPES = ['full_time', 'part_time', 'visiting', 'contract', 'honorary']
 export const SERVICE_CATEGORIES = ['consultation', 'surgery', 'diagnostics', 'dentistry', 'pharmacy', 'grooming',
   'vaccination', 'emergency', 'radiology', 'laboratory', 'physiotherapy', 'ophthalmology']
-
-export const HOSPITAL_TYPE_LABELS: Record<string, string> = {
-  clinic:           'General Practice',
-  emergency_center: 'Emergency & Trauma',
-  specialty:        'Specialty',
-  multi_specialty:  'Multi-Specialty',
-  teaching:         'Teaching Hospital',
-  research:         'Research Centre',
-  mobile_vet:       'Mobile Unit',
-  other:            'Other / Shelter Clinic',
-}
 
 export function getVerificationStatusInfo(requiredDocCount: number): Record<string, { label: string; className: string; msg: string }> { return {
   pending_documents: {

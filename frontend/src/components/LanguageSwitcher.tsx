@@ -8,7 +8,7 @@ interface LanguageSwitcherProps {
 }
 
 export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({ collapsed }) => {
-  const { i18n } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
 
@@ -41,7 +41,7 @@ export const LanguageSwitcher: React.FC<LanguageSwitcherProps> = ({ collapsed })
         {!collapsed && <span className="lang-chevron" aria-hidden="true">{open ? '▴' : '▾'}</span>}
       </button>
       {open && (
-        <ul className="lang-dropdown" role="listbox" aria-label="Select language">
+        <ul className="lang-dropdown" role="listbox" aria-label={t('languageSwitcher.ariaLabel')}>
           {supportedLanguages.map(lang => (
             <li key={lang.code} role="option" aria-selected={lang.code === i18n.language}>
               <button

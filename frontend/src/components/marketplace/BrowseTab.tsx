@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import type { TFunction } from 'i18next'
 import { MarketplaceListing, MarketplaceBid } from '../../types'
 import { ListingCard } from './ListingCard'
@@ -26,7 +27,7 @@ export const BrowseTab: React.FC<{
   formatCurrency: (n: number) => string;
   selectedListing: MarketplaceListing | null; bids: MarketplaceBid[];
   bidAmount: string; bidMessage: string; onBidAmountChange: (v: string) => void; onBidMessageChange: (v: string) => void;
-  onPlaceBid: () => void; onBuyNow: () => void; onBack: () => void;
+  onPlaceBid: () => void; onBuyNow: () => void; onBack: () => void; busy?: boolean;
   isAdmin: boolean; onToggleHotDeal: (id: string, v: boolean) => void; onToggleFeatured: (id: string, v: boolean) => void;
   userId?: string; onRequestContact: () => void; onRevealContact: (channel: 'call' | 'whatsapp') => Promise<string | null>; onMessageSeller: () => void; onReport: () => void; onBookVetCheck: () => void;
   transport?: { url: string };
@@ -36,7 +37,7 @@ export const BrowseTab: React.FC<{
     onSearch, onClearAllFilters, nearMe, treasureMount,
     showSaveSearch, onShowSaveSearchChange, saveSearchName, onSaveSearchNameChange, onSaveCurrentSearch,
     loading, listings, favoriteIds, onToggleFavorite, isAuthenticated, onViewListing, totalListings, pageSize, page, onPageChange,
-    formatCurrency, selectedListing, bids, bidAmount, bidMessage, onBidAmountChange, onBidMessageChange, onPlaceBid, onBuyNow, onBack,
+    formatCurrency, selectedListing, bids, bidAmount, bidMessage, onBidAmountChange, onBidMessageChange, onPlaceBid, onBuyNow, onBack, busy,
     isAdmin, onToggleHotDeal, onToggleFeatured, userId, onRequestContact, onRevealContact, onMessageSeller, onReport, onBookVetCheck, transport, t } = props
 
   const [sheetOpen, setSheetOpen] = useState(false)
@@ -74,7 +75,7 @@ export const BrowseTab: React.FC<{
       <ListingDetail
         listing={selectedListing} bids={bids} formatCurrency={formatCurrency}
         bidAmount={bidAmount} bidMessage={bidMessage} onBidAmountChange={onBidAmountChange} onBidMessageChange={onBidMessageChange}
-        onPlaceBid={onPlaceBid} onBuyNow={onBuyNow} onBack={onBack}
+        onPlaceBid={onPlaceBid} onBuyNow={onBuyNow} onBack={onBack} busy={busy}
         isAdmin={isAdmin} onToggleHotDeal={onToggleHotDeal} onToggleFeatured={onToggleFeatured}
         userId={userId}
         onRequestContact={onRequestContact}
@@ -149,7 +150,7 @@ export const BrowseTab: React.FC<{
           <div className="mp-save-search-form">
             <input className="module-input" value={saveSearchName} onChange={e => onSaveSearchNameChange(e.target.value)}
               placeholder={t('marketplace.engagement.searchNamePlaceholder')} maxLength={120} />
-            <button className="module-btn primary small" onClick={onSaveCurrentSearch}>{t('marketplace.engagement.save')}</button>
+            <button className="module-btn primary small" onClick={onSaveCurrentSearch} {...viewOnlyLock()}>{t('marketplace.engagement.save')}</button>
             <button className="module-btn small" onClick={() => onShowSaveSearchChange(false)}>{t('marketplace.sell.back')}</button>
           </div>
         ) : (

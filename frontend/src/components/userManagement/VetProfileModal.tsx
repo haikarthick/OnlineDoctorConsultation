@@ -42,6 +42,11 @@ const VetProfileModal: React.FC<VetProfileModalProps> = ({
                 </div>
               </div>
               <div className="form-group">
+                <label className="form-label" htmlFor="vp-council">Council register checked (gives the verified mark)</label>
+                <input id="vp-council" className="form-input" name="registerCouncil" maxLength={150} value={vetForm.registerCouncil || ''} onChange={onFormChange}
+                  placeholder={vetForm.checkedOn ? `Checked: ${vetForm.checkedOn}` : 'Not checked yet - name the register once you have checked the number'} />
+              </div>
+              <div className="form-group">
                   <label className="form-label">{t('userManagement.bio')}</label>
                 <textarea className="form-input si-3f7753b6" name="bio" value={vetForm.bio} onChange={onFormChange} rows={3} />
               </div>
@@ -70,20 +75,6 @@ const VetProfileModal: React.FC<VetProfileModalProps> = ({
                 <div className="form-group">
                   <label className="form-label">{t('userManagement.clinicAddress')}</label>
                   <input className="form-input" name="clinicAddress" value={vetForm.clinicAddress} onChange={onFormChange} />
-                </div>
-              </div>
-              <div className="form-group">
-                  <label className="form-label">{t('userManagement.availableDays')}</label>
-                <input className="form-input" name="availableDays" value={vetForm.availableDays} onChange={onFormChange} placeholder="Mon-Fri" />
-              </div>
-              <div className="si-fbb64b4e">
-                <div className="form-group">
-                  <label className="form-label">{t('userManagement.hoursStart')}</label>
-                  <input className="form-input" type="time" name="availableHoursStart" value={vetForm.availableHoursStart} onChange={onFormChange} />
-                </div>
-                <div className="form-group">
-                  <label className="form-label">{t('userManagement.hoursEnd')}</label>
-                  <input className="form-input" type="time" name="availableHoursEnd" value={vetForm.availableHoursEnd} onChange={onFormChange} />
                 </div>
               </div>
               <div className="si-a65a6462">

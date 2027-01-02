@@ -1,10 +1,12 @@
 import { useState, useEffect, useCallback } from 'react'
+import { fetchAllPages } from '../utils/fetchAllPages'
 import { useTranslation } from 'react-i18next'
 import apiService from '../services/api'
 import { useSettings } from '../context/SettingsContext'
 import './ModulePage.css'
 import '../styles/modules.css'
 import { appLocale } from '../utils/appLocale'
+import { userMessage } from '../utils/userMessage'
 
 /**
  * Payments & Receipts page (docs/PAYMENT_MODULE_PLAN.md §10 - patient/farmer).
@@ -17,17 +19,21 @@ export default function PaymentsHistory() {
   const [loading, setLoading] = useState(true)
   const [receipt, setReceipt] = useState<any>(null)
   const [receiptLoading, setReceiptLoading] = useState(false)
+  const [error, setError] = useState('')
+  const [reload, setReload] = useState(0)
 
   useEffect(() => {
-    apiService.listPayments({ limit: 50 })
-      .then((resp: any) => {
-        const data = resp?.data || resp
-        const list = data?.payments || data || []
-        setPayments(Array.isArray(list) ? list : [])
-      })
-      .catch(() => setPayments([]))
+    setLoading(true); setError('')
+    // U25: every payment, not only the first 50.
+    fetchAllPages((limit, offset) => apiService.listPayments({ limit, offset }).then((resp: any) => {
+      const data = resp?.data || resp
+      const list = data?.payments || data?.items || data || []
+      return Array.isArray(list) ? list : []
+    }), 50)
+      .then((list: any[]) => setPayments(list))
+      .catch((err: unknown) => setError(userMessage(err, 'common.failedToLoad')))
       .finally(() => setLoading(false))
-  }, [])
+  }, [reload])
 
   const openReceipt = useCallback(async (paymentId: string) => {
     try {
@@ -41,7 +47,8 @@ export default function PaymentsHistory() {
         if (inv) data.invoice = inv
       } catch { /* invoice optional */ }
       setReceipt(data)
-    } catch { /* receipt unavailable */ } finally {
+      setError('')
+    } catch (err) { setError(userMessage(err, 'common.failedToLoad')) } finally {
       setReceiptLoading(false)
     }
   }, [])
@@ -74,9 +81,15 @@ export default function PaymentsHistory() {
         </div>
       </div>
 
+      {error && (
+        <div className="cd-note is-error" role="alert">
+          <span>{error}</span>{' '}
+          <button type="button" className="btn btn-sm btn-outline" onClick={() => setReload(n => n + 1)}>{t('common.retry')}</button>
+        </div>
+      )}
       {loading ? (
         <div className="loading-container"><div className="loading-spinner" /><p>{t('common.loading')}</p></div>
-      ) : payments.length === 0 ? (
+      ) : error && payments.length === 0 ? null : payments.length === 0 ? (
         <div className="si-71785fd4">
           <div className="si-fc4388e2">💳</div>
           <p>{t('paymentsPage.empty')}</p>

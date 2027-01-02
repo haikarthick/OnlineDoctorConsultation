@@ -14,7 +14,7 @@ export default function StagePipelineFilter({ stageFilter, setStageFilter, t }: 
       <button onClick={() => setStageFilter('')} className={`hw-stage-filter-btn ${stageFilter === '' ? 'is-active' : ''}`}>{t('hospitalWorkflow.allStages')}</button>
       {STAGES.map(s => (
         <button key={s} onClick={() => setStageFilter(s)} className={`hw-stage-filter-btn ${stageFilter === s ? 'is-active' : ''}`}>
-          {STAGE_ICONS[s]} {s}
+          {STAGE_ICONS[s]} {t(`hospitalWorkflow.stages.${s}`, { defaultValue: s })}
         </button>
       ))}
     </div>

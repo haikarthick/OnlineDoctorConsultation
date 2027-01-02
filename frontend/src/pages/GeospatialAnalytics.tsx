@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { viewOnlyLock } from '../hooks/useViewOnly'
 import apiService from '../services/api'
 import './ModulePage.css'
 import { GeofenceZone, GeospatialEvent } from '../types'
@@ -168,7 +169,7 @@ const GeospatialAnalytics: React.FC = () => {
           <div className="module-card si-5e2e1af1">
             <div className="si-16ab549f">
               <h3 className="si-44087c4b">📍 {t('geospatialAnalytics.liveZoneEventMap')}</h3>
-              <p className="si-7438976a">Zones shown as circles, recent events as markers</p>
+              <p className="si-7438976a">{t('geospatialAnalytics.ui.mapLegend')}</p>
             </div>
             <MapView
               height={480}
@@ -182,9 +183,9 @@ const GeospatialAnalytics: React.FC = () => {
                 popup: (
                   <div>
                     <strong>{z.name}</strong><br />
-                    <span className="si-756a9f21">{z.zone_type} · {z.radius_meters}m radius</span><br />
-                    {z.is_restricted && <span className="si-a41d01e2">🚫 Restricted Zone</span>}
-                    <div className="si-692258ce">Events: {z.event_count || 0}</div>
+                    <span className="si-756a9f21">{z.zone_type} · {t('geospatialAnalytics.ui.radiusM', { n: z.radius_meters })}</span><br />
+                    {z.is_restricted && <span className="si-a41d01e2">{t('geospatialAnalytics.ui.restrictedZone')}</span>}
+                    <div className="si-692258ce">{t('geospatialAnalytics.ui.events')} {z.event_count || 0}</div>
                   </div>
                 ),
               }))}
@@ -198,7 +199,7 @@ const GeospatialAnalytics: React.FC = () => {
                   <div>
                     <strong>{ev.animal_name}</strong><br />
                     <span className={`module-badge ${ev.event_type === 'zone_breach' ? 'error' : ''} si-6af9d82f`}>{ev.event_type}</span><br />
-                    {ev.zone_name && <span className="si-756a9f21">Zone: {ev.zone_name}</span>}<br />
+                    {ev.zone_name && <span className="si-756a9f21">{t('geospatialAnalytics.ui.zone')} {ev.zone_name}</span>}<br />
                     <span className="si-dd67611c">{ev.recorded_at ? new Date(ev.recorded_at).toLocaleString(appLocale()) : ''}</span>
                   </div>
                 ),
@@ -228,17 +229,17 @@ const GeospatialAnalytics: React.FC = () => {
           {showZoneForm && (
             <div className="module-card si-478be2e9">
               <h3>{t('geospatialAnalytics.createZone')}</h3>
-              <p className="si-a18d6d63">💡 Click on the map below to set the zone center coordinates</p>
+              <p className="si-a18d6d63">{t('geospatialAnalytics.ui.clickZone')}</p>
               <div className="module-form">
                 <div className="si-c3866b40">
-                  <div className="si-cd7f5466"><label className="module-label">{t('geospatialAnalytics.zoneName')}</label><input className="module-input" value={zoneForm.name} onChange={e => setZoneForm(f => ({ ...f, name: e.target.value }))} placeholder="e.g. North Pasture" /></div>
+                  <div className="si-cd7f5466"><label className="module-label">{t('geospatialAnalytics.zoneName')}</label><input className="module-input" value={zoneForm.name} onChange={e => setZoneForm(f => ({ ...f, name: e.target.value }))} placeholder={t('geospatialAnalytics.ui.zoneNamePh')} /></div>
                   <div className="si-6acd75e8"><label className="module-label">{t('common.type')}</label>
                     <select className="module-input" value={zoneForm.zoneType} onChange={e => setZoneForm(f => ({ ...f, zoneType: e.target.value, color: ZONE_COLORS[e.target.value] || '#3b82f6' }))}>
                       {ZONE_TYPES.map(zt => <option key={zt} value={zt}>{zt}</option>)}</select></div>
                 </div>
                 <div className="si-c3866b40">
-                  <div className="si-6acd75e8"><label className="module-label">{t('geospatialAnalytics.centerLatitude')}</label><input className="module-input" type="number" inputMode="decimal" step="0.0001" value={zoneForm.centerLat} onChange={e => setZoneForm(f => ({ ...f, centerLat: e.target.value }))} placeholder="Click map or type" /></div>
-                  <div className="si-6acd75e8"><label className="module-label">{t('geospatialAnalytics.centerLongitude')}</label><input className="module-input" type="number" inputMode="decimal" step="0.0001" value={zoneForm.centerLng} onChange={e => setZoneForm(f => ({ ...f, centerLng: e.target.value }))} placeholder="Click map or type" /></div>
+                  <div className="si-6acd75e8"><label className="module-label">{t('geospatialAnalytics.centerLatitude')}</label><input className="module-input" type="number" inputMode="decimal" step="0.0001" value={zoneForm.centerLat} onChange={e => setZoneForm(f => ({ ...f, centerLat: e.target.value }))} placeholder={t('geospatialAnalytics.ui.mapOrType')} /></div>
+                  <div className="si-6acd75e8"><label className="module-label">{t('geospatialAnalytics.centerLongitude')}</label><input className="module-input" type="number" inputMode="decimal" step="0.0001" value={zoneForm.centerLng} onChange={e => setZoneForm(f => ({ ...f, centerLng: e.target.value }))} placeholder={t('geospatialAnalytics.ui.mapOrType')} /></div>
                   <div className="si-6acd75e8"><label className="module-label">{t('geospatialAnalytics.radiusMeters')}</label><input className="module-input" type="number" inputMode="decimal" value={zoneForm.radiusMeters} onChange={e => setZoneForm(f => ({ ...f, radiusMeters: e.target.value }))} /></div>
                 </div>
                 <div className="si-1d133837">
@@ -249,7 +250,7 @@ const GeospatialAnalytics: React.FC = () => {
                 </div>
               </div>
               <div className="si-085d7dba">
-                <button className="module-btn primary" onClick={createZone}>{t('geospatialAnalytics.createZone')}</button>
+                <button className="module-btn primary" onClick={createZone} {...viewOnlyLock()}>{t('geospatialAnalytics.createZone')}</button>
                 <button className="module-btn" onClick={() => setShowZoneForm(false)}>{t('common.cancel')}</button>
               </div>
             </div>
@@ -260,7 +261,7 @@ const GeospatialAnalytics: React.FC = () => {
             <div className="si-16ab549f">
               <h3 className="si-44087c4b">📍 {t('geospatialAnalytics.geofenceZonesMap')}</h3>
               <p className="si-7438976a">
-                {zones.length} zone{zones.length !== 1 ? 's' : ''} · Click map to set new zone center
+                {t('geospatialAnalytics.ui.zonesCount', { count: zones.length })}
               </p>
             </div>
             <MapView
@@ -275,10 +276,10 @@ const GeospatialAnalytics: React.FC = () => {
                 popup: (
                   <div>
                     <strong>{z.name}</strong><br />
-                    <span className="si-756a9f21">{z.zoneType} · {z.radiusMeters}m radius</span><br />
-                    {z.isRestricted && <span className="si-a41d01e2">🚫 Restricted</span>}
-                    {z.alertOnEntry && <span className="si-756a9f21"> · 🔔 Entry</span>}
-                    {z.alertOnExit && <span className="si-756a9f21"> · 🔕 Exit</span>}
+                    <span className="si-756a9f21">{z.zoneType} · {t('geospatialAnalytics.ui.radiusM', { n: z.radiusMeters })}</span><br />
+                    {z.isRestricted && <span className="si-a41d01e2">{t('geospatialAnalytics.ui.restricted')}</span>}
+                    {z.alertOnEntry && <span className="si-756a9f21"> {t('geospatialAnalytics.ui.entry')}</span>}
+                    {z.alertOnExit && <span className="si-756a9f21"> {t('geospatialAnalytics.ui.exit')}</span>}
                   </div>
                 ),
               }))}
@@ -288,7 +289,7 @@ const GeospatialAnalytics: React.FC = () => {
                 lng: +zoneForm.centerLng,
                 color: zoneForm.color || '#ec4899',
                 pulse: true,
-                popup: <div><strong>New Zone Center</strong><br /><span className="si-756a9f21">{zoneForm.centerLat}, {zoneForm.centerLng}</span></div>,
+                popup: <div><strong>{t('geospatialAnalytics.ui.newZoneCenter')}</strong><br /><span className="si-756a9f21">{zoneForm.centerLat}, {zoneForm.centerLng}</span></div>,
               }] : []}
               onClick={(lat, lng) => {
                 if (showZoneForm) {
@@ -306,15 +307,15 @@ const GeospatialAnalytics: React.FC = () => {
                 <div className="si-9803f8d1">
                   <h4 className="si-44087c4b">{z.name}</h4>
                   <div className="si-9f48dfc6">
-                    {z.isRestricted && <span className="module-badge error">🚫 Restricted</span>}
+                    {z.isRestricted && <span className="module-badge error">{t('geospatialAnalytics.ui.restricted')}</span>}
                     <span className={`module-badge ${z.status === 'active' ? 'success' : ''}`}>{z.status === 'active' ? 'Active' : 'Inactive'}</span>
                   </div>
                 </div>
-                <div className="si-372890a0">{z.zoneType} · {z.radiusMeters}m radius</div>
+                <div className="si-372890a0">{z.zoneType} · {z.radiusMeters}{t('geospatialAnalytics.ui.radiusUnit')}</div>
                 <div className="si-46511ff4">📍 {(+(z.centerLat ?? 0)).toFixed(4)}, {(+(z.centerLng ?? 0)).toFixed(4)}</div>
                 <div className="si-35725c93">
-                  {z.alertOnEntry && <span>🔔 Entry Alerts</span>}
-                  {z.alertOnExit && <span>🔕 Exit Alerts</span>}
+                  {z.alertOnEntry && <span>{t('geospatialAnalytics.ui.entryAlerts')}</span>}
+                  {z.alertOnExit && <span>{t('geospatialAnalytics.ui.exitAlerts')}</span>}
                 </div>
                 {mayChange && <RowActions name={z.name} onEdit={() => setEditingZone(z)} onDelete={() => setDeletingZone(z)} />}
               </div>
@@ -332,12 +333,12 @@ const GeospatialAnalytics: React.FC = () => {
           {showEventForm && (
             <div className="module-card si-478be2e9">
               <h3>{t('geospatialAnalytics.recordGeospatialEvent')}</h3>
-              <p className="si-a18d6d63">💡 Click on the map below to set the event coordinates</p>
+              <p className="si-a18d6d63">{t('geospatialAnalytics.ui.clickEvent')}</p>
               <div className="module-form">
                 <div className="si-c3866b40">
                   <div className="si-6acd75e8"><label className="module-label">{t('geospatialAnalytics.animalId')}</label>
                     <SearchSelect
-                      placeholder="Search animal by name..."
+                      placeholder={t('geospatialAnalytics.ui.searchAnimal')}
                       value={eventForm.animalId}
                       displayValue={eventAnimalLabel}
                       loadOnOpen={true}
@@ -356,13 +357,13 @@ const GeospatialAnalytics: React.FC = () => {
                       {EVENT_TYPES.map(et => <option key={et} value={et}>{et.replace(/_/g, ' ')}</option>)}</select></div>
                 </div>
                 <div className="si-c3866b40">
-                  <div className="si-6acd75e8"><label className="module-label">{t('geospatialAnalytics.latitude')}</label><input className="module-input" type="number" inputMode="decimal" step="0.0001" value={eventForm.latitude} onChange={e => setEventForm(f => ({ ...f, latitude: e.target.value }))} placeholder="Click map or type" /></div>
-                  <div className="si-6acd75e8"><label className="module-label">{t('geospatialAnalytics.longitude')}</label><input className="module-input" type="number" inputMode="decimal" step="0.0001" value={eventForm.longitude} onChange={e => setEventForm(f => ({ ...f, longitude: e.target.value }))} placeholder="Click map or type" /></div>
+                  <div className="si-6acd75e8"><label className="module-label">{t('geospatialAnalytics.latitude')}</label><input className="module-input" type="number" inputMode="decimal" step="0.0001" value={eventForm.latitude} onChange={e => setEventForm(f => ({ ...f, latitude: e.target.value }))} placeholder={t('geospatialAnalytics.ui.mapOrType')} /></div>
+                  <div className="si-6acd75e8"><label className="module-label">{t('geospatialAnalytics.longitude')}</label><input className="module-input" type="number" inputMode="decimal" step="0.0001" value={eventForm.longitude} onChange={e => setEventForm(f => ({ ...f, longitude: e.target.value }))} placeholder={t('geospatialAnalytics.ui.mapOrType')} /></div>
                 </div>
                 <div><label className="module-label">{t('geospatialAnalytics.metadata')}</label><input className="module-input" value={eventForm.metadata} onChange={e => setEventForm(f => ({ ...f, metadata: e.target.value }))} placeholder='{"speed": 5.2, "heading": 270}' /></div>
               </div>
               <div className="si-085d7dba">
-                <button className="module-btn primary" onClick={createEvent}>{t('geospatialAnalytics.recordEvent')}</button>
+                <button className="module-btn primary" onClick={createEvent} {...viewOnlyLock()}>{t('geospatialAnalytics.recordEvent')}</button>
                 <button className="module-btn" onClick={() => setShowEventForm(false)}>{t('common.cancel')}</button>
               </div>
             </div>
@@ -373,7 +374,7 @@ const GeospatialAnalytics: React.FC = () => {
             <div className="si-16ab549f">
               <h3 className="si-44087c4b">📡 {t('geospatialAnalytics.eventLocationsMap')}</h3>
               <p className="si-7438976a">
-                {events.length} event{events.length !== 1 ? 's' : ''} · Click map to set event coordinates
+                {events.length} event{events.length !== 1 ? 's' : ''} {t('geospatialAnalytics.ui.tapEvent')}
               </p>
             </div>
             <MapView
@@ -395,7 +396,7 @@ const GeospatialAnalytics: React.FC = () => {
                       <strong>{ev.animalName || ev.animalId}</strong><br />
                       <span className={`module-badge ${et === 'boundary_breach' || et === 'zone_breach' ? 'error' : ''} si-6af9d82f`}
                        >{ev.eventType?.replace(/_/g, ' ')}</span><br />
-                      {ev.zoneName && <span className="si-756a9f21">Zone: {ev.zoneName}</span>}
+                      {ev.zoneName && <span className="si-756a9f21">{t('geospatialAnalytics.ui.zone')} {ev.zoneName}</span>}
                       {ev.zoneName && <br />}
                       <span className="si-dd67611c">{ev.createdAt ? new Date(ev.createdAt).toLocaleString(appLocale()) : ''}</span>
                       {ev.metadata && <div className="si-7e00f8e2">{JSON.stringify(ev.metadata).slice(0, 80)}</div>}
@@ -408,7 +409,7 @@ const GeospatialAnalytics: React.FC = () => {
                   lng: +eventForm.longitude,
                   color: '#ec4899',
                   pulse: true,
-                  popup: <div><strong>New Event Location</strong><br /><span className="si-756a9f21">{eventForm.latitude}, {eventForm.longitude}</span></div>,
+                  popup: <div><strong>{t('geospatialAnalytics.ui.newEventLocation')}</strong><br /><span className="si-756a9f21">{eventForm.latitude}, {eventForm.longitude}</span></div>,
                 }] : []),
               ]}
               circles={zones.map(z => ({
@@ -466,7 +467,7 @@ const GeospatialAnalytics: React.FC = () => {
             <div className="si-16ab549f">
               <h3 className="si-44087c4b">🔥 {t('geospatialAnalytics.locationDensityHeatmap')}</h3>
               <p className="si-7438976a">
-                {heatmapData.length} data point{heatmapData.length !== 1 ? 's' : ''} · Warmer colors indicate higher activity
+                {t('geospatialAnalytics.ui.heatLegend', { count: heatmapData.length })}
               </p>
             </div>
             <MapView
@@ -501,7 +502,7 @@ const GeospatialAnalytics: React.FC = () => {
             <div className="si-319b7b12">
               <div className="si-6acd75e8">
                 <SearchSelect
-                  placeholder="Search animal by name..."
+                  placeholder={t('geospatialAnalytics.ui.searchAnimal')}
                   value={trailAnimalId}
                   displayValue={trailAnimalLabel}
                   loadOnOpen={true}
@@ -545,7 +546,7 @@ const GeospatialAnalytics: React.FC = () => {
                           color: '#22c55e',
                           popup: (
                             <div>
-                              <strong>Start</strong><br />
+                              <strong>{t('geospatialAnalytics.ui.start')}</strong><br />
                               <span className="si-756a9f21">{trailData.trail[0].recorded_at ? new Date(trailData.trail[0].recorded_at).toLocaleString(appLocale()) : '-'}</span>
                             </div>
                           ),
@@ -558,7 +559,7 @@ const GeospatialAnalytics: React.FC = () => {
                           pulse: true,
                           popup: (
                             <div>
-                              <strong>Latest Position</strong><br />
+                              <strong>{t('geospatialAnalytics.ui.latestPosition')}</strong><br />
                               <span className="si-756a9f21">{trailData.trail[trailData.trail.length - 1].recorded_at ? new Date(trailData.trail[trailData.trail.length - 1].recorded_at).toLocaleString(appLocale()) : '-'}</span>
                             </div>
                           ),
@@ -572,7 +573,7 @@ const GeospatialAnalytics: React.FC = () => {
                 {trailData.trail?.length > 0 && (
                   <div className="si-66faea9d">
                     <details>
-                      <summary className="si-02314238">📋 Trail Points Table ({trailData.trail.length} points)</summary>
+                      <summary className="si-02314238">{t('geospatialAnalytics.ui.trailTable', { count: trailData.trail.length })}</summary>
                       <table className="module-table si-cbfb1eb8">
                         <thead><tr><th>#</th><th>{t('iotSensors.time')}</th><th>{t('geospatialAnalytics.lat')}</th><th>{t('geospatialAnalytics.lng')}</th><th>{t('common.type')}</th></tr></thead>
                         <tbody>

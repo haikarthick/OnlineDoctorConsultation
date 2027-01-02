@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, email, mobile, type FormSchema } from '../../forms'
 import apiService from '../../services/api'
 import { BranchHospitalFormData, NetworkHospital } from './hospitalNetworksShared'
@@ -52,7 +53,7 @@ const EditBranchHospitalModal: React.FC<{
       <div className="hn-modal si-dde6b9b9" onClick={e => e.stopPropagation()}>
         <div className="hn-modal-header">
           <h3>✏️ {t('hospitalNetworks.mf.branchEditTitle')}</h3>
-          <button type="button" className="hn-modal-close" onClick={onClose}>✕</button>
+          <button type="button" className="hn-modal-close" onClick={onClose} aria-label={t('common.close')}>✕</button>
         </div>
         <form onSubmit={handleSubmit} noValidate className="si-3834fcb3">
           <div className="si-28fc7e41">
@@ -99,7 +100,7 @@ const EditBranchHospitalModal: React.FC<{
           </div>
           <div className="si-de5a14e5">
             <button type="button" className="module-btn" onClick={onClose}>{t('common.cancel')}</button>
-            <button type="submit" className="module-btn primary" disabled={saving}>
+            <button type="submit" className="module-btn primary" disabled={saving} {...viewOnlyLock()}>
               {saving ? `⏳ ${t('common.saving')}` : `✏️ ${t('hospitalNetworks.mf.saveChanges')}`}
             </button>
           </div>

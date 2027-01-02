@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { BottomSheet } from '../mobile/BottomSheet'
@@ -93,7 +94,7 @@ export function GroupCyclesSheet({ open, groupId, groupName, enterpriseId, speci
                       <label>{t('batchCycles.closeReason')}<input value={reason} onChange={e => setReason(e.target.value)} autoComplete="off" /></label>
                       <div className="record-sheet-actions">
                         <button type="button" className="module-btn" onClick={() => setClosing(false)}>{t('common.cancel')}</button>
-                        <button type="button" className="module-btn primary" disabled={busy} onClick={() => run(() => apiService.closeGroupCycle(active.id, reason.trim() || undefined), t('batchCycles.closedMsg'))}>{t('batchCycles.closeNow')}</button>
+                        <button type="button" className="module-btn primary" disabled={busy} onClick={() => run(() => apiService.closeGroupCycle(active.id, reason.trim() || undefined), t('batchCycles.closedMsg'))} {...viewOnlyLock()}>{t('batchCycles.closeNow')}</button>
                       </div>
                     </div>
                   )}
@@ -116,7 +117,7 @@ export function GroupCyclesSheet({ open, groupId, groupName, enterpriseId, speci
                       <DateQuick label={t('batchCycles.startDate')} value={startedAt} onChange={setStartedAt} />
                       <div className="record-sheet-actions">
                         <button type="button" className="module-btn" onClick={() => setStarting(false)}>{t('common.cancel')}</button>
-                        <button type="button" className="module-btn primary" disabled={busy} onClick={() => startForm.validate() && run(() => apiService.openGroupCycle(groupId, { name: name.trim() || undefined, placedCount: placed, startedAt }), t('batchCycles.startedMsg'))}>{t('batchCycles.startNow')}</button>
+                        <button type="button" className="module-btn primary" disabled={busy} onClick={() => startForm.validate() && run(() => apiService.openGroupCycle(groupId, { name: name.trim() || undefined, placedCount: placed, startedAt }), t('batchCycles.startedMsg'))} {...viewOnlyLock()}>{t('batchCycles.startNow')}</button>
                       </div>
                     </div>
                   )}

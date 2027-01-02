@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, requiredMsg, required, positiveNumber, type FormSchema } from '../../forms'
 import client from '../../services/api/client'
@@ -341,7 +342,7 @@ export default function PharmacyInventory({ pharmacyId, networkId, onRefresh }: 
                   <div className="pharm-form-group">
                     <label>{t('pharmacy.inventory.batchNumber')}</label>
                     <input value={addForm.batch_number} onChange={e => setAddForm(f => ({ ...f, batch_number: e.target.value }))}
-                      placeholder="e.g. BATCH2026001" />
+                      placeholder={t('pharmacy.ui.eg', { x: 'BATCH2026001' })} />
                   </div>
                   <FormField form={addChecks} name="quantity" groupClass="pharm-form-group" label={t('pharmacy.inventory.quantity')} required>
                     {p => <input {...p} type="number" inputMode="numeric" min="1" value={addForm.quantity}
@@ -356,7 +357,7 @@ export default function PharmacyInventory({ pharmacyId, networkId, onRefresh }: 
                   <div className="pharm-form-group">
                     <label>{t('pharmacy.inventory.locationCode')}</label>
                     <input value={addForm.location_code} onChange={e => setAddForm(f => ({ ...f, location_code: e.target.value }))}
-                      placeholder="e.g. SHELF-A1" />
+                      placeholder={t('pharmacy.ui.eg', { x: 'SHELF-A1' })} />
                   </div>
                 </div>
                 <div className="pharm-form-group">
@@ -380,7 +381,7 @@ export default function PharmacyInventory({ pharmacyId, networkId, onRefresh }: 
                 <FormErrorSummary form={addChecks} />
                 <div className="pharm-modal-actions">
                   <button type="button" className="module-btn" onClick={() => setShowAddStock(false)}>{t('common.cancel')}</button>
-                  <button type="submit" className="module-btn primary" disabled={addSaving}>
+                  <button type="submit" className="module-btn primary" disabled={addSaving} {...viewOnlyLock()}>
                     {addSaving ? `⏳ ${t('common.saving')}` : `📦 ${t('pharmacy.inventory.addStockBtn')}`}
                   </button>
                 </div>

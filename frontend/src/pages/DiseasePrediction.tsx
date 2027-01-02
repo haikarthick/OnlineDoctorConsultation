@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { viewOnlyLock } from '../hooks/useViewOnly'
 import apiService from '../services/api'
 import './ModulePage.css'
 import { useScrollToForm } from '../hooks/useScrollToForm'
@@ -48,7 +49,7 @@ const DiseasePredictionPage: React.FC = () => {
         const items = res.data?.items || []
         setEnterprises(items)
         if (items.length === 1) setSelectedEnterpriseId(items[0].id)
-      } catch { setEnterprises([]) }
+      } catch (e: any) { setEnterprises([]); setError(userMessage(e, 'common.failedToLoad')) }
     }
     fetchEnterprises()
   }, [])
@@ -65,7 +66,7 @@ const DiseasePredictionPage: React.FC = () => {
       setDashboard(dashRes.data || null)
       setPredictions(predRes.data?.items || [])
       setOutbreakZones(zoneRes.data?.items || [])
-    } catch { /* silently fail */ }
+    } catch (e: any) { setError(userMessage(e, 'common.failedToLoad')) }
     finally { setLoading(false) }
   }
 
@@ -210,7 +211,7 @@ const DiseasePredictionPage: React.FC = () => {
               {(dashboard.topRiskAnimals || []).length > 0 && (
                 <div className="card full-width">
                   <h3>⚠️ {t('diseasePrediction.highRiskAnimals')}</h3>
-                  <table className="data-table">
+                  <div className="data-table-container"><table className="data-table">
                     <thead><tr><th>{t('diseasePrediction.animal')}</th><th>{t('diseasePrediction.species')}</th><th>{t('diseasePrediction.breed')}</th><th>{t('diseasePrediction.riskScore')}</th><th>{t('diseasePrediction.tabs.predictions')}</th></tr></thead>
                     <tbody>
                       {(dashboard.topRiskAnimals || []).map((a, i) => (
@@ -221,7 +222,7 @@ const DiseasePredictionPage: React.FC = () => {
                         </tr>
                       ))}
                     </tbody>
-                  </table>
+                  </table></div>
                 </div>
               )}
             </div>
@@ -251,16 +252,16 @@ const DiseasePredictionPage: React.FC = () => {
                       {p => <input {...p} type="number" inputMode="decimal" min="0" max="100" step="0.1" value={formData.confidence} onChange={e => setFormData({ ...formData, confidence: e.target.value })} />}
                     </FormField>
                     <div className="form-group"><label>{t('diseasePrediction.predictedOnset')}</label><input type="date" value={formData.predictedOnset} onChange={e => setFormData({ ...formData, predictedOnset: e.target.value })} /></div>
-                    <div className="form-group full-width"><label>{t('diseasePrediction.riskFactors')}</label><input value={formData.riskFactors} onChange={e => setFormData({ ...formData, riskFactors: e.target.value })} placeholder="e.g., Overcrowding, Poor ventilation" /></div>
-                    <div className="form-group full-width"><label>{t('diseasePrediction.recommendedActions')}</label><input value={formData.recommendedActions} onChange={e => setFormData({ ...formData, recommendedActions: e.target.value })} placeholder="e.g., Isolate affected animals, Increase ventilation" /></div>
+                    <div className="form-group full-width"><label>{t('diseasePrediction.riskFactors')}</label><input value={formData.riskFactors} onChange={e => setFormData({ ...formData, riskFactors: e.target.value })} placeholder={t('diseasePrediction.ui.riskPh')} /></div>
+                    <div className="form-group full-width"><label>{t('diseasePrediction.recommendedActions')}</label><input value={formData.recommendedActions} onChange={e => setFormData({ ...formData, recommendedActions: e.target.value })} placeholder={t('diseasePrediction.ui.actionsPh')} /></div>
                   </div>
                   <FormErrorSummary form={predChecks} />
-                  <button type="submit" className="btn-primary">{t('diseasePrediction.submitPrediction')}</button>
+                  <button type="submit" className="btn-primary" {...viewOnlyLock()}>{t('diseasePrediction.submitPrediction')}</button>
                 </form>
                 </div>
               )}
 
-              <table className="data-table">
+              <div className="data-table-container"><table className="data-table">
                 <thead><tr><th>{t('diseasePrediction.disease')}</th><th>{t('diseasePrediction.risk')}</th><th>{t('diseasePrediction.confidence')}</th><th>{t('diseasePrediction.onset')}</th><th>{t('common.status')}</th><th>{t('common.actions')}</th></tr></thead>
                 <tbody>
                   {predictions.map(p => (
@@ -275,7 +276,7 @@ const DiseasePredictionPage: React.FC = () => {
                   ))}
                   {!predictions.length && <tr><td colSpan={6} className="empty-cell">{t('diseasePrediction.noPredictions')}</td></tr>}
                 </tbody>
-              </table>
+              </table></div>
             </div>
           )}
 
@@ -290,15 +291,15 @@ const DiseasePredictionPage: React.FC = () => {
               {showOutbreakForm && (
                 <form className="module-form" onSubmit={handleCreateOutbreak} noValidate>
                   <RequiredLegend />
-                  <p className="si-f2fe0f46">💡 Click on the map below to set the outbreak center location</p>
+                  <p className="si-f2fe0f46">{t('diseasePrediction.ui.clickOutbreak')}</p>
                   <div className="form-grid">
                     <FormField form={outChecks} name="diseaseName" label={t('diseasePrediction.disease')} required>
                       {p => <input {...p} value={outbreakForm.diseaseName} onChange={e => setOutbreakForm({ ...outbreakForm, diseaseName: e.target.value })} />}
                     </FormField>
                     <div className="form-group"><label>{t('diseasePrediction.severity')}</label>
                       <select value={outbreakForm.severity} onChange={e => setOutbreakForm({ ...outbreakForm, severity: e.target.value })}>
-                        <option value="low">Low</option><option value="medium">Medium</option>
-                        <option value="high">High</option><option value="critical">Critical</option>
+                        <option value="low">{t('diseasePrediction.ui.low')}</option><option value="medium">{t('diseasePrediction.ui.medium')}</option>
+                        <option value="high">{t('diseasePrediction.ui.high')}</option><option value="critical">{t('diseasePrediction.ui.critical')}</option>
                       </select>
                     </div>
                     <FormField form={outChecks} name="affectedCount" label={t('diseasePrediction.affectedCount')}>
@@ -311,14 +312,14 @@ const DiseasePredictionPage: React.FC = () => {
                       {p => <input {...p} type="number" inputMode="decimal" step="0.1" value={outbreakForm.radiusKm} onChange={e => setOutbreakForm({ ...outbreakForm, radiusKm: e.target.value })} />}
                     </FormField>
                     <FormField form={outChecks} name="centerLat" label={t('diseasePrediction.centerLat')}>
-                      {p => <input {...p} type="number" inputMode="decimal" step="0.0001" value={outbreakForm.centerLat} onChange={e => setOutbreakForm({ ...outbreakForm, centerLat: e.target.value })} placeholder="Click map or type" />}
+                      {p => <input {...p} type="number" inputMode="decimal" step="0.0001" value={outbreakForm.centerLat} onChange={e => setOutbreakForm({ ...outbreakForm, centerLat: e.target.value })} placeholder={t('diseasePrediction.ui.mapOrType')} />}
                     </FormField>
                     <FormField form={outChecks} name="centerLng" label={t('diseasePrediction.centerLng')}>
-                      {p => <input {...p} type="number" inputMode="decimal" step="0.0001" value={outbreakForm.centerLng} onChange={e => setOutbreakForm({ ...outbreakForm, centerLng: e.target.value })} placeholder="Click map or type" />}
+                      {p => <input {...p} type="number" inputMode="decimal" step="0.0001" value={outbreakForm.centerLng} onChange={e => setOutbreakForm({ ...outbreakForm, centerLng: e.target.value })} placeholder={t('diseasePrediction.ui.mapOrType')} />}
                     </FormField>
                   </div>
                   <FormErrorSummary form={outChecks} />
-                  <button type="submit" className="btn-primary">{t('diseasePrediction.createOutbreakZone')}</button>
+                  <button type="submit" className="btn-primary" {...viewOnlyLock()}>{t('diseasePrediction.createOutbreakZone')}</button>
                 </form>
               )}
 
@@ -327,7 +328,7 @@ const DiseasePredictionPage: React.FC = () => {
                 <div className="si-be8ac8a2">
                   <h3 className="si-44087c4b">🗺️ {t('diseasePrediction.outbreakZoneMap')}</h3>
                   <p className="si-7438976a">
-                    {outbreakZones.length} outbreak zone{outbreakZones.length !== 1 ? 's' : ''} · Circle size represents radius · Color represents severity
+                    {t('diseasePrediction.ui.outbreakLegend', { count: outbreakZones.length })}
                   </p>
                 </div>
                 <MapView
@@ -344,9 +345,9 @@ const DiseasePredictionPage: React.FC = () => {
                         <div>
                           <strong>{z.diseaseName || (z as any).disease_name}</strong><br />
                           <span style={{ fontSize: 12, color: SEVERITY_COLORS[z.severity] }}>{(z.severity || '').toUpperCase()}</span><br />
-                          <span className="si-756a9f21">Affected: {z.affectedCount || (z as any).affected_count} · At risk: {z.totalAtRisk || (z as any).total_at_risk}</span><br />
-                          <span className="si-756a9f21">Radius: {z.radiusKm || (z as any).radius_km}km</span><br />
-                          <span className="si-dd67611c">Status: {z.containmentStatus || (z as any).containment_status}</span>
+                          <span className="si-756a9f21">{t('diseasePrediction.ui.affected')} {z.affectedCount || (z as any).affected_count} {t('diseasePrediction.ui.atRisk')} {z.totalAtRisk || (z as any).total_at_risk}</span><br />
+                          <span className="si-756a9f21">{t('diseasePrediction.ui.radius')} {z.radiusKm || (z as any).radius_km}km</span><br />
+                          <span className="si-dd67611c">{t('diseasePrediction.ui.status')} {z.containmentStatus || (z as any).containment_status}</span>
                         </div>
                       ),
                     })),
@@ -357,7 +358,7 @@ const DiseasePredictionPage: React.FC = () => {
                       radius: (+outbreakForm.radiusKm || 1) * 1000,
                       color: SEVERITY_COLORS[outbreakForm.severity] || '#ec4899',
                       fillOpacity: 0.3,
-                      popup: <div><strong>New Outbreak Zone</strong><br /><span className="si-756a9f21">{outbreakForm.centerLat}, {outbreakForm.centerLng}</span></div>,
+                      popup: <div><strong>{t('diseasePrediction.ui.newOutbreakZone')}</strong><br /><span className="si-756a9f21">{outbreakForm.centerLat}, {outbreakForm.centerLng}</span></div>,
                     }] : []),
                   ]}
                   markers={outbreakForm.centerLat && outbreakForm.centerLng && showOutbreakForm ? [{
@@ -366,7 +367,7 @@ const DiseasePredictionPage: React.FC = () => {
                     lng: +outbreakForm.centerLng,
                     color: SEVERITY_COLORS[outbreakForm.severity] || '#ec4899',
                     pulse: true,
-                    popup: <div><strong>New Outbreak Center</strong></div>,
+                    popup: <div><strong>{t('diseasePrediction.ui.newOutbreakCenter')}</strong></div>,
                   }] : []}
                   onClick={(lat, lng) => {
                     if (showOutbreakForm) {

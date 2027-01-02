@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import { RECORD_TYPE_ICONS, severityClass } from './herdMedicalShared'
 import { AddendaPanel } from '../recordCorrections/AddendaPanel'
@@ -53,7 +54,7 @@ const ViewRecordModal: React.FC<ViewRecordModalProps> = ({ record, onClose, canM
         )}
         <AddendaPanel recordId={record.id} fmtDate={fmtDate} />
         <div className="si-66181d73">
-          {canManage && <button className="btn btn-secondary si-f84f41a5" onClick={onArchive}>{t('herdMedical.records.archive')}</button>}
+          {canManage && <button className="btn btn-secondary si-f84f41a5" onClick={onArchive} {...viewOnlyLock()}>{t('herdMedical.records.archive')}</button>}
           <button className="btn btn-primary" onClick={onClose}>{t('common.close')}</button>
         </div>
       </div>

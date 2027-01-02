@@ -76,15 +76,34 @@
       "other": "Other"
     },
     "noResources": "No resources yet.",
-    "staffIntro": "Add existing platform users as managers or staff. They must already have an account.",
     "staffEmail": "Staff Email",
     "role": "Role",
     "roleStaff": "Staff",
     "roleManager": "Manager",
     "roleOwner": "Owner",
-    "addStaff": "Add Staff",
     "emailRequired": "Email is required.",
-    "staffAdded": "Staff added."
+    "staffInviteIntro": "Invite people by email as managers or staff. They join your team only when they accept the invitation in their own account.",
+    "sendInvite": "Send invitation",
+    "inviteSent": "Invitation sent. If this email belongs to a waytovet account, they see it at the top of their screen and join when they accept.",
+    "staffInvitePending": "Invitation waiting",
+    "withdrawInvite": "Withdraw",
+    "inviteBanner": {
+      "text": "{{inviter}} invited you to join {{provider}}'s grooming team as {{role}}.",
+      "textNoName": "You are invited to join {{provider}}'s grooming team as {{role}}.",
+      "joined": "You joined {{provider}}'s team. The groomer screens are now in your menu.",
+      "declined": "Invitation declined. The groomer is not told your name.",
+      "accept": "Accept",
+      "decline": "Decline"
+    },
+    "confirmRemoveOverride": "Remove this date change? Your usual hours apply on that day again.",
+    "confirmRemoveBlock": "Remove this blocked time? Customers can book it again.",
+    "confirmRemoveService": "Remove this service? Customers can no longer book it. Bookings already made stay.",
+    "confirmRemoveLocation": "Remove this location? Customers can no longer choose it.",
+    "confirmRemoveResource": "Remove this room or table? Bookings can no longer use it.",
+    "confirmRemoveStaff": "Remove this person from your team? They lose access to your bookings at once.",
+    "servicePriceRange": "Enter a price above 0 and up to 10,00,000.",
+    "serviceDurationRange": "Enter the time in whole minutes, from 5 to 1440 (one day).",
+    "serviceTaxRange": "Enter the tax as a percent from 0 to 100, for example 18."
   },
   "groomingAdmin": {
     "title": "Grooming Providers",
@@ -199,7 +218,8 @@
       "thursday": "Thursday",
       "friday": "Friday",
       "saturday": "Saturday"
-    }
+    },
+    "pastDate": "This day has already passed. Choose today or a later day."
   },
   "groomingOrders": {
     "cancelReason": "Reason for cancellation (optional):",

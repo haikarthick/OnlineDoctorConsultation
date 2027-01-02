@@ -17,6 +17,20 @@ export const consultationsApi = {
     return response.data
   },
 
+  /** VPR-130: the vet's own consultation note templates. */
+  async listNoteTemplates() {
+    const response = await sharedClient.get('/vet/note-templates')
+    return response.data
+  },
+  async saveNoteTemplate(data: { name: string; subjective?: string | null; objective?: string | null; assessment?: string | null; plan?: string | null }) {
+    const response = await sharedClient.post('/vet/note-templates', data)
+    return response.data
+  },
+  async deleteNoteTemplate(id: string) {
+    const response = await sharedClient.delete(`/vet/note-templates/${id}`)
+    return response.data
+  },
+
   async listConsultations(params?: { limit?: number; offset?: number; status?: string }) {
     const response = await sharedClient.get('/consultations', { params })
     return response.data
@@ -57,6 +71,12 @@ export const consultationsApi = {
    */
   async markBookingNoShow(id: string) {
     const response = await sharedClient.put(`/bookings/${id}/no-show`)
+    return response.data
+  },
+
+  /** "I am coming": the person who booked answers the reminder. */
+  async sayComing(id: string) {
+    const response = await sharedClient.put(`/bookings/${id}/coming`)
     return response.data
   },
 

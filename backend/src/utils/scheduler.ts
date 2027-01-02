@@ -16,10 +16,12 @@ import NotificationService from '../services/NotificationService';
 import MarketplaceService from '../services/MarketplaceService';
 import MarketplaceEngagementService from '../services/MarketplaceEngagementService';
 import FarmDueNotifier from '../services/FarmDueNotifier';
+import ClinicPlanService from '../services/ClinicPlanService';
 import DeviceService from '../services/farm/DeviceService';
 import database from './database';
 import { runErrorDigest } from '../services/ErrorAlertService';
 import logger from './logger';
+import { businessToday } from './businessDate';
 
 const TWENTY_FOUR_HOURS = 24 * 60 * 60 * 1000;
 const FIFTEEN_MINUTES = 15 * 60 * 1000;
@@ -30,10 +32,14 @@ const FIVE_MINUTES = 5 * 60 * 1000;
 export function startScheduler(): void {
   logger.info('Scheduler starting...');
 
-  // Run once immediately on startup (catches overnight drift if server was down)
-  runExpiryCheck();
-  runMissedBookingsCheck();
-  runPharmacyStockAlerts();
+  // Run once soon after startup (catches overnight drift if the server was down). The first runs are spread out -
+  // 30 s after boot, then one every 20 s - instead of all at once: on a just-started server seven jobs firing together
+  // with the first sign-ins made every query slow (1-1.6 s "Slow query detected" in the deploy log).
+  let startupSlot = 0;
+  const soon = (job: () => unknown) => { setTimeout(() => { void job(); }, 30_000 + 20_000 * startupSlot++); };
+  soon(runExpiryCheck);
+  soon(runMissedBookingsCheck);
+  soon(runPharmacyStockAlerts);
 
   // Daily email digest of hidden technical errors (no-op unless OPS_ALERT_EMAIL is set)
   setInterval(() => { void runErrorDigest() }, ONE_HOUR);
@@ -44,12 +50,16 @@ export function startScheduler(): void {
 
   // Farm daily records: tell the owner and managers what is coming up (births, vaccinations, withdrawals).
   // A no-op while farm.records.enabled is off; one note per person per farm per day.
-  runFarmDueReminders();
+  soon(runFarmDueReminders);
   setInterval(runFarmDueReminders, SIX_HOURS);
 
   // Farm devices (NUT-243): a milk meter or feed scale that has gone quiet is noted to the owner and managers, once a day.
   setTimeout(runQuietDeviceCheck, FIFTEEN_MINUTES);
   setInterval(runQuietDeviceCheck, SIX_HOURS);
+
+  // Clinic plans: a word a week before a plan or trial ends, and when it has ended
+  setTimeout(runClinicPlanEndings, FIFTEEN_MINUTES);
+  setInterval(runClinicPlanEndings, SIX_HOURS);
 
   // Check for missed bookings every 15 minutes
   setInterval(runMissedBookingsCheck, FIFTEEN_MINUTES);
@@ -77,15 +87,15 @@ export function startScheduler(): void {
   setInterval(runGroomingAcceptanceExpiry, 60 * 1000);
 
   // Grooming module: mature provider earnings clearing → available (hourly + on boot)
-  runGroomingEarningsMaturity();
+  soon(runGroomingEarningsMaturity);
   setInterval(runGroomingEarningsMaturity, ONE_HOUR);
 
   // Payment module: reconcile stuck 'pending' payments against the gateway (daily + on boot)
-  runPaymentReconciliation();
+  soon(runPaymentReconciliation);
   setInterval(runPaymentReconciliation, TWENTY_FOUR_HOURS);
 
   // Payment module: mature doctor earnings clearing → available (hourly + on boot)
-  runEarningsMaturity();
+  soon(runEarningsMaturity);
   setInterval(runEarningsMaturity, ONE_HOUR);
 
   // Payment module: expire un-actioned referral offers → auto refund (hourly)
@@ -99,6 +109,14 @@ export function startScheduler(): void {
   setInterval(runUnattachedUploadSweep, TWENTY_FOUR_HOURS);
 
   logger.info('Scheduler started - expiry check every 24h, missed bookings every 15min, pharmacy stock alerts every 24h, weekly digest check every 1h, marketplace boost expiry every 1h, listing expiry every 6h, auction close every 5min, payment hold expiry every 5min, grooming hold expiry every 5min');
+}
+
+async function runClinicPlanEndings(): Promise<void> {
+  try {
+    await ClinicPlanService.runEndings();
+  } catch (err: any) {
+    logger.error('Clinic plan reminders failed', { error: err.message });
+  }
 }
 
 async function runQuietDeviceCheck(): Promise<void> {
@@ -278,6 +296,12 @@ async function runFarmDueReminders(): Promise<void> {
 
 async function runPharmacyStockAlerts(): Promise<void> {
   try {
+    const clinics = await (await import('../services/ClinicStockService')).default.tellOwners();
+    if (clinics > 0) logger.info(`[Clinic stock] Told ${clinics} clinic owner(s) about their shelf`);
+  } catch (err: any) {
+    logger.warn('Clinic stock note failed', { error: err.message });
+  }
+  try {
     const pharmaciesRes = await database.query(
       `WITH stock_per_med AS (
          SELECT pi.pharmacy_id, pi.med_id, SUM(pi.quantity) AS total_qty, pm.min_stock_level
@@ -321,10 +345,17 @@ async function runPharmacyStockAlerts(): Promise<void> {
       if (Number(pharmacy.low_stock_count) > 0) parts.push(`${pharmacy.low_stock_count} item(s) low on stock`);
       if (Number(pharmacy.expiring_count) > 0) parts.push(`${pharmacy.expiring_count} batch(es) expiring within 30 days`);
       const message = `${pharmacy.pharmacy_name}: ${parts.join(', ')}.`;
+      // L16: the job runs at every server start as well as daily; one alert per pharmacist per pharmacy per day
+      const dedupeKey = `pharmacy-stock:${pharmacy.pharmacy_id}:${businessToday()}`;
       for (const p of pharmacistsRes.rows) {
+        const seen = await database.query(
+          `SELECT 1 FROM notifications WHERE user_id = $1 AND metadata->>'dedupeKey' = $2 LIMIT 1`, [p.user_id, dedupeKey]);
+        if (seen.rows.length) continue;
         await NotificationService.createNotification(
           p.user_id, 'pharmacy_alert', 'Pharmacy Stock Alert', message, 'all',
-          { pharmacyId: pharmacy.pharmacy_id, lowStockCount: Number(pharmacy.low_stock_count), expiringCount: Number(pharmacy.expiring_count) }
+          { pharmacyId: pharmacy.pharmacy_id, lowStockCount: Number(pharmacy.low_stock_count), expiringCount: Number(pharmacy.expiring_count), dedupeKey,
+            i18n: { title: { code: 'NOTIF_PH_STOCK_TITLE', params: { pharmacy: pharmacy.pharmacy_name } },
+                    body: { code: 'NOTIF_PH_STOCK_BODY', params: { pharmacy: pharmacy.pharmacy_name, low: Number(pharmacy.low_stock_count), expiring: Number(pharmacy.expiring_count) } } } }
         );
         sent++;
       }
@@ -357,7 +388,7 @@ async function scheduleWeeklyDigest(): Promise<void> {
           [network.id]
         );
         for (const member of membersRes.rows) {
-          await NotificationService.sendNetworkDigest(network.id, member.user_id, 'weekly');
+          await NotificationService.sendNetworkDigest(network.id, member.user_id, 'weekly', `network-digest:${network.id}:${now.toISOString().slice(0, 10)}`);
         }
       } catch (err: any) {
         logger.error('[WeeklyDigest] Failed for network', { networkId: network.id, error: err.message });

@@ -1,7 +1,11 @@
+import { mineByOwnerSql } from './ownerHistory';
+import { animalIdTerm } from '../utils/animalId';
 import { ValidationError } from '../utils/errors';
 import database from '../utils/database';
 import logger from '../utils/logger';
 import BatchManagementService from './BatchManagementService';
+import AnimalService from './AnimalService';
+import NotificationService from './NotificationService';
 
 // 18 valid certificate types (14 original + 4 new farm/enterprise types)
 const VALID_CERT_TYPES = [
@@ -11,7 +15,10 @@ const VALID_CERT_TYPES = [
   'fitness_for_sale', 'animal_valuation',
   // Farm/enterprise-specific types
   'movement_permit', 'herd_health_certificate', 'slaughter_fitness', 'export_health_certificate',
+  'death_certificate', 'euthanasia_certificate',
 ];
+/** Issuing one of these records the animal as deceased (VPR-133): the examination date is the date of death, the diagnosis its cause. */
+const DEATH_CERTS = ['death_certificate', 'euthanasia_certificate'];
 
 export interface CertificateData {
   certificateType: string;
@@ -175,6 +182,16 @@ class CertificateService {
     if (cert.status !== 'draft') throw new ValidationError('Only draft certificates can be issued', undefined, 'MD_CERT_NOT_DRAFT');
     if (role !== 'admin' && cert.veterinarian_id !== vetId) throw new Error('Unauthorized');
 
+    const isDeath = DEATH_CERTS.includes(cert.certificate_type);
+    const diedOn = isDeath && cert.examination_date
+      ? (await database.query(`SELECT examination_date::text AS d FROM vet_certificates WHERE id = $1`, [id])).rows[0].d : '';
+    if (isDeath && (!cert.animal_id || !diedOn || !String(cert.diagnosis || '').trim())) {
+      throw new ValidationError('A death certificate needs the animal, the date of death and the cause. Fill them in, then issue it again.', undefined, 'MD_CERT_DEATH_DETAILS');
+    }
+    // A farm animal's death also goes through Daily records, which keeps the herd count right, so its status is left to the farm.
+    const animal = isDeath ? (await database.query(`SELECT owner_id, enterprise_id, name FROM animals WHERE id = $1`, [cert.animal_id])).rows[0] : null;
+    if (animal && !animal.enterprise_id) await AnimalService.setDied(cert.animal_id, vetId, true, true, diedOn);
+
     const certNumber = await this.generateCertNumber();
     const result = await database.query(
       `UPDATE vet_certificates
@@ -182,6 +199,14 @@ class CertificateService {
        WHERE id = $2 RETURNING *`,
       [certNumber, id]
     );
+    if (animal?.owner_id) {
+      const farm = !!animal.enterprise_id;
+      const params = { name: animal.name || '', number: certNumber };
+      await NotificationService.createNotification(animal.owner_id, 'system', `Death certificate for ${params.name}`,
+        farm ? `The vet issued certificate ${certNumber}. Record the death in the farm's Daily records too, so the herd count is right.`
+          : `The vet issued certificate ${certNumber} and ${params.name} is now marked as deceased. If this is a mistake, open the animal's page and correct it.`,
+        'in_app', { type: 'certificate', animalId: cert.animal_id, email: true, i18n: { title: { code: 'NOTIF_DEATH_CERT_TITLE', params }, body: { code: farm ? 'NOTIF_DEATH_CERT_FARM' : 'NOTIF_DEATH_CERT_BODY', params } } }).catch(() => undefined);
+    }
     return result.rows[0];
   }
 
@@ -221,8 +246,8 @@ class CertificateService {
          vc.*,
          u_vet.first_name as "vetFirstName", u_vet.last_name as "vetLastName",
          u_vet.email as "vetEmail",
-         vp.license_number as "vetLicenseNumber", vp.specializations as "vetSpecializations",
-         vp.clinic_name as "vetClinicName",
+         vp.license_number as "vetLicenseNumber", vp.license_council as "vetCouncil", vp.specializations as "vetSpecializations",
+         vet_clinic_name(vp.user_id, vp.clinic_name) as "vetClinicName", practice_letterhead(vc.practice_id) as letterhead,
          u_owner.first_name as "ownerFirstName", u_owner.last_name as "ownerLastName",
          u_owner.email as "ownerEmail",
          a.name as "animalName", a.species as "animalSpecies", a.breed as "animalBreed",
@@ -278,7 +303,7 @@ class CertificateService {
   async listByOwner(ownerId: string, params: { limit?: number; offset?: number; type?: string; status?: string; animalId?: string; enterpriseId?: string }): Promise<{ certificates: any[]; total: number }> {
     const limit = params.limit || 20;
     const offset = params.offset || 0;
-    let where = `WHERE vc.pet_owner_id = $1`;
+    let where = `WHERE ${mineByOwnerSql('vc.pet_owner_id', 'vc.created_at', 'vc.animal_id', '$1')}`;
     const vals: any[] = [ownerId];
     let p = 2;
 
@@ -343,7 +368,7 @@ class CertificateService {
       where += ` AND (u_vet.first_name ILIKE $${p} OR u_vet.last_name ILIKE $${p}
                  OR u_owner.first_name ILIKE $${p} OR u_owner.last_name ILIKE $${p}
                  OR a.name ILIKE $${p} OR a.unique_id ILIKE $${p} OR vc.certificate_number ILIKE $${p})`;
-      vals.push(`%${params.search}%`); p++;
+      vals.push(`%${animalIdTerm(params.search)}%`); p++;
     }
 
     const countResult = await database.query(
@@ -405,6 +430,8 @@ class CertificateService {
     return {
       id: r.id,
       certificateNumber: r.certificate_number,
+      // the check code for the public certificate check (GR-14); only those who may open the certificate see it
+      verifyCode: r.verify_code || null,
       certificateType: r.certificate_type,
       status: r.status,
       veterinarianId: r.veterinarian_id,
@@ -436,6 +463,7 @@ class CertificateService {
       vetLicenseNumber: r.vetLicenseNumber,
       vetSpecializations: r.vetSpecializations,
       vetClinicName: r.vetClinicName,
+      letterhead: r.letterhead || undefined,
       ownerFirstName: r.ownerFirstName,
       ownerLastName: r.ownerLastName,
       ownerEmail: r.ownerEmail,

@@ -10,7 +10,7 @@ export interface Place {
   code: number; name: string; labelHi: string | null; labelKn: string | null; labelMl: string | null;
   labelTa: string | null; labelTe: string | null; isActive: boolean;
 }
-export interface StatePlace extends Place { isUnionTerritory: boolean }
+export interface StatePlace extends Place { isUnionTerritory: boolean; dampMonths: number[] | null }
 export interface DistrictPlace extends Place { stateCode: number }
 
 const LABELS = ['labelHi', 'labelKn', 'labelMl', 'labelTa', 'labelTe'] as const;
@@ -31,7 +31,8 @@ export function placeNames(name: string | null | undefined, row: any, prefix: st
 class PlacesService {
   async states(activeOnly = true): Promise<StatePlace[]> {
     const r = await database.query(`SELECT * FROM master_states ${activeOnly ? 'WHERE is_active' : ''} ORDER BY name`);
-    return r.rows.map((x: any) => ({ ...mapPlace(x), isUnionTerritory: !!x.is_union_territory }));
+    return r.rows.map((x: any) => ({ ...mapPlace(x), isUnionTerritory: !!x.is_union_territory,
+      dampMonths: Array.isArray(x.damp_months) ? x.damp_months.map(Number).sort((a: number, b: number) => a - b) : null }));
   }
 
   async districts(stateCode: number, activeOnly = true): Promise<DistrictPlace[]> {
@@ -77,10 +78,15 @@ class PlacesService {
     return { ...mapPlace(r.rows[0]), stateCode: Number(r.rows[0].state_code) };
   }
 
-  async updatePlace(kind: 'state' | 'district', code: number, input: { name?: string } & Partial<Record<typeof LABELS[number], string | null>>): Promise<void> {
+  async updatePlace(kind: 'state' | 'district', code: number, input: { name?: string; dampMonths?: number[] } & Partial<Record<typeof LABELS[number], string | null>>): Promise<void> {
     const table = kind === 'state' ? 'master_states' : 'master_districts';
     const sets: string[] = [];
     const params: any[] = [];
+    // The damp season for stored feed is set per state (migration 154), never per district.
+    if (input.dampMonths !== undefined) {
+      if (kind !== 'state') throw new CodedError(400, 'PLACE_DAMP_STATE_ONLY', 'The damp months are set for a whole state. Choose the state instead.');
+      params.push([...new Set(input.dampMonths.map(Number))].sort((a, b) => a - b)); sets.push(`damp_months = $${params.length}::smallint[]`);
+    }
     if (input.name !== undefined) { params.push(input.name.trim()); sets.push(`name = $${params.length}`); }
     for (const k of LABELS) if (input[k] !== undefined) { params.push(input[k] || null); sets.push(`${LABEL_COL[k]} = $${params.length}`); }
     if (!sets.length) return;

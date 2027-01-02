@@ -1,6 +1,11 @@
+import AccountClosureService from '../services/AccountClosureService';
 import { vetClientSql } from '../services/vetClientRule';
+import { clinicWalkInVisitSql } from '../services/hospitalPatients';
 import { Router, Request, Response } from 'express';
-import { requireAnimal, requireRecordAccess, requireAnimalRefs, requireNewParentRefs } from '../middleware/recordAccess';
+import { requireAnimal, requireRecordAccess, requireAnimalRefs, requireNewParentRefs, refuseIfDeceased } from '../middleware/recordAccess';
+import AnimalService from '../services/AnimalService';
+import AnimalHandoverService from '../services/AnimalHandoverService';
+import ClinicDayService from '../services/ClinicDayService';
 import { requireConsultationParty, requireSessionParty, requirePrescriptionAuthor, requireOwnSchedule, requireVetSubject, requireLinkedRefs } from '../middleware/partyAccess';
 import { authMiddleware, roleMiddleware, validateBody, AuthRequest } from '../middleware/auth';
 import { requireAnimalAccess } from '../middleware/hospitalDataIsolation';
@@ -30,18 +35,34 @@ import {
   createPrescriptionSchema,
   createAnimalSchema, updateAnimalSchema,
   updateVetProfileSchema,
-  forgotPasswordSchema, resetPasswordSchema,
+  forgotPasswordSchema, resetPasswordSchema, noteTemplateSchema, registrationEventSchema, changePasswordSchema,
 } from '../middleware/validation';
+import PasswordChangeService from '../services/auth/PasswordChangeService';
+import { endAllSessions } from '../services/auth/endSessions';
+import RegistrationFunnelService from '../services/RegistrationFunnelService';
+import VetNoteTemplateService from '../services/VetNoteTemplateService';
 
 const router = Router();
 
 // ─── Auth routes ─────────────────────────────────────────────
 router.post('/auth/register', validateBody(registerSchema), asyncHandler((req: Request, res: Response) => AuthController.register(req, res)));
+// FRM-024: anonymous measuring of the Register page (no personal data; own rate limit in app.ts). Never blocks the person.
+router.post('/auth/registration-events', validateBody(registrationEventSchema), asyncHandler(async (req: Request, res: Response) => {
+  await RegistrationFunnelService.record(req.body);
+  res.status(204).end();
+}));
 router.post('/auth/login', validateBody(loginSchema), asyncHandler((req: Request, res: Response) => AuthController.login(req, res)));
 router.post('/auth/refresh', validateBody(refreshTokenSchema), asyncHandler((req: Request, res: Response) => AuthController.refreshToken(req, res)));
 router.post('/auth/logout', validateBody(logoutSchema), asyncHandler((req: Request, res: Response) => AuthController.logout(req, res)));
 router.post('/auth/logout-all', authMiddleware, asyncHandler((req: Request, res: Response) => AuthController.logoutAll(req, res)));
 router.get('/auth/profile', authMiddleware, asyncHandler((req: Request, res: Response) => AuthController.getProfile(req, res)));
+// Change password (CPW-002): the signed-in person's OWN account only - the id is the token's, never one from the request. Every other
+// device is signed out; this one gets a fresh sign-in in the reply. An admin acting for someone is refused by the access gate.
+router.post('/auth/change-password', authMiddleware, validateBody(changePasswordSchema), asyncHandler(async (req: Request, res: Response) => {
+  const { currentPassword, newPassword } = req.body as { currentPassword: string; newPassword: string };
+  const data = await PasswordChangeService.change((req as AuthRequest).userId!, currentPassword, newPassword, { ip: req.ip, userAgent: req.get('user-agent') });
+  res.json({ success: true, message: 'Your password was changed. You were signed out on every other device.', data });
+}));
 
 // ─── Self-service Password Reset (public - no auth required) ─────────────────
 //
@@ -140,7 +161,7 @@ router.post('/auth/reset-password', validateBody(resetPasswordSchema), asyncHand
   const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
   const result = await db.query(
     `SELECT prt.id, prt.user_id, prt.expires_at, prt.used_at,
-            u.email, u.first_name AS "firstName", u.account_status
+            u.email, u.phone, u.first_name AS "firstName", u.account_status
      FROM password_reset_tokens prt
      JOIN users u ON u.id = prt.user_id
      WHERE prt.token_hash = $1`,
@@ -167,7 +188,9 @@ router.post('/auth/reset-password', validateBody(resetPasswordSchema), asyncHand
   const passwordHash = await bcrypt.hash(newPassword, 12);
 
   // Update password and mark token as used atomically
-  await db.query(`UPDATE users SET password_hash = $1, updated_at = NOW() WHERE id = $2`, [passwordHash, row.user_id]);
+  await db.query(`UPDATE users SET password_hash = $1, desk_unclaimed = false, updated_at = NOW() WHERE id = $2`, [passwordHash, row.user_id]);
+  // Signed out everywhere: refresh tokens too, not only the access-token cut-off (CPW-010).
+  await endAllSessions(row.user_id, { dropSockets: true });
   await db.query(`UPDATE password_reset_tokens SET used_at = NOW() WHERE id = $1`, [row.id]);
 
   // Audit log
@@ -178,20 +201,55 @@ router.post('/auth/reset-password', validateBody(resetPasswordSchema), asyncHand
     [auditId, row.user_id, row.user_id, JSON.stringify({ email: row.email, method: 'forgot_password_flow' })]
   );
 
+  // The person is told, like after every other password change (CPW-013); it never blocks the reset.
+  await PasswordChangeService.tellPasswordChanged({ id: row.user_id, email: row.email, phone: row.phone ?? null }, 'self');
   logger.info('Password reset completed (self-service)', { userId: row.user_id });
   return res.json({ success: true, message: 'Your password has been reset successfully. You can now log in.' });
 }));
 
+// Close my account (VPR-221): the person's own account only (the id is never taken from the request). Closing archives; nothing is deleted.
+router.get('/auth/account/close-check', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: { blockers: await AccountClosureService.blockers((req as AuthRequest).userId!) } });
+}));
+router.post('/auth/account/close', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
+  await AccountClosureService.closeOwn((req as AuthRequest).userId!, String(req.body?.password || ''), req.body?.reason);
+  res.json({ success: true, data: { closed: true } });
+}));
+router.get('/auth/account/export', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
+  // Streamed section by section (design 4): the first section is read before anything is sent, so a failure there
+  // still reaches the person as a normal plain-words error; a later failure ends the file and is logged.
+  const sections = AccountClosureService.exportSections((req as AuthRequest).userId!);
+  let next = await sections.next();
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.write('{"success":true,"data":{');
+  let first = true;
+  try {
+    while (!next.done) {
+      const [key, value] = next.value;
+      res.write(`${first ? '' : ','}${JSON.stringify(key)}:${JSON.stringify(value ?? null)}`);
+      first = false;
+      next = await sections.next();
+    }
+    res.end('}}');
+  } catch (err: any) {
+    logger.error('Account export stopped part way', { userId: (req as AuthRequest).userId, error: err?.message });
+    res.destroy(err);
+  }
+}));
+
 router.put('/auth/profile', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   const authReq = req as AuthRequest;
-  const allowed: Record<string, string> = { firstName: 'first_name', lastName: 'last_name', phone: 'phone', avatar: 'avatar_url' };
+  const allowed: Record<string, string> = { firstName: 'first_name', lastName: 'last_name', phone: 'phone', village: 'village', language: 'language', avatar: 'avatar_url' };
   const updates: Record<string, unknown> = {};
   for (const [key, _col] of Object.entries(allowed)) {
     if (req.body[key] !== undefined) updates[key] = req.body[key];
   }
+  if (updates.language !== undefined && !['en', 'hi', 'kn', 'ml', 'ta', 'te'].includes(String(updates.language))) delete updates.language;
   if (Object.keys(updates).length === 0) {
     return res.status(400).json({ success: false, message: 'No valid fields to update' });
   }
+  if (typeof updates.village === 'string') updates.village = updates.village.trim().slice(0, 120) || null;
   const user = await UserService.updateUser(authReq.userId!, updates);
   res.json({ success: true, data: user });
 }));
@@ -206,13 +264,25 @@ router.post('/consultations', authMiddleware, validateBody(createConsultationSch
 router.get('/consultations', authMiddleware, asyncHandler((req: Request, res: Response) => ConsultationController.listConsultations(req, res)));
 router.get('/consultations/animal/:animalId', authMiddleware, requireAnimalAccess('params:animalId', 'consultations'), requireAnimal('params:animalId'), asyncHandler((req: Request, res: Response) => MedicalRecordController.getConsultationsByAnimal(req, res)));
 router.get('/consultations/:id', authMiddleware, asyncHandler((req: Request, res: Response) => ConsultationController.getConsultation(req, res)));
+// VPR-130: a vet's own consultation note templates (only their own, ever)
+router.get('/vet/note-templates', authMiddleware, roleMiddleware(['veterinarian']), asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await VetNoteTemplateService.list((req as any).userId) });
+}));
+router.post('/vet/note-templates', authMiddleware, roleMiddleware(['veterinarian']), validateBody(noteTemplateSchema), asyncHandler(async (req: Request, res: Response) => {
+  res.status(201).json({ success: true, data: await VetNoteTemplateService.save((req as any).userId, req.body) });
+}));
+router.delete('/vet/note-templates/:id', authMiddleware, roleMiddleware(['veterinarian']), asyncHandler(async (req: Request, res: Response) => {
+  await VetNoteTemplateService.remove((req as any).userId, req.params.id);
+  res.json({ success: true });
+}));
+
 router.put('/consultations/:id', authMiddleware, requireAnimal('body:animalId'), validateBody(updateConsultationSchema), asyncHandler(async (req: Request, res: Response) => {
   res.on('finish', () => { if (res.statusCode < 300) { const r = req as AuthRequest; if (r.userId) emitDataRefresh(r.userId, 'consultations'); emitRoleRefresh('admin', 'consultations') } })
   await ConsultationController.updateConsultation(req, res)
 }));
 
 // ─── Booking routes ──────────────────────────────────────────
-router.post('/bookings', authMiddleware, requireAnimal('body:animalId'), validateBody(createBookingSchema), asyncHandler(async (req: Request, res: Response) => {
+router.post('/bookings', authMiddleware, requireAnimal('body:animalId'), refuseIfDeceased(), validateBody(createBookingSchema), asyncHandler(async (req: Request, res: Response) => {
   res.on('finish', () => { if (res.statusCode < 300) { const r = req as AuthRequest; if (r.userId) emitDataRefresh(r.userId, 'bookings'); emitRoleRefresh('admin', 'bookings') } })
   await BookingController.createBooking(req, res)
 }));
@@ -220,6 +290,10 @@ router.get('/bookings', authMiddleware, asyncHandler((req: Request, res: Respons
 router.put('/bookings/:id/confirm', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   res.on('finish', () => { if (res.statusCode < 300) { const r = req as AuthRequest; if (r.userId) emitDataRefresh(r.userId, 'bookings'); emitRoleRefresh('admin', 'bookings') } })
   await BookingController.confirmBooking(req, res)
+}));
+// "I am coming" (VPR-095): the person who booked answers the reminder with one tap; the desk and the doctor see it
+router.put('/bookings/:id/coming', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await ClinicDayService.iAmComing(req.params.id, (req as AuthRequest).userId!) });
 }));
 router.put('/bookings/:id/cancel', authMiddleware, validateBody(cancelBookingSchema), asyncHandler(async (req: Request, res: Response) => {
   res.on('finish', () => { if (res.statusCode < 300) { const r = req as AuthRequest; if (r.userId) emitDataRefresh(r.userId, 'bookings'); emitRoleRefresh('admin', 'bookings') } })
@@ -318,7 +392,7 @@ router.get('/schedules/blocked-slots/vet/:vetId', authMiddleware, requireOwnSche
 router.delete('/schedules/blocked-slots/:id', authMiddleware, asyncHandler((req: Request, res: Response) => ScheduleController.deleteBlockedSlot(req, res)));
 
 // ─── Prescription routes ─────────────────────────────────────
-router.post('/prescriptions', authMiddleware, requireVetSubject(), requireLinkedRefs({ ownConsultationDecidedByService: true }), validateBody(createPrescriptionSchema), asyncHandler(async (req: Request, res: Response) => {
+router.post('/prescriptions', authMiddleware, requireVetSubject(), refuseIfDeceased(), requireLinkedRefs({ ownConsultationDecidedByService: true }), validateBody(createPrescriptionSchema), asyncHandler(async (req: Request, res: Response) => {
   res.on('finish', () => { if (res.statusCode < 300) { const r = req as AuthRequest; if (r.userId) emitDataRefresh(r.userId, 'prescriptions'); emitRoleRefresh('admin', 'prescriptions') } })
   await PrescriptionController.createPrescription(req, res)
 }));
@@ -331,9 +405,18 @@ router.get('/prescriptions/patients', authMiddleware, roleMiddleware(['admin', '
   const conditions: string[] = ["role IN ('pet_owner', 'farmer')", 'is_active = true'];
   if (search) { params.push(`%${search}%`); conditions.push(`(first_name ILIKE $${params.length} OR last_name ILIKE $${params.length} OR email ILIKE $${params.length})`); }
   const me = req as AuthRequest;
-  if (me.userRole !== 'admin') { params.push(me.userId); conditions.push(vetClientSql(`$${params.length}`, 'users.id')); }
+  // A clinic's walk-in families are listed too, without their email address: a visit is not an appointment they made.
+  let email = 'email';
+  if (me.userRole !== 'admin') {
+    params.push(me.userId);
+    const client = vetClientSql(`$${params.length}`, 'users.id');
+    const visiting = `EXISTS (SELECT 1 FROM animals va WHERE va.owner_id = users.id AND va.is_active = true AND ${clinicWalkInVisitSql(`$${params.length}`, 'va.id')})`;
+    conditions.push(`(${client} OR ${visiting})`);
+    email = `CASE WHEN ${client} THEN email END AS email`;
+    if (search) conditions[2] = `(first_name ILIKE $1 OR last_name ILIKE $1 OR (email ILIKE $1 AND ${client}))`;
+  }
   const { rows } = await database.query(
-    `SELECT id, first_name as "firstName", last_name as "lastName", email, role FROM users WHERE ${conditions.join(' AND ')} ORDER BY first_name, last_name LIMIT $${params.length + 1}`,
+    `SELECT id, first_name as "firstName", last_name as "lastName", ${email}, role FROM users WHERE ${conditions.join(' AND ')} ORDER BY first_name, last_name LIMIT $${params.length + 1}`,
     [...params, limit]
   );
   res.json({ success: true, data: { users: rows } });
@@ -383,6 +466,33 @@ router.get('/animals/:id', authMiddleware, requireAnimalAccess('params:id', 'ani
 router.put('/animals/:id', authMiddleware, requireNewParentRefs('sireId', 'damId'), validateBody(updateAnimalSchema), asyncHandler(async (req: Request, res: Response) => {
   res.on('finish', () => { if (res.statusCode < 300) { const r = req as AuthRequest; if (r.userId) emitDataRefresh(r.userId, 'animals') } })
   await AnimalController.updateAnimal(req, res)
+}));
+// "It has died" / "that was a mistake" - the owner's own word, on the animal's page (VPR-057)
+router.put('/animals/:id/life-status', authMiddleware, requireAnimal('params:id'), asyncHandler(async (req: Request, res: Response) => {
+  const r = req as AuthRequest;
+  res.json({ success: true, data: await AnimalService.setDied(req.params.id, r.userId!, r.userRole === 'admin', req.body?.died === true, req.body?.date) });
+}));
+// Handing an animal to a new owner with a one-time code (VPR-056). The owner's routes name the animal gate; the new owner's
+// routes take no animal id at all - the code is the proof, and every wrong, used or expired code gets the same answer.
+router.get('/animals/:animalId/handover', authMiddleware, requireAnimal('params:animalId'), asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await AnimalHandoverService.status(req.params.animalId, (req as AuthRequest).userId!) });
+}));
+router.post('/animals/:animalId/handover', authMiddleware, requireAnimal('params:animalId'), asyncHandler(async (req: Request, res: Response) => {
+  res.status(201).json({ success: true, data: await AnimalHandoverService.start(req.params.animalId, (req as AuthRequest).userId!) });
+}));
+router.delete('/animals/:animalId/handover', authMiddleware, requireAnimal('params:animalId'), asyncHandler(async (req: Request, res: Response) => {
+  res.json({ success: true, data: await AnimalHandoverService.cancel(req.params.animalId, (req as AuthRequest).userId!) });
+}));
+const handoverRoles = (r: AuthRequest): string[] => [r.userRole, ...((r as any).userRoles || [])].filter(Boolean) as string[];
+router.post('/animal-handovers/preview', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
+  const r = req as AuthRequest;
+  res.json({ success: true, data: await AnimalHandoverService.preview(req.body?.code, r.userId!, handoverRoles(r)) });
+}));
+router.post('/animal-handovers/accept', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
+  const r = req as AuthRequest;
+  const data = await AnimalHandoverService.accept(req.body?.code, r.userId!, handoverRoles(r));
+  emitDataRefresh(r.userId!, 'animals');
+  res.json({ success: true, data });
 }));
 router.delete('/animals/:id', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   res.on('finish', () => { if (res.statusCode < 300) { const r = req as AuthRequest; if (r.userId) emitDataRefresh(r.userId, 'animals') } })

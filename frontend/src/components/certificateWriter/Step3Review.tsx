@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { TFunction } from 'i18next'
 import { certTypeLabel } from './certificateWriterShared'
 import { useFormErrors, FormField, type FormSchema } from '../../forms'
@@ -84,7 +85,7 @@ const Step3Review: React.FC<Step3ReviewProps> = ({
         ← {t('certificateWriter.back')}
       </button>
       <div className="cw-actions-right">
-        <button className="module-btn" onClick={handleSaveDraft} disabled={submitting}>
+        <button className="module-btn" onClick={handleSaveDraft} disabled={submitting} {...viewOnlyLock()}>
           {submitting ? t('common.saving') : `💾 ${t('certificateWriter.saveDraft')}`}
         </button>
         <button

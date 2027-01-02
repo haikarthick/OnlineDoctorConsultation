@@ -2,12 +2,16 @@ import React from 'react'
 import { useTranslation } from 'react-i18next'
 import type { User } from './userManagementShared'
 import { getRoleBadge } from './userManagementShared'
+import { Link } from 'react-router-dom'
+import { useAuth } from '../../context/AuthContext'
 
 interface UsersSearchAndTableProps {
   search: string
   setSearch: (v: string) => void
   roleFilter: string
   setRoleFilter: (v: string) => void
+  statusFilter: string
+  setStatusFilter: (v: string) => void
   loading: boolean
   users: User[]
   processing: string | null
@@ -24,14 +28,18 @@ interface UsersSearchAndTableProps {
   onReactivate: (u: User) => void
   onOpenFreeze: (u: User) => void
   onOpenSuspend: (u: User) => void
+  onOpenArchive: (u: User) => void
+  onOpenRestore: (u: User) => void
+  onOpenAccess: (u: User, mode: 'view' | 'act') => void
 }
 
 const UsersSearchAndTable: React.FC<UsersSearchAndTableProps> = ({
-  search, setSearch, roleFilter, setRoleFilter, loading, users, processing, formatDate,
+  search, setSearch, roleFilter, setRoleFilter, statusFilter, setStatusFilter, loading, users, processing, formatDate,
   onOpenRoleModal, onOpenVetProfile, onOpenSecondaryRoles, onOpenResetPassword, onOpenSignOut, onOpenPolicies,
-  onApproveRegistration, onOpenRejectRegistration, onUnfreeze, onReactivate, onOpenFreeze, onOpenSuspend,
+  onApproveRegistration, onOpenRejectRegistration, onUnfreeze, onReactivate, onOpenFreeze, onOpenSuspend, onOpenArchive, onOpenRestore, onOpenAccess,
 }) => {
   const { t } = useTranslation()
+  const { user: me } = useAuth()
   return (
     <>
       <div className="search-filter-bar si-af65fe13">
@@ -48,6 +56,13 @@ const UsersSearchAndTable: React.FC<UsersSearchAndTableProps> = ({
           <option value="farmer">Farmers</option>
           <option value="corporate_admin">Hospital Network</option>
           <option value="admin">{t('userManagement.admins')}</option>
+        </select>
+        <select className="form-input si-549dd079" value={statusFilter} onChange={e => setStatusFilter(e.target.value)} aria-label="Account status">
+          <option value="">All statuses</option>
+          <option value="active">Active</option>
+          <option value="frozen">Frozen</option>
+          <option value="suspended">Suspended</option>
+          <option value="archived">Archived (closed)</option>
         </select>
       </div>
 
@@ -88,10 +103,12 @@ const UsersSearchAndTable: React.FC<UsersSearchAndTableProps> = ({
                   <td>
                     {(() => {
                       const s = u.accountStatus || (u.isActive ? 'active' : 'suspended')
-                      const map: Record<string, string> = { active: 'active', pending_approval: 'pending', frozen: 'warning', suspended: 'danger' }
-                      const label: Record<string, string> = { active: 'Active', pending_approval: 'Pending', frozen: 'Frozen', suspended: 'Suspended' }
+                      const map: Record<string, string> = { active: 'active', pending_approval: 'pending', frozen: 'warning', suspended: 'danger', archived: 'inactive' }
+                      const label: Record<string, string> = { active: 'Active', pending_approval: 'Pending', frozen: 'Frozen', suspended: 'Suspended', archived: 'Archived' }
                       return <span className={`badge badge-${map[s] || 'inactive'}`}>{label[s] || s}</span>
                     })()}
+                    {u.accountStatus === 'archived' && u.archiveReason && <div className="si-ba379b86" title={u.archiveReason}>🗄 {u.archiveReason.substring(0, 40)}</div>}
+                    {u.accountStatus === 'archived' && u.archivedAt && <div className="si-ba379b86">Closed {formatDate(u.archivedAt)} by {u.archivedByName || 'the person'}</div>}
                     {u.freezeReason && <div className="si-ba379b86" title={u.freezeReason}>⚠ {u.freezeReason.substring(0, 40)}</div>}
                   </td>
                   <td>{formatDate(u.createdAt)}</td>
@@ -107,12 +124,22 @@ const UsersSearchAndTable: React.FC<UsersSearchAndTableProps> = ({
                       )}
                       {/* Secondary roles */}
                       <button className="btn btn-sm btn-outline" onClick={() => onOpenSecondaryRoles(u)}>🔑 {t('userManagement.roles')}</button>
-                      {/* Reset password */}
-                      <button className="btn btn-sm btn-outline" onClick={() => onOpenResetPassword(u)}>
-                        🔒 {t('userManagement.resetPasswordBtn')}
-                      </button>
+                      {/* Reset password: never on the admin's own row - their own password is changed in Settings, with the current one (CPW-012) */}
+                      {u.id === me?.id
+                        ? <Link className="btn btn-sm btn-outline" to="/settings#security" title="Your own password is changed in Settings, where your current password is asked for.">🔒 Change my password</Link>
+                        : (
+                          <button className="btn btn-sm btn-outline" onClick={() => onOpenResetPassword(u)}>
+                            🔒 {t('userManagement.resetPasswordBtn')}
+                          </button>
+                        )}
                       <button className="btn btn-sm btn-outline" onClick={() => onOpenSignOut(u)}>🚪 {t('signOutEverywhere.button')}</button>
                       <button className="btn btn-sm btn-outline" onClick={() => onOpenPolicies(u)}>📜 {t('accountTools.policiesButton')}</button>
+                      {u.role !== 'admin' && u.role !== 'corporate_admin' && (
+                        <>
+                          <button className="btn btn-sm btn-outline" onClick={() => onOpenAccess(u, 'view')}>👁 View as</button>
+                          {u.accountStatus === 'active' && <button className="btn btn-sm btn-outline" onClick={() => onOpenAccess(u, 'act')}>🎭 Act as</button>}
+                        </>
+                      )}
                       {/* Account status actions - context-sensitive */}
                       {u.accountStatus === 'pending_approval' ? (
                         <>
@@ -131,10 +158,13 @@ const UsersSearchAndTable: React.FC<UsersSearchAndTableProps> = ({
                         <button className="btn btn-sm btn-success" disabled={processing === u.id} onClick={() => onReactivate(u)}>
                           {processing === u.id ? '...' : '↩ Reactivate'}
                         </button>
+                      ) : u.accountStatus === 'archived' ? (
+                        <button className="btn btn-sm btn-success" disabled={processing === u.id} onClick={() => onOpenRestore(u)}>↩ Restore</button>
                       ) : u.accountStatus === 'active' ? (
                         <>
                           <button className="btn btn-sm btn-warning" disabled={processing === u.id} onClick={() => onOpenFreeze(u)}>❄ Freeze</button>
                           <button className="btn btn-sm btn-danger" disabled={processing === u.id} onClick={() => onOpenSuspend(u)}>⛔ Suspend</button>
+                          {u.role !== 'admin' && <button className="btn btn-sm btn-outline" disabled={processing === u.id} onClick={() => onOpenArchive(u)}>🗄 Archive</button>}
                         </>
                       ) : null}
                     </div>

@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from 'react'
+import ClinicPlansSummary from '../../components/admin/ClinicPlansSummary'
+import RegistrationFunnelCard from '../../components/admin/RegistrationFunnelCard'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '../../context/AuthContext'
 import apiService from '../../services/api'
@@ -118,7 +120,7 @@ setError(userMessage(err))
           <div className="stat-value">{stats.totalUsers}</div>
           <div className="stat-label">{t('adminDashboard.totalUsers')}</div>
           <p className="si-cbb75da5">
-            {stats.activeUsers} {t('adminDashboard.active')}
+            {stats.activeUsers} {t('adminDashboard.active')}{stats.pausedUsers ? ` · ${stats.pausedUsers} paused` : ''}{stats.archivedUsers ? ` · ${stats.archivedUsers} closed` : ''}
           </p>
         </div>
         <div className="stat-card si-3c1f81b9" onClick={() => onNavigate('/admin/users')} title={t('adminDashboard.veterinarians')}>
@@ -164,6 +166,9 @@ setError(userMessage(err))
           <div className="stat-label">{t('adminDashboard.pendingPayments')}</div>
         </div>
       </div>
+
+      {/* Clinics outside a network: plans, trials, WhatsApp (VPR-160) */}
+      <ClinicPlansSummary onNavigate={onNavigate} />
 
       {/* Pending Actions */}
       {(stats.pendingUserApprovals ?? 0) > 0 && (
@@ -369,6 +374,9 @@ setError(userMessage(err))
           </div>
         </div>
       )}
+
+      {/* FRM-024: registration starts against finishes */}
+      <RegistrationFunnelCard />
     </div>
   )
 }

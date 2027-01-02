@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import type { TFunction } from 'i18next'
 import type { HospitalService } from '../../types'
 
@@ -34,7 +35,7 @@ const ServicesTab: React.FC<Props> = ({ t, services, formatCurrency, onAddServic
               {svc.durationMinutes && <div className="vh-service-duration">⏱ {svc.durationMinutes} min</div>}
               <div className="si-b074ba0c">
                 <button className="btn-secondary si-aa7179fc" onClick={() => onEditService(svc)}>{t('common.edit')}</button>
-                <button className="btn-danger si-aa7179fc" onClick={() => onDeleteService(svc)}>{t('common.delete')}</button>
+                <button className="btn-danger si-aa7179fc" onClick={() => onDeleteService(svc)} {...viewOnlyLock()}>{t('common.delete')}</button>
               </div>
             </div>
           ))}

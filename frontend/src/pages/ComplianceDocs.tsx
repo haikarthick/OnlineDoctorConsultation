@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { viewOnlyLock } from '../hooks/useViewOnly'
 import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, required, notBefore, type FormSchema } from '../forms'
 import apiService from '../services/api'
 import './ModulePage.css'
@@ -45,7 +46,7 @@ const ComplianceDocs: React.FC = () => {
         const items = res.data?.items || []
         setEnterprises(items)
         if (items.length === 1) setSelectedEnterpriseId(items[0].id)
-      } catch { setEnterprises([]) }
+      } catch (e: any) { setEnterprises([]); setError(userMessage(e, 'common.failedToLoad')) }
     }
     fetchEnterprises()
   }, [])
@@ -60,7 +61,7 @@ const ComplianceDocs: React.FC = () => {
       ])
       setDocuments(docsRes.data?.items || [])
       setSummary(summRes.data || null)
-    } catch { /* silently fail */ }
+    } catch (e: any) { setError(userMessage(e, 'common.failedToLoad')) }
     finally { setLoading(false) }
   }
 
@@ -202,7 +203,7 @@ const ComplianceDocs: React.FC = () => {
               </div>
               <FormErrorSummary form={checks} />
               <div className="form-actions">
-                <button type="submit" className="btn btn-primary">{editingId ? t('complianceDocs.modal.updateBtn') : t('complianceDocs.modal.addBtn')}</button>
+                <button type="submit" className="btn btn-primary" {...viewOnlyLock()}>{editingId ? t('complianceDocs.modal.updateBtn') : t('complianceDocs.modal.addBtn')}</button>
                 <button type="button" className="btn btn-secondary" onClick={() => { setShowForm(false); setEditingId(null) }}>{t('complianceDocs.modal.cancelBtn')}</button>
               </div>
             </form>
@@ -213,7 +214,7 @@ const ComplianceDocs: React.FC = () => {
             <div className="card full-width">
               <h3>{t('complianceDocs.table.title')}</h3>
               {documents.length === 0 ? <p className="empty-text">{t('complianceDocs.table.empty')}</p> : (
-                <table className="data-table">
+                <div className="data-table-container"><table className="data-table">
                   <thead><tr><th>{t('complianceDocs.table.headers.title')}</th><th>{t('complianceDocs.table.headers.type')}</th><th>{t('complianceDocs.table.headers.number')}</th><th>{t('complianceDocs.table.headers.authority')}</th><th>{t('complianceDocs.table.headers.expiry')}</th><th>{t('complianceDocs.table.headers.status')}</th><th>{t('complianceDocs.table.headers.verified')}</th><th>{t('complianceDocs.table.headers.actions')}</th></tr></thead>
                   <tbody>
                     {documents.map(d => {
@@ -231,13 +232,13 @@ const ComplianceDocs: React.FC = () => {
                           <td>
                             <button className="btn btn-sm" onClick={() => startEdit(d)}>{t('complianceDocs.table.edit')}</button>
                             {!d.verifiedAt && <button className="btn btn-sm btn-success" onClick={() => handleVerify(d.id)}>{t('complianceDocs.table.verify')}</button>}
-                            <button className="btn btn-sm btn-danger" onClick={() => handleDelete(d.id)}>{t('complianceDocs.table.del')}</button>
+                            <button className="btn btn-sm btn-danger" onClick={() => handleDelete(d.id)} {...viewOnlyLock()}>{t('complianceDocs.table.del')}</button>
                           </td>
                         </tr>
                       )
                     })}
                   </tbody>
-                </table>
+                </table></div>
               )}
             </div>
           ) : summary ? (
@@ -270,14 +271,14 @@ const ComplianceDocs: React.FC = () => {
 
               <div className="card">
                 <h3>{t('complianceDocs.summary.byType')}</h3>
-                <table className="data-table compact">
+                <div className="data-table-container"><table className="data-table compact">
                   <thead><tr><th>{t('complianceDocs.summary.typeHeader')}</th><th>{t('complianceDocs.summary.countHeader')}</th></tr></thead>
                   <tbody>
                     {(summary.byType || []).map(t => (
                       <tr key={t.document_type}><td>{t.document_type.replace(/_/g, ' ')}</td><td>{t.count}</td></tr>
                     ))}
                   </tbody>
-                </table>
+                </table></div>
               </div>
 
               <div className="card">

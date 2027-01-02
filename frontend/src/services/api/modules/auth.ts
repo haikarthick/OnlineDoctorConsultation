@@ -1,9 +1,37 @@
 import { sharedClient } from '../core'
 
 export const authApi = {
+  /**
+   * FRM-024: an anonymous measuring event from the Register page (field names only, never what was typed).
+   * Never throws: measuring must not get in the way of someone signing up.
+   */
+  async registrationEvent(data: { visitKey: string; event: 'start' | 'refused' | 'finished'; role?: string; fields?: string[]; source?: 'form' | 'server' }) {
+    try { await sharedClient.post('/auth/registration-events', data) } catch { /* measuring is best-effort */ }
+  },
+
+  /** Change my own password (CPW-002): every other device is signed out; the reply carries this device's fresh sign-in. */
+  async changePassword(currentPassword: string, newPassword: string) {
+    return (await sharedClient.post('/auth/change-password', { currentPassword, newPassword })).data
+  },
+
   /** Signs this person out on every phone and browser, this one included. */
   async logoutAll() {
     return (await sharedClient.post('/auth/logout-all', {})).data
+  },
+
+  /** Close my account (VPR-221): what is still open, the closing itself, and "Download my data". Own account only. */
+  async accountCloseCheck() {
+    return (await sharedClient.get('/auth/account/close-check')).data
+  },
+  async accountClose(password: string, reason?: string) {
+    return (await sharedClient.post('/auth/account/close', { password, reason })).data
+  },
+  /** Times support opened my account: date, kind, reason category, who by (first name). */
+  async accountAccessHistory() {
+    return (await sharedClient.get('/auth/account/access-history')).data
+  },
+  async accountExport() {
+    return (await sharedClient.get('/auth/account/export')).data
   },
 
   // ─── Batch (flock/herd) management ─────────────────────────
@@ -74,7 +102,7 @@ export const authApi = {
     return sharedClient.get(url, config)
   },
 
-  async updateProfile(data: { firstName?: string; lastName?: string; phone?: string; avatar?: string }) {
+  async updateProfile(data: { firstName?: string; lastName?: string; phone?: string; village?: string; language?: string; avatar?: string }) {
     const response = await sharedClient.put('/auth/profile', data)
     return response.data
   },

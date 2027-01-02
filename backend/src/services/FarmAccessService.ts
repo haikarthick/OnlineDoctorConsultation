@@ -131,16 +131,28 @@ class FarmAccessService {
                   WHERE b.veterinarian_id = $1 AND ${askedBookingSql('b')}
                     AND (($2::uuid IS NOT NULL AND b.animal_id = $2::uuid) OR ($3::uuid IS NOT NULL AND b.group_id = $3::uuid))
                     AND (b.status = 'confirmed'
-                         OR (b.status = 'completed' AND b.updated_at >= NOW() - ($4::int * INTERVAL '1 day'))))
+                         OR (b.status = 'completed' AND b.updated_at >= NOW() - ($4::int * INTERVAL '1 day')))
+                    AND ($2::uuid IS NULL OR b.created_at >= COALESCE((SELECT oa.owner_since FROM animals oa WHERE oa.id = $2::uuid), '-infinity'::timestamptz)))
          OR EXISTS (SELECT 1 FROM consultations c
                      WHERE c.veterinarian_id = $1
                        AND (($2::uuid IS NOT NULL AND c.animal_id = $2::uuid) OR ($3::uuid IS NOT NULL AND c.group_id = $3::uuid))
                        AND ${grantingConsultationSql('c')}
                        AND (c.status IN ('confirmed', 'scheduled', 'in_progress')
-                            OR (c.status = 'completed' AND c.completed_at >= NOW() - ($4::int * INTERVAL '1 day'))))`,
+                            OR (c.status = 'completed' AND c.completed_at >= NOW() - ($4::int * INTERVAL '1 day')))
+                       AND ($2::uuid IS NULL OR c.created_at >= COALESCE((SELECT oa.owner_since FROM animals oa WHERE oa.id = $2::uuid), '-infinity'::timestamptz)))`,
       [vetUserId, subject.animalId || null, subject.groupId || null, VET_ACCESS_DAYS]
     );
     return r.rows.length > 0;
+  }
+
+  /**
+   * VPR-137: a mating / AI or a pregnancy check is the vet's own work, so a vet may record it for a cow on the farm
+   * team (any role with clinical rights, farm vet included) or for the one animal they are booked for. It goes into
+   * the farm's breeding records, the same table the farmer's entries use.
+   */
+  async vetMayRecordBreeding(enterpriseId: string, vetUserId: string, animalId: string): Promise<boolean> {
+    if (roleCan(await this.roleOf(enterpriseId, vetUserId), 'clinical')) return true;
+    return this.consultingVetMayRead(vetUserId, { animalId });
   }
 
   /** A vet may write a prescription for a group they are booked for, or one on a farm where they are the farm vet (or the owner). */

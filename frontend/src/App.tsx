@@ -1,4 +1,5 @@
 import WithdrawalConfirmHost from './components/treatments/WithdrawalConfirmHost'
+import { useSaveLanguage } from './hooks/useSaveLanguage'
 import OutboxSender from './components/OutboxSender'
 import React, { Suspense, lazy, useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -9,6 +10,7 @@ import { MasterDataProvider } from './context/MasterDataContext'
 import { PermissionProvider } from './context/PermissionContext'
 import { PageLoader, ProtectedRoute, RoleRoute, PublicOnlyRoute } from './components/routing/RouteGuards'
 import { PendingFarmInvitations } from './components/enterprise/PendingFarmInvitations'
+import { PendingGroomingInvitations } from './components/grooming/PendingGroomingInvitations'
 import { PendingWalkInInvites } from './components/hospitalNetwork/PendingWalkInInvites'
 import { NotificationBell } from './components/notifications/NotificationBell'
 import { OfflineBanner } from './components/OfflineBanner'
@@ -20,7 +22,6 @@ import PublicBatch from './pages/PublicBatch'
 import { PWAPrompt } from './components/PWAPrompt'
 import ErrorAutoScroll from './components/ErrorAutoScroll'
 // Eagerly loaded public pages (needed at first paint)
-import Home from './pages/Home'
 import Login from './pages/Login'
 import ForgotPassword from './pages/ForgotPassword'
 import ResetPassword from './pages/ResetPassword'
@@ -36,6 +37,8 @@ const Consultations = lazy(() => import('./pages/Consultations'))
 const MedicalRecords = lazy(() => import('./pages/MedicalRecords'))
 const Animals = lazy(() => import('./pages/Animals'))
 const Settings = lazy(() => import('./pages/Settings'))
+const CloseAccount = lazy(() => import('./pages/CloseAccount'))
+const AccessEnter = lazy(() => import('./pages/AccessEnter'))
 // Pet Owner Module
 const FindDoctor = lazy(() => import('./pages/petowner/FindDoctor'))
 const BookConsultation = lazy(() => import('./pages/petowner/BookConsultation'))
@@ -82,6 +85,9 @@ const SmsSettings = lazy(() => import('./pages/admin/SmsSettings'))
 const Nutrition = lazy(() => import('./pages/nutrition/Nutrition'))
 const NutritionAdmin = lazy(() => import('./pages/admin/NutritionAdmin'))
 const FarmAdviceAdmin = lazy(() => import('./pages/admin/FarmAdviceAdmin'))
+// The public home is lazy so its code and styles are not loaded into every signed-in screen (home-page-ledger HP-021).
+const Home = lazy(() => import('./pages/Home'))
+const HomePageAdmin = lazy(() => import('./pages/admin/HomePageAdmin'))
 const NotFound = lazy(() => import('./pages/NotFound'))
 
 /** An address the app has no page for: say so (inside the app shell when signed in), never redirect silently. */
@@ -113,6 +119,10 @@ const AICopilot = lazy(() => import('./pages/AICopilot'))
 const DigitalTwin = lazy(() => import('./pages/DigitalTwin'))
 const Marketplace = lazy(() => import('./pages/Marketplace'))
 const PublicMarketplace = lazy(() => import('./pages/PublicMarketplace'))
+const PublicVetPage = lazy(() => import('./pages/public/PublicVetPage'))
+const PublicClinicPage = lazy(() => import('./pages/public/PublicClinicPage'))
+const VetDirectory = lazy(() => import('./pages/public/VetDirectory'))
+const VerifyCertificate = lazy(() => import('./pages/public/VerifyCertificate'))
 const Sustainability = lazy(() => import('./pages/Sustainability'))
 const WellnessPortal = lazy(() => import('./pages/WellnessPortal'))
 const GeospatialAnalytics = lazy(() => import('./pages/GeospatialAnalytics'))
@@ -182,6 +192,7 @@ function AppLayout({ children }: { children: React.ReactNode }) {
         <div className="notification-bar"><NotificationBell /></div>
         <OfflineBanner />
         <PendingFarmInvitations />
+        <PendingGroomingInvitations />
         <PendingWalkInInvites />
         {children}
       </div>
@@ -203,6 +214,7 @@ function RoutedPage({ Component, paramKey }: { Component: React.FC<any>, paramKe
 function AppRoutes() {
   const navigate = useNavigate()
   const { user } = useAuth()
+  useSaveLanguage(user?.id)
   const { t } = useTranslation()
   const [maintenanceMode, setMaintenanceMode] = useState(false)
   const [maintenanceMessage, setMaintenanceMessage] = useState('')
@@ -218,7 +230,7 @@ function AppRoutes() {
       }
       if (String(s['maintenance.enabled'] || '').trim().toLowerCase() === 'true') {
         setMaintenanceMode(true)
-        setMaintenanceMessage(s['maintenance.message'] || 'System maintenance in progress. Please try again later.')
+        setMaintenanceMessage(String(s['maintenance.message'] || '').trim()) // I1: empty means the translated sentence below
       } else {
         setMaintenanceMode(false)
       }
@@ -260,9 +272,11 @@ function AppRoutes() {
     <Suspense fallback={<PageLoader />}>
     <Routes>
       {/* Public pages */}
+      {/* The tab an admin opens for view as / act as: takes the handed-over token, then opens the person's home (EN-16) */}
+      <Route path="/access/enter" element={<AccessEnter />} />
       <Route path="/" element={
         <PublicOnlyRoute>
-          <Home onGetStarted={() => navigate('/register')} onViewForDoctors={() => navigate('/register')} onLogin={() => navigate('/login')} />
+          <Home />
         </PublicOnlyRoute>
       } />
       <Route path="/login" element={
@@ -286,6 +300,11 @@ function AppRoutes() {
       <Route path="/accept-invite" element={<AcceptInvite />} />
       <Route path="/join-farm" element={<JoinFarm />} />
       <Route path="/browse-marketplace" element={<PublicMarketplace />} />
+      <Route path="/vet/:slug" element={<PublicVetPage />} />
+      <Route path="/clinic/:slug" element={<PublicClinicPage />} />
+      <Route path="/vets" element={<VetDirectory />} />
+      <Route path="/verify" element={<VerifyCertificate />} />
+      <Route path="/verify/:number" element={<VerifyCertificate />} />
       <Route path="/policies/:docType" element={<PolicyPage />} />
       <Route path="/b/:code" element={<PublicBatch />} />
       <Route path="/network/:id" element={<NetworkPublicProfile />} />
@@ -302,6 +321,7 @@ function AppRoutes() {
       <Route path="/doctor/certificates/new" element={<RoleRoute path="/doctor/certificates/new"><AppLayout><RoutedPage Component={CertificateWriter} /></AppLayout></RoleRoute>} />
       <Route path="/doctor/earnings" element={<RoleRoute path="/doctor/earnings"><AppLayout><VetEarnings /></AppLayout></RoleRoute>} />
       <Route path="/settings" element={<RoleRoute path="/settings"><AppLayout><Settings /></AppLayout></RoleRoute>} />
+      <Route path="/settings/close-account" element={<RoleRoute path="/settings/close-account"><AppLayout><CloseAccount /></AppLayout></RoleRoute>} />
 
       {/* ── Pet Owner Module ── */}
       <Route path="/find-doctor" element={<RoleRoute path="/find-doctor"><AppLayout><RoutedPage Component={FindDoctor} /></AppLayout></RoleRoute>} />
@@ -392,6 +412,7 @@ function AppRoutes() {
       <Route path="/admin/master-data" element={<RoleRoute path="/admin/master-data"><AppLayout><RoutedPage Component={MasterDataManagement} /></AppLayout></RoleRoute>} />
       <Route path="/admin/nutrition" element={<RoleRoute path="/admin/nutrition"><AppLayout><NutritionAdmin /></AppLayout></RoleRoute>} />
       <Route path="/admin/farm-advice" element={<RoleRoute path="/admin/farm-advice"><AppLayout><FarmAdviceAdmin /></AppLayout></RoleRoute>} />
+      <Route path="/admin/home-page" element={<RoleRoute path="/admin/home-page"><AppLayout><RoutedPage Component={HomePageAdmin} /></AppLayout></RoleRoute>} />
       <Route path="/admin/certificate-settings" element={<RoleRoute path="/admin/certificate-settings"><AppLayout><RoutedPage Component={CertificateSettings} /></AppLayout></RoleRoute>} />
 
       {/* ── Hospital Workflow Module ── */}

@@ -1,4 +1,6 @@
-﻿import React, { useState, useEffect } from 'react'
+﻿import ReportableDiseaseNotice from '../../components/ReportableDiseaseNotice'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
+import React, { useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAuth } from '../../context/AuthContext'
 import { useMasterData } from '../../context/MasterDataContext'
@@ -9,12 +11,14 @@ import { SubjectSummary } from '../../components/shared/SubjectSummary'
 import { GroupSummary, groupFromConsultation, type ConsultationGroup } from '../../components/shared/GroupSummary'
 import { Medication } from '../../types'
 import PrescriptionLineForm, { type RecentLine } from '../../components/prescription/PrescriptionLineForm'
-import { isFoodSegment } from '../../utils/withdrawal'
+import { mayGiveMilkOrEggs } from '../../utils/withdrawal'
 import { DateQuick, localIsoDate } from '../../components/mobile/DateQuick'
 import '../../styles/modules.css'
 
 import { userMessage } from '../../utils/userMessage'
 import { businessToday } from '../../utils/businessDate'
+import AntibioticHistory from '../../components/prescription/AntibioticHistory'
+import { latestWeight, type WeightFact } from '../../utils/weightDose'
 interface PrescriptionWriterProps {
   consultationId?: string
   onNavigate: (path: string) => void
@@ -43,6 +47,7 @@ const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({ consultationId,
 
   // Standalone patient/animal selection (when no consultationId)
   const [patients, setPatients] = useState<{ id: string; name: string; role: string }[]>([])
+  const [patientSearch, setPatientSearch] = useState('')
   const [animals, setAnimals] = useState<{ id: string; name: string; species: string }[]>([])
   const [selectedPetOwnerId, setSelectedPetOwnerId] = useState('')
   const [selectedAnimalId, setSelectedAnimalId] = useState(urlAnimalId)
@@ -91,6 +96,15 @@ const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({ consultationId,
   }, [urlGroupId])
   const summaryAnimalId = selectedAnimalId || urlAnimalId || consultationAnimalId
   useEffect(() => {
+    let live = true
+    setWeight(null)
+    if (!summaryAnimalId) return
+    apiService.listWeightHistory(summaryAnimalId, { limit: 5 })
+      .then((r: any) => { if (live) setWeight(latestWeight(Array.isArray(r?.data) ? r.data : [])) })
+      .catch(() => { /* no weight: the dose-by-weight helper stays hidden, the line is typed as before */ })
+    return () => { live = false }
+  }, [summaryAnimalId])
+  useEffect(() => {
     if (!needsSubject || !consultationOwnerId) return
     let cancelled = false
     apiService.listAnimals({ limit: 100, ownerId: consultationOwnerId })
@@ -121,8 +135,8 @@ const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({ consultationId,
         setLoadingPatients(true)
         const res = await apiService.listPatients({ limit: 200 })
         const users = res.data?.users || (Array.isArray(res.data) ? res.data : [])
-        setPatients(users.map((u: any) => ({ id: u.id, name: `${u.firstName || u.first_name} ${u.lastName || u.last_name}`, role: u.role })))
-      } catch { setPatients([]) }
+        setPatients(users.map((u: any) => ({ id: u.id, name: `${u.firstName || u.first_name || ''} ${u.lastName || u.last_name || ''}`.trim(), role: u.role })))
+      } catch (e) { setPatients([]); setError(userMessage(e, 'prescriptionWriter.patientsLoadFailed')) }
       finally { setLoadingPatients(false) }
     }
     loadPatients()
@@ -173,17 +187,23 @@ const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({ consultationId,
 
   // The vet's OWN recent medicines (with the label days they typed) fill a line in one tap; the platform lists no medicine.
   const [recentLines, setRecentLines] = useState<RecentLine[]>([])
+  // VPR-074: the latest weight from the one weight history, for a dose by weight
+  const [weight, setWeight] = useState<WeightFact | null>(null)
   useEffect(() => {
     if (!isVet && !isAdmin) return
     apiService.myRecentPrescriptionLines().then((res: any) => setRecentLines(res?.data || [])).catch(() => setRecentLines([]))
   }, [isVet, isAdmin])
 
-  // A food-producing animal or herd (master data: the species' farm segment) needs the label's withdrawal days on each medicine line.
+  // A food-producing animal or herd (master data: the species' "used for food" answer) needs the label's withdrawal days on each medicine line.
   const subjectSpecies: string | null = consultationGroup?.groupSpecies
     || summaryAnimal?.species
     || [...animals, ...ownerAnimals].find(a => a.id === (selectedAnimalId || consultationAnimalId || urlAnimalId))?.species
     || null
-  const foodProducing = isFoodSegment(farmMaster.species.find(sp => sp.code === subjectSpecies)?.farmSegment)
+  const foodProducing = farmMaster.species.find(sp => sp.code === subjectSpecies)?.isFoodProducing === true
+  // HP-045: "not for milking or laying animals" is offered only for a species that gives milk or eggs (master data, never a name).
+  const givesMilkOrEggs = !!subjectSpecies && mayGiveMilkOrEggs(farmMaster, consultationGroup && !summaryAnimal
+    ? { isGroup: true, species: subjectSpecies, groupType: consultationGroup.groupType, groupMode: consultationGroup.groupManagementMode }
+    : { isGroup: false, species: subjectSpecies, gender: summaryAnimal?.gender, animalClass: summaryAnimal?.animalClass })
 
   const removeMedication = (index: number) => {
     setMedications(medications.filter((_, i) => i !== index))
@@ -340,6 +360,18 @@ const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({ consultationId,
                   {p => loadingPatients ? (
                     <p className="si-09dee8a9">{t('prescriptionWriter.loadingPatients')}</p>
                   ) : (
+                    <>
+                    {/* U28: a vet with many clients finds one by typing, not by scrolling a long list. */}
+                    {patients.length > 8 && (
+                      <input
+                        type="search"
+                        className="module-input"
+                        value={patientSearch}
+                        onChange={e => setPatientSearch(e.target.value)}
+                        placeholder={t('prescriptionWriter.searchPatient')}
+                        aria-label={t('prescriptionWriter.searchPatient')}
+                      />
+                    )}
                     <select
                       {...p}
                       className="module-input"
@@ -347,10 +379,11 @@ const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({ consultationId,
                       onChange={e => { setSelectedPetOwnerId(e.target.value); setSelectedAnimalId(''); setAnimals([]) }}
                     >
                       <option value="">{t('prescriptionWriter.choosePatient')}</option>
-                      {patients.map(p => (
-                        <option key={p.id} value={p.id}>{p.name}</option>
+                      {patients.filter(pt => !patientSearch.trim() || pt.id === selectedPetOwnerId || pt.name.toLowerCase().includes(patientSearch.trim().toLowerCase())).map(pt => (
+                        <option key={pt.id} value={pt.id}>{pt.name}</option>
                       ))}
                     </select>
+                    </>
                   )}
                 </FormField>}
                 <div className="module-form-group">
@@ -422,6 +455,7 @@ const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({ consultationId,
                   />
                   )}
                 </FormField>
+                <ReportableDiseaseNotice text={diagnosis} />
                 <div className="form-group">
                   <label className="form-label">{t('prescriptionWriter.generalInstructions')}</label>
                   <textarea
@@ -438,16 +472,19 @@ const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({ consultationId,
                     <p className="wd-hint">{t('prescriptionWriter.courseStartHint')}</p>
                   </div>
                 )}
-                <div className="form-group">
-                  <label className="form-label">{t('prescriptionWriter.followUpDate')}</label>
-                  <input
-                    className="form-input"
-                    type="date"
-                    value={followUpDate}
-                    onChange={e => setFollowUpDate(e.target.value)}
-                    min={businessToday()}
-                  />
-                </div>
+                {/* The date is kept on the consultation; without one there is nowhere to keep it, so it is not asked. */}
+                {conId && (
+                  <div className="form-group">
+                    <label className="form-label">{t('prescriptionWriter.followUpDate')}</label>
+                    <input
+                      className="form-input"
+                      type="date"
+                      value={followUpDate}
+                      onChange={e => setFollowUpDate(e.target.value)}
+                      min={businessToday()}
+                    />
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -469,12 +506,14 @@ const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({ consultationId,
                       type="button"
                       className="si-74524240"
                       onClick={() => removeMedication(i)}
-                    >✕</button>
+                     {...viewOnlyLock()}>✕</button>
                     <strong>{med.name}</strong>
                     <p className="si-65fb0667">
-                      {med.dosage} • {med.frequency} • {med.duration || 'As needed'}
+                      {med.dosage} • {med.frequency} • {med.duration || t('prescriptionWriter.ui.asNeeded')}
                     </p>
-                    {(med.withdrawalMilkDays !== undefined || med.withdrawalNone) && (
+                    {med.notForMilkOrEggs ? (
+                      <p className="wd-hint">{t('withdrawal.lineSummaryOpen', { meat: med.withdrawalMeatDays ?? 0 })}</p>
+                    ) : (med.withdrawalMilkDays !== undefined || med.withdrawalNone) && (
                       <p className="wd-hint">{t('withdrawal.lineSummary', { milk: med.withdrawalMilkDays ?? 0, meat: med.withdrawalMeatDays ?? 0 })}</p>
                     )}
                     {med.instructions && (
@@ -488,7 +527,8 @@ const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({ consultationId,
                   )}
                 </FormField>
 
-                <PrescriptionLineForm foodProducing={foodProducing} recent={recentLines} onAdd={line => setMedications(m => [...m, line as Medication])} />
+                {summaryAnimalId && <AntibioticHistory animalId={summaryAnimalId} />}
+                <PrescriptionLineForm foodProducing={foodProducing} givesMilkOrEggs={givesMilkOrEggs} recent={recentLines} weight={weight} onAdd={line => setMedications(m => [...m, line as Medication])} />
               </div>
             </div>
           </div>
@@ -498,7 +538,7 @@ const PrescriptionWriter: React.FC<PrescriptionWriterProps> = ({ consultationId,
         <FormErrorSummary form={checks} />
         <div className="si-94316ddc">
           <button type="button" className="btn btn-outline" onClick={() => onNavigate(conId ? `/doctor/consultation-room/${conId}` : urlGroupId ? '/animal-groups' : '/dashboard')}>{t('prescriptionWriter.cancel')}</button>
-          <button type="submit" className="btn btn-primary btn-lg" disabled={submitting}>
+          <button type="submit" className="btn btn-primary btn-lg" disabled={submitting} {...viewOnlyLock()}>
             {submitting ? t('prescriptionWriter.creating') : `💊 ${t('prescriptionWriter.createPrescription')}`}
           </button>
         </div>

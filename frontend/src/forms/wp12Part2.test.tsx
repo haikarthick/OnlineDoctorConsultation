@@ -48,7 +48,7 @@ describe('dialogs whose main button used to be disabled by missing input', () =>
     expect(onConfirm).toHaveBeenCalledTimes(1)
   })
 
-  it('reset password: a short password is marked, a valid one is sent', () => {
+  it('reset password: a short or all-small password is marked (the one rule, CPW-005), a valid one is sent; a refusal shows inside the window', () => {
     const onConfirm = vi.fn()
     const Harness = () => {
       const [pw, setPw] = useState('abc')
@@ -60,6 +60,7 @@ describe('dialogs whose main button used to be disabled by missing input', () =>
           resetPasswordValue={pw}
           setResetPasswordValue={setPw}
           resetPasswordSaving={false}
+          resetPasswordError={pw === 'Password1' ? 'That password is published with the software. Choose a different password.' : ''}
           onConfirm={onConfirm}
         />
       )
@@ -71,7 +72,12 @@ describe('dialogs whose main button used to be disabled by missing input', () =>
     const input = document.querySelector('input[autocomplete="new-password"]') as HTMLInputElement
     fireEvent.change(input, { target: { value: 'longenough1' } })
     fireEvent.click(screen.getByRole('button', { name: 'userManagement.resetPasswordBtn' }))
+    expect(onConfirm).not.toHaveBeenCalled()
+    fireEvent.change(input, { target: { value: 'Longenough1' } })
+    fireEvent.click(screen.getByRole('button', { name: 'userManagement.resetPasswordBtn' }))
     expect(onConfirm).toHaveBeenCalledTimes(1)
+    fireEvent.change(input, { target: { value: 'Password1' } })
+    expect(screen.getByRole('alert')).toHaveTextContent('published with the software')
   })
 
   it('compliance export: no dates and an end before the start are both marked; right dates are sent', () => {
@@ -119,7 +125,7 @@ describe('dialogs whose main button used to be disabled by missing input', () =>
   it('book consultation step 1: Continue with no vet chosen says so and does not move on', () => {
     const onContinue = vi.fn()
     render(<Step1SelectDoctor vets={[]} selectedVet={null} onSelectVet={() => {}} onContinue={onContinue} formatCurrency={n => String(n)} />)
-    const next = screen.getByRole('button', { name: /Continue/ })
+    const next = screen.getByRole('button', { name: 'bookConsultation.ui.continue' })
     expect(next).not.toBeDisabled()
     fireEvent.click(next)
     expect(onContinue).not.toHaveBeenCalled()

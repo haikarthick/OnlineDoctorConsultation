@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { viewOnlyLock } from '../hooks/useViewOnly'
 import { useSettings } from '../context/SettingsContext'
 import apiService from '../services/api'
 import { Wallet as WalletType, WalletTransaction } from '../types'
@@ -75,13 +76,16 @@ const Wallet: React.FC<WalletProps> = ({ onNavigate }) => {
     } finally { setWBusy(false) }
   }
 
+  const [loadError, setLoadError] = useState('')
+  const [txError, setTxError] = useState('')
   const loadWallet = async () => {
     try {
       const result = await apiService.getWallet()
       setWallet(result.data)
+      setLoadError('')
     } catch (err: any) {
-      console.error('Wallet load error:', err?.message)
-      // Wallet may not exist yet - non-fatal
+      // no wallet yet is a 0 balance; any other failure must never be shown as 0 (the person would think their money is gone)
+      if (err?.response?.status !== 404) setLoadError(userMessage(err, 'wallet.loadFailed'))
     } finally {
       setLoading(false)
     }
@@ -100,9 +104,9 @@ const Wallet: React.FC<WalletProps> = ({ onNavigate }) => {
       }
       setHasMore(data.hasMore || false)
       setOffset(newOffset)
+      setTxError('')
     } catch (err: any) {
-      console.error('Wallet transactions load error:', err?.message)
-      // silent
+      setTxError(userMessage(err, 'wallet.txLoadFailed'))
     } finally {
       setTxLoading(false)
     }
@@ -145,6 +149,17 @@ const Wallet: React.FC<WalletProps> = ({ onNavigate }) => {
     return <div className="module-page"><div className="loading-container"><div className="loading-spinner" /></div></div>
   }
 
+  if (loadError) {
+    return (
+      <div className="module-page">
+        <div className="cd-note is-error" role="alert">
+          <span>{loadError}</span>{' '}
+          <button type="button" className="btn btn-sm btn-outline" onClick={() => { setLoading(true); loadWallet(); loadTransactions(0) }}>{t('common.retry')}</button>
+        </div>
+      </div>
+    )
+  }
+
   const balance = wallet?.balance || 0
   const bonus = wallet?.bonusCredits || 0
   const total = balance + bonus
@@ -180,9 +195,9 @@ const Wallet: React.FC<WalletProps> = ({ onNavigate }) => {
         <div className="card si-5e451b11">
           <div className="si-d8c79ed7">{t('wallet.paymentMode')}</div>
           <div className="si-48056e8a">
-            {gatewayMode === 'demo' && <span className="si-cdb09cc1">🧪 Demo</span>}
-            {gatewayMode === 'test' && <span className="si-8cec8808">🔧 Test</span>}
-            {gatewayMode === 'live' && <span className="si-487e8582">🟢 Live</span>}
+            {gatewayMode === 'demo' && <span className="si-cdb09cc1">{t('wallet.mode.demo')}</span>}
+            {gatewayMode === 'test' && <span className="si-8cec8808">{t('wallet.mode.test')}</span>}
+            {gatewayMode === 'live' && <span className="si-487e8582">{t('wallet.mode.live')}</span>}
           </div>
           <div className="si-1f14f25b">
             {gatewayMode === 'demo' ? t('wallet.simulated') : gatewayMode === 'test' ? t('wallet.sandbox') : t('wallet.realPayments')}
@@ -247,7 +262,7 @@ const Wallet: React.FC<WalletProps> = ({ onNavigate }) => {
                   </label>
                 </>
               )}
-              <button className="btn btn-primary" disabled={wBusy} onClick={submitWithdrawal}>
+              <button className="btn btn-primary" disabled={wBusy} onClick={submitWithdrawal} {...viewOnlyLock()}>
                 {wBusy ? t('walletWithdrawal.submitting') : t('walletWithdrawal.submit')}
               </button>
               <button className="btn btn-outline" disabled={wBusy} onClick={() => setShowForm(false)}>
@@ -269,7 +284,7 @@ const Wallet: React.FC<WalletProps> = ({ onNavigate }) => {
                   </span>
                   {w.status === 'requested' && (
                     <button className="btn btn-sm btn-outline" disabled={wBusy}
-                      onClick={() => cancelWithdrawal(w.id)}>{t('walletWithdrawal.cancelRequest')}</button>
+                      onClick={() => cancelWithdrawal(w.id)} {...viewOnlyLock()}>{t('walletWithdrawal.cancelRequest')}</button>
                   )}
                 </li>
               ))}
@@ -284,7 +299,8 @@ const Wallet: React.FC<WalletProps> = ({ onNavigate }) => {
           <h2>{t('wallet.transactionHistory')}</h2>
         </div>
         <div className="card-body si-159de68c">
-          {transactions.length === 0 ? (
+          {txError && <p className="cd-note is-error" role="alert">{txError}</p>}
+          {transactions.length === 0 && !txError ? (
             <div className="si-f94b6ef9">
               <div className="si-94ee153f">💳</div>
               <h3>{t('wallet.noTransactions')}</h3>

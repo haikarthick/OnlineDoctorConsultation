@@ -14,6 +14,14 @@
       "destination": "https://onlinedoctorconsultation.onrender.com/ws/:path*"
     },
     {
+      "source": "/robots.txt",
+      "destination": "https://onlinedoctorconsultation.onrender.com/api/v1/public/robots.txt"
+    },
+    {
+      "source": "/sitemap.xml",
+      "destination": "https://onlinedoctorconsultation.onrender.com/api/v1/public/sitemap.xml"
+    },
+    {
       "source": "/:path*",
       "destination": "/index.html"
     }

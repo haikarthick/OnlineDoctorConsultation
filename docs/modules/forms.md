@@ -46,6 +46,14 @@ A server refusal about one field: `form.setServerError('email', userMessage(err)
 ## Moving an old screen over (WP-12)
 A new screen starts on the pattern. Never add a file to `formsPattern.allowlist.json`.
 
+## Measuring registration (FRM-024 / FRM-026)
+The Register page reports anonymous events to `POST /auth/registration-events` (`RegistrationFunnelService`, migration 155):
+`start` (first field typed), `refused` (the field names marked when Create account was pressed; `source: server` for a
+server refusal mapped to a field, `other` when it is not about one field) and `finished`. A random id per visit
+(sessionStorage) links them; no name, email, number, value or IP is stored, and rows go after 180 days. The admin
+dashboard card `RegistrationFunnelCard` shows starts against finishes by role and the fields that stop people most.
+A new field on Register must be added to `FUNNEL_FIELDS`, or it is counted as nothing.
+
 ## Open decisions for the owner
 - The server accepts only English letters in first and last names (`registerSchema`, messages VAL_FIRST_NAME_LETTERS). A farmer
   cannot write their name in Tamil, Hindi or Kannada. The form rules accept any script and show the server's sentence on the

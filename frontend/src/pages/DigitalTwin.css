@@ -1,0 +1,77 @@
+/* Digital Twin page. CSS here is global (no CSS modules): every rule is rooted at the page's own `.dt-page`. */
+
+:where(.dt-page) .dt-subtitle { margin: 4px 0 0; color: #4b5563; }
+:where(.dt-page) .dt-farm-pick { min-width: 220px; max-width: 100%; }
+:where(.dt-page) .dt-section { margin: 20px 0; }
+:where(.dt-page) .dt-section-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; }
+:where(.dt-page) .dt-h2 { font-size: 1.1rem; margin: 0 0 6px; }
+:where(.dt-page) .dt-h3 { font-size: 0.95rem; margin: 12px 0 6px; }
+:where(.dt-page) .dt-muted { color: #4b5563; font-size: 0.9rem; margin: 4px 0; overflow-wrap: anywhere; }
+:where(.dt-page) .dt-asof { color: #4b5563; font-size: 0.85rem; }
+:where(.dt-page) .dt-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; margin-bottom: 16px; }
+:where(.dt-page) .dt-empty p { margin: 0; }
+:where(.dt-page) .dt-tabs { flex-wrap: wrap; }
+
+:where(.dt-page) .dt-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 10px;
+  margin: 10px 0;
+}
+:where(.dt-page) .dt-metric {
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  padding: 12px;
+  min-width: 0;
+}
+:where(.dt-page) .dt-metric-empty { background: #f9fafb; border-style: dashed; }
+:where(.dt-page) .dt-metric-label { font-size: 0.8rem; color: #4b5563; font-weight: 600; }
+:where(.dt-page) .dt-metric-value { font-size: 1.35rem; font-weight: 700; margin: 4px 0; overflow-wrap: anywhere; }
+:where(.dt-page) .dt-metric-empty .dt-metric-value { font-size: 1rem; color: #6b7280; }
+:where(.dt-page) .dt-metric-sub { font-size: 0.8rem; color: #4b5563; overflow-wrap: anywhere; }
+:where(.dt-page) .dt-metric-link { margin-top: 8px; min-height: var(--tap-min, 44px); }
+
+:where(.dt-page) .dt-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+:where(.dt-page) .dt-list-item { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+:where(.dt-page) .dt-list-main { flex: 1 1 220px; min-width: 0; }
+:where(.dt-page) .dt-list-title { font-weight: 600; overflow-wrap: anywhere; }
+:where(.dt-page) .dt-list-actions { display: flex; align-items: center; gap: 8px; }
+:where(.dt-page) .dt-list-actions .module-btn { min-height: var(--tap-min, 44px); }
+:where(.dt-page) .dt-twin-desc { margin: 4px 0; color: #374151; overflow-wrap: anywhere; }
+
+:where(.dt-page) .dt-plan-form,
+:where(.dt-page) .dt-twin-form,
+:where(.dt-page) .dt-result { margin-bottom: 16px; }
+:where(.dt-page) .dt-scenario-desc { margin: 8px 0 12px; color: #374151; }
+:where(.dt-page) .dt-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 4px 16px; }
+:where(.dt-page) .dt-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0; }
+:where(.dt-page) .dt-actions .module-btn { min-height: var(--tap-min, 44px); }
+
+:where(.dt-page) .dt-src {
+  display: inline-block;
+  font-size: 0.75rem;
+  font-weight: 600;
+  border-radius: 999px;
+  padding: 1px 8px;
+  margin-right: 4px;
+}
+:where(.dt-page) .dt-src-records { background: #dcfce7; color: #166534; }
+:where(.dt-page) .dt-src-entered { background: #e0e7ff; color: #3730a3; }
+:where(.dt-page) .dt-src-guess { background: #fef3c7; color: #92400e; }
+:where(.dt-page) .dt-src-missing,
+:where(.dt-page) .dt-src-ask { background: #fee2e2; color: #991b1b; }
+
+:where(.dt-page) .dt-inputs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 0.9rem; }
+:where(.dt-page) .dt-table-wrap { margin-top: 12px; }
+:where(.dt-page) .dt-table { width: 100%; table-layout: fixed; }
+:where(.dt-page) .dt-table th,
+:where(.dt-page) .dt-table td { padding: 6px 4px; font-size: 0.85rem; overflow-wrap: anywhere; }
+:where(.dt-page) .dt-disclaimer { margin-top: 12px; }
+
+@media (max-width: 480px) {
+  :where(.dt-page) .dt-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  :where(.dt-page) .dt-metric-value { font-size: 1.15rem; }
+  :where(.dt-page) .dt-fields { grid-template-columns: 1fr; }
+  :where(.dt-page) .dt-farm-pick { min-width: 0; width: 100%; }
+}

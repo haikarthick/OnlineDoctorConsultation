@@ -2,26 +2,31 @@ import React from 'react'
 import type { TFunction } from 'i18next'
 import { parseJsonbArray } from './inpatientShared'
 import { appLocale } from '../../utils/appLocale'
+import RxSummaryList from '../prescription/RxSummaryList'
+import WithdrawalBanner from '../treatments/WithdrawalBanner'
+import { ProtectedWildlifeNote } from '../shared/ProtectedWildlifeNote'
 
 // ─── Animal's medical summary: allergies, recent records, prescriptions, vaccinations ───
 export const MedicalHistoryModal: React.FC<{
   patient: any
   medicalHistory: any
   loadingHistory: boolean
+  historyError?: string
   t: TFunction
   formatDateTime: (date: any) => string
   speciesLabel: (species: string | undefined, t: TFunction) => string
   onClose: () => void
-}> = ({ patient, medicalHistory, loadingHistory, t, formatDateTime, speciesLabel, onClose }) => {
+}> = ({ patient, medicalHistory, loadingHistory, historyError, t, formatDateTime, speciesLabel, onClose }) => {
   return (
     <div className="si-db8248e9">
       <div className="si-84e7f0b2">
         <div className="si-101fd1d0">
           <h3 className="si-44087c4b">📋 {t('inpatientManagement.medicalHistory')} - {patient.animal_name}</h3>
-          <button onClick={onClose} className="si-e23655e2">✕</button>
+          <button onClick={onClose} className="si-e23655e2" aria-label={t('common.close')}>✕</button>
         </div>
 
         {loadingHistory && <div className="si-86638a30"><div className="spinner" /></div>}
+        {historyError && <div className="alert alert-error" role="alert">{historyError}</div>}
 
         {medicalHistory && (
           <div className="si-58f59f7a">
@@ -33,6 +38,11 @@ export const MedicalHistoryModal: React.FC<{
                 <div className="si-f199afd6">{t('inpatientManagement.owner')}: {medicalHistory.animal.owner_first_name} {medicalHistory.animal.owner_last_name}</div>
               </div>
             )}
+
+            {/* WDR-055: milk / eggs or meat held back right now - the same banner the farm and the vet see */}
+            {medicalHistory.animal?.id && <WithdrawalBanner animalId={medicalHistory.animal.id} />}
+            {/* HP-042: protected wildlife - tell the range office, hand over after treatment */}
+            {medicalHistory.animal && <ProtectedWildlifeNote species={medicalHistory.animal.species} breed={medicalHistory.animal.breed} />}
 
             {/* Allergies */}
             {medicalHistory.allergies?.length > 0 && (
@@ -58,7 +68,7 @@ export const MedicalHistoryModal: React.FC<{
                       <span className="si-b2cfcbec">{r.title || r.record_type?.replace(/_/g, ' ')}</span>
                       <span className="si-26b03e6b">{r.created_at ? formatDateTime(r.created_at) : ''}</span>
                     </div>
-                    {r.severity && r.severity !== 'normal' && <div className="si-df68402c">Severity: {r.severity}</div>}
+                    {r.severity && r.severity !== 'normal' && <div className="si-df68402c">{t('medicalRecords.allergiesTab.severity')} {r.severity}</div>}
                     {r.content && <div className="si-734144ea">{r.content.substring(0, 120)}{r.content.length > 120 ? '...' : ''}</div>}
                   </div>
                 ))}
@@ -69,17 +79,12 @@ export const MedicalHistoryModal: React.FC<{
             {medicalHistory.recentPrescriptions?.length > 0 && (
               <div>
                 <div className="si-04114015">💊 {t('inpatientManagement.recentPrescriptions')}</div>
-                {medicalHistory.recentPrescriptions.slice(0, 5).map((rx: any, i: number) => {
-                  const meds = parseJsonbArray(typeof rx.medications === 'string' ? rx.medications : JSON.stringify(rx.medications || []))
-                  return (
-                    <div key={i} className="si-e1bc71cf">
-                      {meds.length > 0 ? meds.map((m: any, j: number) => (
-                        <div key={j}><span className="si-7d5d38b3">{m.name || m.medication}</span>{m.dosage && <span className="si-98734f9a"> - {m.dosage}</span>}</div>
-                      )) : <span className="si-7d5d38b3">{rx.instructions || 'Prescription'}</span>}
-                      {rx.valid_until && <div className="si-96a4ece3">Valid until: {new Date(rx.valid_until).toLocaleDateString(appLocale())}</div>}
-                    </div>
-                  )
-                })}
+                <RxSummaryList
+                  items={medicalHistory.recentPrescriptions.map((rx: any) => ({
+                    ...rx, medications: parseJsonbArray(typeof rx.medications === 'string' ? rx.medications : JSON.stringify(rx.medications || [])),
+                  }))}
+                  formatDateTime={formatDateTime}
+                />
               </div>
             )}
 

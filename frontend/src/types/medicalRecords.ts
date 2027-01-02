@@ -39,6 +39,8 @@ export interface Medication {
   withdrawalMilkDays?: number
   withdrawalMeatDays?: number
   withdrawalNone?: boolean
+  /** HP-045: "not for milking or laying animals" - milk and eggs held until cleared. */
+  notForMilkOrEggs?: boolean
 }
 
 export interface Prescription {

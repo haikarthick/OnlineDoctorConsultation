@@ -28,6 +28,11 @@ describe('summarise', () => {
     expect(s.message).toContain('Bessie: FMD due (2 days overdue)');
     expect(s.message).toContain('Herd: milk withdrawal ends (today)');
   });
+  it('names a pregnancy check and a dry-off in plain words (TEC-07)', () => {
+    const s = summarise([item({ kind: 'pregnancy_check_due', inDays: 0, name: 'Kaveri' }), item({ kind: 'dry_off_due', inDays: 1, name: 'Ganga' })] as any);
+    expect(s.message).toContain('Kaveri: pregnancy check due (today)');
+    expect(s.message).toContain('Ganga: time to dry off before the birth (tomorrow)');
+  });
   it('one item has a singular title; a long list is cut with a count', () => {
     expect(summarise([item({})] as any).title).toBe('Coming up on your farm');
     expect(summarise(Array.from({ length: 10 }, () => item({})) as any).message).toContain('and 2 more');
@@ -107,5 +112,53 @@ describe('WDR-035 withdrawal "ends tomorrow" reminder', () => {
     listForFarm.mockResolvedValue([item({ kind: 'withdrawal_ending', inDays: 2, detail: 'milk' })]); farm();
     expect(await FarmDueNotifier.run()).toBe(0);
     expect(create).not.toHaveBeenCalled();
+  });
+});
+
+describe('HP-046 an open milk / egg hold is brought up again until it is cleared', () => {
+  const wdList = WithdrawalService.listForFarm as jest.Mock;
+  const hold = (over: Record<string, unknown> = {}) => ({ animalId: null, groupId: 'g1', name: 'Milking line', what: 'milk', until: '9999-12-31', inDays: 9999, medicine: 'Enrofloxacin', source: 'prescription', sourceId: 'rx1', open: true, produce: 'milk', lastDose: '2000-01-01', ...over });
+
+  it('reminds the owner and managers, in words, with no placeholder date; once within the set days', async () => {
+    listForFarm.mockResolvedValue([]);
+    wdList.mockResolvedValue([hold(), hold({ what: 'meat', open: false, until: '2000-01-05' })]);
+    query.mockImplementation(async (sql: string) => {
+      if (/system_settings/.test(sql)) return { rows: [{ key: 'farm.withdrawal.open_hold_reminder_days', value: '7' }] };
+      if (/em.role IN \('manager', 'farm_vet'\)/.test(sql)) return { rows: [{ user_id: 'owner1' }, { user_id: 'mgr1' }] };
+      if (/dedupeKey/.test(sql)) return { rows: [] };
+      return { rows: [] };
+    });
+    expect(await FarmDueNotifier.remindOpenHolds('e1')).toBe(2);
+    const [user, , title, body, , meta] = create.mock.calls[0];
+    expect(user).toBe('owner1');
+    expect(title).toContain('Milking line');
+    expect(body).not.toContain('9999');
+    expect(meta).toMatchObject({ type: 'withdrawal_open_hold', dedupeKey: 'wd-open:g1', i18n: { body: { code: 'NOTIF_WD_OPEN_REMIND_MILK' } } });
+  });
+
+  it('not before the set days after the last dose, and not again if already reminded', async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    wdList.mockResolvedValue([hold({ lastDose: today })]);
+    query.mockImplementation(async (sql: string) => (/em.role IN/.test(sql) ? { rows: [{ user_id: 'owner1' }] } : { rows: [] }));
+    expect(await FarmDueNotifier.remindOpenHolds('e1')).toBe(0);
+    wdList.mockResolvedValue([hold()]);
+    query.mockImplementation(async (sql: string) => (/em.role IN/.test(sql) ? { rows: [{ user_id: 'owner1' }] } : /dedupeKey/.test(sql) ? { rows: [{ '?column?': 1 }] } : { rows: [] }));
+    expect(await FarmDueNotifier.remindOpenHolds('e1')).toBe(0);
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('domain review: not for a dry cow, a heifer that never calved, or a herd that gives neither; says the last dose', async () => {
+    listForFarm.mockResolvedValue([]);
+    wdList.mockResolvedValue([hold({ animalId: 'dry1', groupId: null }), hold({ groupId: 'g1' })]);
+    query.mockImplementation(async (sql: string) => {
+      if (/last_birth_date IS NULL OR/.test(sql)) return { rows: [{ id: 'dry1' }] };
+      if (/em.role IN/.test(sql)) return { rows: [{ user_id: 'owner1' }] };
+      return { rows: [] };
+    });
+    expect(await FarmDueNotifier.remindOpenHolds('e1')).toBe(1);
+    const [, , , body, , meta] = create.mock.calls[0];
+    expect(meta.dedupeKey).toBe('wd-open:g1');
+    expect(body).toContain('the last dose of Enrofloxacin was on');
+    expect(body).toContain('no safe day');
   });
 });

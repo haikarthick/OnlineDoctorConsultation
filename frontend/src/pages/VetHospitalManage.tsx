@@ -1,5 +1,10 @@
+import ClinicPublicPageSettings from '../components/publicPages/ClinicPublicPageSettings'
+import ClinicStaffNotesSetting from '../components/publicPages/ClinicStaffNotesSetting'
+import ClinicCloseSettings from '../components/practice/ClinicCloseSettings'
+import ClinicSaleSettings from '../components/practice/ClinicSaleSettings'
+import ClinicTakeOver from '../components/practice/ClinicTakeOver'
 import React, { useState, useEffect, useCallback, useRef } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { vetHospitalApi } from '../services/api/vetHospitalApi'
 import apiService from '../services/api'
@@ -11,15 +16,19 @@ import './VetHospitals.css'
 import { useSettings } from '../context/SettingsContext'
 import { useTranslation } from 'react-i18next'
 import type { Tab } from '../components/vetHospitalManage/vetHospitalManageShared'
-import { HOSPITAL_TYPE_LABELS } from '../components/vetHospitalManage/vetHospitalManageShared'
+import { HOSPITAL_ROLES } from '../components/vetHospitalManage/vetHospitalManageShared'
+import { usePracticeTypes, practiceTypeLabel } from '../hooks/usePracticeTypes'
 import VerificationBanner from '../components/vetHospitalManage/VerificationBanner'
 import OverviewTab from '../components/vetHospitalManage/OverviewTab'
+import TeamTab from '../components/vetHospitalManage/TeamTab'
 import DoctorsTab from '../components/vetHospitalManage/DoctorsTab'
 import DepartmentsTab from '../components/vetHospitalManage/DepartmentsTab'
 import ServicesTab from '../components/vetHospitalManage/ServicesTab'
 import DocumentsTab from '../components/vetHospitalManage/DocumentsTab'
 import AppointmentsTab from '../components/vetHospitalManage/AppointmentsTab'
 import SettingsTab from '../components/vetHospitalManage/SettingsTab'
+import PastPatientsTab from '../components/vetHospitalManage/PastPatientsTab'
+import ClinicPlanTab from '../components/clinicPlan/ClinicPlanTab'
 import InviteDoctorModal from '../components/vetHospitalManage/InviteDoctorModal'
 import AddEditDoctorModal from '../components/vetHospitalManage/AddEditDoctorModal'
 import AddEditDepartmentModal from '../components/vetHospitalManage/AddEditDepartmentModal'
@@ -30,17 +39,23 @@ import DocViewerModal from '../components/vetHospitalManage/DocViewerModal'
 import { userMessage } from '../utils/userMessage'
 const VetHospitalManage: React.FC = () => {
   const { t } = useTranslation()
+  const practiceTypes = usePracticeTypes()
   const { formatCurrency, formatSlotTime, settings } = useSettings()
 
   const { user } = useAuth()
   const navigate = useNavigate()
   const [hospital, setHospital] = useState<VetHospital | null>(null)
+  // the documents this kind of practice is asked for (practice_types, VPR-021); the full set when its type is not listed
+  const listedDocs = practiceTypes.find(p => p.key === hospital?.hospitalType)?.requiredDocuments
+  const requiredDocs = (listedDocs?.length ? REQUIRED_DOC_TYPES.filter(d => listedDocs.includes(d)) : [...REQUIRED_DOC_TYPES]) as DocType[]
   const [hospitals, setHospitals] = useState<VetHospital[]>([])
   const [departments, setDepartments] = useState<HospitalDepartment[]>([])
   const [doctors, setDoctors] = useState<HospitalDoctor[]>([])
   const [services, setServices] = useState<HospitalService[]>([])
   const [stats, setStats] = useState<HospitalStats | null>(null)
-  const [activeTab, setActiveTab] = useState<Tab>('overview')
+  const [params] = useSearchParams()
+  // a notification about the clinic's plan opens that tab
+  const [activeTab, setActiveTab] = useState<Tab>(params.get('tab') === 'plan' ? 'plan' : 'overview')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
@@ -53,6 +68,7 @@ const VetHospitalManage: React.FC = () => {
   const [vetSearch, setVetSearch] = useState('')
   const [allVets, setAllVets] = useState<any[]>([])
   const [vetSearchLoading, setVetSearchLoading] = useState(false)
+  const [vetLoadFailed, setVetLoadFailed] = useState(false)
   const [selectedVetName, setSelectedVetName] = useState('')
   const [specFilter, setSpecFilter] = useState('')
   // Per-modal feedback message (shared - only one modal open at a time)
@@ -78,7 +94,22 @@ const VetHospitalManage: React.FC = () => {
   const [reviewForm, setReviewForm] = useState<{ docId: string; status: 'approved'|'rejected'; reason: string } | null>(null)
   const fileInputRefs = useRef<Record<string, HTMLInputElement | null>>({})
   const [expiryDates, setExpiryDates] = useState<Record<string, string>>({})
-  const [docViewModal, setDocViewModal] = useState<{ url: string; name: string } | null>(null)
+  const [docViewModal, setDocViewModal] = useState<{ url: string; name: string; error?: string } | null>(null)
+  // a KYC paper opens through the signed-in route as a local copy; the copy is let go when the viewer closes
+  const openDoc = async (docId: string, name: string) => {
+    if (!hospital) return
+    setDocViewModal({ url: '', name })
+    try {
+      const blob = await vetHospitalApi.openDocumentFile(hospital.id, docId)
+      setDocViewModal({ url: URL.createObjectURL(blob), name })
+    } catch (err) {
+      setDocViewModal({ url: '', name, error: userMessage(err, 'vetHospitalManage.docOpenFailed') })
+    }
+  }
+  const closeDoc = () => {
+    if (docViewModal?.url) URL.revokeObjectURL(docViewModal.url)
+    setDocViewModal(null)
+  }
 
   // Appointments
   const [bookings, setBookings] = useState<any[]>([])
@@ -89,14 +120,17 @@ const VetHospitalManage: React.FC = () => {
 
   // Doctor Invites
   const [showInviteDoctor, setShowInviteDoctor] = useState(false)
-  const [inviteForm, setInviteForm] = useState({ email: '', firstName: '', lastName: '', phone: '', hospitalRole: 'staff', departmentId: '' })
+  const [inviteForm, setInviteForm] = useState({ email: '', firstName: '', lastName: '', phone: '', hospitalRole: 'staff', departmentId: '', staffPosition: 'veterinarian' })
   const [invites, setInvites] = useState<any[]>([])
   const [invitesLoaded, setInvitesLoaded] = useState(false)
+  const [staff, setStaff] = useState<any[]>([])
   const [inviteLink, setInviteLink] = useState('')
   const [linkCopied, setLinkCopied] = useState('')
 
   const loadHospital = useCallback(async (h: VetHospital) => {
     setHospital(h)
+    // another clinic's team must never stay on screen while this one loads
+    setInvites([]); setStaff([]); setInvitesLoaded(false)
     const [depts, docs, svcs, st, hDocs] = await Promise.all([
       vetHospitalApi.listDepartments(h.id),
       vetHospitalApi.listDoctors(h.id),
@@ -111,6 +145,7 @@ const VetHospitalManage: React.FC = () => {
       hospitalType: h.hospitalType, phone: h.phone, email: h.email, website: h.website,
       address: h.address, city: h.city, state: h.state, country: h.country,
       hasEmergency: h.hasEmergency, is24Hours: h.is24Hours,
+      gstin: h.isNetworkBranch ? undefined : h.gstin, logoUrl: h.logoUrl,
     })
   }, [])
 
@@ -132,6 +167,9 @@ const VetHospitalManage: React.FC = () => {
   useEffect(() => {
     if (hospital && activeTab === 'doctors' && !invitesLoaded) {
       vetHospitalApi.listInvites(hospital.id).then(data => { setInvites(data); setInvitesLoaded(true) }).catch(() => flash(t('vetHospitalManage.errors.invitesLoadFailed'), true))
+      if (!(hospital as any).isNetworkBranch && !(hospital as any).branchNetworkId) {
+        apiService.listStaffPositions(hospital.id).then((res: any) => setStaff(res?.data || [])).catch(() => flash(t('vetHospitalManage.team.loadFailed'), true))
+      }
     }
   }, [hospital, activeTab, invitesLoaded])
 
@@ -148,15 +186,25 @@ const VetHospitalManage: React.FC = () => {
         phone: inviteForm.phone || undefined,
         hospitalRole: inviteForm.hospitalRole,
         departmentId: inviteForm.departmentId || undefined,
+        staffPosition: standalone ? inviteForm.staffPosition : undefined,
       })
       const url = result?.inviteUrl || ''
       setInviteLink(url)
-      setModalMsg({ text: t('vetHospitalManage.inviteCreated'), isError: false })
-      setInviteForm({ email: '', firstName: '', lastName: '', phone: '', hospitalRole: 'staff', departmentId: '' })
+      setModalMsg({ text: url ? t('vetHospitalManage.inviteCreated') : t('vetHospitalManage.team.inviteSent'), isError: false })
+      setInviteForm({ email: '', firstName: '', lastName: '', phone: '', hospitalRole: 'staff', departmentId: '', staffPosition: 'veterinarian' })
       setInvitesLoaded(false)
     } catch (err: any) {
       setModalMsg({ text: userMessage(err, 'vetHospitalManage.errors.inviteFailed'), isError: true })
     }
+  }
+
+  const handleResendInvite = async (inviteId: string) => {
+    if (!hospital) return
+    try {
+      await vetHospitalApi.resendInvite(hospital.id, inviteId)
+      flash(t('vetHospitalManage.team.resent'))
+      setInvitesLoaded(false)
+    } catch (err: any) { flash(userMessage(err, 'vetHospitalManage.team.resendFailed'), true) }
   }
 
   const handleRevokeInvite = async (inviteId: string) => {
@@ -178,10 +226,11 @@ const VetHospitalManage: React.FC = () => {
           setHospitals(res.hospitals)
           if (res.hospitals.length > 0) await loadHospital(res.hospitals[0])
         } else {
+          if (user?.role === 'veterinarian') await vetHospitalApi.ensureMyPractice().catch(err => console.error('Own practice could not be prepared:', err?.message))
           const hs = await vetHospitalApi.listMyHospitals()
           setHospitals(hs)
-          if (hs.length === 0) { navigate('/vet-hospitals'); return }
-          await loadHospital(hs[0])
+          // no clinic yet: the screen says so and offers the next step, it never jumps away by itself
+          if (hs.length > 0) await loadHospital(hs[0])
         }
       } catch { setError(t('vetHospitalManage.errors.loadFailed')) }
       finally { setLoading(false) }
@@ -225,7 +274,7 @@ const VetHospitalManage: React.FC = () => {
     const needsExpiry = EXPIRY_DOC_TYPES.includes(docType)
     const expiryDate = needsExpiry ? expiryDates[docType] || undefined : undefined
     if (needsExpiry && !expiryDate) {
-      setDocError(p => ({ ...p, [docType]: 'Please enter the expiry date before uploading' }))
+      setDocError(p => ({ ...p, [docType]: t('vetHospitalManage.docs.expiryFirst') }))
       return
     }
     await handleDocUpload(docType, file, expiryDate)
@@ -257,15 +306,17 @@ const VetHospitalManage: React.FC = () => {
   useEffect(() => {
     if (!showAddDoctor || editDoctor) return
     setVetSearchLoading(true)
+    setVetLoadFailed(false)
     ;(async () => {
       try {
-        const res = await apiService.listVets({ limit: 100 })
+        // HP-035: Find a vet lists only checked vets; the admin adding a doctor to a clinic still sees every vet.
+        const res = await apiService.listVets({ limit: 100, ...(user?.role === 'admin' ? { includeUnchecked: 'true' } : {}) })
         const vets = res?.data?.vets || res?.vets || (Array.isArray(res?.data) ? res.data : [])
         setAllVets(vets)
-      } catch { setAllVets([]) }
+      } catch { setAllVets([]); setVetLoadFailed(true) }
       finally { setVetSearchLoading(false) }
     })()
-  }, [showAddDoctor, editDoctor])
+  }, [showAddDoctor, editDoctor, user?.role])
 
   // Filtered vet list (exclude already-added + search + specialization filter)
   const existingDoctorIds = new Set(doctors.map(d => d.doctorId))
@@ -466,6 +517,37 @@ const VetHospitalManage: React.FC = () => {
   if (loading) return <div className="loading-container"><div className="loading-spinner" /></div>
   if (!hospital) return <div className="empty-state"><h3>{t('vetHospitalManage.noHospitalFound')}</h3><button className="btn-primary" onClick={() => navigate('/vet-hospitals')}>{t('vetHospitalManage.browseHospitals')}</button></div>
 
+  // A clinic's own past patients: a doctor of a standalone clinic (the server decides; this only hides a tab that would refuse).
+  const standalone = !!hospital && !(hospital as any).isNetworkBranch && !(hospital as any).branchNetworkId
+  const handleRemoveStaff = async (member: any) => {
+    if (!window.confirm(t('vetHospitalManage.team.removeConfirm', { name: `${member.first_name || ''} ${member.last_name || ''}`.trim() || member.email }))) return
+    try {
+      await apiService.removeStaffPosition(member.id)
+      setStaff(prev => prev.filter(m => m.id !== member.id))
+      flash(t('vetHospitalManage.team.removed'))
+    } catch (err: any) { flash(userMessage(err, 'vetHospitalManage.team.removeFailed'), true) }
+  }
+  const handleChangeStaffPosition = async (member: any, position: string) => {
+    if (position === member.position) return
+    try {
+      await apiService.updateStaffPosition(member.id, { position })
+      setStaff(prev => prev.map(m => m.id === member.id ? { ...m, position } : m))
+      flash(t('vetHospitalManage.team.positionChanged'))
+    } catch (err: any) { flash(userMessage(err, 'vetHospitalManage.team.positionFailed'), true) }
+  }
+  const openInvite = () => {
+    setModalMsg(null); setInviteLink(''); setLinkCopied('')
+    setInviteForm({ email: '', firstName: '', lastName: '', phone: '', hospitalRole: 'staff', departmentId: '', staffPosition: 'veterinarian' })
+    setShowInviteDoctor(true)
+  }
+  const copyInviteLink = (url: string, id: string) => { navigator.clipboard.writeText(url); setLinkCopied(id); setTimeout(() => setLinkCopied(''), 2000) }
+  // outside a network a clinic has one owner: these screens neither hand the role out nor take it away (admin can)
+  const fixedOwner = user?.role !== 'admin' && !(hospital as any)?.isNetworkBranch && !(hospital as any)?.branchNetworkId
+  const otherRoles = fixedOwner ? HOSPITAL_ROLES.filter(r => r !== 'owner') : HOSPITAL_ROLES
+  const cardRoles = fixedOwner && editDoctor?.hospitalRole === 'owner' ? ['owner'] : otherRoles
+  const showPlan = standalone && (hospital as any).ownerId === user?.id
+  const showPast = !!hospital && !(hospital as any).isNetworkBranch && !(hospital as any).branchNetworkId && doctors.some((d: any) => d.doctorId === user?.id)
+
   return (
     <div className="module-page">
       {/* Header */}
@@ -473,7 +555,7 @@ const VetHospitalManage: React.FC = () => {
         <div>
           <h1 className="module-title">🏥 {hospital.name}</h1>
           <p className="module-subtitle si-44087c4b">
-            {HOSPITAL_TYPE_LABELS[hospital.hospitalType] || hospital.hospitalType}
+            {practiceTypeLabel(hospital.hospitalType, t, practiceTypes)}
             {hospital.isVerified && <span className="badge badge-verified si-c6efbebc">✓ Verified</span>}
           </p>
         </div>
@@ -491,40 +573,53 @@ const VetHospitalManage: React.FC = () => {
         </div>
       </div>
 
-      <VerificationBanner t={t} hospital={hospital} onManageDocuments={() => setActiveTab('documents')} />
+      <VerificationBanner t={t} requiredCount={requiredDocs.length} hospital={hospital} onManageDocuments={() => setActiveTab('documents')} />
 
       {error && <div className="error-message si-1cb81cae">{error}</div>}
       {success && <div className="success-message si-1cb81cae">{success}</div>}
 
       {/* Tabs */}
       <div className="vh-profile-tabs">
-        {(['overview','doctors','departments','services','appointments','documents','settings'] as Tab[]).map(tab => (
+        {(['overview', ...(showPast ? ['past'] : []), 'doctors','departments','services','appointments','documents', ...(showPlan ? ['plan'] : []), 'settings'] as Tab[]).map(tab => (
           <button key={tab} className={`vh-tab${activeTab === tab ? ' active' : ''}`} onClick={() => setActiveTab(tab)}>
-            {tab === 'overview' ? `📊 ${t('vetHospitalManage.tabs.overview')}` : tab === 'doctors' ? `👨‍⚕️ ${t('vetHospitalManage.tabs.doctors')} (${doctors.length})` :
+            {tab === 'plan' ? `⭐ ${t('clinicPlan.tab')}` : tab === 'past' ? `🗂️ ${t('vetHospitalManage.tabs.past')}` : tab === 'overview' ? `📊 ${t('vetHospitalManage.tabs.overview')}` : tab === 'doctors' ? (standalone ? `👥 ${t('vetHospitalManage.tabs.team')}` : `👨‍⚕️ ${t('vetHospitalManage.tabs.doctors')} (${doctors.length})`) :
               tab === 'departments' ? `🏢 ${t('vetHospitalManage.tabs.depts')} (${departments.length})` :
               tab === 'services' ? `💊 ${t('vetHospitalManage.tabs.services')} (${services.length})` :
               tab === 'appointments' ? `📅 ${t('vetHospitalManage.tabs.appointments')}` :
-              tab === 'documents' ? `📄 ${t('vetHospitalManage.tabs.documents')} (${documents.length}/${REQUIRED_DOC_TYPES.length})` :
+              tab === 'documents' ? `📄 ${t('vetHospitalManage.tabs.documents')} (${documents.filter(d => requiredDocs.includes(d.docType)).length}/${requiredDocs.length})` :
               `⚙ ${t('vetHospitalManage.tabs.settings')}`}
           </button>
         ))}
       </div>
 
+      {activeTab === 'plan' && showPlan && <ClinicPlanTab key={hospital.id} hospitalId={hospital.id} />}
+
+      {activeTab === 'past' && showPast && <PastPatientsTab key={hospital.id} hospitalId={hospital.id} t={t} />}
+
       {activeTab === 'overview' && (
         <OverviewTab t={t} hospital={hospital} doctors={doctors} departments={departments} services={services} stats={stats}
-          onQuickAddDoctor={() => { setActiveTab('doctors'); setShowAddDoctor(true) }}
+          onQuickAddDoctor={() => { setActiveTab('doctors'); if (standalone) openInvite(); else setShowAddDoctor(true) }}
           onQuickAddDept={() => { setActiveTab('departments'); setShowAddDept(true) }}
           onQuickAddService={() => { setActiveTab('services'); setShowAddService(true) }}
           onEditProfile={() => setActiveTab('settings')}
         />
       )}
 
-      {activeTab === 'doctors' && (
+      {activeTab === 'doctors' && standalone && (
+        <TeamTab t={t} ownerId={(hospital as any).ownerId} doctors={doctors} departments={departments} staff={staff} invites={invites} linkCopied={linkCopied}
+          onInviteNew={openInvite}
+          onRevokeInvite={handleRevokeInvite} onResendInvite={handleResendInvite} onCopyInviteLink={copyInviteLink}
+          onEditDoctor={openEditDoctor} onRemoveDoctor={handleRemoveDoctor}
+          onRemoveStaff={handleRemoveStaff} onChangeStaffPosition={handleChangeStaffPosition}
+        />
+      )}
+
+      {activeTab === 'doctors' && !standalone && (
         <DoctorsTab t={t} doctors={doctors} departments={departments} invites={invites} linkCopied={linkCopied}
-          onInviteNew={() => { setModalMsg(null); setInviteLink(''); setLinkCopied(''); setInviteForm({ email: '', firstName: '', lastName: '', phone: '', hospitalRole: 'staff', departmentId: '' }); setShowInviteDoctor(true) }}
+          onInviteNew={openInvite}
           onAddExisting={() => { setEditDoctor(null); setDoctorForm({ doctorId: '', hospitalRole: 'staff', employmentType: 'full_time', departmentId: '', title: '', consultationFee: '', isPrimaryHospital: false }); setShowAddDoctor(true) }}
-          onRevokeInvite={handleRevokeInvite}
-          onCopyInviteLink={(url, id) => { navigator.clipboard.writeText(url); setLinkCopied(id); setTimeout(() => setLinkCopied(''), 2000) }}
+          onRevokeInvite={handleRevokeInvite} onResendInvite={handleResendInvite}
+          onCopyInviteLink={copyInviteLink}
           onEditDoctor={openEditDoctor}
           onRemoveDoctor={handleRemoveDoctor}
         />
@@ -547,11 +642,11 @@ const VetHospitalManage: React.FC = () => {
       )}
 
       {activeTab === 'documents' && (
-        <DocumentsTab userRole={user?.role} documents={documents} docUploading={docUploading} docError={docError} expiryDates={expiryDates}
+        <DocumentsTab requiredDocs={requiredDocs} userRole={user?.role} documents={documents} docUploading={docUploading} docError={docError} expiryDates={expiryDates}
           fileInputRefs={fileInputRefs}
           onExpiryChange={handleExpiryChange}
           onFileSelected={handleFileSelected}
-          onViewDoc={(url, name) => setDocViewModal({ url, name })}
+          onViewDoc={(docId, name) => { void openDoc(docId, name) }}
           onSetReviewForm={handleSetReviewForm}
         />
       )}
@@ -567,10 +662,18 @@ const VetHospitalManage: React.FC = () => {
       )}
 
       {activeTab === 'settings' && (
-        <SettingsTab t={t} settingsForm={settingsForm} setSettingsForm={setSettingsForm} onSubmit={handleSettingsSave} />
+        <>
+          <SettingsTab t={t} settingsForm={settingsForm} setSettingsForm={setSettingsForm} onSubmit={handleSettingsSave} />
+          {hospital && standalone && <ClinicPublicPageSettings key={hospital.id} hospitalId={hospital.id} />}
+          {hospital && standalone && <ClinicStaffNotesSetting key={`notes-${hospital.id}`} hospitalId={hospital.id} />}
+          {hospital && showPlan && <ClinicCloseSettings key={`close-${hospital.id}`} hospitalId={hospital.id} closedAt={(hospital as any).closedAt} closedReason={(hospital as any).closedReason}
+            onChanged={() => window.location.reload()} />}
+          {hospital && showPlan && <ClinicSaleSettings key={`sale-${hospital.id}`} hospitalId={hospital.id} closed={!!(hospital as any).closedAt} />}
+          {hospital && showPlan && <ClinicTakeOver />}
+        </>
       )}
 
-      <InviteDoctorModal t={t} show={showInviteDoctor} onClose={() => setShowInviteDoctor(false)}
+      <InviteDoctorModal roles={otherRoles} standalone={standalone} t={t} show={showInviteDoctor} onClose={() => setShowInviteDoctor(false)}
         inviteForm={inviteForm} setInviteForm={setInviteForm} departments={departments}
         modalMsg={modalMsg} inviteLink={inviteLink} linkCopied={linkCopied}
         onSubmit={handleInviteSubmit}
@@ -578,8 +681,8 @@ const VetHospitalManage: React.FC = () => {
         onInviteAnother={() => { setInviteLink(''); setModalMsg(null); setLinkCopied('') }}
       />
 
-      <AddEditDoctorModal t={t} show={showAddDoctor} editDoctor={editDoctor} doctorForm={doctorForm} setDoctorForm={setDoctorForm}
-        modalMsg={modalMsg} vetSearch={vetSearch} setVetSearch={setVetSearch} allVets={allVets} vetSearchLoading={vetSearchLoading}
+      <AddEditDoctorModal roles={cardRoles} t={t} show={showAddDoctor} editDoctor={editDoctor} doctorForm={doctorForm} setDoctorForm={setDoctorForm}
+        modalMsg={modalMsg} vetSearch={vetSearch} setVetSearch={setVetSearch} allVets={allVets} vetSearchLoading={vetSearchLoading} vetLoadFailed={vetLoadFailed}
         selectedVetName={selectedVetName} setSelectedVetName={setSelectedVetName} specFilter={specFilter} setSpecFilter={setSpecFilter}
         filteredVets={filteredVets} allSpecializations={allSpecializations} existingDoctorIdsCount={existingDoctorIds.size}
         departments={departments} currency={settings.currency} onClose={closeDocModal} onSubmit={handleDoctorSubmit}
@@ -597,7 +700,7 @@ const VetHospitalManage: React.FC = () => {
         onClose={() => { setReviewForm(null); setModalMsg(null) }} onSubmit={handleAdminReview}
       />
 
-      <DocViewerModal docViewModal={docViewModal} onClose={() => setDocViewModal(null)} />
+      <DocViewerModal docViewModal={docViewModal} onClose={closeDoc} />
     </div>
   )
 }

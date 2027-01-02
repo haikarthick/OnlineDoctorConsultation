@@ -1,3 +1,5 @@
+import { matchesAnimalId } from '../utils/animalId'
+import { viewOnlyLock } from '../hooks/useViewOnly'
 import React, { useState, useEffect, useCallback } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import apiService from '../services/api'
@@ -254,7 +256,7 @@ const AnimalGroups: React.FC = () => {
   const availableAnimals = allMyAnimals.filter(a => {
     const notInGroup = !a.groupId || a.groupId !== manageGroup?.id
     const matchSearch = !animalSearch || a.name.toLowerCase().includes(animalSearch.toLowerCase()) ||
-      (a.uniqueId || '').toLowerCase().includes(animalSearch.toLowerCase()) ||
+      matchesAnimalId(a.uniqueId, animalSearch) ||
       (a.species || '').toLowerCase().includes(animalSearch.toLowerCase())
     return notInGroup && matchSearch
   })
@@ -372,7 +374,7 @@ const AnimalGroups: React.FC = () => {
                   <button className="btn btn-sm btn-secondary" onClick={() => setShareGroup({ id: g.id, name: g.name })}>{t('groupSharing.shareButton')}</button>
                 )}
                 <button className="btn btn-sm btn-secondary" onClick={() => openEdit(g)}>{t('common.edit')}</button>
-                <button className="btn btn-sm btn-danger" onClick={() => handleDelete(g.id)}>{t('common.delete')}</button>
+                <button className="btn btn-sm btn-danger" onClick={() => handleDelete(g.id)} {...viewOnlyLock()}>{t('common.delete')}</button>
                 </>)}
               </div>
             </GroupCardShell>
@@ -427,7 +429,7 @@ const AnimalGroups: React.FC = () => {
                             {a.uniqueId && <span className="si-6a41a2a7">{a.uniqueId}</span>}
                           </div>
                           <button className="btn btn-sm btn-danger si-70a187fb" onClick={() => handleRemoveAnimal(a.id)}
-                           >{t('common.remove')}</button>
+                            {...viewOnlyLock()}>{t('common.remove')}</button>
                         </div>
                       ))}
                     </div>
@@ -499,7 +501,7 @@ const AnimalGroups: React.FC = () => {
             <h3 className="si-ff99b75c">{t('animalGroups.reassign.title')}</h3>
             <p className="si-cc0437c0">
               <strong className="si-672b6b98">{confirmReassign.name}</strong> ({speciesLabel(confirmReassign.species, t)}{confirmReassign.breed ? ` • ${confirmReassign.breed}` : ''})
-              is currently in <strong className="si-f84f41a5">{confirmReassign.groupName || t('animalGroups.reassign.currentGroup')}</strong>.
+              {t('animalGroups.reassign.isIn')} <strong className="si-f84f41a5">{confirmReassign.groupName || t('animalGroups.reassign.currentGroup')}</strong>.
             </p>
             <p className="si-908e4d8e">
               {t('animalGroups.reassign.moveMessage', { targetGroup: manageGroup.name })}

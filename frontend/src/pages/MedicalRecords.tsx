@@ -19,6 +19,8 @@ import AllergiesTab from '../components/medicalRecords/AllergiesTab'
 import WeightTab from '../components/medicalRecords/WeightTab'
 import TimelineTab from '../components/medicalRecords/TimelineTab'
 import RecordsTab from '../components/medicalRecords/RecordsTab'
+import MyConsents from '../components/clinicPapers/MyConsents'
+import MyClinicReceipts from '../components/clinicVisits/MyClinicReceipts'
 import HospitalVisitsTab from '../components/medicalRecords/HospitalVisitsTab'
 import CertificatesTab from '../components/medicalRecords/CertificatesTab'
 import RecordModals from '../components/medicalRecords/RecordModals'
@@ -91,12 +93,13 @@ const MedicalRecords: React.FC = () => {
       if (isVet) params.view = 'patients'
       const res = await apiService.listAnimals(params)
       const list = res.data?.animals || res.data?.items || (Array.isArray(res.data) ? res.data : [])
-      setAnimals(list)
-      if (list.length > 0 && !selectedAnimal) {
-        // Use deep-linked animal if provided and exists in the list
-        const target = deepLinkAnimalId && list.find((a: any) => a.id === deepLinkAnimalId)
-        setSelectedAnimal(target ? target.id : list[0].id)
+      // A linked animal outside the first hundred is fetched by itself: another animal must never stand in for it.
+      if (deepLinkAnimalId && !list.some((a: any) => a.id === deepLinkAnimalId)) {
+        const one: any = await apiService.getAnimal(deepLinkAnimalId)
+        if (one?.data) list.unshift(one.data)
       }
+      setAnimals(list)
+      if (list.length > 0 && !selectedAnimal) setSelectedAnimal(deepLinkAnimalId || list[0].id)
     } catch (err: any) {
       console.error('Failed to load animals:', err?.message)
       setError(userMessage(err, 'medicalRecords.failedToLoad'))
@@ -387,7 +390,7 @@ const MedicalRecords: React.FC = () => {
 
   const enterprises = useMemo(() => {
     const map = new Map<string, string>()
-    animals.forEach((a: any) => { if (a.enterpriseId || a.enterprise_id) map.set(a.enterpriseId || a.enterprise_id, a.enterpriseName || a.enterprise_name || 'Unknown Farm') })
+    animals.forEach((a: any) => { if (a.enterpriseId || a.enterprise_id) map.set(a.enterpriseId || a.enterprise_id, a.enterpriseName || a.enterprise_name || t('medicalRecords.ui.unknownFarm')) })
     return Array.from(map.entries()).map(([id, name]) => ({ id, name }))
   }, [animals])
 
@@ -455,6 +458,10 @@ const MedicalRecords: React.FC = () => {
         onNewRecord={() => { setShowModal('record'); setModalData({ recordType: 'diagnosis', severity: 'normal' }) }}
       />
 
+      {selectedAnimalData?.status === 'deceased' && (
+        <p className="module-alert" role="status">{t('clinicDesk.deceasedNote')}</p>
+      )}
+
       {/* Tabs - responsive pill navigation */}
       <TabsNav tabs={TAB_ITEMS} activeTab={activeTab} setActiveTab={setActiveTab} />
 
@@ -503,7 +510,11 @@ const MedicalRecords: React.FC = () => {
         )}
 
         {activeTab === 'hospital_visits' && (
+          <>
+          {selectedAnimal && <MyClinicReceipts animalId={selectedAnimal} />}
+          {selectedAnimal && <MyConsents animalId={selectedAnimal} />}
           <HospitalVisitsTab t={t} selectedAnimal={selectedAnimal} loadingHospitalVisits={loadingHospitalVisits} hospitalVisits={hospitalVisits} networkReferralHistory={networkReferralHistory} fmtDate={fmtDate} />
+          </>
         )}
 
         {activeTab === 'certificates' && (

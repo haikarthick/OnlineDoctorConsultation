@@ -264,38 +264,113 @@ class GroomingProviderService {
   }
 
   // ── Staff ─────────────────────────────────────────────────
+  /**
+   * The team as the groomer sees it. A member who accepted shows their name; an invitation still waiting shows only
+   * the email the groomer typed (they have not agreed to share anything yet), and the same way whether or not an
+   * account uses that email (launch audit S9).
+   */
   async listStaff(providerId: string): Promise<any[]> {
     const r = await database.query(
       `SELECT gps.id, gps.user_id as "userId", gps.provider_role as "providerRole", gps.capabilities,
-              gps.is_active as "isActive", u.first_name as "firstName", u.last_name as "lastName", u.email
-       FROM grooming_provider_staff gps JOIN users u ON u.id = gps.user_id
-       WHERE gps.provider_id = $1 ORDER BY gps.created_at ASC`, [providerId]);
+              gps.is_active as "isActive", gps.invite_status as "inviteStatus",
+              CASE WHEN gps.invite_status = 'accepted' THEN u.first_name END as "firstName",
+              CASE WHEN gps.invite_status = 'accepted' THEN u.last_name END as "lastName",
+              CASE WHEN gps.invite_status = 'accepted' THEN u.email ELSE gps.invited_email END as email
+       FROM grooming_provider_staff gps LEFT JOIN users u ON u.id = gps.user_id
+       WHERE gps.provider_id = $1 AND gps.invite_status <> 'declined' ORDER BY gps.created_at ASC`, [providerId]);
     return r.rows;
   }
-  /** Add an existing platform user (by email) as staff/manager, and grant them the groomer role. */
+  /**
+   * Invite someone (by email) to the team as staff or manager. Nothing changes for them until they accept: no
+   * access, no groomer role. The answer is the same whether or not an account uses the email, so typing emails
+   * can never tell the groomer who is on waytovet (launch audit S9). A member already on the team just gets
+   * the new role.
+   */
   async addStaffByEmail(userId: string, providerId: string, email: string, role: ProviderRole, invitedBy: string): Promise<any> {
     await this.requireManage(userId, providerId);
     if (role === 'owner') throw new ValidationError('Cannot assign owner role', undefined, 'GR_NO_OWNER_ROLE');
-    const u = await database.query(`SELECT id FROM users WHERE email = $1`, [email.trim().toLowerCase()]);
-    if (u.rows.length === 0) throw new NotFoundError('User', email, 'GR_USER_NOT_FOUND');
-    const staffUserId = u.rows[0].id;
-    await database.query(
-      `INSERT INTO grooming_provider_staff (provider_id, user_id, provider_role, invited_by, is_active)
-       VALUES ($1,$2,$3,$4,true)
-       ON CONFLICT (provider_id, user_id) DO UPDATE SET provider_role = EXCLUDED.provider_role, is_active = true`,
-      [providerId, staffUserId, role, invitedBy]);
-    // Grant the groomer base role additively (union model) so their nav/permissions light up.
-    await database.query(
-      `INSERT INTO user_roles (user_id, role, is_primary, granted_by) VALUES ($1, 'groomer', false, $2)
-       ON CONFLICT (user_id, role) DO NOTHING`, [staffUserId, invitedBy]);
-    return (await this.listStaff(providerId)).find(s => s.userId === staffUserId);
+    const typed = email.trim().toLowerCase();
+    const u = await database.query(`SELECT id FROM users WHERE lower(email) = $1`, [typed]);
+    const staffUserId: string | null = u.rows[0]?.id ?? null;
+    let rowId: string;
+    if (staffUserId) {
+      const r = await database.query(
+        `INSERT INTO grooming_provider_staff (provider_id, user_id, provider_role, invited_by, is_active, invite_status, invited_email)
+         VALUES ($1, $2, $3, $4, false, 'pending', $5)
+         ON CONFLICT (provider_id, user_id) DO UPDATE SET provider_role = EXCLUDED.provider_role, invited_by = EXCLUDED.invited_by,
+           invited_email = EXCLUDED.invited_email, updated_at = NOW(),
+           -- someone on the team keeps their place; a past or declined member is asked again
+           invite_status = CASE WHEN grooming_provider_staff.invite_status = 'accepted' AND grooming_provider_staff.is_active THEN 'accepted' ELSE 'pending' END,
+           is_active = grooming_provider_staff.invite_status = 'accepted' AND grooming_provider_staff.is_active
+         RETURNING id, invite_status`,
+        [providerId, staffUserId, role, invitedBy, typed]);
+      rowId = r.rows[0].id;
+      if (r.rows[0].invite_status === 'pending') {
+        try {
+          const p = await database.query(`SELECT business_name FROM grooming_providers WHERE id = $1`, [providerId]);
+          const NotificationService = (await import('../NotificationService')).default;
+          await NotificationService.createNotification(staffUserId, 'grooming_team_invite', 'You are invited to a grooming team',
+            `${p.rows[0]?.business_name || 'A groomer'} invited you to join their team as ${role}. Accept or decline at the top of any screen.`,
+            'in_app', { providerId });
+        } catch { /* the banner still shows the invitation */ }
+      }
+    } else {
+      const r = await database.query(
+        `INSERT INTO grooming_provider_staff (provider_id, user_id, provider_role, invited_by, is_active, invite_status, invited_email)
+         VALUES ($1, NULL, $2, $3, false, 'pending', $4)
+         ON CONFLICT (provider_id, lower(invited_email)) WHERE user_id IS NULL
+         DO UPDATE SET provider_role = EXCLUDED.provider_role, invited_by = EXCLUDED.invited_by, updated_at = NOW()
+         RETURNING id`,
+        [providerId, role, invitedBy, typed]);
+      rowId = r.rows[0].id;
+    }
+    return (await this.listStaff(providerId)).find(s => s.id === rowId);
   }
+  /** Take someone off the team, or withdraw an invitation still waiting (by member id or by the row id of an invitation). */
   async removeStaff(userId: string, providerId: string, staffUserId: string): Promise<void> {
     await this.requireManage(userId, providerId);
+    // A waiting invitation is simply withdrawn
+    await database.query(
+      `DELETE FROM grooming_provider_staff
+       WHERE provider_id = $1 AND (user_id = $2 OR id = $2) AND invite_status = 'pending'`, [providerId, staffUserId]);
     // Never remove the owner via this path
     await database.query(
-      `UPDATE grooming_provider_staff SET is_active = false
-       WHERE provider_id = $1 AND user_id = $2 AND provider_role <> 'owner'`, [providerId, staffUserId]);
+      `UPDATE grooming_provider_staff SET is_active = false, updated_at = NOW()
+       WHERE provider_id = $1 AND (user_id = $2 OR id = $2) AND provider_role <> 'owner'`, [providerId, staffUserId]);
+  }
+
+  /** Invitations waiting for this person, for the banner at the top of every screen. */
+  async myStaffInvites(userId: string): Promise<any[]> {
+    const r = await database.query(
+      `SELECT gps.id, gps.provider_role as role, gp.business_name as "providerName",
+              NULLIF(TRIM(COALESCE(iu.first_name, '') || ' ' || COALESCE(iu.last_name, '')), '') as "inviterName"
+       FROM grooming_provider_staff gps
+       JOIN grooming_providers gp ON gp.id = gps.provider_id
+       LEFT JOIN users iu ON iu.id = gps.invited_by
+       WHERE gps.user_id = $1 AND gps.invite_status = 'pending'
+       ORDER BY gps.created_at DESC`, [userId]);
+    return r.rows;
+  }
+
+  /** The invited person answers. Only they can (the row's own user decides, never an id from the request). */
+  async answerStaffInvite(userId: string, inviteId: string, accept: boolean): Promise<{ providerId: string }> {
+    if (!/^[0-9a-f-]{36}$/i.test(inviteId)) throw new NotFoundError('GroomingInvite', undefined, 'GR_INVITE_GONE');
+    const r = await database.query(
+      `UPDATE grooming_provider_staff
+       SET invite_status = $3, is_active = $4, updated_at = NOW()
+       WHERE id = $1 AND user_id = $2 AND invite_status = 'pending'
+       RETURNING provider_id`, [inviteId, userId, accept ? 'accepted' : 'declined', accept]);
+    if (!r.rows[0]) {
+      throw new NotFoundError('GroomingInvite', undefined, 'GR_INVITE_GONE');
+    }
+    if (accept) {
+      // Grant the groomer base role additively (union model) so their nav/permissions light up.
+      await database.query(
+        `INSERT INTO user_roles (user_id, role, is_primary, granted_by)
+         SELECT $1, 'groomer', false, invited_by FROM grooming_provider_staff WHERE id = $2
+         ON CONFLICT (user_id, role) DO NOTHING`, [userId, inviteId]);
+    }
+    return { providerId: r.rows[0].provider_id };
   }
 
   // ── Public discovery (verified, not paused) ───────────────

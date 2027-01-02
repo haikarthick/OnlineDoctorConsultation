@@ -1,4 +1,5 @@
 import database from '../utils/database';
+import FarmAccessService from './FarmAccessService';
 import logger from '../utils/logger';
 import FarmProfileService from './FarmProfileService';
 import { animalStatusForRecordStatus, isBirthStatus } from '../utils/breedingStatus';
@@ -128,6 +129,32 @@ class BreedingService {
       [...params, Math.min(Math.max(parseInt(filters.limit) || 50, 1), 200), Math.max(parseInt(filters.offset) || 0, 0)]
     );
     return { items: result.rows.map((r: any) => this.mapRow(r)), total: result.rowCount };
+  }
+
+  /**
+   * VPR-137: one animal's breeding history for the vet's consultation room, and whether the caller may add to it.
+   * The route has already checked the caller may see this animal (requireAnimal).
+   */
+  async forAnimal(animalId: string, caller: { userId: string; role?: string }): Promise<any> {
+    const a = (await database.query(
+      `SELECT a.id, a.name, a.enterprise_id, a.species, a.animal_class, a.gender, a.group_id, g.group_type
+         FROM animals a LEFT JOIN animal_groups g ON g.id = a.group_id WHERE a.id = $1`, [animalId])).rows[0];
+    if (!a || !a.enterprise_id) return { onFarm: false, mayRecord: false, subject: null, items: [] };
+    const items = (await database.query(
+      `SELECT br.*, s.name AS sire_name, t.first_name || ' ' || t.last_name AS technician_name
+         FROM breeding_records br LEFT JOIN animals s ON s.id = br.sire_id LEFT JOIN users t ON t.id = br.technician_id
+        WHERE br.dam_id = $1 ORDER BY br.breeding_date DESC, br.created_at DESC LIMIT 5`, [animalId])).rows.map((r: any) => this.mapRow(r));
+    const mayRecord = caller.role === 'veterinarian'
+      ? await FarmAccessService.vetMayRecordBreeding(a.enterprise_id, caller.userId, animalId)
+      : caller.role === 'admin' ? false : await FarmAccessService.can(a.enterprise_id, { userId: caller.userId, role: caller.role }, 'record');
+    return {
+      onFarm: true, mayRecord,
+      subject: {
+        kind: 'animal', id: a.id, name: a.name, enterpriseId: a.enterprise_id, speciesCode: a.species || null,
+        animalClass: a.animal_class || null, gender: a.gender || null, managementMode: 'individual', groupType: a.group_type || null,
+      },
+      items,
+    };
   }
 
   async getById(id: string): Promise<any> {

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import { useFormErrors, FormField, FormErrorSummary, RequiredLegend, isBlank, type FormSchema, type Rule } from '../../forms'
 import client from '../../services/api/client'
@@ -104,7 +105,7 @@ export default function PrescriptionReviewModal({ prescription, pharmacyId, onCl
       <div className="pharm-modal si-74e802cf" onClick={e => e.stopPropagation()}>
         <div className="pharm-modal-header">
           <h2>🔍 {t('pharmacy.review.title')}</h2>
-          <button type="button" className="pharm-modal-close" onClick={onClose}>✕</button>
+          <button type="button" className="pharm-modal-close" onClick={onClose} aria-label={t('common.close')}>✕</button>
         </div>
 
         {/* Patient summary */}
@@ -242,7 +243,7 @@ export default function PrescriptionReviewModal({ prescription, pharmacyId, onCl
           <FormErrorSummary form={rv} />
           <div className="pharm-modal-actions">
             <button type="button" className="module-btn" onClick={onClose}>{t('common.cancel')}</button>
-            <button type="submit" className="module-btn primary" disabled={saving}>
+            <button type="submit" className="module-btn primary" disabled={saving} {...viewOnlyLock()}>
               {saving ? `⏳ ${t('common.saving')}` : t('pharmacy.review.submit')}
             </button>
           </div>

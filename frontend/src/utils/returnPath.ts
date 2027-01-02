@@ -42,3 +42,12 @@ export function takeReturnTo(): string | null {
     return v
   } catch { return null }
 }
+
+/**
+ * A signed-out visitor chose an action on a public page (Book on a vet page, VPR-123): after they sign in or make an account
+ * they land on that action, not on the dashboard. Same-app paths only, like everything here.
+ */
+export function rememberReturnTo(path: string): void {
+  if (!safePath(path)) return
+  try { sessionStorage.setItem(RETURN_KEY, path) } catch { /* they land on the dashboard and can book from there */ }
+}

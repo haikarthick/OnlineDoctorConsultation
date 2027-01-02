@@ -14,6 +14,7 @@ import Tier2Controller from '../controllers/Tier2Controller';
 import Tier3Controller from '../controllers/Tier3Controller';
 import BatchShareService from '../services/BatchShareService';
 import Tier4Controller from '../controllers/Tier4Controller';
+import { CLINIC_DOCTOR_SQL, CLINIC_POSITION_SQL, CLINIC_STAFF_VET_SQL, CLINIC_STANDALONE_SQL } from '../services/ClinicRoleMatrix';
 import { sendCaughtError } from '../utils/errorHandler';
 import {
   updateNetworkRolePermissionSchema, resetNetworkRolePermissionsSchema,
@@ -39,7 +40,7 @@ const router = Router();
 router.get('/admin/network-role-permissions', authMiddleware, roleMiddleware(['admin']), asyncHandler(async (req: Request, res: Response) => {
   const { networkId } = req.query;
   if (!networkId || typeof networkId !== 'string') {
-    return res.status(400).json({ success: false, error: 'networkId query parameter is required' });
+    return res.status(400).json({ success: false, message: 'Choose a network first, then try again.', error: { message: 'Choose a network first, then try again.', code: 'HN_CHOOSE_NETWORK' } });
   }
   const matrix = await NetworkRolePermissionService.getMatrix(networkId);
   const metadata = NetworkRolePermissionService.getMetadata();
@@ -86,7 +87,7 @@ router.post('/hospital-networks/:id/roles', authMiddleware, requireNetworkAccess
     const userId = (req as any).userId;
     const { roleKey, displayName, description, baseTemplate, icon } = req.body;
     if (!roleKey || !displayName || !baseTemplate) {
-      res.status(400).json({ success: false, error: 'roleKey, displayName, and baseTemplate are required' }); return;
+      res.status(400).json({ success: false, message: 'Give the role a name and choose the role it starts from.', error: { message: 'Give the role a name and choose the role it starts from.', code: 'HN_ROLE_FIELDS' } }); return;
     }
     const result = await NetworkRolePermissionService.createCustomRole(req.params.id, {
       roleKey, displayName, description, baseTemplate, icon, createdBy: userId,
@@ -148,6 +149,8 @@ router.get('/enterprises/:enterpriseId/feed', authMiddleware, asyncHandler((req:
 router.post('/enterprises/:enterpriseId/feed', authMiddleware, requireFarm(), validateBody(createFeedSchema), asyncHandler((req: Request, res: Response) => Tier2Controller.createFeed(req, res)));
 router.put('/feed/:id', authMiddleware, validateBody(updateFeedSchema), asyncHandler((req: Request, res: Response) => Tier2Controller.updateFeed(req, res)));
 router.post('/feed/:id/restock', authMiddleware, validateBody(restockFeedSchema), asyncHandler((req: Request, res: Response) => Tier2Controller.restockFeed(req, res)));
+// NUT-260: "Checked - looks dry" on a stored-feed mould caution (the item's own farm decides access, never the body).
+router.post('/feed/:id/mould-checked', authMiddleware, asyncHandler((req: Request, res: Response) => Tier2Controller.markFeedMouldChecked(req, res)));
 router.delete('/feed/:id', authMiddleware, asyncHandler((req: Request, res: Response) => Tier2Controller.deleteFeed(req, res)));
 // Feed given is recorded only in Daily records (migration 063, owner rule: one place). Kept so an old screen gets words, not an error code.
 router.get('/enterprises/:enterpriseId/feed/library', authMiddleware, asyncHandler((req: Request, res: Response) => Tier2Controller.feedLibrary(req, res)));
@@ -274,19 +277,25 @@ router.get('/hospitals/:hospitalId/staff', authMiddleware, asyncHandler(async (r
 }));
 router.post('/hospitals/:hospitalId/staff', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   if (!await checkInpatientNetworkAccess(req, res)) return;
+  if (!await ownerChangesStandaloneTeam(req, res, '$1', req.params.hospitalId)) return;
+  if (!await standaloneTeamUsesInvitations(res, req.params.hospitalId)) return;
   return StaffWorkflowController.addStaffPosition(req, res);
 }));
 router.put('/staff-positions/:id', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   if (!await checkResourceNetworkAccess(req, res, 'staff_positions')) return;
+  if (!await ownerChangesStandaloneTeam(req, res, '(SELECT hospital_id FROM staff_positions WHERE id = $1)', req.params.id)) return;
   return StaffWorkflowController.updateStaffPosition(req, res);
 }));
 router.delete('/staff-positions/:id', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   if (!await checkResourceNetworkAccess(req, res, 'staff_positions')) return;
+  if (!await ownerChangesStandaloneTeam(req, res, '(SELECT hospital_id FROM staff_positions WHERE id = $1)', req.params.id)) return;
   return StaffWorkflowController.removeStaffPosition(req, res);
 }));
 // Appointment Queue
 router.get('/hospitals/:hospitalId/queue', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   if (!await checkInpatientNetworkAccess(req, res)) return;
+  // the desk sees who is waiting, not what the triage found
+  (req as any).hideClinical = await isNotClinicalHere(req, '$1', req.params.hospitalId, true, true);
   return StaffWorkflowController.getQueue(req, res);
 }));
 router.post('/hospitals/:hospitalId/queue/check-in', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
@@ -295,10 +304,13 @@ router.post('/hospitals/:hospitalId/queue/check-in', authMiddleware, asyncHandle
 }));
 router.patch('/queue/:id/triage', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   if (!await checkResourceNetworkAccess(req, res, 'appointment_queue')) return;
+  if (!await mayDoClinical(req, res, '(SELECT hospital_id FROM appointment_queue WHERE id = $1)', req.params.id, true)) return;
   return StaffWorkflowController.triagePatient(req, res);
 }));
 router.patch('/queue/:id/status', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   if (!await checkResourceNetworkAccess(req, res, 'appointment_queue')) return;
+  if (req.body?.status !== 'no_show' && !await mayDoClinical(req, res, '(SELECT hospital_id FROM appointment_queue WHERE id = $1)', req.params.id, req.body?.status === 'in_triage')) return;
+  (req as any).hideClinical = await isNotClinicalHere(req, '(SELECT hospital_id FROM appointment_queue WHERE id = $1)', req.params.id, true, true);
   return StaffWorkflowController.updateQueueStatus(req, res);
 }));
 router.get('/hospitals/:hospitalId/queue/stats', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
@@ -308,40 +320,50 @@ router.get('/hospitals/:hospitalId/queue/stats', authMiddleware, asyncHandler(as
 // Clinical Workflow
 router.get('/hospitals/:hospitalId/workflow/dashboard', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   if (!await checkInpatientNetworkAccess(req, res)) return;
+  if (!await mayDoClinical(req, res, '$1', req.params.hospitalId)) return;
   return StaffWorkflowController.getWorkflowDashboard(req, res);
 }));
 router.get('/hospitals/:hospitalId/workflow/cases', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   if (!await checkInpatientNetworkAccess(req, res)) return;
+  if (!await mayDoClinical(req, res, '$1', req.params.hospitalId)) return;
   return StaffWorkflowController.listWorkflowCases(req, res);
 }));
 router.post('/hospitals/:hospitalId/workflow/cases', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   if (!await checkInpatientNetworkAccess(req, res)) return;
+  if (!await mayDoClinical(req, res, '$1', req.params.hospitalId)) return;
   return StaffWorkflowController.createWorkflowCase(req, res);
 }));
 router.get('/workflow/cases/:id', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   if (!await checkResourceNetworkAccess(req, res, 'workflow_cases')) return;
+  if (!await mayDoClinical(req, res, '(SELECT hospital_id FROM workflow_cases WHERE id = $1)', req.params.id)) return;
   return StaffWorkflowController.getWorkflowCaseDetail(req, res);
 }));
 router.put('/workflow/cases/:id', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   if (!await checkResourceNetworkAccess(req, res, 'workflow_cases')) return;
+  if (!await mayDoClinical(req, res, '(SELECT hospital_id FROM workflow_cases WHERE id = $1)', req.params.id)) return;
   return StaffWorkflowController.updateWorkflowCase(req, res);
 }));
 router.patch('/workflow/cases/:id/transition', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   if (!await checkResourceNetworkAccess(req, res, 'workflow_cases')) return;
+  if (!await mayDoClinical(req, res, '(SELECT hospital_id FROM workflow_cases WHERE id = $1)', req.params.id)) return;
   return StaffWorkflowController.transitionWorkflowStage(req, res);
 }));
 // Referrals
 router.get('/vets/search', authMiddleware, asyncHandler((req: Request, res: Response) => StaffWorkflowController.searchVets(req, res)));
 router.get('/hospitals/:hospitalId/referrals', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   if (!await checkInpatientNetworkAccess(req, res)) return;
+  if (!await mayDoClinical(req, res, '$1', req.params.hospitalId)) return;
   return StaffWorkflowController.listReferrals(req, res);
 }));
 router.post('/hospitals/:hospitalId/referrals', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   if (!await checkInpatientNetworkAccess(req, res)) return;
+  if (!await mayDoClinical(req, res, '$1', req.params.hospitalId)) return;
   return StaffWorkflowController.createReferral(req, res);
 }));
 router.patch('/referrals/:id/status', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   if (!await checkResourceNetworkAccess(req, res, 'referrals')) return;
+  const onIt = await database.query('SELECT 1 FROM referrals WHERE id = $1 AND (from_vet_id = $2 OR to_vet_id = $2)', [req.params.id, (req as any).userId]);
+  if (!onIt.rows.length && !await mayDoClinical(req, res, '(SELECT hospital_id FROM referrals WHERE id = $1)', req.params.id)) return;
   return StaffWorkflowController.updateReferralStatus(req, res);
 }));
 // Inpatient / Boarding
@@ -358,8 +380,75 @@ async function standaloneHospitalPeople(hospitalId: string, userId: string, res:
         OR EXISTS (SELECT 1 FROM staff_positions s WHERE s.hospital_id = h.id AND s.user_id = $2 AND s.is_active = true))`,
     [hospitalId, userId]);
   if (mine.rows.length) return true;
+  // VPR-226 J2: the person IS on this clinic's team, but the owner's account was closed and the clinic paused with it. Say that,
+  // not "a hospital you do not work for": their place comes back by itself if the owner's account is restored.
+  const paused = await database.query(
+    `SELECT h.name FROM vet_hospitals h WHERE h.id = $1 AND h.paused_by_archive = true
+        AND EXISTS (SELECT 1 FROM staff_positions s WHERE s.hospital_id = h.id AND s.user_id = $2 AND s.paused_by_archive = true)`,
+    [hospitalId, userId]);
+  if (paused.rows.length) {
+    const closed = `${paused.rows[0].name} is paused because the owner's account is closed, so its desk and records cannot be opened now. Your place on the team comes back by itself if the owner's account is restored.`;
+    res.status(403).json({ success: false, code: 'HSP_CLINIC_PAUSED', message: closed, error: { message: closed, code: 'HSP_CLINIC_PAUSED', params: { name: paused.rows[0].name } } });
+    return false;
+  }
   const message = 'This belongs to a hospital you do not work for, so nothing was shown or changed. Ask the hospital to add you to its team.';
   res.status(403).json({ success: false, message, error: { message, code: 'HOSPITAL_NOT_YOURS' } });
+  return false;
+}
+
+/**
+ * Changing the team of a clinic outside any network is its owner's decision (or the platform admin's): without this any
+ * doctor or staff member could add, change or remove anyone. Network hospitals keep their own rule, unchanged.
+ */
+// Owner-approved 2026-12-18 (VPR-215): at a clinic outside any network a person joins the team only by accepting an
+// invitation, never because someone typed their account id. Network hospitals keep their rules unchanged.
+async function standaloneTeamUsesInvitations(res: Response, hospitalId: string): Promise<boolean> {
+  const standalone = await database.query(
+    `SELECT 1 FROM vet_hospitals h WHERE h.id = $1 AND h.branch_network_id IS NULL AND h.is_network_branch IS NOT TRUE
+        AND NOT EXISTS (SELECT 1 FROM hospital_network_hospitals j WHERE j.hospital_id = h.id AND j.is_active = true)`, [hospitalId]);
+  if (!standalone.rows.length) return true;
+  const message = 'A person joins this clinic\'s team by accepting an invitation, so nobody was added. Send an invitation to their email address from Team.';
+  res.status(409).json({ success: false, message, error: { message, code: 'HSP_STAFF_USE_INVITE' } });
+  return false;
+}
+
+async function ownerChangesStandaloneTeam(req: Request, res: Response, hospitalSql: string, id: string): Promise<boolean> {
+  if ((req as any).userRole === 'admin') return true;
+  const refused = await database.query(
+    `SELECT 1 FROM vet_hospitals h WHERE h.id = ${hospitalSql} AND h.owner_id IS DISTINCT FROM $2
+        AND h.branch_network_id IS NULL
+        AND NOT EXISTS (SELECT 1 FROM hospital_network_hospitals j WHERE j.hospital_id = h.id AND j.is_active = true)`,
+    [id, (req as any).userId]);
+  if (!refused.rows.length) return true;
+  const message = 'Only the owner of this clinic can add, change or remove its staff, so nothing was changed. Ask the clinic owner to do it.';
+  res.status(403).json({ success: false, message, error: { message, code: 'HSP_TEAM_OWNER_ONLY' } });
+  return false;
+}
+
+/**
+ * Clinical work at a clinic outside any network belongs to its vets (the owner and its doctors); a nurse on its staff may
+ * also triage, record vitals and see the ward. Any other position, and any position added later, is refused. Front-desk
+ * work (finding a patient, check-in, the queue, "did not come") stays open to the whole team. Network hospitals keep
+ * their own rules, unchanged.
+ */
+// `reading`: only to read what was written (the queue's triage notes); the owner-vet may open that to the whole team (VPR-035).
+// The rule itself is ClinicRoleMatrix (VPR-162).
+async function isNotClinicalHere(req: Request, hospitalSql: string, id: string, nurseToo: boolean, reading = false): Promise<boolean> {
+  if ((req as any).userRole === 'admin') return false;
+  const refused = await database.query(
+    `SELECT 1 FROM vet_hospitals h WHERE h.id = ${hospitalSql} AND ${CLINIC_STANDALONE_SQL('h')}
+        AND NOT ${CLINIC_DOCTOR_SQL('h', '$2')}
+        AND NOT ${CLINIC_STAFF_VET_SQL('h', '$2')}
+        AND NOT ($3::boolean AND ${CLINIC_POSITION_SQL('h', '$2', ['nurse'])})
+        AND NOT ($4::boolean AND h.staff_read_clinical = true AND ${CLINIC_POSITION_SQL('h', '$2')})`,
+    [id, (req as any).userId, nurseToo, reading]);
+  return refused.rows.length > 0;
+}
+
+async function mayDoClinical(req: Request, res: Response, hospitalSql: string, id: string, nurseToo = false): Promise<boolean> {
+  if (!await isNotClinicalHere(req, hospitalSql, id, nurseToo)) return true;
+  const message = 'This is for the clinic\'s vets, so nothing was shown or changed. Ask a vet at the clinic to do it.';
+  res.status(403).json({ success: false, message, error: { message, code: 'HSP_CLINIC_VETS_ONLY' } });
   return false;
 }
 
@@ -373,7 +462,7 @@ async function checkInpatientNetworkAccess(req: Request, res: Response): Promise
   if (!networkId) return standaloneHospitalPeople(hospitalId, userId, res);
   const result = await resolveNetworkAccess(networkId, userId, userRole);
   if (!result.allowed) {
-    res.status(404).json({ success: false, error: 'Hospital not found' });
+    res.status(404).json({ success: false, message: 'That hospital was not found. Choose a hospital from your list.', error: { message: 'That hospital was not found. Choose a hospital from your list.', code: 'HSP_NOT_FOUND' } });
     return false;
   }
   return true;
@@ -413,7 +502,7 @@ async function checkResourceNetworkAccess(req: Request, res: Response, table: st
   }
   const result = await resolveNetworkAccess(networkId, userId, userRole);
   if (!result.allowed) {
-    res.status(404).json({ success: false, error: 'Resource not found' });
+    res.status(404).json({ success: false, message: 'That item was not found. It may have been removed. Refresh the list.', error: { message: 'That item was not found. It may have been removed. Refresh the list.', code: 'ADM_ITEM_NOT_FOUND' } });
     return false;
   }
   return true;
@@ -421,29 +510,35 @@ async function checkResourceNetworkAccess(req: Request, res: Response, table: st
 
 router.get('/hospitals/:hospitalId/inpatient/dashboard', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   if (!await checkInpatientNetworkAccess(req, res)) return;
+  if (!await mayDoClinical(req, res, '$1', req.params.hospitalId, true)) return;
   return StaffWorkflowController.getInpatientDashboard(req, res);
 }));
 router.get('/hospitals/:hospitalId/inpatient', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   if (!await checkInpatientNetworkAccess(req, res)) return;
+  if (!await mayDoClinical(req, res, '$1', req.params.hospitalId, true)) return;
   return StaffWorkflowController.listInpatients(req, res);
 }));
 router.post('/hospitals/:hospitalId/inpatient/admit', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   res.on('finish', () => { if (res.statusCode < 300) { emitRoleRefresh('veterinarian', 'inpatients'); emitRoleRefresh('hospital_staff', 'inpatients') } })
   if (!await checkInpatientNetworkAccess(req, res)) return;
+  if (!await mayDoClinical(req, res, '$1', req.params.hospitalId)) return;
   return StaffWorkflowController.admitPatient(req, res);
 }));
 router.patch('/inpatient/:id/status', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   res.on('finish', () => { if (res.statusCode < 300) { emitRoleRefresh('veterinarian', 'inpatients'); emitRoleRefresh('hospital_staff', 'inpatients') } })
   if (!await checkResourceNetworkAccess(req, res, 'inpatient_admissions')) return;
+  if (!await mayDoClinical(req, res, '(SELECT hospital_id FROM inpatient_admissions WHERE id = $1)', req.params.id)) return;
   return StaffWorkflowController.updateInpatientStatus(req, res)
 }));
 router.post('/inpatient/:id/vitals', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   if (!await checkResourceNetworkAccess(req, res, 'inpatient_admissions')) return;
+  if (!await mayDoClinical(req, res, '(SELECT hospital_id FROM inpatient_admissions WHERE id = $1)', req.params.id, true)) return;
   return StaffWorkflowController.addVitalsLog(req, res);
 }));
 router.put('/inpatient/:id', authMiddleware, asyncHandler(async (req: Request, res: Response) => {
   res.on('finish', () => { if (res.statusCode < 300) { emitRoleRefresh('veterinarian', 'inpatients'); emitRoleRefresh('hospital_staff', 'inpatients') } })
   if (!await checkResourceNetworkAccess(req, res, 'inpatient_admissions')) return;
+  if (!await mayDoClinical(req, res, '(SELECT hospital_id FROM inpatient_admissions WHERE id = $1)', req.params.id)) return;
   await StaffWorkflowController.updateInpatientDetails(req, res)
 }));
 router.get('/animals/:animalId/hospital-visits', authMiddleware, requireAnimalAccess('params:animalId', 'hospital_visits'), requireAnimal('params:animalId'), asyncHandler((req: Request, res: Response) => StaffWorkflowController.getAnimalHospitalVisits(req, res)));

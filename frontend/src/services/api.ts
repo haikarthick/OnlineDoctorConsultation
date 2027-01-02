@@ -28,6 +28,14 @@ import { networkSubscriptionsApi } from './api/modules/networkSubscriptions'
 import { networkReferralsAdminApi } from './api/modules/networkReferralsAdmin'
 import { farmRecordsApi } from './api/modules/farmRecords'
 import { smsSettingsApi } from './api/modules/smsSettings'
+import { clinicPlansApi } from './api/modules/clinicPlans'
+import { adminOptionsApi } from './api/modules/adminOptions'
+import { homePageApi } from './api/modules/homePage'
+import { clinicStockApi } from './api/modules/clinicStock'
+import { publicPagesApi } from './api/modules/publicPages'
+import { familyNumbersApi } from './api/modules/familyNumbers'
+import { practiceLifecycleApi } from './api/modules/practiceLifecycle'
+import { privacyApi } from './api/modules/privacy'
 import { farmInvitationsApi } from './api/modules/farmInvitations'
 import { groupSharingApi } from './api/modules/groupSharing'
 import { nutritionApi } from './api/modules/nutrition'
@@ -56,10 +64,18 @@ export const apiService = {
   ...networkReferralsAdminApi,
   ...farmRecordsApi,
   ...smsSettingsApi,
+  ...clinicPlansApi,
+  ...adminOptionsApi,
+  ...homePageApi,
+  ...clinicStockApi,
   ...farmInvitationsApi,
   ...groupSharingApi,
   ...nutritionApi,
   ...treatmentsApi,
   ...farmDataApi,
+  ...publicPagesApi,
+  ...familyNumbersApi,
+  ...practiceLifecycleApi,
+  ...privacyApi,
 }
 export default apiService

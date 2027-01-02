@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { authMiddleware, roleMiddleware, validateBody } from '../middleware/auth';
 import { groomingEnabled } from '../middleware/grooming';
 import { asyncHandler } from '../utils/errorHandler';
+import { NotFoundError } from '../utils/errors';
 import GroomingProviderService from '../services/grooming/GroomingProviderService';
 import GroomingOrderService from '../services/grooming/GroomingOrderService';
 import GroomingScheduleService from '../services/grooming/GroomingScheduleService';
@@ -58,7 +59,7 @@ router.put('/grooming/providers/:id', authMiddleware, groomingEnabled, validateB
 router.get('/grooming/providers/:id/locations', authMiddleware, groomingEnabled,
   asyncHandler(async (req: Request, res: Response) => {
     if (!await GroomingProviderService.resolveProviderAccess((req as any).userId, req.params.id))
-      return res.status(404).json({ success: false, message: 'Not found' });
+      throw new NotFoundError('GroomingProvider', req.params.id, 'GR_PROVIDER_NOT_FOUND');
     res.json({ success: true, data: await GroomingProviderService.listLocations(req.params.id) });
   }));
 router.post('/grooming/providers/:id/locations', authMiddleware, groomingEnabled, validateBody(groomingLocationSchema),
@@ -75,7 +76,7 @@ router.delete('/grooming/providers/:id/locations/:locId', authMiddleware, groomi
 router.get('/grooming/providers/:id/resources', authMiddleware, groomingEnabled,
   asyncHandler(async (req: Request, res: Response) => {
     if (!await GroomingProviderService.resolveProviderAccess((req as any).userId, req.params.id))
-      return res.status(404).json({ success: false, message: 'Not found' });
+      throw new NotFoundError('GroomingProvider', req.params.id, 'GR_PROVIDER_NOT_FOUND');
     res.json({ success: true, data: await GroomingProviderService.listResources(req.params.id) });
   }));
 router.post('/grooming/providers/:id/resources', authMiddleware, groomingEnabled, validateBody(groomingResourceSchema),
@@ -92,7 +93,7 @@ router.delete('/grooming/providers/:id/resources/:resId', authMiddleware, groomi
 router.get('/grooming/providers/:id/services', authMiddleware, groomingEnabled,
   asyncHandler(async (req: Request, res: Response) => {
     if (!await GroomingProviderService.resolveProviderAccess((req as any).userId, req.params.id))
-      return res.status(404).json({ success: false, message: 'Not found' });
+      throw new NotFoundError('GroomingProvider', req.params.id, 'GR_PROVIDER_NOT_FOUND');
     res.json({ success: true, data: await GroomingProviderService.listServices(req.params.id) });
   }));
 router.post('/grooming/providers/:id/services', authMiddleware, groomingEnabled, validateBody(groomingServiceSchema),
@@ -113,7 +114,7 @@ router.delete('/grooming/providers/:id/services/:svcId', authMiddleware, groomin
 router.get('/grooming/providers/:id/staff', authMiddleware, groomingEnabled,
   asyncHandler(async (req: Request, res: Response) => {
     if (!await GroomingProviderService.resolveProviderAccess((req as any).userId, req.params.id))
-      return res.status(404).json({ success: false, message: 'Not found' });
+      throw new NotFoundError('GroomingProvider', req.params.id, 'GR_PROVIDER_NOT_FOUND');
     res.json({ success: true, data: await GroomingProviderService.listStaff(req.params.id) });
   }));
 router.post('/grooming/providers/:id/staff', authMiddleware, groomingEnabled, validateBody(groomingStaffSchema),
@@ -125,6 +126,19 @@ router.delete('/grooming/providers/:id/staff/:userId', authMiddleware, groomingE
   asyncHandler(async (req: Request, res: Response) => {
     await GroomingProviderService.removeStaff((req as any).userId, req.params.id, req.params.userId);
     res.json({ success: true });
+  }));
+// Team invitations the signed-in person has been sent (launch audit S9): only they see and answer their own.
+router.get('/grooming/staff-invites/mine', authMiddleware, groomingEnabled,
+  asyncHandler(async (req: Request, res: Response) => {
+    res.json({ success: true, data: await GroomingProviderService.myStaffInvites((req as any).userId) });
+  }));
+router.post('/grooming/staff-invites/:inviteId/accept', authMiddleware, groomingEnabled,
+  asyncHandler(async (req: Request, res: Response) => {
+    res.json({ success: true, data: await GroomingProviderService.answerStaffInvite((req as any).userId, req.params.inviteId, true) });
+  }));
+router.post('/grooming/staff-invites/:inviteId/decline', authMiddleware, groomingEnabled,
+  asyncHandler(async (req: Request, res: Response) => {
+    res.json({ success: true, data: await GroomingProviderService.answerStaffInvite((req as any).userId, req.params.inviteId, false) });
   }));
 
 // ── Public discovery (verified providers only) ──

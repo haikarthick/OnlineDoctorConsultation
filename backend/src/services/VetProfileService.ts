@@ -1,6 +1,15 @@
 import UploadedFileService from './UploadedFileService';
 import database from '../utils/database';
-import { DatabaseError, NotFoundError } from '../utils/errors';
+import { DatabaseError, NotFoundError, ValidationError } from '../utils/errors';
+
+/**
+ * Owner decision 2026-12-30 (HP-035): families and farmers see and book only a vet whose registration number an admin
+ * has checked (vet_profiles.is_verified, set by the admin licence check). One SQL fragment and one check, used by every
+ * list, profile page and booking path, so no screen can show an unchecked vet to the public.
+ */
+export const VET_CHECKED_SQL = (vp = 'vp') => `${vp}.is_verified = true`;
+export const VET_NOT_CHECKED_MESSAGE = "This vet's registration has not been checked by our team yet, so they cannot be booked. Choose another vet; this vet appears in Find a vet once the check is done.";
+
 
 export interface VetProfile {
   id: string;
@@ -17,9 +26,6 @@ export interface VetProfile {
   isVerified: boolean;
   isAvailable: boolean;
   acceptsEmergency: boolean;
-  availableDays: string;
-  availableHoursStart: string;
-  availableHoursEnd: string;
   languages: string[];
   rating: number;
   totalReviews: number;
@@ -45,16 +51,28 @@ export interface VetProfileCreateDTO {
   currency?: string;
   isAvailable?: boolean;
   acceptsEmergency?: boolean;
-  availableDays?: string;
-  availableHoursStart?: string;
-  availableHoursEnd?: string;
   languages?: string[];
 }
 
 /** Never shown to anyone but the vet and an admin. */
-const PRIVATE_PROFILE_FIELDS = ['payoutAccountName', 'payoutAccountNumber', 'payoutIfsc', 'payoutUpi', 'gstin'];
+// a vet's own contact details are theirs: families reach a vet through bookings and chat, never by harvesting emails or numbers
+const PRIVATE_PROFILE_FIELDS = ['payoutAccountName', 'payoutAccountNumber', 'payoutIfsc', 'payoutUpi', 'gstin', 'email', 'phone'];
 
 export class VetProfileService {
+  /** Refuses, in words, a booking or new consultation with a vet whose registration is not checked (HP-035). */
+  async assertBookable(vetId: string): Promise<void> {
+    const r = await database.query(`SELECT ${VET_CHECKED_SQL('vp')} AS ok FROM vet_profiles vp WHERE vp.user_id = $1`, [vetId]);
+    if (!r.rows[0]?.ok) throw new ValidationError(VET_NOT_CHECKED_MESSAGE, undefined, 'BK_VET_NOT_CHECKED');
+  }
+
+  /** May this person open the page of a vet whose registration is not checked yet? Only someone already seen by them. */
+  async hasSeen(vetId: string, userId: string): Promise<boolean> {
+    const r = await database.query(
+      `SELECT EXISTS (SELECT 1 FROM bookings WHERE veterinarian_id = $1 AND pet_owner_id = $2)
+           OR EXISTS (SELECT 1 FROM consultations WHERE veterinarian_id = $1 AND user_id = $2) AS seen`, [vetId, userId]);
+    return !!r.rows[0]?.seen;
+  }
+
   publicView(profile: VetProfile): VetProfile {
     const copy: any = { ...profile };
     for (const field of PRIVATE_PROFILE_FIELDS) delete copy[field];
@@ -67,13 +85,14 @@ export class VetProfileService {
         SELECT vp.id, vp.user_id as "userId", vp.license_number as "licenseNumber",
                vp.specializations, vp.qualifications,
                vp.years_of_experience as "yearsOfExperience", vp.bio,
-               vp.clinic_name as "clinicName", vp.clinic_address as "clinicAddress",
+               vet_clinic_name(vp.user_id, vp.clinic_name) as "clinicName", vet_clinic_address(vp.user_id, vp.clinic_address, vp.clinic_name) as "clinicAddress",
                vp.consultation_fee as "consultationFee", vp.currency,
                vp.is_verified as "isVerified", vp.is_available as "isAvailable",
+               vp.license_council as "licenseCouncil", vp.license_checked_at as "licenseCheckedAt",
                vp.accepts_emergency as "acceptsEmergency",
-               vp.available_days as "availableDays",
-               vp.available_hours_start as "availableHoursStart",
-               vp.available_hours_end as "availableHoursEnd",
+               (SELECT COALESCE(json_agg(json_build_object('day', s.day_of_week, 'start', s.start_time, 'end', s.end_time)
+                 ORDER BY array_position(ARRAY['monday','tuesday','wednesday','thursday','friday','saturday','sunday']::text[], s.day_of_week::text)), '[]'::json)
+                  FROM vet_schedules s WHERE s.veterinarian_id = vp.user_id AND s.is_active = true) as "weeklyHours",
                vp.languages, vp.rating, vp.total_reviews as "totalReviews",
                vp.total_consultations as "totalConsultations",
                vp.emergency_consultation_fee as "emergencyConsultationFee", vp.gstin,
@@ -109,6 +128,8 @@ export class VetProfileService {
       sortBy?: string;
       sortOrder?: string;
       certificateType?: string;
+      /** admin only: also list vets whose registration is not checked yet */
+      includeUnchecked?: boolean;
     }
   ): Promise<{ vets: VetProfile[]; total: number }> {
     try {
@@ -116,17 +137,17 @@ export class VetProfileService {
         SELECT vp.id, vp.user_id as "userId", vp.license_number as "licenseNumber",
                vp.specializations, vp.qualifications,
                vp.years_of_experience as "yearsOfExperience", vp.bio,
-               vp.clinic_name as "clinicName", vp.clinic_address as "clinicAddress",
+               vet_clinic_name(vp.user_id, vp.clinic_name) as "clinicName", vet_clinic_address(vp.user_id, vp.clinic_address, vp.clinic_name) as "clinicAddress",
                vp.consultation_fee as "consultationFee",
                vp.currency, vp.is_verified as "isVerified",
                vp.is_available as "isAvailable", vp.accepts_emergency as "acceptsEmergency",
-               vp.available_days as "availableDays",
-               vp.available_hours_start as "availableHoursStart",
-               vp.available_hours_end as "availableHoursEnd",
+               (SELECT COALESCE(json_agg(json_build_object('day', s.day_of_week, 'start', s.start_time, 'end', s.end_time)
+                 ORDER BY array_position(ARRAY['monday','tuesday','wednesday','thursday','friday','saturday','sunday']::text[], s.day_of_week::text)), '[]'::json)
+                  FROM vet_schedules s WHERE s.veterinarian_id = vp.user_id AND s.is_active = true) as "weeklyHours",
                vp.languages, vp.rating, vp.total_reviews as "totalReviews",
                vp.total_consultations as "totalConsultations",
                COALESCE(vp.certificate_types, '{}') as "certificateTypes",
-               u.first_name as "firstName", u.last_name as "lastName", u.email,
+               u.first_name as "firstName", u.last_name as "lastName",
                vp.created_at as "createdAt", vp.updated_at as "updatedAt"
         FROM vet_profiles vp JOIN users u ON u.id = vp.user_id
         WHERE u.is_active = true AND u.role = 'veterinarian'
@@ -134,6 +155,10 @@ export class VetProfileService {
       // role filter: a user who was a vet but later changed role keeps their vet_profiles
       // row; without this they would still surface as a bookable doctor.
       let countWhere = " WHERE u.is_active = true AND u.role = 'veterinarian'";
+      if (!filters?.includeUnchecked) {
+        query += ` AND ${VET_CHECKED_SQL('vp')}`;
+        countWhere += ` AND ${VET_CHECKED_SQL('vp')}`;
+      }
       const params: any[] = [];
       const countParams: any[] = [];
       let idx = 0;
@@ -193,7 +218,7 @@ export class VetProfileService {
         idx++; cIdx++;
         const searchClause = ` AND (
           u.first_name ILIKE $${idx} OR u.last_name ILIKE $${idx}
-          OR vp.clinic_name ILIKE $${idx}
+          OR vet_clinic_name(vp.user_id, vp.clinic_name) ILIKE $${idx}
           OR EXISTS (SELECT 1 FROM unnest(vp.specializations) s WHERE s ILIKE $${idx})
           OR EXISTS (SELECT 1 FROM unnest(vp.qualifications) q WHERE q ILIKE $${idx})
         )`;
@@ -243,6 +268,14 @@ export class VetProfileService {
     }
   }
 
+  /** An admin checked the registration number on this council's register (VPR-009). */
+  async recordRegisterCheck(userId: string, council: string, adminId: string): Promise<VetProfile> {
+    await database.query(
+      `UPDATE vet_profiles SET is_verified = true, license_council = $2, license_checked_by = $3, license_checked_at = NOW(), updated_at = NOW()
+        WHERE user_id = $1 AND COALESCE(license_number, '') <> ''`, [userId, council, adminId]);
+    return this.getProfileByUserId(userId);
+  }
+
   async updateProfile(userId: string, updates: Partial<VetProfileCreateDTO>): Promise<VetProfile> {
     try {
       const fieldMap: Record<string, string> = {
@@ -251,8 +284,7 @@ export class VetProfileService {
         bio: 'bio', clinicName: 'clinic_name', clinicAddress: 'clinic_address',
         consultationFee: 'consultation_fee', currency: 'currency',
         isAvailable: 'is_available', acceptsEmergency: 'accepts_emergency',
-        availableDays: 'available_days', availableHoursStart: 'available_hours_start',
-        availableHoursEnd: 'available_hours_end', languages: 'languages',
+        languages: 'languages',
         profileImage: 'profile_image', certificateTypes: 'certificate_types',
         emergencyConsultationFee: 'emergency_consultation_fee', gstin: 'gstin',
         payoutAccountName: 'payout_account_name', payoutAccountNumber: 'payout_account_number',
@@ -265,6 +297,9 @@ export class VetProfileService {
 
       const sets = entries.map(([key], i) => `${fieldMap[key]} = $${i + 2}`);
       const values = entries.map(([_, v]) => v);
+      // A different registration number has not been checked yet, so the verified mark goes (VPR-009).
+      const lic = entries.findIndex(([k]) => k === 'licenseNumber');
+      if (lic >= 0) sets.push(`is_verified = (is_verified AND license_number IS NOT DISTINCT FROM $${lic + 2}::varchar)`);
 
       const query = `
         UPDATE vet_profiles SET ${sets.join(', ')}, updated_at = NOW()
@@ -279,9 +314,6 @@ export class VetProfileService {
                   rating, total_reviews as "totalReviews",
                   total_consultations as "totalConsultations",
                   profile_image as "profileImage", languages,
-                  available_days as "availableDays",
-                  available_hours_start as "availableHoursStart",
-                  available_hours_end as "availableHoursEnd",
                   COALESCE(certificate_types, '{}') as "certificateTypes",
                   emergency_consultation_fee as "emergencyConsultationFee", gstin,
                   payout_account_name as "payoutAccountName",

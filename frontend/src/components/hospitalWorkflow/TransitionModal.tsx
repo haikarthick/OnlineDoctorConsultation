@@ -18,7 +18,7 @@ export default function TransitionModal({ transTarget, setTransTarget, transStag
   return (
     <div className="si-1c4649c0">
       <div className="si-dc0fea35">
-        <h3 className="si-33c1a83e">{t('hospitalWorkflow.moveTo')} {STAGE_ICONS[transStage]} {transStage}</h3>
+        <h3 className="si-33c1a83e">{t('hospitalWorkflow.moveTo')} {STAGE_ICONS[transStage]} {t(`hospitalWorkflow.stages.${transStage}`, { defaultValue: transStage })}</h3>
         <textarea placeholder={t('hospitalWorkflow.notesOptional')} value={transNotes} onChange={e => setTransNotes(e.target.value)} rows={3} className="si-2a364628" />
         <div className="si-f0412db6">
           <button onClick={() => setTransTarget(null)} className="si-978a1643">{t('hospitalWorkflow.cancel')}</button>

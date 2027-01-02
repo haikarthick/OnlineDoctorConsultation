@@ -65,6 +65,8 @@ export const config = {
       // In production, if CORS_ORIGIN is still a localhost value (from .env default),
       // auto-detect from Render's URL or a configured frontend URL.
       if (isProd && isLocalhost) {
+        const publicUrl = process.env.APP_PUBLIC_URL;
+        if (publicUrl && !publicUrl.includes('localhost') && !publicUrl.includes('127.0.0.1')) return publicUrl.replace(/\/+$/, '');
         const renderUrl = process.env.RENDER_EXTERNAL_URL;
         if (renderUrl) return renderUrl;
         const frontendUrl = process.env.FRONTEND_URL;
@@ -88,11 +90,16 @@ export const config = {
   }
 };
 
+const notLocal = (u?: string) => !!u && !u.includes('localhost') && !u.includes('127.0.0.1');
+const noSlash = (u: string) => u.replace(/\/+$/, '');
+
 /**
- * Resolve the public frontend URL at runtime.
- * In production: FRONTEND_URL (if non-localhost) → RENDER_EXTERNAL_URL → localhost fallback
+ * Resolve the public frontend URL at runtime: the address people open, used in every e-mail, SMS and invite link.
+ * HS-07 (host-neutral rule): APP_PUBLIC_URL is the one setting (https://waytovet.com in production, each environment its
+ * own), so moving hosting never changes a link. Then FRONTEND_URL (older name) → RENDER_EXTERNAL_URL → localhost.
  */
 export function getFrontendUrl(): string {
+  if (notLocal(process.env.APP_PUBLIC_URL)) return noSlash(process.env.APP_PUBLIC_URL!);
   const envUrl = process.env.FRONTEND_URL;
   if (envUrl && !envUrl.includes('localhost') && !envUrl.includes('127.0.0.1')) {
     return envUrl;

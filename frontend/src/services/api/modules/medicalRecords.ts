@@ -145,6 +145,39 @@ export const medicalRecordsApi = {
     return response.data
   },
 
+  /** The owner records that the animal has died, or corrects it. */
+  async setAnimalDied(id: string, data: { died: boolean; date?: string }) {
+    const response = await sharedClient.put(`/animals/${id}/life-status`, data)
+    return response.data
+  },
+
+  /** Handing an animal to a new owner (VPR-056): the owner's side. */
+  async animalHandover(id: string) {
+    const response = await sharedClient.get(`/animals/${id}/handover`)
+    return response.data
+  },
+
+  async startAnimalHandover(id: string) {
+    const response = await sharedClient.post(`/animals/${id}/handover`, {})
+    return response.data
+  },
+
+  async cancelAnimalHandover(id: string) {
+    const response = await sharedClient.delete(`/animals/${id}/handover`)
+    return response.data
+  },
+
+  /** The new owner's side: the code is the proof. */
+  async previewAnimalHandover(code: string) {
+    const response = await sharedClient.post('/animal-handovers/preview', { code })
+    return response.data
+  },
+
+  async acceptAnimalHandover(code: string) {
+    const response = await sharedClient.post('/animal-handovers/accept', { code })
+    return response.data
+  },
+
   async updateAnimal(id: string, data: Record<string, unknown>) {
     const response = await sharedClient.put(`/animals/${id}`, data)
     return response.data
@@ -166,6 +199,8 @@ export const medicalRecordsApi = {
     language?: string; acceptsEmergency?: string; availableOnly?: string;
     minRating?: number; minFee?: number; maxFee?: number;
     search?: string; sortBy?: string; sortOrder?: string;
+    /** admin only: also vets whose registration is not checked yet (HP-035) */
+    includeUnchecked?: string;
   }) {
     const response = await sharedClient.get('/vet-profiles', { params })
     return response.data
@@ -189,6 +224,12 @@ export const medicalRecordsApi = {
   async createMedicalRecord(data: { recordType: string; title: string; content: string; animalId?: string; groupId?: string; cycleId?: string; eventDate?: string; headCountTreated?: number; affectedCount?: number; mortalityCount?: number; consultationId?: string; veterinarianId?: string; severity?: string; medications?: any[]; attachments?: any[]; isConfidential?: boolean; followUpDate?: string; tags?: string[]; userId?: string }) {
     const response = await sharedClient.post('/medical-records', data)
     return response.data
+  },
+
+  /** Admin, Medical records, Clinic visits (VPR-161) */
+  async adminListClinicVisits(params?: { search?: string; limit?: number; offset?: number }) {
+    const response = await sharedClient.get('/admin/clinic-visits', { params })
+    return response.data?.data
   },
 
   async listMedicalRecords(params?: { limit?: number; offset?: number; animalId?: string; groupId?: string; recordType?: string; status?: string; severity?: string; search?: string }) {
@@ -243,6 +284,17 @@ export const medicalRecordsApi = {
   async markVaccinationMistake(id: string, reason: string) {
     const response = await sharedClient.post(`/vaccinations/${id}/mistake`, { reason })
     return response.data
+  },
+
+  // ─── One animal, two records (VPR-049) ─────────────────────
+  async getMergeSuggestions() {
+    return (await sharedClient.get('/animal-merge/suggestions')).data?.data || []
+  },
+  async mergeAnimals(keepId: string, otherId: string, confirmNetworks = false) {
+    return (await sharedClient.post(`/animals/${keepId}/merge`, { otherId, confirmNetworks })).data
+  },
+  async dismissMerge(animalId: string, otherId: string) {
+    return (await sharedClient.post(`/animals/${animalId}/merge/dismiss`, { otherId })).data
   },
 
   // ─── Weight History ───────────────────────────────────────

@@ -1,10 +1,12 @@
 import { useState } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { NumberStepper, parseStepperValue } from '../mobile/NumberStepper'
 import { ChipSelect } from '../mobile/ChipSelect'
 import { codedMessage } from '../../utils/codedMessage'
 import { useFormErrors, FormField, required, type FormSchema } from '../../forms'
+import WildlifeHint from '../shared/WildlifeHint'
 import '../mobile/ownerTools.css'
 
 interface Props {
@@ -106,7 +108,7 @@ export function BatchCorrections({ groupId, enterpriseId, species, breed, cycleI
           {error && <div className="ot-error" role="alert">{error}</div>}
           <div className="ot-actions">
             <button type="button" className="module-btn" onClick={() => setMode('none')}>{t('common.cancel')}</button>
-            <button type="button" className="module-btn primary" disabled={busy} onClick={saveCorrection}>{t('batchCorrections.saveCorrection')}</button>
+            <button type="button" className="module-btn primary" disabled={busy} onClick={saveCorrection} {...viewOnlyLock()}>{t('batchCorrections.saveCorrection')}</button>
           </div>
         </div>
       )}
@@ -120,6 +122,7 @@ export function BatchCorrections({ groupId, enterpriseId, species, breed, cycleI
           <ChipSelect<Gender> label={t('batchCorrections.gender')} value={gender} onChange={setGender} options={[
             { value: 'female', label: t('batchCorrections.female') }, { value: 'male', label: t('batchCorrections.male') }, { value: 'unknown', label: t('batchCorrections.unknown') },
           ]} />
+          {species && <WildlifeHint species={species} />}
           {error && <div className="ot-error" role="alert">{error}</div>}
           <div className="ot-actions">
             <button type="button" className="module-btn" onClick={() => setMode('none')}>{t('common.cancel')}</button>

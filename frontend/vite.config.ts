@@ -2,6 +2,9 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { visualizer } from 'rollup-plugin-visualizer'
+// HP-017: the home page as plain HTML for readers without JavaScript (scripts/home-snapshot.cjs)
+import { createRequire } from 'node:module'
+const { homeSnapshotPlugin } = createRequire(import.meta.url)('./scripts/home-snapshot.cjs')
 
 /**
  * Silence transient proxy errors (ECONNREFUSED / ECONNRESET / ECONNABORTED).
@@ -24,6 +27,7 @@ function silenceProxyErrors(proxy: any) {
 export default defineConfig(({ command }) => ({
   plugins: [
     react(),
+    homeSnapshotPlugin(),
     // Run `ANALYZE=true npm run build` to generate frontend/bundle-stats.html
     // (a treemap of what's in each chunk) - not part of the normal build.
     process.env.ANALYZE && visualizer({ filename: 'bundle-stats.html', gzipSize: true, template: 'treemap' }),
@@ -55,6 +59,11 @@ export default defineConfig(({ command }) => ({
   },
   server: {
     port: 5173,
+    // Tests only: resolveFarmProfile.parity.test.ts reads the backend copy of the farm-profile
+    // engine as text to prove both copies match. Vite 7 refuses files outside the frontend
+    // folder (the dev-server file-access fix), so the test run - and only the test run - may
+    // also read that one backend folder. The dev server keeps Vite's default.
+    ...(process.env.VITEST ? { fs: { allow: ['.', '../backend/src/services/farmProfile'] } } : {}),
     proxy: {
       '/api': {
         target: 'http://localhost:3000',

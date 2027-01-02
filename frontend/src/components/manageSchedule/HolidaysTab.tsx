@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import { DateOverride } from './manageScheduleShared'
 
@@ -45,7 +46,7 @@ const HolidaysTab: React.FC<HolidaysTabProps> = ({ daysOff, formatDate, onAddNew
                     {formatDate(day + 'T12:00:00', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}
                   </span>
                 </div>
-                <button type="button" className="btn btn-sm btn-danger" aria-label={t('manageSchedule.removeHoliday')} onClick={() => onDelete(d.id)}>✕</button>
+                <button type="button" className="btn btn-sm btn-danger" aria-label={t('manageSchedule.removeHoliday')} onClick={() => onDelete(d.id)} {...viewOnlyLock()}>✕</button>
               </div>
             )
           })}

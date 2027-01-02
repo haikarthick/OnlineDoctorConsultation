@@ -1,11 +1,14 @@
 import database from '../utils/database';
 import { NotFoundError, ConflictError, ValidationError } from '../utils/errors';
+import { otherNameHold } from './WildlifeRule';
 
 // ─── Interfaces ──────────────────────────────────────────────────────────────
 
 export interface MasterSpecies {
   id: string;
   code: string;
+  /** set when the law protects this species (HP-035): it stays off and is never sold */
+  legalHold?: string | null;
   label: string;
   labelKey: string | null;
   /** Per-locale label overrides - admin-typed, take priority over labelKey when present. */
@@ -26,6 +29,7 @@ export interface MasterSpecies {
   defaultManagementMode: 'individual' | 'batch';
   // Farm profile capability flags (migration 043) - read by the farm profile resolver.
   farmSegment: string;
+  isFoodProducing: boolean;
   producesMilk: boolean;
   producesEggs: boolean;
   producesWool: boolean;
@@ -33,6 +37,10 @@ export interface MasterSpecies {
   litterExpected: boolean;
   gestationDays: number | null;
   incubationDays: number | null;
+  /** Days after a mating when the pregnancy check is due; 0 = no reminder, null = not set (migration 157). */
+  pregnancyCheckDays: number | null;
+  /** Days before the expected birth to dry off an animal in milk; 0 = no reminder, null = not set. */
+  dryOffDays: number | null;
   birthEventTerm: string;
   scientificName: string | null;
   waterType: string | null;
@@ -55,6 +63,9 @@ export interface MasterBreed extends LocaleLabels {
   id: string;
   speciesId: string;
   speciesCode?: string;
+  /** set when the law protects this breed (HP-035) */
+  legalHold?: string | null;
+  needsRegistration?: string | null;  // HP-037: CITES-listed, registration needed under LASRR 2024
   name: string;
   sortOrder: number;
   isActive: boolean;
@@ -178,11 +189,14 @@ function mapSpecies(row: any): MasterSpecies {
     icon: row.icon, category: row.category,
     hasEarTag: row.has_ear_tag, sortOrder: row.sort_order, isActive: row.is_active,
     isProtected: row.is_protected, isMarketplaceEligible: row.is_marketplace_eligible,
+    legalHold: row.legal_hold ?? null,
     defaultManagementMode: row.default_management_mode || 'individual',
     farmSegment: row.farm_segment || 'pet',
+    isFoodProducing: !!row.is_food_producing,
     producesMilk: !!row.produces_milk, producesEggs: !!row.produces_eggs, producesWool: !!row.produces_wool,
     isAquatic: !!row.is_aquatic, litterExpected: !!row.litter_expected,
     gestationDays: row.gestation_days ?? null, incubationDays: row.incubation_days ?? null,
+    pregnancyCheckDays: row.pregnancy_check_days ?? null, dryOffDays: row.dry_off_days ?? null,
     birthEventTerm: row.birth_event_term || 'birth',
     scientificName: row.scientific_name ?? null, waterType: row.water_type ?? null,
     waterQualityRanges: row.water_quality_ranges ?? null,
@@ -223,10 +237,11 @@ function mapRecordType(row: any, rules: MasterRecordTypeRule[]): MasterRecordTyp
 
 /** Input key -> column for the farm-profile species fields (migration 043), shared by create and update. */
 const SPECIES_FARM_COLUMNS: Record<string, string> = {
-  defaultManagementMode: 'default_management_mode', farmSegment: 'farm_segment',
+  defaultManagementMode: 'default_management_mode', farmSegment: 'farm_segment', isFoodProducing: 'is_food_producing',
   producesMilk: 'produces_milk', producesEggs: 'produces_eggs', producesWool: 'produces_wool',
   isAquatic: 'is_aquatic', litterExpected: 'litter_expected',
   gestationDays: 'gestation_days', incubationDays: 'incubation_days', birthEventTerm: 'birth_event_term',
+  pregnancyCheckDays: 'pregnancy_check_days', dryOffDays: 'dry_off_days',
   scientificName: 'scientific_name', waterType: 'water_type', waterQualityRanges: 'water_quality_ranges',
 };
 
@@ -234,16 +249,21 @@ const SPECIES_FARM_COLUMNS: Record<string, string> = {
 const BLANK_IS_NULL = new Set(['gestation_days', 'incubation_days', 'scientific_name', 'water_type', 'water_quality_ranges', 'management_mode', 'suggested_class', 'unit', 'icon']);
 
 /** Value as it should be bound for `col` - blank to NULL where the column is nullable, JSONB serialised. */
+/** Reminder days: an admin who clears the field switches the reminder off (0). NULL would be refilled by the boot defaults. */
+const BLANK_IS_ZERO = new Set(['pregnancy_check_days', 'dry_off_days']);
+
 function bindValue(col: string, value: any): any {
+  if (BLANK_IS_ZERO.has(col)) return value === undefined ? null : (value === '' || value === null ? 0 : value);
   if (BLANK_IS_NULL.has(col) && (value === '' || value === undefined)) return null;
   if (col === 'water_quality_ranges' && value !== null) return JSON.stringify(value);
   return value;
 }
 
 type SpeciesFarmInput = {
-  defaultManagementMode?: 'individual' | 'batch'; farmSegment?: string;
+  defaultManagementMode?: 'individual' | 'batch'; farmSegment?: string; isFoodProducing?: boolean;
   producesMilk?: boolean; producesEggs?: boolean; producesWool?: boolean; isAquatic?: boolean; litterExpected?: boolean;
   gestationDays?: number | null; incubationDays?: number | null; birthEventTerm?: string;
+  pregnancyCheckDays?: number | string | null; dryOffDays?: number | string | null;
   scientificName?: string | null; waterType?: string | null; waterQualityRanges?: Record<string, any> | null;
 };
 
@@ -251,6 +271,8 @@ function mapBreed(row: any): MasterBreed {
   return {
     id: row.id, speciesId: row.species_id, speciesCode: row.species_code,
     name: row.name, sortOrder: row.sort_order, isActive: row.is_active,
+    legalHold: row.legal_hold ?? null,
+    needsRegistration: row.needs_registration ?? null,
     ...mapLocaleLabels(row),
     createdAt: row.created_at, updatedAt: row.updated_at,
   };
@@ -295,6 +317,14 @@ async function assertUnused(query: string, params: any[], entityLabel: string): 
   }
 }
 
+/** A species or breed the law protects (legal_hold, HP-035) stays off and unsellable until the admin lifts it (WildlifeAdminService). */
+async function assertNoLegalHold(table: 'master_species' | 'master_breeds', id: string): Promise<void> {
+  const r = await database.query(`SELECT legal_hold FROM ${table} WHERE id = $1`, [id]);
+  if (r.rows[0]?.legal_hold) {
+    throw new ValidationError(`This is protected wildlife (${r.rows[0].legal_hold}), so it stays switched off and cannot be sold. To change that, lift its protection in Master Data > Protected wildlife first. Nothing was changed.`, undefined, 'ADM_WILDLIFE_PROTECTED');
+  }
+}
+
 class MasterDataService {
   // ═══════════════════════ SPECIES ═══════════════════════
 
@@ -306,21 +336,32 @@ class MasterDataService {
     return result.rows.map(mapSpecies);
   }
 
+  /** HP-040: a new species or breed name that is another name for protected wildlife is refused (WildlifeRule). */
+  private assertNotWildlifeName(...names: unknown[]): void {
+    const why = otherNameHold(...names);
+    if (why) {
+      throw new ValidationError(`This name is protected wildlife (${why}), so it cannot be added to the lists. Nothing was saved.`, undefined, 'ADM_WILDLIFE_NAME');
+    }
+  }
+
   async createSpecies(input: { code: string; label: string; labelKey?: string; labelHi?: string; labelKn?: string; labelMl?: string; labelTa?: string; labelTe?: string; icon?: string; category?: string; hasEarTag?: boolean; sortOrder?: number; isMarketplaceEligible?: boolean } & SpeciesFarmInput): Promise<MasterSpecies> {
+    this.assertNotWildlifeName(input.code, input.label, input.labelHi, input.labelKn, input.labelMl, input.labelTa, input.labelTe);
     // A fixed column list (not built dynamically) so the static schema check can read it. The
     // farm-profile values fall back to the same defaults the columns have: segment 'pet' and
     // every capability off, so a species added without them never grows farm sections.
     const result = await database.query(
       `INSERT INTO master_species (code, label, label_key, label_hi, label_kn, label_ml, label_ta, label_te, icon, category, has_ear_tag, sort_order, is_marketplace_eligible,
          default_management_mode, farm_segment, produces_milk, produces_eggs, produces_wool, is_aquatic, litter_expected,
-         gestation_days, incubation_days, birth_event_term, scientific_name, water_type, water_quality_ranges)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26) RETURNING *`,
+         gestation_days, incubation_days, birth_event_term, scientific_name, water_type, water_quality_ranges, is_food_producing,
+         pregnancy_check_days, dry_off_days)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29) RETURNING *`,
       [input.code, input.label, input.labelKey ?? null, input.labelHi ?? null, input.labelKn ?? null, input.labelMl ?? null, input.labelTa ?? null, input.labelTe ?? null, input.icon ?? null, input.category ?? null, input.hasEarTag ?? false, input.sortOrder ?? 0, input.isMarketplaceEligible ?? false,
        input.defaultManagementMode ?? 'individual', input.farmSegment ?? 'pet',
        input.producesMilk ?? false, input.producesEggs ?? false, input.producesWool ?? false, input.isAquatic ?? false, input.litterExpected ?? false,
        bindValue('gestation_days', input.gestationDays), bindValue('incubation_days', input.incubationDays),
        input.birthEventTerm ?? 'birth', bindValue('scientific_name', input.scientificName), bindValue('water_type', input.waterType),
-       bindValue('water_quality_ranges', input.waterQualityRanges ?? null)]
+       bindValue('water_quality_ranges', input.waterQualityRanges ?? null), input.isFoodProducing === true,
+       bindValue('pregnancy_check_days', input.pregnancyCheckDays), bindValue('dry_off_days', input.dryOffDays)]
     );
     return mapSpecies(result.rows[0]);
   }
@@ -338,6 +379,9 @@ class MasterDataService {
     for (const [key, col] of Object.entries(fieldMap)) {
       if ((input as any)[key] !== undefined) { setClauses.push(`${col} = $${idx}`); params.push(bindValue(col, (input as any)[key])); idx++; }
     }
+    if (input.isMarketplaceEligible === true) await assertNoLegalHold('master_species', id);
+    // HP-040: renaming a species (in any language) to a protected wild animal's name is refused like adding one.
+    this.assertNotWildlifeName(input.label, input.labelHi, input.labelKn, input.labelMl, input.labelTa, input.labelTe);
     if (setClauses.length === 0) {
       const existing = await database.query('SELECT * FROM master_species WHERE id = $1', [id]);
       if (!existing.rows[0]) throw new NotFoundError('Species', id, 'ADM_ITEM_NOT_FOUND');
@@ -354,7 +398,8 @@ class MasterDataService {
   }
 
   async restoreSpecies(id: string): Promise<void> {
-    await database.query('UPDATE master_species SET is_active = true, updated_at = NOW() WHERE id = $1', [id]);
+    await assertNoLegalHold('master_species', id);
+    await database.query('UPDATE master_species SET is_active = true, updated_at = NOW() WHERE id = $1 AND legal_hold IS NULL', [id]);
   }
 
   async deleteSpecies(id: string): Promise<void> {
@@ -392,6 +437,7 @@ class MasterDataService {
   }
 
   async createBreed(input: { speciesId: string; name: string; sortOrder?: number } & LocaleLabelInput): Promise<MasterBreed> {
+    this.assertNotWildlifeName(input.name, input.labelHi, input.labelKn, input.labelMl, input.labelTa, input.labelTe);
     const result = await database.query(
       `INSERT INTO master_breeds (species_id, name, sort_order, label_hi, label_kn, label_ml, label_ta, label_te)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
@@ -405,7 +451,8 @@ class MasterDataService {
     const setClauses: string[] = [];
     const params: any[] = [];
     let idx = 1;
-    if (input.name !== undefined) { setClauses.push(`name = $${idx}`); params.push(input.name); idx++; }
+    this.assertNotWildlifeName(input.labelHi, input.labelKn, input.labelMl, input.labelTa, input.labelTe);
+    if (input.name !== undefined) { this.assertNotWildlifeName(input.name); setClauses.push(`name = $${idx}`); params.push(input.name); idx++; }
     if (input.sortOrder !== undefined) { setClauses.push(`sort_order = $${idx}`); params.push(input.sortOrder); idx++; }
     for (const [key, col] of Object.entries(LOCALE_LABEL_COLUMNS)) {
       if ((input as any)[key] !== undefined) { setClauses.push(`${col} = $${idx}`); params.push((input as any)[key]); idx++; }
@@ -463,7 +510,8 @@ class MasterDataService {
   }
 
   async restoreBreed(id: string): Promise<void> {
-    await database.query('UPDATE master_breeds SET is_active = true, updated_at = NOW() WHERE id = $1', [id]);
+    await assertNoLegalHold('master_breeds', id);
+    await database.query('UPDATE master_breeds SET is_active = true, updated_at = NOW() WHERE id = $1 AND legal_hold IS NULL', [id]);
   }
 
   async deleteBreed(id: string): Promise<void> {

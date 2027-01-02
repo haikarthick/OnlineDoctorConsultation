@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import client from '../../services/api/client'
 import { useSettings } from '../../context/SettingsContext'
@@ -193,7 +194,7 @@ export default function PharmacyAlerts({ pharmacyId, onReorder }: Props) {
                     <td>{l.reorder_point ?? l.min_stock_level ?? 0}</td>
                     <td>
                       {onReorder && (
-                        <button type="button" className="btn-small btn-primary" onClick={() => onReorder(l.med_id)}>
+                        <button type="button" className="btn-small btn-primary" onClick={() => onReorder(l.med_id)} {...viewOnlyLock()}>
                           🔄 {t('pharmacy.alerts.reorder')}
                         </button>
                       )}
@@ -232,7 +233,7 @@ export default function PharmacyAlerts({ pharmacyId, onReorder }: Props) {
                     <td>{l.reorder_point ?? l.min_stock_level ?? 0}</td>
                     <td>
                       {onReorder && (
-                        <button type="button" className="btn-small btn-primary" onClick={() => onReorder(l.med_id)}>
+                        <button type="button" className="btn-small btn-primary" onClick={() => onReorder(l.med_id)} {...viewOnlyLock()}>
                           🔄 {t('pharmacy.alerts.reorder')}
                         </button>
                       )}

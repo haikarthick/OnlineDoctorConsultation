@@ -11,13 +11,13 @@
 
 .mp-section { margin-top: 28px; }
 .mp-section-title { font-size: 18px; font-weight: 700; margin: 0 0 16px; color: #1e293b; }
-.mp-empty { color: #888; text-align: center; padding: 40px 20px; grid-column: 1 / -1; }
-.mp-loading { color: #888; text-align: center; padding: 40px; }
+.mp-empty { color: #6b7280; text-align: center; padding: 40px 20px; grid-column: 1 / -1; }
+.mp-loading { color: #6b7280; text-align: center; padding: 40px; }
 
 /* ─── Listing Cards ─── */
 .mp-listing-card {
   background: #fff;
-  border-radius: 12px;
+  border-radius: var(--radius-lg);
   border: 1px solid #e2e8f0;
   overflow: hidden;
   cursor: pointer;
@@ -69,10 +69,10 @@
   font-size: 22px; font-weight: 700; color: #667eea;
   margin-bottom: 8px; display: flex; align-items: baseline; gap: 8px;
 }
-.mp-bid-count { font-size: 12px; color: #888; font-weight: 400; }
+.mp-bid-count { font-size: 12px; color: #6b7280; font-weight: 400; }
 
 .mp-card-footer {
-  display: flex; justify-content: space-between; font-size: 12px; color: #94a3b8;
+  display: flex; justify-content: space-between; font-size: 12px; color: #64748b;
   padding-top: 8px; border-top: 1px solid #f1f5f9;
 }
 
@@ -123,7 +123,7 @@
   display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px;
 }
 .mp-species-card {
-  background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px;
+  background: #f8fafc; border: 1px solid #e2e8f0; border-radius: var(--radius-lg);
   padding: 16px; text-align: center; cursor: pointer; transition: all 0.2s;
 }
 .mp-species-card:hover { border-color: #667eea; transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,0.08); }
@@ -152,7 +152,7 @@
 .mp-step {
   flex: 1; display: flex; align-items: center; gap: 8px; padding: 12px 14px;
   border-radius: 10px; cursor: pointer; transition: all 0.25s ease;
-  color: #94a3b8;
+  color: #64748b;
 }
 .mp-step:hover:not(.active):not(.done) { background: rgba(102, 126, 234, 0.06); color: #667eea; }
 .mp-step.active { background: linear-gradient(135deg, #667eea, #764ba2); color: #fff; box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3); }
@@ -169,7 +169,7 @@
 .mp-sell-card {
   padding: 32px;
   background: white;
-  border-radius: 14px;
+  border-radius: var(--radius-lg);
   border: 1px solid #e2e8f0;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
 }
@@ -242,7 +242,7 @@
 .mp-form-section-title {
   font-size: 13px;
   font-weight: 700;
-  color: #94a3b8;
+  color: #64748b;
   text-transform: uppercase;
   letter-spacing: 0.8px;
   margin: 0 0 12px;
@@ -408,7 +408,7 @@
   background: #f8fafc; border-radius: 12px; padding: 20px; border: 1px solid #e2e8f0;
 }
 .mp-review-item { display: flex; flex-direction: column; gap: 2px; }
-.mp-review-label { font-size: 12px; color: #94a3b8; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
+.mp-review-label { font-size: 12px; color: #64748b; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; }
 .mp-review-value { font-size: 14px; color: #1e293b; font-weight: 500; }
 
 /* ─── Listing Detail ─── */
@@ -430,7 +430,7 @@
 .mp-detail-section h3 { margin: 0 0 16px; font-size: 16px; color: #1e293b; }
 .mp-detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .mp-detail-item { display: flex; flex-direction: column; gap: 2px; }
-.mp-detail-label { font-size: 12px; color: #94a3b8; font-weight: 600; text-transform: uppercase; }
+.mp-detail-label { font-size: 12px; color: #64748b; font-weight: 600; text-transform: uppercase; }
 .mp-detail-value { font-size: 14px; color: #1e293b; font-weight: 500; }
 .mp-detail-value.highlight { color: #667eea; font-weight: 700; font-size: 16px; }
 
@@ -598,7 +598,7 @@
   gap: 16px;
 }
 .mp-setting-card {
-  background: #fff; border: 1px solid #e5e7eb; border-radius: 10px;
+  background: #fff; border: 1px solid #e5e7eb; border-radius: var(--radius-lg);
   padding: 16px; transition: all 0.2s ease;
 }
 .mp-setting-card.enabled { border-color: #86efac; background: #f0fdf4; }
@@ -614,7 +614,7 @@
   margin-top: 12px; padding-top: 10px; border-top: 1px solid #f3f4f6;
 }
 .mp-setting-category {
-  font-size: 11px; color: #9ca3af; text-transform: uppercase;
+  font-size: 11px; color: #6b7280; text-transform: uppercase;
   letter-spacing: 0.5px;
 }
 
@@ -644,7 +644,7 @@
   gap: 16px; margin-bottom: 20px;
 }
 .mp-plan-card {
-  background: #fff; border: 2px solid #e5e7eb; border-radius: 12px;
+  background: #fff; border: 2px solid #e5e7eb; border-radius: var(--radius-lg);
   padding: 20px; display: flex; flex-direction: column;
   transition: all 0.2s ease;
 }
@@ -660,7 +660,7 @@
   font-size: 22px; font-weight: 700; color: #4f46e5;
   margin-bottom: 12px;
 }
-.mp-plan-duration { font-size: 13px; font-weight: 400; color: #9ca3af; }
+.mp-plan-duration { font-size: 13px; font-weight: 400; color: #6b7280; }
 .mp-plan-features { display: flex; flex-direction: column; gap: 6px; margin-bottom: 16px; }
 .mp-plan-feature { font-size: 13px; color: #374151; }
 .mp-plan-actions {
@@ -731,7 +731,7 @@
 
 /* ═══════ MOBILE CARD IMPROVEMENTS ═══════ */
 @media (max-width: 480px) {
-  .mp-listing-card { border-radius: 10px; }
+  .mp-listing-card { border-radius: var(--radius-lg); }
   .mp-card-img { height: 160px; }
   .mp-card-title { font-size: 14px; }
   .mp-card-metrics { gap: 4px; }
@@ -816,10 +816,10 @@
 .mp-thread-title { font-weight: 600; font-size: 13.5px; color: #1e293b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mp-thread-unread { background: #4f46e5; color: #fff; border-radius: 10px; font-size: 11px; font-weight: 700; padding: 1px 7px; flex-shrink: 0; }
 .mp-thread-sub { display: flex; justify-content: space-between; font-size: 11.5px; color: #64748b; margin-top: 2px; }
-.mp-thread-preview { font-size: 12px; color: #94a3b8; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mp-thread-preview { font-size: 12px; color: #64748b; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .mp-chat-panel { flex: 1; border: 1px solid #e2e8f0; border-radius: 10px; display: flex; flex-direction: column; min-height: 520px; max-height: 640px; }
-.mp-chat-empty { margin: auto; color: #94a3b8; font-size: 14px; padding: 40px; text-align: center; }
+.mp-chat-empty { margin: auto; color: #64748b; font-size: 14px; padding: 40px; text-align: center; }
 .mp-chat-header { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid #e2e8f0; }
 .mp-chat-back { display: none; background: none; border: none; font-size: 20px; cursor: pointer; color: #4f46e5; }
 .mp-chat-title { font-weight: 600; font-size: 14px; color: #1e293b; }
@@ -836,7 +836,7 @@
 
 /* Saved searches */
 .mp-saved-list { display: flex; flex-direction: column; gap: 10px; }
-.mp-saved-card { display: flex; justify-content: space-between; align-items: center; gap: 12px; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 14px; flex-wrap: wrap; }
+.mp-saved-card { display: flex; justify-content: space-between; align-items: center; gap: 12px; border: 1px solid #e2e8f0; border-radius: var(--radius-lg); padding: 12px 14px; flex-wrap: wrap; }
 .mp-saved-name { font-weight: 600; font-size: 14px; color: #1e293b; margin-bottom: 4px; }
 .mp-saved-chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .mp-saved-chip { background: #f1f5f9; color: #475569; border-radius: 6px; padding: 2px 8px; font-size: 11.5px; }
@@ -923,7 +923,7 @@
 
 .mp-transport-panel { margin-top: 10px; padding: 10px 12px; border: 1px dashed #cbd5e1; border-radius: 8px; display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12.5px; color: #475569; flex-wrap: wrap; }
 
-.mp-report-link { margin-top: 14px; background: none; border: none; color: #94a3b8; font-size: 12.5px; cursor: pointer; padding: 4px 0; }
+.mp-report-link { margin-top: 14px; background: none; border: none; color: #64748b; font-size: 12.5px; cursor: pointer; padding: 4px 0; }
 .mp-report-link:hover { color: #dc2626; text-decoration: underline; }
 
 .mp-treasure-banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 4px 0 12px; padding: 12px 16px; border-radius: 10px; background: linear-gradient(90deg, #fef3c7, #fde68a); color: #92400e; font-weight: 600; font-size: 13.5px; text-decoration: none; flex-wrap: wrap; }
@@ -931,14 +931,14 @@
 .mp-treasure-cta { font-weight: 700; white-space: nowrap; }
 
 /* Modal */
-.mp-modal-overlay { position: fixed; inset: 0; background: rgba(15,23,42,0.55); display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 16px; }
+.mp-modal-overlay { position: fixed; inset: 0; background: rgba(15,23,42,0.55); display: flex; align-items: center; justify-content: center; z-index: 10000; padding: 16px; }
 .mp-modal { background: #fff; border-radius: 12px; padding: 20px; width: 100%; max-width: 440px; box-shadow: 0 10px 40px rgba(0,0,0,0.25); max-height: 90vh; overflow-y: auto; }
 .mp-modal h3 { margin: 0 0 6px; }
 .mp-modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 
 /* Admin reports */
 .mp-reports-list { display: flex; flex-direction: column; gap: 10px; }
-.mp-report-card { border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 14px; }
+.mp-report-card { border: 1px solid #e2e8f0; border-radius: var(--radius-lg); padding: 12px 14px; }
 .mp-report-video { width: 100%; max-width: 360px; max-height: 240px; border-radius: 8px; background: #0f172a; }
 .mp-report-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 4px; }
 .mp-report-meta { font-size: 12px; color: #64748b; display: flex; gap: 6px; flex-wrap: wrap; }
@@ -1007,7 +1007,7 @@
 
 /* ─── My listings ─── */
 .mp-mine-list { display: flex; flex-direction: column; gap: 12px; }
-.mp-mine-card { background: #fff; border-radius: 12px; padding: 12px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08); }
+.mp-mine-card { background: #fff; border-radius: var(--radius-lg); padding: 12px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08); }
 .mp-mine-main { display: flex; gap: 12px; align-items: center; }
 .mp-mine-thumb { flex: 0 0 72px; height: 72px; border-radius: 10px; overflow: hidden; background: #f1f5f9; display: flex; align-items: center; justify-content: center; font-size: 28px; }
 .mp-mine-thumb img { width: 100%; height: 100%; object-fit: cover; }

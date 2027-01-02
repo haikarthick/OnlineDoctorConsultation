@@ -7,6 +7,7 @@ import FarmRecordService from '../FarmRecordService';
 import FarmProfileService from '../FarmProfileService';
 import { kgPerUnit } from '../FeedInventoryService';
 import { farmRule, farmSwitch } from './FarmRules';
+import { isOpenHold } from '../withdrawal/withdrawalMath';
 
 /**
  * Devices that send their own readings (owner decision 2026-12-08, NUT-240 to NUT-244). The farm owner or manager adds
@@ -251,12 +252,15 @@ class DeviceService {
   }
 
   private async tellWithdrawalMilk(s: any, day: string, until: string | null): Promise<void> {
-    const params = { device: String(s.sensor_name), until: String(until || '') };
+    const open = isOpenHold(until);
+    const params = { device: String(s.sensor_name), until: open ? '' : String(until || '') };
     await tell(await farmPeople(s.enterprise_id), `device-withdrawal:${s.id}:${day}`,
       'Milk under withdrawal was recorded',
-      `${s.sensor_name} recorded milk from an animal under a medicine withdrawal (until ${until}). Do not sell this milk. Open Daily records to see it.`,
+      open
+        ? `${s.sensor_name} recorded milk from an animal given a medicine that is not for milking animals; its milk is held until the hold is cleared on your vet's word. Do not sell this milk. Open Daily records to see it.`
+        : `${s.sensor_name} recorded milk from an animal under a medicine withdrawal (until ${until}). Do not sell this milk. Open Daily records to see it.`,
       { type: 'device_withdrawal', sensorId: s.id, enterpriseId: s.enterprise_id,
-        i18n: { title: { code: 'NOTIF_DEVICE_WITHDRAWAL_TITLE', params }, body: { code: 'NOTIF_DEVICE_WITHDRAWAL_BODY', params } } });
+        i18n: { title: { code: 'NOTIF_DEVICE_WITHDRAWAL_TITLE', params }, body: { code: open ? 'NOTIF_DEVICE_WITHDRAWAL_BODY_OPEN' : 'NOTIF_DEVICE_WITHDRAWAL_BODY', params } } });
   }
 
   /** Daily job: a device with a key that has sent nothing for farm.device.quiet_days - ONE note per quiet spell (it is noted again only after it has sent a reading and gone quiet again), to the owner and manager, who can fix or stop it. */

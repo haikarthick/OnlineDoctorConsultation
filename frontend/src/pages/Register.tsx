@@ -14,6 +14,23 @@ import {
   cleanText, cleanEmail, type FormSchema,
 } from '../forms'
 import { SERVER_CODE_FIELD } from '../forms/serverFields'
+import { firstError } from '../forms/rules'
+import apiService from '../services/api'
+
+/** FRM-024: a random id for this visit to the page, so a start and a finish can be matched without knowing who it was. */
+function visitKey(): string {
+  const KEY = 'waytovet.regVisit'
+  try {
+    const have = window.sessionStorage.getItem(KEY)
+    if (have) return have
+    const made = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID() : `v-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`
+    window.sessionStorage.setItem(KEY, made)
+    return made
+  } catch {
+    return `v-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`
+  }
+}
 interface RegisterProps {
   onSwitchToLogin: () => void
   onGoHome?: () => void
@@ -74,15 +91,24 @@ export default function Register({ onSwitchToLogin, onGoHome }: RegisterProps) {
     }
   }, [groomingEnabled, formData.role])
 
+  // FRM-024: measuring only (field names, never values); best-effort, never shown to the person.
+  const visit = useRef<string>('')
+  const startedRef = useRef(false)
+  const measure = (event: 'start' | 'refused' | 'finished', extra: { fields?: string[]; source?: 'form' | 'server' } = {}) => {
+    if (!visit.current) visit.current = visitKey()
+    void apiService.registrationEvent({ visitKey: visit.current, event, role: formData.role, ...extra })
+  }
+
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target
+    if (!startedRef.current && name !== 'role') { startedRef.current = true; measure('start') }
     setFormData(prev => ({ ...prev, [name]: value }))
   }
 
   // What each field needs, in the person's words (FRM-002/003). Built per render because the labels follow the language.
   const schema: FormSchema = {
     firstName: { id: 'reg-firstName', label: t('register.firstName'), rules: [required(t('register.firstName')), personName(t('register.firstName'))] },
-    lastName: { id: 'reg-lastName', label: t('register.lastName'), rules: [required(t('register.lastName')), personName(t('register.lastName'))] },
+    lastName: { id: 'reg-lastName', label: t('register.lastName'), rules: [personName(t('register.lastName'), 1)] },
     email: { id: 'reg-email', label: t('register.email'), rules: [required(t('register.email')), emailRule] },
     phone: { id: 'reg-phone', label: t('register.phone'), rules: [required(t('register.phone')), mobile] },
     ...(isVet ? { licenseNumber: { id: 'reg-license', label: t('register.licenseNumber'), rules: [required(t('register.licenseNumber')), minLength(t('register.licenseNumber'), 3)] } } : {}),
@@ -108,7 +134,11 @@ export default function Register({ onSwitchToLogin, onGoHome }: RegisterProps) {
     if (loading) return
     setMessage('')
     // Every field is checked at once; each bad one is marked and the first is in view (never a silent button).
-    if (!form.validate()) return
+    if (!form.validate()) {
+      const values: Record<string, unknown> = { ...formData, terms: String(acceptTerms) }
+      measure('refused', { fields: Object.keys(schema).filter(n => !!firstError(schema[n].rules, String(values[n] ?? ''), values)) })
+      return
+    }
     setLoading(true)
 
     try {
@@ -133,6 +163,7 @@ export default function Register({ onSwitchToLogin, onGoHome }: RegisterProps) {
 
       const result = await register(payload)
 
+      measure('finished')
       // Backend returns { pending: true } for roles needing admin approval
       if (result?.pending) {
         setSubmitted(true)
@@ -146,6 +177,7 @@ export default function Register({ onSwitchToLogin, onGoHome }: RegisterProps) {
       const text = userMessage(error, 'register.error')
       const code = serverErrorCode(error)
       const field = code ? SERVER_CODE_FIELD[code] : undefined
+      measure('refused', { fields: [field && field in schema ? field : 'other'], source: 'server' })
       if (field && field in schema) {
         // e.g. "that email is already registered": said on the email field, where it can be fixed.
         form.setServerError(field, text)
@@ -229,7 +261,7 @@ export default function Register({ onSwitchToLogin, onGoHome }: RegisterProps) {
               <FormField form={form} name="firstName" label={t('register.firstName')} required>
                 {p => <input {...p} type="text" placeholder={t('register.firstNamePlaceholder')} value={formData.firstName} onChange={handleChange} autoComplete="given-name" enterKeyHint="next" />}
               </FormField>
-              <FormField form={form} name="lastName" label={t('register.lastName')} required>
+              <FormField form={form} name="lastName" label={t('register.lastName')}>
                 {p => <input {...p} type="text" placeholder={t('register.lastNamePlaceholder')} value={formData.lastName} onChange={handleChange} autoComplete="family-name" enterKeyHint="next" />}
               </FormField>
             </div>
@@ -299,10 +331,10 @@ export default function Register({ onSwitchToLogin, onGoHome }: RegisterProps) {
                   </FormField>
                 </div>
                 <FormField form={form} name="clinicName" label={t('register.clinicName')} optional>
-                  {p => <input {...p} type="text" placeholder="City Animal Clinic" value={formData.clinicName} onChange={handleChange} autoComplete="organization" enterKeyHint="next" />}
+                  {p => <input {...p} type="text" placeholder={t('register.ph.clinic')} value={formData.clinicName} onChange={handleChange} autoComplete="organization" enterKeyHint="next" />}
                 </FormField>
                 <FormField form={form} name="specializations" label={<>{t('register.specializations')} <span className="si-dc842080">({t('register.commaSeparated')})</span></>} optional>
-                  {p => <input {...p} type="text" placeholder="Small Animals, Surgery, Dentistry" value={formData.specializations} onChange={handleChange} enterKeyHint="next" />}
+                  {p => <input {...p} type="text" placeholder={t('register.ph.spec')} value={formData.specializations} onChange={handleChange} enterKeyHint="next" />}
                 </FormField>
                 <FormField form={form} name="qualifications" label={<>{t('register.qualifications')} <span className="si-dc842080">({t('register.commaSeparated')})</span></>} optional>
                   {p => <input {...p} type="text" placeholder="BVSc, MVSc, PhD" value={formData.qualifications} onChange={handleChange} enterKeyHint="next" />}

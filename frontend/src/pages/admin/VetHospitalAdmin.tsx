@@ -3,18 +3,16 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { vetHospitalApi } from '../../services/api/vetHospitalApi'
 import type { VetHospital, HospitalAdminStats } from '../../types'
+import PublicPagesAdminTab from '../../components/admin/PublicPagesAdminTab'
+import { usePracticeTypes, practiceTypeLabel } from '../../hooks/usePracticeTypes'
 import '../../styles/modules.css'
 import '../VetHospitals.css'
 
-const HOSPITAL_TYPE_LABELS: Record<string, string> = {
-  general: 'General Practice', emergency: 'Emergency & Trauma', specialty: 'Specialty',
-  multi_specialty: 'Multi-Specialty', teaching: 'Teaching Hospital',
-  research: 'Research Centre', mobile: 'Mobile Unit', shelter: 'Shelter Clinic',
-}
 
 const VetHospitalAdmin: React.FC = () => {
   const { t } = useTranslation()
   const navigate = useNavigate()
+  const practiceTypes = usePracticeTypes()
   const [hospitals, setHospitals] = useState<VetHospital[]>([])
   const [stats, setStats] = useState<HospitalAdminStats | null>(null)
   const [loading, setLoading] = useState(true)
@@ -23,9 +21,11 @@ const VetHospitalAdmin: React.FC = () => {
   const [verifiedFilter, setVerifiedFilter] = useState<'' | 'true' | 'false'>('')
   const [verifyTarget, setVerifyTarget] = useState<VetHospital | null>(null)
   const [actionLoading, setActionLoading] = useState<string | null>(null)
+  const [reason, setReason] = useState('')
+  const [reasonError, setReasonError] = useState('')
   const [success, setSuccess] = useState('')
   const [error, setError] = useState('')
-  const [adminTab, setAdminTab] = useState<'hospitals' | 'documents'>('hospitals')
+  const [adminTab, setAdminTab] = useState<'hospitals' | 'documents' | 'public'>('hospitals')
   const [pendingHospitals, setPendingHospitals] = useState<any[]>([])
   const [pendingLoading, setPendingLoading] = useState(false)
 
@@ -64,10 +64,13 @@ const VetHospitalAdmin: React.FC = () => {
     else { setSuccess(msg); setTimeout(() => setSuccess(''), 3000) }
   }
 
+  const openVerify = (hospital: VetHospital) => { setReason(''); setReasonError(''); setVerifyTarget(hospital) }
+
   const handleVerify = async (hospital: VetHospital, verified: boolean) => {
+    if (reason.trim().length < 5) { setReasonError('Give the reason in a few words.'); return }
     setActionLoading(hospital.id)
     try {
-      const updated = await vetHospitalApi.verifyHospital(hospital.id, verified)
+      const updated = await vetHospitalApi.verifyHospital(hospital.id, verified, reason.trim())
       setHospitals(prev => prev.map(h => h.id === hospital.id ? updated : h))
       flash(verified ? `${hospital.name} verified` : `${hospital.name} unverified`)
       await vetHospitalApi.getAdminStats().then(setStats)
@@ -113,7 +116,12 @@ const VetHospitalAdmin: React.FC = () => {
         <button className={`vh-tab${adminTab === 'documents' ? ' active' : ''}`} onClick={() => setAdminTab('documents')}>
           📄 {t('vetHospitalAdmin.documentReview')} {pendingHospitals.length > 0 ? `(${pendingHospitals.length})` : ''}
         </button>
+        <button className={`vh-tab${adminTab === 'public' ? ' active' : ''}`} onClick={() => setAdminTab('public')}>
+          🌐 Public pages
+        </button>
       </div>
+
+      {adminTab === 'public' && <PublicPagesAdminTab />}
 
       {adminTab === 'hospitals' && (<>
       {/* Filters */}
@@ -122,7 +130,7 @@ const VetHospitalAdmin: React.FC = () => {
           <input className="vh-search-input" placeholder={t('vetHospitalAdmin.searchPlaceholder')} value={search} onChange={e => setSearch(e.target.value)} />
           <select className="vh-select" value={typeFilter} onChange={e => setTypeFilter(e.target.value)}>
             <option value="">{t('vetHospitalAdmin.allTypes')}</option>
-            {Object.entries(HOSPITAL_TYPE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            {practiceTypes.map(x => <option key={x.key} value={x.key}>{practiceTypeLabel(x.key, t, practiceTypes)}</option>)}
           </select>
           <select className="vh-select" value={verifiedFilter} onChange={e => setVerifiedFilter(e.target.value as any)}>
             <option value="">{t('vetHospitalAdmin.allStatus')}</option>
@@ -148,6 +156,8 @@ const VetHospitalAdmin: React.FC = () => {
                 <th>{t('vetHospitalAdmin.hospital')}</th>
                 <th>{t('vetHospitalAdmin.type')}</th>
                 <th>{t('vetHospitalAdmin.city')}</th>
+                <th>Plan</th>
+                <th>Documents</th>
                 <th>{t('vetHospitalAdmin.doctors')}</th>
                 <th>{t('vetHospitalAdmin.rating')}</th>
                 <th>{t('vetHospitalAdmin.flags')}</th>
@@ -162,8 +172,16 @@ const VetHospitalAdmin: React.FC = () => {
                     <div className="si-b2cfcbec">{h.name}</div>
                     <div className="si-a734c257">{h.id.slice(0,8)}…</div>
                   </td>
-                  <td>{HOSPITAL_TYPE_LABELS[h.hospitalType] || h.hospitalType}</td>
+                  <td>{practiceTypeLabel(h.hospitalType, t, practiceTypes)}</td>
                   <td>{h.city || '-'}{h.state ? `, ${h.state}` : ''}</td>
+                  <td>{h.plan?.name || h.plan?.status || 'Free'}</td>
+                  <td>
+                    {h.documents
+                      ? <span className={`badge ${h.documents.required > 0 && h.documents.approved >= h.documents.required ? 'badge-verified' : 'si-48e60a28'}`}>
+                          {h.documents.approved} of {h.documents.required} approved{h.documents.waiting ? `, ${h.documents.waiting} to review` : ''}
+                        </span>
+                      : '-'}
+                  </td>
                   <td className="si-4b6b7fbc">{(h as any).totalDoctors ?? 0}</td>
                   <td>
                     {Number(h.rating) > 0
@@ -189,12 +207,12 @@ const VetHospitalAdmin: React.FC = () => {
                       {!h.isVerified
                         ? <button className="btn-primary si-bdd5e4ae"
                             disabled={actionLoading === h.id}
-                            onClick={() => setVerifyTarget(h)}>
+                            onClick={() => openVerify(h)}>
                             {actionLoading === h.id ? '…' : t('vetHospitalAdmin.verify')}
                           </button>
                         : <button className="btn-danger si-bdd5e4ae"
                             disabled={actionLoading === h.id}
-                            onClick={() => handleVerify(h, false)}>
+                            onClick={() => openVerify(h)}>
                             {actionLoading === h.id ? '…' : t('vetHospitalAdmin.unverify')}
                           </button>}
                     </div>
@@ -251,15 +269,20 @@ const VetHospitalAdmin: React.FC = () => {
         <div className="modal-overlay" onClick={() => setVerifyTarget(null)}>
           <div className="modal-content si-25615047" onClick={e => e.stopPropagation()}>
             <button className="modal-close" onClick={() => setVerifyTarget(null)}>✕</button>
-            <h2>{t('vetHospitalAdmin.verifyHospital')}</h2>
-            <p>{t('vetHospitalAdmin.verifyConfirm')} <strong>{verifyTarget.name}</strong>?</p>
-            <p className="si-2c46f209">
-              {t('vetHospitalAdmin.verifyMsg')}
-            </p>
+            <h2>{verifyTarget.isVerified ? 'Remove verification' : t('vetHospitalAdmin.verifyHospital')}</h2>
+            <p>{verifyTarget.isVerified ? 'Remove the verified mark from' : t('vetHospitalAdmin.verifyConfirm')} <strong>{verifyTarget.name}</strong>?</p>
+            {!verifyTarget.isVerified && <p className="si-2c46f209">{t('vetHospitalAdmin.verifyMsg')}</p>}
+            {verifyTarget.verificationNote && <p className="module-hint">Last note: {verifyTarget.verificationNote}</p>}
+            <div className="module-form-group">
+              <label className="module-label" htmlFor="verify-reason">Reason (kept on record) *</label>
+              <textarea id="verify-reason" className="module-input" required maxLength={500} aria-invalid={!!reasonError}
+                value={reason} onChange={e => { setReason(e.target.value); setReasonError('') }} />
+              {reasonError && <p className="module-hint" role="alert">{reasonError}</p>}
+            </div>
             <div className="si-19fe263f">
               <button className="btn-secondary" onClick={() => setVerifyTarget(null)}>{t('vetHospitalAdmin.cancel')}</button>
-              <button className="btn-primary" disabled={!!actionLoading} onClick={() => handleVerify(verifyTarget, true)}>
-                {actionLoading ? t('vetHospitalAdmin.verifying') : t('vetHospitalAdmin.confirmVerify')}
+              <button className="btn-primary" disabled={!!actionLoading} onClick={() => handleVerify(verifyTarget, !verifyTarget.isVerified)}>
+                {actionLoading ? t('vetHospitalAdmin.verifying') : (verifyTarget.isVerified ? 'Remove verification' : t('vetHospitalAdmin.confirmVerify'))}
               </button>
             </div>
           </div>

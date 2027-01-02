@@ -16,10 +16,12 @@ describe('AdminService', () => {
         .mockResolvedValueOnce({ rows: [{ count: '80' }] })                                                          // bookings
         .mockResolvedValueOnce({ rows: [{ count: '3' }] })                                                           // active video sessions
         .mockResolvedValueOnce({ rows: [{ count: '2' }] })                                                           // pending network approvals
-        .mockResolvedValueOnce({ rows: [{ count: '5' }] });                                                          // pending user approvals
+        .mockResolvedValueOnce({ rows: [{ count: '5' }] })                                                           // pending user approvals
+        .mockResolvedValueOnce({ rows: [{ archived: 4, paused: 1 }] });                                              // closed and paused accounts
       const result = await adminService.getDashboardStats();
       expect(result).toBeDefined();
       expect(result).toHaveProperty('totalUsers', 80);
+      expect(result).toMatchObject({ archivedUsers: 4, pausedUsers: 1 }); // VPR-234: closed people are counted beside, not lost
       expect(result.pendingActions).toBe(7);
     });
   });
@@ -120,6 +122,17 @@ describe('AdminService', () => {
       (database.query as jest.Mock).mockResolvedValue({ rows: [{ key: 'site_name', value: 'VetCare Pro' }] });
       const result = await adminService.updateSystemSetting('site_name', 'VetCare Pro', 'admin1');
       expect(result).toBeDefined();
+    });
+
+    it('refuses the company details here: they are changed only in Home page and brand, so the letterhead, invoices and home never disagree', async () => {
+      (database.query as jest.Mock).mockClear();
+      for (const key of ['prescription.clinicAddress', 'cert.clinicPhone', 'tax.platformGstin', 'prescription.registrationNumber', 'brand.cin', 'home.stats.enabled']) {
+        await expect(adminService.updateSystemSetting(key, 'x', 'admin1')).rejects.toMatchObject({ errorCode: 'ADM_BRAND_SETTING' });
+      }
+      expect(database.query).not.toHaveBeenCalled();
+      // the paper's own wording stays editable here
+      (database.query as jest.Mock).mockResolvedValue({ rows: [{ key: 'prescription.footerText', value: 'x' }] });
+      await expect(adminService.updateSystemSetting('prescription.footerText', 'x', 'admin1')).resolves.toBeDefined();
     });
   });
 

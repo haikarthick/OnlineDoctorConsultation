@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import type { TFunction } from 'i18next'
 import { appLocale } from '../../utils/appLocale'
 
@@ -91,13 +92,13 @@ const ReferralsTable: React.FC<ReferralsTableProps> = ({
                         <button
                           className="module-btn small si-e44bed18"
                           onClick={() => onAccept(ref)}
-                        >
+                         {...viewOnlyLock()}>
                           ✓ {t('networkReferrals.accept')}
                         </button>
                         <button
                           className="module-btn small si-b150e41a"
                           onClick={() => onReject(ref)}
-                        >
+                         {...viewOnlyLock()}>
                           ✗ {t('networkReferrals.reject')}
                         </button>
                       </div>

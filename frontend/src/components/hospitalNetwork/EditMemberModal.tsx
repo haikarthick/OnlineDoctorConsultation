@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import type { TFunction } from 'i18next'
 import { MEMBER_ROLES, NetworkHospital, NetworkMember } from './hospitalNetworksShared'
 
@@ -25,7 +26,7 @@ const EditMemberModal: React.FC<EditMemberModalProps> = ({
       <div className="hn-modal si-197ba518" onClick={e => e.stopPropagation()}>
         <div className="hn-modal-header">
           <h2>✏️ {t('hospitalNetworks.detail.editMember', 'Edit Member')}</h2>
-          <button type="button" className="hn-modal-close" onClick={onClose}>✕</button>
+          <button type="button" className="hn-modal-close" onClick={onClose} aria-label={t('common.close')}>✕</button>
         </div>
         <div className="hn-modal-body">
           <div className="module-form-group">
@@ -59,7 +60,7 @@ const EditMemberModal: React.FC<EditMemberModalProps> = ({
         </div>
         <div className="hn-modal-footer">
           <button type="button" className="module-btn" onClick={onClose}>{t('common.cancel', 'Cancel')}</button>
-          <button type="button" className="module-btn primary" disabled={editMemberLoading} onClick={onSave}>
+          <button type="button" className="module-btn primary" disabled={editMemberLoading} onClick={onSave} {...viewOnlyLock()}>
             {editMemberLoading ? '⏳ ' + t('common.saving', 'Saving...') : t('common.save', 'Save Changes')}
           </button>
         </div>

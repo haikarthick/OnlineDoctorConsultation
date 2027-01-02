@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react'
+import { fetchAllPages } from '../utils/fetchAllPages'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { useSettings } from '../context/SettingsContext'
@@ -9,6 +10,7 @@ import { useAutoRefresh } from '../hooks/useAutoRefresh'
 import { BookingRow, ConsultRow, TimeSlot } from '../components/consultations/consultationsShared'
 import TabsAndFilters from '../components/consultations/TabsAndFilters'
 import BookingCard from '../components/consultations/BookingCard'
+import PaymentCheckout from '../components/PaymentCheckout'
 import HistoryCard from '../components/consultations/HistoryCard'
 import RescheduleModal from '../components/consultations/RescheduleModal'
 import ActionLogModal from '../components/consultations/ActionLogModal'
@@ -34,8 +36,10 @@ const Consultations: React.FC = () => {
 
   // Split bookings into active (needs attention) vs history (reference only)
   // 'rescheduled' goes to history - the old booking is superseded, the new one appears separately
-  const activeStatuses = ['pending', 'confirmed', 'missed']
-  const historyStatuses = ['completed', 'cancelled', 'rescheduled']
+  // payment_pending: booked but not paid yet - shown with "Pay now" (with payments on, every new booking starts here)
+  const activeStatuses = ['payment_pending', 'pending', 'confirmed', 'in_progress', 'missed']
+  const historyStatuses = ['completed', 'cancelled', 'rescheduled', 'payment_expired', 'referred']
+  const [payFor, setPayFor] = useState<BookingRow | null>(null)
 
   const activeBookings = bookings.filter(b => activeStatuses.includes(b.status))
   const historyBookings = bookings.filter(b => historyStatuses.includes(b.status))
@@ -132,12 +136,14 @@ const Consultations: React.FC = () => {
   const loadData = async () => {
     try {
       setLoading(true); setError('')
-      const [bRes, cRes] = await Promise.all([
-        apiService.listBookings({ limit: 100 }),
-        apiService.listConsultations({ limit: 100 })
+      // U10: every booking and consultation, not only the first 100.
+      const items = (r: any) => (r?.data?.items || (Array.isArray(r?.data) ? r.data : []))
+      const [bList, cList] = await Promise.all([
+        fetchAllPages((limit, offset) => apiService.listBookings({ limit, offset }).then(items)),
+        fetchAllPages((limit, offset) => apiService.listConsultations({ limit, offset }).then(items)),
       ])
-      setBookings(bRes.data?.items || (Array.isArray(bRes.data) ? bRes.data : []))
-      setConsultations(cRes.data?.items || (Array.isArray(cRes.data) ? cRes.data : []))
+      setBookings(bList as any)
+      setConsultations(cList as any)
     } catch (err: any) {
       setError(userMessage(err, 'consultations.failedToLoad'))
     } finally { setLoading(false) }
@@ -148,6 +154,13 @@ const Consultations: React.FC = () => {
     setActionLoading(id)
     try { await apiService.confirmBooking(id); loadData() }
     catch (err: any) { setError(userMessage(err, 'consultations.failedToConfirm')) }
+    finally { setActionLoading(null) }
+  }
+
+  const handleComing = async (id: string) => {
+    setActionLoading(id)
+    try { await apiService.sayComing(id); loadData() }
+    catch (err: any) { setError(userMessage(err, 'clinicDesk.actionFailed')) }
     finally { setActionLoading(null) }
   }
 
@@ -241,8 +254,8 @@ const Consultations: React.FC = () => {
       if (data.dayOff) setRescheduleDateMsg(`🚫 ${t('manageSchedule.doctorDayOff')}`)
       setRescheduleSlots(data.slots || [])
     } catch (err: any) {
-      console.error('Failed to load reschedule slots:', err?.message)
       setRescheduleSlots([])
+      setRescheduleDateMsg(t('bookConsultation.slotsLoadFailed'))
     } finally {
       setRescheduleSlotsLoading(false)
     }
@@ -341,6 +354,18 @@ const Consultations: React.FC = () => {
     navigate(`/write-review?consultationId=${consultationId}&veterinarianId=${veterinarianId}`)
   }
 
+  if (payFor) return (
+    <div className="module-page">
+      <PaymentCheckout
+        bookingId={payFor.id}
+        amount={Number(payFor.paymentAmount) || 0}
+        expiresAt={payFor.paymentExpiresAt || null}
+        onSuccess={() => { setPayFor(null); loadData() }}
+        onCancel={() => { setPayFor(null); loadData() }}
+      />
+    </div>
+  )
+
   if (loading) return (
     <div className="module-page">
       <div className="si-9fa8d292">
@@ -416,9 +441,11 @@ const Consultations: React.FC = () => {
                   patientNoShowRescheduleLimit={patientNoShowRescheduleLimit}
                   actionLoading={actionLoading}
                   onConfirm={handleConfirmBooking}
+                  onComing={handleComing}
                   onStartConsultation={handleStartConsultation}
                   onOpenReschedule={openRescheduleModal}
                   onCancel={handleCancelBooking}
+                  onPay={setPayFor}
                   onMarkNoShow={(booking) => { setNoShowModal(booking); setNoShowError('') }}
                   onOpenActionLog={openActionLog}
                 />

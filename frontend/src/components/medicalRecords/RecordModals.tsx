@@ -1,6 +1,7 @@
 import React from 'react'
 import { TFunction } from 'i18next'
 import { RECORD_TYPES, SEVERITY_OPTIONS, ModalField, ModalActions } from './medicalRecordsShared'
+import ShelfVaccinePicker from './ShelfVaccinePicker'
 
 interface Props {
   t: TFunction
@@ -96,12 +97,14 @@ const RecordModals: React.FC<Props> = ({
             </ModalField>
 
             <div className="si-b35a790c">
+              <ShelfVaccinePicker onPick={v => setModalData({ ...modalData, ...v })} />
               <ModalField label={t('medicalRecords.modals.vaccineName')}><input value={modalData.vaccineName || ''} onChange={(e) => setModalData({ ...modalData, vaccineName: e.target.value })} className="mr-field" placeholder={t('medicalRecords.modals.vaccineNamePlaceholder')} /></ModalField>
               <ModalField label={t('medicalRecords.modals.vaccineType')}><input value={modalData.vaccineType || ''} onChange={(e) => setModalData({ ...modalData, vaccineType: e.target.value })} className="mr-field" placeholder={t('medicalRecords.modals.vaccineTypePlaceholder')} /></ModalField>
               <ModalField label={t('medicalRecords.modals.dateAdministered')}><input type="date" value={modalData.dateAdministered || ''} onChange={(e) => setModalData({ ...modalData, dateAdministered: e.target.value })} className="mr-field" /></ModalField>
               <ModalField label={t('medicalRecords.modals.nextDueDate')}><input type="date" value={modalData.nextDueDate || ''} onChange={(e) => setModalData({ ...modalData, nextDueDate: e.target.value })} className="mr-field" /></ModalField>
               <ModalField label={t('medicalRecords.modals.dosage')}><input value={modalData.dosage || ''} onChange={(e) => setModalData({ ...modalData, dosage: e.target.value })} className="mr-field" placeholder={t('medicalRecords.modals.dosagePlaceholder')} /></ModalField>
               <ModalField label={t('medicalRecords.modals.batchNumber')}><input value={modalData.batchNumber || ''} onChange={(e) => setModalData({ ...modalData, batchNumber: e.target.value })} className="mr-field" /></ModalField>
+              <ModalField label={t('medicalRecords.modals.batchExpiry')}><input type="date" value={modalData.batchExpiry || ''} onChange={(e) => setModalData({ ...modalData, batchExpiry: e.target.value })} className="mr-field" /></ModalField>
               <ModalField label={t('medicalRecords.modals.manufacturer')}><input value={modalData.manufacturer || ''} onChange={(e) => setModalData({ ...modalData, manufacturer: e.target.value })} className="mr-field" /></ModalField>
               <ModalField label={t('medicalRecords.modals.certificateNumber')}><input value={modalData.certificateNumber || ''} onChange={(e) => setModalData({ ...modalData, certificateNumber: e.target.value })} className="mr-field" /></ModalField>
               <ModalField label={t('medicalRecords.modals.reactionNotes')}><textarea value={modalData.reactionNotes || ''} onChange={(e) => setModalData({ ...modalData, reactionNotes: e.target.value })} className="mr-field mr-field--h60" placeholder={t('medicalRecords.modals.reactionPlaceholder')} /></ModalField>
@@ -119,7 +122,7 @@ const RecordModals: React.FC<Props> = ({
             <ModalField label={t('medicalRecords.modals.weightValue')}><input type="number" inputMode="decimal" step="0.01" value={modalData.weight || ''} onChange={(e) => setModalData({ ...modalData, weight: e.target.value })} className="mr-field" placeholder={t('medicalRecords.modals.weightPlaceholder')} /></ModalField>
             <ModalField label={t('medicalRecords.modals.unit')}>
               <select value={modalData.unit || 'kg'} onChange={(e) => setModalData({ ...modalData, unit: e.target.value })} className="mr-field">
-                <option value="kg">kg</option><option value="lbs">lbs</option><option value="g">g</option><option value="quintal">quintal (100 kg)</option>
+                <option value="kg">kg</option><option value="lbs">lbs</option><option value="g">g</option><option value="quintal">{t('medicalRecords.ui.quintal')}</option>
               </select>
             </ModalField>
             <ModalField label={t('medicalRecords.modals.notes')}><textarea value={modalData.notes || ''} onChange={(e) => setModalData({ ...modalData, notes: e.target.value })} className="mr-field mr-field--h60" placeholder={t('medicalRecords.modals.notesPlaceholder')} /></ModalField>

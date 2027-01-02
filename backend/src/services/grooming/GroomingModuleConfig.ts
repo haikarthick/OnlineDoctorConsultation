@@ -47,7 +47,7 @@ class GroomingModuleConfig {
   }
 
   /** Master flag - false = module invisible/inert. */
-  async isEnabled(): Promise<boolean> { return this.getBoolean('grooming.enabled', false); }
+  async isEnabled(): Promise<boolean> { return this.getBoolean('grooming.enabled', true); }
 
   async getCurrency(): Promise<string> { return this.getString('grooming.currency', 'INR'); }
   /** Platform commission % on each grooming payment (provider override wins). */

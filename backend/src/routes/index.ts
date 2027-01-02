@@ -22,6 +22,18 @@ import groupNetworkSharingRoutes from './group-network-sharing.routes';
 import nutritionRoutes from './nutrition.routes';
 import treatmentsRoutes from './treatments.routes';
 import farmDataRoutes from './farm-data.routes';
+import accessRoutes from './access.routes';
+import clinicVisitsRoutes from './clinic-visits.routes';
+import clinicPlansRoutes from './clinic-plans.routes';
+import clinicStockRoutes from './clinic-stock.routes';
+import animalMergeRoutes from './animal-merge.routes';
+import publicPagesRoutes from './public-pages.routes';
+import familyNumbersRoutes from './family-numbers.routes';
+import practiceLifecycleRoutes from './practice-lifecycle.routes';
+import privacyErasureRoutes from './privacy-erasure.routes';
+import adminOptionsRoutes from './admin-options.routes';
+import homePageRoutes from './home-page.routes';
+import seoRoutes from './seo.routes';
 
 const router = Router();
 
@@ -48,5 +60,17 @@ router.use(groupNetworkSharingRoutes);
 router.use(nutritionRoutes);
 router.use(treatmentsRoutes);
 router.use(farmDataRoutes);
+router.use(accessRoutes);
+router.use(clinicVisitsRoutes);
+router.use(clinicPlansRoutes);
+router.use(clinicStockRoutes);
+router.use(animalMergeRoutes);
+router.use(publicPagesRoutes);
+router.use(familyNumbersRoutes);
+router.use(practiceLifecycleRoutes);
+router.use(privacyErasureRoutes);
+router.use(adminOptionsRoutes);
+router.use(homePageRoutes);
+router.use(seoRoutes);
 
 export default router;

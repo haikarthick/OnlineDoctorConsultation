@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { NetworkHospital } from './hospitalNetworksShared'
 import { useFormErrors, FormField, required, email, chosen, type FormSchema } from '../../forms'
 
@@ -35,7 +36,7 @@ const InviteStaffModal: React.FC<InviteStaffModalProps> = ({
       <div className="hn-modal" onClick={e => e.stopPropagation()}>
         <div className="hn-modal-header">
           <h2>✉️ {t('hospitalNetworks.detail.inviteStaff')}</h2>
-          <button type="button" className="hn-modal-close" onClick={onClose}>✕</button>
+          <button type="button" className="hn-modal-close" onClick={onClose} aria-label={t('common.close')}>✕</button>
         </div>
         {inviteStaffSuccess ? (
           <div className="si-41acd90c">
@@ -102,7 +103,7 @@ const InviteStaffModal: React.FC<InviteStaffModalProps> = ({
                 </div>
               </div>
               <button className="module-btn primary" disabled={inviteStaffLoading}
-                onClick={() => { if (form.validate()) onSendInvite() }}>
+                onClick={() => { if (form.validate()) onSendInvite() }} {...viewOnlyLock()}>
                 {inviteStaffLoading ? t('common.saving') : t('hospitalStaff.sendInvite')}
               </button>
             </div>

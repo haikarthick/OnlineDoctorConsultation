@@ -16,6 +16,14 @@
     "signOutReason": "Why are you signing them out? (kept in the audit log)",
     "showMoreAnimals": "Show more animals ({{count}} more)",
     "photoRemove": "Remove photo",
-    "photoSaveHint": "Save your professional profile to keep this change."
+    "photoSaveHint": "Save your professional profile to keep this change.",
+    "pwCurrent": "Current password",
+    "pwNew": "New password",
+    "pwConfirm": "New password again",
+    "pwSaving": "Changing…",
+    "pwDone": "Your password was changed. You were signed out on every other phone and browser. Use the new password next time you sign in.",
+    "pwFailed": "Your password could not be changed, so nothing was changed. Try again in a moment.",
+    "pwOffline": "No connection, so your password was not changed. What you typed is kept. Check your internet and try again.",
+    "pwForgot": "Do not know your current password? Sign out and use \"Forgot password\" on the sign-in page, or contact support from the Help page."
   }
 }

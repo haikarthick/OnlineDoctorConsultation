@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { useSaveAction } from '../../hooks/useSaveAction'
@@ -65,7 +66,7 @@ export const BodyTab: React.FC<Props> = ({ data, onSaved }) => {
           </FormField>
           <SaveState status={save.status} error={save.error} offline={save.offline} onRetry={save.retry} savedMessage={t('nutrition.body.saved')} />
           <button type="button" className="btn btn-primary nutri-wide-btn" disabled={save.status === 'saving'}
-            onClick={async () => { if (!bodyForm.validate({ any: 'x', ready: String(ready) })) return; if (await save.run()) { setWeight(''); setBcs(''); setMuscle(''); onSaved() } }}>
+            onClick={async () => { if (!bodyForm.validate({ any: 'x', ready: String(ready) })) return; if (await save.run()) { setWeight(''); setBcs(''); setMuscle(''); onSaved() } }} {...viewOnlyLock()}>
             {t('nutrition.body.save')}
           </button>
         </section>

@@ -1,10 +1,30 @@
+import { mineByOwnerSql } from './ownerHistory';
 import { v4 as uuidv4 } from 'uuid';
+import AnimalService from './AnimalService';
 import database from '../utils/database';
-import { DatabaseError, NotFoundError, ValidationError } from '../utils/errors';
+import { markEnteredByAdmin } from './actAsStamp';
+import { CodedError, DatabaseError, NotFoundError, ValidationError } from '../utils/errors';
+import { businessToday } from '../utils/businessDate';
+
+/**
+ * U22/U23: a health record says what already happened. A date after today (in the clinic's time zone) is a typing slip
+ * that would put the record at the top of the history and move reminders; a next-due date before the day given is too.
+ */
+export function assertHealthDates(given: unknown, nextDue?: unknown): void {
+  const day = (v: unknown) => (/^\d{4}-\d{2}-\d{2}/.test(String(v || '')) ? String(v).slice(0, 10) : '');
+  const g = day(given), n = day(nextDue);
+  if (g && g > businessToday()) {
+    throw new CodedError(400, 'MD_DATE_FUTURE', 'This date is after today, so the record was not saved. Enter the day it actually happened.');
+  }
+  if (g && n && n < g) {
+    throw new CodedError(400, 'MD_NEXT_DUE_BEFORE', 'The next due date is before the day it was given, so the record was not saved. Choose a next due date after that day.');
+  }
+}
 import logger from '../utils/logger';
 import VaccineProtocolService from './VaccineProtocolService';
 import BodyMeasurementService from './BodyMeasurementService';
-import { liveBookingSql, grantingConsultationSql } from './vetClientRule';
+import { liveBookingSql, grantingConsultationSql, ownerSinceSql } from './vetClientRule';
+import { clinicWalkInVisitSql } from './hospitalPatients';
 import { lineWithdrawal, itemFor } from './withdrawal/withdrawalMath';
 
 // ─── Interfaces ─────────────────────────────────────────────
@@ -219,7 +239,9 @@ const RECORD_SELECT = `
   COALESCE(ou.unique_id, '') as "ownerUniqueId",
   COALESCE(a.name, '') as "animalName",
   COALESCE(a.unique_id, '') as "animalUniqueId",
-  COALESCE(vu.first_name || ' ' || vu.last_name, '') as "veterinarianName"
+  COALESCE(vu.first_name || ' ' || vu.last_name, '') as "veterinarianName",
+  -- the practice the record is stamped with (VPR-161 admin view; the two-layer rule)
+  mr.practice_id as "practiceId", (SELECT ph.name FROM vet_hospitals ph WHERE ph.id = mr.practice_id) as "practiceName"
 `;
 
 const RECORD_FROM = `
@@ -248,6 +270,7 @@ class MedicalRecordService {
       // HIGH FIX-6: CRITICAL - never use caller-provided userId, always use authenticated userId
       // Even if controller passes it, service enforces: record belongs to authenticated user
       const targetUserId = userId; // FORCE to authenticated user, ignore data.userId
+      assertHealthDates((data as any).eventDate);
       const query = `
         INSERT INTO medical_records (
           id, user_id, animal_id, consultation_id, veterinarian_id,
@@ -287,6 +310,7 @@ class MedicalRecordService {
       logger.info('Medical record created', { id, recordNumber, userId: targetUserId });
       return this.getRecord(id);
     } catch (error) {
+      if (error instanceof CodedError) throw error;
       throw new DatabaseError('Error creating medical record', { originalError: error });
     }
   }
@@ -348,6 +372,7 @@ class MedicalRecordService {
         database.query(query, [...params, limit, offset]),
         database.query(countQuery, params),
       ]);
+      await markEnteredByAdmin('medical_records', recordsResult.rows);
       return { records: recordsResult.rows, total: parseInt(countResult.rows[0]?.count || '0', 10) };
     } catch (error) {
       throw new DatabaseError('Error listing medical records', { originalError: error });
@@ -437,6 +462,11 @@ class MedicalRecordService {
       const protocolId: string | null = (data as any).protocolId || null;
       // animalId OR groupId - a batch group is one subject, so a flock vaccination is one row.
       const groupId = (data as any).groupId || null;
+      const batchExpiry: string | null = /^\d{4}-\d{2}-\d{2}$/.test(String((data as any).batchExpiry || '')) ? (data as any).batchExpiry : null;
+      assertHealthDates(data.dateAdministered, data.nextDueDate);
+      if (batchExpiry && data.dateAdministered && String(data.dateAdministered).slice(0, 10) > batchExpiry) {
+        throw new CodedError(400, 'MD_VACC_BATCH_EXPIRED', 'This batch was already out of date on the day it was given, so the vaccination was not saved. Check the expiry date on the vial; if the date is right, give a dose from another batch.');
+      }
       let cycleId = (data as any).cycleId || null;
       if (groupId && !cycleId) {
         const active = await database.query(
@@ -449,15 +479,15 @@ class MedicalRecordService {
           id, animal_id, vaccine_name, vaccine_type, batch_number, manufacturer,
           date_administered, next_due_date, administered_by, site_of_administration,
           dosage, reaction_notes, is_valid, certificate_number, protocol_id, created_by,
-          group_id, cycle_id, head_count_treated, created_at, updated_at
-        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,NOW(),NOW())
+          group_id, cycle_id, head_count_treated, batch_expiry, created_at, updated_at
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,NOW(),NOW())
       `, [
         id, animalId || null, data.vaccineName, data.vaccineType || null, data.batchNumber || null,
         data.manufacturer || null, data.dateAdministered, data.nextDueDate || null,
         data.administeredBy || createdBy || null, data.siteOfAdministration || null,
         data.dosage || null, data.reactionNotes || null, true,
         data.certificateNumber || null, protocolId, createdBy || null,
-        groupId, cycleId, (data as any).headCountTreated ?? null,
+        groupId, cycleId, (data as any).headCountTreated ?? null, batchExpiry,
       ]);
       // If a protocol was selected from the master list, auto-assign it to the animal so
       // the vaccination appears on the Vaccination Passport page. The assignProtocolToAnimal
@@ -476,6 +506,7 @@ class MedicalRecordService {
       await logMedicalAudit(id, 'vaccination', 'CREATE', createdBy, createdByName, null, { vaccineName: data.vaccineName, animalId });
       return this.getVaccination(id);
     } catch (error) {
+      if (error instanceof CodedError) throw error;
       throw new DatabaseError('Error creating vaccination record', { originalError: error });
     }
   }
@@ -484,7 +515,7 @@ class MedicalRecordService {
     try {
       const query = `
         SELECT vr.id, vr.animal_id as "animalId", vr.vaccine_name as "vaccineName",
-               vr.vaccine_type as "vaccineType", vr.batch_number as "batchNumber",
+               vr.vaccine_type as "vaccineType", vr.batch_number as "batchNumber", vr.batch_expiry::text as "batchExpiry",
                vr.manufacturer, vr.date_administered as "dateAdministered",
                vr.next_due_date as "nextDueDate", vr.administered_by as "administeredBy",
                vr.site_of_administration as "siteOfAdministration", vr.dosage,
@@ -513,7 +544,7 @@ class MedicalRecordService {
     try {
       const query = `
         SELECT vr.id, vr.animal_id as "animalId", vr.vaccine_name as "vaccineName",
-               vr.vaccine_type as "vaccineType", vr.batch_number as "batchNumber",
+               vr.vaccine_type as "vaccineType", vr.batch_number as "batchNumber", vr.batch_expiry::text as "batchExpiry",
                vr.manufacturer, vr.date_administered as "dateAdministered",
                vr.next_due_date as "nextDueDate", vr.administered_by as "administeredBy",
                vr.dosage, vr.reaction_notes as "reactionNotes",
@@ -534,7 +565,7 @@ class MedicalRecordService {
         database.query(query, [animalId, limit, offset]),
         database.query(countQuery, [animalId])
       ]);
-      return { records: data.rows, total: parseInt(cnt.rows[0]?.count || '0', 10) };
+      return { records: await markEnteredByAdmin('vaccination_records', data.rows), total: parseInt(cnt.rows[0]?.count || '0', 10) };
     } catch (error) {
       throw new DatabaseError('Error listing vaccination records', { originalError: error });
     }
@@ -576,7 +607,7 @@ class MedicalRecordService {
         FROM weight_history wh LEFT JOIN users u ON u.id = wh.recorded_by
         WHERE wh.animal_id = $1 AND wh.weight IS NOT NULL ORDER BY wh.recorded_at DESC LIMIT $2
       `, [animalId, limit]);
-      return result.rows;
+      return await markEnteredByAdmin('weight_history', result.rows);
     } catch (error) {
       throw new DatabaseError('Error listing weight history', { originalError: error });
     }
@@ -631,7 +662,7 @@ class MedicalRecordService {
         FROM allergy_records ar LEFT JOIN users u ON u.id = ar.reported_by
         WHERE ar.animal_id = $1 ORDER BY ar.is_active DESC, ar.created_at DESC
       `, [animalId]);
-      return result.rows;
+      return await markEnteredByAdmin('allergy_records', result.rows);
     } catch (error) {
       throw new DatabaseError('Error listing allergies', { originalError: error });
     }
@@ -641,13 +672,14 @@ class MedicalRecordService {
 
   async createLabResult(animalId: string, data: Partial<LabResult>, createdBy?: string, createdByName?: string): Promise<LabResult> {
     try {
+      assertHealthDates(data.testDate);
       const id = uuidv4();
       await database.query(`
         INSERT INTO lab_results (
           id, animal_id, consultation_id, medical_record_id, test_name, test_category,
           test_date, result_value, normal_range, unit, status, interpretation,
-          lab_name, ordered_by, verified_by, is_abnormal, attachments, notes, created_at, updated_at
-        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,NOW(),NOW())
+          lab_name, ordered_by, verified_by, is_abnormal, attachments, notes, created_by, created_at, updated_at
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,NOW(),NOW())
       `, [
         id, animalId, data.consultationId || null, data.medicalRecordId || null,
         data.testName, data.testCategory || null, data.testDate,
@@ -655,11 +687,12 @@ class MedicalRecordService {
         data.status || 'pending', data.interpretation || null,
         data.labName || null, data.orderedBy || createdBy || null,
         data.verifiedBy || null, data.isAbnormal || false,
-        JSON.stringify(data.attachments || []), data.notes || null
+        JSON.stringify(data.attachments || []), data.notes || null, createdBy || null
       ]);
       await logMedicalAudit(id, 'lab_result', 'CREATE', createdBy, createdByName, null, { testName: data.testName, animalId });
       return this.getLabResult(id);
     } catch (error) {
+      if (error instanceof CodedError) throw error;
       throw new DatabaseError('Error creating lab result', { originalError: error });
     }
   }
@@ -831,6 +864,9 @@ class MedicalRecordService {
         queries.push(database.query(`
           SELECT p.id, p.medications, p.instructions, p.created_at as date, p.is_active,
                  COALESCE(p.course_start_on, ((p.created_at AT TIME ZONE 'UTC') AT TIME ZONE app_timezone())::date)::text AS course_start, p.last_dose_on::text AS last_dose_on,
+                 p.milk_hold_cleared_on::text AS milk_cleared_on,
+                 (SELECT CASE WHEN ms.produces_milk AND NOT ms.produces_eggs THEN 'milk' WHEN ms.produces_eggs AND NOT ms.produces_milk THEN 'eggs' ELSE 'both' END
+                    FROM animals pa LEFT JOIN master_species ms ON ms.code = pa.species WHERE pa.id = p.animal_id) AS produce,
                  COALESCE(u.first_name || ' ' || u.last_name, '') as "createdByName"
           FROM prescriptions p LEFT JOIN users u ON u.id = p.veterinarian_id
           WHERE p.animal_id = $1${dateClause} ORDER BY p.created_at DESC LIMIT $2
@@ -847,6 +883,9 @@ class MedicalRecordService {
         queries.push(database.query(`
           SELECT s.id, s.medicine_name, s.treatment_days, s.started_on as date, s.is_active,
                  s.started_on::text AS course_start, s.last_dose_on::text AS last_dose_on, s.withdrawal_milk_days, s.withdrawal_meat_days,
+                 s.milk_hold_open AS milk_open, s.milk_hold_cleared_on::text AS milk_cleared_on,
+                 (SELECT CASE WHEN ms.produces_milk AND NOT ms.produces_eggs THEN 'milk' WHEN ms.produces_eggs AND NOT ms.produces_milk THEN 'eggs' ELSE 'both' END
+                    FROM animals pa LEFT JOIN master_species ms ON ms.code = pa.species WHERE pa.id = s.animal_id) AS produce,
                  COALESCE(u.first_name || ' ' || u.last_name, '') as "createdByName"
           FROM self_treatments s LEFT JOIN users u ON u.id = s.entered_by
           WHERE s.animal_id = $1${dateClause} ORDER BY s.started_on DESC LIMIT $2
@@ -947,7 +986,9 @@ class MedicalRecordService {
                 description: r.instructions || '', date: r.date,
                 status: r.is_active ? 'active' : 'expired', createdByName: r.createdByName,
                 // What this prescription holds back, from the one withdrawal sum (WDR-015); nothing for a pet or a diet
-                withdrawal: heldBack((Array.isArray(r.medications) ? r.medications : []).map((m: any) => lineWithdrawal(m, String(r.course_start).slice(0, 10), r.last_dose_on ? String(r.last_dose_on).slice(0, 10) : null))),
+                withdrawal: heldBack((Array.isArray(r.medications) ? r.medications : []).map((m: any) => lineWithdrawal(m, String(r.course_start).slice(0, 10), r.last_dose_on ? String(r.last_dose_on).slice(0, 10) : null, r.milk_cleared_on || null))),
+                // HP-045: a "not for milking or laying" line says milk, eggs or both by what this animal gives
+                ...((Array.isArray(r.medications) ? r.medications : []).some((m: any) => m?.notForMilkOrEggs === true) ? { produce: r.produce || 'both' } : {}),
               });
               break;
             }
@@ -956,7 +997,9 @@ class MedicalRecordService {
                 id: r.id, type: 'self_treatment', title: `Treated by the farm: ${r.medicine_name}`,
                 description: `${r.treatment_days} day${Number(r.treatment_days) === 1 ? '' : 's'}`, date: r.date,
                 status: r.is_active ? 'active' : 'expired', createdByName: r.createdByName,
-                withdrawal: heldBack([(() => { const i = itemFor({ source: 'self', sourceId: String(r.id), medicine: String(r.medicine_name), kind: 'medicine', startedOn: String(r.course_start).slice(0, 10), treatmentDays: Number(r.treatment_days) || 1, lastDoseOn: r.last_dose_on ? String(r.last_dose_on).slice(0, 10) : null, milkDays: Number(r.withdrawal_milk_days) || 0, meatDays: Number(r.withdrawal_meat_days) || 0 }); return { applies: true, treatmentDays: null, lastDose: i.lastDose, milkDays: 0, meatDays: 0, milkUntil: i.milkUntil, meatUntil: i.meatUntil }; })()]),
+                withdrawal: heldBack([(() => { const i = itemFor({ source: 'self', sourceId: String(r.id), medicine: String(r.medicine_name), kind: 'medicine', startedOn: String(r.course_start).slice(0, 10), treatmentDays: Number(r.treatment_days) || 1, lastDoseOn: r.last_dose_on ? String(r.last_dose_on).slice(0, 10) : null, milkDays: Number(r.withdrawal_milk_days) || 0, meatDays: Number(r.withdrawal_meat_days) || 0, milkOpen: r.milk_open === true, milkClearedOn: r.milk_cleared_on ? String(r.milk_cleared_on).slice(0, 10) : null }); return { applies: true, treatmentDays: null, lastDose: i.lastDose, milkDays: 0, meatDays: 0, milkUntil: i.milkUntil, meatUntil: i.meatUntil }; })()]),
+                // HP-041: the timeline says milk, eggs or both by what this animal gives (audit 2026-12-30)
+                ...(r.milk_open === true ? { produce: r.produce || 'both' } : {}),
               });
               break;
             case 'weight':
@@ -978,7 +1021,7 @@ class MedicalRecordService {
                 id: r.id, type: 'consultation', title: `Consultation: ${r.consultation_type || 'General'}`,
                 description: r.diagnosis || r.symptom_description || '',
                 date: r.date, status: r.status, createdByName: r.createdByName,
-                metadata: { startedAt: r.started_at, completedAt: r.completed_at }
+                metadata: { startedAt: r.started_at, completedAt: r.completed_at, consultationType: r.consultation_type || null }
               });
               break;
             case 'allergy':
@@ -1076,9 +1119,9 @@ class MedicalRecordService {
       let consultationFilter = '';
 
       if (userId && !isAdmin) {
-        userFilter = `WHERE mr.user_id = $${paramIdx} OR mr.created_by = $${paramIdx} OR mr.veterinarian_id = $${paramIdx}`;
-        vetAnimalFilter = `WHERE (a.owner_id = $${paramIdx} OR a.id IN (SELECT c.animal_id FROM consultations c WHERE c.veterinarian_id = $${paramIdx} AND c.animal_id IS NOT NULL AND ${grantingConsultationSql('c')}) OR a.id IN (SELECT b.animal_id FROM bookings b WHERE b.veterinarian_id = $${paramIdx} AND b.animal_id IS NOT NULL AND ${liveBookingSql('b')}))`;
-        prescriptionFilter = `WHERE p.veterinarian_id = $${paramIdx} OR p.pet_owner_id = $${paramIdx}`;
+        userFilter = `WHERE ${mineByOwnerSql('mr.user_id', 'mr.created_at', 'mr.animal_id', `$${paramIdx}`)} OR mr.created_by = $${paramIdx} OR mr.veterinarian_id = $${paramIdx}`;
+        vetAnimalFilter = `WHERE (a.owner_id = $${paramIdx} OR a.id IN (SELECT c.animal_id FROM consultations c WHERE c.veterinarian_id = $${paramIdx} AND c.animal_id IS NOT NULL AND ${grantingConsultationSql('c')} AND ${ownerSinceSql('c', 'c.animal_id')}) OR a.id IN (SELECT b.animal_id FROM bookings b WHERE b.veterinarian_id = $${paramIdx} AND b.animal_id IS NOT NULL AND ${liveBookingSql('b')} AND ${ownerSinceSql('b', 'b.animal_id')}) OR ${clinicWalkInVisitSql(`$${paramIdx}`, 'a.id')})`;
+        prescriptionFilter = `WHERE p.veterinarian_id = $${paramIdx} OR ${mineByOwnerSql('p.pet_owner_id', 'p.created_at', 'p.animal_id', `$${paramIdx}`)}`;
         consultationFilter = `WHERE c.veterinarian_id = $${paramIdx} OR c.user_id = $${paramIdx}`;
         // Every filter above refers to the SAME placeholder ($1), so exactly ONE value is bound. (It used
         // to bind three: Postgres rejects that as 08P01 and Medical records answered 500 for everyone
@@ -1092,7 +1135,7 @@ class MedicalRecordService {
         database.query(`SELECT COUNT(*) as total, COUNT(CASE WHEN next_due_date <= app_today() + INTERVAL '30 days' AND next_due_date >= app_today() THEN 1 END) as upcoming FROM vaccination_records vr LEFT JOIN animals a ON a.id = vr.animal_id ${vetAnimalFilter}${vetAnimalFilter ? ' AND' : ' WHERE'} vr.entered_by_mistake_at IS NULL`, vetAnimalFilter ? params.slice(0, 1) : []),
         database.query(`SELECT COUNT(*) as total, COUNT(CASE WHEN ar.is_active THEN 1 END) as active FROM allergy_records ar LEFT JOIN animals a ON a.id = ar.animal_id ${vetAnimalFilter}`, vetAnimalFilter ? params.slice(0, 1) : []),
         database.query(`SELECT COUNT(*) as total, COUNT(CASE WHEN lr.status = 'pending' THEN 1 END) as pending FROM lab_results lr LEFT JOIN animals a ON a.id = lr.animal_id ${vetAnimalFilter}`, vetAnimalFilter ? params.slice(0, 1) : []),
-        database.query(`SELECT COUNT(*) as count FROM medical_records mr ${userFilter ? userFilter.replace(/^WHERE (.*)$/, 'WHERE ($1) AND') : 'WHERE'} follow_up_date IS NOT NULL AND follow_up_date >= app_today() AND follow_up_date <= app_today() + INTERVAL '7 days'`, params.slice(0, userFilter ? 1 : 0)),
+        database.query(`SELECT COUNT(*) as count FROM medical_records mr ${userFilter ? userFilter.replace(/^WHERE ([\s\S]*)$/, 'WHERE ($1) AND') : 'WHERE'} follow_up_date IS NOT NULL AND follow_up_date >= app_today() AND follow_up_date <= app_today() + INTERVAL '7 days'`, params.slice(0, userFilter ? 1 : 0)),
         database.query(`SELECT COUNT(*) as total, COUNT(CASE WHEN p.is_active THEN 1 END) as active FROM prescriptions p ${prescriptionFilter}`, prescriptionFilter ? params.slice(0, 1) : []),
         database.query(`SELECT COUNT(*) as total, COUNT(CASE WHEN c.status = 'completed' THEN 1 END) as completed FROM consultations c ${consultationFilter}`, consultationFilter ? params.slice(0, 1) : []),
       ]);
@@ -1167,9 +1210,9 @@ class MedicalRecordService {
 
   async ensureAnimalUniqueId(animalId: string): Promise<string> {
     try {
-      const existing = await database.query(`SELECT unique_id FROM animals WHERE id = $1`, [animalId]);
+      const existing = await database.query(`SELECT unique_id, species FROM animals WHERE id = $1`, [animalId]);
       if (existing.rows[0]?.unique_id) return existing.rows[0].unique_id;
-      const uniqueId = await generateUniqueId('PET', 'animals');
+      const uniqueId = await AnimalService.generateUniqueId(existing.rows[0]?.species || '');
       await database.query(`UPDATE animals SET unique_id = $1 WHERE id = $2`, [uniqueId, animalId]);
       return uniqueId;
     } catch (error) {
@@ -1282,7 +1325,7 @@ class MedicalRecordService {
 
       const query = `
         SELECT vr.id, vr.animal_id as "animalId", vr.vaccine_name as "vaccineName",
-               vr.vaccine_type as "vaccineType", vr.batch_number as "batchNumber",
+               vr.vaccine_type as "vaccineType", vr.batch_number as "batchNumber", vr.batch_expiry::text as "batchExpiry",
                vr.manufacturer, vr.date_administered as "dateAdministered",
                vr.next_due_date as "nextDueDate", vr.administered_by as "administeredBy",
                vr.is_valid as "isValid", vr.dosage, vr.reaction_notes as "reactionNotes",

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { viewOnlyLock } from '../hooks/useViewOnly'
 import apiService from '../services/api'
 import './ModulePage.css'
 import { useScrollToForm } from '../hooks/useScrollToForm'
@@ -44,7 +45,7 @@ const HealthAnalytics: React.FC = () => {
         const items = res.data?.items || []
         setEnterprises(items)
         if (items.length === 1) setSelectedEnterpriseId(items[0].id)
-      } catch { setEnterprises([]) }
+      } catch (e: any) { setEnterprises([]); setError(userMessage(e, 'common.failedToLoad')) }
     }
     fetchEnterprises()
   }, [])
@@ -196,7 +197,7 @@ const HealthAnalytics: React.FC = () => {
               </div>
               <FormErrorSummary form={checks} />
               <div className="form-actions">
-                <button type="submit" className="btn btn-primary">{t('healthAnalytics.form.saveBtn')}</button>
+                <button type="submit" className="btn btn-primary" {...viewOnlyLock()}>{t('healthAnalytics.form.saveBtn')}</button>
                 <button type="button" className="btn btn-secondary" onClick={() => setShowForm(false)}>{t('common.cancel')}</button>
               </div>
             </form>
@@ -248,7 +249,7 @@ const HealthAnalytics: React.FC = () => {
               <div className="card full-width">
                 <h3>{t('healthAnalytics.critical')}</h3>
                 {(dashboard.criticalObservations || []).length === 0 ? <p className="empty-text">{t('healthAnalytics.noCritical')}</p> : (
-                  <table className="data-table">
+                  <div className="data-table-container"><table className="data-table">
                     <thead><tr><th>{t('common.name')}</th><th>{t('common.type')}</th><th>{t('healthAnalytics.form.severity')}</th><th>{t('common.animal')}</th><th>{t('common.date')}</th><th>{t('common.actions')}</th></tr></thead>
                     <tbody>
                       {dashboard.criticalObservations.map(o => (
@@ -262,7 +263,7 @@ const HealthAnalytics: React.FC = () => {
                         </tr>
                       ))}
                     </tbody>
-                  </table>
+                  </table></div>
                 )}
               </div>
 
@@ -296,7 +297,7 @@ const HealthAnalytics: React.FC = () => {
             <div className="card full-width">
               <h3>{t('healthAnalytics.allObservations')}</h3>
               {observations.length === 0 ? <p className="empty-text">{t('healthAnalytics.emptyObservations')}</p> : (
-                <table className="data-table">
+                <div className="data-table-container"><table className="data-table">
                   <thead><tr><th>{t('common.name')}</th><th>{t('common.type')}</th><th>{t('healthAnalytics.form.severity')}</th><th>{t('common.animal')}</th><th>{t('common.status')}</th><th>{t('common.date')}</th><th>{t('common.actions')}</th></tr></thead>
                   <tbody>
                     {observations.map(o => (
@@ -311,7 +312,7 @@ const HealthAnalytics: React.FC = () => {
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </table></div>
               )}
             </div>
           ) : null}

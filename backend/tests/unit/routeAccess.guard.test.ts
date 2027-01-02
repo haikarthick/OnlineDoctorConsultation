@@ -9,6 +9,7 @@ import * as path from 'path';
  *   requireAnimal(...)          - the platform rule (AnimalAccessService) for an animal id
  *   requireRecordAccess(...)    - the record's own animal/group decides, never the request body
  *   roleMiddleware(['admin'])   - admin-only
+ *   requirePracticeRecords      - a practice reading ONLY what it wrote (PracticeRecordsService filters by practice_id)
  * A route whose gate lives in its service instead (e.g. the nutrition module's NutritionAccess) is listed in
  * route-access-allowlist.json WITH the reason. That list may only SHRINK: a new route goes through a gate above.
  *
@@ -23,6 +24,14 @@ const RECORD_PATH = /^\/(medical-records|vaccinations|allergies|lab-results|weig
 const GATES = /requireAnimal\(|requireRecordAccess\(|requireVetSubject\(|roleMiddleware\(\[\s*'admin'\s*\]\)/;
 
 interface RouteDef { file: string; method: string; path: string; key: string; block: string }
+
+// `requirePracticeRecords` checks no animal: it is a gate ONLY for the past-patient reads, whose service returns nothing but
+// what that practice wrote. Any other route naming it is still ungated.
+const PRACTICE_READS = /^GET \/hospitals\/:hospitalId\/past-patients(\/:animalId\/records)?$/;
+const gated = (r: RouteDef) => {
+  const head = r.block.split('asyncHandler')[0];
+  return GATES.test(head) || (PRACTICE_READS.test(r.key) && /requirePracticeRecords,/.test(head));
+};
 
 function routes(): RouteDef[] {
   const out: RouteDef[] = [];
@@ -56,7 +65,7 @@ describe('H15 - every route that reaches an animal names its access gate', () =>
 
   it('has a gate on the route, or an allowlisted service gate with a reason', () => {
     const missing = relevant
-      .filter(r => !GATES.test(r.block.split('asyncHandler')[0]) && !allow[r.key])
+      .filter(r => !gated(r) && !allow[r.key])
       .map(r => `${r.key}  (${r.file})`);
     expect(missing).toEqual([]);
   });
@@ -70,7 +79,7 @@ describe('H15 - every route that reaches an animal names its access gate', () =>
   });
 
   it('the allowlist only holds routes that still exist and still need it (it may only shrink)', () => {
-    const live = new Set(relevant.filter(r => !GATES.test(r.block.split('asyncHandler')[0])).map(r => r.key));
+    const live = new Set(relevant.filter(r => !gated(r)).map(r => r.key));
     const stale = Object.keys(allow).filter(k => !live.has(k));
     expect(stale).toEqual([]);
     for (const reason of Object.values(allow)) expect(reason.length).toBeGreaterThan(15);

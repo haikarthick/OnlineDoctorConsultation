@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { useFormErrors, FormErrorSummary, RequiredLegend, required, type FormSchema } from '../../forms'
@@ -95,7 +96,7 @@ const AddVaccinationModal: React.FC<AddVaccinationModalProps> = ({
           <FormErrorSummary form={form} />
           <div className="si-66181d73">
             <button type="button" className="btn btn-secondary" onClick={onClose}>{t('common.cancel')}</button>
-            <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? t('herdMedical.modal.saving') : t('herdMedical.modal.recordVaccination')}</button>
+            <button type="submit" className="btn btn-primary" disabled={saving} {...viewOnlyLock()}>{saving ? t('herdMedical.modal.saving') : t('herdMedical.modal.recordVaccination')}</button>
           </div>
         </form>
       </div>

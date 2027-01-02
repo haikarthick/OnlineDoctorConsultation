@@ -18,7 +18,7 @@ export interface SmsProviderAdapter { send(req: SendRequest, settings: SmsSettin
 
 const TIMEOUT_MS = 10000;
 
-async function postWithTimeout(url: string, init: RequestInit): Promise<Response> {
+export async function postWithTimeout(url: string, init: RequestInit): Promise<Response> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
   try { return await fetch(url, { ...init, signal: ctrl.signal }); } finally { clearTimeout(timer); }

@@ -1,3 +1,4 @@
+import { activeToken, accessToken, announceRefusal, isLeaving, markEnded } from '../../utils/accessSession'
 import axios, { AxiosInstance, AxiosError, InternalAxiosRequestConfig, AxiosResponse } from 'axios'
 import { rememberSessionEnded } from '../../utils/returnPath'
 
@@ -30,7 +31,7 @@ export const sharedClient: AxiosInstance = axios.create({
 // Request interceptor - attach auth token + CSRF token
 sharedClient.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
-    const token = localStorage.getItem('authToken')
+    const token = activeToken()
     if (token && config.headers) {
       config.headers.Authorization = `Bearer ${token}`
     }
@@ -54,6 +55,12 @@ sharedClient.interceptors.response.use(
     const originalConfig = error.config as InternalAxiosRequestConfig & { _authRetry?: boolean; _csrfRetry?: boolean }
 
     // On 401, try to refresh the token before logging out
+    if (error.response?.status === 401 && originalConfig && !originalConfig._authRetry && (accessToken() || isLeaving())) {
+      // an admin access session ended or timed out: never a sign-out of the admin, and never a jump away from the screen (the typing
+      // stays); the banner says the session has ended and offers "Back to admin". While the tab is already leaving, nothing more.
+      if (!isLeaving()) markEnded()
+      return Promise.reject(error)
+    }
     if (error.response?.status === 401 && originalConfig && !originalConfig._authRetry) {
       originalConfig._authRetry = true
       const refreshTk = localStorage.getItem('refreshToken')
@@ -79,6 +86,9 @@ sharedClient.interceptors.response.use(
       rememberSessionEnded(window.location.pathname + window.location.search)
       window.location.href = '/login'
     }
+
+    // An admin access tab: say in the banner why this was refused, whatever the screen does with the error
+    if (error.response?.status === 403) announceRefusal((error.response.data as any)?.error?.code)
 
     // If CSRF token expired/missing, fetch a new one and retry once
     if (error.response?.status === 403 && originalConfig && !originalConfig._csrfRetry) {

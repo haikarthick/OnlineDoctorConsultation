@@ -1,6 +1,7 @@
 import React from 'react'
 import { TFunction } from 'i18next'
 import { EmptyState, getRecordTypeInfo } from './medicalRecordsShared'
+import { isOpenHold } from '../../utils/withdrawal'
 
 interface Props {
   t: TFunction
@@ -30,12 +31,14 @@ const TimelineTab: React.FC<Props> = ({ t, selectedAnimal, timeline, fmtDate }) 
               <div className={`mr-timeline-dot ${typeClass}`}>{typeIcon}</div>
               <div className="si-48ce4ea4">
                 <div className="si-2a170661">
-                  <strong className="si-0a803082">{item.title}</strong>
+                  <strong className="si-0a803082">{item.type === 'consultation' && item.metadata?.consultationType
+                    ? t(`medicalRecords.timelineTab.consultKind.${item.metadata.consultationType}`, { defaultValue: item.title })
+                    : item.title}</strong>
                   <span className="text-muted si-6af9d82f">{fmtDate(item.date)}</span>
                 </div>
                 {item.description && <p className="si-ada3b9d6">{item.description}</p>}
                 {item.withdrawal && (item.withdrawal.milkUntil || item.withdrawal.meatUntil) && (
-                  <p className="wd-hint">{[item.withdrawal.milkUntil && t('withdrawal.milkThrough', { date: fmtDate(item.withdrawal.milkUntil) }), item.withdrawal.meatUntil && t('withdrawal.meatThrough', { date: fmtDate(item.withdrawal.meatUntil) })].filter(Boolean).join(' · ')}</p>
+                  <p className="wd-hint">{[item.withdrawal.milkUntil && (isOpenHold(item.withdrawal.milkUntil) ? t('withdrawal.milkHeldOpen', { what: t(`withdrawal.produce.${item.produce === 'milk' || item.produce === 'eggs' ? item.produce : 'both'}`) }) : t('withdrawal.milkThrough', { date: fmtDate(item.withdrawal.milkUntil) })), item.withdrawal.meatUntil && t('withdrawal.meatThrough', { date: fmtDate(item.withdrawal.meatUntil) })].filter(Boolean).join(' · ')}</p>
                 )}
                 {item.createdByName && <p className="si-1f14f25b">{t('medicalRecords.timelineTab.by')} {item.createdByName}</p>}
                 <div className="si-beb18125">

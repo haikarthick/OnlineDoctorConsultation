@@ -1,3 +1,4 @@
+import { animalIdTerm } from '../../utils/animalId';
 import database from '../../utils/database';
 import { networkHospitalIdsSql } from './networkHospitals';
 import { AppError, DatabaseError, NotFoundError, ForbiddenError, CodedError } from '../../utils/errors';
@@ -77,7 +78,7 @@ import { resolveNetworkAccess } from '../../middleware/networkAccess';
            AND ($4::uuid IS NULL OR acc.hospital_id = $4)
          ORDER BY a.name
          LIMIT $5`,
-        [networkId, query, q, userHospitalId, limit]
+        [networkId, query, animalIdTerm(query) === query ? q : `%${animalIdTerm(query)}%`, userHospitalId, limit]
       );
       return result.rows;
     } catch (err: any) {

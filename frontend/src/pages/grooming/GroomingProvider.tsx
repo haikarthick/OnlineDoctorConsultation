@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
 import { useFormErrors, FormField, required, type FormSchema } from '../../forms'
@@ -45,7 +46,8 @@ const GroomingProvider: React.FC<Props> = () => {
   useEffect(() => { load() }, [load])
 
   const flash = (m: string) => { setMsg(m); setErr(''); setTimeout(() => setMsg(''), 3000) }
-  const fail = (e: any) => setErr(userMessage(e, 'grooming.genericError'))
+  // A sentence of our own is said as it is; a caught error goes through userMessage (a plain object would read as a developer error).
+  const fail = (e: any) => setErr(typeof e === 'string' ? e : userMessage(e, 'grooming.genericError'))
 
   const nameLabel = t('grooming.businessName')
   const createSchema: FormSchema = { businessName: { label: nameLabel, rules: [required(nameLabel)] } }
@@ -109,7 +111,7 @@ const GroomingProvider: React.FC<Props> = () => {
               onChange={e => setForm({ ...form, offersMobile: e.target.checked })} />
             <span>🚐 {t('grooming.offersMobile')}</span>
           </label>
-          <button className="module-btn primary spaced-top" disabled={saving} onClick={handleCreate}>
+          <button className="module-btn primary spaced-top" disabled={saving} onClick={handleCreate} {...viewOnlyLock()}>
             {saving ? t('grooming.creating') : t('grooming.createBusinessBtn')}
           </button>
         </div>
@@ -208,7 +210,7 @@ const OverviewTab: React.FC<any> = ({ provider, canManage, onSaved, flash, fail,
       </div>
       <div className="module-form-group"><label className="module-label">IFSC</label>
         <input className="module-input" value={f.payoutIfsc || ''} disabled={!canManage} onChange={e => set('payoutIfsc', e.target.value)} /></div>
-      {canManage && <button className="module-btn primary" disabled={saving} onClick={save}>{saving ? t('grooming.saving') : t('grooming.saveChanges')}</button>}
+      {canManage && <button className="module-btn primary" disabled={saving} onClick={save} {...viewOnlyLock()}>{saving ? t('grooming.saving') : t('grooming.saveChanges')}</button>}
     </div>
   )
 }
@@ -222,10 +224,15 @@ const ServicesTab: React.FC<any> = ({ provider, canManage, formatCurrency, flash
   const reload = useCallback(async () => { try { setItems((await apiService.listGroomingServices(provider.id)).data || []) } catch (e) { fail(e) } }, [provider.id])
   useEffect(() => { reload() }, [reload])
   const add = async () => {
-    if (!n.name.trim() || !n.basePrice) { fail({ message: t('grooming.serviceNamePriceRequired') }); return }
+    if (!n.name.trim() || !n.basePrice) { fail(t('grooming.serviceNamePriceRequired')); return }
+    // U27: say what to fix before sending, in the same limits the server keeps.
+    const price = Number(n.basePrice), mins = Number(n.durationMinutes), tax = Number(n.taxPercent)
+    if (!(price > 0) || price > 1000000) { fail(t('grooming.servicePriceRange')); return }
+    if (!Number.isInteger(mins) || mins < 5 || mins > 1440) { fail(t('grooming.serviceDurationRange')); return }
+    if (!(tax >= 0) || tax > 100) { fail(t('grooming.serviceTaxRange')); return }
     try { await apiService.addGroomingService(provider.id, { ...n, basePrice: Number(n.basePrice) }); setShowAdd(false); setN({ name: '', basePrice: '', durationMinutes: 60, taxPercent: 18, paymentRule: 'full' }); flash(t('grooming.serviceAdded')); reload() } catch (e) { fail(e) }
   }
-  const remove = async (id: string) => { try { await apiService.deleteGroomingService(provider.id, id); reload() } catch (e) { fail(e) } }
+  const remove = async (id: string) => { if (!window.confirm(t('grooming.confirmRemoveService'))) return; try { await apiService.deleteGroomingService(provider.id, id); reload() } catch (e) { fail(e) } }
   return (
     <div className="module-card">
       <div className="module-header-split">
@@ -268,7 +275,7 @@ const ServicesTab: React.FC<any> = ({ provider, canManage, formatCurrency, flash
                   <td>{t(s.paymentRule === 'deposit' ? 'grooming.payDeposit' : 'grooming.payFull')}</td>
                   {canManage && <td>
                     <button className="btn btn-sm btn-outline" onClick={() => setEditing(s)}>{t('groomingConsole.edit')}</button>{' '}
-                    <button className="btn btn-sm btn-outline" onClick={() => remove(s.id)}>{t('grooming.remove')}</button>
+                    <button className="btn btn-sm btn-outline" onClick={() => remove(s.id)} {...viewOnlyLock()}>{t('grooming.remove')}</button>
                   </td>}
                 </tr>
               ))}
@@ -286,8 +293,8 @@ const LocationsTab: React.FC<any> = ({ provider, canManage, flash, fail, t }) =>
   const [n, setN] = useState<any>({ name: '', locationType: 'premises', city: '' })
   const reload = useCallback(async () => { try { setItems((await apiService.listGroomingLocations(provider.id)).data || []) } catch (e) { fail(e) } }, [provider.id])
   useEffect(() => { reload() }, [reload])
-  const add = async () => { if (!n.name.trim()) { fail({ message: t('grooming.nameRequired') }); return } try { await apiService.addGroomingLocation(provider.id, n); setN({ name: '', locationType: 'premises', city: '' }); flash(t('grooming.saved')); reload() } catch (e) { fail(e) } }
-  const remove = async (id: string) => { try { await apiService.deleteGroomingLocation(provider.id, id); reload() } catch (e) { fail(e) } }
+  const add = async () => { if (!n.name.trim()) { fail(t('grooming.nameRequired')); return } try { await apiService.addGroomingLocation(provider.id, n); setN({ name: '', locationType: 'premises', city: '' }); flash(t('grooming.saved')); reload() } catch (e) { fail(e) } }
+  const remove = async (id: string) => { if (!window.confirm(t('grooming.confirmRemoveLocation'))) return; try { await apiService.deleteGroomingLocation(provider.id, id); reload() } catch (e) { fail(e) } }
   return (
     <div className="module-card">
       <h3>{t('grooming.tab.locations')}</h3>
@@ -310,7 +317,7 @@ const LocationsTab: React.FC<any> = ({ provider, canManage, flash, fail, t }) =>
           {items.map(l => (
             <li key={l.id}>
               <span>📍 <strong>{l.name}</strong> · {t(l.locationType === 'mobile_zone' ? 'grooming.mobileZone' : 'grooming.premises')}{l.city ? ` · ${l.city}` : ''}</span>
-              {canManage && <button className="btn btn-sm btn-outline" onClick={() => remove(l.id)}>{t('grooming.remove')}</button>}
+              {canManage && <button className="btn btn-sm btn-outline" onClick={() => remove(l.id)} {...viewOnlyLock()}>{t('grooming.remove')}</button>}
             </li>
           ))}
         </ul>
@@ -325,8 +332,8 @@ const ResourcesTab: React.FC<any> = ({ provider, canManage, flash, fail, t }) =>
   const [n, setN] = useState<any>({ name: '', resourceType: 'grooming_table' })
   const reload = useCallback(async () => { try { setItems((await apiService.listGroomingResources(provider.id)).data || []) } catch (e) { fail(e) } }, [provider.id])
   useEffect(() => { reload() }, [reload])
-  const add = async () => { if (!n.name.trim()) { fail({ message: t('grooming.nameRequired') }); return } try { await apiService.addGroomingResource(provider.id, n); setN({ name: '', resourceType: 'grooming_table' }); flash(t('grooming.saved')); reload() } catch (e) { fail(e) } }
-  const remove = async (id: string) => { try { await apiService.deleteGroomingResource(provider.id, id); reload() } catch (e) { fail(e) } }
+  const add = async () => { if (!n.name.trim()) { fail(t('grooming.nameRequired')); return } try { await apiService.addGroomingResource(provider.id, n); setN({ name: '', resourceType: 'grooming_table' }); flash(t('grooming.saved')); reload() } catch (e) { fail(e) } }
+  const remove = async (id: string) => { if (!window.confirm(t('grooming.confirmRemoveResource'))) return; try { await apiService.deleteGroomingResource(provider.id, id); reload() } catch (e) { fail(e) } }
   const types = ['grooming_table', 'bath_station', 'drying_cage', 'spa_room', 'other']
   return (
     <div className="module-card">
@@ -347,7 +354,7 @@ const ResourcesTab: React.FC<any> = ({ provider, canManage, flash, fail, t }) =>
           {items.map(r => (
             <li key={r.id}>
               <span>🛁 <strong>{r.name}</strong> · {t(`grooming.resType.${r.resourceType}`)}</span>
-              {canManage && <button className="btn btn-sm btn-outline" onClick={() => remove(r.id)}>{t('grooming.remove')}</button>}
+              {canManage && <button className="btn btn-sm btn-outline" onClick={() => remove(r.id)} {...viewOnlyLock()}>{t('grooming.remove')}</button>}
             </li>
           ))}
         </ul>
@@ -362,12 +369,12 @@ const StaffTab: React.FC<any> = ({ provider, canManage, flash, fail, t }) => {
   const [email, setEmail] = useState(''); const [role, setRole] = useState('staff')
   const reload = useCallback(async () => { try { setItems((await apiService.listGroomingStaff(provider.id)).data || []) } catch (e) { fail(e) } }, [provider.id])
   useEffect(() => { reload() }, [reload])
-  const add = async () => { if (!email.trim()) { fail({ message: t('grooming.emailRequired') }); return } try { await apiService.addGroomingStaff(provider.id, email.trim(), role); setEmail(''); flash(t('grooming.staffAdded')); reload() } catch (e) { fail(e) } }
-  const remove = async (userId: string) => { try { await apiService.removeGroomingStaff(provider.id, userId); reload() } catch (e) { fail(e) } }
+  const add = async () => { if (!email.trim()) { fail(t('grooming.emailRequired')); return } try { await apiService.addGroomingStaff(provider.id, email.trim(), role); setEmail(''); flash(t('grooming.inviteSent')); reload() } catch (e) { fail(e) } }
+  const remove = async (userId: string) => { if (!window.confirm(t('grooming.confirmRemoveStaff'))) return; try { await apiService.removeGroomingStaff(provider.id, userId); reload() } catch (e) { fail(e) } }
   return (
     <div className="module-card">
       <h3>{t('grooming.tab.staff')}</h3>
-      <p className="si-676930d7">{t('grooming.staffIntro')}</p>
+      <p className="si-676930d7">{t('grooming.staffInviteIntro')}</p>
       {canManage && (
         <div className="module-form-row is-bottom-aligned">
           <div className="module-form-group"><label className="module-label">{t('grooming.staffEmail')}</label>
@@ -377,14 +384,16 @@ const StaffTab: React.FC<any> = ({ provider, canManage, flash, fail, t }) => {
               <option value="staff">{t('grooming.roleStaff')}</option>
               <option value="manager">{t('grooming.roleManager')}</option>
             </select></div>
-          <button className="module-btn primary" onClick={add}>+ {t('grooming.addStaff')}</button>
+          <button className="module-btn primary" onClick={add}>+ {t('grooming.sendInvite')}</button>
         </div>
       )}
       <ul className="config-list">
         {items.map(s => (
           <li key={s.id}>
-            <span>👤 <strong>{s.firstName} {s.lastName}</strong> · {s.email} · {t(`grooming.role${s.providerRole === 'manager' ? 'Manager' : s.providerRole === 'owner' ? 'Owner' : 'Staff'}`)}</span>
-            {canManage && s.providerRole !== 'owner' && <button className="btn btn-sm btn-outline" onClick={() => remove(s.userId)}>{t('grooming.remove')}</button>}
+            <span>👤 {s.inviteStatus === 'pending'
+              ? <>{s.email} · <em>{t('grooming.staffInvitePending')}</em></>
+              : <><strong>{s.firstName} {s.lastName}</strong> · {s.email}</>} · {t(`grooming.role${s.providerRole === 'manager' ? 'Manager' : s.providerRole === 'owner' ? 'Owner' : 'Staff'}`)}</span>
+            {canManage && s.providerRole !== 'owner' && <button className="btn btn-sm btn-outline" onClick={() => remove(s.userId || s.id)} {...viewOnlyLock()}>{t(s.inviteStatus === 'pending' ? 'grooming.withdrawInvite' : 'grooming.remove')}</button>}
           </li>
         ))}
       </ul>

@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import apiService from '../../services/api'
+import WhatsAppSettingsTab from '../../components/admin/WhatsAppSettingsTab'
+import { missingChannelDetails, notSendingYet } from '../../components/admin/channelReady'
 import '../ModulePage.css'
 import { userMessage } from '../../utils/userMessage'
 import { appLocale } from '../../utils/appLocale'
@@ -21,6 +23,7 @@ const PROVIDER_FIELDS: Record<string, string[]> = {
  */
 const SmsSettings: React.FC = () => {
   const { t } = useTranslation()
+  const [tab, setTab] = useState<'sms' | 'whatsapp'>('sms')
   const [rows, setRows] = useState<SettingRow[]>([])
   const [edits, setEdits] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(true)
@@ -54,6 +57,8 @@ const SmsSettings: React.FC = () => {
   const enabled = valueOf('sms.enabled') === 'true'
   const provider = valueOf('sms.provider') || 'msg91'
   const dirty = Object.keys(edits).length > 0
+  const savedOn = byKey['sms.enabled']?.value === 'true'
+  const missing = missingChannelDetails('sms', byKey['sms.provider']?.value || 'msg91', rows)
 
   const save = async () => {
     setSaving(true); setError(''); setMessage('')
@@ -119,11 +124,16 @@ const SmsSettings: React.FC = () => {
         </div>
       </div>
 
+      <div className="module-tabs">
+        <button type="button" className={`module-tab ${tab === 'sms' ? 'active' : ''}`} onClick={() => setTab('sms')}>SMS</button>
+        <button type="button" className={`module-tab ${tab === 'whatsapp' ? 'active' : ''}`} onClick={() => setTab('whatsapp')}>WhatsApp</button>
+      </div>
+      {tab === 'whatsapp' ? <WhatsAppSettingsTab /> : <>
       {error && <div className="alert alert-error" role="alert">{error}</div>}
       {message && <div className="alert alert-success" role="status">{message}</div>}
 
-      <div className={`sms-status ${enabled ? 'is-on' : 'is-off'}`} role="status">
-        {enabled ? t('smsSettings.statusOn') : t('smsSettings.statusOff')}
+      <div className={`sms-status ${savedOn && missing.length === 0 ? 'is-on' : 'is-off'}`} role="status">
+        {!savedOn ? t('smsSettings.statusOff') : missing.length ? notSendingYet(missing) : t('smsSettings.statusOn')}
       </div>
       <p className="field-hint">{t('smsSettings.dltNote')}</p>
 
@@ -147,6 +157,21 @@ const SmsSettings: React.FC = () => {
         {provider === 'msg91' && field('sms.template.farm_invite.id', 'smsSettings.fields.templateId')}
         {provider === 'twilio' && field('sms.template.farm_invite.text', 'smsSettings.fields.templateText', { multiline: true })}
         <p className="field-hint">{t('smsSettings.templateHint')}</p>
+        <h3 className="sms-section-title">Walk-in family: set-password message</h3>
+        {provider === 'msg91' && field('sms.template.account_claim.id', 'smsSettings.fields.templateId')}
+        {provider === 'twilio' && field('sms.template.account_claim.text', 'smsSettings.fields.templateText', { multiline: true })}
+        <h3 className="sms-section-title">Clinic check-in: tell the family (Not you?)</h3>
+        {provider === 'msg91' && field('sms.template.clinic_check_in.id', 'smsSettings.fields.templateId')}
+        {provider === 'twilio' && field('sms.template.clinic_check_in.text', 'smsSettings.fields.templateText', { multiline: true })}
+        <h3 className="sms-section-title">Next visit tomorrow: the person who brought the animal</h3>
+        {provider === 'msg91' && field('sms.template.clinic_recheck.id', 'smsSettings.fields.templateId')}
+        {provider === 'twilio' && field('sms.template.clinic_recheck.text', 'smsSettings.fields.templateText', { multiline: true })}
+        <h3 className="sms-section-title">Family number changed: tell the old number</h3>
+        {provider === 'msg91' && field('sms.template.number_changed.id', 'smsSettings.fields.templateId')}
+        {provider === 'twilio' && field('sms.template.number_changed.text', 'smsSettings.fields.templateText', { multiline: true })}
+        <h3 className="sms-section-title">Password changed: tell a phone-only account</h3>
+        {provider === 'msg91' && field('sms.template.password_changed.id', 'smsSettings.fields.templateId')}
+        {provider === 'twilio' && field('sms.template.password_changed.text', 'smsSettings.fields.templateText', { multiline: true })}
       </section>
 
       <div className="sms-actions">
@@ -185,6 +210,7 @@ const SmsSettings: React.FC = () => {
           </div>
         )}
       </section>
+      </>}
     </div>
   )
 }

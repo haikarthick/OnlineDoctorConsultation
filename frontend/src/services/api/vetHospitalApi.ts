@@ -2,7 +2,7 @@ import apiClient from './client';
 import type {
   VetHospital, HospitalDepartment, HospitalDoctor, HospitalService,
   HospitalStats, HospitalAdminStats, CreateHospitalData, HospitalDocument,
-  DocType, VerificationStatus,
+  DocType, VerificationStatus, PracticeType,
 } from '../../types';
 
 export const vetHospitalApi = {
@@ -18,6 +18,24 @@ export const vetHospitalApi = {
     limit?: number; offset?: number;
   }): Promise<{ hospitals: VetHospital[]; total: number }> => {
     const res = await apiClient.get('/vet-hospitals', { params });
+    return res.data.data;
+  },
+
+  /** The practice types master list (VPR-021): labels, whether a type has an address, the documents it asks for. */
+  listPracticeTypes: async (): Promise<PracticeType[]> => {
+    const res = await apiClient.get('/practice-types');
+    return Array.isArray(res.data?.data) ? res.data.data : [];
+  },
+
+  /** Admin, Master data: change what a practice type asks for. */
+  updatePracticeType: async (key: string, data: Partial<Omit<PracticeType, 'key'>>): Promise<PracticeType> => {
+    const res = await apiClient.put(`/admin/practice-types/${encodeURIComponent(key)}`, data);
+    return res.data.data;
+  },
+
+  /** A vet's own practice, made on their first visit while practice.enabled is on. */
+  ensureMyPractice: async (): Promise<{ id: string } | null> => {
+    const res = await apiClient.post('/vet-hospitals/my-practice');
     return res.data.data;
   },
 
@@ -40,8 +58,8 @@ export const vetHospitalApi = {
     await apiClient.delete(`/vet-hospitals/${id}`);
   },
 
-  verifyHospital: async (id: string, verified: boolean): Promise<VetHospital> => {
-    const res = await apiClient.put(`/vet-hospitals/${id}/verify`, { verified });
+  verifyHospital: async (id: string, verified: boolean, reason: string): Promise<VetHospital> => {
+    const res = await apiClient.put(`/vet-hospitals/${id}/verify`, { verified, reason });
     return res.data.data;
   },
 
@@ -137,6 +155,12 @@ export const vetHospitalApi = {
   },
 
   // ─── Documents (KYC / Compliance) ─────────────────────────
+  /** One document's file, read through the signed-in route (the papers have no public link). */
+  openDocumentFile: async (hospitalId: string, docId: string): Promise<Blob> => {
+    const res = await apiClient.get(`/vet-hospitals/${hospitalId}/documents/${docId}/file`, { responseType: 'blob' });
+    return res.data as Blob;
+  },
+
   listDocuments: async (hospitalId: string): Promise<HospitalDocument[]> => {
     const res = await apiClient.get(`/vet-hospitals/${hospitalId}/documents`);
     return res.data.data;
@@ -195,7 +219,7 @@ export const vetHospitalApi = {
 
   inviteDoctor: async (hospitalId: string, data: {
     email: string; firstName?: string; lastName?: string; phone?: string;
-    hospitalRole?: string; departmentId?: string;
+    hospitalRole?: string; departmentId?: string; staffPosition?: string;
   }): Promise<any> => {
     const res = await apiClient.post(`/vet-hospitals/${hospitalId}/invites`, data);
     return res.data.data;
@@ -204,6 +228,14 @@ export const vetHospitalApi = {
   listInvites: async (hospitalId: string): Promise<any[]> => {
     const res = await apiClient.get(`/vet-hospitals/${hospitalId}/invites`);
     return res.data.data || [];
+  },
+
+  leaveClinic: async (hospitalId: string): Promise<void> => {
+    await apiClient.post(`/vet-hospitals/${hospitalId}/leave`);
+  },
+
+  resendInvite: async (hospitalId: string, inviteId: string): Promise<void> => {
+    await apiClient.post(`/vet-hospitals/${hospitalId}/invites/${inviteId}/resend`);
   },
 
   revokeInvite: async (hospitalId: string, inviteId: string): Promise<void> => {
@@ -215,9 +247,20 @@ export const vetHospitalApi = {
     return res.data.data;
   },
 
-  acceptInvite: async (token: string, password: string): Promise<any> => {
-    const res = await apiClient.post(`/vet-hospitals/invites/accept`, { token, password });
+  acceptInvite: async (token: string, password: string, licenseNumber?: string, acceptTerms?: boolean, person?: { firstName?: string; lastName?: string; phone?: string }): Promise<any> => {
+    const res = await apiClient.post(`/vet-hospitals/invites/accept`, { token, password, licenseNumber, acceptTerms, ...person });
     return res.data.data;
+  },
+
+  /** The signed-in person accepts an invitation sent to their own email (clinic staff access joins their account). */
+  acceptInviteAsMe: async (token: string): Promise<{ hospital: any; position: string; roles: string[] }> => {
+    const res = await apiClient.post(`/vet-hospitals/invites/accept-as-me`, { token });
+    return res.data.data;
+  },
+
+  /** The invited person says no; the link is the proof, so no sign-in is needed. */
+  declineInvite: async (token: string): Promise<void> => {
+    await apiClient.post(`/vet-hospitals/invites/decline`, { token });
   },
 };
 

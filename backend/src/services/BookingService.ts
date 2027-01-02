@@ -1,6 +1,9 @@
 import ScheduleService from './ScheduleService';
+import VetProfileService from './VetProfileService';
+import { businessDate, businessMinutesNow, businessInstant } from '../utils/businessDate';
 import { v4 as uuidv4 } from 'uuid';
 import database from '../utils/database';
+import { markEnteredByAdmin } from './actAsStamp';
 import { Booking, CreateBookingDTO, BookingStatus, PaginatedResponse } from '../models/types';
 import { NotFoundError, ValidationError, ConflictError, ForbiddenError } from '../utils/errors';
 import FarmAccessService, { NO_ACCESS_MESSAGE } from './FarmAccessService';
@@ -10,6 +13,18 @@ import WalletService from './WalletService';
 import NotificationService from './NotificationService';
 import PaymentModuleConfig from './payment/PaymentModuleConfig';
 import PaymentOrchestrator from './payment/PaymentOrchestrator';
+
+/**
+ * True when the slot has already started, in the business time zone (India by default) - not the server clock, which is UTC.
+ * A slot that has passed could otherwise be booked, then swept to "missed by the doctor" and refunded in full plus a bonus.
+ */
+export function slotHasStarted(date: string, timeStart: string): boolean {
+  const today = businessDate();
+  if (date < today) return true;
+  if (date > today) return false;
+  const [h, m] = String(timeStart || '').split(':').map(Number);
+  return (h * 60 + (m || 0)) <= businessMinutesNow();
+}
 
 class BookingService {
   /**
@@ -103,10 +118,7 @@ class BookingService {
 
     // ── Validate: no bookings in the past (date-only check; time-of-day
     //    validation is done on the frontend using the user's local timezone) ──
-    const requestedDate = new Date(data.scheduledDate + 'T12:00:00Z');
-    const todayStart = new Date();
-    todayStart.setUTCHours(0, 0, 0, 0);
-    if (requestedDate < todayStart) {
+    if (slotHasStarted(data.scheduledDate, data.timeSlotStart)) {
       throw new ValidationError('Cannot book a consultation in the past. Please select a future date and time.', undefined, 'BK_PAST');
     }
 
@@ -158,6 +170,10 @@ class BookingService {
       }
     }
 
+    await this.assertVetActive(data.veterinarianId);
+    // HP-035: only a vet whose registration was checked, except for a family this vet already saw (they keep reaching them).
+    if (!(await VetProfileService.hasSeen(data.veterinarianId, petOwnerId))) await VetProfileService.assertBookable(data.veterinarianId);
+
     await ScheduleService.assertVetAvailable(data.veterinarianId, data.scheduledDate, data.timeSlotStart, data.timeSlotEnd);
 
     // Check for conflicting bookings (payment_pending holds the slot; released
@@ -201,7 +217,7 @@ class BookingService {
        data.priority || 'normal', data.reasonForVisit, data.symptoms || null,
        data.notes || null, now, now]
     ).catch((err: any) => {
-      if (err.code === '23505' && err.constraint?.includes('idx_bookings_vet_slot_unique')) {
+      if (err.code === '23505' && err.constraint?.includes('idx_bookings_vet_slot')) {
         throw new ConflictError('This time slot was just booked by another user. Please choose a different time.', undefined, 'BK_SLOT_JUST_TAKEN');
       }
       throw err;
@@ -252,7 +268,7 @@ class BookingService {
        time_slot_end as "timeSlotEnd", status, booking_type as "bookingType",
        priority, reason_for_visit as "reasonForVisit", symptoms, notes,
        cancellation_reason as "cancellationReason", cancelled_by as "cancelledBy",
-       cancelled_at as "cancelledAt", confirmed_at as "confirmedAt",
+       cancelled_at as "cancelledAt", confirmed_at as "confirmedAt", attendance_confirmed_at as "attendanceConfirmedAt",
        reschedule_count as "rescheduleCount", missed_by as "missedBy",
        created_at as "createdAt", updated_at as "updatedAt"
        FROM bookings WHERE id = $1`,
@@ -265,10 +281,24 @@ class BookingService {
     return result.rows[0];
   }
 
+  /**
+   * L18: a list still shows missed appointments as missed, but the sweep over every booking runs at most once a
+   * minute per server (requests arriving together share one run), not inside every list request. The scheduler
+   * runs it every 15 minutes as well.
+   */
+  private lastMissedSweep = 0;
+  private missedSweep: Promise<unknown> | null = null;
+  private async sweepMissedIfStale(): Promise<void> {
+    if (this.missedSweep) { await this.missedSweep; return; }
+    if (Date.now() - this.lastMissedSweep < 60_000) return;
+    this.missedSweep = this.markMissedBookings().finally(() => { this.lastMissedSweep = Date.now(); this.missedSweep = null; });
+    await this.missedSweep;
+  }
+
   async listBookings(userId: string, role: string, params: { limit?: number; offset?: number; status?: string }): Promise<PaginatedResponse<Booking>> {
     // Auto-mark missed bookings before listing (non-blocking - listing must succeed even if marking fails)
     try {
-      await this.markMissedBookings();
+      await this.sweepMissedIfStale();
     } catch (err: any) {
       logger.warn('markMissedBookings failed - continuing with listing', { error: err.message });
     }
@@ -285,8 +315,11 @@ class BookingService {
     } else if (role === 'veterinarian') {
       queryParams.push(userId);
       whereClause = `WHERE b.veterinarian_id = $${queryParams.length}`;
+    } else if (role !== 'admin') {
+      // H15: only the platform admin sees other people's bookings. Every other role, named or not, sees its own.
+      queryParams.push(userId);
+      whereClause = `WHERE (b.pet_owner_id = $${queryParams.length} OR b.veterinarian_id = $${queryParams.length})`;
     }
-    // admin sees all
 
     if (params.status) {
       queryParams.push(params.status);
@@ -307,7 +340,7 @@ class BookingService {
        b.priority, b.reason_for_visit as "reasonForVisit", b.symptoms, b.notes,
        b.reschedule_count as "rescheduleCount", b.missed_by as "missedBy",
        b.cancelled_by as "cancelledBy", b.cancelled_at as "cancelledAt",
-       b.confirmed_at as "confirmedAt",
+       b.confirmed_at as "confirmedAt", b.attendance_confirmed_at as "attendanceConfirmedAt",
        b.created_at as "createdAt", b.updated_at as "updatedAt",
        CONCAT(po.first_name, ' ', po.last_name) as "petOwnerName",
        CONCAT('Dr. ', v.first_name, ' ', v.last_name) as "vetName",
@@ -315,8 +348,13 @@ class BookingService {
        a.unique_id as "animalUniqueId",
        e.name as "enterpriseName", e.enterprise_type as "enterpriseType",
        ag.name as "groupName", ag.group_type as "groupType",
-       vh.name as "hospitalName"
+       vh.name as "hospitalName",
+       -- an unpaid booking is listed with what is still to pay, so the family can pay from My bookings (launch sweep U1)
+       op.amount as "paymentAmount", op.expires_at as "paymentExpiresAt"
        FROM bookings b
+       LEFT JOIN LATERAL (SELECT p.amount, p.expires_at FROM payments p
+                           WHERE p.booking_id = b.id AND p.status IN ('created', 'pending')
+                           ORDER BY p.created_at DESC LIMIT 1) op ON b.status = 'payment_pending'
        LEFT JOIN users po ON po.id = b.pet_owner_id
        LEFT JOIN users v ON v.id = b.veterinarian_id
        LEFT JOIN animals a ON a.id = b.animal_id
@@ -328,6 +366,7 @@ class BookingService {
       [...queryParams, limit, offset]
     );
 
+    await markEnteredByAdmin('bookings', result.rows);
     return {
       items: result.rows,
       total: parseInt(countResult.rows[0]?.count || '0', 10),
@@ -377,9 +416,7 @@ class BookingService {
     }
 
     // Use local date methods to avoid timezone shift (pg returns DATE as local midnight)
-    const d = new Date(booking.scheduledDate);
-    const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    const scheduledEnd = new Date(`${dateStr}T${booking.timeSlotEnd}:00`);
+    const scheduledEnd = businessInstant(booking.scheduledDate as any, booking.timeSlotEnd); // India time, not the server clock (L10)
     if (scheduledEnd < new Date()) {
       throw new ValidationError('Cannot confirm a booking whose scheduled time has already passed.', undefined, 'BK_CONFIRM_PAST');
     }
@@ -397,6 +434,13 @@ class BookingService {
         : 'This appointment was referred, so it cannot be cancelled here. Open Referrals to accept another doctor or take the full refund.', undefined, cancellerRole === 'veterinarian' ? 'BK_REFERRED_BY_YOU' : 'BK_REFERRED');
     }
 
+    // The person's part in THIS booking decides the refund rules, not their account role: a vet who booked another vet
+    // for their own pet cancels as the patient (else they would get the doctor-cancelled full refund plus bonus).
+    if (cancelledByUserId && cancellerRole !== 'admin') {
+      if (cancelledByUserId === booking.petOwnerId) cancellerRole = 'pet_owner';
+      else if (cancelledByUserId === booking.veterinarianId) cancellerRole = 'veterinarian';
+    }
+
     // Determine cancellation details
     const isByDoctor = cancellerRole === 'veterinarian';
     const isByPatient = cancellerRole === 'pet_owner' || cancellerRole === 'farmer';
@@ -411,7 +455,9 @@ class BookingService {
     }
     params.push(id);
     const result = await database.query(
+      // only a booking still to happen is cancelled - and only once: a second cancel (or one after the consult) would refund again
       `UPDATE bookings SET ${updates.join(', ')} WHERE id = $${params.length}
+         AND status IN ('payment_pending', 'pending', 'confirmed'${cancellerRole === 'admin' ? ", 'referred'" : ''})
        RETURNING id, pet_owner_id as "petOwnerId", veterinarian_id as "veterinarianId",
        status, booking_type as "bookingType", scheduled_date as "scheduledDate",
        time_slot_start as "timeSlotStart", time_slot_end as "timeSlotEnd",
@@ -419,7 +465,9 @@ class BookingService {
        created_at as "createdAt", updated_at as "updatedAt"`,
       params
     );
-    if (result.rows.length === 0) throw new NotFoundError('Booking', id, 'BK_NOT_FOUND');
+    if (result.rows.length === 0) {
+      throw new ConflictError('This appointment is already finished, cancelled or moved, so it cannot be cancelled now. Refresh to see where it stands.', undefined, 'BK_CANCEL_STATUS');
+    }
     const updatedBooking = result.rows[0];
     logger.info('Booking cancelled', { bookingId: id, cancellerRole, reason });
 
@@ -519,9 +567,7 @@ class BookingService {
     const partialWindowHours = parseInt(await this.getSetting('cancellation.partialRefundWindowHours', '2'), 10);
 
     // Calculate hours until appointment
-    const d = new Date(booking.scheduledDate);
-    const datePart = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    const appointmentTime = new Date(`${datePart}T${booking.timeSlotStart}:00`);
+    const appointmentTime = businessInstant(booking.scheduledDate as any, booking.timeSlotStart); // India time (L10)
     const hoursUntilAppt = (appointmentTime.getTime() - Date.now()) / (1000 * 60 * 60);
 
     if (hoursUntilAppt >= freeWindowHours) {
@@ -542,13 +588,18 @@ class BookingService {
     } catch { return defaultValue; }
   }
 
+  /** A vet still waiting for approval, or paused, takes no new or moved appointments (VPR-196). */
+  private async assertVetActive(vetId: string): Promise<void> {
+    const vet = await database.query(`SELECT is_active, account_status FROM users WHERE id = $1`, [vetId]);
+    if (vet.rows[0] && (vet.rows[0].is_active === false || (vet.rows[0].account_status || 'active') !== 'active')) {
+      throw new ValidationError('This doctor is not taking appointments yet. Choose another doctor, or try again later.', undefined, 'BK_VET_NOT_ACTIVE');
+    }
+  }
+
   async rescheduleBooking(id: string, newDate: string, newStart: string, newEnd: string, initiatorRole?: string, newVeterinarianId?: string): Promise<Booking> {
     // Prevent rescheduling to a past date (date-only check; time-of-day
     // validation is done on the frontend using the user's local timezone)
-    const requestedDate = new Date(newDate + 'T12:00:00Z');
-    const todayStart = new Date();
-    todayStart.setUTCHours(0, 0, 0, 0);
-    if (requestedDate < todayStart) {
+    if (slotHasStarted(newDate, newStart)) {
       throw new ValidationError('Cannot reschedule to a past date/time. Please select a future time.', undefined, 'BK_RESCHEDULE_PAST');
     }
 
@@ -593,6 +644,9 @@ class BookingService {
     // Determine which vet to use (allow changing vet for reschedules)
     const vetId = newVeterinarianId || oldBooking.veterinarianId;
 
+    await this.assertVetActive(vetId);
+    // Moving to another vet is a new choice and needs a checked registration; the same vet keeps the family they had.
+    if (newVeterinarianId && newVeterinarianId !== oldBooking.veterinarianId) await VetProfileService.assertBookable(vetId);
     await ScheduleService.assertVetAvailable(vetId, newDate, newStart, newEnd);
 
     // Check for conflicting bookings on the new slot
@@ -607,21 +661,36 @@ class BookingService {
 
     const now = new Date();
 
-    // Mark OLD booking as 'rescheduled'
-    await database.query(
-      `UPDATE bookings SET status = 'rescheduled', updated_at = $1 WHERE id = $2`,
-      [now, id]
-    );
-
     // Create a NEW booking with the rescheduled date/time
     // If doctor reschedules → auto-confirm; if patient → pending (needs doctor approval)
     const newId = uuidv4();
-    const newStatus = initiatorRole === 'veterinarian' ? 'confirmed' : 'pending';
-    const confirmedAt = initiatorRole === 'veterinarian' ? now : null;
+    // L17: with payments on, a booking whose payment does not carry over (the doctor missed it and the family was
+    // refunded, or it was never paid) is moved as a booking waiting for payment, with its own payment hold - never
+    // as an unpaid 'pending' booking that can never start.
+    const paymentsOn = await PaymentModuleConfig.isEnabled();
+    const carriesPayment = paymentsOn ? (await database.query(
+      `SELECT 1 FROM payments WHERE booking_id = $1 AND status IN ('completed', 'partially_refunded') LIMIT 1`, [id])).rows.length > 0 : true;
+    const needsPayment = paymentsOn && !carriesPayment;
+    const newStatus = needsPayment ? 'payment_pending' : (initiatorRole === 'veterinarian' ? 'confirmed' : 'pending');
+    const confirmedAt = !needsPayment && initiatorRole === 'veterinarian' ? now : null;
     // Carry forward reschedule count (+1 only for non-expired-pending reschedules)
     const newRescheduleCount = isExpiredPending ? ((oldBooking as any).rescheduleCount || 0) : ((oldBooking as any).rescheduleCount || 0) + 1;
 
-    const result = await database.query(
+    // Old booking -> 'rescheduled' and the new booking are written together (one
+    // transaction): if the new slot was taken a moment ago the old booking stays as
+    // it was, never stranded as 'rescheduled' with nothing in its place. The status
+    // guard stops two reschedules of the same booking at once.
+    const result = await database.transaction(async (client: any) => {
+    const marked = await client.query(
+      `UPDATE bookings SET status = 'rescheduled', updated_at = $1 WHERE id = $2 AND status = $3`,
+      [now, id, oldBooking.status]
+    );
+    if (marked.rowCount === 0) {
+      throw new ConflictError('This booking was changed a moment ago. Open it again to see where it stands.', undefined, 'BK_CHANGED');
+    }
+
+    try {
+    return await client.query(
       `INSERT INTO bookings (id, pet_owner_id, veterinarian_id, animal_id, enterprise_id, group_id, hospital_id, scheduled_date,
        time_slot_start, time_slot_end, status, booking_type, priority, reason_for_visit,
        symptoms, notes, rescheduled_from, reschedule_count, confirmed_at, created_at, updated_at)
@@ -642,6 +711,13 @@ class BookingService {
        oldBooking.priority || 'normal', oldBooking.reasonForVisit || null,
        oldBooking.symptoms || null, oldBooking.notes || null, id, newRescheduleCount, confirmedAt, now, now]
     );
+    } catch (err: any) {
+      if (err?.code === '23505' && err.constraint?.includes('idx_bookings_vet_slot')) {
+        throw new ConflictError('This time slot is already booked', undefined, 'BK_SLOT_TAKEN');
+      }
+      throw err;
+    }
+    });
 
     // Payment module (§4.2 rule 5): a completed payment follows the booking -
     // re-link it to the new row so no second charge happens on reschedule.
@@ -663,15 +739,28 @@ class BookingService {
       logger.error('Payment re-link on reschedule failed (non-blocking)', { oldBookingId: id, newBookingId: newId, error: err });
     }
 
+    if (needsPayment) {
+      // the old booking's unpaid hold ends quietly (a payment still arriving on it is refunded - L7)
+      await database.query(
+        `UPDATE payments SET status = 'expired', updated_at = NOW() WHERE booking_id = $1 AND status IN ('created', 'pending')`, [id]);
+      try {
+        const hold = await PaymentOrchestrator.createPaymentHold({
+          id: newId, petOwnerId: oldBooking.petOwnerId, veterinarianId: vetId,
+          hospitalId: (oldBooking as any).hospitalId || null, priority: oldBooking.priority || 'normal',
+        });
+        Object.assign(result.rows[0], { paymentId: hold.paymentId, paymentAmount: hold.amount, paymentExpiresAt: hold.expiresAt });
+      } catch (err: any) {
+        logger.error('Payment hold for a rescheduled booking failed', { newBookingId: newId, error: err.message });
+      }
+    }
+
     logger.info('Booking rescheduled', { oldBookingId: id, newBookingId: newId, newStatus, initiatorRole, vetChanged: vetId !== oldBooking.veterinarianId });
     return result.rows[0];
   }
 
   /** Check if a booking's scheduled time has already passed */
   private isBookingPastDue(booking: Booking): boolean {
-    const d = new Date(booking.scheduledDate);
-    const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    const scheduledEnd = new Date(`${dateStr}T${booking.timeSlotEnd}:00`);
+    const scheduledEnd = businessInstant(booking.scheduledDate as any, booking.timeSlotEnd); // India time, not the server clock (L10)
     return scheduledEnd < new Date();
   }
 
@@ -774,7 +863,7 @@ class BookingService {
   async listHospitalBookings(hospitalId: string, params: {
     limit?: number; offset?: number; status?: string;
   }): Promise<PaginatedResponse<Booking>> {
-    await this.markMissedBookings();
+    try { await this.sweepMissedIfStale(); } catch (err: any) { logger.warn('markMissedBookings failed - continuing with listing', { error: err.message }); }
     const limit = params.limit || 20;
     const offset = params.offset || 0;
     const conditions: string[] = [];

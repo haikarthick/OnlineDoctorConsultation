@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import type { TFunction } from 'i18next'
 import MapView from '../MapView'
 import { PlacePicker } from '../places/PlacePicker'
@@ -181,7 +182,7 @@ export const EnterpriseFormModal: React.FC<{
           {error && <div className="alert alert-error" role="alert">{error}</div>}
           <div className="si-9a4d96fa">
             <button type="button" className="btn btn-secondary" onClick={onCancel}>{t('common.cancel')}</button>
-            <button type="submit" className="btn btn-primary">{editingEnterprise ? t('enterpriseManagement.form.save') : t('enterpriseManagement.form.create')}</button>
+            <button type="submit" className="btn btn-primary" {...viewOnlyLock()}>{editingEnterprise ? t('enterpriseManagement.form.save') : t('enterpriseManagement.form.create')}</button>
           </div>
         </form>
       </div>

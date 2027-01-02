@@ -173,14 +173,14 @@ export class AuditService {
 
       // Daily event counts (last 14 days)
       const dailyTrend = await database.query(
-        `SELECT DATE(created_at) as date, COUNT(*) as count
+        `SELECT app_date(created_at) as date, COUNT(*) as count
          FROM audit_logs WHERE created_at > NOW() - INTERVAL '14 days'
-         GROUP BY DATE(created_at) ORDER BY date`
+         GROUP BY app_date(created_at) ORDER BY date`
       );
 
-      // Active sessions count
+      // Active sessions: sign-ins that can still be renewed. refresh_tokens is the one session table (CPW-025); `sessions` is never written.
       const activeSessions = await database.query(
-        `SELECT COUNT(*) as count FROM sessions WHERE expires_at > NOW()`
+        `SELECT COUNT(DISTINCT user_id) as count FROM refresh_tokens WHERE revoked_at IS NULL AND expires_at > NOW()`
       );
 
       // User count
@@ -211,57 +211,82 @@ export class AuditService {
     }
   }
 
-  /** Get PHI access log - who accessed medical data */
+  /**
+   * Get PHI access log - who accessed medical data. ONE log for admin (VPR-013): the platform's own phi_* audit rows AND every read the
+   * hospital-network isolation layer records in clinical_data_access_log (private network animals, network dashboards), shown in the same
+   * shape so the Compliance screen lists them together, newest first. Before, admin never saw a network read.
+   */
   async getPhiAccessLog(limit: number = 50, offset: number = 0, filters: any = {}): Promise<any> {
     try {
-      const conditions = [
-        `al.details->>'hipaaCategory' IN ('phi_access','phi_modify','phi_create','phi_delete','phi_export')`
-      ];
       const params: any[] = [];
-      let idx = 0;
-
-      if (filters.userId) {
-        idx++;
-        conditions.push(`al.user_id = $${idx}`);
-        params.push(filters.userId);
-      }
-      if (filters.entityType) {
-        idx++;
-        conditions.push(`al.entity_type = $${idx}`);
-        params.push(filters.entityType);
-      }
-      if (filters.startDate) {
-        idx++;
-        conditions.push(`al.created_at >= $${idx}`);
-        params.push(filters.startDate);
-      }
-      if (filters.endDate) {
-        idx++;
-        conditions.push(`al.created_at <= $${idx}`);
-        params.push(filters.endDate);
-      }
-
-      params.push(limit, offset);
+      const p = (v: any) => { params.push(v); return `$${params.length}`; };
+      // desk rows (VPR-031/156): searches, check-ins, past-patient reads and exports, "not me" - the same log, not a second one
+      const auditWhere = [`(al.details->>'hipaaCategory' IN ('phi_access','phi_modify','phi_create','phi_delete','phi_export') OR al.resource = 'desk')`];
+      const netWhere: string[] = ['TRUE'];
+      if (filters.userId) { const x = p(filters.userId); auditWhere.push(`al.user_id = ${x}`); netWhere.push(`cal.accessed_by = ${x}`); }
+      if (filters.entityType) { const x = p(filters.entityType); auditWhere.push(`al.entity_type = ${x}`); netWhere.push(`cal.record_type = ${x}`); }
+      if (filters.startDate) { const x = p(filters.startDate); auditWhere.push(`al.created_at >= ${x}`); netWhere.push(`cal.accessed_at >= ${x}`); }
+      if (filters.endDate) { const x = p(filters.endDate); auditWhere.push(`al.created_at <= ${x}`); netWhere.push(`cal.accessed_at <= ${x}`); }
+      const both = `
+        SELECT al.id, al.user_id AS "userId", al.action, al.entity_type AS "entityType", al.entity_id AS "entityId",
+               al.ip_address::text AS "ipAddress", al.user_agent AS "userAgent",
+               CASE WHEN al.resource = 'desk' THEN COALESCE(al.details, '{}'::jsonb) || jsonb_build_object('source', 'clinic_desk', 'hospitalId', al.entity_id,
+                      'hipaaCategory', CASE WHEN al.action = 'past_patients_export' THEN 'phi_export' ELSE 'phi_access' END,
+                      'severity', CASE WHEN al.action = 'desk_visit_refused' THEN 'warning' ELSE 'info' END)
+                    ELSE al.details END AS details,
+               al.created_at AS "createdAt"
+          FROM audit_logs al WHERE ${auditWhere.join(' AND ')}
+        UNION ALL
+        SELECT cal.id, cal.accessed_by, 'network_' || cal.access_type, cal.record_type, cal.record_id,
+               cal.ip_address::text, cal.user_agent,
+               jsonb_build_object('source', 'hospital_network', 'animalId', cal.animal_id, 'networkId', cal.accessor_network_id,
+                                  'granted', cal.access_granted, 'denialReason', cal.denial_reason,
+                                  'hipaaCategory', CASE WHEN NOT cal.access_granted THEN 'access_denied' WHEN cal.access_type = 'export' THEN 'phi_export' ELSE 'phi_access' END,
+                                  'severity', CASE WHEN cal.access_granted THEN 'info' ELSE 'warning' END),
+               cal.accessed_at
+          FROM clinical_data_access_log cal WHERE ${netWhere.join(' AND ')}`;
+      const filterCount = params.length;
       const result = await database.query(
-        `SELECT al.id, al.user_id as "userId", al.action, al.entity_type as "entityType",
-                al.entity_id as "entityId", al.ip_address as "ipAddress",
-                al.user_agent as "userAgent", al.details, al.created_at as "createdAt",
-                u.first_name || ' ' || u.last_name as "userName", u.email as "userEmail", u.role as "userRole"
-         FROM audit_logs al LEFT JOIN users u ON u.id = al.user_id
-         WHERE ${conditions.join(' AND ')}
-         ORDER BY al.created_at DESC LIMIT $${idx + 1} OFFSET $${idx + 2}`, params
+        `SELECT x.*, u.first_name || ' ' || u.last_name as "userName", u.email as "userEmail", u.role as "userRole"
+           FROM (${both}) x LEFT JOIN users u ON u.id = x."userId"
+          ORDER BY x."createdAt" DESC LIMIT ${p(limit)} OFFSET ${p(offset)}`, params
       );
-
-      const countResult = await database.query(
-        `SELECT COUNT(*) as count FROM audit_logs al WHERE ${conditions.join(' AND ')}`,
-        params.slice(0, idx)
-      );
-
+      const countResult = await database.query(`SELECT COUNT(*) AS count FROM (${both}) x`, params.slice(0, filterCount));
       return { items: result.rows, total: parseInt(countResult.rows[0]?.count || '0') };
     } catch (error) {
       logger.error('Error fetching PHI access log', { error });
       return { items: [], total: 0 };
     }
+  }
+
+  /**
+   * VPR-013 / VPR-031: the owner reads the same log admin Compliance reads - every time someone in a hospital network opened,
+   * searched, printed or exported this animal's records, and every time a clinic desk found it in a search, checked it in or
+   * read its past records, and whether it was allowed. Records merged into this animal (VPR-049) are included. Names, network
+   * and clinic only: no email, phone or address of the person who looked. The owner's own "not me" and "stop" are not listed.
+   */
+  async getAnimalAccessTrail(animalId: string, limit = 50): Promise<any[]> {
+    const r = await database.query(
+      `WITH ids AS (SELECT $1::uuid AS id UNION SELECT a.id FROM animals a WHERE a.merged_into = $1)
+       SELECT * FROM (
+         SELECT cal.id, cal.accessed_at AS "at", NULLIF(trim(COALESCE(u.first_name, '') || ' ' || COALESCE(u.last_name, '')), '') AS "who",
+                n.name AS "network", NULL::text AS "clinic", cal.access_type AS "accessType", cal.access_granted AS "granted"
+           FROM clinical_data_access_log cal
+           LEFT JOIN users u ON u.id = cal.accessed_by
+           LEFT JOIN hospital_networks n ON n.id = cal.accessor_network_id
+          WHERE cal.animal_id IN (SELECT id FROM ids)
+         UNION ALL
+         SELECT al.id, al.timestamp, NULLIF(trim(COALESCE(u.first_name, '') || ' ' || COALESCE(u.last_name, '')), ''),
+                NULL, h.name,
+                CASE al.action WHEN 'desk_check_in' THEN 'check_in' WHEN 'desk_lookup_match' THEN 'search' ELSE 'view' END, true
+           FROM audit_logs al
+           LEFT JOIN users u ON u.id = al.user_id
+           LEFT JOIN vet_hospitals h ON h.id = al.entity_id
+          WHERE al.resource = 'desk' AND al.action IN ('desk_check_in', 'desk_lookup_match', 'past_patient_read')
+            AND (al.details->>'animalId' IN (SELECT id::text FROM ids)
+                 OR (al.details ? 'animalIds' AND EXISTS (SELECT 1 FROM jsonb_array_elements_text(al.details->'animalIds') x WHERE x IN (SELECT id::text FROM ids))))
+       ) t ORDER BY t."at" DESC LIMIT $2`, [animalId, Math.min(Math.max(limit, 1), 200)]);
+    return r.rows;
   }
 
   /** Get data privacy summary for a specific user (their data footprint) */
@@ -283,7 +308,7 @@ export class AuditService {
         `SELECT COUNT(*) as count FROM audit_logs WHERE user_id = $1`, [userId]
       );
       const sessions = await database.query(
-        `SELECT COUNT(*) as count FROM sessions WHERE user_id = $1`, [userId]
+        `SELECT COUNT(*) as count FROM refresh_tokens WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > NOW()`, [userId]
       );
       const lastLogin = await database.query(
         `SELECT created_at FROM audit_logs WHERE user_id = $1 AND action LIKE '%login%'
@@ -303,11 +328,6 @@ export class AuditService {
       logger.error('Error generating user data summary', { error, userId });
       return {};
     }
-  }
-
-  /** Revoke all sessions for a user (force logout) */
-  async revokeUserSessions(userId: string): Promise<void> {
-    await database.query(`DELETE FROM sessions WHERE user_id = $1`, [userId]);
   }
 }
 

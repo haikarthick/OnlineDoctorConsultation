@@ -3,6 +3,8 @@ import database from '../utils/database';
 import { DatabaseError, NotFoundError } from '../utils/errors';
 import logger from '../utils/logger';
 import emailService from './EmailService';
+import { emailWords, emailBody, inTurn } from './notificationEmail';
+import WhatsAppService from './whatsapp/WhatsAppService';
 
 export interface Notification {
   id: string;
@@ -31,11 +33,15 @@ export class NotificationService {
       ]);
       logger.info('Notification created', { id, userId, type });
 
-      // If channel includes email, fire off an email asynchronously
-      if (channel === 'email' || channel === 'all') {
-        this.dispatchEmail(userId, title, message, type, metadata).catch(err =>
-          logger.error('Failed to dispatch email notification', { userId, error: err })
+      // Every notification is emailed too, unless the caller or the person says not (never blocks or fails the event).
+      if (metadata?.email !== false) {
+        this.dispatchEmail(id, userId, title, message, type, metadata).catch(err =>
+          logger.error('Failed to dispatch email notification', { userId, error: err?.message })
         );
+      }
+
+      if (metadata?.i18n) {
+        WhatsAppService.forNotification(userId, metadata).catch(err => logger.error('Failed to dispatch WhatsApp reminder', { userId, error: err?.message }));
       }
 
       return result.rows[0];
@@ -44,43 +50,45 @@ export class NotificationService {
     }
   }
 
-  /** Look up user email and send notification email */
-  private async dispatchEmail(userId: string, title: string, message: string, type: string, metadata?: Record<string, any>) {
-    const userResult = await database.query('SELECT email, first_name as "firstName" FROM users WHERE id = $1', [userId]);
-    const user = userResult.rows[0];
+  /** Look up the person and send the notification to their email, in their language. */
+  private async dispatchEmail(id: string, userId: string, title: string, message: string, type: string, metadata?: Record<string, any>) {
+    // Not to an account a desk made until its family claims it: the address was typed by someone else, and nothing
+    // about their animals goes there but the claim link itself.
+    // A security notice (a password changed) goes whatever the person's email preference and is never held back as a repeat (CPW-013).
+    const security = metadata?.security === true;
+    const userResult = await database.query(
+      `SELECT email, first_name as "firstName", language FROM users
+        WHERE id = $1 AND is_active = true AND ($2::boolean OR email_notifications IS NOT FALSE) AND desk_unclaimed IS NOT TRUE`, [userId, security]);
+    const user = userResult?.rows?.[0];
     if (!user?.email) return;
+    // The same words about the same thing are emailed once a month, however often the screen is reminded.
+    const already = security ? { rows: [] as unknown[] } : await database.query(
+      `SELECT 1 FROM notifications WHERE user_id = $1 AND type = $2 AND title = $3 AND message = $4 AND id <> $5
+          AND metadata::jsonb IS NOT DISTINCT FROM $6::jsonb AND created_at > NOW() - INTERVAL '30 days' LIMIT 1`,
+      [userId, type, title, message, id, metadata ? JSON.stringify(metadata) : null]);
+    if (already?.rows?.length) return;
 
     // Map notification type to email template if available
     const templateMap: Record<string, string> = {
       'consultation_booked': 'consultation_booked',
       'consultation_completed': 'consultation_completed',
       'payment_received': 'payment_receipt',
-      'password_reset': 'password_reset',
       'booking_cancelled': 'booking_cancelled',
       'booking_refund': 'booking_refund',
     };
 
     const template = templateMap[type];
     if (template) {
-      await emailService.send({
+      await inTurn(async () => { await emailService.send({
         to: user.email,
         subject: title,
         template,
         data: { ...metadata, firstName: user.firstName, userName: user.firstName },
-      });
-    } else {
-      // Generic email for other notification types
-      await emailService.send({
-        to: user.email,
-        subject: title,
-        html: `<div style="font-family:Arial,sans-serif;max-width:640px;margin:0 auto;padding:32px;background:#fff;border:1px solid #e5e7eb;border-radius:12px">
-          <h2 style="color:#667eea">${title}</h2>
-          <p>${message}</p>
-          <p style="margin-top:32px;color:#999;font-size:12px">- waytovet Notifications</p>
-        </div>`,
-        text: `${title}\n\n${message}\n\n- waytovet Notifications`,
-      });
+      }); });
+      return;
     }
+    const words = emailWords(title, message, metadata, user.language);
+    await inTurn(async () => { await emailService.send({ to: user.email, subject: words.title, ...emailBody(words.title, words.message) }); });
   }
 
   async listNotifications(userId: string, unreadOnly: boolean = false, limit: number = 20, offset: number = 0): Promise<{ notifications: Notification[]; total: number; unreadCount: number }> {
@@ -142,7 +150,7 @@ export class NotificationService {
   }
 
   /** Send a weekly or daily network digest email to a recipient */
-  async sendNetworkDigest(networkId: string, recipientUserId: string, digestType: 'weekly' | 'daily'): Promise<void> {
+  async sendNetworkDigest(networkId: string, recipientUserId: string, digestType: 'weekly' | 'daily', dedupeKey?: string): Promise<void> {
     try {
       const days = digestType === 'weekly' ? 7 : 1;
       const since = `NOW() - INTERVAL '${days} days'`;
@@ -153,6 +161,12 @@ export class NotificationService {
         [recipientUserId]
       );
       if (prefRes.rows[0]?.digest_emails_enabled === false) return;
+      // L16: the job also runs after a restart inside the sending hour; one digest per person per period
+      if (dedupeKey) {
+        const seen = await database.query(
+          `SELECT 1 FROM notifications WHERE user_id = $1 AND metadata->>'dedupeKey' = $2 LIMIT 1`, [recipientUserId, dedupeKey]);
+        if (seen.rows.length) return;
+      }
 
       const [networkRes, newPatientsRes, newStaffRes, referralsRes, pendingInvitesRes] = await Promise.all([
         database.query(`SELECT name FROM hospital_networks WHERE id = $1`, [networkId]),
@@ -189,7 +203,12 @@ export class NotificationService {
         `• Pending Staff Invites: ${pendingInvites}`;
 
       await this.createNotification(recipientUserId, 'network_digest', subject, message, 'email', {
-        networkId, digestType, newPatients, referrals, newStaff, pendingInvites,
+        networkId, digestType, newPatients, referrals, newStaff, pendingInvites, ...(dedupeKey ? { dedupeKey } : {}),
+        // the reader's language on screen and in the email (the English above is the fallback)
+        ...(digestType === 'weekly' ? { i18n: {
+          title: { code: 'NOTIF_DIGEST_TITLE', params: { network: networkName } },
+          body: { code: 'NOTIF_DIGEST_BODY', params: { network: networkName, patients: newPatients, referrals, staff: newStaff, invites: pendingInvites } },
+        } } : {}),
       });
 
       logger.info(`Network ${label} digest sent`, { networkId, recipientUserId });

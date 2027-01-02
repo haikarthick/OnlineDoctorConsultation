@@ -4,11 +4,20 @@ import { sharedClient } from '../core'
 export type Lang = 'en' | 'hi' | 'kn' | 'ml' | 'ta' | 'te'
 export type Texts = Partial<Record<Lang, string | null>>
 
+export interface ReportableDisease { id: string; name: string; otherNames: string[]; spreadsToPeople: boolean; isActive: boolean }
+export interface MedicineRule { id: string; name: string; otherNames: string[]; appliesTo: 'all' | 'food'; basis: string | null; isActive: boolean }
+export interface Antimicrobial { id: string; name: string; otherNames: string[]; drugClass: string; highestPriority: boolean; isActive: boolean }
+/** Admin > Master Data > Protected wildlife (migration 171, backend services/WildlifeAdminService.ts) */
+export interface WildlifeNoteText { locale: Lang; title: string | null; body: string | null; updatedAt: string | null }
+export interface WildlifeOtherName { name: string; reason: string | null; builtIn: boolean; active: boolean }
+export interface WildlifeSpecies { id: string; code: string; label: string; legalHold: string | null; isActive: boolean }
+export interface WildlifeBreed { id: string; speciesId: string; speciesLabel: string; name: string; legalHold: string | null; speciesHeld: boolean; isActive: boolean }
+export interface WildlifeAdminView { note: WildlifeNoteText[]; otherNames: WildlifeOtherName[]; species: WildlifeSpecies[]; breeds: WildlifeBreed[] }
 export interface Place {
   code: number; name: string; labelHi: string | null; labelKn: string | null; labelMl: string | null
   labelTa: string | null; labelTe: string | null; isActive: boolean
 }
-export interface StatePlace extends Place { isUnionTerritory: boolean }
+export interface StatePlace extends Place { isUnionTerritory: boolean; dampMonths?: number[] | null }
 export interface DistrictPlace extends Place { stateCode: number }
 
 export interface NearPrice { ingredientId: string; pricePerKg: number; owners: number; fromMonth: string; toMonth: string }
@@ -35,6 +44,61 @@ export const farmDataApi = {
   async listDistricts(stateCode: number): Promise<DistrictPlace[]> {
     return (await sharedClient.get('/master-data/places/districts', { params: { stateCode } })).data?.data || []
   },
+  async listReportableDiseases(): Promise<ReportableDisease[]> {
+    return (await sharedClient.get('/master-data/reportable-diseases')).data?.data || []
+  },
+  async adminGetWildlife(): Promise<WildlifeAdminView> {
+    return (await sharedClient.get('/admin/master-data/wildlife')).data?.data
+  },
+  async adminSaveWildlifeNote(data: { locale: Lang; title: string; body: string }) {
+    return (await sharedClient.put('/admin/master-data/wildlife/note', data)).data
+  },
+  async adminSetWildlifeName(data: { name: string; reason?: string | null; active: boolean }) {
+    return (await sharedClient.put('/admin/master-data/wildlife/names', data)).data
+  },
+  /** namesOff: the item's own other names no longer refused; stillRefused: other names of the same animal still refused */
+  async adminSetWildlifeHold(data: { kind: 'species' | 'breed'; id: string; reason: string | null; note?: string | null }): Promise<{ namesOff: string[]; stillRefused: string[] }> {
+    return (await sharedClient.put('/admin/master-data/wildlife/hold', data)).data?.data || { namesOff: [], stillRefused: [] }
+  },
+  async adminListReportableDiseases(): Promise<ReportableDisease[]> {
+    return (await sharedClient.get('/admin/master-data/reportable-diseases')).data?.data || []
+  },
+  async adminAddReportableDisease(data: Omit<ReportableDisease, 'id' | 'isActive'>) {
+    return (await sharedClient.post('/admin/master-data/reportable-diseases', data)).data
+  },
+  async adminUpdateReportableDisease(id: string, data: Omit<ReportableDisease, 'id' | 'name'>) {
+    return (await sharedClient.put(`/admin/master-data/reportable-diseases/${id}`, data)).data
+  },
+  async getAntimicrobials(): Promise<Antimicrobial[]> {
+    return (await sharedClient.get('/antimicrobials')).data?.data || []
+  },
+  async getFarmAntibiotics(enterpriseId: string) {
+    return (await sharedClient.get(`/enterprises/${enterpriseId}/antibiotics`)).data?.data || null
+  },
+  async getAnimalAntibiotics(animalId: string) {
+    return (await sharedClient.get(`/animals/${animalId}/antibiotics`)).data?.data || []
+  },
+  async getClinicAntibioticUse(hospitalId: string, month: string) {
+    return (await sharedClient.get(`/hospitals/${hospitalId}/antibiotic-use`, { params: { month } })).data?.data
+  },
+  async adminListAntimicrobials(): Promise<Antimicrobial[]> {
+    return (await sharedClient.get('/admin/master-data/antimicrobials')).data?.data || []
+  },
+  async adminAddAntimicrobial(data: Omit<Antimicrobial, 'id' | 'isActive'>) {
+    return (await sharedClient.post('/admin/master-data/antimicrobials', data)).data
+  },
+  async adminUpdateAntimicrobial(id: string, data: Omit<Antimicrobial, 'id' | 'name'>) {
+    return (await sharedClient.put(`/admin/master-data/antimicrobials/${id}`, data)).data
+  },
+  async adminListMedicineRules(): Promise<MedicineRule[]> {
+    return (await sharedClient.get('/admin/master-data/medicine-rules')).data?.data || []
+  },
+  async adminAddMedicineRule(data: Omit<MedicineRule, 'id' | 'isActive'>) {
+    return (await sharedClient.post('/admin/master-data/medicine-rules', data)).data
+  },
+  async adminUpdateMedicineRule(id: string, data: Omit<MedicineRule, 'id' | 'name'>) {
+    return (await sharedClient.put(`/admin/master-data/medicine-rules/${id}`, data)).data
+  },
   async adminListStates(): Promise<StatePlace[]> {
     return (await sharedClient.get('/admin/master-data/places/states')).data?.data || []
   },
@@ -44,7 +108,7 @@ export const farmDataApi = {
   async adminAddDistrict(data: { code: number; stateCode: number; name: string } & Record<string, string | number | null>) {
     return (await sharedClient.post('/admin/master-data/places/districts', data)).data
   },
-  async adminUpdatePlace(kind: 'states' | 'districts', code: number, data: Record<string, string | null>) {
+  async adminUpdatePlace(kind: 'states' | 'districts', code: number, data: Record<string, string | number[] | null>) {
     return (await sharedClient.put(`/admin/master-data/places/${kind}/${code}`, data)).data
   },
   async adminSetPlaceActive(kind: 'states' | 'districts', code: number, active: boolean) {

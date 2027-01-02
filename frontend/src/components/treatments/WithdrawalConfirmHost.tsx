@@ -40,9 +40,9 @@ export const WithdrawalConfirmHost: React.FC = () => {
           {known ? (
             <>
               <p>{t('withdrawal.warnWho', { name })}</p>
-              <p><strong>{t(w.what === 'milk' ? 'withdrawal.holdMilk' : 'withdrawal.holdMeat', { date: shortDate(w.until, i18n.language) })}</strong></p>
+              <p><strong>{w.what === 'milk' && w.open ? t('withdrawal.holdMilkOpen', { what: t(`withdrawal.produce.${w.produce}`) }) : t(w.what === 'milk' ? 'withdrawal.holdMilk' : 'withdrawal.holdMeat', { date: shortDate(w.until, i18n.language) })}</strong></p>
               {w.medicine && <p className="wd-hint">{t('withdrawal.because', { medicine: w.medicine })}</p>}
-              <p>{t(w.what === 'milk' ? 'withdrawal.warnWhyMilk' : 'withdrawal.warnWhyMeat')}</p>
+              <p>{w.what === 'milk' && w.open ? t('withdrawal.warnWhyMilkOpen', { what: t(`withdrawal.produce.${w.produce}`) }) : t(w.what === 'milk' ? 'withdrawal.warnWhyMilk' : 'withdrawal.warnWhyMeat')}</p>
             </>
           ) : <p>{w.fallback}</p>}
           <p className="wd-hint">{t('withdrawal.confirmQuestion')}</p>

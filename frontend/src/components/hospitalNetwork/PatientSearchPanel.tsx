@@ -1,4 +1,5 @@
 import React from 'react'
+import { viewOnlyLock } from '../../hooks/useViewOnly'
 import type { TFunction } from 'i18next'
 import { PatientSearchResult } from './hospitalNetworksShared'
 
@@ -29,7 +30,7 @@ const PatientSearchPanel: React.FC<PatientSearchPanelProps> = ({
           <button className="module-btn small primary" onClick={onRegisterWalkIn}>
             + {t('hospitalNetworks.patients.registerWalkIn', 'Register Walk-In')}
           </button>
-          <button className="module-btn small" onClick={onInviteOnline}>
+          <button className="module-btn small" onClick={onInviteOnline} {...viewOnlyLock()}>
             ✉️ {t('hospitalNetworks.patients.inviteForOnlineAccess', 'Invite for Online Access')}
           </button>
         </div>
